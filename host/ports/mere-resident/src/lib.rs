@@ -47,3 +47,5 @@ pub mod persona_settings_store;
 pub mod settings;
 pub mod settings_store;
 pub mod sync;
+
+pub mod whole_ask;

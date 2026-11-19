@@ -44,7 +44,18 @@ pub fn validate(owner: &OwnerSettings) -> Result<(), String> {
                 .into(),
         );
     }
-    owner.inference.as_ref().unwrap().recall.validate()?;
+    let settings = owner.inference.as_ref().unwrap();
+    settings.recall.validate()?;
+    if !settings.agent_endpoints.is_empty() {
+        if !matches!(settings.model, crate::settings::InferenceModelSettings::Library { .. })
+            || owner.sync.is_none()
+        {
+            return Err("agent endpoints require a library model and personal sync".into());
+        }
+        for key in &settings.agent_endpoints {
+            crate::settings::parse_hex32(key).map_err(|e| e.to_string())?;
+        }
+    }
     if let crate::settings::InferenceModelSettings::Library {
         device,
         weight_cache: Some(cache),
@@ -146,6 +157,7 @@ mod lane {
     /// The open lane.
     pub struct ResidentInference {
         lane: InferenceLane,
+        pub(crate) whole_ask: Option<crate::whole_ask::server::Listener>,
         personal: Option<std::sync::Arc<crate::sync::personal_sync_host::PersonalSyncHost>>,
         journal: Option<
             std::sync::Arc<
@@ -268,6 +280,7 @@ mod lane {
                 lane,
                 journal,
                 personal: None,
+                whole_ask: None,
             })
         }
 
@@ -328,7 +341,10 @@ mod lane {
         }
 
         /// Cancel unfinished runs and join the lane's threads.
-        pub async fn close(self) -> Result<(), String> {
+        pub async fn close(mut self) -> Result<(), String> {
+            if let Some(listener) = self.whole_ask.take() {
+                listener.close().await;
+            }
             let closed = tokio::task::spawn_blocking(move || self.lane.close())
                 .await
                 .map_err(|error| format!("join the inference lane's close: {error}"))
@@ -414,6 +430,7 @@ mod tests {
 
     fn stub() -> Option<InferenceLaneSettings> {
         Some(InferenceLaneSettings {
+            agent_endpoints: Vec::new(),
             embedding: None,
             recall: Default::default(),
             model: InferenceModelSettings::Stub,
@@ -452,6 +469,7 @@ mod tests {
         };
         let owner = OwnerSettings {
             inference: Some(InferenceLaneSettings {
+                agent_endpoints: Vec::new(),
                 embedding: None,
                 recall: Default::default(),
                 model,
@@ -544,6 +562,7 @@ mod tests {
         };
         let set_model = |row: String, device, max_tokens| {
             Some(InferenceLaneSettings {
+                agent_endpoints: Vec::new(),
                 embedding: None,
                 recall: Default::default(),
                 model: InferenceModelSettings::Library {

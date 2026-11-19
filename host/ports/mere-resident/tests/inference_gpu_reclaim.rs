@@ -95,6 +95,7 @@ async fn reclaim(autodiff: bool, checkpoint: mesh::CheckpointClass) {
     });
     let mut settings = owner(Some(trains));
     settings.inference = Some(InferenceLaneSettings {
+        agent_endpoints: Vec::new(),
         embedding: None,
         recall: Default::default(),
         model: InferenceModelSettings::Library {

@@ -26,10 +26,7 @@ pub fn endpoint_name() -> String {
     return format!(r"\\.\pipe\djinn-inference-route-test-{}", Uuid::new_v4());
     #[cfg(not(windows))]
     return std::env::temp_dir()
-        .join(format!(
-            "djinn-inference-route-test-{}.sock",
-            Uuid::new_v4()
-        ))
+        .join(format!("di-{}.sock", Uuid::new_v4()))
         .display()
         .to_string();
 }
@@ -47,11 +44,25 @@ pub fn keeper_host() -> Arc<PersonaeHost<InMemoryStorage>> {
     ))
 }
 
+fn inference_declaration() -> ostiary::declaration::AppDeclaration {
+    ostiary::declaration::AppDeclaration {
+        routes: vec![ostiary::declaration::NamePattern::exact(INFERENCE_ASK_ROUTE)],
+        ..Default::default()
+    }
+}
+
+pub fn grant_inference(grants: &djinn::door::app_admission::AppRouteGrants) {
+    use mere_resident::applications::{grant_for, install};
+    let grant = grant_for(&AppId::new("turnstone"), &inference_declaration(), None);
+    install(grants, vec![grant]);
+}
+
 pub async fn open(endpoint: &str, app: &str) -> Result<AppBrokerClient, AppClientError> {
-    AppBrokerClient::open_route_at(
+    AppBrokerClient::open_declared_route_at(
         endpoint,
         AppId::new(app),
         AppRouteId::new(INFERENCE_ASK_ROUTE).unwrap(),
+        inference_declaration(),
     )
     .await
 }

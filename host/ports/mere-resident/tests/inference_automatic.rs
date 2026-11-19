@@ -169,6 +169,7 @@ async fn exercise_inner(native: bool) {
                 relay_urls: vec![],
             }),
             inference: Some(InferenceLaneSettings {
+                agent_endpoints: Vec::new(),
                 embedding: None,
                 recall: Default::default(),
                 model: InferenceModelSettings::Automatic {
@@ -364,6 +365,7 @@ async fn exercise_inner(native: bool) {
         .unwrap()
         .unwrap();
     let grants = AppRouteGrants::new(AllowedAppRoutes::new([(AppId::new("turnstone"), route)]));
+    common::inference_door::grant_inference(&grants);
     let endpoint = endpoint_name();
     let server_endpoint = endpoint.clone();
     let server = tokio::spawn(async move {

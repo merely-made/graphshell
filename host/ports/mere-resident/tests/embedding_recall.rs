@@ -189,6 +189,7 @@ async fn resident_embedding_process_fixture() {
     let embedding = settings(&model.to_string());
     let owner = OwnerSettings {
         inference: Some(InferenceLaneSettings {
+            agent_endpoints: Vec::new(),
             embedding: Some(embedding.clone()),
             recall: RecallConfig {
                 max_passages: 16,
@@ -325,6 +326,7 @@ async fn resident_embedding_process_fixture() {
         .unwrap()
         .unwrap();
     grants.grant(AppId::new("turnstone"), route);
+    common::inference_door::grant_inference(&grants);
     let endpoint = endpoint_name();
     let server = {
         let endpoint = endpoint.clone();

@@ -231,6 +231,9 @@ impl DjinnResident {
         } else {
             None
         };
+        if !settings.agent_endpoints.is_empty() && personal.is_none() {
+            return Err("agent endpoints require a live personal transport".into());
+        }
         let journal = if library.is_some() {
             let key = identity
                 .derive_keypair(resident_inference::INFERENCE_DATA_SALT)
@@ -321,6 +324,22 @@ impl DjinnResident {
                 return Err(format!(
                     "join private inference log: {error}; close: {closed:?}"
                 ));
+            }
+            if !settings.agent_endpoints.is_empty() {
+                match crate::whole_ask::server::Listener::open(
+                    host.clone(),
+                    inference.lane().clone(),
+                    journal.clone(),
+                    &settings.agent_endpoints,
+                )
+                .await
+                {
+                    Ok(listener) => inference.whole_ask = Some(listener),
+                    Err(error) => {
+                        let closed = inference.close().await.err();
+                        return Err(format!("start whole ask listener: {error}; close: {closed:?}"));
+                    }
+                }
             }
             inference.retain_personal_sync(host.clone());
         }

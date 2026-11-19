@@ -375,3 +375,8 @@ required-features = ["custody-receipt-host"]
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "djinn-ask"
+path = "src/bin/djinn_ask.rs"
+required-features = ["personal-sync"]

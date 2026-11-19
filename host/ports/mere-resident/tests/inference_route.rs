@@ -38,6 +38,7 @@ use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
 
 fn stub_lane() -> Option<InferenceLaneSettings> {
     Some(InferenceLaneSettings {
+        agent_endpoints: Vec::new(),
         embedding: None,
         recall: Default::default(),
         model: InferenceModelSettings::Stub,
@@ -145,6 +146,7 @@ async fn exercise_route(library_model: bool) {
         let expected = provider.bound().generate_prepared(&prepared).unwrap();
         (
             Some(InferenceLaneSettings {
+                agent_endpoints: Vec::new(),
                 embedding: None,
                 recall: Default::default(),
                 model: InferenceModelSettings::Library {
@@ -193,6 +195,7 @@ async fn exercise_route(library_model: bool) {
         .unwrap()
         .expect("the lane registers its route");
     grants.grant(AppId::new("turnstone"), route);
+    common::inference_door::grant_inference(&grants);
 
     let endpoint = endpoint_name();
     let server = {
@@ -369,6 +372,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     assert_eq!(save_library(&data_b).await, row);
     let settings = OwnerSettings {
         inference: Some(InferenceLaneSettings {
+            agent_endpoints: Vec::new(),
             embedding: None,
             recall: Default::default(),
             model: InferenceModelSettings::Library {
@@ -1103,6 +1107,7 @@ async fn a_real_model_cites_exact_retained_versions_and_reopens_its_run() {
     let row = save_pinned_answer_model(&data_root).await;
     let settings = OwnerSettings {
         inference: Some(InferenceLaneSettings {
+            agent_endpoints: Vec::new(),
             embedding: None,
             recall: Default::default(),
             model: InferenceModelSettings::Library {
@@ -1160,6 +1165,7 @@ async fn a_real_model_cites_exact_retained_versions_and_reopens_its_run() {
         .unwrap()
         .unwrap();
     grants.grant(AppId::new("turnstone"), route);
+    common::inference_door::grant_inference(&grants);
     let endpoint = endpoint_name();
     let server = {
         let endpoint = endpoint.clone();
@@ -1694,6 +1700,7 @@ async fn serve_trained_model_for_headed_turnstone() {
     });
     let settings = OwnerSettings {
         inference: Some(InferenceLaneSettings {
+            agent_endpoints: Vec::new(),
             embedding: embedding.clone(),
             recall: distillery::inference::recall::RecallConfig {
                 max_passages: if mixed.as_ref().is_some_and(|v| v["claim_support"] == true) {
@@ -1766,6 +1773,7 @@ async fn serve_trained_model_for_headed_turnstone() {
             .unwrap()
             .unwrap();
         grants.grant(AppId::new("turnstone"), route);
+        common::inference_door::grant_inference(&grants);
         // Opt-in receiving fixture: the same broker supplies the normal
         // wallet-backed clip custody route alongside inference. Both cold
         // processes use this marked wallet; no host-side fallback key exists.
@@ -2331,6 +2339,7 @@ async fn probe_bounded_cross_source_answers() {
     };
     let settings = OwnerSettings {
         inference: Some(InferenceLaneSettings {
+            agent_endpoints: Vec::new(),
             embedding: None,
             recall: config.clone(),
             model: InferenceModelSettings::Library {
@@ -2448,3 +2457,6 @@ async fn probe_bounded_cross_source_answers() {
         "incomplete frozen cases: {incomplete:?}"
     );
 }
+
+#[path = "inference_route/whole_ask.rs"]
+mod whole_ask;

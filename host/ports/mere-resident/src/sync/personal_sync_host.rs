@@ -426,9 +426,9 @@ impl PersonalSyncHost {
         self.graph
     }
 
-    /// Borrow the existing graph carrier for the resident's attested compute
-    /// discovery protocol. Discovery still checks current graph readers.
-    #[cfg(feature = "inference-stages")]
+    /// Borrow the personal graph carrier for inference protocols. Each protocol
+    /// checks the authenticated peer against its own admission policy.
+    #[cfg(feature = "inference")]
     pub(crate) fn stage_transport(&self) -> &P2pandaTransport {
         self.network.transport()
     }

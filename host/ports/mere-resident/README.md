@@ -378,6 +378,40 @@ the installed Djinn binary retains its separate gate.
 See the
 [resident inference plan](../../design_docs/archive_docs/2026-10-28/2026-10-15_resident_inference_and_recall_plan.md).
 
+### Submit a whole ask from an agent
+
+An inference-enabled Djinn can offer its local library model to named agent
+endpoints over its personal iroh connection. Enable encrypted personal sync on
+the executor, select a local library model and set its token limit. On each
+client, create a dedicated 32-byte seed once in a private directory. On macOS
+or Linux, for example, run `(set -C; umask 077; openssl rand 32 > agent.key)` with a
+new filename. Keep that file on the client. Run `djinn-ask agent.key public-key`
+and add the printed public key to the executor's `inference.agent_endpoints`
+array. Restart the resident after changing grants. The default array is empty.
+
+Obtain the M4's current ticket from the `sync.ticket` field of
+`djinn --resident-status` on the M4. Keep one UUID per logical ask in the
+agent's task record, along with the target endpoint and the exact question.
+
+```sh
+djinn-ask agent.key submit "$M4_TICKET" "$REQUEST_UUID" < question.txt
+djinn-ask second-laptop.key get "$M4_TICKET" "$RUN"
+```
+
+For an owner-selected relay, put its URL in the M4's personal-sync
+`relay_urls` and set `DJINN_ASK_RELAY_URL` to that URL on the client.
+
+A successful submit returns JSON with the executor's public endpoint and the
+`run` handle. The M4 has committed the question to its encrypted run journal
+by this point and can finish after the client disconnects. If the reply is
+lost, repeat the same submit on the original agent identity. Changing the
+question under that UUID is refused. Another authorized laptop can use the
+handle to get the status and terminal output from the M4 without a local
+model. A nonterminal status can be polled with the same command. The M4 must
+be reachable for this CLI read. The existing personal journal separately
+replicates the ask to keyed graph devices. A grant allows both submission and
+reading a whole-ask result whose handle the agent knows.
+
 ## Publishing
 
 `0.0.2` is the source version of this workspace resident, not a crates.io

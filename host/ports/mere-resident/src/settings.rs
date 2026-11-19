@@ -187,6 +187,9 @@ pub struct OwnerSettings {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct InferenceLaneSettings {
+    /// Agent carrier public keys permitted to submit whole asks and read their results.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agent_endpoints: Vec<String>,
     /// Optional guarded vector projection over retained sources. Requires the
     /// inference-embedding build feature; it never acquires a model or source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
