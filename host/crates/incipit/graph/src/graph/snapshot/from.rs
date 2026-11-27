@@ -18,13 +18,13 @@ use super::super::import_records::import_records_from_legacy_provenance;
 use super::super::*;
 use crate::address::{address_from_url, detect_mime};
 use crate::persistence::{
-    GraphSnapshot, PersistedCouplingResponse, PersistedEdge, PersistedFieldExtent,
-    PersistedFieldLifecycle, PersistedNodeSelector,
+    GraphSnapshot, PersistedCouplingResponse, PersistedFieldExtent, PersistedFieldLifecycle,
+    PersistedNodeSelector, PersistedSurfaceEdge,
 };
 
+use crate::persistence_surface_edge::restore_surface_edge;
 pub(crate) use mere::model::edge_decode::{
     mark_legacy_containment_sidecars_as_derived, payload_from_persisted, payload_from_persisted_at,
-    restore_persisted_payload,
 };
 
 impl Graph {
@@ -33,14 +33,14 @@ impl Graph {
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        pedge: &PersistedEdge,
+        pedge: &PersistedSurfaceEdge,
     ) {
         let existing = self.find_edge_key(from, to);
         let mut payload = existing
             .and_then(|key| self.inner.edge(key))
             .map(|e| (**e).clone())
-            .unwrap_or_else(EdgePayload::new);
-        let structural_changes = restore_persisted_payload(&mut payload, pedge);
+            .unwrap_or_else(SurfaceEdge::new);
+        let structural_changes = restore_surface_edge(&mut payload, pedge);
         if pedge.semantic.is_some() || pedge.traversal.is_some() || !payload.is_empty() {
             match existing {
                 Some(key) => *self.get_edge_mut(key).expect("existing edge") = payload,

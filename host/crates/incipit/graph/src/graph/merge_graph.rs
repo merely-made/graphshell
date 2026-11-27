@@ -14,10 +14,11 @@ use mere::session::{MergeGraph, MergePart, MergeTouch};
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::Graph;
 use super::capture::{CapturedDelta, replay_captured_deltas_onto};
 use super::revert::{self, Part, Touched};
-use super::{Graph, ProvenanceSubKind};
 use crate::types::NodeDerivation;
+use mere::profile::core::{self, ids};
 
 impl MergeGraph for Graph {
     fn part_of(edit: &CapturedDelta) -> Option<Part> {
@@ -60,7 +61,7 @@ impl MergeGraph for Graph {
         self.node_derivations(key)?
             .into_iter()
             .find(|derivation| {
-                derivation.sub_kind == ProvenanceSubKind::CopiedFrom
+                derivation.predicate == core::iri(ids::REL_PROVENANCE_COPIED_FROM)
                     && derivation.source_graph.as_deref() == Some(container)
             })
             .and_then(|derivation| Uuid::parse_str(&derivation.source_node).ok())
@@ -107,7 +108,7 @@ impl MergeGraph for Graph {
         Some(CapturedDelta::ReplayRecordNodeDerivationById {
             node_id: node.to_string(),
             derivation: NodeDerivation {
-                sub_kind: ProvenanceSubKind::MergedFrom,
+                predicate: core::iri(ids::REL_PROVENANCE_MERGED_FROM).into(),
                 source_node: origin.to_string(),
                 source_graph: container,
             },

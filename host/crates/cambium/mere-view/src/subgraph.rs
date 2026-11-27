@@ -32,14 +32,17 @@ use incipit::forme::{
     SubgraphSpec,
 };
 use kernel::graph::Graph;
+use kernel::workspace::{self, ids as ws};
+use mere::model::RelationSelector;
 use mere::model::coverage::CoverageNote;
-use mere::model::{EdgeFamily, RelationSelector};
+use mere::profile::core::ids as core;
+use mere::profile::intern::TermId;
 use serde::{Deserialize, Serialize};
 
 pub mod classifier;
-mod saved;
 #[cfg(feature = "query")]
 mod held;
+mod saved;
 
 /// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -349,7 +352,7 @@ impl SessionSubgraphs {
     /// live re-derivation (`reconcile` / `preview_reconcile`); a no-op elsewhere
     /// (`Branched`'s `parent_spec` is lineage, not an active derivation rule).
     /// Returns whether the toggle applied.
-    pub fn toggle_family_selector(&mut self, id: SubgraphId, family: EdgeFamily) -> bool {
+    pub fn toggle_family_selector(&mut self, id: SubgraphId, family: TermId) -> bool {
         let Some(g) = self.subgraphs.iter_mut().find(|g| g.id == id) else {
             return false;
         };
@@ -463,8 +466,7 @@ pub fn try_derive_members(graph: &Graph, spec: &SubgraphSpec) -> Result<DerivedM
     {
         #[cfg(feature = "query")]
         {
-            let result =
-                mere::query::sparql_resource_members(graph, query, member_variable)?;
+            let result = mere::query::sparql_resource_members(graph, query, member_variable)?;
             return Ok(DerivedMembers {
                 members: result.members,
                 missing_resources: result.missing_resources,
@@ -503,50 +505,36 @@ pub fn try_derive_members(graph: &Graph, spec: &SubgraphSpec) -> Result<DerivedM
 fn selectors_from_spec(spec: &SubgraphSpec) -> Vec<RelationSelector> {
     spec.selectors
         .iter()
-        .filter_map(|s| edge_family_from_str(s).map(RelationSelector::Family))
+        .filter_map(|s| edge_family_from_str(s).map(workspace::family_selector))
         .collect()
 }
 
-/// Parse a relation-family name to an [`EdgeFamily`] (the projection-toggle vocabulary).
-fn edge_family_from_str(name: &str) -> Option<EdgeFamily> {
-    Some(match name.to_ascii_lowercase().as_str() {
-        "semantic" => EdgeFamily::Semantic,
-        "traversal" => EdgeFamily::Traversal,
-        "containment" => EdgeFamily::Containment,
-        "arrangement" => EdgeFamily::Arrangement,
-        "imported" => EdgeFamily::Imported,
-        "provenance" => EdgeFamily::Provenance,
-        _ => return None,
-    })
+/// Parse a relation-family name, in any case, to its family (the
+/// projection-toggle vocabulary).
+fn edge_family_from_str(name: &str) -> Option<TermId> {
+    workspace::family_named(name).filter(|family| EDGE_FAMILIES.contains(family))
 }
 
 /// Format a relation family to the opaque selector-string vocabulary
 /// [`edge_family_from_str`] parses — its inverse.
-fn edge_family_str(family: EdgeFamily) -> &'static str {
-    match family {
-        EdgeFamily::Semantic => "semantic",
-        EdgeFamily::Traversal => "traversal",
-        EdgeFamily::Containment => "containment",
-        EdgeFamily::Arrangement => "arrangement",
-        EdgeFamily::Imported => "imported",
-        EdgeFamily::Provenance => "provenance",
-    }
+fn edge_family_str(family: TermId) -> &'static str {
+    workspace::family_name(family)
 }
 
 /// The relation families a Linked subgraph's spec can filter its derivation walk to
 /// (Subgraph Card selector/family editing chips).
-pub const EDGE_FAMILIES: [EdgeFamily; 6] = [
-    EdgeFamily::Semantic,
-    EdgeFamily::Traversal,
-    EdgeFamily::Containment,
-    EdgeFamily::Arrangement,
-    EdgeFamily::Imported,
-    EdgeFamily::Provenance,
+pub const EDGE_FAMILIES: [TermId; 6] = [
+    core::FAMILY_SEMANTIC,
+    ws::FAMILY_TRAVERSAL,
+    core::FAMILY_CONTAINMENT,
+    ws::FAMILY_ARRANGEMENT,
+    core::FAMILY_IMPORTED,
+    core::FAMILY_PROVENANCE,
 ];
 
 /// Whether `family` is present in a subgraph spec's selector-string list (a Subgraph
 /// Card selector chip's checked state).
-pub fn spec_has_family(spec: &SubgraphSpec, family: EdgeFamily) -> bool {
+pub fn spec_has_family(spec: &SubgraphSpec, family: TermId) -> bool {
     let name = edge_family_str(family);
     spec.selectors.iter().any(|s| s.eq_ignore_ascii_case(name))
 }

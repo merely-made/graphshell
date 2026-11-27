@@ -14,9 +14,7 @@ use eidetic::PrivacyClass;
 use identity::{IdentityProvider, InMemoryProvider};
 use incipit_session::personal_sync::*;
 use kernel::graph::Graph;
-use mere::model::EdgeAssertion;
 use mere::model::author::Author;
-use mere::model::{EdgeFamily, RelationKind, SemanticSubKind};
 use muniment::{MemoryBackend, RedbBackend};
 use murm_sync::JoinedSpace;
 use p2panda_core::SigningKey;
@@ -35,11 +33,11 @@ const GRAPH: [u8; 32] = [0x77; 32];
 const A: Uuid = Uuid::from_u128(0xa1);
 const B: Uuid = Uuid::from_u128(0xb2);
 
-fn relation() -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Cites,
-        label: None,
-    }
+fn relation() -> pandect::personal_sync::RelationClaim {
+    pandect::personal_sync::RelationClaim::new(
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
+        None,
+    )
 }
 
 async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, String) {
@@ -81,7 +79,7 @@ async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, St
         .author(vec![PersonalGraphEvent::AssertRelation {
             from: A,
             to: B,
-            assertion: relation(),
+            relation: relation(),
             assertion_version: None,
             statement_id: None,
             asserted_at_ms: None,
@@ -93,7 +91,7 @@ async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, St
         .author(vec![PersonalGraphEvent::AssertRelation {
             from: A,
             to: B,
-            assertion: relation(),
+            relation: relation(),
             assertion_version: None,
             statement_id: None,
             asserted_at_ms: None,
@@ -109,15 +107,13 @@ async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, St
     )
 }
 
-fn assertion_statements(
-    projection: &SyncProjection<Graph>,
-) -> Vec<mere::model::SemanticStatement> {
+fn assertion_statements(projection: &SyncProjection<Graph>) -> Vec<mere::model::SemanticStatement> {
     let from = projection.graph.get_node_key_by_id(A).unwrap();
     let to = projection.graph.get_node_key_by_id(B).unwrap();
     projection
         .graph
         .projected_relations_between(from, to)
-        .flat_map(|(_, edge)| edge.held_assertions().cloned())
+        .flat_map(|(_, edge)| edge.payload().held_assertions().cloned())
         .collect()
 }
 
@@ -162,14 +158,11 @@ async fn p1_sync_rebuilding_preserves_assertion_ids() {
     );
 }
 
-fn statement_event(kind: SemanticSubKind, id: &str, time: u64) -> PersonalGraphEvent {
+fn statement_event(kind: mere::profile::intern::TermId, id: &str, time: u64) -> PersonalGraphEvent {
     PersonalGraphEvent::AssertRelation {
         from: A,
         to: B,
-        assertion: EdgeAssertion::Semantic {
-            sub_kind: kind,
-            label: None,
-        },
+        relation: pandect::personal_sync::RelationClaim::new(mere::profile::core::iri(kind), None),
         assertion_version: None,
         statement_id: Some(id.into()),
         asserted_at_ms: Some(time),
@@ -182,7 +175,7 @@ async fn p1_sync_refuses_conflicting_ids_without_losing_valid_assertions() {
     let (mut replica, _, _) = assertion_fixture().await;
     replica
         .author(vec![statement_event(
-            SemanticSubKind::Supports,
+            mere::profile::core::ids::REL_SUPPORTS,
             "urn:co-op:one",
             100,
         )])
@@ -191,7 +184,7 @@ async fn p1_sync_refuses_conflicting_ids_without_losing_valid_assertions() {
     let before = assertion_statements(&replica.projection_with(&IncipitFold).await.unwrap());
     let refusal = replica
         .author(vec![statement_event(
-            SemanticSubKind::Contradicts,
+            mere::profile::core::ids::REL_CONTRADICTS,
             "urn:co-op:one",
             200,
         )])
@@ -206,7 +199,7 @@ async fn p1_sync_refuses_conflicting_ids_without_losing_valid_assertions() {
     );
     replica
         .author(vec![statement_event(
-            SemanticSubKind::Contradicts,
+            mere::profile::core::ids::REL_CONTRADICTS,
             "urn:co-op:two",
             200,
         )])
@@ -324,7 +317,7 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
             PersonalGraphEvent::AssertRelation {
                 from: A,
                 to: B,
-                assertion: relation(),
+                relation: relation(),
                 assertion_version: None,
                 statement_id: None,
                 asserted_at_ms: None,
@@ -494,7 +487,10 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
         alice_projection
             .graph
             .projected_relations()
-            .filter(|(_, relation)| matches!(relation.kind, RelationKind::Semantic(_)))
+            .filter(|(_, relation)| {
+                relation.kind.family() == mere::profile::core::ids::FAMILY_SEMANTIC
+                    && !relation.kind.is_open()
+            })
             .count(),
         1
     );
@@ -688,7 +684,9 @@ async fn concurrent_scalar_edits_are_exposed_and_secret_facets_are_refused() {
         projection
             .graph
             .projected_relations()
-            .filter(|(_, relation)| relation.kind.family() == EdgeFamily::Semantic)
+            .filter(
+                |(_, relation)| relation.kind.family() == mere::profile::core::ids::FAMILY_SEMANTIC
+            )
             .count(),
         0
     );

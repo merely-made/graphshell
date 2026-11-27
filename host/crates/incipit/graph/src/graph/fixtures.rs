@@ -23,8 +23,8 @@ use euclid::default::Point2D;
 use uuid::Uuid;
 
 use super::{
-    Coupling, EdgeAssertion, EdgeKey, Field, Graph, Node, NodeFacetStore, NodeKey, RelationKey,
-    RelationSelector,
+    Coupling, EdgeKey, Field, Graph, Node, NodeFacetStore, NodeKey, RelationClaim, RelationKey,
+    RelationSelector, SurfaceEdge,
 };
 use mere::model::edge_payload::EdgePayload;
 
@@ -39,7 +39,7 @@ pub trait GraphFixtures {
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        assertion: EdgeAssertion,
+        relation: RelationClaim,
     ) -> Option<RelationKey>;
     fn assert_semantic_predicate(
         &mut self,
@@ -67,7 +67,7 @@ pub trait GraphFixtures {
     fn add_field(&mut self, field: Field);
     fn add_coupling(&mut self, coupling: Coupling);
     fn get_node_mut(&mut self, key: NodeKey) -> Option<&mut Node>;
-    fn get_edge_mut(&mut self, key: EdgeKey) -> Option<&mut EdgePayload>;
+    fn get_edge_mut(&mut self, key: EdgeKey) -> Option<&mut SurfaceEdge>;
     fn get_relation_mut(&mut self, key: RelationKey) -> Option<&mut EdgePayload>;
     /// The facet store, unchecked: a test that must hold a graph checked open
     /// would refuse. Production installs through `install_facets`.
@@ -89,9 +89,9 @@ impl GraphFixtures for Graph {
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        assertion: EdgeAssertion,
+        relation: RelationClaim,
     ) -> Option<RelationKey> {
-        Graph::assert_relation(self, from, to, assertion)
+        Graph::assert_relation(self, from, to, relation)
     }
     fn assert_semantic_predicate(
         &mut self,
@@ -141,7 +141,7 @@ impl GraphFixtures for Graph {
     fn get_node_mut(&mut self, key: NodeKey) -> Option<&mut Node> {
         Graph::get_node_mut(self, key)
     }
-    fn get_edge_mut(&mut self, key: EdgeKey) -> Option<&mut EdgePayload> {
+    fn get_edge_mut(&mut self, key: EdgeKey) -> Option<&mut SurfaceEdge> {
         Graph::get_edge_mut(self, key)
     }
     fn get_relation_mut(&mut self, key: RelationKey) -> Option<&mut EdgePayload> {

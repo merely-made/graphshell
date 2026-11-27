@@ -14,7 +14,7 @@
 use std::collections::BTreeSet;
 
 use kernel::graph::NodeKey;
-use mere::model::{EdgeFamily, RelationSelector, SemanticSubKind};
+use mere::model::RelationSelector;
 
 use super::arrangement_goldens::topic_fixture;
 use crate::canvas::Canvas;
@@ -127,7 +127,9 @@ fn linked_pairs(canvas: &Canvas) -> Vec<(uuid::Uuid, uuid::Uuid)> {
 }
 
 /// The topic fixture's links are open predicates, one semantic-family cell.
-const LINKS: RelationSelector = RelationSelector::Family(EdgeFamily::Semantic);
+fn links() -> RelationSelector {
+    RelationSelector::family(mere::profile::core::ids::FAMILY_SEMANTIC)
+}
 
 #[test]
 fn every_physics_channel_runs_once_with_its_readers_live_and_once_more_when_its_key_moves() {
@@ -148,7 +150,12 @@ fn every_physics_channel_runs_once_with_its_readers_live_and_once_more_when_its_
     {
         let focus = canvas.focused_key();
         let served = canvas.law_inputs();
-        let bare = crate::canvas::law_inputs::law_inputs_over(canvas.graph(), &canvas.hidden_edges, None, None);
+        let bare = crate::canvas::law_inputs::law_inputs_over(
+            canvas.graph(),
+            &canvas.hidden_edges,
+            None,
+            None,
+        );
         for mass in PhysicsMassSource::ALL {
             assert_eq!(served.mass_values(mass), bare.mass_values(mass));
             assert_eq!(served.masses(mass), bare.masses(mass));
@@ -176,14 +183,18 @@ fn every_physics_channel_runs_once_with_its_readers_live_and_once_more_when_its_
         .map(|(x, y)| (member(&canvas, x), member(&canvas, y)))
         .find(|&(x, y)| x != y && !linked.contains(&(x, y)) && !linked.contains(&(y, x)))
         .expect("an unlinked pair");
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Cites));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
     read_everything(&mut canvas);
     assert_eq!(canvas.channels.physics_runs(), runs(2), "structure moved");
 
     // A view change, the graph's structure unmoved: every fact once more.
     let structure = canvas.physics_view_key().structure;
     let (c, d) = linked_pairs(&canvas)[0];
-    assert!(canvas.hide_relation_between_members(c, d, LINKS));
+    assert!(canvas.hide_relation_between_members(c, d, links()));
     assert_eq!(canvas.physics_view_key().structure, structure);
     read_everything(&mut canvas);
     assert_eq!(canvas.channels.physics_runs(), runs(3), "the view moved");
@@ -201,7 +212,7 @@ fn every_physics_channel_runs_once_with_its_readers_live_and_once_more_when_its_
     );
 
     // A hide that changes nothing moves no key.
-    assert!(!canvas.hide_relation_between_members(c, d, LINKS));
+    assert!(!canvas.hide_relation_between_members(c, d, links()));
     read_everything(&mut canvas);
     assert_eq!(
         canvas.channels.physics_runs(),
@@ -251,17 +262,17 @@ fn every_hide_and_show_that_changes_the_view_bumps_its_revision() {
 
     // Controls: nothing hidden, so no show changes the view.
     let mut at = view(&canvas);
-    assert!(!canvas.show_relation_between_members(a, b, LINKS));
+    assert!(!canvas.show_relation_between_members(a, b, links()));
     assert!(!canvas.show_edge_between_members(a, b));
     assert_eq!(canvas.show_all_edges(), 0);
     assert_eq!(canvas.hide_selected_edges(), 0);
     assert_eq!(view(&canvas), at, "a show or hide that changes nothing");
 
-    let did = canvas.hide_relation_between_members(a, b, LINKS);
+    let did = canvas.hide_relation_between_members(a, b, links());
     changed(&canvas, &mut at, did, "hide_relation_between_members");
-    assert!(!canvas.hide_relation_between_members(a, b, LINKS));
+    assert!(!canvas.hide_relation_between_members(a, b, links()));
     assert_eq!(view(&canvas), at, "a no-op hide leaves it");
-    let did = canvas.show_relation_between_members(a, b, LINKS);
+    let did = canvas.show_relation_between_members(a, b, links());
     changed(&canvas, &mut at, did, "show_relation_between_members");
 
     let did = canvas.hide_edge_between_members(c, d);

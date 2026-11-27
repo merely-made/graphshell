@@ -5,12 +5,13 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
+use crate::graph::snapshot::payload_from_persisted;
 
 #[test]
 fn legacy_resource_migration_surface_placed_claims_need_no_resource_origin_resolution() {
     let baseline = baseline(&["https://a.test/old", "https://b.test/"]);
     for predicate in [
-        predicate_iri(SemanticSubKind::UserGrouped),
+        mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED),
         "https://vocab.test/custom",
     ] {
         let mut entries = Vec::new();
@@ -181,15 +182,22 @@ fn legacy_resource_migration_new_carried_conflicted_placement_refuses_with_known
 #[test]
 fn legacy_resource_migration_canonical_family_records_keep_exact_ids_without_aggregate_copies() {
     let baseline = baseline(&["https://a.test/old", "https://b.test/"]);
-    let kinds: Vec<_> = [(2u32, 7), (4, 7), (5, 9)]
-        .into_iter()
-        .flat_map(|(family, count)| (0..count).map(move |sub| (family << 24) | sub))
-        .map(|tag| super::super::super::RelationKind::from_tag(tag).unwrap())
+    // Every containment, imported and provenance predicate but merged-from.
+    use mere::profile::core::{self as core_pack, ids};
+    let kinds: Vec<_> = core_pack::terms()
+        .iter()
+        .filter(|(id, entry)| {
+            matches!(
+                entry.family_id,
+                Some(ids::FAMILY_CONTAINMENT | ids::FAMILY_IMPORTED | ids::FAMILY_PROVENANCE)
+            ) && *id != ids::REL_PROVENANCE_MERGED_FROM
+        })
+        .map(|(_, entry)| entry.iri.clone())
         .collect();
     assert_eq!(kinds.len(), 23);
     let mut all = EdgePayload::new();
     for kind in &kinds {
-        all.assert_relation(aggregate_assertion(*kind));
+        all.assert_relation(kind);
     }
     let exact_ids: BTreeSet<_> = all
         .assertions()
@@ -224,16 +232,16 @@ fn legacy_resource_migration_canonical_family_records_keep_exact_ids_without_agg
     for edge in &snapshot.resource_edges {
         for statement in payload_from_persisted(edge).assertions() {
             assert_eq!(
-                super::super::super::built_in_relation_stratum(statement.relation_kind()),
-                GraphStratum::Resource
+                crate::workspace::predicate_stratum(&statement.predicate),
+                Some(GraphStratum::Resource)
             );
         }
     }
     for edge in &snapshot.edges {
         for statement in payload_from_persisted(edge).assertions() {
             assert_eq!(
-                super::super::super::built_in_relation_stratum(statement.relation_kind()),
-                GraphStratum::Surface
+                crate::workspace::predicate_stratum(&statement.predicate),
+                Some(GraphStratum::Surface)
             );
         }
     }
@@ -268,10 +276,10 @@ fn legacy_resource_migration_aggregate_original_pair_survives_withdrawal_and_typ
         "https://b.test/",
     ]);
     let mut claim = EdgePayload::new();
-    claim.assert_relation(EdgeAssertion::Provenance {
-        sub_kind: ProvenanceSubKind::ClippedFrom,
-    });
-    let legacy_kind = super::super::super::RelationKind::Provenance(ProvenanceSubKind::ClippedFrom);
+    claim.assert_relation(mere::profile::core::iri(
+        mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM,
+    ));
+    let legacy_kind = ("Provenance", "ClippedFrom");
     let mint = Author::person("mint");
     let mut journal = GraphJournal::new();
     journal.record_as(mint, exact_legacy(1, 3, legacy_kind));
@@ -384,11 +392,14 @@ fn legacy_resource_migration_aggregate_original_pair_survives_withdrawal_and_typ
 #[test]
 fn legacy_resource_migration_preserves_baseline_handles_and_uncertainty_with_surface_controls() {
     let mut baseline = baseline(&["https://a.test/current", "https://b.test/current"]);
-    let mut held = payload("unknown", predicate_iri(SemanticSubKind::Cites), None);
+    let mut held = payload(
+        "unknown",
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
+        None,
+    );
     held.push_persisted_semantic_statement(SemanticStatement {
         statement_id: "group".into(),
-        predicate: predicate_iri(SemanticSubKind::UserGrouped).into(),
-        recognized_sub_kind: Some(SemanticSubKind::UserGrouped),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED).into(),
         label: Some("surface control".into()),
         graph_scope: GraphScope::User,
         provenance_iri: Some("https://group-author.test/".into()),
@@ -397,12 +408,12 @@ fn legacy_resource_migration_preserves_baseline_handles_and_uncertainty_with_sur
         withdrawn: None,
         basis: Default::default(),
     });
-    held.assert_relation(EdgeAssertion::Imported {
-        sub_kind: ImportedSubKind::BookmarkFolder,
-    });
-    held.assert_relation(EdgeAssertion::Provenance {
-        sub_kind: ProvenanceSubKind::ClippedFrom,
-    });
+    held.assert_relation(crate::workspace::iri(
+        mere::profile::core::ids::REL_IMPORTED_BOOKMARK_FOLDER,
+    ));
+    held.assert_relation(crate::workspace::iri(
+        mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM,
+    ));
     let a = baseline.get_node_key_by_id(Uuid::from_u128(1)).unwrap();
     let b = baseline.get_node_key_by_id(Uuid::from_u128(2)).unwrap();
     baseline.connect_surface(a, b, held.clone());

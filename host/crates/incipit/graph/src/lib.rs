@@ -29,11 +29,15 @@ pub mod persistence;
 /// re-exported through [`persistence`]. Separate file to keep `persistence.rs`
 /// under the per-file ceiling.
 pub mod persistence_fields;
+/// The surface edge record's persisted form (declared-lens D22).
+pub mod persistence_surface_edge;
 /// The surface half of the RDF projection and the contribution importer: the
 /// legacy snapshot adapter, which leaves with the kernel at P8.
 pub mod rdf;
 pub mod time;
 pub mod types;
+/// Graphshell's workspace pack: the surface's traversal and arrangement terms.
+pub mod workspace;
 
 #[cfg(test)]
 mod tests;

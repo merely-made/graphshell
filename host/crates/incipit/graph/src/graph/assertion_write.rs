@@ -61,7 +61,6 @@ impl std::error::Error for StatementWriteError {}
 fn matches_spec(statement: &SemanticStatement, spec: &SemanticStatementSpec) -> bool {
     statement.withdrawn.is_none()
         && statement.predicate == spec.predicate
-        && statement.recognized_sub_kind == spec.recognized_sub_kind
         && statement.graph_scope == spec.graph_scope
         && statement.provenance_iri == spec.provenance_iri
         && statement.basis.same_reason_as(&spec.basis)

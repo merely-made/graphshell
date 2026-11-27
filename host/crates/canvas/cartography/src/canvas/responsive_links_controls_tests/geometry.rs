@@ -6,10 +6,10 @@
 
 use super::*;
 use kernel::geometry::PortablePoint;
-use kernel::graph::apply::add_node;
 use kernel::graph::Graph;
+use kernel::graph::apply::add_node;
 use mere::model::AssertionBasis;
-use mere::model::{GraphStratum, SemanticStatementSpec, SemanticSubKind, predicate_iri};
+use mere::model::{GraphStratum, SemanticStatementSpec};
 use uuid::Uuid;
 
 pub(super) fn alias_graph() -> (Graph, [Uuid; 4], Vec<(String, Uuid, Uuid)>) {
@@ -52,8 +52,7 @@ pub(super) fn alias_graph() -> (Graph, [Uuid; 4], Vec<(String, Uuid, Uuid)>) {
                 keys[source_from],
                 keys[source_to],
                 SemanticStatementSpec {
-                    predicate: predicate_iri(SemanticSubKind::Cites).into(),
-                    recognized_sub_kind: Some(SemanticSubKind::Cites),
+                    predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                     label: Some(format!("alias assertion {index}")),
                     basis: AssertionBasis {
                         evidence: vec![format!("urn:alias-evidence:{index}")],
@@ -228,8 +227,8 @@ fn exact_assertion_hide_removes_only_that_reason_from_the_painted_source_bucket(
                     from,
                     to,
                     SemanticStatementSpec {
-                        predicate: predicate_iri(SemanticSubKind::Cites).into(),
-                        recognized_sub_kind: Some(SemanticSubKind::Cites),
+                        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+                            .into(),
                         label: Some(label.into()),
                         basis: AssertionBasis {
                             evidence: vec![format!("urn:independent-evidence:{label}")],
@@ -301,8 +300,7 @@ fn more_than_numen_appearance_limit_refuses_without_truncating_rest_paths() {
                 from,
                 to,
                 SemanticStatementSpec {
-                    predicate: predicate_iri(SemanticSubKind::Cites).into(),
-                    recognized_sub_kind: Some(SemanticSubKind::Cites),
+                    predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                     label: Some(format!("bounded link {index}")),
                     ..Default::default()
                 },
@@ -344,8 +342,7 @@ fn self_link_keeps_its_resting_arch_while_other_links_respond() {
             node_key,
             node_key,
             SemanticStatementSpec {
-                predicate: predicate_iri(SemanticSubKind::Cites).into(),
-                recognized_sub_kind: Some(SemanticSubKind::Cites),
+                predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                 label: Some("ordinary self link".into()),
                 ..Default::default()
             },

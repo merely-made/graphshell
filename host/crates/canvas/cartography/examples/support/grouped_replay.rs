@@ -7,13 +7,12 @@
 //! Direct Canvas replay of an authored grouped dynamics recipe. This adapter
 //! observes only public Canvas group membership, roles, and positions.
 
-use kernel::geometry::PortablePoint;
-use kernel::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
-use kernel::graph::{Graph, NodeKey};
 use cartography::canvas::Canvas;
 use cartography::canvas::dynamics_spec::{DynamicsSpec, Node as DynamicsNode};
 use cartography::canvas::physics_catalog::PhysicsKindSource;
-use mere::model::{EdgeAssertion, SemanticSubKind};
+use kernel::geometry::PortablePoint;
+use kernel::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
+use kernel::graph::{Graph, NodeKey};
 use seiche::Role;
 use serde::Deserialize;
 use serde_json::json;
@@ -231,10 +230,10 @@ fn build_graph(case: &Case) -> Result<(Graph, Vec<NodeKey>), String> {
             GraphDelta::AssertRelation {
                 from,
                 to,
-                assertion: EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::UserGrouped,
-                    label: Some("grouped replay fixture".into()),
-                },
+                relation: kernel::graph::RelationClaim::with_label(
+                    mere::profile::core::ids::REL_USER_GROUPED,
+                    Some("grouped replay fixture".into()),
+                ),
                 asserter_iri: "urn:mere:seiche:grouped-replay".into(),
             },
         );

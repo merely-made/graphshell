@@ -40,7 +40,6 @@ fn pair(from: Uuid, to: Uuid, handle: &str) -> CapturedDelta {
         SemanticStatement {
             statement_id: handle.into(),
             predicate: "https://vocab.test/relation".into(),
-            recognized_sub_kind: None,
             label: None,
             graph_scope: crate::types::GraphScope::User,
             provenance_iri: Some("https://people.test/source".into()),
@@ -53,7 +52,11 @@ fn pair(from: Uuid, to: Uuid, handle: &str) -> CapturedDelta {
     CapturedDelta::ReplaySetResourceEdgesByIds {
         from_resource_id: from.to_string(),
         to_resource_id: to.to_string(),
-        edges: source.persisted_edges_between(a, b),
+        edges: source
+            .persisted_edges_between(a, b)
+            .into_iter()
+            .map(|edge| edge.edge)
+            .collect(),
     }
 }
 

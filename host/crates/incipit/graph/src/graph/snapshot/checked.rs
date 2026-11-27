@@ -240,18 +240,24 @@ fn validate_resource_columns(
             schema: snapshot.assertion_schema,
         });
     }
-    for (column, edges) in [
-        ("edges", snapshot.edges.as_slice()),
-        ("resource_edges", snapshot.resource_edges.as_slice()),
+    // Each row: whether it holds records, and whether it holds a legacy sidecar.
+    let surface = snapshot
+        .edges
+        .iter()
+        .map(|edge| (edge.assertions.is_some(), edge.has_legacy_assertion_data()));
+    let resource = snapshot
+        .resource_edges
+        .iter()
+        .map(|edge| (edge.assertions.is_some(), edge.has_legacy_assertion_data()));
+    for (column, rows) in [
+        ("edges", surface.collect::<Vec<_>>()),
+        ("resource_edges", resource.collect()),
     ] {
-        for (edge_index, edge) in edges.iter().enumerate() {
-            if edge.assertions.is_some() && edge.has_legacy_assertion_data() {
+        for (edge_index, (records, legacy)) in rows.into_iter().enumerate() {
+            if records && legacy {
                 return Err(ResourceSnapshotError::MixedAssertionFormat { column, edge_index });
             }
-            if snapshot.assertion_schema == 1
-                && edge.assertions.is_none()
-                && edge.has_legacy_assertion_data()
-            {
+            if snapshot.assertion_schema == 1 && !records && legacy {
                 return Err(ResourceSnapshotError::MissingCanonicalAssertions {
                     column,
                     edge_index,

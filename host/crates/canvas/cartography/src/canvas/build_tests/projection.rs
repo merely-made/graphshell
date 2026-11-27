@@ -247,7 +247,9 @@ fn content_projection_drives_all_shown_pairs_through_topology_draw_and_hit() {
     let hidden = HashSet::from([crate::canvas::EdgeCell {
         from: a,
         to: b,
-        selector: RelationSelector::Semantic(SemanticSubKind::Cites),
+        selector: mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CITES,
+        )),
     }]);
     assert_eq!(visible_relation_edges(&graph, &hidden).len(), 11);
     let visible = visible_link_appearances(&graph, &view, &HashSet::new(), &hidden, |_| 36.0);
@@ -281,13 +283,7 @@ fn content_projection_reaches_score_edges_and_fold_boundary_accounting() {
         &[crate::ORDER_TIMELINE, crate::WEIGHT_RECENCY],
         None,
     );
-    let spiral = crate::project_spiral_score(
-        &graph,
-        &channels,
-        crate::ORDER_TIMELINE,
-        None,
-        None,
-    );
+    let spiral = crate::project_spiral_score(&graph, &channels, crate::ORDER_TIMELINE, None, None);
     assert_eq!(spiral.projection.edges.len(), 13);
     assert_eq!(
         spiral.projection.nodes.len(),

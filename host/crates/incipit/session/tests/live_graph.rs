@@ -124,7 +124,6 @@ fn later_missing_target_rejects_entire_batch_and_capture() {
 
 use incipit_session::addressable_graph::AddressableGraphStore;
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
-use mere::model::{ArrangementSubKind, ContainmentSubKind, EdgeAssertion, SemanticSubKind};
 use pandect::{ChangeKind, GraphId, GraphSessionManifest, SessionError, SessionId};
 use serde_json::{Value, json};
 use std::{
@@ -190,8 +189,7 @@ fn fixture() -> (Graph, Uuid, Uuid) {
                 ra,
                 rb,
                 mere::model::SemanticStatementSpec {
-                    predicate: mere::model::predicate_iri(SemanticSubKind::Cites).into(),
-                    recognized_sub_kind: Some(SemanticSubKind::Cites),
+                    predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                     label: Some(label.into()),
                     basis: mere::model::AssertionBasis {
                         note: Some(label.into()),
@@ -361,11 +359,8 @@ fn canonical(mut value: Value, baseline: &Graph, created: Option<Uuid>) -> Value
     );
     value
 }
-fn semantic(kind: SemanticSubKind, label: &str) -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: kind,
-        label: Some(label.into()),
-    }
+fn semantic(kind: mere::profile::intern::TermId, label: &str) -> kernel::graph::RelationClaim {
+    kernel::graph::RelationClaim::with_label(kind, Some(label.into()))
 }
 
 #[test]
@@ -373,20 +368,21 @@ fn current_live_relation_commands_reject_the_retired_decay_field() {
     let command = LiveCommand::AssertRelation {
         from: Uuid::from_u128(1),
         to: Uuid::from_u128(2),
-        assertion: semantic(SemanticSubKind::Cites, "independent reason"),
+        relation: semantic(mere::profile::core::ids::REL_CITES, "independent reason"),
     };
     let current = serde_json::to_value(&command).unwrap();
-    assert!(
-        current["AssertRelation"]["assertion"]["Semantic"]
-            .get("decay_progress")
-            .is_none()
+    // A command names its predicate by IRI; the retired decay field has no
+    // place in it and is refused.
+    assert_eq!(
+        current["AssertRelation"]["relation"]["predicate"],
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
     );
+    assert!(current["AssertRelation"].get("assertion").is_none());
     assert!(serde_json::from_value::<LiveCommand>(current.clone()).is_ok());
     for retired_value in [serde_json::Value::Null, serde_json::json!(0.25)] {
         let mut old_command = current.clone();
-        old_command["AssertRelation"]["assertion"]["Semantic"]["decay_progress"] = retired_value;
-        let error = serde_json::from_value::<LiveCommand>(old_command).unwrap_err();
-        assert!(error.to_string().contains("decay_progress"));
+        old_command["AssertRelation"]["relation"]["decay_progress"] = retired_value;
+        assert!(serde_json::from_value::<LiveCommand>(old_command).is_err());
     }
 }
 
@@ -402,22 +398,34 @@ fn six_commands_match_complete_live_deltas_and_retain_exact_replay_history() {
                 .begin_recorded(actor.clone(), Some(baseline.clone()));
             let new = Uuid::from_u128(3100);
             let relation = match case {
-                5 => Some((a, b, semantic(SemanticSubKind::Cites, "source"))),
-                6 => Some((a, a, semantic(SemanticSubKind::Hyperlink, "self"))),
-                7 => Some((a, b, semantic(SemanticSubKind::UserGrouped, "group"))),
+                5 => Some((
+                    a,
+                    b,
+                    semantic(mere::profile::core::ids::REL_CITES, "source"),
+                )),
+                6 => Some((
+                    a,
+                    a,
+                    semantic(mere::profile::core::ids::REL_HYPERLINK, "self"),
+                )),
+                7 => Some((
+                    a,
+                    b,
+                    semantic(mere::profile::core::ids::REL_USER_GROUPED, "group"),
+                )),
                 8 => Some((
                     a,
                     b,
-                    EdgeAssertion::Containment {
-                        sub_kind: ContainmentSubKind::CollectionMember,
-                    },
+                    kernel::graph::RelationClaim::of(
+                        mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+                    ),
                 )),
                 9 => Some((
                     a,
                     a,
-                    EdgeAssertion::Arrangement {
-                        sub_kind: ArrangementSubKind::FrameMember,
-                    },
+                    kernel::graph::RelationClaim::of(
+                        kernel::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER,
+                    ),
                 )),
                 _ => None,
             };
@@ -450,7 +458,7 @@ fn six_commands_match_complete_live_deltas_and_retain_exact_replay_history() {
                     LiveCommand::AssertRelation {
                         from,
                         to,
-                        assertion,
+                        relation: assertion,
                     }
                 },
             };
@@ -558,7 +566,7 @@ fn six_commands_match_complete_live_deltas_and_retain_exact_replay_history() {
                                 GraphDelta::AssertRelation {
                                     from,
                                     to,
-                                    assertion,
+                                    relation: assertion,
                                     asserter_iri: actor.asserter_iri(),
                                 },
                             );
@@ -705,7 +713,7 @@ fn mandatory_observations_and_changed_hidden_incidents_refuse_without_effects() 
                 GraphDelta::AssertRelation {
                     from,
                     to,
-                    assertion: semantic(SemanticSubKind::Cites, "hidden incident"),
+                    relation: semantic(mere::profile::core::ids::REL_CITES, "hidden incident"),
                     asserter_iri: Author::person("hidden-author").asserter_iri(),
                 },
             );

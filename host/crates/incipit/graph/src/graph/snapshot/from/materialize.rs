@@ -162,13 +162,16 @@ impl Graph {
                 let ordinal = surface_pair_ordinals.entry((from_id, to_id)).or_insert(0);
                 let pair_ordinal = *ordinal;
                 *ordinal += 1;
-                let mut payload =
-                    payload_from_persisted_at(pedge, GraphStratum::Surface, pair_ordinal);
+                let mut payload = crate::persistence_surface_edge::surface_edge_from_persisted_at(
+                    pedge,
+                    GraphStratum::Surface,
+                    pair_ordinal,
+                );
                 if legacy_derived_containment
                     && snapshot.assertion_schema == 0
                     && pedge.assertions.is_none()
                 {
-                    mark_legacy_containment_sidecars_as_derived(&mut payload, pedge);
+                    mark_legacy_containment_sidecars_as_derived(&mut payload.payload, pedge);
                 }
                 for statement in &mut payload.assertions.statements {
                     statement.normalize_legacy_asserter();

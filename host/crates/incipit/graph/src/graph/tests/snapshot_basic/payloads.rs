@@ -65,7 +65,7 @@ fn statement_bucket_survives_snapshot_roundtrip() {
     let payload = resource_payload(&restored, ra, rb);
     assert_eq!(payload.semantic_statements().len(), 2);
     assert!(payload.semantic_statements().iter().any(|statement| {
-        statement.recognized_sub_kind == Some(SemanticSubKind::Cites)
+        statement.predicate == mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
             && statement.predicate == "https://mere.computer/ns/rel#cites"
             && statement.graph_scope == crate::types::GraphScope::Default
             && statement.statement_id == "stmt-edge-1"
@@ -73,7 +73,7 @@ fn statement_bucket_survives_snapshot_roundtrip() {
             && statement.asserted_at_ms == Some(1_720_000_000_123)
     }));
     assert!(payload.semantic_statements().iter().any(|statement| {
-        statement.recognized_sub_kind.is_none()
+        crate::workspace::id(&statement.predicate).is_none()
             && statement.predicate == "https://schema.org/citation"
             && statement.graph_scope == crate::types::GraphScope::Source
             && statement.statement_id == "stmt-edge-2"
@@ -162,7 +162,8 @@ fn legacy_node_metadata_columns_migrate_once_into_facets() {
         "2026-07-27".into(),
     )];
     legacy.derivations = vec![NodeDerivation {
-        sub_kind: ProvenanceSubKind::CopiedFrom,
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_COPIED_FROM)
+            .into(),
         source_node: "source-node".into(),
         source_graph: Some("source-graph".into()),
     }];

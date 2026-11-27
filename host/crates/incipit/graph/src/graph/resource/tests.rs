@@ -79,7 +79,7 @@ fn shown_resource_is_explicit_and_references_guard_inverse_creation() {
 
 #[test]
 fn resource_pair_rejects_conflicting_handles_before_replacing_truth() {
-    use crate::graph::{EdgePayload, SemanticStatement, SemanticSubKind};
+    use crate::graph::{EdgePayload, SemanticStatement};
     let mut graph = Graph::new();
     let ids: Vec<_> = ["https://a.test/", "https://b.test/", "https://c.test/"]
         .into_iter()
@@ -92,8 +92,7 @@ fn resource_pair_rejects_conflicting_handles_before_replacing_truth() {
     let mut payload = EdgePayload::new();
     payload.push_persisted_semantic_statement(SemanticStatement {
         statement_id: "stable-handle".into(),
-        predicate: crate::graph::predicate_iri(SemanticSubKind::Cites).into(),
-        recognized_sub_kind: Some(SemanticSubKind::Cites),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
         label: Some("original".into()),
         graph_scope: crate::types::GraphScope::Default,
         provenance_iri: Some("https://alice.test/".into()),
@@ -106,8 +105,7 @@ fn resource_pair_rejects_conflicting_handles_before_replacing_truth() {
     let mut aggregate_only = original.clone();
     aggregate_only.assertions = None;
     aggregate_only.semantic = Some(Default::default());
-    aggregate_only.semantic.as_mut().unwrap().sub_kinds =
-        vec![crate::persistence::PersistedSemanticSubKind::Cites];
+    aggregate_only.semantic.as_mut().unwrap().sub_kinds = vec!["Cites".to_owned()];
     assert!(!graph.set_resource_edges_between(ids[0], ids[1], &[aggregate_only.clone()]));
     assert!(!graph.set_resource_edges_between(ids[0], ids[1], &[aggregate_only]));
     assert!(
@@ -219,7 +217,7 @@ fn vocabulary_term_identity_preserves_fragments_query_and_case() {
 
 #[test]
 fn exact_term_records_and_resource_edge_endpoints_survive_checked_load() {
-    use crate::graph::{EdgePayload, SemanticStatement, SemanticSubKind};
+    use crate::graph::{EdgePayload, SemanticStatement};
     let mut graph = Graph::new();
     let terms = [
         ResourceNode::for_term("https://vocab.test/concepts#Cat"),
@@ -237,8 +235,7 @@ fn exact_term_records_and_resource_edge_endpoints_survive_checked_load() {
     let mut payload = EdgePayload::new();
     payload.push_persisted_semantic_statement(SemanticStatement {
         statement_id: "exact-vocabulary-assertion".into(),
-        predicate: crate::graph::predicate_iri(SemanticSubKind::SameEntityAs).into(),
-        recognized_sub_kind: Some(SemanticSubKind::SameEntityAs),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_SAME_ENTITY_AS).into(),
         label: None,
         graph_scope: crate::types::GraphScope::Default,
         provenance_iri: Some("https://author.test/".into()),

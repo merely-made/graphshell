@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::super::*;
-use crate::persistence::{PersistedSemanticEdgeData, PersistedSemanticSubKind};
+use crate::persistence::PersistedSemanticEdgeData;
 use mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI;
 
 #[test]
@@ -23,7 +23,6 @@ fn legacy_statement_load_preserves_ids_times_and_known_attribution() {
                 b,
                 SemanticStatementSpec {
                     predicate: "https://schema.org/citation".into(),
-                    recognized_sub_kind: Some(SemanticSubKind::Cites),
                     label: None,
                     graph_scope: GraphScope::Default,
                     provenance_iri: Some(asserter.into()),
@@ -73,11 +72,10 @@ fn aggregate_only_snapshots_receive_unknown_attribution_for_both_predicate_forms
             b,
             SemanticStatementSpec {
                 predicate: if recognized {
-                    predicate_iri(SemanticSubKind::Cites).into()
+                    mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into()
                 } else {
                     "https://example.test/relates".into()
                 },
-                recognized_sub_kind: recognized.then_some(SemanticSubKind::Cites),
                 label: Some("old citation".into()),
                 ..Default::default()
             },
@@ -87,7 +85,7 @@ fn aggregate_only_snapshots_receive_unknown_attribution_for_both_predicate_forms
         snapshot.edges[0].assertions = None;
         snapshot.edges[0].semantic = Some(PersistedSemanticEdgeData {
             sub_kinds: if recognized {
-                vec![PersistedSemanticSubKind::Cites]
+                vec!["Cites".to_owned()]
             } else {
                 vec![]
             },

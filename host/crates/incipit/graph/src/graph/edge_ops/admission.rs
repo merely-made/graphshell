@@ -11,37 +11,27 @@ impl Graph {
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        assertion: EdgeAssertion,
+        relation: RelationClaim,
     ) -> Option<RelationKey> {
-        self.assert_relation_as(
-            from,
-            to,
-            assertion,
-            self.write_author().asserter_iri(),
-            None,
-        )
+        self.assert_relation_as(from, to, relation, self.write_author().asserter_iri(), None)
     }
 
     pub(crate) fn assert_relation_as(
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        assertion: EdgeAssertion,
+        relation: RelationClaim,
         asserter_iri: String,
         asserted_at_ms: Option<u64>,
     ) -> Option<RelationKey> {
-        if let EdgeAssertion::Semantic {
-            sub_kind, label, ..
-        } = assertion
-        {
+        if relation.is_semantic() {
             return self
                 .assert_semantic_statement(
                     from,
                     to,
                     SemanticStatementSpec {
-                        predicate: super::super::predicate_iri(sub_kind).into(),
-                        recognized_sub_kind: Some(sub_kind),
-                        label,
+                        predicate: relation.predicate,
+                        label: relation.label,
                         graph_scope: GraphScope::Default,
                         provenance_iri: Some(asserter_iri),
                         asserted_at_ms,
@@ -50,15 +40,11 @@ impl Graph {
                 )
                 .and_then(|(edge, outcome)| outcome.changed.then_some(edge));
         }
-        let kind = match &assertion {
-            EdgeAssertion::Containment { sub_kind } => RelationKind::Containment(*sub_kind),
-            EdgeAssertion::Arrangement { sub_kind } => RelationKind::Arrangement(*sub_kind),
-            EdgeAssertion::Imported { sub_kind } => RelationKind::Imported(*sub_kind),
-            EdgeAssertion::Provenance { sub_kind } => RelationKind::Provenance(*sub_kind),
-            EdgeAssertion::Semantic { .. } => unreachable!(),
-        };
-        let derived = is_derived_containment(kind);
-        let stratum = super::super::built_in_relation_stratum(kind);
+        let predicate = relation.predicate.as_str();
+        let derived = is_derived_containment(predicate);
+        // A non-semantic predicate is a term of the core or workspace table.
+        let stratum = crate::workspace::predicate_stratum(predicate)
+            .unwrap_or_else(|| super::super::default_predicate_stratum(predicate));
         if derived
             && self.derived_output_id_is_retained_for_pair(
                 match stratum {
@@ -67,17 +53,18 @@ impl Graph {
                 },
                 from,
                 to,
-                kind,
+                predicate,
             )
         {
             return None;
         }
         let key = self.relation_bucket(from, to, stratum).ok()?;
-        if derived && self.derived_output_id_is_retained(key, kind) {
+        if derived && self.derived_output_id_is_retained(key, predicate) {
             return None;
         }
         if !self.get_relation_mut(key)?.assert_relation_with_context(
-            assertion,
+            predicate,
+            None,
             Some(asserter_iri),
             if derived {
                 None
@@ -88,7 +75,7 @@ impl Graph {
             return None;
         }
         if derived {
-            self.normalize_derived_membership(key, kind);
+            self.normalize_derived_membership(key, predicate);
         }
         self.bump_revision();
         self.capture_statement_bucket(key);
@@ -99,19 +86,18 @@ impl Graph {
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        assertion: EdgeAssertion,
+        relation: RelationClaim,
         asserter_iri: String,
         asserted_at_ms: Option<u64>,
     ) -> Option<RelationKey> {
-        if let EdgeAssertion::Semantic { sub_kind, label } = assertion {
+        if relation.is_semantic() {
             return self
                 .assert_surface_semantic_statement(
                     from,
                     to,
                     SemanticStatementSpec {
-                        predicate: super::super::predicate_iri(sub_kind).into(),
-                        recognized_sub_kind: Some(sub_kind),
-                        label,
+                        predicate: relation.predicate,
+                        label: relation.label,
                         graph_scope: GraphScope::Default,
                         provenance_iri: Some(asserter_iri),
                         asserted_at_ms,
@@ -120,62 +106,52 @@ impl Graph {
                 )
                 .and_then(|(edge, outcome)| outcome.changed.then_some(edge));
         }
-        let derived_kind = match &assertion {
-            EdgeAssertion::Containment { sub_kind }
-                if matches!(
-                    sub_kind,
-                    super::super::ContainmentSubKind::UrlPath
-                        | super::super::ContainmentSubKind::Domain
-                ) =>
-            {
-                Some(RelationKind::Containment(*sub_kind))
-            },
-            _ => None,
-        };
+        let predicate = relation.predicate.as_str();
+        let derived = is_derived_containment(predicate);
         if !self.inner.contains_node(from) || !self.inner.contains_node(to) {
             return None;
         }
         if let Some(edge_key) = self.find_edge_key(from, to) {
-            if let Some(kind) = derived_kind {
-                if self.derived_output_id_is_retained(RelationKey::Surface(edge_key), kind) {
-                    return None;
-                }
+            if derived
+                && self.derived_output_id_is_retained(RelationKey::Surface(edge_key), predicate)
+            {
+                return None;
             }
             // Existing edge: assert onto its payload. A real change (a new relation on the pair —
             // a multiplicity bump a weighted signal reads) advances the revision.
             let changed = {
                 let payload = self.get_edge_mut(edge_key)?;
                 payload.assert_relation_with_context(
-                    assertion,
+                    predicate,
+                    None,
                     Some(asserter_iri.clone()),
                     asserted_at_ms,
                 )
             };
             if changed {
-                if let Some(kind) = derived_kind {
-                    self.normalize_derived_membership(RelationKey::Surface(edge_key), kind);
+                if derived {
+                    self.normalize_derived_membership(RelationKey::Surface(edge_key), predicate);
                 }
                 self.bump_revision();
                 return Some(RelationKey::Surface(edge_key));
             }
             return None;
         }
-        if let Some(kind) = derived_kind {
-            if self.derived_output_id_is_retained_for_pair("surface", from, to, kind) {
-                return None;
-            }
+        if derived && self.derived_output_id_is_retained_for_pair("surface", from, to, predicate) {
+            return None;
         }
-        let mut payload = EdgePayload::new();
+        let mut payload = SurfaceEdge::new();
         if !payload.assert_relation_with_context(
-            assertion,
+            predicate,
+            None,
             Some(asserter_iri.clone()),
             asserted_at_ms,
         ) {
             return None;
         }
         let edge_key = self.connect_surface(from, to, payload);
-        if let Some(kind) = derived_kind {
-            self.normalize_derived_membership(RelationKey::Surface(edge_key), kind);
+        if derived {
+            self.normalize_derived_membership(RelationKey::Surface(edge_key), predicate);
         }
         self.bump_revision();
         Some(RelationKey::Surface(edge_key))
@@ -183,7 +159,7 @@ impl Graph {
 
     /// Derived containment is a rule output, not authored history. Its ID is
     /// stable for this directed source bucket and its time remains undated.
-    pub(super) fn normalize_derived_membership(&mut self, key: RelationKey, kind: RelationKind) {
+    pub(super) fn normalize_derived_membership(&mut self, key: RelationKey, predicate: &str) {
         let endpoints = match key {
             RelationKey::Surface(key) => self.inner.inner().edge_endpoints(key).map(|(a, b)| {
                 (
@@ -208,12 +184,12 @@ impl Graph {
         let Some((stratum, from, to)) = endpoints else {
             return;
         };
-        let id = derived_containment_statement_id(stratum, from, to, kind);
+        let id = derived_containment_statement_id(stratum, from, to, predicate);
         if self.find_semantic_statement(&id).is_some() {
             return;
         }
         for statement in &mut self.get_relation_mut(key).unwrap().assertions.statements {
-            if !statement.is_held() || statement.relation_kind() != kind {
+            if !statement.is_held() || statement.predicate != predicate {
                 continue;
             }
             statement.statement_id = id.clone();
@@ -230,11 +206,7 @@ impl Graph {
         }
     }
 
-    pub(super) fn derived_output_id_is_retained(
-        &self,
-        key: RelationKey,
-        kind: RelationKind,
-    ) -> bool {
+    pub(super) fn derived_output_id_is_retained(&self, key: RelationKey, predicate: &str) -> bool {
         let endpoints = match key {
             RelationKey::Surface(key) => {
                 self.inner.inner().edge_endpoints(key).and_then(|(a, b)| {
@@ -254,7 +226,7 @@ impl Graph {
                 }),
         };
         endpoints.is_some_and(|(stratum, from, to)| {
-            self.derived_output_id_is_retained_for_identity(stratum, from, to, kind)
+            self.derived_output_id_is_retained_for_identity(stratum, from, to, predicate)
         })
     }
 
@@ -263,7 +235,7 @@ impl Graph {
         stratum: &str,
         from_key: NodeKey,
         to_key: NodeKey,
-        kind: RelationKind,
+        predicate: &str,
     ) -> bool {
         let (Some(from), Some(to)) = (self.get_node(from_key), self.get_node(to_key)) else {
             return false;
@@ -279,7 +251,7 @@ impl Graph {
         } else {
             (from.id, to.id)
         };
-        self.derived_output_id_is_retained_for_identity(stratum, from, to, kind)
+        self.derived_output_id_is_retained_for_identity(stratum, from, to, predicate)
     }
 
     pub(super) fn derived_output_id_is_retained_for_identity(
@@ -287,9 +259,9 @@ impl Graph {
         stratum: &str,
         from: Uuid,
         to: Uuid,
-        kind: RelationKind,
+        predicate: &str,
     ) -> bool {
-        let id = derived_containment_statement_id(stratum, from, to, kind);
+        let id = derived_containment_statement_id(stratum, from, to, predicate);
         self.find_semantic_statement(&id).is_some()
     }
 
@@ -297,7 +269,7 @@ impl Graph {
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        sub_kind: SemanticSubKind,
+        predicate: &str,
         label: Option<String>,
         graph_scope: GraphScope,
     ) -> Option<RelationKey> {
@@ -305,8 +277,7 @@ impl Graph {
             from,
             to,
             SemanticStatementSpec {
-                predicate: super::super::predicate_iri(sub_kind).into(),
-                recognized_sub_kind: Some(sub_kind),
+                predicate: predicate.into(),
                 label,
                 graph_scope,
                 provenance_iri: Some(self.write_author().asserter_iri()),
@@ -318,7 +289,7 @@ impl Graph {
     }
 
     /// Assert an **open predicate** semantic relation from `from` to `to`,
-    /// identified by an IRI rather than a closed [`SemanticSubKind`]. Creates the
+    /// identified by an IRI no pack declares. Creates the
     /// pair-local edge bucket if absent and appends one open semantic statement to
     /// it; an edge carrying only such a statement still reports the `Semantic`
     /// family. Returns the edge, or `None` if either endpoint is missing or the
@@ -344,7 +315,6 @@ impl Graph {
             from,
             to,
             SemanticStatementSpec {
-                recognized_sub_kind: None,
                 predicate,
                 label: None,
                 graph_scope,

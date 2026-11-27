@@ -8,8 +8,7 @@ use super::super::*;
 
 fn same_reason(at_ms: Option<u64>) -> SemanticStatementSpec {
     SemanticStatementSpec {
-        predicate: predicate_iri(SemanticSubKind::Cites).into(),
-        recognized_sub_kind: Some(SemanticSubKind::Cites),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
         graph_scope: GraphScope::User,
         provenance_iri: Some("urn:author:one".into()),
         label: Some("same reason".into()),
@@ -441,7 +440,6 @@ fn authored_missing_time_is_stamped_but_imported_missing_time_stays_undated() {
     let imported = SemanticStatement::new(
         "urn:imported".into(),
         None,
-        None,
         GraphScope::Default,
         Some("urn:source".into()),
         None,
@@ -466,7 +464,6 @@ fn imported_withdrawal_checks_resource_bucket_pair_ownership() {
     let other_to = graph.add_node("https://d.test/".into(), Default::default());
     let mut spec = same_reason(Some(10));
     spec.predicate = "urn:open:resource-predicate".into();
-    spec.recognized_sub_kind = None;
     let (owner, assertion) = graph
         .try_assert_semantic_reason(from, to, spec.clone())
         .unwrap();

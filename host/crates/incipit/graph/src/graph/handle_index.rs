@@ -145,9 +145,11 @@ impl Graph {
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        payload: EdgePayload,
+        payload: impl Into<super::SurfaceEdge>,
     ) -> EdgeKey {
-        let key = self.inner.connect(from, to, payload.into());
+        let key = self
+            .inner
+            .connect(from, to, mere::model::Shared::new(payload.into()));
         self.note_relation_handles(RelationKey::Surface(key));
         key
     }

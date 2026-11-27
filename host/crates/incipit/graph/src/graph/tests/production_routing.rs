@@ -37,104 +37,145 @@ fn truth(graph: &Graph) -> serde_json::Value {
 fn spec(predicate: &str, source: &str) -> SemanticStatementSpec {
     SemanticStatementSpec {
         predicate: predicate.into(),
-        recognized_sub_kind: sub_kind_from_iri(predicate),
         provenance_iri: Some(source.into()),
         asserted_at_ms: Some(10),
         ..Default::default()
     }
 }
 
-fn semantic(kind: SemanticSubKind) -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: kind,
-        label: None,
-    }
+fn semantic(kind: mere::profile::intern::TermId) -> crate::graph::RelationClaim {
+    crate::graph::RelationClaim::of(kind)
 }
 
 #[test]
 fn production_routing_all_fixed_families_have_exact_captures_and_controls() {
     let mut cases = Vec::new();
     for kind in [
-        SemanticSubKind::Hyperlink,
-        SemanticSubKind::AgentDerived,
-        SemanticSubKind::Cites,
-        SemanticSubKind::Quotes,
-        SemanticSubKind::Summarizes,
-        SemanticSubKind::Elaborates,
-        SemanticSubKind::ExampleOf,
-        SemanticSubKind::Supports,
-        SemanticSubKind::Contradicts,
-        SemanticSubKind::Questions,
-        SemanticSubKind::SameEntityAs,
-        SemanticSubKind::DuplicateOf,
-        SemanticSubKind::CanonicalMirrorOf,
-        SemanticSubKind::DependsOn,
-        SemanticSubKind::Blocks,
-        SemanticSubKind::NextStep,
+        mere::profile::core::ids::REL_HYPERLINK,
+        mere::profile::core::ids::REL_AGENT_DERIVED,
+        mere::profile::core::ids::REL_CITES,
+        mere::profile::core::ids::REL_QUOTES,
+        mere::profile::core::ids::REL_SUMMARIZES,
+        mere::profile::core::ids::REL_ELABORATES,
+        mere::profile::core::ids::REL_EXAMPLE_OF,
+        mere::profile::core::ids::REL_SUPPORTS,
+        mere::profile::core::ids::REL_CONTRADICTS,
+        mere::profile::core::ids::REL_QUESTIONS,
+        mere::profile::core::ids::REL_SAME_ENTITY_AS,
+        mere::profile::core::ids::REL_DUPLICATE_OF,
+        mere::profile::core::ids::REL_CANONICAL_MIRROR_OF,
+        mere::profile::core::ids::REL_DEPENDS_ON,
+        mere::profile::core::ids::REL_BLOCKS,
+        mere::profile::core::ids::REL_NEXT_STEP,
     ] {
-        cases.push((semantic(kind), RelationSelector::Semantic(kind), true));
+        cases.push((
+            semantic(kind),
+            mere::model::RelationSelector::predicate(crate::workspace::iri(kind)),
+            true,
+        ));
     }
     cases.push((
-        semantic(SemanticSubKind::UserGrouped),
-        RelationSelector::Semantic(SemanticSubKind::UserGrouped),
+        semantic(mere::profile::core::ids::REL_USER_GROUPED),
+        mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_USER_GROUPED,
+        )),
         false,
     ));
     for (kind, resource) in [
-        (ContainmentSubKind::UrlPath, true),
-        (ContainmentSubKind::Domain, true),
-        (ContainmentSubKind::FileSystem, true),
-        (ContainmentSubKind::ClipSource, true),
-        (ContainmentSubKind::UserFolder, false),
-        (ContainmentSubKind::NotebookSection, false),
-        (ContainmentSubKind::CollectionMember, false),
+        (mere::profile::core::ids::REL_CONTAINMENT_URL_PATH, true),
+        (mere::profile::core::ids::REL_CONTAINMENT_DOMAIN, true),
+        (mere::profile::core::ids::REL_CONTAINMENT_FILESYSTEM, true),
+        (mere::profile::core::ids::REL_CONTAINMENT_CLIP_SOURCE, true),
+        (mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER, false),
+        (
+            mere::profile::core::ids::REL_CONTAINMENT_NOTEBOOK_SECTION,
+            false,
+        ),
+        (
+            mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+            false,
+        ),
     ] {
         cases.push((
-            EdgeAssertion::Containment { sub_kind: kind },
-            RelationSelector::Containment(kind),
+            crate::graph::RelationClaim::of(kind),
+            mere::model::RelationSelector::predicate(crate::workspace::iri(kind)),
             resource,
         ));
     }
     for (kind, resource) in [
-        (ImportedSubKind::RssMembership, true),
-        (ImportedSubKind::FileSystemImport, true),
-        (ImportedSubKind::ArchiveMembership, true),
-        (ImportedSubKind::SharedCollection, true),
-        (ImportedSubKind::BookmarkFolder, false),
-        (ImportedSubKind::HistoryImport, false),
-        (ImportedSubKind::SessionImport, false),
+        (mere::profile::core::ids::REL_IMPORTED_RSS_MEMBERSHIP, true),
+        (
+            mere::profile::core::ids::REL_IMPORTED_FILESYSTEM_IMPORT,
+            true,
+        ),
+        (
+            mere::profile::core::ids::REL_IMPORTED_ARCHIVE_MEMBERSHIP,
+            true,
+        ),
+        (
+            mere::profile::core::ids::REL_IMPORTED_SHARED_COLLECTION,
+            true,
+        ),
+        (
+            mere::profile::core::ids::REL_IMPORTED_BOOKMARK_FOLDER,
+            false,
+        ),
+        (mere::profile::core::ids::REL_IMPORTED_HISTORY_IMPORT, false),
+        (mere::profile::core::ids::REL_IMPORTED_SESSION_IMPORT, false),
     ] {
         cases.push((
-            EdgeAssertion::Imported { sub_kind: kind },
-            RelationSelector::Imported(kind),
+            crate::graph::RelationClaim::of(kind),
+            mere::model::RelationSelector::predicate(crate::workspace::iri(kind)),
             resource,
         ));
     }
     for (kind, resource) in [
-        (ProvenanceSubKind::ClippedFrom, true),
-        (ProvenanceSubKind::ExcerptedFrom, true),
-        (ProvenanceSubKind::SummarizedFrom, true),
-        (ProvenanceSubKind::TranslatedFrom, true),
-        (ProvenanceSubKind::RewrittenFrom, true),
-        (ProvenanceSubKind::GeneratedFrom, true),
-        (ProvenanceSubKind::ExtractedFrom, true),
-        (ProvenanceSubKind::ImportedFromSource, true),
-        (ProvenanceSubKind::CopiedFrom, false),
-        (ProvenanceSubKind::MergedFrom, false),
+        (mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM, true),
+        (
+            mere::profile::core::ids::REL_PROVENANCE_EXCERPTED_FROM,
+            true,
+        ),
+        (
+            mere::profile::core::ids::REL_PROVENANCE_SUMMARIZED_FROM,
+            true,
+        ),
+        (
+            mere::profile::core::ids::REL_PROVENANCE_TRANSLATED_FROM,
+            true,
+        ),
+        (
+            mere::profile::core::ids::REL_PROVENANCE_REWRITTEN_FROM,
+            true,
+        ),
+        (
+            mere::profile::core::ids::REL_PROVENANCE_GENERATED_FROM,
+            true,
+        ),
+        (
+            mere::profile::core::ids::REL_PROVENANCE_EXTRACTED_FROM,
+            true,
+        ),
+        (
+            mere::profile::core::ids::REL_PROVENANCE_IMPORTED_FROM_SOURCE,
+            true,
+        ),
+        (mere::profile::core::ids::REL_PROVENANCE_COPIED_FROM, false),
+        (mere::profile::core::ids::REL_PROVENANCE_MERGED_FROM, false),
     ] {
         cases.push((
-            EdgeAssertion::Provenance { sub_kind: kind },
-            RelationSelector::Provenance(kind),
+            crate::graph::RelationClaim::of(kind),
+            mere::model::RelationSelector::predicate(crate::workspace::iri(kind)),
             resource,
         ));
     }
     for kind in [
-        ArrangementSubKind::FrameMember,
-        ArrangementSubKind::TileGroup,
-        ArrangementSubKind::SplitPair,
+        crate::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER,
+        crate::workspace::ids::REL_ARRANGEMENT_TILE_GROUP,
+        crate::workspace::ids::REL_ARRANGEMENT_SPLIT_PAIR,
     ] {
         cases.push((
-            EdgeAssertion::Arrangement { sub_kind: kind },
-            RelationSelector::Arrangement(kind),
+            crate::graph::RelationClaim::of(kind),
+            mere::model::RelationSelector::predicate(crate::workspace::iri(kind)),
             false,
         ));
     }
@@ -149,7 +190,7 @@ fn production_routing_all_fixed_families_have_exact_captures_and_controls() {
             resource,
             "{selector:?}"
         );
-        assert!(graph.get_relation(key).unwrap().has_relation(selector));
+        assert!(graph.get_relation(key).unwrap().has_relation(&selector));
         assert_eq!(graph.find_edge_key(a, b).is_none(), resource);
         assert_eq!(graph.resource_relations().count(), usize::from(resource));
         let revision = graph.revision();
@@ -165,7 +206,7 @@ fn production_routing_all_fixed_families_have_exact_captures_and_controls() {
         assert!(
             replayed
                 .projected_relations_between(a, b)
-                .any(|(_, payload)| payload.has_relation(selector)),
+                .any(|(_, payload)| payload.has_relation(&selector)),
             "exact replay retains {selector:?}, including session arrangements"
         );
         assert_eq!(truth(&replayed), truth(&graph));
@@ -257,31 +298,31 @@ fn production_routing_selector_retracts_both_held_stores_but_raw_replay_is_surfa
     let raw = CapturedDelta::ReplayAssertRelationByIds {
         from_id: graph.get_node(a).unwrap().id.to_string(),
         to_id: graph.get_node(b).unwrap().id.to_string(),
-        assertion: semantic(SemanticSubKind::Cites),
+        relation: semantic(mere::profile::core::ids::REL_CITES),
     };
     replay_captured_deltas_onto(&mut graph, [raw]);
     let surface = graph.find_edge_key(a, b).unwrap();
-    assert!(
-        graph
-            .get_edge(surface)
-            .unwrap()
-            .has_relation(RelationSelector::Semantic(SemanticSubKind::Cites))
-    );
+    assert!(graph.get_edge(surface).unwrap().has_relation(
+        &mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CITES
+        ))
+    ));
     assert_eq!(graph.resource_relations().count(), 0);
     graph
         .assert_semantic_statement(
             a,
             b,
-            spec(predicate_iri(SemanticSubKind::Cites), "urn:other"),
+            spec(
+                mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
+                "urn:other",
+            ),
         )
         .unwrap();
     apply::assert_relation(
         &mut graph,
         a,
         b,
-        EdgeAssertion::Arrangement {
-            sub_kind: ArrangementSubKind::FrameMember,
-        },
+        crate::graph::RelationClaim::of(crate::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER),
     )
     .unwrap();
     let mut replayed = graph.clone();
@@ -291,18 +332,17 @@ fn production_routing_selector_retracts_both_held_stores_but_raw_replay_is_surfa
         GraphDelta::RetractRelations {
             from: a,
             to: b,
-            selector: RelationSelector::Semantic(SemanticSubKind::Cites),
+            selector: mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                mere::profile::core::ids::REL_CITES,
+            )),
         },
     );
     assert!(matches!(result, GraphDeltaResult::EdgesRemoved(2)));
-    assert!(
-        graph
-            .get_edge(surface)
-            .unwrap()
-            .has_relation(RelationSelector::Arrangement(
-                ArrangementSubKind::FrameMember
-            ))
-    );
+    assert!(graph.get_edge(surface).unwrap().has_relation(
+        &mere::model::RelationSelector::predicate(crate::workspace::iri(
+            crate::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER
+        ))
+    ));
     let retained_resource: Vec<_> = graph.resource_relations().collect();
     assert_eq!(
         retained_resource.len(),
@@ -325,7 +365,10 @@ fn production_routing_selector_retracts_both_held_stores_but_raw_replay_is_surfa
         .assert_semantic_statement(
             a,
             b,
-            spec(predicate_iri(SemanticSubKind::Cites), "urn:held"),
+            spec(
+                mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
+                "urn:held",
+            ),
         )
         .unwrap();
     let retained = graph.to_snapshot().resource_edges;
@@ -335,13 +378,15 @@ fn production_routing_selector_retracts_both_held_stores_but_raw_replay_is_surfa
         graph.replay_retract_relations_by_ids(
             a_id,
             b_id,
-            RelationSelector::Semantic(SemanticSubKind::Cites)
+            mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                mere::profile::core::ids::REL_CITES
+            ))
         ),
         0
     );
     assert_eq!(graph.to_snapshot().resource_edges, retained);
     control
-        .replay_assert_relation_by_ids(a_id, b_id, semantic(SemanticSubKind::Cites))
+        .replay_assert_relation_by_ids(a_id, b_id, semantic(mere::profile::core::ids::REL_CITES))
         .unwrap();
     assert!(control.find_edge_key(a, b).is_some());
     assert_eq!(control.resource_relations().count(), 0);
@@ -350,10 +395,22 @@ fn production_routing_selector_retracts_both_held_stores_but_raw_replay_is_surfa
 #[test]
 fn production_routing_undo_preserves_later_navigation_and_surface_controls() {
     let (mut graph, a, b) = bound_graph();
-    apply::assert_relation(&mut graph, a, b, semantic(SemanticSubKind::UserGrouped)).unwrap();
+    apply::assert_relation(
+        &mut graph,
+        a,
+        b,
+        semantic(mere::profile::core::ids::REL_USER_GROUPED),
+    )
+    .unwrap();
     let before = graph.clone();
     let captured = record(&mut graph);
-    let key = apply::assert_relation(&mut graph, a, b, semantic(SemanticSubKind::Cites)).unwrap();
+    let key = apply::assert_relation(
+        &mut graph,
+        a,
+        b,
+        semantic(mere::profile::core::ids::REL_CITES),
+    )
+    .unwrap();
     let handle = graph.get_relation(key).unwrap().semantic_statements()[0]
         .statement_id
         .clone();
@@ -376,7 +433,9 @@ fn production_routing_undo_preserves_later_navigation_and_surface_controls() {
         graph
             .get_edge(graph.find_edge_key(a, b).unwrap())
             .unwrap()
-            .has_relation(RelationSelector::Semantic(SemanticSubKind::UserGrouped))
+            .has_relation(&mere::model::RelationSelector::predicate(
+                mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED)
+            ))
     );
 }
 
@@ -389,14 +448,18 @@ fn production_routing_live_containment_and_legacy_snapshot_controls_are_separate
     graph.derive_containment_for(child);
     assert!(graph.find_edge_key(child, parent).is_none());
     assert!(graph.resource_relations().any(|(_, _, _, p)| {
-        p.has_relation(RelationSelector::Containment(ContainmentSubKind::UrlPath))
+        p.has_relation(&mere::model::RelationSelector::predicate(
+            mere::profile::core::iri(mere::profile::core::ids::REL_CONTAINMENT_URL_PATH),
+        ))
     }));
     let legacy = Graph::try_from_snapshot(&baseline).unwrap();
     assert!(
         legacy
             .get_edge(legacy.find_edge_key(child, parent).unwrap())
             .unwrap()
-            .has_relation(RelationSelector::Containment(ContainmentSubKind::UrlPath))
+            .has_relation(&mere::model::RelationSelector::predicate(
+                mere::profile::core::iri(mere::profile::core::ids::REL_CONTAINMENT_URL_PATH)
+            ))
     );
     assert_eq!(legacy.resource_relations().count(), 0);
 }
@@ -428,7 +491,6 @@ fn production_routing_semantic_and_literal_handles_cannot_cross_claim_types() {
         let before = truth(&graph);
         let mut statement = SemanticStatement::new(
             "urn:semantic:claim".into(),
-            None,
             None,
             GraphScope::Default,
             Some("urn:author".into()),

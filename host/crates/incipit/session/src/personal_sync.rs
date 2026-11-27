@@ -17,10 +17,10 @@ pub use pandect::personal_sync::*;
 use std::sync::Arc;
 
 use kernel::geometry::PortablePoint;
-use kernel::graph::apply::{GraphDelta, add_node, apply_graph_delta};
 use kernel::graph::Graph;
+use kernel::graph::apply::{GraphDelta, add_node, apply_graph_delta};
 use mere::model::{AssertionBasis, GraphScope};
-use mere::model::{EdgeAssertion, EdgeFamily, RelationKind, RelationSelector, SemanticStatement};
+use mere::model::{RelationSelector, SemanticStatement};
 use muniment::Backend;
 use pandect::SAVED_SCENE_FACET_V3;
 use pandect::access::{ACCESS_HISTORY_FACET, AccessHistory};
@@ -104,20 +104,21 @@ impl PersonalFold<Graph> for IncipitFold {
             PersonalGraphEvent::AssertRelation {
                 from,
                 to,
-                assertion,
+                relation,
                 assertion_version,
                 statement_id,
                 asserted_at_ms,
                 basis,
             } => {
-                if matches!(assertion_version, Some(1))
-                    || matches!(assertion, EdgeAssertion::Semantic { .. })
-                {
+                // Classified on the surface, where arrangement is a family.
+                let relation =
+                    kernel::graph::RelationClaim::new(&relation.predicate, relation.label.clone());
+                if matches!(assertion_version, Some(1)) || relation.is_semantic() {
                     assert_statement(
                         graph,
                         *from,
                         *to,
-                        assertion,
+                        &relation,
                         asserter_iri,
                         statement_id.as_deref().unwrap_or(fallback_id),
                         *asserted_at_ms,
@@ -129,14 +130,14 @@ impl PersonalFold<Graph> for IncipitFold {
                         GraphDelta::ReplayAssertRelationByIds {
                             from_id: *from,
                             to_id: *to,
-                            assertion: assertion.clone(),
+                            relation,
                             asserter_iri: asserter_iri.to_owned(),
                         },
                     );
                 }
             },
             PersonalGraphEvent::RetractRelation { from, to, selector } => {
-                if retract_legacy(graph, *from, *to, *selector, asserter_iri) {
+                if retract_legacy(graph, *from, *to, selector.clone(), asserter_iri) {
                     return Ok(());
                 }
                 apply_graph_delta(
@@ -144,7 +145,7 @@ impl PersonalFold<Graph> for IncipitFold {
                     GraphDelta::ReplayRetractRelationsByIds {
                         from_id: *from,
                         to_id: *to,
-                        selector: *selector,
+                        selector: selector.clone(),
                     },
                 );
             },
@@ -206,28 +207,11 @@ impl PersonalFold<Graph> for IncipitFold {
     }
 }
 
-fn relation_kind(assertion: &EdgeAssertion) -> RelationKind {
-    match assertion {
-        EdgeAssertion::Semantic { sub_kind, .. } => RelationKind::Semantic(*sub_kind),
-        EdgeAssertion::Containment { sub_kind } => RelationKind::Containment(*sub_kind),
-        EdgeAssertion::Arrangement { sub_kind } => RelationKind::Arrangement(*sub_kind),
-        EdgeAssertion::Imported { sub_kind } => RelationKind::Imported(*sub_kind),
-        EdgeAssertion::Provenance { sub_kind } => RelationKind::Provenance(*sub_kind),
-    }
-}
-
-fn assertion_label(assertion: &EdgeAssertion) -> Option<String> {
-    match assertion {
-        EdgeAssertion::Semantic { label, .. } => label.clone(),
-        _ => None,
-    }
-}
-
 fn assert_statement(
     graph: &mut Graph,
     from: Uuid,
     to: Uuid,
-    assertion: &EdgeAssertion,
+    relation: &kernel::graph::RelationClaim,
     asserter: &str,
     id: &str,
     at_ms: Option<u64>,
@@ -241,25 +225,19 @@ fn assert_statement(
             "exact relation assertion references a missing endpoint".into(),
         ));
     };
-    let label = assertion_label(assertion);
+    // Only a semantic relation carries a label.
+    let label = relation
+        .is_semantic()
+        .then(|| relation.label.clone())
+        .flatten();
     let basis = basis.unwrap_or_else(|| AssertionBasis {
         note: label.clone(),
         ..Default::default()
     });
-    let kind = relation_kind(assertion);
-    let predicate = kind
-        .predicate_iri()
-        .expect("assertion relation kinds have canonical predicates")
-        .to_owned();
-    let recognized_sub_kind = match kind {
-        RelationKind::Semantic(sub_kind) => Some(sub_kind),
-        _ => None,
-    };
     let label = basis.note.clone().or(label);
     let statement = SemanticStatement {
         statement_id: id.to_owned(),
-        predicate,
-        recognized_sub_kind,
+        predicate: relation.predicate.clone(),
         label,
         basis,
         graph_scope: GraphScope::Default,
@@ -283,7 +261,7 @@ fn retract_legacy(
     selector: RelationSelector,
     asserter: &str,
 ) -> bool {
-    if selector == RelationSelector::Family(EdgeFamily::Traversal) {
+    if kernel::graph::SurfaceEdge::is_traversal(&selector) {
         return false;
     }
     if let Some((from, to)) = graph
@@ -293,10 +271,11 @@ fn retract_legacy(
         let ids = graph
             .projected_relations_between(from, to)
             .flat_map(|(_, edge)| {
-                edge.held_assertions()
+                edge.payload()
+                    .held_assertions()
                     .filter(|s| {
                         s.provenance_iri.as_deref() == Some(asserter)
-                            && mere::model::selector_matches_kind(selector, s.relation_kind())
+                            && selector.matches(&s.predicate, kernel::workspace::vocabulary())
                     })
                     .map(|s| s.statement_id.clone())
             })

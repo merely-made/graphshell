@@ -4,8 +4,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 use super::*;
+use crate::graph::SemanticStatementSpec;
 use crate::graph::apply::assert_semantic_relation_in_scope;
-use crate::graph::{SemanticStatementSpec, SemanticSubKind};
 use crate::rdf::apply_import;
 use crate::types::{GraphScope, NodeProperty};
 #[allow(unused_imports)]
@@ -29,7 +29,7 @@ fn rich_graph() -> Graph {
         &mut graph,
         a,
         b,
-        SemanticSubKind::Cites,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
         Some("cited in the intro".to_string()),
         GraphScope::Source,
     );

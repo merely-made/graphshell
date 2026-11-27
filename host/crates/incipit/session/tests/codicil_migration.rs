@@ -23,7 +23,6 @@ use eidetic::{
 use euclid::default::Point2D;
 use kernel::graph::apply::assert_relation;
 use kernel::graph::fixtures::GraphFixtures;
-use mere::model::{ContainmentSubKind, EdgeAssertion, RelationKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -69,9 +68,7 @@ fn relation_graph() -> (Graph, String, String) {
         &mut graph,
         from,
         to,
-        EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::UserFolder,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER),
     )
     .expect("legacy sidecar edge");
     let from_id = graph.get_node(from).unwrap().id.to_string();
@@ -131,9 +128,7 @@ fn v3_json_codicil_upgrades_legacy_sidecar_once_and_v4_reopen_keeps_id_and_unkno
         let statement = &assertions[0];
         assert_eq!(
             statement.predicate,
-            RelationKind::Containment(ContainmentSubKind::UserFolder)
-                .predicate_iri()
-                .unwrap()
+            kernel::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER)
         );
         assert_eq!(statement.first_asserted_ms, None);
         assert_eq!(statement.asserted_at_ms, None);

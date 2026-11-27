@@ -225,10 +225,7 @@ pub fn project_canvas_subgraph(
             &mut sub,
             sa,
             sb,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::UserGrouped,
-                label: None,
-            },
+            RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
         );
     }
     // Map the focus into the subgraph (only if it is in scope).

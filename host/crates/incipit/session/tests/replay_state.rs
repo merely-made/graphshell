@@ -164,7 +164,7 @@ use kernel::graph::{
     NodeSelector, ScalarField,
 };
 use mere::model::NodeProperty;
-use mere::model::{ContainmentSubKind, EdgeAssertion, SemanticStatementSpec};
+use mere::model::SemanticStatementSpec;
 use std::sync::{Arc, Mutex};
 
 /// The session edit's two sides: `edit` run on a recording clone of `graph`,
@@ -229,9 +229,8 @@ fn statement(predicate: &str) -> SemanticStatementSpec {
 
 /// A durable Surface edge.
 fn contain(graph: &mut Graph, from: NodeKey, to: NodeKey) {
-    let folder = EdgeAssertion::Containment {
-        sub_kind: ContainmentSubKind::UserFolder,
-    };
+    let folder =
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER);
     graph
         .assert_relation(from, to, folder)
         .expect("Surface edge");

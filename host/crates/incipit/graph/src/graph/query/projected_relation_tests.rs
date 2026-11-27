@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use crate::graph::{ResourceNode, SemanticStatement, SemanticSubKind};
+use crate::graph::{ResourceNode, SemanticStatement};
 use crate::persistence::PersistedResourceRecord;
 use crate::types::GraphScope;
 
@@ -19,10 +19,7 @@ fn projected_rows_keep_owner_direction_multiplicity_and_all_shown_pairs() {
         .assert_relation(
             a,
             b,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::UserGrouped,
-                label: None,
-            },
+            crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
         )
         .unwrap();
     let [ra, rb, unshown] = ["a", "b", "unshown"].map(|suffix| {
@@ -49,8 +46,7 @@ fn projected_rows_keep_owner_direction_multiplicity_and_all_shown_pairs() {
                 let mut payload = EdgePayload::new();
                 payload.push_persisted_semantic_statement(SemanticStatement {
                     statement_id: id.into(),
-                    predicate: crate::graph::predicate_iri(SemanticSubKind::Cites).into(),
-                    recognized_sub_kind: Some(SemanticSubKind::Cites),
+                    predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                     label: Some(id.into()),
                     graph_scope: GraphScope::Default,
                     provenance_iri: Some("https://author.test/".into()),

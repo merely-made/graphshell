@@ -93,7 +93,7 @@ impl CapturedDelta {
             } => {
                 swap(from_id);
                 swap(to_id);
-                remap_ends(edges, &swap);
+                remap_ends(edges.iter_mut().map(|edge| &mut edge.edge), &swap);
             },
             D::ReplaySetImportRecords { import_records } => {
                 for member in import_records.iter_mut().flat_map(|r| &mut r.memberships) {

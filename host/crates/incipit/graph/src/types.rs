@@ -13,8 +13,6 @@ use std::collections::HashMap;
 
 use rkyv::{Archive, Deserialize, Serialize};
 
-use crate::graph::ProvenanceSubKind;
-
 // The assertion model's leaf types moved to `mere::model::types` (engine split
 // P5 L3). Names other repositories use stay public here; the rest are for the
 // kernel only.
@@ -154,8 +152,14 @@ pub struct NodeImportProvenance {
     serde::Deserialize,
 )]
 pub struct NodeDerivation {
-    /// Which provenance relation this is (e.g. [`ProvenanceSubKind::CopiedFrom`]).
-    pub sub_kind: ProvenanceSubKind,
+    /// The provenance predicate's IRI (`provenance.copied-from`, say). One
+    /// stored before L7 names it as `sub_kind`, by name, and reads as the IRI
+    /// it meant (declared-lens D17).
+    #[serde(
+        alias = "sub_kind",
+        deserialize_with = "crate::graph::provenance_predicate"
+    )]
+    pub predicate: String,
     /// The source node's stable id, as a string (matches the kernel's
     /// node-id-as-string convention in persisted records). The object of the
     /// derivation statement.

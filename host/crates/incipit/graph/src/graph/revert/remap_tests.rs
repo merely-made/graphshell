@@ -8,8 +8,8 @@ use serde_json::json;
 
 use super::tests::{facet, id};
 use super::*;
+use crate::graph::SplitOrientation;
 use crate::graph::node_facets::{PROVENANCE_DERIVATIONS, SEMANTIC_PROPERTIES};
-use crate::graph::{EdgeAssertion, ProvenanceSubKind, SemanticSubKind, SplitOrientation};
 use crate::persistence::{
     PersistedCoupling, PersistedCouplingResponse, PersistedField, PersistedFieldLifecycle,
     PersistedNodeSelector,
@@ -59,7 +59,8 @@ fn cases() -> Vec<(CapturedDelta, Vec<&'static str>)> {
         ],
     };
     let derivation = NodeDerivation {
-        sub_kind: ProvenanceSubKind::CopiedFrom,
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_COPIED_FROM)
+            .into(),
         source_node: node(2),
         source_graph: Some(text.clone()),
     };
@@ -188,10 +189,10 @@ fn cases() -> Vec<(CapturedDelta, Vec<&'static str>)> {
             D::ReplayAssertRelationByIds {
                 from_id: node(1),
                 to_id: node(2),
-                assertion: EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::Cites,
-                    label: Some(text.clone()),
-                },
+                relation: crate::graph::RelationClaim::with_label(
+                    mere::profile::core::ids::REL_CITES,
+                    Some(text.clone()),
+                ),
             },
             vec!["/from_id", "/to_id"],
         ),
@@ -199,7 +200,7 @@ fn cases() -> Vec<(CapturedDelta, Vec<&'static str>)> {
             D::ReplaySetEdgesByIds {
                 from_id: node(1),
                 to_id: node(2),
-                edges: vec![edge(1, 2)],
+                edges: vec![edge(1, 2).into()],
             },
             vec![
                 "/from_id",
@@ -378,7 +379,8 @@ fn a_facet_value_is_remapped_only_through_the_ids_it_declares() {
     );
     // Everything else the kernel defines, and anything it does not, carries as written.
     let derivation = vec![NodeDerivation {
-        sub_kind: ProvenanceSubKind::CopiedFrom,
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_COPIED_FROM)
+            .into(),
         source_node: node(2),
         source_graph: Some(node(3)),
     }];

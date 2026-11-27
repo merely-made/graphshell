@@ -10,7 +10,7 @@
 
 use super::Graph;
 use super::resource_content::{ContentError, PendingWrite};
-use crate::persistence::PersistedEdge;
+use crate::persistence::{PersistedEdge, PersistedSurfaceEdge};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
@@ -85,7 +85,7 @@ impl Graph {
         &self,
         from: Uuid,
         to: Uuid,
-        edges: &[PersistedEdge],
+        edges: &[PersistedSurfaceEdge],
     ) -> Result<(), ContentError> {
         let (Some(source), Some(target)) =
             (self.get_node_key_by_id(from), self.get_node_key_by_id(to))
@@ -102,7 +102,7 @@ impl Graph {
             .flat_map(|edge| edge.weight().assertions())
             .map(|statement| statement.statement_id.as_str())
             .collect();
-        let rows = row_handles(edges);
+        let rows = row_handles(edges.iter().map(|edge| &edge.edge));
         if !claims_new_handle(&held, &rows) {
             return Ok(());
         }
@@ -111,9 +111,9 @@ impl Graph {
 }
 
 /// The handles the replacement rows store, a row's repeats collapsing as they do on storage.
-fn row_handles(edges: &[PersistedEdge]) -> Vec<String> {
+fn row_handles<'a>(edges: impl IntoIterator<Item = &'a PersistedEdge>) -> Vec<String> {
     edges
-        .iter()
+        .into_iter()
         .flat_map(|edge| {
             let mut seen = BTreeSet::new();
             edge.retained_assertions()

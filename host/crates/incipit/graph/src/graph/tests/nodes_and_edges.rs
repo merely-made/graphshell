@@ -8,25 +8,19 @@
 
 use super::super::*;
 
-fn hyperlink() -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Hyperlink,
-        label: None,
-    }
+fn hyperlink() -> crate::graph::RelationClaim {
+    crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK)
 }
 
-fn user_grouped(label: Option<&str>) -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::UserGrouped,
-        label: label.map(str::to_string),
-    }
+fn user_grouped(label: Option<&str>) -> crate::graph::RelationClaim {
+    crate::graph::RelationClaim::with_label(
+        mere::profile::core::ids::REL_USER_GROUPED,
+        label.map(str::to_string),
+    )
 }
 
-fn cites() -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Cites,
-        label: None,
-    }
+fn cites() -> crate::graph::RelationClaim {
+    crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES)
 }
 
 #[test]
@@ -194,7 +188,9 @@ fn test_retract_relation_by_sub_kind_between_nodes() {
     let removed = graph.retract_relations(
         a,
         b,
-        RelationSelector::Semantic(SemanticSubKind::UserGrouped),
+        mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_USER_GROUPED,
+        )),
     );
     assert_eq!(removed, 1);
     assert_eq!(
@@ -215,8 +211,16 @@ fn test_retract_relation_by_sub_kind_between_nodes() {
         .next()
         .expect("remaining Resource hyperlink");
     assert!(matches!(edge_key, RelationKey::Resource(_)));
-    assert!(payload.has_relation(RelationSelector::Semantic(SemanticSubKind::Hyperlink)));
-    assert!(!payload.has_relation(RelationSelector::Semantic(SemanticSubKind::UserGrouped)));
+    assert!(
+        payload.has_relation(&mere::model::RelationSelector::predicate(
+            mere::profile::core::iri(mere::profile::core::ids::REL_HYPERLINK)
+        ))
+    );
+    assert!(
+        !payload.has_relation(&mere::model::RelationSelector::predicate(
+            mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED)
+        ))
+    );
 }
 
 #[test]
@@ -254,19 +258,18 @@ fn projected_neighbors_reads_both_strata_and_a_self_loop_once() {
 
 #[test]
 fn retract_relations_where_leaves_what_the_predicate_refuses() {
-    use crate::graph::{EdgeFamily, Retraction, SemanticStatementSpec, predicate_iri};
+    use crate::graph::{Retraction, SemanticStatementSpec};
     use crate::types::GraphScope;
 
     let mut graph = Graph::new();
     let a = graph.add_node("https://a.com".to_string(), Point2D::new(0.0, 0.0));
     let b = graph.add_node("https://b.com".to_string(), Point2D::new(1.0, 1.0));
     for (sub_kind, graph_scope) in [
-        (SemanticSubKind::Cites, GraphScope::User),
-        (SemanticSubKind::Quotes, GraphScope::Source),
+        (mere::profile::core::ids::REL_CITES, GraphScope::User),
+        (mere::profile::core::ids::REL_QUOTES, GraphScope::Source),
     ] {
         let spec = SemanticStatementSpec {
-            predicate: predicate_iri(sub_kind).into(),
-            recognized_sub_kind: Some(sub_kind),
+            predicate: mere::profile::core::iri(sub_kind).into(),
             graph_scope,
             ..Default::default()
         };
@@ -278,8 +281,10 @@ fn retract_relations_where_leaves_what_the_predicate_refuses() {
         "both live on the Resource stratum"
     );
 
-    let semantic = RelationSelector::Family(EdgeFamily::Semantic);
-    let done = graph.retract_relations_where(a, b, semantic, |s| s.graph_scope == GraphScope::User);
+    let semantic = mere::model::RelationSelector::family(mere::profile::core::ids::FAMILY_SEMANTIC);
+    let done = graph.retract_relations_where(a, b, semantic.clone(), |s| {
+        s.graph_scope == GraphScope::User
+    });
     assert_eq!(
         done,
         Retraction {
@@ -289,9 +294,9 @@ fn retract_relations_where_leaves_what_the_predicate_refuses() {
     );
     let held: Vec<_> = graph
         .projected_assertions()
-        .map(|(_, _, _, statement)| statement.recognized_sub_kind)
+        .map(|(_, _, _, statement)| crate::workspace::id(&statement.predicate))
         .collect();
-    assert_eq!(held, vec![Some(SemanticSubKind::Quotes)]);
+    assert_eq!(held, vec![Some(mere::profile::core::ids::REL_QUOTES)]);
 
     let again = graph.retract_relations_where(a, b, semantic, |_| false);
     assert_eq!(
@@ -301,173 +306,6 @@ fn retract_relations_where_leaves_what_the_predicate_refuses() {
             refused: 1
         }
     );
-}
-
-/// The statement-aware write API (petgraph-RDF Phase 1): assert returns a
-/// device-safe fact handle; content-dedup returns the SAME handle (updating
-/// metadata in place); retract-by-id removes exactly that fact, clears the
-/// bucket, and removes the petgraph edge when the payload empties.
-#[test]
-fn statement_assert_dedups_by_content_and_retracts_by_id() {
-    use crate::graph::SemanticStatementSpec;
-    use crate::types::GraphScope;
-
-    let mut graph = Graph::new();
-    let a = graph.add_node("https://a.com".to_string(), Point2D::new(0.0, 0.0));
-    let b = graph.add_node("https://b.com".to_string(), Point2D::new(1.0, 1.0));
-
-    let cites = SemanticStatementSpec {
-        predicate: "http://purl.org/spar/cito/cites".to_string(),
-        graph_scope: GraphScope::User,
-        provenance_iri: Some("mere://persona/mark".to_string()),
-        asserted_at_ms: Some(1_000),
-        ..Default::default()
-    };
-    let (edge, first) = graph
-        .assert_semantic_statement(a, b, cites.clone())
-        .unwrap();
-    assert!(first.changed, "fresh statement asserts");
-
-    // Same content on a different scope = a SECOND fact on the same pair.
-    let source_scope = SemanticStatementSpec {
-        graph_scope: GraphScope::Source,
-        ..cites.clone()
-    };
-    let (edge2, second) = graph.assert_semantic_statement(a, b, source_scope).unwrap();
-    assert_eq!(edge, edge2, "one pair bucket");
-    assert!(second.changed);
-    assert_ne!(first.statement_id, second.statement_id);
-    assert_eq!(
-        graph
-            .get_relation(edge)
-            .unwrap()
-            .semantic_statements()
-            .len(),
-        2
-    );
-
-    // Exact re-assert dedups to the same handle, no change.
-    let (_, again) = graph
-        .assert_semantic_statement(a, b, cites.clone())
-        .unwrap();
-    assert_eq!(again.statement_id, first.statement_id);
-    assert!(!again.changed, "identical statement is a no-op");
-
-    // Metadata update on the deduped statement keeps the handle, reports change.
-    let relabeled = SemanticStatementSpec {
-        label: Some("cited in the intro".to_string()),
-        ..cites
-    };
-    let (_, updated) = graph.assert_semantic_statement(a, b, relabeled).unwrap();
-    assert_eq!(updated.statement_id, first.statement_id);
-    assert!(updated.changed);
-
-    // Precise withdrawal: the other held statement survives; the first stays
-    // available as history after its tombstone is recorded.
-    assert!(graph.retract_semantic_statement(a, b, &first.statement_id));
-    assert_eq!(
-        graph
-            .get_relation(edge)
-            .unwrap()
-            .held_semantic_statements()
-            .count(),
-        1
-    );
-    assert!(
-        !graph.retract_semantic_statement(a, b, &first.statement_id),
-        "retract is idempotent per id"
-    );
-    assert!(graph.retract_semantic_statement(a, b, &second.statement_id));
-    assert!(
-        graph.get_relation(edge).is_some() && graph.resource_relations().count() == 1,
-        "withdrawal keeps its exact Resource bucket until compaction"
-    );
-}
-
-#[test]
-fn test_assert_relation_keeps_surface_and_resource_semantics_separate() {
-    let mut graph = Graph::new();
-    let a = graph.add_node("https://a.com".to_string(), Point2D::new(0.0, 0.0));
-    let b = graph.add_node("https://b.com".to_string(), Point2D::new(1.0, 1.0));
-
-    let resource = graph.assert_relation(a, b, hyperlink()).unwrap();
-    graph
-        .assert_relation(a, b, user_grouped(Some("tab-group")))
-        .unwrap();
-
-    assert_eq!(graph.edge_count(), 1);
-    let edge_key = graph.find_edge_key(a, b).unwrap();
-    let payload = graph.get_edge(edge_key).unwrap();
-    assert!(!payload.has_relation(RelationSelector::Semantic(SemanticSubKind::Hyperlink)));
-    let content = graph.get_relation(resource).unwrap();
-    assert!(content.has_relation(RelationSelector::Semantic(SemanticSubKind::Hyperlink)));
-    assert!(!content.has_relation(RelationSelector::Semantic(SemanticSubKind::UserGrouped)));
-    assert!(payload.has_relation(RelationSelector::Semantic(SemanticSubKind::UserGrouped)));
-    assert_eq!(payload.label(), Some("tab-group"));
-    assert_eq!(graph.relations().count(), 1);
-    assert_eq!(graph.resource_relations().count(), 1);
-    assert_eq!(graph.projected_relations().count(), 2);
-}
-
-#[test]
-fn test_statement_bucket_keeps_multiple_predicates_on_one_stored_edge() {
-    let mut graph = Graph::new();
-    let a = graph.add_node("https://a.com".to_string(), Point2D::new(0.0, 0.0));
-    let b = graph.add_node("https://b.com".to_string(), Point2D::new(1.0, 1.0));
-
-    let key = graph.assert_relation(a, b, cites()).unwrap();
-    graph
-        .assert_semantic_predicate(a, b, "https://schema.org/citation".to_string())
-        .unwrap();
-
-    assert_eq!(graph.edge_count(), 0);
-    assert_eq!(graph.resource_relations().count(), 1);
-    let payload = graph.get_relation(key).unwrap();
-    assert_eq!(payload.semantic_statements().len(), 2);
-    assert!(payload.semantic_statements().iter().any(|statement| {
-        statement.recognized_sub_kind == Some(SemanticSubKind::Cites)
-            && statement.predicate == "https://mere.computer/ns/rel#cites"
-    }));
-    assert!(payload.semantic_statements().iter().any(|statement| {
-        statement.recognized_sub_kind.is_none()
-            && statement.predicate == "https://schema.org/citation"
-    }));
-}
-
-#[test]
-fn test_assert_relation_preserves_generic_semantic_subkind() {
-    let mut graph = Graph::new();
-    let a = graph.add_node("https://a.com".to_string(), Point2D::new(0.0, 0.0));
-    let b = graph.add_node("https://b.com".to_string(), Point2D::new(1.0, 1.0));
-
-    let edge_key = graph
-        .assert_relation(
-            a,
-            b,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::SameEntityAs,
-                label: Some("identity".to_string()),
-            },
-        )
-        .expect("semantic relation should be asserted");
-
-    assert!(matches!(edge_key, RelationKey::Resource(_)));
-    assert!(graph.find_edge_key(a, b).is_none());
-    let payload = graph
-        .get_relation(edge_key)
-        .expect("semantic payload should exist");
-    assert!(payload.has_relation(RelationSelector::Semantic(SemanticSubKind::SameEntityAs)));
-    assert_eq!(payload.label(), Some("identity"));
-
-    let semantic_edges = graph
-        .projected_relations()
-        .map(|(_, row)| row)
-        .collect::<Vec<_>>();
-    assert!(semantic_edges.iter().any(|edge| {
-        edge.from == a
-            && edge.to == b
-            && edge.kind == RelationKind::Semantic(SemanticSubKind::SameEntityAs)
-    }));
 }
 
 #[test]
@@ -488,10 +326,11 @@ fn test_remove_node() {
     assert!(graph.get_node_by_url("https://a.com").is_none());
 
     assert!(
-        graph
-            .get_relation(resource)
-            .unwrap()
-            .has_relation(RelationSelector::Semantic(SemanticSubKind::Hyperlink)),
+        graph.get_relation(resource).unwrap().has_relation(
+            &mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                mere::profile::core::ids::REL_HYPERLINK
+            ))
+        ),
         "removing a Surface leaves Resource content held"
     );
     assert_eq!(graph.resource_relations().count(), 1);
@@ -537,7 +376,9 @@ fn test_relations_iterator() {
     assert_eq!(relation_count, 2);
 
     assert!(graph.resource_relations().all(|(_, _, _, payload)| {
-        payload.has_relation(RelationSelector::Semantic(SemanticSubKind::Hyperlink))
+        payload.has_relation(&mere::model::RelationSelector::predicate(
+            mere::profile::core::iri(mere::profile::core::ids::REL_HYPERLINK),
+        ))
     }));
 }
 
@@ -589,3 +430,5 @@ fn test_edge_count() {
 
 #[path = "nodes_and_edges/revisions.rs"]
 mod revisions;
+#[path = "nodes_and_edges/statements.rs"]
+mod statements;

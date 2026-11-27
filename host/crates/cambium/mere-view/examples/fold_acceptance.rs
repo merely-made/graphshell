@@ -14,12 +14,11 @@ use cambium::{
 use cambium_genet_winit_host::{
     AppCtx, HostHooks, HostOptions, Init, SceneProducer, inert_hooks, run,
 };
+use cartography::canvas::fold_projection::FoldTraversalDirection;
+use cartography::canvas::{CameraView, Canvas, FoldEndpoint, PointerButton};
 use kernel::{geometry::PortablePoint, graph::NodeKey};
 use layout_dom_api::{LayoutDom, LocalName, Namespace};
 use mandrake::{CaptureRecord, Lane, LaneConfig, Product};
-use cartography::canvas::fold_projection::FoldTraversalDirection;
-use cartography::canvas::{CameraView, Canvas, FoldEndpoint, PointerButton};
-use mere::model::{EdgeFamily, SemanticSubKind};
 use sprigging::ColorF;
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
 use taproot::ProbeSnapshot;
@@ -69,18 +68,20 @@ impl App {
                 &mut graph,
                 keys[from],
                 keys[to],
-                mere::model::EdgeAssertion::Containment {
-                    sub_kind: mere::model::ContainmentSubKind::Domain,
-                },
+                kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
             );
         }
         let mut canvas = Canvas::with_graph(graph);
         for (a, b, kind) in [
-            (1, 3, SemanticSubKind::Cites),
-            (2, 3, SemanticSubKind::Quotes),
-            (3, 1, SemanticSubKind::Cites),
+            (1, 3, mere::profile::core::ids::REL_CITES),
+            (2, 3, mere::profile::core::ids::REL_QUOTES),
+            (3, 1, mere::profile::core::ids::REL_CITES),
         ] {
-            assert!(canvas.assert_relation_between_members(ids[a], ids[b], kind));
+            assert!(canvas.assert_relation_between_members(
+                ids[a],
+                ids[b],
+                kernel::workspace::iri(kind)
+            ));
         }
         canvas.set_physics_paused(true);
         canvas.set_layout_strategy(Some("acceptance-fixed".into()));
@@ -104,7 +105,8 @@ impl App {
         let truth = truth(&canvas);
         let fresh_process = if let Some(path) = std::env::var_os("FOLD_ACCEPTANCE_RESTORE") {
             let saved = std::fs::read(path).unwrap();
-            let records: Vec<incipit::curation::FoldRecord> = serde_json::from_slice(&saved).unwrap();
+            let records: Vec<incipit::curation::FoldRecord> =
+                serde_json::from_slice(&saved).unwrap();
             assert!(canvas.restore_folds(records.clone()).is_empty());
             assert_eq!(canvas.fold_records(), records);
             true
@@ -144,7 +146,7 @@ impl App {
                     self.canvas
                         .collapse_descendants(
                             self.keys[0],
-                            EdgeFamily::Containment,
+                            mere::profile::core::ids::FAMILY_CONTAINMENT,
                             FoldTraversalDirection::Outgoing,
                             "fold-acceptance"
                         )
@@ -156,7 +158,7 @@ impl App {
                     self.canvas
                         .collapse_descendants(
                             self.keys[1],
-                            EdgeFamily::Containment,
+                            mere::profile::core::ids::FAMILY_CONTAINMENT,
                             FoldTraversalDirection::Incoming,
                             "fold-acceptance"
                         )
@@ -168,7 +170,7 @@ impl App {
                     self.canvas
                         .collapse_descendants(
                             self.keys[1],
-                            EdgeFamily::Semantic,
+                            mere::profile::core::ids::FAMILY_SEMANTIC,
                             FoldTraversalDirection::Outgoing,
                             "fold-acceptance"
                         )
@@ -180,7 +182,8 @@ impl App {
                 if let Some(path) = std::env::var_os("FOLD_ACCEPTANCE_STATE") {
                     std::fs::write(path, &json).unwrap();
                 }
-                let records: Vec<incipit::curation::FoldRecord> = serde_json::from_slice(&json).unwrap();
+                let records: Vec<incipit::curation::FoldRecord> =
+                    serde_json::from_slice(&json).unwrap();
                 assert!(self.canvas.restore_folds([]).is_empty());
                 assert!(self.canvas.restore_folds(records).is_empty());
                 self.reopened = true;

@@ -33,8 +33,11 @@ fn checked_snapshot_recorded_loader_preserves_same_host_resource_containment_and
     assert!(graph.set_shown_resource(Uuid::from_u128(1), Some(parent_resource.id())));
     assert!(graph.set_shown_resource(Uuid::from_u128(2), Some(child_resource.id())));
     let mut resource_relation = EdgePayload::new();
-    for sub_kind in [ContainmentSubKind::Domain, ContainmentSubKind::UrlPath] {
-        resource_relation.assert_relation(EdgeAssertion::Containment { sub_kind });
+    for sub_kind in [
+        mere::profile::core::ids::REL_CONTAINMENT_DOMAIN,
+        mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
+    ] {
+        resource_relation.assert_relation(mere::profile::core::iri(sub_kind));
     }
     assert!(graph.set_resource_edges_between(
         child_resource.id(),
@@ -52,8 +55,7 @@ fn checked_snapshot_recorded_loader_preserves_same_host_resource_containment_and
         let mut payload = EdgePayload::new();
         payload.push_persisted_semantic_statement(SemanticStatement {
             statement_id: id.into(),
-            predicate: predicate_iri(SemanticSubKind::UserGrouped).into(),
-            recognized_sub_kind: Some(SemanticSubKind::UserGrouped),
+            predicate: mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED).into(),
             label: Some(id.into()),
             graph_scope: GraphScope::User,
             provenance_iri: Some(author.into()),
@@ -79,15 +81,18 @@ fn checked_snapshot_recorded_loader_preserves_same_host_resource_containment_and
     assert!(
         recorded
             .relations()
-            .all(|row| !matches!(row.kind, RelationKind::Containment(_))),
+            .all(|row| row.kind.family() != mere::profile::core::ids::FAMILY_CONTAINMENT),
         "recorded resource containment does not acquire Surface authority"
     );
     let legacy = Graph::try_from_snapshot(&snapshot).unwrap();
-    for kind in [ContainmentSubKind::Domain, ContainmentSubKind::UrlPath] {
+    for kind in [
+        mere::profile::core::ids::REL_CONTAINMENT_DOMAIN,
+        mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
+    ] {
         assert!(
             legacy
                 .relations()
-                .any(|row| row.kind == RelationKind::Containment(kind)),
+                .any(|row| row.kind == crate::graph::RelationTerm::of(kind)),
             "the existing loader still derives legacy containment"
         );
     }
@@ -227,7 +232,7 @@ fn checked_resource_load_rejects_invalid_endpoints_and_unhandled_semantic_data()
     let edge = &mut aggregate.resource_edges[0];
     edge.assertions = None;
     edge.semantic = Some(PersistedSemanticEdgeData {
-        sub_kinds: vec![PersistedSemanticSubKind::Cites],
+        sub_kinds: vec!["Cites".to_owned()],
         ..Default::default()
     });
     assert!(matches!(
@@ -283,7 +288,7 @@ fn checked_resource_load_rejects_reused_handles_and_conflicting_shown_resources(
     let mut surface_edge = active_surface.resource_edges[0].clone();
     surface_edge.from_node_id = surface.to_string();
     surface_edge.to_node_id = surface.to_string();
-    active_surface.edges.push(surface_edge);
+    active_surface.edges.push(surface_edge.into());
     assert!(matches!(
         checked_rejection(&active_surface),
         ResourceSnapshotError::RepeatedAssertionHandle(_)

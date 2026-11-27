@@ -14,7 +14,7 @@
 
 use kernel::graph::apply::add_node;
 use kernel::graph::{Graph, NodeKey};
-use mere::model::{SemanticStatementSpec, SemanticSubKind, predicate_iri};
+use mere::model::SemanticStatementSpec;
 use mere::query::IndexedDataset;
 use std::time::Instant;
 use uuid::Uuid;
@@ -40,7 +40,7 @@ fn time<T>(mut run: impl FnMut() -> T) -> (f64, T) {
 
 fn cites(at: u64) -> SemanticStatementSpec {
     SemanticStatementSpec {
-        predicate: predicate_iri(SemanticSubKind::Cites).into(),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
         provenance_iri: Some("urn:scale:asserter".into()),
         asserted_at_ms: Some(at),
         ..Default::default()

@@ -27,18 +27,14 @@ pub use crate::persistence_fields::{
 // Edge and resource-record persistence moved to `mere::model` (engine split P5
 // L3) with their encodings unchanged. Names other repositories use stay public
 // here; the rest are re-exported for the kernel only.
-#[allow(unused_imports)]
-pub(crate) use mere::model::{
-    PersistedArrangementEdgeData, PersistedArrangementSubKind, PersistedContainmentEdgeData,
-    PersistedContainmentSubKind, PersistedEdgeAssertion, PersistedImportedEdgeData,
-    PersistedImportedSubKind, PersistedNavigationTrigger, PersistedProvenanceEdgeData,
-    PersistedProvenanceSubKind, PersistedRelationSelector, PersistedTraversalMetrics,
-    PersistedTraversalRecord,
+pub use crate::graph::traversal::{
+    EdgeMetrics as PersistedTraversalMetrics, NavigationTrigger as PersistedNavigationTrigger,
+    Traversal as PersistedTraversalRecord, TraversalData as PersistedTraversalEdgeData,
 };
+pub use crate::persistence_surface_edge::{EdgeRecord, PersistedSurfaceEdge};
 pub(crate) use mere::model::{
-    PersistedEdge, PersistedEdgeFamily, PersistedResourceFacet, PersistedResourceRecord,
-    PersistedSemanticEdgeData, PersistedSemanticStatement, PersistedSemanticSubKind,
-    PersistedTraversalEdgeData,
+    PersistedEdge, PersistedResourceFacet, PersistedResourceRecord, PersistedSemanticEdgeData,
+    PersistedSemanticStatement, PersistedSubKinds,
 };
 
 use crate::graph::SharedNavigationMemory;
@@ -261,7 +257,7 @@ pub struct PersistedShownResource {
 #[derive(Archive, Serialize, Deserialize, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct GraphSnapshot {
     pub nodes: Vec<PersistedNode>,
-    pub edges: Vec<PersistedEdge>,
+    pub edges: Vec<PersistedSurfaceEdge>,
     pub import_records: Vec<ImportRecord>,
     pub timestamp_secs: u64,
     /// Field-layer truth (field-system Phase 2). `#[serde(default)]` so snapshots

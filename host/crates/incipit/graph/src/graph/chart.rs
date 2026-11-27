@@ -73,8 +73,7 @@ impl GraphBearing for Node {
 mod tests {
     use super::*;
     use mere::model::EdgePayload;
-    use mere::model::edge_data::{SemanticData, SemanticStatementSpec, predicate_iri};
-    use mere::model::edge_taxonomy::{EdgeAssertion, SemanticSubKind};
+    use mere::model::edge_data::{SemanticData, SemanticStatementSpec};
     use portolan::{Classified, Predicated};
 
     #[test]
@@ -141,13 +140,12 @@ mod tests {
     fn semantic_edges_project_experience_edges_do_not() {
         // A semantic edge carries a predicate IRI and joins the RDF-projecting ring.
         let mut cites = EdgePayload::new();
-        cites.assert_relation(EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: None,
-        });
+        cites.assert_relation(crate::workspace::iri(mere::profile::core::ids::REL_CITES));
         assert_eq!(
             Predicated::predicate(&cites),
-            Some(predicate_iri(SemanticSubKind::Cites))
+            Some(mere::profile::core::iri(
+                mere::profile::core::ids::REL_CITES
+            ))
         );
         assert!(
             Classified::class(&cites).predicate().is_some(),

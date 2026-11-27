@@ -14,7 +14,7 @@ impl Canvas {
     /// merged (idempotent per sub-kind) via [`Graph::assert_relation`]. Returns
     /// `true` when an edge was asserted, `false` for any selection that is not a
     /// clean pair. The springs / drawn edges refresh on the next reconcile.
-    pub fn assert_selected_relation(&mut self, sub_kind: SemanticSubKind) -> bool {
+    pub fn assert_selected_relation(&mut self, predicate: &str) -> bool {
         if self.selected.len() != 2 {
             return false;
         }
@@ -31,10 +31,7 @@ impl Canvas {
                 asserter_iri,
                 from: pair[0],
                 to: pair[1],
-                assertion: EdgeAssertion::Semantic {
-                    sub_kind,
-                    label: None,
-                },
+                relation: RelationClaim::new(predicate, None),
             },
         );
         self.reconcile_derived();
@@ -48,7 +45,7 @@ impl Canvas {
         &mut self,
         from_id: uuid::Uuid,
         to_id: uuid::Uuid,
-        sub_kind: SemanticSubKind,
+        predicate: &str,
     ) -> bool {
         let Some(from) = self.graph.get_node_key_by_id(from_id) else {
             return false;
@@ -63,10 +60,7 @@ impl Canvas {
                 asserter_iri,
                 from,
                 to,
-                assertion: EdgeAssertion::Semantic {
-                    sub_kind,
-                    label: None,
-                },
+                relation: RelationClaim::new(predicate, None),
             },
         );
         self.reconcile_derived();
@@ -125,11 +119,11 @@ impl Canvas {
         if self.selected.len() == 2 {
             let mut pair: Vec<NodeKey> = self.selected.iter().copied().collect();
             pair.sort_by_key(|k| self.graph.get_node(*k).map(|n| n.id));
-            let semantic = RelationSelector::Family(EdgeFamily::Semantic);
+            let semantic = RelationSelector::family(mere::profile::core::ids::FAMILY_SEMANTIC);
             for (from, to) in [(pair[0], pair[1]), (pair[1], pair[0])] {
                 let part = self
                     .graph
-                    .retract_relations_where(from, to, semantic, &allow);
+                    .retract_relations_where(from, to, semantic.clone(), &allow);
                 done.withdrawn += part.withdrawn;
                 done.refused += part.refused;
             }

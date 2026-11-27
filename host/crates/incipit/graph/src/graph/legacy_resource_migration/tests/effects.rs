@@ -25,10 +25,7 @@ fn legacy_resource_migration_exact_facet_effects_freeze_birth_clock_and_unknown_
         CapturedDelta::ReplayAssertRelationByIds {
             from_id: Uuid::from_u128(1).to_string(),
             to_id: born.to_string(),
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::UserGrouped,
-                label: None,
-            },
+            relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
         },
     );
     journal.record_as(
@@ -165,7 +162,7 @@ fn legacy_resource_migration_lifetime_and_pair_membership_survive_navigation_and
     let alice = Author::person("alice");
     let bob = Author::person("bob");
     let mut journal = GraphJournal::new();
-    let predicate = predicate_iri(SemanticSubKind::Cites);
+    let predicate = mere::profile::core::iri(mere::profile::core::ids::REL_CITES);
     journal.record_as(alice.clone(), exact(1, 3, &payload("one", predicate, None)));
     journal.record_as(bob.clone(), exact(2, 3, &payload("two", predicate, None)));
     journal.record(CapturedDelta::ReplaySetNodeUrlById {
@@ -272,7 +269,7 @@ fn legacy_resource_migration_effective_captures_undo_claim_after_later_navigatio
         "https://a.test/old",
         "https://b.test/",
     ]);
-    let predicate = predicate_iri(SemanticSubKind::Cites);
+    let predicate = mere::profile::core::iri(mere::profile::core::ids::REL_CITES);
     let mut journal = GraphJournal::new();
     journal.record(exact(
         2,
@@ -335,10 +332,7 @@ fn legacy_resource_migration_raw_assertion_retains_author_and_historical_endpoin
         CapturedDelta::ReplayAssertRelationByIds {
             from_id: Uuid::from_u128(1).to_string(),
             to_id: Uuid::from_u128(2).to_string(),
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Cites,
-                label: None,
-            },
+            relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
         },
     );
     journal.record(CapturedDelta::ReplaySetNodeUrlById {

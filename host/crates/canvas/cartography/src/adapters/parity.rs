@@ -20,9 +20,9 @@
 use std::collections::HashMap;
 
 use kernel::geometry::PortablePoint;
+use kernel::graph::RelationClaim;
 use kernel::graph::fixtures::GraphFixtures;
 use kernel::graph::{Graph, NodeKey};
-use mere::model::{EdgeAssertion, SemanticSubKind};
 use uuid::Uuid;
 
 use super::*;
@@ -62,10 +62,7 @@ fn fixture_in_store(legacy_surface: bool) -> (Graph, Vec<NodeKey>) {
             )
         })
         .collect();
-    let hyperlink = || EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Hyperlink,
-        label: None,
-    };
+    let hyperlink = || RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK);
     let mut assert = |from, to| {
         if legacy_surface {
             let from_id = graph.get_node(from).unwrap().id.to_string();
@@ -75,7 +72,7 @@ fn fixture_in_store(legacy_surface: bool) -> (Graph, Vec<NodeKey>) {
                 [kernel::graph::CapturedDelta::ReplayAssertRelationByIds {
                     from_id,
                     to_id,
-                    assertion: hyperlink(),
+                    relation: hyperlink(),
                 }],
             );
         } else {

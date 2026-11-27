@@ -46,8 +46,8 @@ fn claim(graph: &mut Graph, from: NodeKey, to: NodeKey, label: &str) -> String {
             from,
             to,
             SemanticStatementSpec {
-                predicate: predicate_iri(SemanticSubKind::UserGrouped).into(),
-                recognized_sub_kind: Some(SemanticSubKind::UserGrouped),
+                predicate: mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED)
+                    .into(),
                 label: Some(label.into()),
                 graph_scope: GraphScope::User,
                 provenance_iri: Some("urn:author:test".into()),
@@ -72,14 +72,14 @@ fn freezes_surface_pair_buckets_as_independent_immutable_resource_facets() {
     let second_id = graph.get_node(second).unwrap().id;
     let forward = claim(&mut graph, first, second, "forward");
     let reverse = claim(&mut graph, second, first, "reverse");
-    let mut parallel = EdgePayload::new();
+    let mut parallel = crate::graph::SurfaceEdge::new();
     parallel.push_traversal(Traversal::at(
         456,
         NavigationTrigger::Programmatic,
         "urn:test:recorder",
         uuid::Uuid::from_u128(0x5e55),
     ));
-    graph.inner.connect(first, second, (parallel).into());
+    graph.inner.connect(first, second, parallel.into());
     let source = available_source();
     let source_revision = source.clone();
 
@@ -108,12 +108,15 @@ fn freezes_surface_pair_buckets_as_independent_immutable_resource_facets() {
         3,
         "parallel and antiparallel pair buckets are retained"
     );
+    // Traversal is the surface's event history, which a frozen reading of
+    // assertion records does not hold (declared-lens D22): the parallel
+    // traversal-only bucket freezes as an empty row.
     assert!(
         frozen
             .statements()
             .iter()
-            .any(|edge| edge.traversal.is_some()),
-        "traversal data is copied too"
+            .any(|edge| edge.retained_assertions().is_empty()),
+        "the traversal-only bucket is kept as a row"
     );
     let ids = frozen
         .statements()
@@ -196,8 +199,7 @@ fn resource_freeze_is_separate_and_receiver_reports_missing_references() {
             first,
             second,
             SemanticStatementSpec {
-                predicate: predicate_iri(SemanticSubKind::Cites).into(),
-                recognized_sub_kind: Some(SemanticSubKind::Cites),
+                predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                 label: Some("resource claim".into()),
                 graph_scope: GraphScope::User,
                 provenance_iri: Some("urn:author:test".into()),
@@ -396,7 +398,9 @@ fn frozen_link_refuses_identical_parallel_surface_copies_with_the_shared_reason(
         .get_edge(graph.find_edge_key(first, second).unwrap())
         .unwrap()
         .clone();
-    graph.inner.connect(first, second, (row).into());
+    graph
+        .inner
+        .connect(first, second, crate::graph::SurfaceEdge::from(row).into());
     let before = graph.to_snapshot().resources;
     let error = freeze(&mut graph, 202).unwrap_err();
     assert!(error.contains("one handle means one row"), "{error}");

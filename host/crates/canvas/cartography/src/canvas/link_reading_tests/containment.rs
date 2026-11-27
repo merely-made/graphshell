@@ -14,45 +14,45 @@ fn exact_containment_assertions_keep_direction_ids_and_held_history_projection()
     for (id, address) in [(a, "https://member.test/"), (b, "https://collection.test/")] {
         kernel::graph::apply::add_node(&mut graph, Some(id), address.into(), Default::default());
     }
-    let make_record = |id: &str, kind: RelationKind, author: &str| SemanticStatement {
-        statement_id: id.to_owned(),
-        predicate: kind.predicate_iri().expect("canonical predicate").into(),
-        recognized_sub_kind: None,
-        label: Some(format!("record {id}")),
-        basis: AssertionBasis {
-            note: Some(format!("independent basis {id}")),
-            ..Default::default()
-        },
-        graph_scope: GraphScope::Custom("urn:collection:fixture".into()),
-        provenance_iri: Some(author.into()),
-        first_asserted_ms: Some(100),
-        asserted_at_ms: Some(110),
-        withdrawn: None,
-    };
+    let make_record =
+        |id: &str, kind: mere::profile::intern::TermId, author: &str| SemanticStatement {
+            statement_id: id.to_owned(),
+            predicate: kernel::workspace::iri(kind).into(),
+            label: Some(format!("record {id}")),
+            basis: AssertionBasis {
+                note: Some(format!("independent basis {id}")),
+                ..Default::default()
+            },
+            graph_scope: GraphScope::Custom("urn:collection:fixture".into()),
+            provenance_iri: Some(author.into()),
+            first_asserted_ms: Some(100),
+            asserted_at_ms: Some(110),
+            withdrawn: None,
+        };
     for (id, kind, author) in [
         (
             "containment-one",
-            RelationKind::Containment(ContainmentSubKind::CollectionMember),
+            mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
             "urn:author:one",
         ),
         (
             "containment-two",
-            RelationKind::Containment(ContainmentSubKind::CollectionMember),
+            mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
             "urn:author:two",
         ),
         (
             "arrangement-one",
-            RelationKind::Arrangement(ArrangementSubKind::FrameMember),
+            kernel::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER,
             "urn:author:arrangement",
         ),
         (
             "imported-one",
-            RelationKind::Imported(ImportedSubKind::BookmarkFolder),
+            mere::profile::core::ids::REL_IMPORTED_BOOKMARK_FOLDER,
             "urn:author:imported",
         ),
         (
             "provenance-one",
-            RelationKind::Provenance(ProvenanceSubKind::ClippedFrom),
+            mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM,
             "urn:author:provenance",
         ),
     ] {
@@ -112,9 +112,7 @@ fn exact_containment_assertions_keep_direction_ids_and_held_history_projection()
         .unwrap();
     assert_eq!(
         containment.predicate,
-        RelationKind::Containment(ContainmentSubKind::CollectionMember)
-            .predicate_iri()
-            .unwrap()
+        kernel::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER)
     );
     assert_eq!(containment.recognized_kind, None);
     assert_eq!(containment.asserter.as_deref(), Some("urn:author:one"));

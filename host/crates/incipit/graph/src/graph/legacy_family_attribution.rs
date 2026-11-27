@@ -17,14 +17,26 @@ use std::collections::{BTreeMap, BTreeSet};
 use portolan::Identified;
 use uuid::Uuid;
 
-use super::{AttributedDelta, CapturedDelta, EdgeAssertion, Graph, RelationKind};
+use super::{AttributedDelta, CapturedDelta, Graph};
 
 /// Prefix reserved for IDs minted while converting an aggregate legacy
 /// Surface member into a retained assertion. Canonical carried IDs are never
 /// attribution-repaired by this adapter.
 pub(crate) const LEGACY_FAMILY_ASSERTION_ID_PREFIX: &str = "urn:mere:legacy-assertion:v1:";
 
-type Member = (Uuid, Uuid, u32);
+/// A directed pair and the relation it holds, by [`member_kind`].
+type Member = (Uuid, Uuid, String);
+
+/// The relation a membership names: a core or workspace predicate's IRI, or
+/// the empty string for every open predicate, which old checkpoints did not
+/// tell apart.
+fn member_kind(predicate: &str) -> String {
+    if crate::workspace::id(predicate).is_some() {
+        predicate.to_owned()
+    } else {
+        String::new()
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 struct MemberAttribution {
@@ -63,7 +75,7 @@ impl LegacyFamilyAttribution {
     /// actually introduces.
     pub(crate) fn observe_delta(&mut self, after: &Graph, entry: &AttributedDelta) {
         let after_members = held_surface_members(after);
-        let after_keys: BTreeSet<_> = after_members.keys().copied().collect();
+        let after_keys: BTreeSet<_> = after_members.keys().cloned().collect();
 
         for (member, state) in &mut self.members {
             if state.held && !after_keys.contains(member) {
@@ -72,9 +84,9 @@ impl LegacyFamilyAttribution {
         }
 
         for member in after_keys {
-            let existing = self.members.entry(member).or_default();
+            let is_direct_assertion = introduces_member(&entry.delta, &member);
+            let existing = self.members.entry(member.clone()).or_default();
             let was_held = existing.held;
-            let is_direct_assertion = introduces_member(&entry.delta, member);
 
             if is_direct_assertion && !was_held {
                 // A new generation starts with the actor on this replay entry.
@@ -117,7 +129,7 @@ impl LegacyFamilyAttribution {
                                 .is_none_or(|source| source == unknown)
                     })
                     .filter_map(|statement| {
-                        let member = (from_id, to_id, statement.relation_kind().tag());
+                        let member = (from_id, to_id, member_kind(&statement.predicate));
                         self.members
                             .get(&member)
                             .filter(|state| state.held && !state.ambiguous)
@@ -181,7 +193,7 @@ fn held_surface_members(graph: &Graph) -> BTreeMap<Member, (Option<String>, bool
                 .filter(|iri| iri.as_str() != unknown)
                 .cloned();
             let (author_slot, ambiguous) = result
-                .entry((from_id, to_id, statement.relation_kind().tag()))
+                .entry((from_id, to_id, member_kind(&statement.predicate)))
                 .or_insert((None, false));
             merge_known_author(author_slot, ambiguous, author);
         }
@@ -189,15 +201,15 @@ fn held_surface_members(graph: &Graph) -> BTreeMap<Member, (Option<String>, bool
     result
 }
 
-fn introduces_member(delta: &CapturedDelta, member: Member) -> bool {
+fn introduces_member(delta: &CapturedDelta, member: &Member) -> bool {
     match delta {
         CapturedDelta::ReplayAssertRelationByIds {
             from_id,
             to_id,
-            assertion,
+            relation,
         } => {
             parse_pair(from_id, to_id) == Some((member.0, member.1))
-                && assertion_kind(assertion).is_some_and(|kind| kind.tag() == member.2)
+                && member_kind(&relation.predicate) == member.2
         },
         CapturedDelta::ReplayAssertSemanticPredicateByIds {
             from_id,
@@ -210,10 +222,7 @@ fn introduces_member(delta: &CapturedDelta, member: Member) -> bool {
             predicate: Some(predicate),
         } => {
             parse_pair(from_id, to_id) == Some((member.0, member.1))
-                && RelationKind::from_predicate_iri(predicate)
-                    .unwrap_or(RelationKind::OpenPredicate)
-                    .tag()
-                    == member.2
+                && member_kind(predicate) == member.2
         },
         _ => false,
     }
@@ -227,21 +236,11 @@ fn is_full_surface_snapshot(delta: &CapturedDelta) -> bool {
     matches!(delta, CapturedDelta::ReplaySetEdgesByIds { .. })
 }
 
-fn assertion_kind(assertion: &EdgeAssertion) -> Option<RelationKind> {
-    Some(match assertion {
-        EdgeAssertion::Semantic { sub_kind, .. } => RelationKind::Semantic(*sub_kind),
-        EdgeAssertion::Containment { sub_kind } => RelationKind::Containment(*sub_kind),
-        EdgeAssertion::Arrangement { sub_kind } => RelationKind::Arrangement(*sub_kind),
-        EdgeAssertion::Imported { sub_kind } => RelationKind::Imported(*sub_kind),
-        EdgeAssertion::Provenance { sub_kind } => RelationKind::Provenance(*sub_kind),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::graph::apply::apply_graph_delta;
-    use crate::graph::{Author, ContainmentSubKind, RelationSelector, SemanticStatement};
+    use crate::graph::{Author, RelationSelector, SemanticStatement};
     use crate::types::{AssertionBasis, GraphScope};
     use euclid::default::Point2D;
 
@@ -264,9 +263,9 @@ mod tests {
         CapturedDelta::ReplayAssertRelationByIds {
             from_id: Uuid::from_u128(1).to_string(),
             to_id: Uuid::from_u128(2).to_string(),
-            assertion: EdgeAssertion::Containment {
-                sub_kind: ContainmentSubKind::CollectionMember,
-            },
+            relation: crate::graph::RelationClaim::of(
+                mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+            ),
         }
     }
 
@@ -276,7 +275,7 @@ mod tests {
         tracker.observe_delta(graph, &entry);
     }
 
-    fn force_structural_unknown(graph: &mut Graph) -> (String, u32) {
+    fn force_structural_unknown(graph: &mut Graph) -> (String, String) {
         let (key, _, _, _) = graph.surface_relation_buckets().next().unwrap();
         let payload = graph.get_edge_mut(key).unwrap();
         let statement = payload
@@ -293,7 +292,7 @@ mod tests {
         statement.asserted_at_ms = None;
         (
             statement.statement_id.clone(),
-            statement.relation_kind().tag(),
+            member_kind(&statement.predicate),
         )
     }
 
@@ -338,7 +337,9 @@ mod tests {
             delta: CapturedDelta::ReplayRetractRelationsByIds {
                 from_id: Uuid::from_u128(1).to_string(),
                 to_id: Uuid::from_u128(2).to_string(),
-                selector: RelationSelector::Containment(ContainmentSubKind::CollectionMember),
+                selector: mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                    mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+                )),
             },
         };
         step(&mut graph, &mut attribution, withdraw);
@@ -370,11 +371,8 @@ mod tests {
         let mut added_payload = crate::graph::EdgePayload::new();
         added_payload.push_persisted_semantic_statement(SemanticStatement {
             statement_id: format!("{LEGACY_FAMILY_ASSERTION_ID_PREFIX}new-kind"),
-            predicate: crate::graph::RelationKind::Containment(ContainmentSubKind::UserFolder)
-                .predicate_iri()
-                .unwrap()
+            predicate: crate::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER)
                 .into(),
-            recognized_sub_kind: None,
             label: Some("folder".into()),
             basis: AssertionBasis::default(),
             graph_scope: GraphScope::User,
@@ -388,12 +386,14 @@ mod tests {
                 Uuid::from_u128(1),
                 Uuid::from_u128(2),
                 &first_payload,
-            ),
+            )
+            .into(),
             crate::graph::snapshot::persisted_edge_for_ids(
                 Uuid::from_u128(1),
                 Uuid::from_u128(2),
                 &added_payload,
-            ),
+            )
+            .into(),
         ];
         let snapshot = AttributedDelta {
             author: Author::person("https://checkpoint-writer.test/"),
@@ -502,13 +502,10 @@ mod tests {
         let mut payload = crate::graph::EdgePayload::new();
         payload.push_persisted_semantic_statement(SemanticStatement {
             statement_id: format!("{LEGACY_FAMILY_ASSERTION_ID_PREFIX}baseline"),
-            predicate: crate::graph::RelationKind::Containment(
-                ContainmentSubKind::CollectionMember,
+            predicate: mere::profile::core::iri(
+                mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
             )
-            .predicate_iri()
-            .unwrap()
             .into(),
-            recognized_sub_kind: None,
             label: None,
             basis: AssertionBasis::default(),
             graph_scope: GraphScope::User,

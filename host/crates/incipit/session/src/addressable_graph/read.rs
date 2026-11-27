@@ -5,13 +5,13 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
+use kernel::persistence::EdgeRecord;
 use kernel::persistence::PersistedShownResource;
-use mere::model::PersistedEdge;
 use mere::model::coverage::{CoverageLayer, CoverageLimit, CoverageNote};
 use std::collections::btree_map::Entry;
 /// Resident edges by `(from, to)` pair: the pair's edges as its records list
 /// them, and the endpoints whose records listed them.
-type Pairs = BTreeMap<(Uuid, Uuid), (Vec<PersistedEdge>, BTreeSet<Uuid>)>;
+type Pairs<E> = BTreeMap<(Uuid, Uuid), (Vec<E>, BTreeSet<Uuid>)>;
 pub(super) async fn materialize<B: Backend>(
     store: &AddressableGraphStore<B>,
     catalog: &Catalog,
@@ -122,12 +122,12 @@ pub(super) async fn materialize<B: Backend>(
 }
 /// `owner`'s record's resident edges, merged by pair with the other
 /// endpoint's copy, which must list the same edges in the same order.
-fn admit(
+fn admit<E: EdgeRecord + Clone + PartialEq>(
     owner: Uuid,
-    edges: &[PersistedEdge],
+    edges: &[E],
     addresses: &BTreeSet<GraphAddress>,
     surface: bool,
-    out: &mut Pairs,
+    out: &mut Pairs<E>,
 ) -> Result<(), StoreError> {
     let address = |id| {
         if surface {
@@ -136,10 +136,11 @@ fn admit(
             GraphAddress::Resource(id)
         }
     };
-    let mut mine: BTreeMap<(Uuid, Uuid), Vec<PersistedEdge>> = BTreeMap::new();
+    let mut mine: BTreeMap<(Uuid, Uuid), Vec<E>> = BTreeMap::new();
     for edge in edges {
-        let a = Uuid::parse_str(&edge.from_node_id).map_err(|e| fail(e.to_string()))?;
-        let b = Uuid::parse_str(&edge.to_node_id).map_err(|e| fail(e.to_string()))?;
+        let ends = edge.edge();
+        let a = Uuid::parse_str(&ends.from_node_id).map_err(|e| fail(e.to_string()))?;
+        let b = Uuid::parse_str(&ends.to_node_id).map_err(|e| fail(e.to_string()))?;
         if addresses.contains(&address(a)) && addresses.contains(&address(b)) {
             mine.entry((a, b)).or_default().push(edge.clone());
         }
@@ -162,7 +163,7 @@ fn admit(
 /// Every resident pair was listed by both its endpoints' records (engine
 /// split D176): an edge one record lists and the other omits is a store that
 /// disagrees with itself, refused as disagreeing copies are.
-fn listed_by_both(pairs: &Pairs) -> Result<(), StoreError> {
+fn listed_by_both<E>(pairs: &Pairs<E>) -> Result<(), StoreError> {
     for ((a, b), (_, by)) in pairs {
         if *by != BTreeSet::from([*a, *b]) {
             return Err(fail(

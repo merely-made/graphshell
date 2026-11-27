@@ -38,7 +38,7 @@ impl Graph {
         let Some(to_key) = self.get_node_key_by_id(to_id) else {
             return 0;
         };
-        if selector != RelationSelector::Family(super::super::EdgeFamily::Traversal) {
+        if !SurfaceEdge::is_traversal(&selector) {
             return self.replay_withdraw_selected(from_key, to_key, selector);
         }
         self.retract_surface_relations(from_key, to_key, selector)
@@ -48,14 +48,14 @@ impl Graph {
         &mut self,
         from_id: Uuid,
         to_id: Uuid,
-        assertion: EdgeAssertion,
+        relation: RelationClaim,
     ) -> Option<RelationKey> {
         let from_key = self.get_node_key_by_id(from_id)?;
         let to_key = self.get_node_key_by_id(to_id)?;
         self.replay_surface_relation_as(
             from_key,
             to_key,
-            assertion,
+            relation,
             self.write_author().asserter_iri(),
         )
     }
@@ -98,7 +98,6 @@ impl Graph {
                 .edge_mut(edge_key)?
                 .assert_semantic_statement(SemanticStatementSpec {
                     predicate,
-                    recognized_sub_kind: None,
                     label: None,
                     graph_scope: GraphScope::Default,
                     provenance_iri: Some(asserter_iri),
@@ -117,7 +116,7 @@ impl Graph {
         &mut self,
         from_id: Uuid,
         to_id: Uuid,
-        traversal: mere::model::edge_data::Traversal,
+        traversal: Traversal,
     ) -> bool {
         let Some(from_key) = self.get_node_key_by_id(from_id) else {
             return false;
@@ -139,10 +138,10 @@ impl Graph {
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        assertion: EdgeAssertion,
+        relation: RelationClaim,
         asserter_iri: String,
     ) -> Option<RelationKey> {
-        if let EdgeAssertion::Semantic { sub_kind, label } = assertion {
+        if relation.is_semantic() {
             if !self.inner.contains_node(from) || !self.inner.contains_node(to) {
                 return None;
             }
@@ -153,9 +152,8 @@ impl Graph {
                 self.inner
                     .edge_mut(edge_key)?
                     .assert_semantic_statement(SemanticStatementSpec {
-                        predicate: super::super::predicate_iri(sub_kind).into(),
-                        recognized_sub_kind: Some(sub_kind),
-                        label,
+                        predicate: relation.predicate,
+                        label: relation.label,
                         graph_scope: GraphScope::Default,
                         provenance_iri: Some(asserter_iri),
                         asserted_at_ms: None,
@@ -169,10 +167,10 @@ impl Graph {
         }
         let before: std::collections::BTreeSet<_> = self
             .edges_between_undirected(from, to)
-            .flat_map(|(_, payload)| payload.assertions())
+            .flat_map(|(_, payload)| payload.payload().assertions())
             .map(|s| s.statement_id.clone())
             .collect();
-        let result = self.assert_surface_relation_as(from, to, assertion, asserter_iri, None);
+        let result = self.assert_surface_relation_as(from, to, relation, asserter_iri, None);
         if let Some(RelationKey::Surface(key)) = result {
             let from_id = self.get_node(from)?.id;
             let to_id = self.get_node(to)?.id;
@@ -185,7 +183,7 @@ impl Graph {
             }
             for statement in &mut payload.assertions.statements {
                 if !before.contains(&statement.statement_id)
-                    && !is_derived_containment(statement.relation_kind())
+                    && !is_derived_containment(&statement.predicate)
                 {
                     let generation = *generations.get(&statement.predicate).unwrap_or(&0);
                     let bytes = serde_json::to_vec(&(
@@ -215,7 +213,7 @@ impl Graph {
         to: NodeKey,
         selector: RelationSelector,
     ) -> usize {
-        if selector != RelationSelector::Family(super::super::EdgeFamily::Traversal) {
+        if !SurfaceEdge::is_traversal(&selector) {
             return self.replay_withdraw_selected(from, to, selector);
         }
         self.retract_relations(from, to, selector)

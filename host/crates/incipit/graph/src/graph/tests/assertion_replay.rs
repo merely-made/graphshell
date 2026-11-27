@@ -29,11 +29,10 @@ fn exact_surface_pair_replay_keeps_parallel_traversals_and_complete_payloads() {
         ("one", 10, NavigationTrigger::LinkClick),
         ("two", 20, NavigationTrigger::Back),
     ] {
-        let mut payload = EdgePayload::new();
+        let mut payload = crate::graph::SurfaceEdge::new();
         payload.push_persisted_semantic_statement(SemanticStatement {
             statement_id: id.into(),
-            predicate: predicate_iri(SemanticSubKind::UserGrouped).into(),
-            recognized_sub_kind: Some(SemanticSubKind::UserGrouped),
+            predicate: mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED).into(),
             label: Some(id.into()),
             graph_scope: crate::types::GraphScope::User,
             provenance_iri: Some("urn:author:control".into()),
@@ -51,9 +50,9 @@ fn exact_surface_pair_replay_keeps_parallel_traversals_and_complete_payloads() {
             )],
             ..Default::default()
         });
-        payload.assert_relation(EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::UserFolder,
-        });
+        payload.assert_relation(crate::workspace::iri(
+            mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER,
+        ));
         graph.connect_surface(from, to, payload);
     }
     let edges = graph.persisted_edges_between(from, to);
@@ -90,10 +89,7 @@ fn legacy_semantic_replay_never_stamps_missing_times() {
         GraphDelta::ReplayAssertRelationByIds {
             from_id,
             to_id,
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Cites,
-                label: None,
-            },
+            relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
             asserter_iri: "urn:legacy:replay".into(),
         },
     );
@@ -139,8 +135,7 @@ fn assertion_updates_and_precise_retractions_replay_exactly() {
         sink.lock().unwrap().push(delta.clone())
     })));
     let spec = |asserter: &str, time| SemanticStatementSpec {
-        predicate: predicate_iri(SemanticSubKind::Cites).into(),
-        recognized_sub_kind: Some(SemanticSubKind::Cites),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
         graph_scope: crate::types::GraphScope::User,
         provenance_iri: Some(asserter.into()),
         asserted_at_ms: Some(time),
@@ -303,7 +298,6 @@ fn exact_replay_normalizes_legacy_buckets_and_aggregate_predicates() {
             SemanticStatement {
                 statement_id: id.into(),
                 predicate: "https://vocab.test/rel".into(),
-                recognized_sub_kind: None,
                 label: None,
                 graph_scope: crate::types::GraphScope::User,
                 provenance_iri: Some(asserter.into()),
@@ -432,10 +426,7 @@ fn asserting_deltas_carry_source_attribution() {
             from,
             to,
             asserter_iri: "https://peer.test/alice".into(),
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Cites,
-                label: None,
-            },
+            relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
         },
     );
     apply_graph_delta(
@@ -473,8 +464,7 @@ fn exact_reingest_preserves_each_carried_assertion_id() {
     let to = graph.add_node("https://b.test/".into(), Default::default());
     let statement = |id: &str, asserter: &str, time| SemanticStatement {
         statement_id: id.into(),
-        predicate: predicate_iri(SemanticSubKind::Cites).into(),
-        recognized_sub_kind: Some(SemanticSubKind::Cites),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
         label: None,
         graph_scope: crate::types::GraphScope::Source,
         provenance_iri: Some(asserter.into()),
@@ -518,9 +508,7 @@ fn open_predicate_assertion_supplies_attribution_on_an_existing_pair() {
         .assert_relation(
             from,
             to,
-            EdgeAssertion::Containment {
-                sub_kind: ContainmentSubKind::UserFolder,
-            },
+            crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER),
         )
         .unwrap();
     assert!(
@@ -546,14 +534,11 @@ fn open_predicate_assertion_supplies_attribution_on_an_existing_pair() {
             .semantic_statements()
             .is_empty()
     );
-    assert!(
-        graph
-            .get_relation(edge)
-            .unwrap()
-            .has_relation(RelationSelector::Containment(
-                ContainmentSubKind::UserFolder
-            ))
-    );
+    assert!(graph.get_relation(edge).unwrap().has_relation(
+        &mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER
+        ))
+    ));
     let statements = resource_statements(&graph, from, to);
     assert_eq!(statements.len(), 1);
     assert_eq!(statements[0].predicate, "https://example.test/rel");

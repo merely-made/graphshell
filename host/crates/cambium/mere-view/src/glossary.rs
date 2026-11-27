@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 
 use kernel::graph::Graph;
-use mere::model::EdgeFamily;
+use mere::profile::intern::TermId;
 
 /// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -44,7 +44,7 @@ pub struct GraphMetrics {
     /// Number of relation rows (each typed relation on a multi-relation edge counts).
     pub relation_count: usize,
     /// Relation rows bucketed by edge family.
-    pub relations_by_family: BTreeMap<EdgeFamily, usize>,
+    pub relations_by_family: BTreeMap<TermId, usize>,
     /// Nodes with no incoming or outgoing edge.
     pub orphan_count: usize,
     /// Number of weakly-connected components.
@@ -58,7 +58,7 @@ pub struct GraphMetrics {
 /// `weakly_connected_components`); never recomputes what the kernel stores.
 /// (gloss-outline plan P0.)
 pub fn graph_metrics(graph: &Graph) -> GraphMetrics {
-    let mut relations_by_family: BTreeMap<EdgeFamily, usize> = BTreeMap::new();
+    let mut relations_by_family: BTreeMap<TermId, usize> = BTreeMap::new();
     let mut relation_count = 0usize;
     for rel in graph.relations() {
         *relations_by_family.entry(rel.kind.family()).or_insert(0) += 1;
@@ -228,9 +228,8 @@ fn escape(s: &str) -> String {
 mod tests {
     use super::*;
     use euclid::default::Point2D;
-    use kernel::graph::fixtures::GraphFixtures;
     use kernel::graph::Graph;
-    use mere::model::{EdgeAssertion, SemanticSubKind};
+    use kernel::graph::fixtures::GraphFixtures;
 
     fn p() -> Point2D<f32> {
         Point2D::new(0.0, 0.0)
@@ -342,16 +341,17 @@ mod tests {
         g.assert_relation(
             a,
             b,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::UserGrouped,
-                label: None,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
         );
         let m = graph_metrics(&g);
         assert_eq!(m.node_count, 3);
         assert_eq!(m.edge_count, 1);
         assert_eq!(m.relation_count, 1);
-        assert_eq!(m.relations_by_family.get(&EdgeFamily::Semantic), Some(&1));
+        assert_eq!(
+            m.relations_by_family
+                .get(&mere::profile::core::ids::FAMILY_SEMANTIC),
+            Some(&1)
+        );
         assert_eq!(m.orphan_count, 1);
         assert_eq!(m.component_count, 2);
         assert_eq!(m.largest_component, 2);

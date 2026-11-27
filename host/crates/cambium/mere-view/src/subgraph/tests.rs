@@ -9,9 +9,8 @@
 
 use crate::subgraph::*;
 use incipit::forme::{SubgraphBinding, SubgraphKind, SubgraphSpec};
-use kernel::graph::fixtures::GraphFixtures;
 use kernel::graph::Graph;
-use mere::model::EdgeFamily;
+use kernel::graph::fixtures::GraphFixtures;
 
 #[test]
 fn default_session_seeds_one_subgraph() {
@@ -86,7 +85,6 @@ fn add_member_grows_the_roster_and_dedups() {
 #[test]
 fn linked_component_subgraph_derives_and_reconciles_on_drift() {
     use euclid::default::Point2D;
-    use mere::model::{EdgeAssertion, SemanticSubKind};
     let mut graph = Graph::new();
     let a = graph.add_node("https://a".to_string(), Point2D::new(0.0, 0.0));
     let b = graph.add_node("https://b".to_string(), Point2D::new(1.0, 0.0));
@@ -95,10 +93,7 @@ fn linked_component_subgraph_derives_and_reconciles_on_drift() {
         g.assert_relation(
             x,
             y,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Hyperlink,
-                label: None,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         );
     };
     link(&mut graph, a, b); // A–B connected; C isolated
@@ -139,7 +134,6 @@ fn linked_component_subgraph_derives_and_reconciles_on_drift() {
 #[test]
 fn linked_ego_subgraph_is_radius_bounded() {
     use euclid::default::Point2D;
-    use mere::model::{EdgeAssertion, SemanticSubKind};
     let mut graph = Graph::new();
     let a = graph.add_node("https://a".to_string(), Point2D::new(0.0, 0.0));
     let b = graph.add_node("https://b".to_string(), Point2D::new(1.0, 0.0));
@@ -148,10 +142,7 @@ fn linked_ego_subgraph_is_radius_bounded() {
         g.assert_relation(
             x,
             y,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Hyperlink,
-                label: None,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         );
     };
     link(&mut graph, a, b);
@@ -176,7 +167,6 @@ fn linked_ego_subgraph_is_radius_bounded() {
 #[test]
 fn reconcile_all_updates_linked_rosters_on_drift() {
     use euclid::default::Point2D;
-    use mere::model::{EdgeAssertion, SemanticSubKind};
     let mut graph = Graph::new();
     let a = graph.add_node("https://a".to_string(), Point2D::new(0.0, 0.0));
     let b = graph.add_node("https://b".to_string(), Point2D::new(1.0, 0.0));
@@ -185,10 +175,7 @@ fn reconcile_all_updates_linked_rosters_on_drift() {
         g.assert_relation(
             x,
             y,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Hyperlink,
-                label: None,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         );
     };
     link(&mut graph, a, b); // A–B; C isolated
@@ -227,33 +214,32 @@ fn toggle_family_selector_mutates_a_linked_specs_selectors_and_is_a_noop_elsewhe
     let linked_id = idx.record_linked(&Graph::new(), spec);
 
     assert!(
-        !idx.toggle_family_selector(session_id, EdgeFamily::Semantic),
+        !idx.toggle_family_selector(session_id, mere::profile::core::ids::FAMILY_SEMANTIC),
         "a Session binding has no spec to edit"
     );
 
-    assert!(idx.toggle_family_selector(linked_id, EdgeFamily::Semantic));
+    assert!(idx.toggle_family_selector(linked_id, mere::profile::core::ids::FAMILY_SEMANTIC));
     assert!(spec_has_family(
         match &idx.get(linked_id).unwrap().binding {
             SubgraphBinding::Linked { spec } => spec,
             _ => unreachable!(),
         },
-        EdgeFamily::Semantic
+        mere::profile::core::ids::FAMILY_SEMANTIC
     ));
 
-    assert!(idx.toggle_family_selector(linked_id, EdgeFamily::Semantic));
+    assert!(idx.toggle_family_selector(linked_id, mere::profile::core::ids::FAMILY_SEMANTIC));
     assert!(!spec_has_family(
         match &idx.get(linked_id).unwrap().binding {
             SubgraphBinding::Linked { spec } => spec,
             _ => unreachable!(),
         },
-        EdgeFamily::Semantic
+        mere::profile::core::ids::FAMILY_SEMANTIC
     ));
 }
 
 #[test]
 fn toggle_family_selector_narrows_a_linked_subgraphs_derivation() {
     use euclid::default::Point2D;
-    use mere::model::{ContainmentSubKind, EdgeAssertion, SemanticSubKind};
     let mut graph = Graph::new();
     let a = graph.add_node("https://a".to_string(), Point2D::new(0.0, 0.0));
     let b = graph.add_node("https://b".to_string(), Point2D::new(1.0, 0.0));
@@ -261,17 +247,12 @@ fn toggle_family_selector_narrows_a_linked_subgraphs_derivation() {
     graph.assert_relation(
         a,
         b,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Hyperlink,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
     );
     graph.assert_relation(
         b,
         c,
-        EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::Domain,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
     );
     let a_id = graph.get_node(a).unwrap().id;
 
@@ -289,7 +270,7 @@ fn toggle_family_selector_narrows_a_linked_subgraphs_derivation() {
         "an unfiltered component of A follows both families to reach A, B, C"
     );
 
-    assert!(idx.toggle_family_selector(id, EdgeFamily::Semantic));
+    assert!(idx.toggle_family_selector(id, mere::profile::core::ids::FAMILY_SEMANTIC));
     let delta = idx
         .reconcile(&graph, id)
         .expect("narrowing to Semantic drops C, which only reaches B by Containment");
@@ -316,14 +297,10 @@ fn ab_graph_with_isolated_c() -> (
 }
 
 fn hyperlink(g: &mut Graph, x: kernel::graph::NodeKey, y: kernel::graph::NodeKey) {
-    use mere::model::{EdgeAssertion, SemanticSubKind};
     g.assert_relation(
         x,
         y,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Hyperlink,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
     );
 }
 

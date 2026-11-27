@@ -202,7 +202,6 @@ fn dataset_round_trip_is_lossless_under_the_profile() {
             b,
             SemanticStatementSpec {
                 predicate: "https://mere.computer/ns/rel#cites".to_string(),
-                recognized_sub_kind: Some(SemanticSubKind::Cites),
                 label: Some("cited in the intro".to_string()),
                 basis: Default::default(),
                 graph_scope: GraphScope::User,
@@ -217,7 +216,6 @@ fn dataset_round_trip_is_lossless_under_the_profile() {
             b,
             SemanticStatementSpec {
                 predicate: "https://mere.computer/ns/rel#cites".to_string(),
-                recognized_sub_kind: Some(SemanticSubKind::Cites),
                 graph_scope: GraphScope::Source,
                 ..Default::default()
             },
@@ -244,7 +242,6 @@ fn dataset_round_trip_is_lossless_under_the_profile() {
             b,
             SemanticStatementSpec {
                 predicate: "https://mere.computer/ns/rel#cites".to_string(),
-                recognized_sub_kind: Some(SemanticSubKind::Cites),
                 label: Some("also cited by Alice".to_string()),
                 basis: Default::default(),
                 graph_scope: GraphScope::User,

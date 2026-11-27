@@ -212,7 +212,7 @@ fn malformed_nested_records_refuse_before_admission_and_nonce_reuse_is_atomic() 
             0 => value["version"] = json!(2),
             1 => value["members"] = json!([a, a]),
             2 => value["statements"][0]["to_node_id"] = json!(Uuid::nil().to_string()),
-            3 => value["statements"][0]["traversal"] = json!({"records":[]}),
+            3 => value["statements"][0]["assertions"] = json!({"records": []}),
             4 => value["future_payload"] = json!("must not be silently dropped"),
             _ => {
                 value["statements"][0]["assertions"][0]["future_payload"] =
@@ -237,8 +237,8 @@ fn immutable_frozen_carrier_refuses_wire_changes_hidden_by_float_decoding() {
             a,
             b,
             SemanticStatementSpec {
-                predicate: predicate_iri(SemanticSubKind::AgentDerived).into(),
-                recognized_sub_kind: Some(SemanticSubKind::AgentDerived),
+                predicate: mere::profile::core::iri(mere::profile::core::ids::REL_AGENT_DERIVED)
+                    .into(),
                 ..Default::default()
             },
         )

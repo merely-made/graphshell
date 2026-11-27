@@ -8,32 +8,30 @@ use super::*;
 
 #[test]
 fn default_export_omits_withdrawn_surface_and_resource_assertions() {
-    use crate::graph::{RelationKey, SemanticStatementSpec, predicate_iri};
+    use crate::graph::{RelationKey, SemanticStatementSpec};
 
     let mut graph = Graph::new();
     let a = graph.add_node("https://a.test".to_string(), Default::default());
     let b = graph.add_node("https://b.test".to_string(), Default::default());
-    let surface_predicate = predicate_iri(SemanticSubKind::UserGrouped);
+    let surface_predicate = mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED);
     let (_, surface) = graph
         .try_assert_semantic_statement(
             a,
             b,
             SemanticStatementSpec {
                 predicate: surface_predicate.into(),
-                recognized_sub_kind: Some(SemanticSubKind::UserGrouped),
                 provenance_iri: Some("urn:author:surface".into()),
                 ..Default::default()
             },
         )
         .unwrap();
-    let resource_predicate = predicate_iri(SemanticSubKind::Cites);
+    let resource_predicate = mere::profile::core::iri(mere::profile::core::ids::REL_CITES);
     let (resource_owner, resource) = graph
         .try_assert_semantic_statement(
             a,
             b,
             SemanticStatementSpec {
                 predicate: resource_predicate.into(),
-                recognized_sub_kind: Some(SemanticSubKind::Cites),
                 provenance_iri: Some("urn:author:resource".into()),
                 ..Default::default()
             },
@@ -104,22 +102,20 @@ fn default_export_omits_withdrawn_surface_and_resource_assertions() {
 
 #[test]
 fn all_family_assertions_export_distinct_reifiers_and_withdrawal_history() {
-    use crate::graph::{ContainmentSubKind, ImportedSubKind, RelationKind, SemanticStatement};
+    use crate::graph::SemanticStatement;
     use crate::types::{AssertionBasis, AssertionMethod};
 
     let mut graph = Graph::new();
     let from = graph.add_node("https://family.test/from".into(), Default::default());
     let to = graph.add_node("https://family.test/to".into(), Default::default());
-    let predicate = RelationKind::Containment(ContainmentSubKind::CollectionMember)
-        .predicate_iri()
-        .expect("canonical containment predicate")
-        .to_owned();
+    let predicate =
+        crate::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER)
+            .to_owned();
     let actor = "urn:family:actor";
     let make_statement =
         |id: &str, note: &str, method: &str, evidence: &str, at| SemanticStatement {
             statement_id: id.into(),
             predicate: predicate.clone(),
-            recognized_sub_kind: None,
             label: Some(note.into()),
             basis: AssertionBasis {
                 note: Some(note.into()),
@@ -163,7 +159,8 @@ fn all_family_assertions_export_distinct_reifiers_and_withdrawal_history() {
             .expect("distinct exact family assertions are retained");
     }
     let resource_id = "family:resource-control";
-    let resource_kind = RelationKind::Imported(ImportedSubKind::SharedCollection);
+    let resource_kind =
+        crate::graph::RelationTerm::of(mere::profile::core::ids::REL_IMPORTED_SHARED_COLLECTION);
     graph
         .try_assert_persisted_relation_statement(
             from,
@@ -171,10 +168,9 @@ fn all_family_assertions_export_distinct_reifiers_and_withdrawal_history() {
             SemanticStatement {
                 statement_id: resource_id.into(),
                 predicate: resource_kind
-                    .predicate_iri()
+                    .iri()
                     .expect("canonical imported predicate")
                     .into(),
-                recognized_sub_kind: None,
                 label: Some("resource family control".into()),
                 basis: AssertionBasis {
                     note: Some("resource family control".into()),
@@ -269,7 +265,7 @@ fn all_family_assertions_export_distinct_reifiers_and_withdrawal_history() {
         }));
     }
     let resource_reifier = NamedNode::new(statement_reifier_id(resource_id)).unwrap();
-    let resource_predicate = resource_kind.predicate_iri().unwrap();
+    let resource_predicate = resource_kind.iri().unwrap();
     assert!(held.iter().any(|quad| {
         quad.subject == oxrdf::NamedOrBlankNode::from(from_id.clone())
             && quad.predicate.as_str() == resource_predicate
@@ -346,7 +342,7 @@ fn explicit_history_roundtrips_lifecycle_basis_and_original_scope() {
     let mut graph = Graph::new();
     let from = graph.add_node("https://history.test/from".into(), Default::default());
     let to = graph.add_node("https://history.test/to".into(), Default::default());
-    let predicate = crate::graph::predicate_iri(SemanticSubKind::Cites).to_string();
+    let predicate = mere::profile::core::iri(mere::profile::core::ids::REL_CITES).to_string();
     let id = "rdf:history/withdrawn:one";
     let basis = AssertionBasis {
         note: Some("checked against source".into()),
@@ -359,7 +355,6 @@ fn explicit_history_roundtrips_lifecycle_basis_and_original_scope() {
     let withdrawn = SemanticStatement {
         statement_id: id.into(),
         predicate: predicate.clone(),
-        recognized_sub_kind: Some(SemanticSubKind::Cites),
         label: basis.note.clone(),
         basis: basis.clone(),
         graph_scope: GraphScope::Custom("https://scope.test/original".into()),
@@ -382,7 +377,6 @@ fn explicit_history_roundtrips_lifecycle_basis_and_original_scope() {
     let undated = SemanticStatement {
         statement_id: undated_id.into(),
         predicate: undated_predicate.into(),
-        recognized_sub_kind: None,
         label: None,
         basis: AssertionBasis::default(),
         graph_scope: GraphScope::Default,
@@ -401,7 +395,6 @@ fn explicit_history_roundtrips_lifecycle_basis_and_original_scope() {
     let held_id = "held:partial-time";
     let mut held = SemanticStatement::new(
         predicate.clone(),
-        Some(SemanticSubKind::Cites),
         None,
         GraphScope::Default,
         Some("urn:author:held".into()),

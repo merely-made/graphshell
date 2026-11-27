@@ -16,25 +16,20 @@ fn pair(graph: &mut Graph) -> (NodeKey, NodeKey) {
 
 fn spec() -> SemanticStatementSpec {
     SemanticStatementSpec {
-        predicate: predicate_iri(SemanticSubKind::Cites).into(),
-        recognized_sub_kind: Some(SemanticSubKind::Cites),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
         graph_scope: GraphScope::User,
         asserted_at_ms: Some(100),
         ..Default::default()
     }
 }
 
-fn assertion() -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Cites,
-        label: None,
-    }
+fn assertion() -> crate::graph::RelationClaim {
+    crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES)
 }
 
 fn persisted() -> SemanticStatement {
     SemanticStatement::new(
-        predicate_iri(SemanticSubKind::Cites).into(),
-        Some(SemanticSubKind::Cites),
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
         None,
         GraphScope::Source,
         None,
@@ -67,7 +62,7 @@ fn statement_writers_all_record_the_current_author() {
                     .assert_semantic_relation_in_scope(
                         from,
                         to,
-                        SemanticSubKind::Cites,
+                        mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
                         None,
                         GraphScope::User,
                     )
@@ -102,7 +97,7 @@ fn statement_writers_all_record_the_current_author() {
                     graph,
                     from,
                     to,
-                    SemanticSubKind::Cites,
+                    mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
                     None,
                     GraphScope::User,
                 )
@@ -169,7 +164,11 @@ fn new_engine_version_updates_its_assertion_and_other_author_stays_separate() {
     });
     assert_eq!(first.statement_id, updated.statement_id);
     assert!(updated.changed);
-    let statements = graph.get_relation(edge).unwrap().semantic_statements();
+    let statements = graph
+        .get_relation(edge)
+        .unwrap()
+        .payload()
+        .semantic_statements();
     assert_eq!(statements.len(), 2);
     assert_eq!(statements[0].asserted_at_ms, Some(200));
     assert_eq!(statements[1], other_before);

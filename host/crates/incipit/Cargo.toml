@@ -26,7 +26,8 @@ arrangement-store = ["arrangement"]
 # moved from pandect (engine split D44, D78). It names Graphshell's contract
 # root (sceno's link keys, hest's command choices); the sidecar writes through
 # muniment's atomic file.
-view = ["dep:serde_json", "dep:sceno", "dep:hest", "dep:muniment"]
+# Old hidden-relation tags read through the engine's old-name reader (D19).
+view = ["dep:serde_json", "dep:sceno", "dep:hest", "dep:muniment", "dep:mere"]
 # `incipit::{navigation, trail, roster}`: read-side vocabularies over the
 # kernel graph (moved from the mere facade, engine split D58). Brings the
 # kernel and forme; the default stays ids and curation.

@@ -39,8 +39,8 @@ use crate::{
     ProjectionRequest, TargetSize, ViewIntent,
 };
 use kernel::geometry::PortablePoint;
+use kernel::graph::RelationClaim;
 use kernel::graph::{Graph, NodeKey};
-use mere::model::{EdgeAssertion, SemanticSubKind};
 
 use crate::signals::ChannelRegistry;
 

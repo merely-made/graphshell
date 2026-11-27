@@ -76,16 +76,12 @@ fn test_snapshot_roundtrip_preserves_imported_and_provenance_edge_sub_kinds() {
     let _ = graph.assert_relation(
         from,
         to,
-        EdgeAssertion::Imported {
-            sub_kind: ImportedSubKind::BookmarkFolder,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_IMPORTED_BOOKMARK_FOLDER),
     );
     let _ = graph.assert_relation(
         from,
         to,
-        EdgeAssertion::Provenance {
-            sub_kind: ProvenanceSubKind::ClippedFrom,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM),
     );
 
     let restored = Graph::from_snapshot(&graph.to_snapshot());
@@ -94,20 +90,27 @@ fn test_snapshot_roundtrip_preserves_imported_and_provenance_edge_sub_kinds() {
         .expect("restored imported/provenance edge");
     let payload = restored.get_edge(edge_key).expect("restored payload");
 
-    assert!(payload.has_relation(RelationSelector::Imported(ImportedSubKind::BookmarkFolder)));
-    assert!(!payload.has_relation(RelationSelector::Provenance(ProvenanceSubKind::ClippedFrom)));
+    assert!(
+        payload.has_relation(&mere::model::RelationSelector::predicate(
+            mere::profile::core::iri(mere::profile::core::ids::REL_IMPORTED_BOOKMARK_FOLDER)
+        ))
+    );
+    assert!(
+        !payload.has_relation(&mere::model::RelationSelector::predicate(
+            mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM)
+        ))
+    );
     let resource = restored
         .find_resource_edge_key(
             restored.shown_resource_id(from).unwrap(),
             restored.shown_resource_id(to).unwrap(),
         )
         .unwrap();
-    assert!(
-        restored
-            .get_resource_edge(resource)
-            .unwrap()
-            .has_relation(RelationSelector::Provenance(ProvenanceSubKind::ClippedFrom))
-    );
+    assert!(restored.get_resource_edge(resource).unwrap().has_relation(
+        &mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM
+        ))
+    ));
 }
 
 #[test]

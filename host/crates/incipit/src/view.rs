@@ -53,25 +53,47 @@ pub const VIEW_INTENT_SCHEMA: &str = "mere.view-intent/v2";
 /// keys are dropped.
 pub const VIEW_INTENT_SCHEMA_V1: &str = "mere.view-intent/v1";
 
-/// One entry in [`ViewIntent::hidden_relations`]. Keyed by stable
-/// node UUIDs and the [`mere::model::RelationKind::tag`]
-/// ordinal so a Hyperlink line and a Cites line on the same node
-/// pair persist independently.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+/// One entry in [`ViewIntent::hidden_relations`], keyed by stable node UUIDs
+/// and the hidden relation's IRI (declared-lens D19): its predicate's, or for
+/// traversal and open predicates its family's, so a Hyperlink line and a
+/// Cites line on the same node pair persist independently. A record written
+/// before L7 holds the engine's ordinal `relation_tag` instead; it reads as
+/// the IRI it named, and the next save writes the IRI.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub struct HiddenRelationRecord {
     pub from_id: Uuid,
     pub to_id: Uuid,
-    /// Round-tripped via `RelationKind::from_tag` on load.
-    pub relation_tag: u32,
+    pub relation: String,
 }
 
 impl HiddenRelationRecord {
-    pub fn new(from_id: Uuid, to_id: Uuid, relation_tag: u32) -> Self {
+    pub fn new(from_id: Uuid, to_id: Uuid, relation: impl Into<String>) -> Self {
         Self {
             from_id,
             to_id,
-            relation_tag,
+            relation: relation.into(),
         }
+    }
+}
+
+impl<'de> Deserialize<'de> for HiddenRelationRecord {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Fields {
+            from_id: Uuid,
+            to_id: Uuid,
+            #[serde(default)]
+            relation: Option<String>,
+            #[serde(default)]
+            relation_tag: Option<u32>,
+        }
+        let fields = Fields::deserialize(deserializer)?;
+        let relation = match (fields.relation, fields.relation_tag) {
+            (Some(relation), _) => relation,
+            (None, Some(tag)) => legacy_tag::iri(tag),
+            (None, None) => return Err(serde::de::Error::missing_field("relation")),
+        };
+        Ok(Self::new(fields.from_id, fields.to_id, relation))
     }
 }
 
@@ -206,6 +228,7 @@ pub fn view_intent_exists(session_dir: &Path, frame_id_str: &str, pane_id: u64) 
 }
 
 mod attention;
+mod legacy_tag;
 pub use attention::{AttentionState, CameraSnapshot};
 
 #[cfg(test)]

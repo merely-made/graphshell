@@ -5,27 +5,31 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use euclid::default::Point2D;
-use strum::IntoEnumIterator;
 use uuid::Uuid;
 
-use super::from::restore_persisted_payload;
 use super::{ResourceSnapshotError, payload_from_persisted, persisted_edge_for_ids};
 use crate::graph::*;
 use crate::persistence::{
     GraphSnapshot, PersistedEdge, PersistedResourceFacet, PersistedResourceRecord,
-    PersistedSemanticEdgeData, PersistedSemanticSubKind, PersistedShownResource,
+    PersistedSemanticEdgeData, PersistedShownResource,
+};
+use crate::persistence_surface_edge::{
+    persisted_surface_edge, restore_surface_edge, surface_edge_from_persisted,
 };
 use crate::types::GraphScope;
+use crate::workspace::test_terms::{local, predicates};
+use crate::workspace::{self, ids as ws};
+use mere::profile::core::ids as core;
 
-pub(super) fn complete_payload() -> EdgePayload {
-    let mut payload = EdgePayload::new();
-    for sub_kind in all_semantic_sub_kinds() {
+pub(super) fn complete_payload() -> SurfaceEdge {
+    let mut payload = SurfaceEdge::new();
+    for predicate in predicates(core::FAMILY_SEMANTIC) {
+        let name = local(predicate);
         for (asserter, time) in [("https://alice.test/", 11), ("https://bob.test/", 22)] {
             payload.push_persisted_semantic_statement(SemanticStatement {
-                statement_id: format!("claim-{sub_kind:?}-{time}"),
-                predicate: predicate_iri(sub_kind).to_owned(),
-                recognized_sub_kind: Some(sub_kind),
-                label: Some(format!("label-{sub_kind:?}-{time}")),
+                statement_id: format!("claim-{name}-{time}"),
+                predicate: predicate.to_owned(),
+                label: Some(format!("label-{name}-{time}")),
                 graph_scope: GraphScope::Custom("https://scope.test/claims".into()),
                 provenance_iri: Some(asserter.into()),
                 asserted_at_ms: Some(time),
@@ -38,7 +42,6 @@ pub(super) fn complete_payload() -> EdgePayload {
     payload.push_persisted_semantic_statement(SemanticStatement {
         statement_id: "raw-claim".into(),
         predicate: "https://vocabulary.test/ns#refutes".into(),
-        recognized_sub_kind: None,
         label: Some("raw label".into()),
         graph_scope: GraphScope::Source,
         provenance_iri: None,
@@ -47,17 +50,15 @@ pub(super) fn complete_payload() -> EdgePayload {
         withdrawn: None,
         basis: Default::default(),
     });
-    for sub_kind in ArrangementSubKind::iter() {
-        payload.assert_relation(EdgeAssertion::Arrangement { sub_kind });
-    }
-    for sub_kind in ContainmentSubKind::iter() {
-        payload.assert_relation(EdgeAssertion::Containment { sub_kind });
-    }
-    for sub_kind in ImportedSubKind::iter() {
-        payload.assert_relation(EdgeAssertion::Imported { sub_kind });
-    }
-    for sub_kind in ProvenanceSubKind::iter() {
-        payload.assert_relation(EdgeAssertion::Provenance { sub_kind });
+    for family in [
+        ws::FAMILY_ARRANGEMENT,
+        core::FAMILY_CONTAINMENT,
+        core::FAMILY_IMPORTED,
+        core::FAMILY_PROVENANCE,
+    ] {
+        for predicate in predicates(family) {
+            payload.assert_relation(predicate);
+        }
     }
     for trigger in [
         NavigationTrigger::Unknown,
@@ -83,34 +84,50 @@ pub(super) fn complete_payload() -> EdgePayload {
     payload
 }
 
+fn surface_for_ids(
+    from: Uuid,
+    to: Uuid,
+    edge: &SurfaceEdge,
+) -> crate::persistence::PersistedSurfaceEdge {
+    persisted_surface_edge(from.to_string(), to.to_string(), edge)
+}
+
 #[test]
 fn shared_payload_conversion_preserves_every_sidecar_and_separate_assertions() {
     let from = Uuid::from_u128(1);
     let to = Uuid::from_u128(2);
     let payload = complete_payload();
-    let encoded = persisted_edge_for_ids(from, to, &payload);
+    let encoded = surface_for_ids(from, to, &payload);
     assert_eq!(encoded.from_node_id, from.to_string());
     assert_eq!(encoded.to_node_id, to.to_string());
-    assert_eq!(encoded.families.len(), 6);
-    let decoded = payload_from_persisted(&encoded);
-    for sub_kind in [ArrangementSubKind::TileGroup, ArrangementSubKind::SplitPair] {
-        assert!(payload.has_relation(RelationSelector::Arrangement(sub_kind)));
-        assert!(!decoded.has_relation(RelationSelector::Arrangement(sub_kind)));
+    assert_eq!(encoded.traversal.as_ref().unwrap().traversals.len(), 12);
+    let decoded = surface_edge_from_persisted(&encoded);
+    for session_only in [
+        ws::REL_ARRANGEMENT_TILE_GROUP,
+        ws::REL_ARRANGEMENT_SPLIT_PAIR,
+    ] {
+        let selector = RelationSelector::predicate(workspace::iri(session_only));
+        assert!(payload.has_relation(&selector));
+        assert!(!decoded.has_relation(&selector));
     }
-    assert!(decoded.has_relation(RelationSelector::Arrangement(
-        ArrangementSubKind::FrameMember
-    )));
+    assert!(
+        decoded.has_relation(&RelationSelector::predicate(workspace::iri(
+            ws::REL_ARRANGEMENT_FRAME_MEMBER
+        )))
+    );
     let mut durable = payload.clone();
-    durable.assertions.statements.retain(|statement| !matches!(
-        statement.relation_kind(), RelationKind::Arrangement(kind) if kind.durability() != RelationDurability::Durable
-    ));
+    let vocabulary = workspace::vocabulary();
+    durable
+        .assertions
+        .statements
+        .retain(|statement| !vocabulary.is_session_only(&statement.predicate));
     durable.assertions.rebuild_compat();
     assert_eq!(decoded, durable);
-    assert_eq!(persisted_edge_for_ids(from, to, &decoded), encoded);
+    assert_eq!(surface_for_ids(from, to, &decoded), encoded);
     let cites = decoded
         .semantic_statements()
         .iter()
-        .filter(|claim| claim.recognized_sub_kind == Some(SemanticSubKind::Cites))
+        .filter(|claim| claim.predicate == mere::profile::core::iri(core::REL_CITES))
         .collect::<Vec<_>>();
     assert_eq!(cites.len(), 2);
     assert_ne!(cites[0].statement_id, cites[1].statement_id);
@@ -123,11 +140,11 @@ fn shared_payload_conversion_preserves_every_sidecar_and_separate_assertions() {
             .any(|claim| claim.statement_id == "raw-claim" && claim.provenance_iri.is_none())
     );
     assert!(
-        payload_from_persisted(&persisted_edge_for_ids(from, to, &EdgePayload::new())).is_empty()
+        surface_edge_from_persisted(&surface_for_ids(from, to, &SurfaceEdge::new())).is_empty()
     );
-    let mut merged = EdgePayload::new();
-    assert!(restore_persisted_payload(&mut merged, &encoded) > 0);
-    assert_eq!(restore_persisted_payload(&mut merged, &encoded), 0);
+    let mut merged = SurfaceEdge::new();
+    assert!(restore_surface_edge(&mut merged, &encoded) > 0);
+    assert_eq!(restore_surface_edge(&mut merged, &encoded), 0);
     assert_eq!(merged, durable);
 }
 
@@ -138,9 +155,9 @@ fn surface_restore_retains_revision_bumps_and_normalization_boundary() {
     let to = graph.add_node("https://b.test/".into(), Point2D::new(0.0, 0.0));
     let from_id = graph.get_node(from).unwrap().id;
     let to_id = graph.get_node(to).unwrap().id;
-    let encoded = persisted_edge_for_ids(from_id, to_id, &complete_payload());
-    let mut expected = EdgePayload::new();
-    let changes = restore_persisted_payload(&mut expected, &encoded);
+    let encoded = surface_for_ids(from_id, to_id, &complete_payload());
+    let mut expected = SurfaceEdge::new();
+    let changes = restore_surface_edge(&mut expected, &encoded);
     let revision = graph.revision();
     graph.restore_persisted_edge(from, to, &encoded);
     assert_eq!(graph.revision(), revision + changes as u64);
@@ -184,15 +201,15 @@ pub(super) fn resource_snapshot_fixture() -> (GraphSnapshot, Uuid, Uuid, Uuid) {
     assert_ne!(from, portolan::resource_id(&first.canonical_iri));
     assert!(graph.set_resource_record(from, Some(first)));
     assert!(graph.set_resource_record(to, Some(second)));
-    let mut payload = complete_payload();
+    let mut payload = complete_payload().payload;
     for claim in &mut payload.assertions.statements {
         claim.normalize_legacy_asserter();
     }
     let first_edge = persisted_edge_for_ids(from, to, &payload);
     let mut other = EdgePayload::new();
-    other.assert_relation(EdgeAssertion::Provenance {
-        sub_kind: ProvenanceSubKind::ExtractedFrom,
-    });
+    other.assert_relation(crate::workspace::iri(
+        mere::profile::core::ids::REL_PROVENANCE_EXTRACTED_FROM,
+    ));
     let second_edge = persisted_edge_for_ids(from, to, &other);
     assert!(graph.set_resource_edges_between(from, to, &[first_edge, second_edge]));
     assert!(graph.set_shown_resource(surface_id, Some(from)));
@@ -309,7 +326,7 @@ fn resource_snapshot_normalizes_only_missing_legacy_attribution() {
             .unwrap_or_default()
             .into_iter()
             .filter(|statement| {
-                statement.recognized_sub_kind.is_some()
+                predicates(core::FAMILY_SEMANTIC).contains(&statement.predicate.as_str())
                     || statement.predicate == "https://vocabulary.test/ns#refutes"
             })
             .collect();
@@ -317,28 +334,10 @@ fn resource_snapshot_normalizes_only_missing_legacy_attribution() {
             continue;
         }
         edge.semantic = Some(PersistedSemanticEdgeData {
-            sub_kinds: all_semantic_sub_kinds()
-                .map(|kind| match kind {
-                    SemanticSubKind::Hyperlink => PersistedSemanticSubKind::Hyperlink,
-                    SemanticSubKind::UserGrouped => PersistedSemanticSubKind::UserGrouped,
-                    SemanticSubKind::AgentDerived => PersistedSemanticSubKind::AgentDerived,
-                    SemanticSubKind::Cites => PersistedSemanticSubKind::Cites,
-                    SemanticSubKind::Quotes => PersistedSemanticSubKind::Quotes,
-                    SemanticSubKind::Summarizes => PersistedSemanticSubKind::Summarizes,
-                    SemanticSubKind::Elaborates => PersistedSemanticSubKind::Elaborates,
-                    SemanticSubKind::ExampleOf => PersistedSemanticSubKind::ExampleOf,
-                    SemanticSubKind::Supports => PersistedSemanticSubKind::Supports,
-                    SemanticSubKind::Contradicts => PersistedSemanticSubKind::Contradicts,
-                    SemanticSubKind::Questions => PersistedSemanticSubKind::Questions,
-                    SemanticSubKind::SameEntityAs => PersistedSemanticSubKind::SameEntityAs,
-                    SemanticSubKind::DuplicateOf => PersistedSemanticSubKind::DuplicateOf,
-                    SemanticSubKind::CanonicalMirrorOf => {
-                        PersistedSemanticSubKind::CanonicalMirrorOf
-                    },
-                    SemanticSubKind::DependsOn => PersistedSemanticSubKind::DependsOn,
-                    SemanticSubKind::Blocks => PersistedSemanticSubKind::Blocks,
-                    SemanticSubKind::NextStep => PersistedSemanticSubKind::NextStep,
-                })
+            // Every core semantic predicate, by the name engines wrote.
+            sub_kinds: predicates(core::FAMILY_SEMANTIC)
+                .into_iter()
+                .map(|predicate| local(predicate).replace('-', ""))
                 .collect(),
             statements,
             ..Default::default()
@@ -365,7 +364,10 @@ fn resource_snapshot_normalizes_only_missing_legacy_attribution() {
             .iter()
             .any(|claim| claim.provenance_iri.as_deref() == Some("https://alice.test/"))
     );
-    assert_eq!(claims.len(), all_semantic_sub_kinds().count() * 2 + 1);
+    assert_eq!(
+        claims.len(),
+        predicates(core::FAMILY_SEMANTIC).len() * 2 + 1
+    );
 }
 
 fn checked_rejection(snapshot: &GraphSnapshot) -> ResourceSnapshotError {

@@ -11,7 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::AxisValue;
 use kernel::graph::{Graph, NodeKey};
-use mere::model::RelationKind;
+use mere::profile::core::ids as core;
 
 /// The Provenance column for sources.
 pub const SOURCES_COLUMN: &str = "sources";
@@ -51,7 +51,7 @@ pub fn derivation_columns(graph: &Graph) -> (HashMap<NodeKey, AxisValue>, Vec<St
     // Provenance lives in the resource stratum; the projection shows it between
     // the displayed nodes.
     for (_, relation) in graph.projected_relations() {
-        if matches!(relation.kind, RelationKind::Provenance(_)) && relation.from != relation.to {
+        if relation.kind.family() == core::FAMILY_PROVENANCE && relation.from != relation.to {
             sources_of
                 .entry(relation.from)
                 .or_default()
@@ -108,7 +108,6 @@ mod tests {
     use super::*;
     use kernel::geometry::PortablePoint;
     use kernel::graph::fixtures::GraphFixtures;
-    use mere::model::{EdgeAssertion, ProvenanceSubKind};
 
     fn node(graph: &mut Graph, name: &str) -> NodeKey {
         graph.add_node(format!("https://{name}.example"), PortablePoint::zero())
@@ -123,9 +122,9 @@ mod tests {
             graph.assert_relation(
                 from,
                 to,
-                EdgeAssertion::Provenance {
-                    sub_kind: ProvenanceSubKind::ExtractedFrom,
-                },
+                kernel::graph::RelationClaim::of(
+                    mere::profile::core::ids::REL_PROVENANCE_EXTRACTED_FROM,
+                ),
             );
         };
         derive(&mut graph, tab, search);

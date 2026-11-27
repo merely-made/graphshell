@@ -85,12 +85,7 @@ impl Replay {
             .iter()
             .find(|statement| statement.statement_id == id)
             .expect("claim present");
-        let fixed = statement
-            .recognized_sub_kind
-            .map(|kind| {
-                super::super::built_in_relation_stratum(super::super::RelationKind::Semantic(kind))
-            })
-            .or_else(|| super::super::built_in_predicate_stratum(&statement.predicate));
+        let fixed = workspace::predicate_stratum(&statement.predicate);
         let nature = if let Some(nature) = fixed {
             nature
         } else if !baseline && self.authored_declarations.contains(&statement.predicate) {
@@ -181,7 +176,7 @@ impl Replay {
     pub(super) fn first_aggregate_origin(
         &mut self,
         pair: Pair,
-        kind: super::super::RelationKind,
+        predicate: &str,
         author: Option<&super::super::Author>,
     ) -> Result<Pair, LegacyMigrationError> {
         let (from, from_url) = self.ensure_resource(pair.0)?;
@@ -193,7 +188,7 @@ impl Replay {
             to_resource_id: to.to_string(),
             from_url,
             to_url,
-            kind,
+            predicate: predicate.to_owned(),
             author: author.cloned(),
             uncertainty: if author.is_some() {
                 "legacy_pair_kind_identity_without_assertion_handle_or_time"
@@ -245,31 +240,30 @@ impl Replay {
         self.active.retain(|id, _| present.contains(id));
         let mut seen = BTreeMap::new();
         let mut next = BTreeMap::<String, Membership>::new();
-        let mut aggregate_next = BTreeMap::<(Pair, u32), Membership>::new();
+        let mut aggregate_next = BTreeMap::<(Pair, String), Membership>::new();
         for (&pair, edges) in &after {
             let old_ids = statement_ids(before.get(&pair).map(Vec::as_slice).unwrap_or(&[]));
             let old_kinds: BTreeSet<_> = before
                 .get(&pair)
                 .into_iter()
                 .flatten()
-                .flat_map(|edge| aggregate_kinds(&payload_from_persisted(edge)))
-                .map(super::super::RelationKind::tag)
+                .flat_map(|edge| aggregate_kinds(&surface_edge_from_persisted(edge)))
                 .collect();
             for edge in edges {
-                let mut payload = payload_from_persisted(edge);
-                for kind in aggregate_kinds(&payload).into_iter().filter(|kind| {
-                    super::super::built_in_relation_stratum(*kind) == GraphStratum::Resource
-                }) {
-                    let key = (pair, kind.tag());
+                let mut payload = surface_edge_from_persisted(edge);
+                for kind in aggregate_kinds(&payload)
+                    .into_iter()
+                    .filter(|kind| resource_aggregate(kind))
+                {
+                    let key = (pair, kind.clone());
                     if !self.aggregate_origins.contains_key(&key) {
                         let proven_author = entry
-                            .filter(|entry| delta_introduces_member(&entry.delta, pair, kind))
+                            .filter(|entry| delta_introduces_member(&entry.delta, pair, &kind))
                             .map(|entry| &entry.author);
-                        let resource = self.first_aggregate_origin(pair, kind, proven_author)?;
-                        self.aggregate_origins.insert(key, resource);
+                        let resource = self.first_aggregate_origin(pair, &kind, proven_author)?;
+                        self.aggregate_origins.insert(key.clone(), resource);
                     }
-                    if self.aggregate_active.contains_key(&key) || !old_kinds.contains(&kind.tag())
-                    {
+                    if self.aggregate_active.contains_key(&key) || !old_kinds.contains(&kind) {
                         let resource = self.aggregate_origins[&key];
                         let mut claim = EdgePayload::new();
                         // The prefix marks the deterministic record created
@@ -282,7 +276,7 @@ impl Replay {
                             .iter()
                             .find(|statement| {
                                 statement.is_held()
-                                    && statement.relation_kind() == kind
+                                    && statement.predicate == kind
                                     && statement.statement_id.starts_with(
                                         super::super::legacy_family_attribution::LEGACY_FAMILY_ASSERTION_ID_PREFIX,
                                     )
@@ -350,7 +344,7 @@ impl Replay {
                         // sidecars; those have no source-owned assertion handle.
                         && !(id.starts_with(super::super::legacy_family_attribution::LEGACY_FAMILY_ASSERTION_ID_PREFIX)
                             && aggregate_kinds(&payload)
-                                .contains(&statement.relation_kind()))
+                                .contains(&statement.predicate))
                         && (self.active.contains_key(&id) || !old_ids.contains(&id))
                     {
                         let mut claim = EdgePayload::new();

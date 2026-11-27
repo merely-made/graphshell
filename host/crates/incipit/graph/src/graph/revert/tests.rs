@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use super::*;
 use crate::graph::{
-    Coupling, CouplingResponse, EdgeAssertion, Field, FieldDefinition, NavigationTrigger,
-    NodeSelector, ScalarField, SemanticSubKind,
+    Coupling, CouplingResponse, Field, FieldDefinition, NavigationTrigger, NodeSelector,
+    ScalarField,
 };
 use crate::types::{ImportRecord, ImportRecordMembership};
 
@@ -51,10 +51,10 @@ pub(in crate::graph) fn relate(from: u128, to: u128) -> CapturedDelta {
     CapturedDelta::ReplayAssertRelationByIds {
         from_id: id(from).to_string(),
         to_id: id(to).to_string(),
-        assertion: EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: Some("cites".into()),
-        },
+        relation: crate::graph::RelationClaim::with_label(
+            mere::profile::core::ids::REL_CITES,
+            Some("cites".into()),
+        ),
     }
 }
 
@@ -86,7 +86,7 @@ pub(in crate::graph) fn apply_all(graph: &mut Graph, edits: &[CapturedDelta]) {
 type Nodes = Vec<(Uuid, Option<NodeState>)>;
 
 /// Every node's state and every relation, so two graphs compare whole.
-fn fingerprint(graph: &Graph) -> (Nodes, Vec<PersistedEdge>) {
+fn fingerprint(graph: &Graph) -> (Nodes, Vec<crate::persistence::PersistedSurfaceEdge>) {
     let mut ids: Vec<Uuid> = graph.nodes().map(|(_, node)| node.id).collect();
     ids.sort();
     let nodes = ids.iter().map(|n| (*n, node_state(graph, *n))).collect();

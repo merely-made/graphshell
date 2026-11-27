@@ -147,8 +147,8 @@ fn common_case_semantic_statement_stays_cheap_in_the_snapshot() {
                 pair[0],
                 pair[1],
                 SemanticStatementSpec {
-                    predicate: predicate_iri(SemanticSubKind::Cites).to_string(),
-                    recognized_sub_kind: Some(SemanticSubKind::Cites),
+                    predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+                        .to_string(),
                     provenance_iri: Some(author.clone()),
                     ..Default::default()
                 },
@@ -243,8 +243,7 @@ fn shared_resource_statement_cost_and_metadata_roundtrip_stay_bounded() {
     let mut rich = baseline.clone();
     for pair in keys.windows(2) {
         let spec = SemanticStatementSpec {
-            predicate: predicate_iri(SemanticSubKind::Cites).into(),
-            recognized_sub_kind: Some(SemanticSubKind::Cites),
+            predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
             provenance_iri: Some(author.clone()),
             ..Default::default()
         };

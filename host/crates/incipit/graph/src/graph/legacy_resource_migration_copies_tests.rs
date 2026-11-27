@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 fn cites() -> &'static str {
-    predicate_iri(SemanticSubKind::Cites)
+    mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
 }
 
 fn claim(ids: &[&str], predicate: &str) -> EdgePayload {
@@ -26,7 +26,6 @@ fn claim(ids: &[&str], predicate: &str) -> EdgePayload {
         payload.push_persisted_semantic_statement(SemanticStatement {
             statement_id: (*id).into(),
             predicate: predicate.into(),
-            recognized_sub_kind: sub_kind_from_iri(predicate),
             label: Some(format!("label-{id}")),
             graph_scope: GraphScope::User,
             provenance_iri: Some("https://author.test/".into()),
@@ -91,9 +90,9 @@ fn connect_resources(graph: &mut Graph, from: Uuid, to: Uuid, payloads: &[EdgePa
     }
 }
 
-fn ids(rows: &[PersistedEdge]) -> BTreeSet<String> {
+fn ids<E: crate::persistence::EdgeRecord>(rows: &[E]) -> BTreeSet<String> {
     rows.iter()
-        .flat_map(|row| row.retained_assertions())
+        .flat_map(|row| row.edge().retained_assertions())
         .map(|statement| statement.statement_id.clone())
         .collect()
 }
@@ -128,9 +127,18 @@ fn assert_reopens_and_replays(
 #[test]
 fn legacy_migration_dedupes_identical_copies_of_a_surface_placed_claim_and_says_so() {
     let (mut baseline, a, b) = surfaces();
-    let grouped = claim(&["grouped"], predicate_iri(SemanticSubKind::UserGrouped));
-    baseline.inner.connect(a, b, (grouped.clone()).into());
-    baseline.inner.connect(a, b, (grouped).into());
+    let grouped = claim(
+        &["grouped"],
+        mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED),
+    );
+    baseline.inner.connect(
+        a,
+        b,
+        crate::graph::SurfaceEdge::from(grouped.clone()).into(),
+    );
+    baseline
+        .inner
+        .connect(a, b, crate::graph::SurfaceEdge::from(grouped).into());
     assert!(
         Graph::try_from_snapshot(&baseline.to_snapshot()).is_err(),
         "the baseline holds a repeated handle"
@@ -162,14 +170,17 @@ fn legacy_migration_dedupes_identical_copies_of_a_surface_placed_claim_and_says_
 #[test]
 fn legacy_migration_dedupes_identical_surface_rows_that_a_journal_entry_sets() {
     let (baseline, a, b) = surfaces();
-    let grouped = claim(&["grouped"], predicate_iri(SemanticSubKind::UserGrouped));
+    let grouped = claim(
+        &["grouped"],
+        mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED),
+    );
     let row = snapshot::persisted_edge_for_ids(Uuid::from_u128(1), Uuid::from_u128(2), &grouped);
     let entries = [AttributedDelta {
         author: Author::person("legacy-author"),
         delta: CapturedDelta::ReplaySetEdgesByIds {
             from_id: Uuid::from_u128(1).to_string(),
             to_id: Uuid::from_u128(2).to_string(),
-            edges: vec![row.clone(), row],
+            edges: vec![row.clone().into(), row.into()],
         },
     }];
     let migrated = migrate_legacy_prefix(&baseline, &entries).unwrap();
@@ -215,7 +226,10 @@ fn legacy_migration_dedupes_identical_copies_in_pre_existing_resource_rows_and_s
 #[test]
 fn legacy_migration_refuses_a_repeated_handle_on_rows_that_differ() {
     let cited = claim(&["cited"], cites());
-    let grouped = claim(&["grouped"], predicate_iri(SemanticSubKind::UserGrouped));
+    let grouped = claim(
+        &["grouped"],
+        mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED),
+    );
     // Another claim of the same stratum on the second row: the rows differ as stored.
     let wider = |payload: &EdgePayload| {
         let mut wider = payload.clone();
@@ -235,8 +249,12 @@ fn legacy_migration_refuses_a_repeated_handle_on_rows_that_differ() {
         for (second, why) in [(relabeled(own.clone()), "statement"), (wider(own), "row")] {
             let refused = if surface {
                 let (mut baseline, a, b) = surfaces();
-                baseline.inner.connect(a, b, (own.clone()).into());
-                baseline.inner.connect(a, b, (second).into());
+                baseline
+                    .inner
+                    .connect(a, b, crate::graph::SurfaceEdge::from(own.clone()).into());
+                baseline
+                    .inner
+                    .connect(a, b, crate::graph::SurfaceEdge::from(second).into());
                 migrate_legacy_prefix(&baseline, &[])
             } else {
                 let (mut baseline, from, to) = resources();

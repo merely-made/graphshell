@@ -36,7 +36,11 @@ fn visit_adds_a_linked_node_and_selects_it() {
         .next()
         .unwrap();
     assert!(matches!(handle, kernel::graph::RelationKey::Resource(_)));
-    assert!(payload.has_relation(RelationSelector::Semantic(SemanticSubKind::Hyperlink)));
+    assert!(
+        payload.has_relation(&mere::model::RelationSelector::predicate(
+            mere::profile::core::iri(mere::profile::core::ids::REL_HYPERLINK)
+        ))
+    );
     assert!(canvas.graph.find_resource_edge_key(from, to).is_some());
     assert!(canvas.graph.find_edge_key(a, b).is_none());
     assert_eq!(
@@ -122,7 +126,11 @@ fn open_as_new_node_mints_distinct_node_with_navigated_from_edge() {
         .next()
         .unwrap();
     assert!(matches!(handle, kernel::graph::RelationKey::Resource(_)));
-    assert!(payload.has_relation(RelationSelector::Semantic(SemanticSubKind::Hyperlink)));
+    assert!(
+        payload.has_relation(&mere::model::RelationSelector::predicate(
+            mere::profile::core::iri(mere::profile::core::ids::REL_HYPERLINK)
+        ))
+    );
     assert!(
         canvas
             .graph()
@@ -275,7 +283,9 @@ fn toggle_select_member_builds_a_multi_selection() {
         "the selection grew to the pair"
     );
     assert!(
-        canvas.assert_selected_relation(SemanticSubKind::UserGrouped),
+        canvas.assert_selected_relation(mere::profile::core::iri(
+            mere::profile::core::ids::REL_USER_GROUPED
+        )),
         "the two-node selection can be related",
     );
 
@@ -310,12 +320,16 @@ fn assert_selected_relation_links_exactly_two_selected_nodes() {
     // A single-node selection is not a clean pair → no edge.
     canvas.selected.clear();
     canvas.selected.insert(ak);
-    assert!(!canvas.assert_selected_relation(SemanticSubKind::UserGrouped));
+    assert!(!canvas.assert_selected_relation(mere::profile::core::iri(
+        mere::profile::core::ids::REL_USER_GROUPED
+    )));
     assert_eq!(canvas.graph().relations().count(), edges_before);
 
     // Both selected → one user-grouped semantic edge.
     canvas.selected.insert(bk);
-    assert!(canvas.assert_selected_relation(SemanticSubKind::UserGrouped));
+    assert!(canvas.assert_selected_relation(mere::profile::core::iri(
+        mere::profile::core::ids::REL_USER_GROUPED
+    )));
     assert_eq!(
         canvas.graph().relations().count(),
         edges_before + 1,
@@ -324,7 +338,9 @@ fn assert_selected_relation_links_exactly_two_selected_nodes() {
 
     // Idempotent: re-asserting the same sub-kind succeeds but does not multiply
     // (the relation is already present, so the edge count is unchanged).
-    assert!(canvas.assert_selected_relation(SemanticSubKind::UserGrouped));
+    assert!(canvas.assert_selected_relation(mere::profile::core::iri(
+        mere::profile::core::ids::REL_USER_GROUPED
+    )));
     assert_eq!(canvas.graph().relations().count(), edges_before + 1);
 }
 

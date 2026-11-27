@@ -100,37 +100,49 @@ pub(super) fn effects_between(
             });
         }
     }
-    for (resource, before, after) in [
-        (false, &before.edges, &after.edges),
-        (true, &before.resource_edges, &after.resource_edges),
-    ] {
-        let before = pairs(before)?;
-        let after = pairs(after)?;
-        for pair in before
-            .keys()
-            .chain(after.keys())
-            .copied()
-            .collect::<BTreeSet<_>>()
-        {
-            if before.get(&pair) != after.get(&pair) {
-                let edges = after.get(&pair).cloned().unwrap_or_default();
-                effects.push(if resource {
-                    CapturedDelta::ReplaySetResourceEdgesByIds {
-                        from_resource_id: pair.0.to_string(),
-                        to_resource_id: pair.1.to_string(),
-                        edges,
-                    }
-                } else {
-                    CapturedDelta::ReplaySetEdgesByIds {
-                        from_id: pair.0.to_string(),
-                        to_id: pair.1.to_string(),
-                        edges: edges.into_iter().rev().collect(),
-                    }
-                });
-            }
+    changed_pairs(&before.edges, &after.edges, &mut effects, |pair, edges| {
+        CapturedDelta::ReplaySetEdgesByIds {
+            from_id: pair.0.to_string(),
+            to_id: pair.1.to_string(),
+            edges: edges.into_iter().rev().collect(),
+        }
+    })?;
+    changed_pairs(
+        &before.resource_edges,
+        &after.resource_edges,
+        &mut effects,
+        |pair, edges| CapturedDelta::ReplaySetResourceEdgesByIds {
+            from_resource_id: pair.0.to_string(),
+            to_resource_id: pair.1.to_string(),
+            edges,
+        },
+    )?;
+    Ok(effects)
+}
+
+/// One effect per pair whose edges differ, built by `write`.
+fn changed_pairs<E>(
+    before: &[E],
+    after: &[E],
+    effects: &mut Vec<CapturedDelta>,
+    write: impl Fn(Pair, Vec<E>) -> CapturedDelta,
+) -> Result<(), LegacyMigrationError>
+where
+    E: Clone + PartialEq + AsEdge,
+{
+    let before = pairs(before)?;
+    let after = pairs(after)?;
+    for pair in before
+        .keys()
+        .chain(after.keys())
+        .copied()
+        .collect::<BTreeSet<_>>()
+    {
+        if before.get(&pair) != after.get(&pair) {
+            effects.push(write(pair, after.get(&pair).cloned().unwrap_or_default()));
         }
     }
-    Ok(effects)
+    Ok(())
 }
 
 pub(super) fn facet_effects_between(

@@ -19,11 +19,8 @@ use kernel::graph::{
     FieldLifecycle, Graph, NodeKey, NodeSelector, ScalarField, VectorField,
 };
 use mere::model::PersistedResourceRecord;
+use mere::model::SemanticStatement;
 use mere::model::resource::ResourceNode;
-use mere::model::{
-    ArrangementSubKind, ContainmentSubKind, EdgeAssertion, ProvenanceSubKind, RelationKind,
-    SemanticStatement, SemanticSubKind,
-};
 use mere::model::{AssertionBasis, AssertionMethod, GraphScope};
 use muniment::Backend;
 use serde_json::json;
@@ -161,7 +158,7 @@ impl<B: Backend + Clone> MereHost<B> {
                     a1,
                     b1,
                     "fixture:p4:link-rest:resource-support-primary",
-                    SemanticSubKind::Supports,
+                    mere::profile::core::ids::REL_SUPPORTS,
                     "Primary support reason",
                     1_700_000_000_100,
                 ),
@@ -169,7 +166,7 @@ impl<B: Backend + Clone> MereHost<B> {
                     a1,
                     b1,
                     "fixture:p4:link-rest:resource-support-independent",
-                    SemanticSubKind::Supports,
+                    mere::profile::core::ids::REL_SUPPORTS,
                     "Independent support reason",
                     1_700_000_000_200,
                 ),
@@ -177,7 +174,7 @@ impl<B: Backend + Clone> MereHost<B> {
                     b1,
                     a1,
                     "fixture:p4:link-rest:resource-contradiction",
-                    SemanticSubKind::Contradicts,
+                    mere::profile::core::ids::REL_CONTRADICTS,
                     "Opposing reading",
                     1_700_000_000_300,
                 ),
@@ -185,7 +182,7 @@ impl<B: Backend + Clone> MereHost<B> {
                     a2,
                     b2,
                     "fixture:p4:link-rest:surface-alias-grouping",
-                    SemanticSubKind::UserGrouped,
+                    mere::profile::core::ids::REL_USER_GROUPED,
                     "Alias surface grouping",
                     1_700_000_000_400,
                 ),
@@ -193,7 +190,7 @@ impl<B: Backend + Clone> MereHost<B> {
                     a1,
                     b1,
                     "fixture:p4:link-rest:surface-primary-grouping",
-                    SemanticSubKind::UserGrouped,
+                    mere::profile::core::ids::REL_USER_GROUPED,
                     "Primary surface grouping",
                     1_700_000_000_450,
                 ),
@@ -201,7 +198,7 @@ impl<B: Backend + Clone> MereHost<B> {
                     a1,
                     b1,
                     "fixture:p4:link-rest:resource-forward",
-                    SemanticSubKind::Cites,
+                    mere::profile::core::ids::REL_CITES,
                     "Resource-level forward citation",
                     1_700_000_000_500,
                 ),
@@ -209,7 +206,7 @@ impl<B: Backend + Clone> MereHost<B> {
                     b1,
                     a1,
                     "fixture:p4:link-rest:resource-reverse",
-                    SemanticSubKind::Cites,
+                    mere::profile::core::ids::REL_CITES,
                     "Resource-level reverse citation",
                     1_700_000_000_600,
                 ),
@@ -220,8 +217,7 @@ impl<B: Backend + Clone> MereHost<B> {
                         to,
                         SemanticStatement {
                             statement_id: id.into(),
-                            predicate: mere::model::predicate_iri(kind).to_owned(),
-                            recognized_sub_kind: Some(kind),
+                            predicate: mere::profile::core::iri(kind).to_owned(),
                             label: Some(note.into()),
                             basis: AssertionBasis {
                                 note: Some(note.into()),
@@ -291,7 +287,9 @@ impl<B: Backend + Clone> MereHost<B> {
                 );
             }
 
-            let collection = RelationKind::Containment(ContainmentSubKind::CollectionMember);
+            let collection = kernel::graph::RelationTerm::of(
+                mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+            );
             for (id, note, method, evidence, at_ms) in [
                 (
                     "fixture:p6:family:collection-primary",
@@ -314,8 +312,7 @@ impl<B: Backend + Clone> MereHost<B> {
                         b1,
                         SemanticStatement {
                             statement_id: id.into(),
-                            predicate: collection.predicate_iri().expect("fixed predicate").into(),
-                            recognized_sub_kind: None,
+                            predicate: collection.iri().expect("fixed predicate").into(),
                             label: Some(note.into()),
                             basis: AssertionBasis {
                                 note: Some(note.into()),
@@ -335,7 +332,7 @@ impl<B: Backend + Clone> MereHost<B> {
                     .expect("fixture CollectionMember IDs are unique");
             }
 
-            let kind = SemanticSubKind::Cites;
+            let kind = mere::profile::core::ids::REL_CITES;
             let note = "Resource stratum citation control";
             let at_ms = 1_800_000_000_300;
             graph
@@ -344,8 +341,7 @@ impl<B: Backend + Clone> MereHost<B> {
                     b2,
                     SemanticStatement {
                         statement_id: "fixture:p6:family:resource-control".into(),
-                        predicate: mere::model::predicate_iri(kind).into(),
-                        recognized_sub_kind: Some(kind),
+                        predicate: mere::profile::core::iri(kind).into(),
                         label: Some(note.into()),
                         basis: AssertionBasis {
                             note: Some(note.into()),
@@ -416,7 +412,8 @@ impl<B: Backend + Clone> MereHost<B> {
                 },
             );
 
-            let predicate = mere::model::predicate_iri(SemanticSubKind::Cites).to_owned();
+            let predicate =
+                mere::profile::core::iri(mere::profile::core::ids::REL_CITES).to_owned();
             let rows = [
                 (
                     "fixture:p2:link-history:withdrawn-timed",
@@ -459,7 +456,6 @@ impl<B: Backend + Clone> MereHost<B> {
                 let statement = SemanticStatement {
                     statement_id: id.into(),
                     predicate: predicate.clone(),
-                    recognized_sub_kind: Some(SemanticSubKind::Cites),
                     label: Some(note.into()),
                     basis: AssertionBasis {
                         note: Some(note.into()),
@@ -679,86 +675,86 @@ impl<B: Backend + Clone> MereHost<B> {
                 graph,
                 web,
                 non_web,
-                EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::Hyperlink,
-                    label: Some("I2P endpoint".to_string()),
-                },
+                kernel::graph::RelationClaim::with_label(
+                    mere::profile::core::ids::REL_HYPERLINK,
+                    Some("I2P endpoint".to_string()),
+                ),
             );
             assert_relation(
                 graph,
                 web,
                 file,
-                EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::Cites,
-                    label: Some("working notes".to_string()),
-                },
+                kernel::graph::RelationClaim::with_label(
+                    mere::profile::core::ids::REL_CITES,
+                    Some("working notes".to_string()),
+                ),
             );
             assert_relation(
                 graph,
                 scene,
                 web,
-                EdgeAssertion::Arrangement {
-                    sub_kind: ArrangementSubKind::FrameMember,
-                },
+                kernel::graph::RelationClaim::of(
+                    kernel::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER,
+                ),
             );
             assert_relation(
                 graph,
                 scene,
                 file,
-                EdgeAssertion::Containment {
-                    sub_kind: ContainmentSubKind::CollectionMember,
-                },
+                kernel::graph::RelationClaim::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+                ),
             );
             assert_relation(
                 graph,
                 remote,
                 scene,
-                EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::Elaborates,
-                    label: Some("mounted beside local graph".to_string()),
-                },
+                kernel::graph::RelationClaim::with_label(
+                    mere::profile::core::ids::REL_ELABORATES,
+                    Some("mounted beside local graph".to_string()),
+                ),
             );
             assert_relation(
                 graph,
                 persona,
                 device_one,
-                EdgeAssertion::Containment {
-                    sub_kind: ContainmentSubKind::CollectionMember,
-                },
+                kernel::graph::RelationClaim::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+                ),
             );
             assert_relation(
                 graph,
                 persona,
                 device_two,
-                EdgeAssertion::Containment {
-                    sub_kind: ContainmentSubKind::CollectionMember,
-                },
+                kernel::graph::RelationClaim::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+                ),
             );
             assert_relation(
                 graph,
                 device_one,
                 key,
-                EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::DependsOn,
-                    label: Some("public key reference".to_string()),
-                },
+                kernel::graph::RelationClaim::with_label(
+                    mere::profile::core::ids::REL_DEPENDS_ON,
+                    Some("public key reference".to_string()),
+                ),
             );
             assert_relation(
                 graph,
                 grant,
                 persona,
-                EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::Supports,
-                    label: Some("subject".to_string()),
-                },
+                kernel::graph::RelationClaim::with_label(
+                    mere::profile::core::ids::REL_SUPPORTS,
+                    Some("subject".to_string()),
+                ),
             );
             assert_relation(
                 graph,
                 receipt,
                 grant,
-                EdgeAssertion::Provenance {
-                    sub_kind: ProvenanceSubKind::GeneratedFrom,
-                },
+                kernel::graph::RelationClaim::of(
+                    mere::profile::core::ids::REL_PROVENANCE_GENERATED_FROM,
+                ),
             );
 
             [

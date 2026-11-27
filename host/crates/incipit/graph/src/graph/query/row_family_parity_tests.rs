@@ -5,12 +5,20 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use crate::graph::{
-    ArrangementSubKind, EdgeFamily, ImportedSubKind, NavigationTrigger, ProvenanceSubKind,
-    RelationKind, SemanticSubKind,
-};
+use crate::graph::{NavigationTrigger, RelationRef};
 use euclid::default::Point2D;
+use mere::profile::intern::TermId;
 use std::collections::BTreeSet;
+
+/// The rows of one bucket in either stratum.
+fn rows(from: NodeKey, to: NodeKey, relation: RelationRef<'_>) -> Vec<RelationView> {
+    relation_rows(
+        from,
+        to,
+        relation.payload(),
+        relation.traversal_data().is_some(),
+    )
+}
 
 fn row_families(
     g: &Graph,
@@ -18,15 +26,15 @@ fn row_families(
     RelationKey,
     NodeKey,
     NodeKey,
-    BTreeSet<EdgeFamily>,
-    BTreeSet<EdgeFamily>,
+    BTreeSet<TermId>,
+    BTreeSet<TermId>,
 )> {
     g.nodes()
         .flat_map(|(from, _)| {
             g.projected_outgoing_relations(from)
                 .map(move |(to, key, payload)| {
-                    let rows = relation_rows(from, to, payload);
-                    let from_rows: BTreeSet<EdgeFamily> =
+                    let rows = rows(from, to, payload);
+                    let from_rows: BTreeSet<TermId> =
                         rows.iter().map(|r| r.kind.family()).collect();
                     (key, from, to, payload.families(), from_rows)
                 })
@@ -48,10 +56,7 @@ fn families_equal_row_families_for_every_edge_shape() {
     let imp = node(&mut g, 6);
     let prov = node(&mut g, 7);
     let mixed = node(&mut g, 8);
-    let sem = || EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Hyperlink,
-        label: None,
-    };
+    let sem = || crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK);
 
     // Open predicate only: Semantic to `has_family`, formerly no rows.
     let open_key = g
@@ -62,30 +67,24 @@ fn families_equal_row_families_for_every_edge_shape() {
     g.assert_relation(
         hub,
         cont,
-        EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::CollectionMember,
-        },
+        crate::graph::RelationClaim::of(
+            mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+        ),
     );
     g.assert_relation(
         hub,
         arr,
-        EdgeAssertion::Arrangement {
-            sub_kind: ArrangementSubKind::FrameMember,
-        },
+        crate::graph::RelationClaim::of(crate::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER),
     );
     g.assert_relation(
         hub,
         imp,
-        EdgeAssertion::Imported {
-            sub_kind: ImportedSubKind::BookmarkFolder,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_IMPORTED_BOOKMARK_FOLDER),
     );
     g.assert_relation(
         hub,
         prov,
-        EdgeAssertion::Provenance {
-            sub_kind: ProvenanceSubKind::ClippedFrom,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM),
     );
     // Historical mixed Surface payload remains readable beside live Resource claims.
     g.assert_surface_relation_as(hub, mixed, sem(), g.write_author().asserter_iri(), None);
@@ -100,10 +99,13 @@ fn families_equal_row_families_for_every_edge_shape() {
     assert!(g.append_traversal(hub, mixed, NavigationTrigger::Back, Some(2)));
 
     // The open-predicate edge yields exactly one OpenPredicate row.
-    let open_rows = relation_rows(hub, open, g.get_relation(open_key).unwrap());
+    let open_rows = rows(hub, open, g.get_relation(open_key).unwrap());
     assert_eq!(
-        open_rows.iter().map(|r| r.kind).collect::<Vec<_>>(),
-        vec![RelationKind::OpenPredicate]
+        open_rows
+            .iter()
+            .map(|r| r.kind.is_open())
+            .collect::<Vec<_>>(),
+        vec![true]
     );
 
     // Live graph: every edge agrees.
@@ -137,14 +139,14 @@ fn families_equal_row_families_for_every_edge_shape() {
     for (key, from, to, families, from_rows) in row_families(&restored) {
         assert_eq!(families, from_rows, "restored edge {from:?}->{to:?}");
         let payload = restored.get_relation(key).unwrap();
-        if families.contains(&EdgeFamily::Traversal) {
+        if families.contains(&crate::workspace::ids::FAMILY_TRAVERSAL) {
             assert!(payload.traversals().is_empty());
             assert_eq!(payload.metrics().total_navigations, 0);
             saw_event_free_traversal += 1;
         }
-        saw_open_predicate += relation_rows(from, to, payload)
+        saw_open_predicate += rows(from, to, payload)
             .iter()
-            .filter(|r| r.kind == RelationKind::OpenPredicate)
+            .filter(|r| r.kind.is_open())
             .count();
     }
     assert_eq!(
@@ -155,15 +157,12 @@ fn families_equal_row_families_for_every_edge_shape() {
 }
 
 #[test]
-fn open_predicate_tag_round_trips_and_keeps_the_semantic_family_byte() {
-    let tag = RelationKind::OpenPredicate.tag();
+fn an_open_predicate_row_counts_in_the_semantic_family() {
+    let kind = crate::graph::RelationTerm::predicate("https://schema.org/citation");
+    assert!(kind.is_open());
+    assert_eq!(kind.family(), mere::profile::core::ids::FAMILY_SEMANTIC);
     assert_eq!(
-        tag >> 24,
-        RelationKind::Semantic(SemanticSubKind::Hyperlink).tag() >> 24
+        kind.selector(),
+        mere::model::RelationSelector::family(mere::profile::core::ids::FAMILY_SEMANTIC)
     );
-    assert_eq!(
-        RelationKind::from_tag(tag),
-        Some(RelationKind::OpenPredicate)
-    );
-    assert_eq!(RelationKind::OpenPredicate.family(), EdgeFamily::Semantic);
 }

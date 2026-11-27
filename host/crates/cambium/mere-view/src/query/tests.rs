@@ -6,11 +6,8 @@
 use super::*;
 use kernel::graph::apply::add_node;
 use mere::model::coverage::{CoverageLayer, CoverageLimit};
-use mere::model::{
-    ContainmentSubKind, EdgeAssertion, GraphStratum, RelationKind, SemanticStatementSpec,
-    SemanticSubKind,
-};
 use mere::model::{AssertionBasis, GraphScope};
+use mere::model::{GraphStratum, SemanticStatementSpec};
 
 fn fixture() -> (Graph, Uuid, Uuid, Uuid) {
     let mut graph = Graph::new();
@@ -37,10 +34,7 @@ fn fixture() -> (Graph, Uuid, Uuid, Uuid) {
         GraphDelta::AssertRelation {
             from: a,
             to: b,
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::UserGrouped,
-                label: None,
-            },
+            relation: kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
             asserter_iri: "https://author.test/root".into(),
         },
     );
@@ -50,10 +44,10 @@ fn fixture() -> (Graph, Uuid, Uuid, Uuid) {
         GraphDelta::AssertRelation {
             from: a,
             to: b,
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Cites,
-                label: Some("source citation".into()),
-            },
+            relation: kernel::graph::RelationClaim::with_label(
+                mere::profile::core::ids::REL_CITES,
+                Some("source citation".into()),
+            ),
             asserter_iri: "https://author.test/root".into(),
         },
     );
@@ -159,10 +153,9 @@ fn projection_exposes_all_family_assertions_and_retains_withdrawals() {
     let to_id = Uuid::from_u128(3);
     let from = graph.get_node_key_by_id(from_id).unwrap();
     let to = graph.get_node_key_by_id(to_id).unwrap();
-    let predicate = RelationKind::Containment(ContainmentSubKind::CollectionMember)
-        .predicate_iri()
-        .unwrap()
-        .to_owned();
+    let predicate =
+        kernel::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER)
+            .to_owned();
 
     let mut ids = Vec::new();
     for evidence in ["urn:evidence:container-a", "urn:evidence:container-b"] {
@@ -172,7 +165,6 @@ fn projection_exposes_all_family_assertions_and_retains_withdrawals() {
                 to,
                 SemanticStatementSpec {
                     predicate: predicate.clone(),
-                    recognized_sub_kind: None,
                     label: None,
                     basis: AssertionBasis {
                         note: None,
@@ -437,9 +429,9 @@ fn source_identity_parallel_assertions_tags_navigation_and_reopen_survive_projec
                 records.iter().any(|record| {
                     record.is_held()
                         && record.predicate
-                            == RelationKind::Containment(ContainmentSubKind::Domain)
-                                .predicate_iri()
-                                .unwrap()
+                            == kernel::workspace::iri(
+                                mere::profile::core::ids::REL_CONTAINMENT_DOMAIN,
+                            )
                 })
             })
     }));

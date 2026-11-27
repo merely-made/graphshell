@@ -19,7 +19,6 @@ use incipit_session::graph_codicil::{
 };
 use kernel::graph::{CapturedDelta, Graph};
 use kernel::persistence::GraphSnapshot;
-use mere::model::{EdgeAssertion, SemanticSubKind};
 use muniment::MemoryBackend;
 use pandect::NodeFacetStore;
 use pandect::graph_placement::{PlacementProfile, materialize_snapshot_with};
@@ -76,16 +75,15 @@ pub fn placement_test_graph() -> Graph {
         [CapturedDelta::ReplayAssertRelationByIds {
             from_id: uuid::Uuid::from_u128(1).to_string(),
             to_id: uuid::Uuid::from_u128(2).to_string(),
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::UserGrouped,
-                label: Some("held surface".into()),
-            },
+            relation: kernel::graph::RelationClaim::with_label(
+                mere::profile::core::ids::REL_USER_GROUPED,
+                Some("held surface".into()),
+            ),
         }],
     );
     let mut snapshot = graph.to_snapshot();
     let claim = &mut snapshot.edges[0].assertions.as_mut().unwrap()[0];
     claim.statement_id = "held-profile-handle".into();
-    claim.recognized_sub_kind = None;
     claim.predicate = "urn:mere:profile:held-custom".into();
     claim.provenance_iri = Some("urn:mere:profile:source".into());
     claim.asserted_at_ms = Some(42);

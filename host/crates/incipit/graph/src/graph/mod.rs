@@ -32,12 +32,8 @@ pub use muniment::Hash as ContentHash;
 
 use crate::address::{Address, AddressKind, address_from_url, cached_host_from_url, detect_mime};
 use crate::persistence::{
-    GraphSnapshot, PersistedAddress, PersistedArrangementEdgeData, PersistedArrangementSubKind,
-    PersistedContainmentEdgeData, PersistedContainmentSubKind, PersistedEdge, PersistedEdgeFamily,
-    PersistedImportedEdgeData, PersistedImportedSubKind, PersistedNavigationTrigger, PersistedNode,
-    PersistedNodeSessionState, PersistedProvenanceEdgeData, PersistedProvenanceSubKind,
-    PersistedSemanticEdgeData, PersistedSemanticSubKind, PersistedTraversalEdgeData,
-    PersistedTraversalMetrics, PersistedTraversalRecord,
+    GraphSnapshot, PersistedAddress, PersistedEdge, PersistedNode, PersistedNodeSessionState,
+    PersistedSemanticEdgeData, PersistedSurfaceEdge,
 };
 #[allow(unused_imports)] // Some used only in #[cfg(test)]
 use crate::types::{
@@ -70,8 +66,8 @@ pub use cross_graph::ComponentCopy;
 mod assertion_write;
 pub mod pending_links;
 pub use pending_links::{PendingLink, PendingLinkRetention, PendingLinkRetry, PendingLinkState};
-pub mod frozen_selection;
 pub mod frozen_link;
+pub mod frozen_selection;
 mod handle_index;
 #[cfg(test)]
 mod handle_index_tests;
@@ -91,13 +87,13 @@ mod edge_admission;
 pub(crate) mod edge_data {
     pub(crate) use mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI;
 }
+pub mod browsing_session;
 pub mod facet_projection;
 pub mod filter;
 /// Test-fixture escape hatch over the `pub(crate)` mutators (write-path
 /// migration). Feature-gated: enable `fixtures` in dev-dependencies only.
 #[cfg(feature = "fixtures")]
 pub mod fixtures;
-pub mod browsing_session;
 pub mod history;
 pub mod identity;
 mod input_key;
@@ -106,6 +102,7 @@ mod membership;
 pub use membership::SurfaceNodeLifetime;
 pub mod import_records;
 pub mod merge;
+mod merge_graph;
 mod navigation_check;
 pub mod node;
 pub mod node_facets;
@@ -124,15 +121,14 @@ mod resource_content_edge_tests;
 mod resource_content_handle_tests;
 #[cfg(test)]
 mod resource_content_tests;
-#[cfg(test)]
-mod resource_tags_tests;
 mod resource_pair_bounds;
 pub mod resource_properties;
 pub mod resource_tag_admission;
 pub mod resource_tags;
+#[cfg(test)]
+mod resource_tags_tests;
 /// Reverting one change: undo's edits and the parts it keeps (reservoir plan V2).
 pub mod revert;
-mod merge_graph;
 mod session_graph;
 pub mod source_time;
 // chartulary capability-trait impls for `Node` (graph re-base, G5).
@@ -166,7 +162,7 @@ pub use identity::{
 // continues to resolve.
 pub use assertion_write::StatementWriteError;
 pub use edge_ops::Retraction;
-pub(crate) use mere::model::{built_in_predicate_stratum, built_in_relation_stratum};
+pub(crate) use mere::model::{built_in_predicate_stratum, default_predicate_stratum};
 pub use node::{Node, SurfaceNode};
 pub use node_facets::{NodeFacetStore, VisitHistoryFacet};
 pub(crate) use predicate_declarations::PredicateDeclarationError;
@@ -183,21 +179,17 @@ pub use history::{
 };
 pub use navigation_check::NavigationIndexError;
 
-// Edge taxonomy (family/sub-kind enums) and per-family runtime data structs
-// extracted to their own modules. edge_taxonomy holds classifiers; edge_data
-// holds runtime payload types (Data structs, Traversal, EdgeMetrics, IRI fns).
-// Stage 4 of the 2026-05-11 relation-taxonomy plan removed `EdgeType` and
-// `EdgeKind`; reads go through [`RelationKind`] + [`RelationSelector`], writes
-// through [`EdgeAssertion`].
+// Relations are named by IRI (declared-lens D20): reads go through
+// [`RelationTerm`] and [`RelationSelector`], writes name a predicate IRI.
+#[cfg(test)]
+pub(crate) use capture::ReplayRefused;
 pub use capture::{
     CapturedDelta, DeltaRecorder, GraphTableStats, Malformed, Replay, Unwritable,
     replay_captured_deltas, replay_captured_deltas_as_onto, replay_captured_deltas_onto,
     replay_captured_deltas_onto_checked, set_captured_delta_hook, with_isolated_capture,
 };
-#[cfg(test)]
-pub(crate) use capture::ReplayRefused;
-pub use journal::{AttributedDelta, GraphJournal, ReplayPoint, journal_capture_hook};
 pub(crate) use journal::Author;
+pub use journal::{AttributedDelta, GraphJournal, ReplayPoint, journal_capture_hook};
 pub use merge::import_edits;
 pub use revert::{
     Part, Revert, Touched, part_edits, part_node, part_of, part_value, recreate_node_edits,
@@ -210,16 +202,21 @@ pub use source_time::{SourceExtent, SourceTime};
 // repositories use are re-exported publicly; the rest only for the kernel.
 #[allow(unused_imports)]
 pub(crate) use mere::model::{
-    ArrangementData, AssertionData, ContainmentData, EdgeMetrics, ImportedData, ProvenanceData,
-    REL_VOCAB, RelationAssertion, RelationAssertionSpec, RelationDurability, SemanticData,
-    StatementAssert, Traversal, TraversalData, all_semantic_sub_kinds,
+    AssertionData, RelationAssertion, RelationAssertionSpec, SemanticData, StatementAssert,
 };
 pub(crate) use mere::model::{
-    ArrangementSubKind, ContainmentSubKind, EdgeAssertion, EdgeFamily, EdgePayload, GraphStratum,
-    ImportedSubKind, NavigationTrigger, ProvenanceSubKind, RelationKind, RelationSelector,
-    SemanticStatement, SemanticStatementSpec, SemanticSubKind, predicate_iri, sub_kind_from_iri,
+    EdgePayload, GraphStratum, RelationSelector, SemanticStatement, SemanticStatementSpec,
 };
+mod relation_claim;
+mod relation_term;
+/// The surface's own edge record and traversal, out of the engine (D22).
+pub mod surface_edge;
+pub mod traversal;
 pub use muniment::{LogId, Seq};
+pub use relation_claim::{RelationClaim, provenance_predicate};
+pub use relation_term::RelationTerm;
+pub use surface_edge::{RelationRef, SurfaceEdge};
+pub use traversal::{EdgeMetrics, NavigationTrigger, Traversal, TraversalData};
 
 // Field-system truth types (2026-05-31). Field/Coupling form a parallel field
 // layer beside the node/edge graph; Seiche's numen reads them and evaluates.
@@ -310,41 +307,42 @@ pub(crate) fn current_unix_timestamp_secs() -> u64 {
 // resolve unchanged.
 
 /// Canonical read-side relation view. One row per (from, to,
-/// [`RelationKind`]) — a multi-relation node pair yields multiple
-/// rows. Replaces the `EdgeType`-flavoured `EdgeView` removed in
-/// stage 4 of the 2026-05-11 relation-taxonomy plan.
+/// [`RelationTerm`]): a multi-relation node pair yields multiple rows.
 ///
-/// This is the **classifier shape** — it carries no per-relation
-/// payload (labels, decay, traversal events). Callers needing
-/// payload reach for the typed `EdgePayload` sidecar via the
-/// kernel's per-family query methods.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// This is the **classifier shape**: it carries no per-relation payload
+/// (labels, traversal events). Callers needing payload reach for the
+/// pair's [`SurfaceEdge`] through the kernel's query methods.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RelationView {
     pub from: NodeKey,
     pub to: NodeKey,
-    pub kind: RelationKind,
+    pub kind: RelationTerm,
 }
 
+/// A held semantic statement of a core predicate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SemanticEdgeView {
     pub from: NodeKey,
     pub to: NodeKey,
-    pub sub_kind: SemanticSubKind,
+    /// The predicate's generated id.
+    pub predicate: mere::profile::intern::TermId,
     pub label: Option<String>,
 }
 
+/// A held arrangement relation, by its workspace predicate's id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArrangementEdgeView {
     pub from: NodeKey,
     pub to: NodeKey,
-    pub sub_kind: ArrangementSubKind,
+    pub predicate: mere::profile::intern::TermId,
 }
 
+/// A held containment relation, by its predicate's id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ContainmentEdgeView {
     pub from: NodeKey,
     pub to: NodeKey,
-    pub sub_kind: ContainmentSubKind,
+    pub predicate: mere::profile::intern::TermId,
 }
 
 /// Main graph structure backed by petgraph::StableGraph
@@ -354,7 +352,7 @@ pub struct Graph {
     /// the existing structural/content/site/visit mutation boundaries.
     runtime_input_keys: [GraphInputKey; 4],
     /// The substrate graph: a [`portolan::Graph`] over mere's [`Node`] and
-    /// [`EdgePayload`] (the G5 re-base — mere's graph *is* a chartulary graph).
+    /// [`SurfaceEdge`] (the G5 re-base — mere's graph *is* a chartulary graph).
     /// It owns the petgraph topology and the stable id-to-key index (mere's old
     /// hand-rolled `id_to_node` is retired in its favor). `pub(crate)` to enforce
     /// the single-write-path boundary at the type level: every topology mutation
@@ -362,7 +360,7 @@ pub struct Graph {
     /// direct mutation from outside the kernel would bypass the bump and stale the
     /// structural caches. Reads reach petgraph algorithms through
     /// [`portolan::Graph::inner`]. (Graph signals.)
-    pub(crate) inner: portolan::Graph<mere::model::Shared<Node>, mere::model::Shared<EdgePayload>>,
+    pub(crate) inner: portolan::Graph<mere::model::Shared<Node>, mere::model::Shared<SurfaceEdge>>,
     /// Runtime membership witnesses; cloned with candidates, never snapshotted.
     surface_node_lifetimes: HashMap<Uuid, SurfaceNodeLifetime>,
 

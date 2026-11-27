@@ -13,7 +13,7 @@ use crate::mere_host::{FIXTURE_DEVICE_TWO_ADDRESS, FIXTURE_PERSONA_ADDRESS, fixt
 use incipit_session::access::AccessContext;
 use kernel::graph::apply::assert_relation;
 use mere::formats::canon::SortedNQuadsError;
-use mere::model::{ArrangementSubKind, EdgeAssertion, SemanticStatementSpec};
+use mere::model::SemanticStatementSpec;
 use mere::projection::RdfSource;
 use muniment::MemoryBackend;
 use pandect::{RESOURCE_DIGEST_ALGORITHM, RESOURCE_DIGEST_VERSION};
@@ -75,9 +75,9 @@ fn arrange(host: &mut MereHost<MemoryBackend>, frame: u128, member: u128) {
                 graph,
                 frame,
                 member,
-                EdgeAssertion::Arrangement {
-                    sub_kind: ArrangementSubKind::FrameMember,
-                },
+                kernel::graph::RelationClaim::of(
+                    kernel::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER,
+                ),
             )
         })
         .unwrap();

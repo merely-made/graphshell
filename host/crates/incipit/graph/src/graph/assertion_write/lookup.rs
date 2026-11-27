@@ -27,7 +27,7 @@ impl Graph {
             .inner
             .inner()
             .edges_connecting(from, to)
-            .map(|edge| (RelationKey::Surface(edge.id()), &**edge.weight()))
+            .map(|edge| (RelationKey::Surface(edge.id()), &edge.weight().payload))
             .chain(
                 resource_pair
                     .into_iter()
@@ -98,7 +98,7 @@ impl Graph {
                     .iter()
                     .flat_map(move |target| graph.edges_connecting(*source, *target))
             })
-            .map(|edge| (edge.id(), &**edge.weight()))
+            .map(|edge| (edge.id(), &edge.weight().payload))
             .collect();
         edges.sort_by_key(|(key, _)| *key);
         edges.dedup_by_key(|(key, _)| *key);

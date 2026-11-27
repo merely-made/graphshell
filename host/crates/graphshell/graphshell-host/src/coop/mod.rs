@@ -6,15 +6,15 @@
 //! One explicitly chosen holder-owned graph. Admission and transport are the
 //! Graphshell host's; Pandect owns the graph journal and acknowledged writes.
 //! This module never opens a vault or accepts an author from an edit payload.
-use incipit_session::IncipitSession;
-use chirograph::*;
 use crate::GraphSession;
+pub use crate::invitation::{Card, Contact, Invitation, InvitationTerms, Signer};
+use crate::lifecycle::AdmittedEndpointContext;
+use chirograph::*;
 use graphshell_endpoint::{
     IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
     ResumableProjectionSource,
 };
-use crate::lifecycle::AdmittedEndpointContext;
-pub use crate::invitation::{Card, Contact, Invitation, InvitationTerms, Signer};
+use incipit_session::IncipitSession;
 use insigne::delegation::{
     CapabilityScope, SignedDelegationCertificate, SignedDelegationRevocation,
 };
@@ -308,11 +308,21 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         if self.access_guard.as_ref().is_some_and(|guard| !guard()) {
             return Err("owner authority unavailable".into());
         }
-        let i = self.saved.invitation.as_ref().ok_or("no guest invitation")?;
+        let i = self
+            .saved
+            .invitation
+            .as_ref()
+            .ok_or("no guest invitation")?;
         if i.session != *self.saved.graph.as_uuid() {
             return Err("invitation does not authorize this graph route".into());
         }
-        i.admits(&TERMS, principal, chain, self.saved.revocation.is_some(), now_ms())
+        i.admits(
+            &TERMS,
+            principal,
+            chain,
+            self.saved.revocation.is_some(),
+            now_ms(),
+        )
     }
     pub fn owner_data(&self) -> Data {
         self.data()
@@ -357,9 +367,11 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
                     Some(Relation {
                         from: reading.graph.get_node(relation.from)?.id,
                         to: reading.graph.get_node(relation.to)?.id,
+                        // A recognized predicate by IRI; an open one or traversal as "related".
                         kind: relation
                             .kind
-                            .predicate_iri()
+                            .id()
+                            .and(relation.kind.iri())
                             .unwrap_or("related")
                             .to_string(),
                     })
@@ -658,7 +670,8 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> IntentSink for
             {
                 return Err("action is not offered by this graph".into());
             }
-            let edit: Edit = chirograph::wire::decode(&intent.payload).map_err(|e| e.to_string())?;
+            let edit: Edit =
+                chirograph::wire::decode(&intent.payload).map_err(|e| e.to_string())?;
             if intent.observed_epoch != edit.epoch || intent.observed_revision != edit.revision {
                 return Err("edit observation does not match invocation".into());
             }
@@ -702,7 +715,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ProjectionNoti
         }
     }
 }
-#[cfg(test)]
-mod tests;
 #[cfg(all(test, feature = "mere-host"))]
 mod attached_tests;
+#[cfg(test)]
+mod tests;

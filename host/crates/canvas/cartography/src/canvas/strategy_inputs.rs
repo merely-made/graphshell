@@ -17,7 +17,12 @@ struct StrategyGraphInputs {
         Option<kernel::graph::SurfaceNodeLifetime>,
     )>,
     relations: Vec<(kernel::graph::RelationKey, kernel::graph::RelationView)>,
-    payloads: Vec<(kernel::graph::RelationKey, mere::model::EdgePayload)>,
+    /// Each bucket's records and, on the surface, its traversal.
+    payloads: Vec<(
+        kernel::graph::RelationKey,
+        mere::model::EdgePayload,
+        Option<kernel::graph::TraversalData>,
+    )>,
 }
 
 pub(super) struct StrategyGraphMemo {
@@ -43,8 +48,14 @@ impl Canvas {
         let payloads = relations
             .iter()
             .filter_map(|(key, _)| {
-                seen.insert(*key)
-                    .then(|| (*key, self.graph.get_relation(*key).unwrap().clone()))
+                seen.insert(*key).then(|| {
+                    let relation = self.graph.get_relation(*key).unwrap();
+                    (
+                        *key,
+                        relation.payload().clone(),
+                        relation.traversal_data().cloned(),
+                    )
+                })
             })
             .collect();
         let inputs = StrategyGraphInputs {

@@ -11,10 +11,10 @@ use crate::{
     Applied, SessionError,
     addressable_graph::{GraphAddress, PreparedGraphPublication},
 };
+use kernel::graph::RelationClaim;
 use kernel::graph::{Graph, apply::GraphDelta};
+use mere::model::GraphStratum;
 use mere::model::author::Author;
-use mere::model::built_in_relation_stratum;
-use mere::model::{EdgeAssertion, GraphStratum, RelationKind};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
@@ -44,10 +44,13 @@ pub enum LiveCommand {
         surface: Uuid,
         mime_hint: Option<String>,
     },
+    /// A relation by predicate IRI; a command written before L7 names it as
+    /// `assertion`, by family and sub-kind (declared-lens D17).
     AssertRelation {
         from: Uuid,
         to: Uuid,
-        assertion: EdgeAssertion,
+        #[serde(alias = "assertion")]
+        relation: RelationClaim,
     },
 }
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -123,7 +126,7 @@ enum Operation {
     Facet(Uuid, String, serde_json::Value),
     Pinned(Uuid, bool),
     Mime(Uuid, Option<String>),
-    Relation(Uuid, Uuid, EdgeAssertion),
+    Relation(Uuid, Uuid, RelationClaim),
 }
 impl Operation {
     fn apply(
@@ -168,10 +171,10 @@ impl Operation {
                 key: key(*id),
                 mime_hint: mime_hint.clone(),
             },
-            Self::Relation(from, to, assertion) => GraphDelta::AssertRelation {
+            Self::Relation(from, to, relation) => GraphDelta::AssertRelation {
                 from: key(*from),
                 to: key(*to),
-                assertion: assertion.clone(),
+                relation: relation.clone(),
                 asserter_iri: author.asserter_iri(),
             },
         };
@@ -248,15 +251,11 @@ fn require_content(
     }
     Ok(resource)
 }
-fn relation_stratum(assertion: &EdgeAssertion) -> GraphStratum {
-    let kind = match assertion {
-        EdgeAssertion::Semantic { sub_kind, .. } => RelationKind::Semantic(*sub_kind),
-        EdgeAssertion::Containment { sub_kind } => RelationKind::Containment(*sub_kind),
-        EdgeAssertion::Arrangement { sub_kind } => RelationKind::Arrangement(*sub_kind),
-        EdgeAssertion::Imported { sub_kind } => RelationKind::Imported(*sub_kind),
-        EdgeAssertion::Provenance { sub_kind } => RelationKind::Provenance(*sub_kind),
-    };
-    built_in_relation_stratum(kind)
+/// Where a relation of `relation`'s predicate is placed in `graph`.
+fn relation_stratum(graph: &Graph, relation: &RelationClaim) -> GraphStratum {
+    graph
+        .effective_predicate_stratum(&relation.predicate)
+        .unwrap_or(GraphStratum::Resource)
 }
 
 pub(crate) fn preflight(
@@ -358,13 +357,13 @@ pub(crate) fn preflight(
                     require_record(scratch, source, &checks, GraphAddress::Surface(surface))?;
                     next.push(Operation::Mime(surface, mime_hint));
                 },
-                LiveCommand::AssertRelation { from, to, assertion } => {
+                LiveCommand::AssertRelation { from, to, relation } => {
                     for surface in [from, to] {
-                        if relation_stratum(&assertion) == GraphStratum::Resource {
+                        if relation_stratum(scratch, &relation) == GraphStratum::Resource {
                             require_content(scratch, source, &checks, surface)?;
                         } else { require_record(scratch, source, &checks, GraphAddress::Surface(surface))?; }
                     }
-                    next.push(Operation::Relation(from, to, assertion));
+                    next.push(Operation::Relation(from, to, relation));
                 },
             }
             for (offset, operation) in next.iter().enumerate() {

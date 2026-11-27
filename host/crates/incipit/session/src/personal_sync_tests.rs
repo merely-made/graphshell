@@ -10,7 +10,6 @@
 
 use super::*;
 use identity::{IdentityProvider, InMemoryProvider};
-use mere::model::SemanticSubKind;
 use mere::model::author::Author;
 use muniment::MemoryBackend;
 use uuid::Uuid;
@@ -23,11 +22,11 @@ const GRAPH: [u8; 32] = [0x77; 32];
 const A: Uuid = Uuid::from_u128(0xa1);
 const B: Uuid = Uuid::from_u128(0xb2);
 
-fn relation() -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Cites,
-        label: None,
-    }
+fn relation() -> pandect::personal_sync::RelationClaim {
+    pandect::personal_sync::RelationClaim::new(
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
+        None,
+    )
 }
 
 async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, String) {
@@ -69,7 +68,7 @@ async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, St
         .author(vec![PersonalGraphEvent::AssertRelation {
             from: A,
             to: B,
-            assertion: relation(),
+            relation: relation(),
             assertion_version: None,
             statement_id: None,
             asserted_at_ms: None,
@@ -81,7 +80,7 @@ async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, St
         .author(vec![PersonalGraphEvent::AssertRelation {
             from: A,
             to: B,
-            assertion: relation(),
+            relation: relation(),
             assertion_version: None,
             statement_id: None,
             asserted_at_ms: None,
@@ -103,7 +102,7 @@ fn assertion_statements(projection: &SyncProjection<Graph>) -> Vec<mere::model::
     projection
         .graph
         .projected_relations_between(from, to)
-        .flat_map(|(_, edge)| edge.held_assertions().cloned())
+        .flat_map(|(_, edge)| edge.payload().held_assertions().cloned())
         .collect()
 }
 
@@ -118,9 +117,7 @@ fn selection() -> SyncSelection {
 
 #[tokio::test]
 async fn p1_sync_legacy_retraction_keeps_exact_claims_in_both_stores() {
-    use mere::model::{
-        PersistedEdge, PersistedEdgeFamily, PersistedSemanticStatement, PersistedSemanticSubKind,
-    };
+    use mere::model::{PersistedEdge, PersistedSemanticStatement};
 
     let (replica, alice, bob) = assertion_fixture().await;
     let mut projection = replica.projection_with(&IncipitFold).await.unwrap();
@@ -131,8 +128,7 @@ async fn p1_sync_legacy_retraction_keeps_exact_claims_in_both_stores() {
     .into_iter()
     .map(|(asserter, id, at)| PersistedSemanticStatement {
         statement_id: id.into(),
-        predicate: mere::model::predicate_iri(SemanticSubKind::Supports).into(),
-        recognized_sub_kind: Some(PersistedSemanticSubKind::Supports),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_SUPPORTS).into(),
         label: Some("held Surface claim".into()),
         basis: AssertionBasis {
             note: Some("held Surface claim".into()),
@@ -150,18 +146,18 @@ async fn p1_sync_legacy_retraction_keeps_exact_claims_in_both_stores() {
         GraphDelta::ReplaySetEdgesByIds {
             from_id: A,
             to_id: B,
-            edges: vec![PersistedEdge {
-                from_node_id: A.to_string(),
-                to_node_id: B.to_string(),
-                families: vec![PersistedEdgeFamily::Semantic],
-                semantic: None,
-                traversal: None,
-                containment: None,
-                arrangement: None,
-                imported: None,
-                provenance: None,
-                assertions: Some(statements),
-            }],
+            edges: vec![
+                PersistedEdge {
+                    from_node_id: A.to_string(),
+                    to_node_id: B.to_string(),
+                    semantic: None,
+                    containment: None,
+                    imported: None,
+                    provenance: None,
+                    assertions: Some(statements),
+                }
+                .into(),
+            ],
         },
     );
     assert_eq!(
@@ -191,7 +187,9 @@ async fn p1_sync_legacy_retraction_keeps_exact_claims_in_both_stores() {
         &mut projection.graph,
         A,
         B,
-        RelationSelector::Semantic(SemanticSubKind::Cites),
+        mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CITES
+        )),
         &alice,
     ));
     assert_eq!(
@@ -199,7 +197,7 @@ async fn p1_sync_legacy_retraction_keeps_exact_claims_in_both_stores() {
         before
             .iter()
             .filter(|s| !(s.provenance_iri.as_deref() == Some(alice.as_str())
-                && s.recognized_sub_kind == Some(SemanticSubKind::Cites)))
+                && s.predicate == mere::profile::core::iri(mere::profile::core::ids::REL_CITES)))
             .cloned()
             .collect::<Vec<_>>(),
         "Resource withdrawal leaves exact raw Surface records and the peer claim",
@@ -208,7 +206,7 @@ async fn p1_sync_legacy_retraction_keeps_exact_claims_in_both_stores() {
         &mut projection.graph,
         A,
         B,
-        RelationSelector::Family(EdgeFamily::Semantic),
+        mere::model::RelationSelector::family(mere::profile::core::ids::FAMILY_SEMANTIC),
         &alice,
     ));
     let remaining = assertion_statements(&projection);

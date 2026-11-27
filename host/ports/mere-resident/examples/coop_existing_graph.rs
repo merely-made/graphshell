@@ -6,9 +6,9 @@
 //! No direct store writes and no co-op invitation or edit API is used here.
 use chirograph::*;
 use graphshell_door::projection::AppBrokerClient;
+use kernel::graph::CapturedDelta;
 use mere_overmap::wire::*;
 use ostiary::app_admission::{AppId, AppRouteId};
-use kernel::graph::CapturedDelta;
 use sceno::InstanceId;
 use serde_json::json;
 
@@ -408,10 +408,7 @@ async fn main() {
                 CapturedDelta::ReplayAssertRelationByIds {
                     from_id: from,
                     to_id: added.to_string(),
-                    assertion: mere::model::EdgeAssertion::Semantic {
-                        sub_kind: mere::model::SemanticSubKind::Cites,
-                        label: None,
-                    },
+                    relation: kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
                 },
             ]))
             .unwrap(),

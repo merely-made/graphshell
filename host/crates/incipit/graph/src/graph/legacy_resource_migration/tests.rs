@@ -4,12 +4,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-use super::super::{
-    Author, EdgeAssertion, GraphJournal, ImportedSubKind, ProvenanceSubKind, SemanticStatement,
-    SemanticSubKind, Seq, predicate_iri, replay_captured_deltas_onto,
-};
+use super::super::{Author, GraphJournal, SemanticStatement, Seq, replay_captured_deltas_onto};
 use super::*;
 use crate::graph::journal::LegacyJournalMigration;
+use crate::graph::snapshot::payload_from_persisted;
 use crate::types::GraphScope;
 use euclid::default::Point2D;
 
@@ -30,7 +28,6 @@ fn payload(id: &str, predicate: &str, source: Option<&str>) -> EdgePayload {
     payload.push_persisted_semantic_statement(SemanticStatement {
         statement_id: id.into(),
         predicate: predicate.into(),
-        recognized_sub_kind: super::super::sub_kind_from_iri(predicate),
         label: Some(format!("label-{id}")),
         graph_scope: GraphScope::User,
         provenance_iri: source.map(str::to_owned),
@@ -47,81 +44,37 @@ fn exact(from: u128, to: u128, payload: &EdgePayload) -> CapturedDelta {
     CapturedDelta::ReplaySetEdgesByIds {
         from_id: pair.0.to_string(),
         to_id: pair.1.to_string(),
-        edges: vec![persisted_edge_for_ids(pair.0, pair.1, payload)],
+        edges: vec![persisted_edge_for_ids(pair.0, pair.1, payload).into()],
     }
 }
 
-fn legacy_sidecar(from: Uuid, to: Uuid, kinds: &[super::super::RelationKind]) -> PersistedEdge {
-    use super::super::RelationKind;
-    use crate::persistence::{
-        PersistedContainmentSubKind as C, PersistedImportedSubKind as I,
-        PersistedProvenanceSubKind as P,
+/// An old family sidecar holding `members`, each a family and sub-kind name.
+fn legacy_sidecar(from: Uuid, to: Uuid, members: &[(&str, &str)]) -> PersistedSurfaceEdge {
+    let names = |family: &str| {
+        let names: Vec<String> = members
+            .iter()
+            .filter(|(f, _)| *f == family)
+            .map(|(_, name)| (*name).to_owned())
+            .collect();
+        (!names.is_empty()).then_some(crate::persistence::PersistedSubKinds { sub_kinds: names })
     };
-
-    let mut containment = Vec::new();
-    let mut imported = Vec::new();
-    let mut provenance = Vec::new();
-    for kind in kinds {
-        match kind {
-            RelationKind::Containment(kind) => containment.push(match kind {
-                super::super::ContainmentSubKind::UrlPath => C::UrlPath,
-                super::super::ContainmentSubKind::Domain => C::Domain,
-                super::super::ContainmentSubKind::FileSystem => C::FileSystem,
-                super::super::ContainmentSubKind::UserFolder => C::UserFolder,
-                super::super::ContainmentSubKind::ClipSource => C::ClipSource,
-                super::super::ContainmentSubKind::NotebookSection => C::NotebookSection,
-                super::super::ContainmentSubKind::CollectionMember => C::CollectionMember,
-            }),
-            RelationKind::Imported(kind) => imported.push(match kind {
-                super::super::ImportedSubKind::BookmarkFolder => I::BookmarkFolder,
-                super::super::ImportedSubKind::HistoryImport => I::HistoryImport,
-                super::super::ImportedSubKind::SessionImport => I::SessionImport,
-                super::super::ImportedSubKind::RssMembership => I::RssMembership,
-                super::super::ImportedSubKind::FileSystemImport => I::FileSystemImport,
-                super::super::ImportedSubKind::ArchiveMembership => I::ArchiveMembership,
-                super::super::ImportedSubKind::SharedCollection => I::SharedCollection,
-            }),
-            RelationKind::Provenance(kind) => provenance.push(match kind {
-                super::super::ProvenanceSubKind::ClippedFrom => P::ClippedFrom,
-                super::super::ProvenanceSubKind::ExcerptedFrom => P::ExcerptedFrom,
-                super::super::ProvenanceSubKind::SummarizedFrom => P::SummarizedFrom,
-                super::super::ProvenanceSubKind::TranslatedFrom => P::TranslatedFrom,
-                super::super::ProvenanceSubKind::RewrittenFrom => P::RewrittenFrom,
-                super::super::ProvenanceSubKind::GeneratedFrom => P::GeneratedFrom,
-                super::super::ProvenanceSubKind::ExtractedFrom => P::ExtractedFrom,
-                super::super::ProvenanceSubKind::ImportedFromSource => P::ImportedFromSource,
-                super::super::ProvenanceSubKind::CopiedFrom => P::CopiedFrom,
-                super::super::ProvenanceSubKind::MergedFrom => P::MergedFrom,
-            }),
-            _ => panic!("test legacy fixture only encodes the three old family sidecars"),
-        }
-    }
-    PersistedEdge {
+    PersistedSurfaceEdge::from(PersistedEdge {
         from_node_id: from.to_string(),
         to_node_id: to.to_string(),
-        families: Vec::new(),
         semantic: None,
-        traversal: None,
-        containment: (!containment.is_empty()).then_some(PersistedContainmentEdgeData {
-            sub_kinds: containment,
-        }),
-        arrangement: None,
-        imported: (!imported.is_empty()).then_some(PersistedImportedEdgeData {
-            sub_kinds: imported,
-        }),
-        provenance: (!provenance.is_empty()).then_some(PersistedProvenanceEdgeData {
-            sub_kinds: provenance,
-        }),
+        containment: names("Containment"),
+        imported: names("Imported"),
+        provenance: names("Provenance"),
         assertions: None,
-    }
+    })
 }
 
-fn exact_legacy(from: u128, to: u128, kind: super::super::RelationKind) -> CapturedDelta {
+fn exact_legacy(from: u128, to: u128, member: (&str, &str)) -> CapturedDelta {
     let (from_id, to_id) = (Uuid::from_u128(from), Uuid::from_u128(to));
     CapturedDelta::ReplaySetEdgesByIds {
         from_id: from_id.to_string(),
         to_id: to_id.to_string(),
-        edges: vec![legacy_sidecar(from_id, to_id, &[kind])],
+        edges: vec![legacy_sidecar(from_id, to_id, &[member])],
     }
 }
 
@@ -137,26 +90,11 @@ fn resource_pair(a: &str, b: &str) -> Pair {
     (ResourceNode::new(a).id(), ResourceNode::new(b).id())
 }
 
-fn aggregate_assertion(kind: super::super::RelationKind) -> super::super::EdgeAssertion {
-    match kind {
-        super::super::RelationKind::Containment(sub_kind) => {
-            super::super::EdgeAssertion::Containment { sub_kind }
-        },
-        super::super::RelationKind::Imported(sub_kind) => {
-            super::super::EdgeAssertion::Imported { sub_kind }
-        },
-        super::super::RelationKind::Provenance(sub_kind) => {
-            super::super::EdgeAssertion::Provenance { sub_kind }
-        },
-        _ => unreachable!("fixture includes the three nonsemantic families"),
-    }
-}
-
-fn persisted_aggregate_tags(edges: &[PersistedEdge]) -> Vec<u32> {
+/// The aggregate predicates the edges hold.
+fn persisted_aggregate_tags<E: crate::persistence::EdgeRecord>(edges: &[E]) -> Vec<String> {
     edges
         .iter()
-        .flat_map(|edge| aggregate_kinds(&payload_from_persisted(edge)))
-        .map(super::super::RelationKind::tag)
+        .flat_map(|edge| aggregate_kinds(&payload_from_persisted(edge.edge())))
         .collect()
 }
 
@@ -170,10 +108,7 @@ fn legacy_resource_migration_probe_reports_mixed_raw_and_carried_evidence_withou
         CapturedDelta::ReplayAssertRelationByIds {
             from_id: Uuid::from_u128(1).to_string(),
             to_id: Uuid::from_u128(2).to_string(),
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Cites,
-                label: None,
-            },
+            relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
         },
     );
     journal.record(CapturedDelta::ReplaySetNodeUrlById {
@@ -182,7 +117,7 @@ fn legacy_resource_migration_probe_reports_mixed_raw_and_carried_evidence_withou
     });
     let mut carried = payload(
         "carried",
-        predicate_iri(SemanticSubKind::Cites),
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
         Some(&author.asserter_iri()),
     );
     carried.assertions.statements[0].graph_scope = GraphScope::Default;
@@ -400,7 +335,6 @@ fn legacy_resource_migration_probe_reports_mixed_raw_and_carried_evidence_withou
     );
     // A distinct claim key is an unambiguous carried handle control.
     carried.assertions.statements[0].predicate = "https://vocab.test/distinct".into();
-    carried.assertions.statements[0].recognized_sub_kind = None;
     let mut independent = journal.entries()[..2].to_vec();
     independent.push(AttributedDelta {
         author,

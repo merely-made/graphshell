@@ -18,15 +18,16 @@ use std::collections::{HashMap, HashSet};
 
 use kernel::graph::legacy_content_migration::{LEGACY_CONTENT_ORIGINS, LegacyContentOrigin};
 use kernel::graph::resource_properties::merge_resource_properties;
+use kernel::persistence::EdgeRecord;
 use kernel::persistence::{GraphSnapshot, PersistedNode};
 use mere::model::NodeProperty;
+use mere::model::PersistedResourceRecord;
 use mere::model::predicate_declarations::{
     PREDICATE_DECLARATIONS_FACET, merge_predicate_declarations,
 };
 use mere::model::resource_content::ClassificationVariant;
 use mere::model::resource_content::{RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES};
 use mere::model::resource_rules::merge_classification_variants;
-use mere::model::{PersistedEdge, PersistedResourceRecord};
 use serde_json::Value;
 
 /// What merging one facet's two values came to.
@@ -167,10 +168,10 @@ pub fn layer_surface(target: &mut PersistedNode, incoming: &PersistedNode) {
 
 /// An edge's whole signature, so no sidecar disappears when endpoints
 /// coincide: identical edges collapse, and nothing else does.
-pub fn edge_signature(edge: &PersistedEdge) -> (String, String, String) {
+pub fn edge_signature<E: EdgeRecord + std::fmt::Debug>(edge: &E) -> (String, String, String) {
     (
-        edge.from_node_id.clone(),
-        edge.to_node_id.clone(),
+        edge.edge().from_node_id.clone(),
+        edge.edge().to_node_id.clone(),
         format!("{edge:?}"),
     )
 }
@@ -196,7 +197,7 @@ pub fn check_assertion_handles(snapshot: &GraphSnapshot) -> Result<(), RuleError
                         .is_some_and(|id| surfaces.contains(&id))
                 })
         })
-        .map(|edge| (false, edge))
+        .map(|edge| (false, &edge.edge))
         .chain(snapshot.resource_edges.iter().map(|edge| (true, edge)))
     {
         for statement in edge.retained_assertions() {
@@ -226,7 +227,7 @@ mod tests {
     use kernel::graph::Graph;
     use kernel::graph::fixtures::GraphFixtures;
     use mere::model::{AssertionBasis, GraphScope};
-    use mere::model::{PersistedEdgeFamily, PersistedSemanticStatement};
+    use mere::model::{PersistedEdge, PersistedSemanticStatement};
 
     #[test]
     fn a_facet_without_a_rule_merges_only_when_both_sides_agree() {
@@ -255,7 +256,6 @@ mod tests {
         let statement = PersistedSemanticStatement {
             statement_id: "canonical-collision".into(),
             predicate: "urn:test:claim".into(),
-            recognized_sub_kind: None,
             label: Some("same reason".into()),
             graph_scope: GraphScope::User,
             provenance_iri: Some("urn:test:author".into()),
@@ -270,11 +270,8 @@ mod tests {
         let edge = |from: &str, to: &str| PersistedEdge {
             from_node_id: from.into(),
             to_node_id: to.into(),
-            families: vec![PersistedEdgeFamily::Semantic],
             semantic: None,
-            traversal: None,
             containment: None,
-            arrangement: None,
             imported: None,
             provenance: None,
             assertions: Some(vec![statement.clone()]),
@@ -284,10 +281,10 @@ mod tests {
         let other_to = snapshot.nodes[2].node_id.clone();
         let first = edge(&from, &to);
         let identical_copy = first.clone();
-        snapshot.edges = vec![first, identical_copy];
+        snapshot.edges = vec![first.into(), identical_copy.into()];
         assert!(check_assertion_handles(&snapshot).is_ok());
 
-        snapshot.edges.push(edge(&from, &other_to));
+        snapshot.edges.push(edge(&from, &other_to).into());
         assert!(check_assertion_handles(&snapshot).is_err());
     }
 }

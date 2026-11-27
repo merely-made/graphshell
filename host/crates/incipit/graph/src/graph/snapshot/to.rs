@@ -14,10 +14,11 @@ use petgraph::visit::EdgeRef;
 
 use super::super::*;
 use crate::persistence::{
-    GraphSnapshot, PersistedAddress, PersistedCoupling, PersistedCouplingResponse, PersistedEdge,
-    PersistedField, PersistedFieldExtent, PersistedFieldLifecycle, PersistedNode,
-    PersistedNodeSelector, PersistedNodeSessionState, PersistedShownResource,
+    GraphSnapshot, PersistedAddress, PersistedCoupling, PersistedCouplingResponse, PersistedField,
+    PersistedFieldExtent, PersistedFieldLifecycle, PersistedNode, PersistedNodeSelector,
+    PersistedNodeSessionState, PersistedShownResource, PersistedSurfaceEdge,
 };
+use crate::persistence_surface_edge::persisted_surface_edge;
 pub(crate) use mere::model::edge_encode::{
     persisted_assertion, persisted_edge_for_ids, persisted_edge_with_ids,
 };
@@ -215,8 +216,8 @@ impl Graph {
         &self,
         from: NodeKey,
         to: NodeKey,
-        payload: &EdgePayload,
-    ) -> PersistedEdge {
+        payload: &SurfaceEdge,
+    ) -> PersistedSurfaceEdge {
         let from_node_id = self
             .get_node(from)
             .map(|n| n.id.to_string())
@@ -225,12 +226,12 @@ impl Graph {
             .get_node(to)
             .map(|n| n.id.to_string())
             .unwrap_or_default();
-        persisted_edge_with_ids(from_node_id, to_node_id, payload)
+        persisted_surface_edge(from_node_id, to_node_id, payload)
     }
 
     /// Every live Surface edge from `from` to `to`, in exact capture order.
     /// Retains session arrangements that durable snapshots intentionally omit.
-    pub fn persisted_edges_between(&self, from: NodeKey, to: NodeKey) -> Vec<PersistedEdge> {
+    pub fn persisted_edges_between(&self, from: NodeKey, to: NodeKey) -> Vec<PersistedSurfaceEdge> {
         self.inner
             .inner()
             .edges_connecting(from, to)

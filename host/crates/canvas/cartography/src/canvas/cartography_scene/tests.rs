@@ -313,10 +313,7 @@ fn project_canvas_subgraph_lays_out_only_the_scope() {
         graph.assert_relation(
             n[a],
             n[b],
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Hyperlink,
-                label: None,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         );
     }
     let scope = vec![n[0], n[1]];

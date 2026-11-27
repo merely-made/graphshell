@@ -33,7 +33,6 @@ fn row(from: Uuid, to: Uuid, handle: &str) -> PersistedEdge {
     payload.push_persisted_semantic_statement(SemanticStatement {
         statement_id: handle.into(),
         predicate: "urn:replay:predicate".into(),
-        recognized_sub_kind: None,
         label: None,
         graph_scope: GraphScope::User,
         provenance_iri: Some("urn:replay:author".into()),
@@ -147,7 +146,7 @@ impl Write {
             Write::SurfaceEdges(a, b, handles) => GraphDelta::ReplaySetEdgesByIds {
                 from_id: *a,
                 to_id: *b,
-                edges: rows(*a, *b, handles),
+                edges: rows(*a, *b, handles).into_iter().map(Into::into).collect(),
             },
         }
     }
@@ -353,7 +352,7 @@ fn an_import_taking_a_held_handle_is_refused_at_its_edit() {
             GraphDelta::ReplaySetEdgesByIds {
                 from_id: na,
                 to_id: nb,
-                edges,
+                edges: edges.into_iter().map(Into::into).collect(),
             },
         );
         assert!(matches!(result, GraphDeltaResult::Applied));

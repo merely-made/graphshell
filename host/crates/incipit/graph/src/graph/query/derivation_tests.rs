@@ -5,12 +5,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use crate::graph::SemanticSubKind;
 use euclid::default::Point2D;
 
 #[test]
 fn shown_joins_cost_zero_and_hidden_resources_carry_relation_hops() {
-    use crate::graph::{EdgeFamily, NavigationTrigger, ResourceNode, SemanticStatement};
+    use crate::graph::{NavigationTrigger, ResourceNode, SemanticStatement};
     use crate::persistence::PersistedResourceRecord;
     use crate::types::GraphScope;
 
@@ -44,10 +43,13 @@ fn shown_joins_cost_zero_and_hidden_resources_carry_relation_hops() {
         (
             ra,
             hidden,
-            vec![SemanticSubKind::Cites, SemanticSubKind::Quotes],
+            vec![
+                mere::profile::core::ids::REL_CITES,
+                mere::profile::core::ids::REL_QUOTES,
+            ],
         ),
-        (rc, hidden, vec![SemanticSubKind::Cites]),
-        (hidden, hidden, vec![SemanticSubKind::Cites]),
+        (rc, hidden, vec![mere::profile::core::ids::REL_CITES]),
+        (hidden, hidden, vec![mere::profile::core::ids::REL_CITES]),
     ] {
         let records: Vec<_> = kinds
             .into_iter()
@@ -56,8 +58,7 @@ fn shown_joins_cost_zero_and_hidden_resources_carry_relation_hops() {
                 let mut payload = EdgePayload::new();
                 payload.push_persisted_semantic_statement(SemanticStatement {
                     statement_id: format!("walk:{from}:{to}:{i}"),
-                    predicate: crate::graph::predicate_iri(kind).into(),
-                    recognized_sub_kind: Some(kind),
+                    predicate: mere::profile::core::iri(kind).into(),
                     label: Some("retained".into()),
                     graph_scope: GraphScope::Custom("https://scope.test/walk".into()),
                     provenance_iri: Some("https://author.test/walk".into()),
@@ -75,8 +76,12 @@ fn shown_joins_cost_zero_and_hidden_resources_carry_relation_hops() {
     let before = graph.to_snapshot();
     let revision = graph.revision();
     let [a_id, alias_id, c_id, d_id, isolated_id] = ids;
-    let semantic = [RelationSelector::Family(EdgeFamily::Semantic)];
-    let traversal = [RelationSelector::Family(EdgeFamily::Traversal)];
+    let semantic = [mere::model::RelationSelector::family(
+        mere::profile::core::ids::FAMILY_SEMANTIC,
+    )];
+    let traversal = [crate::workspace::family_selector(
+        crate::workspace::ids::FAMILY_TRAVERSAL,
+    )];
     assert_eq!(graph.ego_members(a_id, 0, &[]), vec![a_id, alias_id]);
     assert_eq!(graph.ego_members(alias_id, 0, &[]), vec![alias_id, a_id]);
     assert_eq!(graph.ego_members(a_id, 1, &[]), vec![a_id, alias_id]);
@@ -94,7 +99,12 @@ fn shown_joins_cost_zero_and_hidden_resources_carry_relation_hops() {
         vec![a_id, alias_id]
     );
     assert_eq!(
-        graph.component_members(a_id, &[RelationSelector::Semantic(SemanticSubKind::Quotes)]),
+        graph.component_members(
+            a_id,
+            &[mere::model::RelationSelector::predicate(
+                mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+            )]
+        ),
         vec![a_id, alias_id]
     );
     assert_eq!(
@@ -123,10 +133,7 @@ fn chain_plus_isolate() -> (Graph, [uuid::Uuid; 4]) {
     let b = g.add_node("https://b".to_string(), Point2D::new(1.0, 0.0));
     let c = g.add_node("https://c".to_string(), Point2D::new(2.0, 0.0));
     let d = g.add_node("https://d".to_string(), Point2D::new(9.0, 9.0));
-    let sem = || EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Hyperlink,
-        label: None,
-    };
+    let sem = || crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK);
     g.assert_relation(a, b, sem());
     g.assert_relation(b, c, sem());
     let ids = [
@@ -167,7 +174,7 @@ fn ego_members_is_radius_bounded() {
 
 #[test]
 fn the_selector_projection_changes_the_derived_shape() {
-    use crate::graph::{ContainmentSubKind, EdgeFamily, RelationSelector};
+    use crate::graph::RelationSelector;
     // A —Semantic→ B —Containment→ C. The same three nodes, two relation families.
     let mut g = Graph::new();
     let a = g.add_node("https://a".to_string(), Point2D::new(0.0, 0.0));
@@ -176,22 +183,23 @@ fn the_selector_projection_changes_the_derived_shape() {
     g.assert_relation(
         a,
         b,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Hyperlink,
-            label: None,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
     );
     g.assert_relation(
         b,
         c,
-        EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::CollectionMember,
-        },
+        crate::graph::RelationClaim::of(
+            mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+        ),
     );
     let a_id = g.get_node(a).unwrap().id;
 
-    let semantic = [RelationSelector::Family(EdgeFamily::Semantic)];
-    let containment = [RelationSelector::Family(EdgeFamily::Containment)];
+    let semantic = [mere::model::RelationSelector::family(
+        mere::profile::core::ids::FAMILY_SEMANTIC,
+    )];
+    let containment = [mere::model::RelationSelector::family(
+        mere::profile::core::ids::FAMILY_CONTAINMENT,
+    )];
     // Whole graph under no projection; Semantic stops at B; Containment never leaves A.
     assert_eq!(
         g.component_members(a_id, &[]).len(),
@@ -218,17 +226,14 @@ fn the_selector_projection_changes_the_derived_shape() {
 /// pair rather than the first arc `find_edge_key` happens to return.
 #[test]
 fn antiparallel_pair_is_crossed_from_either_end() {
-    use crate::graph::{EdgeFamily, NavigationTrigger, RelationSelector};
+    use crate::graph::{NavigationTrigger, RelationSelector};
     let mut g = Graph::new();
     let n1 = g.add_node("https://a".to_string(), Point2D::new(0.0, 0.0));
     let n2 = g.add_node("https://b".to_string(), Point2D::new(1.0, 0.0));
     g.assert_relation(
         n1,
         n2,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Hyperlink,
-            label: None,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
     );
     assert!(g.append_traversal(n2, n1, NavigationTrigger::LinkClick, Some(1_000_000)));
     assert_eq!(g.edge_count(), 1, "Traversal remains Surface");
@@ -252,8 +257,11 @@ fn antiparallel_pair_is_crossed_from_either_end() {
     let id1 = g.get_node(n1).unwrap().id;
     let id2 = g.get_node(n2).unwrap().id;
 
-    for family in [EdgeFamily::Traversal, EdgeFamily::Semantic] {
-        let sel = [RelationSelector::Family(family)];
+    for family in [
+        crate::workspace::ids::FAMILY_TRAVERSAL,
+        mere::profile::core::ids::FAMILY_SEMANTIC,
+    ] {
+        let sel = [crate::workspace::family_selector(family)];
         for (seed, other) in [(id1, id2), (id2, id1)] {
             let members = g.component_members(seed, &sel);
             assert!(
@@ -263,7 +271,9 @@ fn antiparallel_pair_is_crossed_from_either_end() {
         }
     }
     // A family on neither arc still excludes.
-    let sel = [RelationSelector::Family(EdgeFamily::Containment)];
+    let sel = [mere::model::RelationSelector::family(
+        mere::profile::core::ids::FAMILY_CONTAINMENT,
+    )];
     assert_eq!(g.component_members(id1, &sel), vec![id1]);
     assert_eq!(g.component_members(id2, &sel), vec![id2]);
 }

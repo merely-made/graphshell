@@ -13,8 +13,16 @@ fn parallel_assertions_share_one_stroke_and_one_link_key_hit_target() {
     let b = canvas.open_member_as_new_node(None, "https://fan-b.test");
     let ak = canvas.graph().get_node_by_id(a).unwrap().0;
     let bk = canvas.graph().get_node_by_id(b).unwrap().0;
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Quotes));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+    ));
     canvas
         .view
         .set_position(ak, euclid::default::Point2D::new(0.0, 0.0));
@@ -97,8 +105,16 @@ fn exact_assertion_hides_filter_before_aggregation_and_preserve_other_hide_sets(
     let b = canvas.open_member_as_new_node(None, "https://hide-assertion-b.test");
     let ak = canvas.graph().get_node_by_id(a).unwrap().0;
     let bk = canvas.graph().get_node_by_id(b).unwrap().0;
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Quotes));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+    ));
     canvas
         .view
         .set_position(ak, euclid::default::Point2D::new(0.0, 0.0));

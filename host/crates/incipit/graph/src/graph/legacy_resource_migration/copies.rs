@@ -19,7 +19,7 @@
 //!   a Surface origin, so the Surface ids are empty.
 use std::collections::BTreeMap;
 
-use super::{LegacyMigrationError, LegacyMigrationNote, Pair, Replay};
+use super::{AsEdge, LegacyMigrationError, LegacyMigrationNote, Pair, Replay};
 use crate::persistence::PersistedEdge;
 
 pub(super) const DEDUPED_COPY: &str = "identical_parallel_copy_deduped_to_first_row";
@@ -29,10 +29,10 @@ pub(super) const DEDUPED_RESOURCE_COPY: &str =
     "identical_parallel_resource_copy_deduped_to_first_row";
 
 /// `rows` without the later copies of a row that holds a handle, and those copies.
-pub(super) fn split_copies(rows: Vec<PersistedEdge>) -> (Vec<PersistedEdge>, Vec<PersistedEdge>) {
-    let (mut kept, mut copies) = (Vec::<PersistedEdge>::new(), Vec::new());
+pub(super) fn split_copies<E: PartialEq + AsEdge>(rows: Vec<E>) -> (Vec<E>, Vec<E>) {
+    let (mut kept, mut copies) = (Vec::<E>::new(), Vec::new());
     for row in rows {
-        if !row.retained_assertions().is_empty() && kept.contains(&row) {
+        if !row.edge().retained_assertions().is_empty() && kept.contains(&row) {
             copies.push(row);
         } else {
             kept.push(row);

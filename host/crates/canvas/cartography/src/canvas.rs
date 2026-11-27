@@ -40,8 +40,9 @@ use euclid::default::{Box2D, Point2D};
 use genet_livery::LiveryDocument;
 use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
 use kernel::geometry::PortablePoint;
+use kernel::graph::RelationClaim;
 use kernel::graph::{FieldId, Graph, NodeKey};
-use mere::model::{EdgeAssertion, RelationSelector, SemanticSubKind};
+use mere::model::RelationSelector;
 use scenograph::link::LinkKey;
 use seiche::{AffinitySpring, LayoutSnapshot, LayoutView};
 /// The declarative scene catalog, re-exported so hosts (and the standalone bin) can load

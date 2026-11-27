@@ -15,7 +15,7 @@ fn legacy_resource_migration_typed_pair_owns_only_its_pair_and_is_not_repopulate
         "https://d.test/",
     ]);
     let mut journal = GraphJournal::new();
-    let predicate = predicate_iri(SemanticSubKind::Cites);
+    let predicate = mere::profile::core::iri(mere::profile::core::ids::REL_CITES);
     journal.record(exact(
         1,
         2,
@@ -121,7 +121,6 @@ fn legacy_resource_migration_authored_overrides_apply_at_mint_and_conflicts_keep
     both.push_persisted_semantic_statement(SemanticStatement {
         statement_id: "resource-mint".into(),
         predicate: predicate.into(),
-        recognized_sub_kind: None,
         label: None,
         graph_scope: GraphScope::User,
         provenance_iri: Some("https://other.test/".into()),
@@ -180,7 +179,7 @@ fn legacy_resource_migration_handle_collision_is_atomic_with_distinct_handle_con
     let mut baseline = baseline(&["https://a.test/", "https://b.test/"]);
     let a = baseline.get_node_key_by_id(Uuid::from_u128(1)).unwrap();
     let b = baseline.get_node_key_by_id(Uuid::from_u128(2)).unwrap();
-    let predicate = predicate_iri(SemanticSubKind::Cites);
+    let predicate = mere::profile::core::iri(mere::profile::core::ids::REL_CITES);
     baseline.connect_surface(
         a,
         b,
@@ -235,7 +234,7 @@ fn legacy_resource_migration_handle_collision_is_atomic_with_distinct_handle_con
 #[test]
 fn legacy_resource_migration_claim_identity_survives_absence_and_allows_metadata_updates() {
     let baseline = baseline(&["https://a.test/", "https://b.test/"]);
-    let predicate = predicate_iri(SemanticSubKind::Cites);
+    let predicate = mere::profile::core::iri(mere::profile::core::ids::REL_CITES);
     let held = payload("held", predicate, Some("https://author.test/"));
     let mut journal = GraphJournal::new();
     journal.record(exact(1, 2, &held));
@@ -260,7 +259,10 @@ fn legacy_resource_migration_claim_identity_survives_absence_and_allows_metadata
         let statement = &mut conflict.assertions.statements[0];
         match change {
             0 => statement.predicate = "https://vocab.test/changed".into(),
-            1 => statement.recognized_sub_kind = Some(SemanticSubKind::Quotes),
+            1 => {
+                statement.predicate =
+                    mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES).into()
+            },
             2 => statement.graph_scope = GraphScope::Default,
             _ => statement.provenance_iri = Some("https://changed-author.test/".into()),
         }
@@ -303,7 +305,7 @@ fn legacy_resource_migration_dedupes_identical_parallel_handle_copies_and_says_s
     let b = baseline.get_node_key_by_id(Uuid::from_u128(2)).unwrap();
     let claim = payload(
         "copied",
-        predicate_iri(SemanticSubKind::Cites),
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
         Some("https://author.test/"),
     );
     baseline.connect_surface(a, b, claim.clone());
@@ -380,7 +382,6 @@ fn legacy_resource_migration_new_handles_honor_selected_baseline_declarations() 
     combined.push_persisted_semantic_statement(SemanticStatement {
         statement_id: "resource-control".into(),
         predicate: "https://vocab.test/default".into(),
-        recognized_sub_kind: None,
         label: None,
         graph_scope: GraphScope::User,
         provenance_iri: Some("https://author.test/".into()),

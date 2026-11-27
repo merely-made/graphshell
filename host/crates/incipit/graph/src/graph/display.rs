@@ -98,14 +98,7 @@ impl Graph {
                 .iter()
                 .map(|statement| statement.predicate.clone())
                 .next()
-                .or_else(|| {
-                    sem.predicate.clone().or_else(|| {
-                        sem.sub_kinds
-                            .iter()
-                            .next()
-                            .map(|&sk| super::predicate_iri(sk).to_string())
-                    })
-                })?;
+                .or_else(|| sem.predicate.clone())?;
             let term = iri_term(&iri);
             if term.is_empty() || term == "hyperlink" || term == "references" {
                 continue;

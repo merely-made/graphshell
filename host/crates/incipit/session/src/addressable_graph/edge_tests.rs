@@ -468,7 +468,7 @@ fn an_edge_one_resident_endpoint_omits_is_refused() {
         let partial = store(&backend).open(roots).await.unwrap();
         let resident: BTreeSet<_> = partial.records.keys().copied().collect();
         let outward = (partial.records.iter())
-            .flat_map(|(address, record)| record.edges().iter().map(move |e| (address, e)))
+            .flat_map(|(address, record)| record.edges().into_iter().map(move |e| (address, e)))
             .filter(|(address, e)| {
                 let stratum = |id: &String| {
                     let id = Uuid::parse_str(id).unwrap();

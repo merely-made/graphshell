@@ -99,17 +99,13 @@ mod canonical_record_tests {
         PersistedEdge {
             from_node_id: from.to_string(),
             to_node_id: to.to_string(),
-            families: vec![crate::persistence::PersistedEdgeFamily::Semantic],
             semantic: None,
-            traversal: None,
             containment: None,
-            arrangement: None,
             imported: None,
             provenance: None,
             assertions: Some(vec![PersistedSemanticStatement {
                 statement_id: id.into(),
                 predicate: "urn:test:claim".into(),
-                recognized_sub_kind: None,
                 label: Some("claim".into()),
                 graph_scope: GraphScope::User,
                 provenance_iri: Some("urn:test:author".into()),

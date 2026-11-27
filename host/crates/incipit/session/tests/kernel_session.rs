@@ -13,8 +13,8 @@ use euclid::default::Point2D;
 use incipit_session::{IncipitSession, IncipitSessions};
 use kernel::graph::apply::GraphDelta;
 use kernel::graph::{CapturedDelta, Graph};
+use mere::model::SemanticStatementSpec;
 use mere::model::author::Author;
-use mere::model::{SemanticStatementSpec, SemanticSubKind};
 use muniment::journal::Seq;
 use muniment::{Backend, MemoryBackend};
 use pandect::{ChangeKind, SessionError};
@@ -92,10 +92,7 @@ fn relate(from: u128, to: u128) -> CapturedDelta {
     CapturedDelta::ReplayAssertRelationByIds {
         from_id: Uuid::from_u128(from).to_string(),
         to_id: Uuid::from_u128(to).to_string(),
-        assertion: mere::model::EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: None,
-        },
+        relation: kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
     }
 }
 

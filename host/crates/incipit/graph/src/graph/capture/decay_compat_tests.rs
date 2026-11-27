@@ -4,67 +4,42 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-use super::{CapturedDelta, EdgeAssertion};
-use crate::graph::{
-    ArrangementSubKind, ContainmentSubKind, Graph, ImportedSubKind, ProvenanceSubKind,
-    SemanticSubKind, replay_captured_deltas_onto,
-};
+use super::CapturedDelta;
+use crate::graph::{Graph, RelationClaim, replay_captured_deltas_onto};
+use crate::workspace::{self, ids as ws};
+use mere::profile::core::ids;
 use uuid::Uuid;
 
+/// Captured deltas as engines before L7 wrote them, the assertion by family
+/// and sub-kind name with the retired decay slot (JSON); the binary forms are
+/// the same deltas written in today's shape (declared-lens D17).
 const LEGACY_JSON: &[u8] = include_bytes!("fixtures/captured-with-decay.json");
 const LEGACY_POSTCARD: &[u8] = include_bytes!("fixtures/captured-with-decay.postcard");
 const LEGACY_RKYV: &[u8] = include_bytes!("fixtures/captured-with-decay.rkyv");
 
+fn claim(delta: &CapturedDelta) -> &RelationClaim {
+    match delta {
+        CapturedDelta::ReplayAssertRelationByIds { relation, .. } => relation,
+        other => panic!("not an assertion: {other:?}"),
+    }
+}
+
 fn assert_cleaned_fixture(deltas: &[CapturedDelta]) {
     assert_eq!(deltas.len(), 9);
     for delta in &deltas[..4] {
-        assert!(matches!(
-            delta,
-            CapturedDelta::ReplayAssertRelationByIds {
-                assertion: EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::Cites,
-                    label: Some(label),
-                },
-                ..
-            } if label == "historical reason"
-        ));
+        assert_eq!(
+            claim(delta),
+            &RelationClaim::with_label(ids::REL_CITES, Some("historical reason".into()))
+        );
     }
-    assert!(matches!(
-        &deltas[4],
-        CapturedDelta::ReplayAssertRelationByIds {
-            assertion: EdgeAssertion::Containment {
-                sub_kind: ContainmentSubKind::UrlPath,
-            },
-            ..
-        }
-    ));
-    assert!(matches!(
-        &deltas[5],
-        CapturedDelta::ReplayAssertRelationByIds {
-            assertion: EdgeAssertion::Arrangement {
-                sub_kind: ArrangementSubKind::FrameMember,
-            },
-            ..
-        }
-    ));
-    assert!(matches!(
-        &deltas[6],
-        CapturedDelta::ReplayAssertRelationByIds {
-            assertion: EdgeAssertion::Imported {
-                sub_kind: ImportedSubKind::BookmarkFolder,
-            },
-            ..
-        }
-    ));
-    assert!(matches!(
-        &deltas[7],
-        CapturedDelta::ReplayAssertRelationByIds {
-            assertion: EdgeAssertion::Provenance {
-                sub_kind: ProvenanceSubKind::ClippedFrom,
-            },
-            ..
-        }
-    ));
+    for (delta, id) in deltas[4..8].iter().zip([
+        ids::REL_CONTAINMENT_URL_PATH,
+        ws::REL_ARRANGEMENT_FRAME_MEMBER,
+        ids::REL_IMPORTED_BOOKMARK_FOLDER,
+        ids::REL_PROVENANCE_CLIPPED_FROM,
+    ]) {
+        assert_eq!(claim(delta), &RelationClaim::of(id));
+    }
     assert!(matches!(
         &deltas[8],
         CapturedDelta::ReplaySetNodeTitleById { title, .. }
@@ -75,13 +50,12 @@ fn assert_cleaned_fixture(deltas: &[CapturedDelta]) {
 #[test]
 fn baseline_json_postcard_and_rkyv_captured_deltas_decode_without_decay() {
     let json: Vec<CapturedDelta> = serde_json::from_slice(LEGACY_JSON).expect("legacy JSON");
-    let postcard: Vec<CapturedDelta> =
-        postcard::from_bytes(LEGACY_POSTCARD).expect("legacy postcard");
+    let postcard: Vec<CapturedDelta> = postcard::from_bytes(LEGACY_POSTCARD).expect("postcard");
     let mut aligned = rkyv::util::AlignedVec::<16>::new();
     aligned.extend_from_slice(LEGACY_RKYV);
     let archived: Vec<CapturedDelta> =
         rkyv::from_bytes::<Vec<CapturedDelta>, rkyv::rancor::Error>(&aligned)
-            .expect("legacy rkyv archive");
+            .expect("rkyv archive");
 
     assert_cleaned_fixture(&json);
     assert_cleaned_fixture(&postcard);
@@ -90,10 +64,7 @@ fn baseline_json_postcard_and_rkyv_captured_deltas_decode_without_decay() {
     assert_eq!(archived, json);
 
     let rewritten = postcard::to_allocvec(&json).expect("rewrite positional journal");
-    assert_eq!(
-        postcard::from_bytes::<Vec<CapturedDelta>>(&rewritten).unwrap(),
-        json
-    );
+    assert_eq!(rewritten, LEGACY_POSTCARD);
     let rewritten = rkyv::to_bytes::<rkyv::rancor::Error>(&json).expect("rewrite archive");
     assert_eq!(
         rkyv::from_bytes::<Vec<CapturedDelta>, rkyv::rancor::Error>(&rewritten).unwrap(),
@@ -129,21 +100,15 @@ fn legacy_json_assertion_replays_and_new_captured_json_omits_decay() {
         "replay continues past the legacy assertion shape"
     );
 
+    // New entries name the predicate by IRI and drop the old assertion shape.
     let value = serde_json::to_value(&legacy[0]).expect("serialize current captured JSON");
-    let assertion = &value["ReplayAssertRelationByIds"]["assertion"]["Semantic"];
-    assert_eq!(assertion["sub_kind"], "Cites");
-    assert_eq!(assertion["label"], "historical reason");
-    assert!(assertion.get("decay_progress").is_none());
-}
-
-#[test]
-fn direct_edge_assertion_json_rejects_the_retired_field() {
-    let legacy_assertion = serde_json::json!({
-        "Semantic": {
-            "sub_kind": "Cites",
+    let entry = &value["ReplayAssertRelationByIds"];
+    assert!(entry.get("assertion").is_none());
+    assert_eq!(
+        entry["relation"],
+        serde_json::json!({
+            "predicate": workspace::iri(ids::REL_CITES),
             "label": "historical reason",
-            "decay_progress": 0.25
-        }
-    });
-    assert!(serde_json::from_value::<EdgeAssertion>(legacy_assertion).is_err());
+        })
+    );
 }

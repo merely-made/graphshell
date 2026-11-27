@@ -19,7 +19,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use incipit::curation::{FoldDirection, FoldId, FoldRecord, FoldStandIn};
 use kernel::geometry::PortablePoint;
 use kernel::graph::{Graph, NodeKey};
-use mere::model::EdgeFamily;
+use kernel::workspace::{self, ids as ws};
+use mere::profile::core::ids as core;
+use mere::profile::intern::TermId;
 
 /// The synthetic summary body's radius in Canvas world pixels. It deliberately
 /// reads larger than an ordinary node because it stands for several members.
@@ -27,7 +29,7 @@ pub(crate) const FOLD_SUMMARY_RADIUS: f32 = 30.0;
 
 /// The family a collapse follows unless the person chooses another (Ruling
 /// 165): the hierarchy family.
-pub const DEFAULT_COLLAPSE_FAMILY: EdgeFamily = EdgeFamily::Containment;
+pub const DEFAULT_COLLAPSE_FAMILY: TermId = core::FAMILY_CONTAINMENT;
 
 /// Whether a boundary cell enters or leaves a folded summary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -63,33 +65,25 @@ impl From<FoldDirection> for FoldTraversalDirection {
 }
 
 /// Every relation family, in the order a chooser offers them.
-pub const EDGE_FAMILIES: [EdgeFamily; 6] = [
-    EdgeFamily::Containment,
-    EdgeFamily::Semantic,
-    EdgeFamily::Traversal,
-    EdgeFamily::Arrangement,
-    EdgeFamily::Imported,
-    EdgeFamily::Provenance,
+pub const EDGE_FAMILIES: [TermId; 6] = [
+    core::FAMILY_CONTAINMENT,
+    core::FAMILY_SEMANTIC,
+    ws::FAMILY_TRAVERSAL,
+    ws::FAMILY_ARRANGEMENT,
+    core::FAMILY_IMPORTED,
+    core::FAMILY_PROVENANCE,
 ];
 
 /// A family's name as a fold rule records it: the name served scenes give
 /// their relations' kind.
-pub fn edge_family_name(family: EdgeFamily) -> &'static str {
-    match family {
-        EdgeFamily::Semantic => "semantic",
-        EdgeFamily::Traversal => "traversal",
-        EdgeFamily::Containment => "containment",
-        EdgeFamily::Arrangement => "arrangement",
-        EdgeFamily::Imported => "imported",
-        EdgeFamily::Provenance => "provenance",
-    }
+/// It is the local name of the family's IRI.
+pub fn edge_family_name(family: TermId) -> &'static str {
+    workspace::family_name(family)
 }
 
 /// The family a recorded name names.
-pub fn edge_family_from_name(name: &str) -> Option<EdgeFamily> {
-    EDGE_FAMILIES
-        .into_iter()
-        .find(|family| edge_family_name(*family) == name)
+pub fn edge_family_from_name(name: &str) -> Option<TermId> {
+    workspace::family_named(name).filter(|family| EDGE_FAMILIES.contains(family))
 }
 
 /// Cells crossing a fold boundary, bundled only by their outside endpoint,
@@ -98,7 +92,7 @@ pub fn edge_family_from_name(name: &str) -> Option<EdgeFamily> {
 pub struct FoldBoundaryBundle {
     pub outside: NodeKey,
     pub direction: FoldBoundaryDirection,
-    pub family: EdgeFamily,
+    pub family: TermId,
     pub count: usize,
 }
 
@@ -194,7 +188,7 @@ pub(crate) fn fold_keys(
 pub(crate) fn hierarchy_closure(
     graph: &Graph,
     root: NodeKey,
-    hierarchy_family: EdgeFamily,
+    hierarchy_family: TermId,
     direction: FoldTraversalDirection,
 ) -> BTreeSet<NodeKey> {
     let mut members = BTreeSet::from([root]);
@@ -231,8 +225,7 @@ pub(crate) fn hierarchy_closure(
 pub fn project_fold(graph: &Graph, fold: &FoldRecord) -> Option<FoldProjection> {
     let (members, stand_in) = fold_keys(graph, fold)?;
 
-    let mut bundles: BTreeMap<(NodeKey, FoldBoundaryDirection, EdgeFamily), usize> =
-        BTreeMap::new();
+    let mut bundles: BTreeMap<(NodeKey, FoldBoundaryDirection, TermId), usize> = BTreeMap::new();
     let mut internal_relation_count = 0;
     for (_, relation) in graph.projected_relations() {
         let from_folded = members.contains(&relation.from);

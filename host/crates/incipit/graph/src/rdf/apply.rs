@@ -7,15 +7,14 @@
 #[cfg(not(target_arch = "wasm32"))]
 use crate::graph::apply::{self as graph_apply, GraphDelta, GraphDeltaResult, apply_graph_delta};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::graph::{
-    Graph, NodeKey, ProvenanceSubKind, ResourceNode, SemanticStatement, SemanticStatementSpec,
-    SemanticSubKind, sub_kind_from_iri,
-};
+use crate::graph::{Graph, NodeKey, ResourceNode, SemanticStatement, SemanticStatementSpec};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::types::{
     ClassificationProvenance, ClassificationScheme, ClassificationStatus, NodeClassification,
     NodeDerivation,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use mere::profile::core::{self as core_pack, ids};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::persistence::PersistedResourceRecord;
@@ -342,7 +341,7 @@ fn apply_suppressed(
             outcome.edges_skipped += 1;
             continue;
         };
-        let sub_kind = sub_kind_from_iri(&edge.predicate);
+        let hyperlink = edge.predicate == core_pack::iri(ids::REL_HYPERLINK);
         if evidence.is_some() && edge.statement_id.is_some() {
             if exact::import_edge(graph, from, to, edge) {
                 outcome.edges_asserted += 1;
@@ -373,7 +372,6 @@ fn apply_suppressed(
                         SemanticStatement {
                             statement_id: id.clone(),
                             predicate: edge.predicate.clone(),
-                            recognized_sub_kind: sub_kind,
                             label: edge.label.clone(),
                             basis: edge.basis.clone(),
                             graph_scope: edge.graph_scope.clone(),
@@ -390,7 +388,6 @@ fn apply_suppressed(
                         to,
                         SemanticStatementSpec {
                             predicate: edge.predicate.clone(),
-                            recognized_sub_kind: sub_kind,
                             label: edge.label.clone(),
                             basis: edge.basis.clone(),
                             graph_scope: edge.graph_scope.clone(),
@@ -405,49 +402,33 @@ fn apply_suppressed(
             }
             continue;
         }
-        let asserted = if let Some(sub_kind) = sub_kind {
-            // Recognized: typed Semantic statement in the supplied graph scope.
-            let semantic_ok = graph_apply::assert_semantic_relation_in_scope(
+        // A statement of the predicate, recognized or open, in the supplied scope.
+        let asserted = graph_apply::assert_semantic_predicate_in_scope(
+            graph,
+            from,
+            to,
+            edge.predicate.clone(),
+            edge.graph_scope.clone(),
+        )
+        .is_some();
+        // A harvested hyperlink also records derivation provenance on the
+        // target: it was `ExtractedFrom` the source page (capture plan C3).
+        // Recorded as a node derivation (like cross-graph `CopiedFrom`), so it
+        // feeds the provenance trail without polluting the link graph's
+        // out-edges — a channel distinct from the `Hyperlink` semantic edge.
+        if hyperlink && let Some(source_node) = graph.get_node(from).map(|n| n.id.to_string()) {
+            let _ = apply_graph_delta(
                 graph,
-                from,
-                to,
-                sub_kind,
-                None,
-                edge.graph_scope.clone(),
-            )
-            .is_some();
-            // A harvested hyperlink also records derivation provenance on the
-            // target: it was `ExtractedFrom` the source page (capture plan C3).
-            // Recorded as a node derivation (like cross-graph `CopiedFrom`), so it
-            // feeds the provenance trail without polluting the link graph's
-            // out-edges — a channel distinct from the `Hyperlink` semantic edge.
-            if sub_kind == SemanticSubKind::Hyperlink
-                && let Some(source_node) = graph.get_node(from).map(|n| n.id.to_string())
-            {
-                let _ = apply_graph_delta(
-                    graph,
-                    GraphDelta::RecordNodeDerivation {
-                        key: to,
-                        derivation: NodeDerivation {
-                            sub_kind: ProvenanceSubKind::ExtractedFrom,
-                            source_node,
-                            source_graph: None,
-                        },
+                GraphDelta::RecordNodeDerivation {
+                    key: to,
+                    derivation: NodeDerivation {
+                        predicate: core_pack::iri(ids::REL_PROVENANCE_EXTRACTED_FROM).into(),
+                        source_node,
+                        source_graph: None,
                     },
-                );
-            }
-            semantic_ok
-        } else {
-            // Unrecognized: an open-predicate Semantic edge (raw IRI).
-            graph_apply::assert_semantic_predicate_in_scope(
-                graph,
-                from,
-                to,
-                edge.predicate.clone(),
-                edge.graph_scope.clone(),
-            )
-            .is_some()
-        };
+                },
+            );
+        }
         if asserted {
             outcome.edges_asserted += 1;
         }

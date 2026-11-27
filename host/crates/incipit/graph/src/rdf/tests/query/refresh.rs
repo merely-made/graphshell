@@ -16,7 +16,6 @@ use crate::graph::{Graph, NodeKey, SemanticStatementSpec};
 use crate::rdf::touched_sources;
 use crate::types::{GraphScope, NodeProperty};
 use mere::dataset::Refresh;
-use mere::model::{ContainmentSubKind, EdgeAssertion};
 use mere::query::{IndexedDataset, View, sparql_on};
 
 struct Rng(u64);
@@ -59,11 +58,18 @@ fn rows(dataset: &IndexedDataset, query: &str, view: View) -> Vec<Vec<Option<Str
 /// A containment relation, which stays in the surface graph and projects
 /// from `from`'s source with `to`'s IRI (semantic relations go to resources).
 fn surface_link(graph: &mut Graph, from: NodeKey, to: NodeKey) {
-    let assertion = EdgeAssertion::Containment {
-        sub_kind: ContainmentSubKind::UserFolder,
-    };
+    let relation =
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER);
     let asserter_iri = "urn:test:asserter".to_string();
-    apply_graph_delta(graph, GraphDelta::AssertRelation { from, to, assertion, asserter_iri });
+    apply_graph_delta(
+        graph,
+        GraphDelta::AssertRelation {
+            from,
+            to,
+            relation,
+            asserter_iri,
+        },
+    );
 }
 
 /// One random edit; an asserted statement's id joins `held`.
@@ -76,16 +82,30 @@ fn edit(graph: &mut Graph, rng: &mut Rng, keys: &mut Vec<NodeKey>, held: &mut Ve
             let resources: Vec<_> = graph.resources.resource_nodes().map(|r| r.id()).collect();
             let resource_id = (rng.next(2) == 0 && !resources.is_empty())
                 .then(|| resources[rng.next(resources.len())]);
-            apply_graph_delta(graph, GraphDelta::ReplaySetShownResourceById { surface_id, resource_id });
+            apply_graph_delta(
+                graph,
+                GraphDelta::ReplaySetShownResourceById {
+                    surface_id,
+                    resource_id,
+                },
+            );
         },
         0 | 1 => {
             let n = keys.len();
-            keys.push(add_node(graph, None, format!("https://n.test/{n}"), Default::default()));
+            keys.push(add_node(
+                graph,
+                None,
+                format!("https://n.test/{n}"),
+                Default::default(),
+            ));
         },
         2..=6 => {
             let (from, to) = (pick(rng, keys), pick(rng, keys));
-            let scope = [GraphScope::Default, GraphScope::User, GraphScope::Custom("urn:g:one".into())]
-                [rng.next(3)]
+            let scope = [
+                GraphScope::Default,
+                GraphScope::User,
+                GraphScope::Custom("urn:g:one".into()),
+            ][rng.next(3)]
             .clone();
             let spec = SemanticStatementSpec {
                 predicate: format!("https://v.test/p{}", rng.next(3)),
@@ -116,7 +136,10 @@ fn edit(graph: &mut Graph, rng: &mut Rng, keys: &mut Vec<NodeKey>, held: &mut Ve
         },
         13 | 14 => {
             let key = pick(rng, keys);
-            let property = NodeProperty::new("https://schema.org/position".into(), rng.next(5).to_string());
+            let property = NodeProperty::new(
+                "https://schema.org/position".into(),
+                rng.next(5).to_string(),
+            );
             apply_graph_delta(graph, GraphDelta::AppendNodeProperty { key, property });
         },
         15 => {
@@ -148,7 +171,14 @@ fn refreshed_datasets_match_a_fresh_build() {
         let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0xD1B5_4A32));
         let mut graph = Graph::new();
         let mut keys: Vec<NodeKey> = (0..6)
-            .map(|i| add_node(&mut graph, None, format!("https://n.test/{i}"), Default::default()))
+            .map(|i| {
+                add_node(
+                    &mut graph,
+                    None,
+                    format!("https://n.test/{i}"),
+                    Default::default(),
+                )
+            })
             .collect();
         let mut held = Vec::new();
         for _ in 0..8 {
@@ -163,7 +193,11 @@ fn refreshed_datasets_match_a_fresh_build() {
             let deltas = std::mem::take(&mut *sink.lock().unwrap());
             for delta in &deltas {
                 if let CapturedDelta::ReplaySetShownResourceById { resource_id, .. } = delta {
-                    if resource_id.is_some() { shown += 1 } else { cleared += 1 }
+                    if resource_id.is_some() {
+                        shown += 1
+                    } else {
+                        cleared += 1
+                    }
                 }
             }
             match touched_sources(&deltas) {
@@ -185,15 +219,27 @@ fn refreshed_datasets_match_a_fresh_build() {
                 let fresh = IndexedDataset::for_graph(&graph);
                 for query in QUERIES {
                     for view in [View::Live, View::History] {
-                        assert_eq!(rows(&dataset, query, view), rows(&fresh, query, view), "{query}");
+                        assert_eq!(
+                            rows(&dataset, query, view),
+                            rows(&fresh, query, view),
+                            "{query}"
+                        );
                     }
                 }
             }
         }
     }
-    println!("refresh: {incremental} incremental, {rebuilt} rebuilt in refresh, {fallbacks} touched_sources fallbacks; shown resource set {shown}, cleared {cleared}");
-    assert!(shown > 0 && cleared > 0, "showing was both replaced and cleared: {shown}, {cleared}");
-    assert!(incremental > 300, "most batches refresh in place: {incremental}");
+    println!(
+        "refresh: {incremental} incremental, {rebuilt} rebuilt in refresh, {fallbacks} touched_sources fallbacks; shown resource set {shown}, cleared {cleared}"
+    );
+    assert!(
+        shown > 0 && cleared > 0,
+        "showing was both replaced and cleared: {shown}, {cleared}"
+    );
+    assert!(
+        incremental > 300,
+        "most batches refresh in place: {incremental}"
+    );
     assert!(fallbacks > 0, "node removals fell back: {fallbacks}");
 }
 
@@ -202,8 +248,14 @@ fn refreshed_datasets_match_a_fresh_build() {
 #[test]
 fn an_iri_change_reprojects_the_in_neighbours() {
     let mut graph = Graph::new();
-    let [a, b, c] = ["a", "b", "c"]
-        .map(|name| add_node(&mut graph, None, format!("https://n.test/{name}"), Default::default()));
+    let [a, b, c] = ["a", "b", "c"].map(|name| {
+        add_node(
+            &mut graph,
+            None,
+            format!("https://n.test/{name}"),
+            Default::default(),
+        )
+    });
     let spec = |predicate: &str| SemanticStatementSpec {
         predicate: predicate.into(),
         graph_scope: GraphScope::User,
@@ -211,8 +263,12 @@ fn an_iri_change_reprojects_the_in_neighbours() {
     };
     // A Surface edge, whose quads live in `a`'s source and name `c`'s IRI.
     surface_link(&mut graph, a, c);
-    graph.assert_semantic_statement(a, c, spec("https://v.test/held")).unwrap();
-    let (_, gone) = graph.assert_semantic_statement(b, c, spec("https://v.test/gone")).unwrap();
+    graph
+        .assert_semantic_statement(a, c, spec("https://v.test/held"))
+        .unwrap();
+    let (_, gone) = graph
+        .assert_semantic_statement(b, c, spec("https://v.test/gone"))
+        .unwrap();
     assert!(graph.withdraw_semantic_assertion(&gone.statement_id, Some(1_000), None));
     let sink = recording(&mut graph);
     let mut dataset = IndexedDataset::for_graph(&graph);
@@ -231,21 +287,34 @@ fn indexing_by_source_equals_the_whole_walk() {
     let mut rng = Rng(0x2545_F491_4F6C_DD1D);
     let mut graph = Graph::new();
     let mut keys: Vec<NodeKey> = (0..8)
-        .map(|i| add_node(&mut graph, None, format!("https://n.test/{i}"), Default::default()))
+        .map(|i| {
+            add_node(
+                &mut graph,
+                None,
+                format!("https://n.test/{i}"),
+                Default::default(),
+            )
+        })
         .collect();
     let mut held = Vec::new();
     for _ in 0..200 {
         edit(&mut graph, &mut rng, &mut keys, &mut held);
     }
     let by_source = IndexedDataset::for_graph(&graph);
-    let walk = mere::dataset_quads(&graph).into_iter().map(|quad| (quad, true));
+    let walk = mere::dataset_quads(&graph)
+        .into_iter()
+        .map(|quad| (quad, true));
     let withdrawn = mere::RdfSource::withdrawn_reifier_quads(&graph)
         .into_iter()
         .map(|quad| (quad, false));
     let whole = IndexedDataset::from_quads(walk.chain(withdrawn));
     for query in QUERIES {
         for view in [View::Live, View::History] {
-            assert_eq!(rows(&by_source, query, view), rows(&whole, query, view), "{query}");
+            assert_eq!(
+                rows(&by_source, query, view),
+                rows(&whole, query, view),
+                "{query}"
+            );
         }
     }
     assert_eq!(by_source.len(), whole.len());
@@ -256,9 +325,20 @@ fn indexing_by_source_equals_the_whole_walk() {
 #[test]
 fn a_missed_source_is_caught_by_the_check() {
     let mut graph = Graph::new();
-    let key = add_node(&mut graph, None, "https://n.test/a".into(), Default::default());
+    let key = add_node(
+        &mut graph,
+        None,
+        "https://n.test/a".into(),
+        Default::default(),
+    );
     let mut dataset = IndexedDataset::for_graph(&graph);
-    apply_graph_delta(&mut graph, GraphDelta::SetNodeTitle { key, title: "A".into() });
+    apply_graph_delta(
+        &mut graph,
+        GraphDelta::SetNodeTitle {
+            key,
+            title: "A".into(),
+        },
+    );
     assert_eq!(dataset.refresh(&graph, &[]), Refresh::Incremental);
     assert!(dataset.verify_against_fresh(&graph).is_err());
 }
@@ -273,12 +353,24 @@ fn a_row_two_sources_emit_stays_until_both_drop_it() {
     let b = add_node(&mut graph, None, url, Default::default());
     assert_ne!(a, b, "two nodes at one URL");
     for key in [a, b] {
-        apply_graph_delta(&mut graph, GraphDelta::SetNodeTitle { key, title: "Same".into() });
+        apply_graph_delta(
+            &mut graph,
+            GraphDelta::SetNodeTitle {
+                key,
+                title: "Same".into(),
+            },
+        );
     }
     let sink = recording(&mut graph);
     let mut dataset = IndexedDataset::for_graph(&graph);
     for (key, title) in [(a, "A"), (b, "B"), (a, "Same")] {
-        apply_graph_delta(&mut graph, GraphDelta::SetNodeTitle { key, title: title.into() });
+        apply_graph_delta(
+            &mut graph,
+            GraphDelta::SetNodeTitle {
+                key,
+                title: title.into(),
+            },
+        );
         let deltas = std::mem::take(&mut *sink.lock().unwrap());
         let touched = touched_sources(&deltas).expect("a title edit refreshes in place");
         assert_eq!(dataset.refresh(&graph, &touched), Refresh::Incremental);

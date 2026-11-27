@@ -10,10 +10,10 @@ use crate::graph::GraphStratum;
 use crate::graph::apply::{GraphDelta, apply_graph_delta};
 use crate::graph::resource_content::RESOURCE_PROPERTIES;
 use crate::graph::resource_properties::merge_resource_properties;
-use crate::graph::{EdgeFamily, Graph, NodeKey, RelationKind, sub_kind_from_iri};
+use crate::graph::{Graph, NodeKey};
 use crate::persistence::{
-    GraphSnapshot, PersistedEdge, PersistedEdgeFamily, PersistedResourceFacet,
-    PersistedSemanticStatement, PersistedSemanticSubKind,
+    GraphSnapshot, PersistedEdge, PersistedResourceFacet, PersistedSemanticStatement,
+    PersistedSurfaceEdge,
 };
 use crate::types::NodeProperty;
 use mere::EdgeContribution;
@@ -83,29 +83,6 @@ pub(super) fn import_properties(
         .all(|property| graph.resource_properties(id).contains(property))
 }
 
-fn persisted_kind(kind: crate::graph::SemanticSubKind) -> PersistedSemanticSubKind {
-    use crate::graph::SemanticSubKind as Kind;
-    match kind {
-        Kind::Hyperlink => PersistedSemanticSubKind::Hyperlink,
-        Kind::UserGrouped => PersistedSemanticSubKind::UserGrouped,
-        Kind::AgentDerived => PersistedSemanticSubKind::AgentDerived,
-        Kind::Cites => PersistedSemanticSubKind::Cites,
-        Kind::Quotes => PersistedSemanticSubKind::Quotes,
-        Kind::Summarizes => PersistedSemanticSubKind::Summarizes,
-        Kind::Elaborates => PersistedSemanticSubKind::Elaborates,
-        Kind::ExampleOf => PersistedSemanticSubKind::ExampleOf,
-        Kind::Supports => PersistedSemanticSubKind::Supports,
-        Kind::Contradicts => PersistedSemanticSubKind::Contradicts,
-        Kind::Questions => PersistedSemanticSubKind::Questions,
-        Kind::SameEntityAs => PersistedSemanticSubKind::SameEntityAs,
-        Kind::DuplicateOf => PersistedSemanticSubKind::DuplicateOf,
-        Kind::CanonicalMirrorOf => PersistedSemanticSubKind::CanonicalMirrorOf,
-        Kind::DependsOn => PersistedSemanticSubKind::DependsOn,
-        Kind::Blocks => PersistedSemanticSubKind::Blocks,
-        Kind::NextStep => PersistedSemanticSubKind::NextStep,
-    }
-}
-
 pub(super) fn import_edge(
     graph: &mut Graph,
     from: NodeKey,
@@ -132,7 +109,6 @@ pub(super) fn import_edge(
     let statement = PersistedSemanticStatement {
         statement_id: id.clone(),
         predicate: edge.predicate.clone(),
-        recognized_sub_kind: sub_kind_from_iri(&edge.predicate).map(persisted_kind),
         label: edge.label.clone(),
         basis: edge.basis.clone(),
         graph_scope: edge.graph_scope.clone(),
@@ -149,7 +125,6 @@ pub(super) fn import_edge(
                 crate::graph::SemanticStatement {
                     statement_id: id.clone(),
                     predicate: edge.predicate.clone(),
-                    recognized_sub_kind: sub_kind_from_iri(&edge.predicate),
                     label: edge.label.clone(),
                     basis: edge.basis.clone(),
                     graph_scope: edge.graph_scope.clone(),
@@ -171,33 +146,29 @@ pub(super) fn import_edge(
         .map(|(from, to)| (from.to_string(), to.to_string()));
     let mut snapshot = graph.to_snapshot();
     let mut held_stratum = None;
-    for (stratum, records, pair) in [
-        (GraphStratum::Surface, &snapshot.edges, Some(&surface_pair)),
-        (
-            GraphStratum::Resource,
-            &snapshot.resource_edges,
-            resource_pair.as_ref(),
-        ),
-    ] {
-        for record in records {
-            for held in record.retained_assertions() {
-                let pair_matches = pair.is_some_and(|(from, to)| {
-                    record.from_node_id == *from && record.to_node_id == *to
-                });
-                if held.statement_id == *id {
-                    return pair_matches && *held == statement;
+    let surface_records = snapshot.edges.iter().map(|edge| &edge.edge);
+    let resource_records = snapshot.resource_edges.iter();
+    let strata = surface_records
+        .map(|record| (GraphStratum::Surface, record, Some(&surface_pair)))
+        .chain(
+            resource_records.map(|record| (GraphStratum::Resource, record, resource_pair.as_ref())),
+        );
+    for (stratum, record, pair) in strata {
+        for held in record.retained_assertions() {
+            let pair_matches = pair
+                .is_some_and(|(from, to)| record.from_node_id == *from && record.to_node_id == *to);
+            if held.statement_id == *id {
+                return pair_matches && *held == statement;
+            }
+            if pair_matches
+                && held.predicate == statement.predicate
+                && held.graph_scope == statement.graph_scope
+                && held.provenance_iri == statement.provenance_iri
+            {
+                if held_stratum.is_some_and(|held| held != stratum) {
+                    return false;
                 }
-                if pair_matches
-                    && held.predicate == statement.predicate
-                    && held.recognized_sub_kind == statement.recognized_sub_kind
-                    && held.graph_scope == statement.graph_scope
-                    && held.provenance_iri == statement.provenance_iri
-                {
-                    if held_stratum.is_some_and(|held| held != stratum) {
-                        return false;
-                    }
-                    held_stratum = Some(stratum);
-                }
+                held_stratum = Some(stratum);
             }
         }
     }
@@ -215,66 +186,40 @@ pub(super) fn import_edge(
             None => return false,
         },
     };
-    let records = match stratum {
-        GraphStratum::Surface => &mut snapshot.edges,
-        GraphStratum::Resource => &mut snapshot.resource_edges,
-    };
-    let incoming = PersistedEdge {
-        assertions: Some(vec![statement.clone()]),
-        from_node_id: pair.0.clone(),
-        to_node_id: pair.1.clone(),
-        families: vec![match RelationKind::from_predicate_iri(&statement.predicate)
-            .unwrap_or(RelationKind::OpenPredicate)
-            .family()
-        {
-            EdgeFamily::Semantic => PersistedEdgeFamily::Semantic,
-            EdgeFamily::Traversal => PersistedEdgeFamily::Traversal,
-            EdgeFamily::Containment => PersistedEdgeFamily::Containment,
-            EdgeFamily::Arrangement => PersistedEdgeFamily::Arrangement,
-            EdgeFamily::Imported => PersistedEdgeFamily::Imported,
-            EdgeFamily::Provenance => PersistedEdgeFamily::Provenance,
-        }],
-        semantic: None,
-        traversal: None,
-        containment: None,
-        arrangement: None,
-        imported: None,
-        provenance: None,
-    };
-    let pairs = match stratum {
+    let incoming = PersistedEdge::of(pair.0.clone(), pair.1.clone(), vec![statement.clone()]);
+    let delta = match stratum {
         GraphStratum::Surface => {
             let mut pairs = graph.persisted_edges_between(from, to);
-            pairs.push(incoming.clone());
+            pairs.push(PersistedSurfaceEdge::from(incoming));
             // Preflight the same complete rows that will be replayed, including
             // live arrangements absent from the durable snapshot projection.
-            records.retain(|record| record.from_node_id != pair.0 || record.to_node_id != pair.1);
-            records.extend(pairs.iter().cloned());
-            pairs
+            snapshot
+                .edges
+                .retain(|record| record.from_node_id != pair.0 || record.to_node_id != pair.1);
+            snapshot.edges.extend(pairs.iter().cloned());
+            GraphDelta::ReplaySetEdgesByIds {
+                from_id: graph.get_node(from).unwrap().id,
+                to_id: graph.get_node(to).unwrap().id,
+                edges: pairs,
+            }
         },
         GraphStratum::Resource => {
-            records.push(incoming);
-            records
-                .iter()
-                .filter(|record| record.from_node_id == pair.0 && record.to_node_id == pair.1)
-                .cloned()
-                .collect()
+            snapshot.resource_edges.push(incoming);
+            GraphDelta::ReplaySetResourceEdgesByIds {
+                from_resource_id: graph.shown_resource_id(from).unwrap(),
+                to_resource_id: graph.shown_resource_id(to).unwrap(),
+                edges: snapshot
+                    .resource_edges
+                    .iter()
+                    .filter(|record| record.from_node_id == pair.0 && record.to_node_id == pair.1)
+                    .cloned()
+                    .collect(),
+            }
         },
     };
     if !preflight(&snapshot) {
         return false;
     }
-    let delta = match stratum {
-        GraphStratum::Surface => GraphDelta::ReplaySetEdgesByIds {
-            from_id: graph.get_node(from).unwrap().id,
-            to_id: graph.get_node(to).unwrap().id,
-            edges: pairs,
-        },
-        GraphStratum::Resource => GraphDelta::ReplaySetResourceEdgesByIds {
-            from_resource_id: graph.shown_resource_id(from).unwrap(),
-            to_resource_id: graph.shown_resource_id(to).unwrap(),
-            edges: pairs,
-        },
-    };
     apply_graph_delta(graph, delta);
     graph.find_semantic_statement(id).is_some()
 }
@@ -374,9 +319,8 @@ mod tests {
             "https://to.test/".into(),
             Default::default(),
         );
-        let predicate = RelationKind::Containment(crate::graph::ContainmentSubKind::UserFolder)
-            .predicate_iri()
-            .unwrap();
+        let predicate =
+            crate::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER);
         let edge = EdgeContribution {
             subject: "https://from.test/".into(),
             object: "https://to.test/".into(),
@@ -407,10 +351,11 @@ mod tests {
         assert!(persisted.semantic.is_none());
         assert!(
             persisted
-                .families
-                .contains(&PersistedEdgeFamily::Containment)
+                .retained_assertions()
+                .iter()
+                .all(|record| crate::workspace::family_of(&record.predicate)
+                    == mere::profile::core::ids::FAMILY_CONTAINMENT)
         );
-        assert!(!persisted.families.contains(&PersistedEdgeFamily::Semantic));
         let statement = &persisted.retained_assertions()[0];
         assert_eq!(statement.first_asserted_ms, Some(10));
         assert_eq!(statement.asserted_at_ms, Some(11));
@@ -439,11 +384,10 @@ mod tests {
             .declare_predicate("urn:predicate:surface", GraphStratum::Surface)
             .unwrap();
         let mut snapshot = graph.to_snapshot();
-        let mut first = PersistedEdge {
+        let mut first = PersistedSurfaceEdge::from(PersistedEdge {
             assertions: Some(vec![PersistedSemanticStatement {
                 statement_id: "held-one".into(),
                 predicate: "urn:predicate:held".into(),
-                recognized_sub_kind: None,
                 label: Some("held".into()),
                 basis: crate::types::AssertionBasis {
                     note: Some("held".into()),
@@ -457,15 +401,11 @@ mod tests {
             }]),
             from_node_id: graph.get_node(from).unwrap().id.to_string(),
             to_node_id: graph.get_node(to).unwrap().id.to_string(),
-            families: vec![PersistedEdgeFamily::Semantic],
             semantic: None,
-            traversal: None,
             containment: None,
-            arrangement: None,
             imported: None,
             provenance: None,
-        };
-        first.families.push(PersistedEdgeFamily::Traversal);
+        });
         first.traversal = Some(PersistedTraversalEdgeData {
             traversals: vec![PersistedTraversalRecord {
                 id: uuid::Uuid::from_u128(11),
@@ -500,15 +440,15 @@ mod tests {
             before.contains(&second),
         );
         for sub_kind in [
-            crate::graph::ArrangementSubKind::TileGroup,
-            crate::graph::ArrangementSubKind::SplitPair,
+            crate::workspace::ids::REL_ARRANGEMENT_TILE_GROUP,
+            crate::workspace::ids::REL_ARRANGEMENT_SPLIT_PAIR,
         ] {
             apply_graph_delta(
                 &mut graph,
                 GraphDelta::AssertRelation {
                     from,
                     to,
-                    assertion: crate::graph::EdgeAssertion::Arrangement { sub_kind },
+                    relation: crate::graph::RelationClaim::of(sub_kind),
                     asserter_iri: "urn:author:layout".into(),
                 },
             );
@@ -520,9 +460,7 @@ mod tests {
             .collect();
         assert_eq!(
             before_payloads[0]
-                .arrangement_data()
-                .unwrap()
-                .sub_kinds
+                .held_predicates(crate::workspace::ids::FAMILY_ARRANGEMENT)
                 .len(),
             2
         );

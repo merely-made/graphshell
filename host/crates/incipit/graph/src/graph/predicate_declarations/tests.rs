@@ -9,9 +9,7 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use crate::graph::Author;
 use crate::graph::revert::{Part, revert_change};
-use crate::graph::{
-    EdgePayload, SemanticStatement, SemanticSubKind, predicate_iri, replay_captured_deltas_onto,
-};
+use crate::graph::{EdgePayload, SemanticStatement, replay_captured_deltas_onto};
 use crate::types::GraphScope;
 use euclid::default::Point2D;
 use serde_json::Value;
@@ -226,8 +224,13 @@ fn predicate_declarations_reused_origin_and_builtin_edits_are_atomic_errors() {
     );
     let mut graph = Graph::new();
     let deltas = capture(&mut graph);
-    for kind in [SemanticSubKind::UserGrouped, SemanticSubKind::Cites] {
-        let iri = predicate_iri(kind);
+    // Core terms, and a workspace one: both settle their own placement.
+    for kind in [
+        mere::profile::core::ids::REL_USER_GROUPED,
+        mere::profile::core::ids::REL_CITES,
+        crate::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER,
+    ] {
+        let iri = crate::workspace::iri(kind);
         let before = graph.effective_predicate_stratum(iri).unwrap();
         assert!(matches!(
             graph.declare_predicate(iri, GraphStratum::Surface),
@@ -360,7 +363,6 @@ fn predicate_declarations_nature_changes_leave_held_claims_in_both_strata_exact(
         payload.push_persisted_semantic_statement(SemanticStatement {
             statement_id: id.into(),
             predicate: PREDICATE.into(),
-            recognized_sub_kind: None,
             label: Some("held claim".into()),
             graph_scope: GraphScope::User,
             provenance_iri: Some("https://original-author.test/".into()),
@@ -430,8 +432,8 @@ fn predicate_declarations_nature_changes_leave_held_claims_in_both_strata_exact(
             .edges
             .iter()
             .any(|edge| edge.retained_assertions().iter().any(|record| {
-                super::super::RelationKind::from_predicate_iri(&record.predicate)
-                    .is_some_and(|kind| matches!(kind, super::super::RelationKind::Containment(_)))
+                crate::workspace::terms().family(&record.predicate)
+                    == Some(mere::profile::core::ids::FAMILY_CONTAINMENT)
             })),
         "restored aggregate control is present"
     );
@@ -444,5 +446,22 @@ fn predicate_declarations_nature_changes_leave_held_claims_in_both_strata_exact(
     assert_eq!(
         replayed.predicate_declarations(PREDICATE).unwrap(),
         graph.predicate_declarations(PREDICATE).unwrap()
+    );
+}
+
+/// D24: a mere's declarations compiled into a local pack layered after the
+/// core place a predicate where the per-predicate reading does.
+#[test]
+fn declarations_layered_as_a_local_pack_place_as_the_graph_does() {
+    let mut graph = Graph::new();
+    graph
+        .declare_predicate(PREDICATE, GraphStratum::Surface)
+        .unwrap();
+    let declarations = graph.predicate_declarations(PREDICATE).unwrap().unwrap();
+    let table = mere::profile::local::layered([(PREDICATE, &declarations)]).unwrap();
+    assert_eq!(table.stratum(PREDICATE), GraphStratum::Surface);
+    assert_eq!(
+        graph.effective_predicate_stratum(PREDICATE),
+        Ok(table.stratum(PREDICATE))
     );
 }

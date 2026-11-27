@@ -14,7 +14,7 @@
 use incipit::curation::{FoldId, FoldRecord, FoldRule, FoldStandIn};
 use kernel::geometry::PortablePoint;
 use kernel::graph::NodeKey;
-use mere::model::EdgeFamily;
+use mere::profile::intern::TermId;
 
 use super::fold_projection::{
     FOLD_SUMMARY_RADIUS, FoldProjection, FoldTraversalDirection, edge_family_name, fold_keys,
@@ -142,7 +142,7 @@ impl Canvas {
     pub fn collapse_descendants(
         &mut self,
         root: NodeKey,
-        hierarchy_family: EdgeFamily,
+        hierarchy_family: TermId,
         direction: FoldTraversalDirection,
         source_scope: impl Into<String>,
     ) -> Option<FoldId> {

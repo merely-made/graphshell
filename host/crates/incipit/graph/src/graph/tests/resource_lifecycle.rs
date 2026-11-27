@@ -42,8 +42,7 @@ fn held_claim(graph: &mut Graph, from: Uuid, to: Uuid) -> PersistedEdge {
     let mut payload = EdgePayload::new();
     payload.push_persisted_semantic_statement(SemanticStatement {
         statement_id: "held-before-navigation".into(),
-        predicate: predicate_iri(SemanticSubKind::Cites).into(),
-        recognized_sub_kind: Some(SemanticSubKind::Cites),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
         label: Some("earlier page claim".into()),
         graph_scope: GraphScope::User,
         provenance_iri: Some("https://author.test/alice".into()),

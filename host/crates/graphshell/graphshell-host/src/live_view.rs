@@ -15,12 +15,12 @@
 //! Moved from pandect to the host behind the `live-view` feature (engine split
 //! D86); the schema id is unchanged.
 
-use incipit::curation::FOLD_RECORD_VERSION;
 use eidetic::{
     BlobSource, Error, ManifestId, NoFetcher, PayloadSealer, PrivacyClass, ProvenanceOrigin,
     ProvenanceRecord, Result, SchemaRef, Store, Timestamp, TrustEnvelope, TypedPayload,
     load_typed_sealed, save_typed_sealed,
 };
+use incipit::curation::FOLD_RECORD_VERSION;
 use serde::{Deserialize, Serialize};
 
 use incipit::view::ViewIntent;
@@ -311,7 +311,7 @@ mod tests {
         view.hidden_relations = BTreeSet::from([HiddenRelationRecord::new(
             Uuid::from_u128(1),
             Uuid::from_u128(2),
-            3,
+            mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
         )]);
         view.folds = vec![
             FoldRecord::selection(

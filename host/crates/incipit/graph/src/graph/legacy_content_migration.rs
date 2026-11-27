@@ -220,7 +220,6 @@ impl ContentReplay {
                     let mut statement = SemanticStatement::new(
                         super::resource::TAGGED_WITH_IRI.into(),
                         None,
-                        None,
                         GraphScope::Default,
                         Some(author.map(Author::asserter_iri).unwrap_or_else(|| {
                             mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI.into()

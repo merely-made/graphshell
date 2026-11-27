@@ -19,25 +19,19 @@ fn resource_payload(graph: &Graph, from: NodeKey, to: NodeKey) -> &EdgePayload {
     graph.get_resource_edge(key).unwrap()
 }
 
-fn hyperlink() -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Hyperlink,
-        label: None,
-    }
+fn hyperlink() -> crate::graph::RelationClaim {
+    crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK)
 }
 
-fn user_grouped(label: Option<&str>) -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::UserGrouped,
-        label: label.map(str::to_string),
-    }
+fn user_grouped(label: Option<&str>) -> crate::graph::RelationClaim {
+    crate::graph::RelationClaim::with_label(
+        mere::profile::core::ids::REL_USER_GROUPED,
+        label.map(str::to_string),
+    )
 }
 
-fn cites() -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Cites,
-        label: None,
-    }
+fn cites() -> crate::graph::RelationClaim {
+    crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES)
 }
 
 #[test]
@@ -50,13 +44,10 @@ fn assert_semantic_predicate_creates_open_predicate_edge() {
         .expect("edge created");
     let payload = graph.get_relation(key).expect("payload");
     // Carries no sub-kinds, yet still reports the Semantic family.
-    assert!(payload.has_relation(RelationSelector::Family(EdgeFamily::Semantic)));
+    assert!(payload.has_relation(&mere::model::RelationSelector::family(
+        mere::profile::core::ids::FAMILY_SEMANTIC
+    )));
     assert!(!payload.is_empty());
-    assert!(
-        payload
-            .semantic_data()
-            .is_some_and(|d| d.sub_kinds.is_empty())
-    );
     assert_eq!(
         payload.semantic_data().and_then(|d| d.predicate.as_deref()),
         Some("https://schema.org/citation")
@@ -77,7 +68,9 @@ fn open_predicate_only_edge_survives_snapshot_roundtrip() {
     let (ra, _) = restored.get_node_by_url("https://a.test/").unwrap();
     let (rb, _) = restored.get_node_by_url("https://b.test/").unwrap();
     let payload = resource_payload(&restored, ra, rb);
-    assert!(payload.has_relation(RelationSelector::Family(EdgeFamily::Semantic)));
+    assert!(payload.has_relation(&mere::model::RelationSelector::family(
+        mere::profile::core::ids::FAMILY_SEMANTIC
+    )));
     assert_eq!(
         payload.semantic_data().and_then(|d| d.predicate.as_deref()),
         Some("https://schema.org/citation")
@@ -138,19 +131,26 @@ fn test_snapshot_preserves_edge_types() {
     assert_eq!(restored.edge_count(), 2);
     assert_eq!(restored.resource_relations().count(), 1);
 
-    let has_hyperlink = resource_payload(&restored, n1, n2)
-        .has_relation(RelationSelector::Semantic(SemanticSubKind::Hyperlink));
+    let has_hyperlink = resource_payload(&restored, n1, n2).has_relation(
+        &mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_HYPERLINK,
+        )),
+    );
     let has_history = restored
         .find_edge_key(n2, n1)
         .and_then(|edge_key| restored.get_edge(edge_key))
         .is_some_and(|payload| {
-            payload.has_relation(RelationSelector::Family(EdgeFamily::Traversal))
+            payload.has_relation(&crate::workspace::family_selector(
+                crate::workspace::ids::FAMILY_TRAVERSAL,
+            ))
         });
     let has_user_grouped = restored
         .find_edge_key(n1, n3)
         .and_then(|edge_key| restored.get_edge(edge_key))
         .is_some_and(|payload| {
-            payload.has_relation(RelationSelector::Semantic(SemanticSubKind::UserGrouped))
+            payload.has_relation(&mere::model::RelationSelector::predicate(
+                mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED),
+            ))
         });
     assert!(has_hyperlink);
     assert!(has_history);
@@ -182,19 +182,21 @@ fn test_snapshot_preserves_generic_semantic_relations() {
         .assert_relation(
             from,
             to,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::CanonicalMirrorOf,
-                label: Some("profile".to_string()),
-            },
+            crate::graph::RelationClaim::with_label(
+                mere::profile::core::ids::REL_CANONICAL_MIRROR_OF,
+                Some("profile".to_string()),
+            ),
         )
         .expect("canonical mirror relation should be asserted");
 
     let snapshot = graph.to_snapshot();
     let restored = Graph::from_snapshot(&snapshot);
     let payload = resource_payload(&restored, from, to);
-    assert!(payload.has_relation(RelationSelector::Semantic(
-        SemanticSubKind::CanonicalMirrorOf,
-    )));
+    assert!(
+        payload.has_relation(&RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CANONICAL_MIRROR_OF,
+        )))
+    );
     assert_eq!(payload.label(), Some("profile"));
 }
 
@@ -277,24 +279,24 @@ fn test_snapshot_edge_with_missing_url_is_dropped() {
             nested: None,
             content_hash: None,
         }],
-        edges: vec![PersistedEdge {
-            assertions: None,
-            from_node_id: Uuid::new_v4().to_string(),
-            to_node_id: Uuid::new_v4().to_string(),
-            families: vec![PersistedEdgeFamily::Semantic],
-            semantic: Some(PersistedSemanticEdgeData {
-                sub_kinds: vec![PersistedSemanticSubKind::Hyperlink],
-                label: None,
-                agent_decay_progress: None,
-                predicate: None,
-                statements: vec![],
-            }),
-            traversal: None,
-            containment: None,
-            arrangement: None,
-            imported: None,
-            provenance: None,
-        }],
+        edges: vec![
+            PersistedEdge {
+                assertions: None,
+                from_node_id: Uuid::new_v4().to_string(),
+                to_node_id: Uuid::new_v4().to_string(),
+                semantic: Some(PersistedSemanticEdgeData {
+                    sub_kinds: vec!["Hyperlink".to_owned()],
+                    label: None,
+                    agent_decay_progress: None,
+                    predicate: None,
+                    statements: vec![],
+                }),
+                containment: None,
+                imported: None,
+                provenance: None,
+            }
+            .into(),
+        ],
         import_records: vec![],
         timestamp_secs: 0,
         fields: vec![],
@@ -426,18 +428,18 @@ fn every_authored_containment_sub_kind_survives_snapshot_roundtrip() {
     // are authored and exist only in the snapshot, so dropping any of them
     // loses user data.
     let authored = [
-        ContainmentSubKind::FileSystem,
-        ContainmentSubKind::UserFolder,
-        ContainmentSubKind::ClipSource,
-        ContainmentSubKind::NotebookSection,
-        ContainmentSubKind::CollectionMember,
+        mere::profile::core::ids::REL_CONTAINMENT_FILESYSTEM,
+        mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER,
+        mere::profile::core::ids::REL_CONTAINMENT_CLIP_SOURCE,
+        mere::profile::core::ids::REL_CONTAINMENT_NOTEBOOK_SECTION,
+        mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
     ];
 
     let mut graph = Graph::new();
     let parent = graph.add_node("https://box.test/".to_string(), Point2D::new(0.0, 0.0));
     let child = graph.add_node("https://box.test/item".to_string(), Point2D::new(0.0, 0.0));
     for sub_kind in authored {
-        let _ = graph.assert_relation(parent, child, EdgeAssertion::Containment { sub_kind });
+        let _ = graph.assert_relation(parent, child, crate::graph::RelationClaim::of(sub_kind));
     }
 
     let restored = Graph::from_snapshot(&graph.to_snapshot());
@@ -447,24 +449,13 @@ fn every_authored_containment_sub_kind_survives_snapshot_roundtrip() {
     let key = restored
         .find_edge_key(rparent, rchild)
         .expect("the authored containment edge survives the round trip");
-    let surface_sub_kinds = restored
-        .get_edge(key)
-        .expect("payload survives")
-        .containment_data()
-        .expect("the containment sidecar survives")
-        .sub_kinds
-        .clone();
+    let surface_sub_kinds = containment(restored.get_edge(key).expect("payload survives"));
 
     for sub_kind in authored {
         let restored_sub_kinds =
-            match built_in_relation_stratum(RelationKind::Containment(sub_kind)) {
-                GraphStratum::Surface => &surface_sub_kinds,
-                GraphStratum::Resource => {
-                    &resource_payload(&restored, rparent, rchild)
-                        .containment_data()
-                        .unwrap()
-                        .sub_kinds
-                },
+            match crate::workspace::predicate_stratum(crate::workspace::iri(sub_kind)).unwrap() {
+                GraphStratum::Surface => surface_sub_kinds.clone(),
+                GraphStratum::Resource => containment(resource_payload(&restored, rparent, rchild)),
             };
         assert!(
             restored_sub_kinds.contains(&sub_kind),
@@ -489,15 +480,9 @@ fn derived_containment_is_rebuilt_child_to_parent_on_load() {
     let key = restored
         .find_edge_key(rchild, rparent)
         .expect("the derived containment edge runs child to parent");
-    let sub_kinds = restored
-        .get_edge(key)
-        .expect("payload exists")
-        .containment_data()
-        .expect("the derived containment sidecar exists")
-        .sub_kinds
-        .clone();
+    let sub_kinds = containment(restored.get_edge(key).expect("payload exists"));
     assert!(
-        sub_kinds.contains(&ContainmentSubKind::UrlPath),
+        sub_kinds.contains(&mere::profile::core::ids::REL_CONTAINMENT_URL_PATH),
         "the URL-path parent relation is re-derived on load, got {sub_kinds:?}"
     );
 }
@@ -532,3 +517,12 @@ fn a_dated_snapshot_compares_equal_across_a_second_tick() {
 
 #[path = "snapshot_basic/payloads.rs"]
 mod payloads;
+
+/// The containment predicates a payload holds, by generated id.
+fn containment(payload: &EdgePayload) -> std::collections::BTreeSet<mere::profile::intern::TermId> {
+    payload
+        .held_predicates(mere::profile::core::ids::FAMILY_CONTAINMENT)
+        .into_iter()
+        .filter_map(crate::workspace::id)
+        .collect()
+}

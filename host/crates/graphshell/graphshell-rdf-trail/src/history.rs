@@ -8,9 +8,9 @@
 //! outlive evicted events (D196). A session is shared or deleted by filtering
 //! on `browsingSession`.
 
-use mere::model::edge_data::Traversal;
-use mere::model::{
-    PersistedEdge, PersistedEdgeFamily, PersistedTraversalEdgeData, PersistedTraversalMetrics,
+use kernel::graph::Traversal;
+use kernel::persistence::{
+    PersistedSurfaceEdge, PersistedTraversalEdgeData, PersistedTraversalMetrics,
 };
 
 use super::*;
@@ -31,7 +31,9 @@ pub(super) fn write(graph: &Graph, out: &mut Writer) -> Result<()> {
         metrics.total_navigations += data.metrics.total_navigations;
         metrics.forward_navigations += data.metrics.forward_navigations;
         metrics.backward_navigations += data.metrics.backward_navigations;
-        metrics.last_navigated_at = metrics.last_navigated_at.max(data.metrics.last_navigated_at);
+        metrics.last_navigated_at = metrics
+            .last_navigated_at
+            .max(data.metrics.last_navigated_at);
     }
     for ((from, to), (events, metrics)) in pairs {
         for event in events {
@@ -79,7 +81,9 @@ pub(super) fn read(source: &Reader, mut graph: Graph) -> Result<Graph> {
     let mut events = Vec::new();
     for row in source.history_typed("Traversal") {
         let (from, to) = endpoint_ids(source, row)?;
-        let recorded_by = as_named(source.one(row, ATTRIBUTED_TO)?)?.as_str().to_string();
+        let recorded_by = as_named(source.one(row, ATTRIBUTED_TO)?)?
+            .as_str()
+            .to_string();
         let session = uuid_of(as_named(source.get(row, "browsingSession")?)?, "session")?;
         events.push((
             (from, to),
@@ -146,21 +150,15 @@ pub(super) fn read(source: &Reader, mut graph: Graph) -> Result<Graph> {
         });
         match held {
             Some(data) => data.metrics = restored,
-            None => snapshot.edges.push(PersistedEdge {
-                from_node_id: from,
-                to_node_id: to,
-                families: vec![PersistedEdgeFamily::Traversal],
-                semantic: None,
-                traversal: Some(PersistedTraversalEdgeData {
+            None => snapshot.edges.push(PersistedSurfaceEdge::of(
+                from,
+                to,
+                Vec::new(),
+                Some(PersistedTraversalEdgeData {
                     traversals: Vec::new(),
                     metrics: restored,
                 }),
-                containment: None,
-                arrangement: None,
-                imported: None,
-                provenance: None,
-                assertions: Some(Vec::new()),
-            }),
+            )),
         }
     }
     Graph::try_from_recorded_snapshot(&snapshot).map_err(|err| err.to_string())

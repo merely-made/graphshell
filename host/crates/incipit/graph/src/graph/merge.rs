@@ -31,7 +31,7 @@ use uuid::Uuid;
 use super::Graph;
 use super::capture::CapturedDelta;
 use super::revert::{Revert, edges_between, node_state};
-use crate::persistence::PersistedEdge;
+use crate::persistence::PersistedSurfaceEdge;
 
 /// The edits that import `incoming` into `live`. `incoming` is a codicil's
 /// graph with the codicil's facet store laid in whole, not over what its
@@ -101,9 +101,9 @@ pub fn import_edits(live: &Graph, incoming: &Graph) -> Vec<CapturedDelta> {
 fn joined(
     from: Uuid,
     to: Uuid,
-    held: &[PersistedEdge],
-    incoming: &[PersistedEdge],
-) -> Vec<PersistedEdge> {
+    held: &[PersistedSurfaceEdge],
+    incoming: &[PersistedSurfaceEdge],
+) -> Vec<PersistedSurfaceEdge> {
     let mut scratch = Graph::new();
     let origin = Point2D::new(0.0, 0.0);
     let from_key = scratch.add_node_with_id(from, format!("urn:uuid:{from}"), origin);
@@ -129,7 +129,7 @@ mod tests {
     use super::*;
     use crate::graph::revert::NodeState;
     use crate::graph::revert::tests::{add, apply_all, facet, id, relate, tag, title};
-    use crate::graph::{EdgeAssertion, NavigationTrigger, NodeFacetStore, SemanticSubKind};
+    use crate::graph::{NavigationTrigger, NodeFacetStore};
     use crate::persistence::GraphSnapshot;
     use crate::types::{ImageRef, ImageRole};
 
@@ -182,10 +182,7 @@ mod tests {
         CapturedDelta::ReplayAssertRelationByIds {
             from_id: id(from).to_string(),
             to_id: id(to).to_string(),
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Supports,
-                label: None,
-            },
+            relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_SUPPORTS),
         }
     }
 
@@ -272,7 +269,7 @@ mod tests {
     }
 
     type Nodes = BTreeMap<Uuid, (NodeState, Vec<(ImageRole, ImageRef)>)>;
-    type Relations = BTreeMap<(Uuid, Uuid), Vec<PersistedEdge>>;
+    type Relations = BTreeMap<(Uuid, Uuid), Vec<PersistedSurfaceEdge>>;
 
     /// Bucket partition is a compatibility storage detail: an imported claim
     /// may coalesce with a live pair bucket while a rebuilt legacy snapshot
@@ -299,7 +296,10 @@ mod tests {
                 assertions.sort_by(|left, right| left.statement_id.cmp(&right.statement_id));
                 let families: BTreeSet<_> = edges
                     .iter()
-                    .flat_map(|edge| &edge.families)
+                    .flat_map(|edge| {
+                        crate::persistence_surface_edge::surface_edge_from_persisted(edge)
+                            .families()
+                    })
                     .map(|family| format!("{family:?}"))
                     .collect();
                 let mut traversals: Vec<_> = edges

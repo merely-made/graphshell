@@ -20,7 +20,6 @@ fn statement(id: &str, predicate: &str) -> PersistedSemanticStatement {
     PersistedSemanticStatement {
         statement_id: id.into(),
         predicate: predicate.into(),
-        recognized_sub_kind: None,
         label: None,
         graph_scope: GraphScope::User,
         provenance_iri: None,
@@ -39,11 +38,8 @@ fn canonical_edge(
     PersistedEdge {
         from_node_id: from.into(),
         to_node_id: to.into(),
-        families: Vec::new(),
         semantic: None,
-        traversal: None,
         containment: None,
-        arrangement: None,
         imported: None,
         provenance: None,
         assertions: Some(assertions),
@@ -66,12 +62,12 @@ fn schema_gate_rejects_unknown_and_mixed_formats_but_accepts_explicit_empty() {
     let mut mixed = canonical_edge(&from, &to, vec![statement("x", "urn:p")]);
     mixed.semantic = Some(PersistedSemanticEdgeData {
         statements: Vec::new(),
-        sub_kinds: vec![crate::persistence::PersistedSemanticSubKind::UserGrouped],
+        sub_kinds: vec!["UserGrouped".to_owned()],
         predicate: None,
         label: None,
         agent_decay_progress: None,
     });
-    snapshot.edges.push(mixed);
+    snapshot.edges.push(mixed.into());
     assert!(matches!(
         Graph::try_from_snapshot(&snapshot),
         Err(ResourceSnapshotError::MixedAssertionFormat {
@@ -86,7 +82,7 @@ fn schema_gate_rejects_unknown_and_mixed_formats_but_accepts_explicit_empty() {
     legacy_resource_edge.assertions = None;
     legacy_resource_edge.semantic = Some(PersistedSemanticEdgeData {
         statements: Vec::new(),
-        sub_kinds: vec![crate::persistence::PersistedSemanticSubKind::UserGrouped],
+        sub_kinds: vec!["UserGrouped".to_owned()],
         predicate: None,
         label: None,
         agent_decay_progress: None,
@@ -107,7 +103,7 @@ fn schema_gate_rejects_unknown_and_mixed_formats_but_accepts_explicit_empty() {
     let edge = canonical_edge(&from, &to, Vec::new());
     let encoded = serde_json::to_value(&edge).unwrap();
     assert_eq!(encoded["assertions"], serde_json::json!([]));
-    empty.edges.push(edge);
+    empty.edges.push(edge.into());
     assert!(Graph::try_from_snapshot(&empty).is_ok());
 }
 
@@ -121,12 +117,12 @@ fn canonical_schema_requires_assertions_and_valid_surface_endpoints() {
     old.assertions = None;
     old.semantic = Some(PersistedSemanticEdgeData {
         statements: Vec::new(),
-        sub_kinds: vec![crate::persistence::PersistedSemanticSubKind::UserGrouped],
+        sub_kinds: vec!["UserGrouped".to_owned()],
         predicate: None,
         label: None,
         agent_decay_progress: None,
     });
-    legacy.edges.push(old);
+    legacy.edges.push(old.into());
     assert!(matches!(
         Graph::try_from_snapshot(&legacy),
         Err(ResourceSnapshotError::MissingCanonicalAssertions {
@@ -137,11 +133,14 @@ fn canonical_schema_requires_assertions_and_valid_surface_endpoints() {
 
     let mut orphan = base_snapshot();
     orphan.assertion_schema = 1;
-    orphan.edges.push(canonical_edge(
-        &orphan.nodes[0].node_id,
-        &Uuid::from_u128(99).to_string(),
-        vec![statement("x", "urn:p")],
-    ));
+    orphan.edges.push(
+        canonical_edge(
+            &orphan.nodes[0].node_id,
+            &Uuid::from_u128(99).to_string(),
+            vec![statement("x", "urn:p")],
+        )
+        .into(),
+    );
     assert!(matches!(
         Graph::try_from_snapshot(&orphan),
         Err(ResourceSnapshotError::MissingSurface { .. })
@@ -193,21 +192,23 @@ fn canonical_surface_assertion_handles_are_global_and_identical_copies_are_refus
     let same = statement("stable-id", "urn:p");
     snapshot
         .edges
-        .push(canonical_edge(&from, &to, vec![same.clone()]));
+        .push(canonical_edge(&from, &to, vec![same.clone()]).into());
     assert!(Graph::try_from_snapshot(&snapshot).is_ok());
 
     let mut identical = snapshot.clone();
     identical
         .edges
-        .push(canonical_edge(&from, &to, vec![same.clone()]));
+        .push(canonical_edge(&from, &to, vec![same.clone()]).into());
     let mut reversed = snapshot.clone();
     reversed
         .edges
-        .push(canonical_edge(&to, &from, vec![same.clone()]));
+        .push(canonical_edge(&to, &from, vec![same.clone()]).into());
     let mut changed = snapshot;
     let mut claim = same;
     claim.predicate = "urn:other".into();
-    changed.edges.push(canonical_edge(&from, &to, vec![claim]));
+    changed
+        .edges
+        .push(canonical_edge(&from, &to, vec![claim]).into());
     for repeated in [identical, reversed, changed] {
         assert!(matches!(
             Graph::try_from_snapshot(&repeated),

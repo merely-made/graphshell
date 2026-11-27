@@ -29,13 +29,19 @@ use super::capture::{
     replay_graph_deltas_onto,
 };
 use super::predicate_declarations::PREDICATE_DECLARATIONS_FACET;
-use super::snapshot::{payload_from_persisted, persisted_edge_for_ids};
-use super::{AttributedDelta, CapturedDelta, EdgePayload, Graph, GraphStratum, ResourceNode};
-use crate::persistence::{
-    GraphSnapshot, PersistedContainmentEdgeData, PersistedEdge, PersistedImportedEdgeData,
-    PersistedProvenanceEdgeData, PersistedResourceFacet, PersistedResourceRecord,
-    PersistedSemanticStatement,
+use super::snapshot::persisted_edge_for_ids;
+use super::{
+    AttributedDelta, CapturedDelta, EdgePayload, Graph, GraphStratum, ResourceNode, SurfaceEdge,
 };
+use crate::persistence::{
+    GraphSnapshot, PersistedEdge, PersistedResourceFacet, PersistedResourceRecord,
+    PersistedSemanticStatement, PersistedSurfaceEdge,
+};
+use crate::persistence_surface_edge::{
+    EdgeRecord as AsEdge, persisted_surface_edge, surface_edge_from_persisted,
+};
+use crate::workspace;
+use mere::profile::core::ids as core;
 
 /// Baseline claims lack a retained minting event; the current endpoints are a fallback.
 pub const LEGACY_RESOURCE_MIGRATION_FACET: &str = "semantic.legacy-resource-migration/v1";
@@ -50,7 +56,10 @@ pub struct LegacyAggregateMigrationNote {
     pub to_resource_id: String,
     pub from_url: String,
     pub to_url: String,
-    pub kind: super::RelationKind,
+    /// The member's predicate IRI. A note written before L7 names it `kind`,
+    /// by family and sub-kind, and reads as the IRI it meant (D17).
+    #[serde(alias = "kind", deserialize_with = "legacy_kind::predicate")]
+    pub predicate: String,
     pub author: Option<super::Author>,
     pub uncertainty: String,
 }
@@ -125,7 +134,7 @@ pub fn probe_legacy_mint_links(
             let old = statement_ids(before.get(&pair).map(Vec::as_slice).unwrap_or(&[]));
             let endpoints = current_resource_pair(&source, pair)?;
             for edge in edges {
-                let payload = payload_from_persisted(edge);
+                let payload = surface_edge_from_persisted(edge);
                 for statement in payload.semantic_statements() {
                     if old.contains(&statement.statement_id) {
                         continue;
@@ -133,8 +142,7 @@ pub fn probe_legacy_mint_links(
                     let identity = statement.clone();
                     if matches!(entry.delta, CapturedDelta::ReplaySetEdgesByIds { .. })
                         && !known.contains(&statement.statement_id)
-                        && statement.recognized_sub_kind.is_none()
-                        && super::built_in_predicate_stratum(&statement.predicate).is_none()
+                        && workspace::predicate_stratum(&statement.predicate).is_none()
                     {
                         source.effective_predicate_stratum(&statement.predicate).map_err(|error|
                             LegacyMigrationError(format!("checkpoint C22: new carried handle {} has unresolved placement: {error}", statement.statement_id)))?;
@@ -160,7 +168,6 @@ pub fn probe_legacy_mint_links(
                             if *raw_pair == pair
                                 && *earlier_endpoints != endpoints
                                 && earlier.predicate == identity.predicate
-                                && earlier.recognized_sub_kind == identity.recognized_sub_kind
                                 && earlier.graph_scope == identity.graph_scope
                                 && (explicit.is_none()
                                     || earlier.provenance_iri == identity.provenance_iri)
@@ -193,7 +200,7 @@ pub fn probe_legacy_mint_links(
 }
 
 type Pair = (Uuid, Uuid);
-type Pairs = BTreeMap<Pair, Vec<PersistedEdge>>;
+type Pairs = BTreeMap<Pair, Vec<PersistedSurfaceEdge>>;
 
 #[derive(Clone)]
 struct Origin {
@@ -216,8 +223,8 @@ struct Replay {
     attribution: ReplayAttribution,
     origins: BTreeMap<String, Origin>,
     active: BTreeMap<String, Membership>,
-    aggregate_origins: BTreeMap<(Pair, u32), Pair>,
-    aggregate_active: BTreeMap<(Pair, u32), Membership>,
+    aggregate_origins: BTreeMap<(Pair, String), Pair>,
+    aggregate_active: BTreeMap<(Pair, String), Membership>,
     resolutions: BTreeMap<String, Pair>,
     authored_declarations: BTreeSet<String>,
     content: super::legacy_content_migration::ContentReplay,
@@ -232,18 +239,16 @@ fn historical_statement_stratum(
     graph: &Graph,
     statement: &super::SemanticStatement,
 ) -> GraphStratum {
-    statement
-        .recognized_sub_kind
-        .map(|kind| super::built_in_relation_stratum(super::RelationKind::Semantic(kind)))
-        .or_else(|| super::built_in_predicate_stratum(&statement.predicate))
-        .unwrap_or_else(|| {
-            graph
-                .effective_predicate_stratum(&statement.predicate)
-                .unwrap_or(GraphStratum::Resource)
-        })
+    workspace::predicate_stratum(&statement.predicate).unwrap_or_else(|| {
+        graph
+            .effective_predicate_stratum(&statement.predicate)
+            .unwrap_or(GraphStratum::Resource)
+    })
 }
 
-fn aggregate_kinds(payload: &EdgePayload) -> Vec<super::RelationKind> {
+/// The predicates of the records decoded from old family sidecars, in the
+/// core pack's term order.
+fn aggregate_kinds(payload: &EdgePayload) -> Vec<String> {
     let mut kinds: Vec<_> = payload
         .held_assertions()
         .filter(|statement| {
@@ -251,39 +256,49 @@ fn aggregate_kinds(payload: &EdgePayload) -> Vec<super::RelationKind> {
                 .statement_id
                 .starts_with(super::legacy_family_attribution::LEGACY_FAMILY_ASSERTION_ID_PREFIX)
         })
-        .map(|statement| statement.relation_kind())
-        .filter(|kind| {
+        .filter(|statement| {
             matches!(
-                kind,
-                super::RelationKind::Containment(_)
-                    | super::RelationKind::Imported(_)
-                    | super::RelationKind::Provenance(_)
+                workspace::family_of(&statement.predicate),
+                core::FAMILY_CONTAINMENT | core::FAMILY_IMPORTED | core::FAMILY_PROVENANCE
             )
         })
+        .map(|statement| statement.predicate.clone())
         .collect();
-    kinds.sort_by_key(|kind| kind.tag());
+    kinds.sort_by(|a, b| (workspace::id(a), a).cmp(&(workspace::id(b), b)));
     kinds.dedup();
     kinds
 }
 
-fn filter_resource_aggregates(pair: Pair, edges: &[PersistedEdge]) -> Vec<PersistedEdge> {
+/// Whether an aggregate predicate lives on resources.
+fn resource_aggregate(predicate: &str) -> bool {
+    workspace::predicate_stratum(predicate) == Some(GraphStratum::Resource)
+}
+
+fn surface_for_ids(pair: Pair, edge: &SurfaceEdge) -> PersistedSurfaceEdge {
+    persisted_surface_edge(pair.0.to_string(), pair.1.to_string(), edge)
+}
+
+fn filter_resource_aggregates(
+    pair: Pair,
+    edges: &[PersistedSurfaceEdge],
+) -> Vec<PersistedSurfaceEdge> {
     edges
         .iter()
         .filter_map(|edge| {
-            let mut payload = payload_from_persisted(edge);
+            let mut payload = surface_edge_from_persisted(edge);
             let kinds: Vec<_> = aggregate_kinds(&payload)
                 .into_iter()
-                .filter(|kind| super::built_in_relation_stratum(*kind) == GraphStratum::Resource)
+                .filter(|kind| resource_aggregate(kind))
                 .collect();
             if !kinds.is_empty() {
                 payload.assertions.statements.retain(|statement| {
                     !statement.statement_id.starts_with(
                         super::legacy_family_attribution::LEGACY_FAMILY_ASSERTION_ID_PREFIX,
-                    ) || !kinds.contains(&statement.relation_kind())
+                    ) || !kinds.contains(&statement.predicate)
                 });
                 payload.assertions.rebuild_compat();
             }
-            (!payload.is_empty()).then(|| persisted_edge_for_ids(pair.0, pair.1, &payload))
+            (!payload.is_empty()).then(|| surface_for_ids(pair, &payload))
         })
         .collect()
 }
@@ -313,45 +328,26 @@ fn current_resource_pair(graph: &Graph, pair: Pair) -> Result<Pair, LegacyMigrat
     Ok((resource(pair.0)?, resource(pair.1)?))
 }
 fn raw_semantic_edit(delta: &CapturedDelta) -> bool {
-    matches!(
-        delta,
-        CapturedDelta::ReplayAssertRelationByIds {
-            assertion: super::EdgeAssertion::Semantic { .. },
-            ..
-        } | CapturedDelta::ReplayAssertSemanticPredicateByIds { .. }
-            | CapturedDelta::ReplaySetEdgeSemanticPredicateByIds { .. }
-    )
+    match delta {
+        CapturedDelta::ReplayAssertRelationByIds { relation, .. } => relation.is_semantic(),
+        CapturedDelta::ReplayAssertSemanticPredicateByIds { .. }
+        | CapturedDelta::ReplaySetEdgeSemanticPredicateByIds { .. } => true,
+        _ => false,
+    }
 }
 
 /// A legacy aggregate can retain an actor only when this exact replay event
 /// first asserted the directed member. Full-pair snapshots and unrelated
 /// checkpoint writes do not attribute newly seen sidecar membership.
-fn delta_introduces_member(delta: &CapturedDelta, pair: Pair, kind: super::RelationKind) -> bool {
+fn delta_introduces_member(delta: &CapturedDelta, pair: Pair, predicate: &str) -> bool {
     match delta {
         CapturedDelta::ReplayAssertRelationByIds {
             from_id,
             to_id,
-            assertion,
+            relation,
         } => {
-            let asserted_kind = match assertion {
-                super::EdgeAssertion::Semantic { sub_kind, .. } => {
-                    super::RelationKind::Semantic(*sub_kind)
-                },
-                super::EdgeAssertion::Containment { sub_kind } => {
-                    super::RelationKind::Containment(*sub_kind)
-                },
-                super::EdgeAssertion::Arrangement { sub_kind } => {
-                    super::RelationKind::Arrangement(*sub_kind)
-                },
-                super::EdgeAssertion::Imported { sub_kind } => {
-                    super::RelationKind::Imported(*sub_kind)
-                },
-                super::EdgeAssertion::Provenance { sub_kind } => {
-                    super::RelationKind::Provenance(*sub_kind)
-                },
-            };
             (parse_id(from_id).ok(), parse_id(to_id).ok()) == (Some(pair.0), Some(pair.1))
-                && asserted_kind == kind
+                && relation.predicate == predicate
         },
         _ => false,
     }
@@ -360,32 +356,38 @@ fn delta_introduces_member(delta: &CapturedDelta, pair: Pair, kind: super::Relat
 fn surface_pairs(graph: &Graph) -> Result<Pairs, LegacyMigrationError> {
     pairs(&graph.to_snapshot().edges)
 }
-fn pairs(edges: &[PersistedEdge]) -> Result<Pairs, LegacyMigrationError> {
-    let mut pairs = Pairs::new();
+fn pairs<E>(edges: &[E]) -> Result<BTreeMap<Pair, Vec<E>>, LegacyMigrationError>
+where
+    E: Clone + AsEdge,
+{
+    let mut pairs = BTreeMap::<Pair, Vec<E>>::new();
     for edge in edges {
         pairs
-            .entry((parse_id(&edge.from_node_id)?, parse_id(&edge.to_node_id)?))
+            .entry((
+                parse_id(&edge.edge().from_node_id)?,
+                parse_id(&edge.edge().to_node_id)?,
+            ))
             .or_default()
             .push(edge.clone());
     }
     Ok(pairs)
 }
-fn statement_ids(edges: &[PersistedEdge]) -> BTreeSet<String> {
+fn statement_ids<E: AsEdge>(edges: &[E]) -> BTreeSet<String> {
     edges
         .iter()
-        .flat_map(|edge| edge.retained_assertions())
+        .flat_map(|edge| edge.edge().retained_assertions())
         .map(|statement| statement.statement_id.clone())
         .collect()
 }
 fn filter_edges(
     pair: Pair,
-    edges: &[PersistedEdge],
+    edges: &[PersistedSurfaceEdge],
     remove: impl Fn(&str) -> bool,
-) -> Vec<PersistedEdge> {
+) -> Vec<PersistedSurfaceEdge> {
     edges
         .iter()
         .filter_map(|edge| {
-            let mut payload = payload_from_persisted(edge);
+            let mut payload = surface_edge_from_persisted(edge);
             let ids: Vec<_> = payload
                 .assertions()
                 .iter()
@@ -395,7 +397,7 @@ fn filter_edges(
             for id in ids {
                 payload.compact_semantic_statement(&id);
             }
-            (!payload.is_empty()).then(|| persisted_edge_for_ids(pair.0, pair.1, &payload))
+            (!payload.is_empty()).then(|| surface_for_ids(pair, &payload))
         })
         .collect()
 }
@@ -454,5 +456,32 @@ pub use migration::{
 
 #[path = "legacy_resource_migration/effects.rs"]
 mod effects;
+
+/// The `kind` notes written before L7 carry, `{"Containment": "UrlPath"}`,
+/// read as the predicate IRI it named; a new note names the IRI.
+mod legacy_kind {
+    use serde::Deserialize as _;
+
+    pub(super) fn predicate<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<String, D::Error> {
+        #[derive(serde::Deserialize)]
+        #[serde(untagged)]
+        enum Stored {
+            Iri(String),
+            Kind(std::collections::BTreeMap<String, String>),
+        }
+        match Stored::deserialize(deserializer)? {
+            Stored::Iri(iri) => Ok(iri),
+            Stored::Kind(kind) => kind
+                .into_iter()
+                .next()
+                .map(|(family, sub_kind)| {
+                    mere::model::relation::legacy::predicate_iri(&family, &sub_kind)
+                })
+                .ok_or_else(|| serde::de::Error::custom("an empty relation kind")),
+        }
+    }
+}
 
 use effects::{effects_between, facet_effects_between};

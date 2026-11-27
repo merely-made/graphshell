@@ -156,9 +156,7 @@ fn production_ingest_rejects_malformed_reserved_ids_and_keeps_valid_controls() {
 #[test]
 fn production_dataset_ingest_apply_preserves_arbitrary_assertion_handles() {
     use crate::graph::resource::ResourceNode;
-    use crate::persistence::{
-        PersistedEdge, PersistedEdgeFamily, PersistedResourceRecord, PersistedSemanticStatement,
-    };
+    use crate::persistence::{PersistedEdge, PersistedResourceRecord, PersistedSemanticStatement};
 
     let encoded_lookalike = statement_reifier_id("opaque\nhandle");
     let handles = [
@@ -179,7 +177,6 @@ fn production_dataset_ingest_apply_preserves_arbitrary_assertion_handles() {
         .map(|(index, handle)| SemanticStatement {
             statement_id: (*handle).to_string(),
             predicate: "https://example.test/claims".to_string(),
-            recognized_sub_kind: None,
             label: Some(format!("assertion {index}")),
             basis: Default::default(),
             graph_scope: GraphScope::User,
@@ -203,14 +200,12 @@ fn production_dataset_ingest_apply_preserves_arbitrary_assertion_handles() {
             snapshot.resource_edges.push(PersistedEdge {
                 from_node_id: from.id().to_string(),
                 to_node_id: to.id().to_string(),
-                families: vec![PersistedEdgeFamily::Semantic],
                 assertions: Some(
                     statements
                         .iter()
                         .map(|statement| PersistedSemanticStatement {
                             statement_id: statement.statement_id.clone(),
                             predicate: statement.predicate.clone(),
-                            recognized_sub_kind: None,
                             label: statement.label.clone(),
                             basis: statement.basis.clone(),
                             graph_scope: statement.graph_scope.clone(),
@@ -222,9 +217,7 @@ fn production_dataset_ingest_apply_preserves_arbitrary_assertion_handles() {
                         .collect(),
                 ),
                 semantic: None,
-                traversal: None,
                 containment: None,
-                arrangement: None,
                 imported: None,
                 provenance: None,
             });

@@ -6,10 +6,7 @@
 use super::*;
 use kernel::graph::apply::{GraphDelta, add_node, apply_graph_delta};
 use mere::model::GraphScope;
-use mere::model::{
-    ContainmentSubKind, RelationKind, SemanticStatement, SemanticStatementSpec, SemanticSubKind,
-    predicate_iri,
-};
+use mere::model::{SemanticStatement, SemanticStatementSpec};
 fn fixture() -> (Graph, [Uuid; 4]) {
     let mut graph = Graph::new();
     let ids = [1, 2, 3, 4].map(Uuid::from_u128);
@@ -27,7 +24,7 @@ fn assertion(
     graph: &mut Graph,
     a: Uuid,
     b: Uuid,
-    kind: Option<SemanticSubKind>,
+    kind: Option<mere::profile::intern::TermId>,
     author: &str,
 ) -> String {
     graph
@@ -36,10 +33,9 @@ fn assertion(
             graph.get_node_key_by_id(b).unwrap(),
             SemanticStatementSpec {
                 predicate: kind
-                    .map(predicate_iri)
+                    .map(mere::profile::core::iri)
                     .unwrap_or("urn:open:relationship")
                     .into(),
-                recognized_sub_kind: kind,
                 label: None,
                 basis: Default::default(),
                 graph_scope: GraphScope::Custom("urn:graph:review".into()),
@@ -54,8 +50,20 @@ fn assertion(
 #[test]
 fn assertions_preserve_current_projected_row_multiplicity() {
     let (mut graph, [a, b, _, _]) = fixture();
-    let first = assertion(&mut graph, a, b, Some(SemanticSubKind::Cites), "urn:alice");
-    let second = assertion(&mut graph, a, b, Some(SemanticSubKind::Cites), "urn:bob");
+    let first = assertion(
+        &mut graph,
+        a,
+        b,
+        Some(mere::profile::core::ids::REL_CITES),
+        "urn:alice",
+    );
+    let second = assertion(
+        &mut graph,
+        a,
+        b,
+        Some(mere::profile::core::ids::REL_CITES),
+        "urn:bob",
+    );
     let before = serde_json::to_value(graph.to_snapshot()).unwrap();
     let pair = inspect_pair(&graph, a, b, |_, _, _| false).unwrap();
     assert_eq!((pair.held_rows, pair.visible_rows), (2, 2));
@@ -70,14 +78,14 @@ fn closed_surface_link_hide_filters_all_rows_without_merging_their_controller_we
         &mut graph,
         a,
         b,
-        Some(SemanticSubKind::UserGrouped),
+        Some(mere::profile::core::ids::REL_USER_GROUPED),
         "urn:alice",
     );
     assertion(
         &mut graph,
         a,
         b,
-        Some(SemanticSubKind::UserGrouped),
+        Some(mere::profile::core::ids::REL_USER_GROUPED),
         "urn:bob",
     );
     let key = LinkKey::new(
@@ -106,15 +114,26 @@ fn closed_surface_link_hide_filters_all_rows_without_merging_their_controller_we
 #[test]
 fn visibility_and_controller_share_exact_cell_filter() {
     let (mut graph, [a, b, _, _]) = fixture();
-    assertion(&mut graph, a, b, Some(SemanticSubKind::Cites), "urn:alice");
     assertion(
         &mut graph,
         a,
         b,
-        Some(SemanticSubKind::UserGrouped),
+        Some(mere::profile::core::ids::REL_CITES),
+        "urn:alice",
+    );
+    assertion(
+        &mut graph,
+        a,
+        b,
+        Some(mere::profile::core::ids::REL_USER_GROUPED),
         "urn:bob",
     );
-    let hidden = |_, _, selector| selector == RelationSelector::Semantic(SemanticSubKind::Cites);
+    let hidden = |_, _, selector| {
+        selector
+            == mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                mere::profile::core::ids::REL_CITES,
+            ))
+    };
     let pair = inspect_pair(&graph, a, b, hidden).unwrap();
     assert_eq!((pair.held_rows, pair.visible_rows), (2, 1));
     let ak = graph.get_node_key_by_id(a).unwrap();
@@ -131,7 +150,13 @@ fn visibility_and_controller_share_exact_cell_filter() {
 #[test]
 fn repeated_accesses_share_owner_but_keep_displayed_pair() {
     let (mut graph, [a, b, c, d]) = fixture();
-    assertion(&mut graph, a, b, Some(SemanticSubKind::Cites), "urn:alice");
+    assertion(
+        &mut graph,
+        a,
+        b,
+        Some(mere::profile::core::ids::REL_CITES),
+        "urn:alice",
+    );
     let ab = inspect_pair(&graph, a, b, |_, _, _| false).unwrap();
     let cd = inspect_pair(&graph, c, d, |_, _, _| false).unwrap();
     assert_ne!(ab.cells[0].owner.from, cd.cells[0].owner.from);
@@ -160,7 +185,13 @@ fn repeated_accesses_share_owner_but_keep_displayed_pair() {
 #[test]
 fn parallel_buckets_preserve_input_multiplicity_and_assertion_handles() {
     let (mut graph, [a, b, _, _]) = fixture();
-    let id = assertion(&mut graph, a, b, Some(SemanticSubKind::Cites), "urn:alice");
+    let id = assertion(
+        &mut graph,
+        a,
+        b,
+        Some(mere::profile::core::ids::REL_CITES),
+        "urn:alice",
+    );
     let pair = inspect_pair(&graph, a, b, |_, _, _| false).unwrap();
     let owner = &pair.cells[0].owner;
     let edge = graph.to_snapshot().resource_edges.remove(0);
@@ -195,7 +226,7 @@ fn open_predicates_keep_handles_without_recognized_kind_invention() {
     let pair = inspect_pair(&graph, a, b, |_, _, _| false).unwrap();
     assert_eq!(
         pair.cells[0].owner.selector,
-        RelationSelector::Family(EdgeFamily::Semantic)
+        mere::model::RelationSelector::family(mere::profile::core::ids::FAMILY_SEMANTIC)
     );
     assert_eq!(pair.cells[0].assertions, BTreeSet::from([id]));
 }
@@ -203,10 +234,9 @@ fn open_predicates_keep_handles_without_recognized_kind_invention() {
 #[test]
 fn exact_same_kind_containment_keeps_independent_hide_handles() {
     let (mut graph, [a, b, _, _]) = fixture();
-    let predicate = RelationKind::Containment(ContainmentSubKind::CollectionMember)
-        .predicate_iri()
-        .expect("canonical containment predicate")
-        .to_owned();
+    let predicate =
+        kernel::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER)
+            .to_owned();
     for (id, author) in [
         ("member-claim-one", "urn:author:one"),
         ("member-claim-two", "urn:author:two"),
@@ -218,7 +248,6 @@ fn exact_same_kind_containment_keeps_independent_hide_handles() {
                 SemanticStatement {
                     statement_id: id.into(),
                     predicate: predicate.clone(),
-                    recognized_sub_kind: None,
                     label: None,
                     basis: Default::default(),
                     graph_scope: GraphScope::Default,
@@ -233,7 +262,9 @@ fn exact_same_kind_containment_keeps_independent_hide_handles() {
     let pair = inspect_pair(&graph, a, b, |_, _, _| false).unwrap();
     assert!(pair.held_rows >= 2);
     assert!(pair.cells.iter().all(|cell| cell.owner.selector
-        == RelationSelector::Containment(ContainmentSubKind::CollectionMember)));
+        == mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER
+        ))));
     let ids = pair
         .cells
         .iter()
@@ -261,12 +292,18 @@ fn exact_same_kind_containment_keeps_independent_hide_handles() {
 #[test]
 fn directions_strata_and_self_links_do_not_collapse() {
     let (mut graph, [a, b, _, _]) = fixture();
-    assertion(&mut graph, a, b, Some(SemanticSubKind::Cites), "urn:alice");
+    assertion(
+        &mut graph,
+        a,
+        b,
+        Some(mere::profile::core::ids::REL_CITES),
+        "urn:alice",
+    );
     assertion(
         &mut graph,
         b,
         a,
-        Some(SemanticSubKind::UserGrouped),
+        Some(mere::profile::core::ids::REL_USER_GROUPED),
         "urn:bob",
     );
     let pair = inspect_pair(&graph, b, a, |_, _, _| false).unwrap();
@@ -281,7 +318,13 @@ fn directions_strata_and_self_links_do_not_collapse() {
             .iter()
             .any(|cell| cell.owner.stratum == GraphStratum::Resource)
     );
-    assertion(&mut graph, a, a, Some(SemanticSubKind::Cites), "urn:self");
+    assertion(
+        &mut graph,
+        a,
+        a,
+        Some(mere::profile::core::ids::REL_CITES),
+        "urn:self",
+    );
     assert_eq!(
         inspect_pair(&graph, a, a, |_, _, _| false)
             .unwrap()
@@ -308,7 +351,7 @@ fn shared_bucket_keeps_every_kind_and_repeated_access_direction() {
                 &mut graph,
                 a,
                 a,
-                Some(SemanticSubKind::Cites),
+                Some(mere::profile::core::ids::REL_CITES),
                 &format!("urn:author:{i}"),
             )
         })
@@ -318,7 +361,7 @@ fn shared_bucket_keeps_every_kind_and_repeated_access_direction() {
         &mut graph,
         a,
         c,
-        Some(SemanticSubKind::UserGrouped),
+        Some(mere::profile::core::ids::REL_USER_GROUPED),
         "urn:group-author",
     );
     let before = serde_json::to_value(graph.to_snapshot()).unwrap();
@@ -327,11 +370,13 @@ fn shared_bucket_keeps_every_kind_and_repeated_access_direction() {
     for (from, to) in [(a, c), (c, a)] {
         for (selector, handles) in [
             (
-                RelationSelector::Semantic(SemanticSubKind::Cites),
+                mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                    mere::profile::core::ids::REL_CITES,
+                )),
                 cites.clone(),
             ),
             (
-                RelationSelector::Family(EdgeFamily::Semantic),
+                mere::model::RelationSelector::family(mere::profile::core::ids::FAMILY_SEMANTIC),
                 BTreeSet::from([open.clone()]),
             ),
         ] {

@@ -40,7 +40,7 @@ fn sparql_graph_clause_sees_scoped_statements_and_properties() {
         &mut graph,
         a,
         b,
-        SemanticSubKind::Cites,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
         None,
         GraphScope::Source,
     );
@@ -87,7 +87,7 @@ fn sparql_exposes_reifier_metadata_but_node_quads_stay_clean() {
         &mut graph,
         a,
         b,
-        SemanticSubKind::Cites,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
         Some("cites".to_string()),
         GraphScope::Source,
     );

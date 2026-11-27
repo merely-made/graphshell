@@ -8,6 +8,7 @@ use super::tree::{TreeRef, Trees};
 use super::*;
 use hodograph::{EntrySnapshot, OwnerSnapshot, StemmaSnapshot, VisitSnapshot};
 use kernel::graph::history::NodeHistoryOwner;
+use kernel::persistence::PersistedSurfaceEdge;
 use kernel::persistence::{GraphSnapshot, PersistedNode};
 use mere::model::{PersistedEdge, PersistedResourceRecord};
 pub(super) type Navigation = StemmaSnapshot<String, String, NodeHistoryOwner, ()>;
@@ -111,7 +112,7 @@ pub(super) enum StoredNode {
     Surface {
         node: PersistedNode,
         facets: Vec<(String, serde_json::Value)>,
-        edges: Vec<PersistedEdge>,
+        edges: Vec<PersistedSurfaceEdge>,
     },
     Resource {
         record: PersistedResourceRecord,
@@ -119,9 +120,10 @@ pub(super) enum StoredNode {
     },
 }
 impl StoredNode {
-    pub fn edges(&self) -> &[PersistedEdge] {
+    pub fn edges(&self) -> Vec<&PersistedEdge> {
         match self {
-            Self::Surface { edges, .. } | Self::Resource { edges, .. } => edges,
+            Self::Surface { edges, .. } => edges.iter().map(|edge| &edge.edge).collect(),
+            Self::Resource { edges, .. } => edges.iter().collect(),
         }
     }
 }
@@ -134,7 +136,7 @@ pub(super) enum StoredNodeV1 {
     Surface {
         node: PersistedNode,
         facets: Vec<(String, serde_json::Value)>,
-        edges: Vec<(usize, PersistedEdge)>,
+        edges: Vec<(usize, PersistedSurfaceEdge)>,
     },
     Resource {
         record: PersistedResourceRecord,
@@ -143,8 +145,9 @@ pub(super) enum StoredNodeV1 {
 }
 impl From<StoredNodeV1> for StoredNode {
     fn from(node: StoredNodeV1) -> Self {
-        let plain =
-            |edges: Vec<(usize, PersistedEdge)>| edges.into_iter().map(|(_, e)| e).collect();
+        fn plain<E>(edges: Vec<(usize, E)>) -> Vec<E> {
+            edges.into_iter().map(|(_, e)| e).collect()
+        }
         match node {
             StoredNodeV1::Surface {
                 node,

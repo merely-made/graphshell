@@ -108,8 +108,16 @@ fn inspector_pair_rows_follow_exact_assertion_hides_and_restore() {
     let second = canvas.open_member_as_new_node(None, "https://topology-b.test/");
     let a = canvas.graph.get_node_by_id(first).unwrap().0;
     let b = canvas.graph.get_node_by_id(second).unwrap().0;
-    assert!(canvas.assert_relation_between_members(first, second, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(first, second, SemanticSubKind::Quotes));
+    assert!(canvas.assert_relation_between_members(
+        first,
+        second,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        first,
+        second,
+        mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+    ));
     let assertion_ids: Vec<_> = canvas
         .graph
         .projected_assertions()

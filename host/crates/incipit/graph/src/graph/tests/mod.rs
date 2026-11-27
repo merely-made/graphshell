@@ -12,7 +12,6 @@ pub mod assertion_lifecycle;
 pub mod assertion_replay;
 pub mod assertion_writers;
 pub mod assertions;
-pub mod edge_taxonomy;
 pub mod filter;
 pub mod legacy_assertions;
 pub mod literal_assertions;

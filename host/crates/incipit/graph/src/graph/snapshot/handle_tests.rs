@@ -44,7 +44,7 @@ fn schema_zero_surface_rows_may_repeat_a_handle_but_a_resource_row_may_not_reuse
     let mut surface_row = resource_row.clone();
     surface_row.from_node_id = Uuid::from_u128(1).to_string();
     surface_row.to_node_id = Uuid::from_u128(2).to_string();
-    snapshot.edges = vec![surface_row.clone(), surface_row];
+    snapshot.edges = vec![surface_row.clone().into(), surface_row.into()];
     snapshot.assertion_schema = 0;
     assert!(Graph::try_from_snapshot(&snapshot).is_ok());
     snapshot.assertion_schema = 1;

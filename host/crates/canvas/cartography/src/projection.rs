@@ -200,8 +200,8 @@ mod tests {
 mod coverage_tests {
     use super::*;
     use kernel::graph::Graph;
+    use mere::model::SemanticStatementSpec;
     use mere::model::coverage::{CoverageLayer, CoverageLimit, CoverageNote};
-    use mere::model::{SemanticStatementSpec, SemanticSubKind, predicate_iri};
 
     #[test]
     fn output_omissions_and_scene_lowering_preserve_coverage() {
@@ -223,8 +223,7 @@ mod coverage_tests {
                 a,
                 a,
                 SemanticStatementSpec {
-                    predicate: predicate_iri(SemanticSubKind::Cites).into(),
-                    recognized_sub_kind: Some(SemanticSubKind::Cites),
+                    predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                     ..Default::default()
                 },
             )

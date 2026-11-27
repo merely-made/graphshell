@@ -10,7 +10,7 @@ use scenograph::link::{LinkKey, LinkMarks};
 
 /// A legacy exact directed row filter. This remains for persisted
 /// `hidden_relations` compatibility; hit-testing and closed hides use LinkKey.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub struct EdgeCell {
     pub from: NodeKey,
     pub to: NodeKey,
@@ -19,7 +19,7 @@ pub struct EdgeCell {
 
 impl EdgeCell {
     /// The displayed endpoint bundle this compatibility filter belongs to.
-    pub fn endpoint_pair(self) -> (NodeKey, NodeKey) {
+    pub fn endpoint_pair(&self) -> (NodeKey, NodeKey) {
         if self.from <= self.to {
             (self.from, self.to)
         } else {

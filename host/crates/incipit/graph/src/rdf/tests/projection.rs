@@ -8,7 +8,7 @@ use super::node_direct_quads;
 #[cfg(feature = "query")]
 use super::node_quads;
 use super::{apply_contribution, apply_import, node_id};
-use crate::graph::{EdgeAssertion, Graph, SemanticSubKind};
+use crate::graph::Graph;
 use crate::types::{GraphScope, NodeProperty};
 use mere::dataset_quads;
 use mere::from_trig_envelope;
@@ -95,19 +95,13 @@ fn seed() -> Graph {
     graph.assert_relation(
         a,
         b,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: None,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
     );
     let e = graph
         .assert_relation(
             a,
             c,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Cites,
-                label: None,
-            },
+            crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
         )
         .expect("edge");
     graph
@@ -130,18 +124,12 @@ fn node_direct_quads_export_each_outgoing_parallel_bucket_without_reversing_inco
     source.assert_relation(
         a,
         b,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::UserGrouped,
-            label: None,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
     );
     source.assert_relation(
         b,
         a,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::UserGrouped,
-            label: None,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
     );
 
     let mut snapshot = source.to_snapshot();
@@ -157,7 +145,6 @@ fn node_direct_quads_export_each_outgoing_parallel_bucket_without_reversing_inco
         .expect("persisted outgoing assertion");
     statement.statement_id = "parallel-outgoing-assertion".into();
     statement.predicate = "https://example.test/parallel-outgoing".into();
-    statement.recognized_sub_kind = None;
     statement.graph_scope = GraphScope::Custom("urn:graph:parallel".into());
     snapshot.edges.push(parallel);
 
@@ -171,7 +158,6 @@ fn node_direct_quads_export_each_outgoing_parallel_bucket_without_reversing_inco
         .expect("persisted incoming assertion");
     incoming.statement_id = "incoming-only-assertion".into();
     incoming.predicate = "https://example.test/incoming-only".into();
-    incoming.recognized_sub_kind = None;
     incoming.graph_scope = GraphScope::Custom("urn:graph:incoming".into());
 
     let graph = Graph::try_from_recorded_snapshot(&snapshot).expect("restore parallel buckets");
@@ -183,7 +169,9 @@ fn node_direct_quads_export_each_outgoing_parallel_bucket_without_reversing_inco
         .collect();
 
     assert!(
-        predicates.contains(&crate::graph::predicate_iri(SemanticSubKind::UserGrouped)),
+        predicates.contains(&mere::profile::core::iri(
+            mere::profile::core::ids::REL_USER_GROUPED
+        )),
         "outgoing predicates: {predicates:?}"
     );
     assert!(predicates.contains(&"https://example.test/parallel-outgoing"));
@@ -284,10 +272,7 @@ fn exports_multiple_statements_on_one_node_pair() {
     graph.assert_relation(
         a,
         b,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: None,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
     );
     graph.assert_semantic_predicate(a, b, "https://schema.org/citation".to_string());
 

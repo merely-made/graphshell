@@ -24,7 +24,7 @@ use kernel::persistence::GraphSnapshot;
 use kernel::types::{FrameLayoutHint, SplitOrientation};
 use mere::model::author::Author;
 use mere::model::{AssertionBasis, AssertionMethod, GraphScope, NodeProperty};
-use mere::model::{GraphStratum, SemanticStatementSpec, SemanticSubKind};
+use mere::model::{GraphStratum, SemanticStatementSpec};
 use uuid::Uuid;
 
 const WRITE_ENV: &str = "MERE_WRITE_WIRE_FIXTURES";
@@ -142,7 +142,7 @@ fn scenario() -> (Graph, Vec<AttributedDelta>) {
     let ra = graph.shown_resource_id(a).expect("a shows a resource");
     let rb = graph.shown_resource_id(b).expect("b shows a resource");
     let rc = graph.shown_resource_id(c).expect("c shows a resource");
-    let cites = mere::model::predicate_iri(SemanticSubKind::Cites);
+    let cites = mere::profile::core::iri(mere::profile::core::ids::REL_CITES);
     let (_, alice) = graph
         .try_assert_semantic_statement_by_resource_ids(
             ra,

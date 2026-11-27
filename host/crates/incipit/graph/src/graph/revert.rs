@@ -28,6 +28,7 @@ use super::node_facets::ARRANGEMENT_FRAME_LAYOUT;
 use super::{CouplingId, FieldId, FrameLayoutHint, Graph, NodeKey};
 use crate::persistence::{
     PersistedEdge, PersistedFieldExtent, PersistedResourceFacet, PersistedResourceRecord,
+    PersistedSurfaceEdge,
 };
 
 /// One part of the graph a change can alter.
@@ -88,7 +89,7 @@ fn uuid(text: &str) -> Option<Uuid> {
 /// Rewrites an id in place when the map names it.
 type Swap<'a> = &'a dyn Fn(&mut String);
 
-fn remap_ends(edges: &mut [PersistedEdge], swap: Swap) {
+fn remap_ends<'a>(edges: impl IntoIterator<Item = &'a mut PersistedEdge>, swap: Swap) {
     for edge in edges {
         swap(&mut edge.from_node_id);
         swap(&mut edge.to_node_id);
@@ -184,7 +185,7 @@ pub(super) fn node_state(graph: &Graph, id: Uuid) -> Option<NodeState> {
 
 /// Every relation from `from` to `to`, in persisted form: compared as a
 /// whole and written back as a whole.
-pub(super) fn edges_between(graph: &Graph, from: Uuid, to: Uuid) -> Vec<PersistedEdge> {
+pub(super) fn edges_between(graph: &Graph, from: Uuid, to: Uuid) -> Vec<PersistedSurfaceEdge> {
     match (graph.get_node_by_id(from), graph.get_node_by_id(to)) {
         (Some((from, _)), Some((to, _))) => graph.persisted_edges_between(from, to),
         _ => Vec::new(),

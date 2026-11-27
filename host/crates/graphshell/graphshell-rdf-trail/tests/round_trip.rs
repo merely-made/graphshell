@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use kernel::geometry::PortablePoint;
 use kernel::graph::{Graph, NodeKey, apply};
 use mere::model::author::Author;
-use mere::model::{ArrangementSubKind, EdgeAssertion, NavigationTrigger};
+
+use kernel::graph::NavigationTrigger;
 use uuid::Uuid;
 
 const ALICE: &str = "urn:test:alice";
@@ -49,7 +50,10 @@ fn traverse(graph: &mut Graph, from: NodeKey, to: NodeKey, at: u64, trigger: Nav
 fn events(graph: &Graph) -> BTreeSet<Event> {
     let mut out = BTreeSet::new();
     for (_, from, to, payload) in graph.surface_relation_buckets() {
-        let (from, to) = (graph.get_node(from).unwrap().id, graph.get_node(to).unwrap().id);
+        let (from, to) = (
+            graph.get_node(from).unwrap().id,
+            graph.get_node(to).unwrap().id,
+        );
         for event in payload.traversals() {
             out.insert((
                 from,
@@ -69,7 +73,10 @@ fn metrics(graph: &Graph) -> Metrics {
     let mut out = Metrics::new();
     for (_, from, to, payload) in graph.surface_relation_buckets() {
         if let Some(data) = payload.traversal_data() {
-            let (from, to) = (graph.get_node(from).unwrap().id, graph.get_node(to).unwrap().id);
+            let (from, to) = (
+                graph.get_node(from).unwrap().id,
+                graph.get_node(to).unwrap().id,
+            );
             let m = &data.metrics;
             out.insert(
                 (from, to),
@@ -102,7 +109,9 @@ fn surfaces(graph: &Graph) -> BTreeMap<Uuid, String> {
 fn memberships(graph: &Graph) -> BTreeSet<(Uuid, Uuid)> {
     graph
         .arrangement_edges()
-        .filter(|relation| relation.sub_kind == ArrangementSubKind::FrameMember)
+        .filter(|relation| {
+            relation.predicate == kernel::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER
+        })
         .map(|relation| {
             (
                 graph.get_node(relation.from).unwrap().id,
@@ -129,13 +138,23 @@ fn two_surfaces_one_address() -> Graph {
         &mut graph,
         frame,
         first,
-        EdgeAssertion::Arrangement {
-            sub_kind: ArrangementSubKind::FrameMember,
-        },
+        kernel::graph::RelationClaim::of(kernel::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER),
     )
     .expect("frame membership");
-    traverse(&mut graph, frame, first, 1_000, NavigationTrigger::LinkClick);
-    traverse(&mut graph, frame, second, 2_000, NavigationTrigger::LinkClick);
+    traverse(
+        &mut graph,
+        frame,
+        first,
+        1_000,
+        NavigationTrigger::LinkClick,
+    );
+    traverse(
+        &mut graph,
+        frame,
+        second,
+        2_000,
+        NavigationTrigger::LinkClick,
+    );
     graph
 }
 
@@ -182,8 +201,8 @@ fn metrics_survive_evicted_traversals() {
     // Evict: a→b keeps its latest event, a→c keeps none; the metrics stay.
     let mut snapshot = graph.to_snapshot();
     for edge in &mut snapshot.edges {
+        let keep = usize::from(edge.to_node_id == Uuid::from_u128(2).to_string());
         if let Some(data) = edge.traversal.as_mut() {
-            let keep = usize::from(edge.to_node_id == Uuid::from_u128(2).to_string());
             let drop = data.traversals.len() - keep;
             data.traversals.drain(..drop);
         }
@@ -192,7 +211,10 @@ fn metrics_survive_evicted_traversals() {
     assert_eq!(events(&evicted).len(), 1);
     let kept = metrics(&evicted);
     assert_eq!(kept[&(Uuid::from_u128(1), Uuid::from_u128(2))].0, 3);
-    assert_eq!(kept[&(Uuid::from_u128(1), Uuid::from_u128(3))], (2, 1, 1, Some(50)));
+    assert_eq!(
+        kept[&(Uuid::from_u128(1), Uuid::from_u128(3))],
+        (2, 1, 1, Some(50))
+    );
 
     let reopened = reopen(&evicted);
     assert_eq!(events(&reopened), events(&evicted));

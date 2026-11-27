@@ -36,8 +36,8 @@ fn carried() -> PersistedEdge {
             a,
             b,
             SemanticStatementSpec {
-                predicate: predicate_iri(SemanticSubKind::UserGrouped).into(),
-                recognized_sub_kind: Some(SemanticSubKind::UserGrouped),
+                predicate: mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED)
+                    .into(),
                 provenance_iri: Some("urn:reason:author".into()),
                 asserted_at_ms: Some(10),
                 basis: AssertionBasis {
@@ -52,7 +52,7 @@ fn carried() -> PersistedEdge {
             },
         )
         .unwrap();
-    graph.to_snapshot().edges.remove(0)
+    graph.to_snapshot().edges.remove(0).edge
 }
 
 fn statement(edge: &PersistedEdge) -> SemanticStatement {
@@ -63,7 +63,7 @@ fn replace(edge: PersistedEdge) -> CapturedDelta {
     CapturedDelta::ReplaySetEdgesByIds {
         from_id: Uuid::from_u128(1).to_string(),
         to_id: Uuid::from_u128(2).to_string(),
-        edges: vec![edge],
+        edges: vec![edge.into()],
     }
 }
 

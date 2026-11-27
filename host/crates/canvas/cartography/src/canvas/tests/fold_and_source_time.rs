@@ -24,9 +24,21 @@ fn fold_selection_projects_a_summary_and_click_expands_without_mutating_graph() 
     let ak = canvas.graph().get_node_by_id(a).unwrap().0;
     let bk = canvas.graph().get_node_by_id(b).unwrap().0;
     let outside_key = canvas.graph().get_node_by_id(outside).unwrap().0;
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::UserGrouped));
-    assert!(canvas.assert_relation_between_members(a, outside, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(b, outside, SemanticSubKind::Quotes));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        outside,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        b,
+        outside,
+        mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+    ));
     canvas
         .view
         .set_position(ak, euclid::default::Point2D::new(0.0, 0.0));
@@ -51,7 +63,10 @@ fn fold_selection_projects_a_summary_and_click_expands_without_mutating_graph() 
         .expect("two selected nodes make a fold");
     let projection = canvas.fold_projections().pop().expect("the fold projects");
     let records = canvas.fold_records().to_vec();
-    assert_eq!(records[0].rule, Some(incipit::curation::FoldRule::Selection));
+    assert_eq!(
+        records[0].rule,
+        Some(incipit::curation::FoldRule::Selection)
+    );
     assert_eq!(
         records[0].stand_in,
         incipit::curation::FoldStandIn::Summary { label: None }
@@ -127,9 +142,7 @@ fn two_hierarchies() -> (Canvas, [uuid::Uuid; 5]) {
         graph.assert_relation(
             from,
             to,
-            mere::model::EdgeAssertion::Containment {
-                sub_kind: mere::model::ContainmentSubKind::Domain,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
         );
     }
     let ids = keys.map(|key| graph.get_node(key).unwrap().id);
@@ -146,14 +159,13 @@ fn two_hierarchies() -> (Canvas, [uuid::Uuid; 5]) {
 #[test]
 fn several_folds_stand_in_as_members_with_badges_and_undo_as_a_set() {
     use crate::canvas::fold_projection::FoldTraversalDirection;
-    use mere::model::EdgeFamily;
 
     let (mut canvas, [root, x, y, other, z]) = two_hierarchies();
     let key = |canvas: &Canvas, id| canvas.graph().get_node_key_by_id(id).unwrap();
     let first = canvas
         .collapse_descendants(
             key(&canvas, root),
-            EdgeFamily::Containment,
+            mere::profile::core::ids::FAMILY_CONTAINMENT,
             FoldTraversalDirection::Outgoing,
             "canvas:test",
         )
@@ -161,7 +173,7 @@ fn several_folds_stand_in_as_members_with_badges_and_undo_as_a_set() {
     let second = canvas
         .collapse_descendants(
             key(&canvas, other),
-            EdgeFamily::Containment,
+            mere::profile::core::ids::FAMILY_CONTAINMENT,
             FoldTraversalDirection::Outgoing,
             "canvas:test",
         )
@@ -251,7 +263,6 @@ fn several_folds_stand_in_as_members_with_badges_and_undo_as_a_set() {
 #[test]
 fn a_collapse_absorbs_a_fold_inside_it_and_restore_refuses_stale_or_overlapping_records() {
     use crate::canvas::fold_projection::FoldTraversalDirection;
-    use mere::model::EdgeFamily;
 
     let (mut canvas, [root, x, y, ..]) = two_hierarchies();
     let key = |canvas: &Canvas, id| canvas.graph().get_node_key_by_id(id).unwrap();
@@ -261,7 +272,7 @@ fn a_collapse_absorbs_a_fold_inside_it_and_restore_refuses_stale_or_overlapping_
     let outer = canvas
         .collapse_descendants(
             key(&canvas, root),
-            EdgeFamily::Containment,
+            mere::profile::core::ids::FAMILY_CONTAINMENT,
             FoldTraversalDirection::Outgoing,
             "canvas:test",
         )
@@ -309,9 +320,12 @@ fn restore_refuses_duplicate_fold_identity_even_with_disjoint_members() {
         [root, x].map(|id| id.to_string()),
     )
     .unwrap();
-    let duplicate =
-        incipit::curation::FoldRecord::selection(id, "canvas:test", [other, z].map(|id| id.to_string()))
-            .unwrap();
+    let duplicate = incipit::curation::FoldRecord::selection(
+        id,
+        "canvas:test",
+        [other, z].map(|id| id.to_string()),
+    )
+    .unwrap();
     assert_eq!(
         canvas.restore_folds([first.clone(), duplicate.clone()]),
         vec![duplicate]
@@ -516,11 +530,22 @@ fn source_time_canvas_scrubs_every_canvas_arrangement_without_rewriting_live_tru
 fn shared_fold_routes_count_cross_fold_cells_once_in_each_direction() {
     use crate::canvas::fold_projection::FoldTraversalDirection;
     use crate::canvas::{FoldEndpoint, FoldRoute};
-    use mere::model::EdgeFamily;
     let (mut canvas, [root, x, y, other, z]) = two_hierarchies();
-    assert!(canvas.assert_relation_between_members(x, other, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(y, z, SemanticSubKind::Quotes));
-    assert!(canvas.assert_relation_between_members(other, x, SemanticSubKind::Cites));
+    assert!(canvas.assert_relation_between_members(
+        x,
+        other,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        y,
+        z,
+        mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        other,
+        x,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
     let before = persisted_truth(canvas.graph().to_snapshot());
     for id in [root, other] {
         let key = canvas.graph().get_node_key_by_id(id).unwrap();
@@ -528,7 +553,7 @@ fn shared_fold_routes_count_cross_fold_cells_once_in_each_direction() {
             canvas
                 .collapse_descendants(
                     key,
-                    EdgeFamily::Containment,
+                    mere::profile::core::ids::FAMILY_CONTAINMENT,
                     FoldTraversalDirection::Outgoing,
                     "shared-routes"
                 )
@@ -541,13 +566,13 @@ fn shared_fold_routes_count_cross_fold_cells_once_in_each_direction() {
             FoldRoute {
                 from: FoldEndpoint::Fold(0),
                 to: FoldEndpoint::Fold(1),
-                family: EdgeFamily::Semantic,
+                family: mere::profile::core::ids::FAMILY_SEMANTIC,
                 count: 2
             },
             FoldRoute {
                 from: FoldEndpoint::Fold(1),
                 to: FoldEndpoint::Fold(0),
-                family: EdgeFamily::Semantic,
+                family: mere::profile::core::ids::FAMILY_SEMANTIC,
                 count: 1
             },
         ]

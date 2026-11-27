@@ -14,8 +14,8 @@
 //! with a rule merge as Compose merges them.
 
 use incipit_session::{IncipitSession, IncipitSessions};
-use kernel::graph::apply::GraphDelta;
 use kernel::graph::Graph;
+use kernel::graph::apply::GraphDelta;
 use kernel::time::wall_clock_now;
 use mere::model::author::Author;
 use mere::session::MergeGraph;
@@ -30,7 +30,6 @@ type MereSessions<B> = pandect::MereSessions<B, Graph>;
 type GraphSession<B> = pandect::GraphSession<B, Graph>;
 use kernel::graph::{CapturedDelta, Part};
 use kernel::types::NodeDerivation;
-use mere::model::ProvenanceSubKind;
 use mere::model::resource_content::RESOURCE_PROPERTIES;
 use mere::model::{PersistedResourceFacet, PersistedResourceRecord};
 use muniment::MemoryBackend;
@@ -89,10 +88,7 @@ fn relate(from: Uuid, to: Uuid) -> CapturedDelta {
     CapturedDelta::ReplayAssertRelationByIds {
         from_id: from.to_string(),
         to_id: to.to_string(),
-        assertion: mere::model::EdgeAssertion::Semantic {
-            sub_kind: mere::model::SemanticSubKind::Cites,
-            label: None,
-        },
+        relation: kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
     }
 }
 
@@ -129,7 +125,10 @@ fn derivations(graph: &Graph, node: Uuid) -> Vec<NodeDerivation> {
 fn merged_from(graph: &Graph, node: Uuid) -> Vec<NodeDerivation> {
     derivations(graph, node)
         .into_iter()
-        .filter(|derivation| derivation.sub_kind == ProvenanceSubKind::MergedFrom)
+        .filter(|derivation| {
+            derivation.predicate
+                == mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_MERGED_FROM)
+        })
         .collect()
 }
 
@@ -235,7 +234,10 @@ fn a_branch_round_trips_into_its_parent_and_is_kept_merged() {
             assert_eq!(
                 merged_from(graph, node),
                 vec![NodeDerivation {
-                    sub_kind: ProvenanceSubKind::MergedFrom,
+                    predicate: mere::profile::core::iri(
+                        mere::profile::core::ids::REL_PROVENANCE_MERGED_FROM
+                    )
+                    .into(),
                     source_node: node.to_string(),
                     source_graph: Some(branch_container.clone()),
                 }],
@@ -614,7 +616,10 @@ fn a_picked_off_part_merges_back_by_derivation() {
         assert_eq!(
             merged_from(graph, id(1)),
             vec![NodeDerivation {
-                sub_kind: ProvenanceSubKind::MergedFrom,
+                predicate: mere::profile::core::iri(
+                    mere::profile::core::ids::REL_PROVENANCE_MERGED_FROM
+                )
+                .into(),
                 source_node: one.to_string(),
                 source_graph: Some(part_container.clone()),
             }]
@@ -636,7 +641,10 @@ fn a_picked_off_part_merges_back_by_derivation() {
         assert!(
             derivations(graph, id(1))
                 .iter()
-                .all(|derivation| derivation.sub_kind != ProvenanceSubKind::CopiedFrom),
+                .all(|derivation| derivation.predicate
+                    != mere::profile::core::iri(
+                        mere::profile::core::ids::REL_PROVENANCE_COPIED_FROM
+                    )),
             "the target is not derived from its own copy"
         );
         // The part's new node arrives under a new id, linked back to it.

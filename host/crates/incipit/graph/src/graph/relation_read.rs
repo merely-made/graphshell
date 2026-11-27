@@ -10,20 +10,20 @@ use petgraph::Direction;
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 use uuid::Uuid;
 
-use super::{EdgePayload, Graph, NodeKey, RelationKey, ResourceEdgeKey};
+use super::{EdgePayload, Graph, NodeKey, RelationKey, RelationRef, ResourceEdgeKey};
 
 impl Graph {
     /// Read the owning store named by this relation handle.
-    pub fn get_relation(&self, key: RelationKey) -> Option<&EdgePayload> {
+    pub fn get_relation(&self, key: RelationKey) -> Option<RelationRef<'_>> {
         match key {
-            RelationKey::Surface(key) => self.get_edge(key),
-            RelationKey::Resource(key) => self.get_resource_edge(key),
+            RelationKey::Surface(key) => self.get_edge(key).map(RelationRef::Surface),
+            RelationKey::Resource(key) => self.get_resource_edge(key).map(RelationRef::Resource),
         }
     }
 
     pub(crate) fn get_relation_mut(&mut self, key: RelationKey) -> Option<&mut EdgePayload> {
         match key {
-            RelationKey::Surface(key) => self.get_edge_mut(key),
+            RelationKey::Surface(key) => self.get_edge_mut(key).map(|edge| &mut edge.payload),
             RelationKey::Resource(key) => self.resource_edge_mut(key.raw()),
         }
     }
@@ -71,7 +71,7 @@ impl Graph {
         &self,
         from: NodeKey,
         to: NodeKey,
-    ) -> impl Iterator<Item = (RelationKey, &EdgePayload)> {
+    ) -> impl Iterator<Item = (RelationKey, RelationRef<'_>)> {
         let surface_pair = self
             .inner
             .contains_node(from)
@@ -82,10 +82,12 @@ impl Graph {
             .zip(self.shown_resource_id(to))
             .and_then(|(from, to)| self.resources.key_of(&from).zip(self.resources.key_of(&to)));
         let surface = surface_pair.into_iter().flat_map(move |(from, to)| {
-            self.inner
-                .inner()
-                .edges_connecting(from, to)
-                .map(|edge| (RelationKey::Surface(edge.id()), &**edge.weight()))
+            self.inner.inner().edges_connecting(from, to).map(|edge| {
+                (
+                    RelationKey::Surface(edge.id()),
+                    RelationRef::Surface(edge.weight()),
+                )
+            })
         });
         let resource = resource_pair.into_iter().flat_map(move |(from, to)| {
             self.resources
@@ -94,7 +96,7 @@ impl Graph {
                 .map(|edge| {
                     (
                         RelationKey::Resource(ResourceEdgeKey::from_raw(edge.id())),
-                        &**edge.weight(),
+                        RelationRef::Resource(edge.weight()),
                     )
                 })
         });
@@ -107,16 +109,16 @@ impl Graph {
         &self,
         from: NodeKey,
         to: NodeKey,
-    ) -> impl Iterator<Item = (RelationKey, &EdgePayload)> {
+    ) -> impl Iterator<Item = (RelationKey, RelationRef<'_>)> {
         self.retained_relations_between(from, to)
-            .filter(|(_, payload)| payload.has_held_topology())
+            .filter(|(_, relation)| relation.has_held_topology())
     }
 
     /// Outgoing relations lifted to every surface showing their target resource.
     pub fn projected_outgoing_relations(
         &self,
         from: NodeKey,
-    ) -> impl Iterator<Item = (NodeKey, RelationKey, &EdgePayload)> {
+    ) -> impl Iterator<Item = (NodeKey, RelationKey, RelationRef<'_>)> {
         self.projected_adjacent_relations(from, Direction::Outgoing)
     }
 
@@ -124,7 +126,7 @@ impl Graph {
     pub fn projected_incoming_relations(
         &self,
         to: NodeKey,
-    ) -> impl Iterator<Item = (NodeKey, RelationKey, &EdgePayload)> {
+    ) -> impl Iterator<Item = (NodeKey, RelationKey, RelationRef<'_>)> {
         self.projected_adjacent_relations(to, Direction::Incoming)
     }
 
@@ -132,7 +134,7 @@ impl Graph {
         &self,
         surface: NodeKey,
         direction: Direction,
-    ) -> impl Iterator<Item = (NodeKey, RelationKey, &EdgePayload)> {
+    ) -> impl Iterator<Item = (NodeKey, RelationKey, RelationRef<'_>)> {
         let surface_key = self.inner.contains_node(surface).then_some(surface);
         let resource_key = self
             .shown_resource_id(surface)
@@ -147,7 +149,11 @@ impl Graph {
                         Direction::Outgoing => edge.target(),
                         Direction::Incoming => edge.source(),
                     };
-                    (neighbor, RelationKey::Surface(edge.id()), &**edge.weight())
+                    (
+                        neighbor,
+                        RelationKey::Surface(edge.id()),
+                        RelationRef::Surface(edge.weight()),
+                    )
                 })
         });
         let lifted = resource_key
@@ -174,7 +180,7 @@ impl Graph {
                                 (
                                     surface,
                                     RelationKey::Resource(ResourceEdgeKey::from_raw(edge.id())),
-                                    &**edge.weight(),
+                                    RelationRef::Resource(edge.weight()),
                                 )
                             })
                     })
@@ -186,7 +192,7 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::{EdgeAssertion, ResourceNode, SemanticStatement, SemanticSubKind};
+    use crate::graph::{ResourceNode, SemanticStatement};
     use crate::persistence::PersistedResourceRecord;
     use crate::types::GraphScope;
     use euclid::default::Point2D;
@@ -213,7 +219,6 @@ mod tests {
         payload.push_persisted_semantic_statement(SemanticStatement {
             statement_id: id.into(),
             predicate: predicate.into(),
-            recognized_sub_kind: None,
             label: None,
             graph_scope: GraphScope::Default,
             provenance_iri: Some("https://author.test/".into()),
@@ -244,10 +249,7 @@ mod tests {
             .assert_relation(
                 a,
                 b,
-                EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::UserGrouped,
-                    label: None,
-                },
+                crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
             )
             .unwrap();
         let RelationKey::Surface(surface_key) = surface_handle else {
@@ -260,7 +262,7 @@ mod tests {
             ra,
             rb,
             &["resource-cites"],
-            super::super::predicate_iri(SemanticSubKind::Cites),
+            mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
         );
         let resource_key = graph.find_resource_edge_key(ra, rb).unwrap();
         assert_eq!(surface_key.index(), 0);
@@ -271,15 +273,18 @@ mod tests {
                 .unwrap()
                 .semantic_statements()
                 .iter()
-                .any(|s| s.recognized_sub_kind == Some(SemanticSubKind::UserGrouped))
+                .any(|s| s.predicate
+                    == mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED))
         );
         assert_eq!(
             graph.get_relation(surface_handle),
-            graph.get_edge(surface_key)
+            graph.get_edge(surface_key).map(RelationRef::Surface)
         );
         assert_eq!(
             graph.get_relation(RelationKey::Resource(resource_key)),
-            graph.get_resource_edge(resource_key)
+            graph
+                .get_resource_edge(resource_key)
+                .map(RelationRef::Resource)
         );
         assert_eq!(
             graph
@@ -295,10 +300,7 @@ mod tests {
             .assert_relation(
                 a,
                 c,
-                EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::UserGrouped,
-                    label: None,
-                },
+                crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
             )
             .unwrap()
         else {
@@ -332,10 +334,7 @@ mod tests {
         graph.assert_relation(
             a,
             b,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::UserGrouped,
-                label: None,
-            },
+            crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
         );
         assert_eq!(graph.projected_relations_between(a, b).count(), 1);
         assert_eq!(graph.projected_outgoing_relations(unbound).count(), 0);

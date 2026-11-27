@@ -8,13 +8,13 @@ use super::*;
 
 impl Graph {
     /// Get a mutable edge payload by key, noted as written for the handle index.
-    pub(crate) fn get_edge_mut(&mut self, key: EdgeKey) -> Option<&mut EdgePayload> {
+    pub(crate) fn get_edge_mut(&mut self, key: EdgeKey) -> Option<&mut SurfaceEdge> {
         self.note_relation_handles(RelationKey::Surface(key));
         self.inner.edge_mut(key).map(|v| &mut **v)
     }
 
     /// Get an edge payload by key.
-    pub fn get_edge(&self, key: EdgeKey) -> Option<&EdgePayload> {
+    pub fn get_edge(&self, key: EdgeKey) -> Option<&SurfaceEdge> {
         self.inner.edge(key).map(|v| &**v)
     }
 
@@ -34,7 +34,7 @@ impl Graph {
         &self,
         a: NodeKey,
         b: NodeKey,
-    ) -> impl Iterator<Item = (EdgeKey, &EdgePayload)> + '_ {
+    ) -> impl Iterator<Item = (EdgeKey, &SurfaceEdge)> + '_ {
         use petgraph::visit::EdgeRef;
         let inner = self.inner.inner();
         let forward = inner.edges_connecting(a, b);

@@ -20,7 +20,8 @@ use kernel::graph::NodeKey;
 
 use euclid::default::Point2D;
 use kernel::graph::apply::{self as graph_apply, GraphDelta, apply_graph_delta};
-use mere::model::{RelationSelector, SemanticSubKind};
+use mere::model::RelationSelector;
+use mere::profile::core::{self as core_pack, ids};
 
 use super::Canvas;
 use super::build::hyperlink;
@@ -277,7 +278,7 @@ impl Canvas {
                 .get_node(holder)
                 .is_some_and(|node| self.grammar.links.pages.contains(&node.id));
             if offered {
-                let selector = RelationSelector::Semantic(SemanticSubKind::Hyperlink);
+                let selector = RelationSelector::predicate(core_pack::iri(ids::REL_HYPERLINK));
                 let _ = apply_graph_delta(
                     &mut self.graph,
                     GraphDelta::RetractRelations {
@@ -294,10 +295,10 @@ impl Canvas {
 
     /// The nodes holding a hyperlink to `member`, whichever stratum holds it.
     fn link_holders(&self, member: NodeKey) -> Vec<NodeKey> {
-        let hyperlink = RelationSelector::Semantic(SemanticSubKind::Hyperlink);
+        let hyperlink = RelationSelector::predicate(core_pack::iri(ids::REL_HYPERLINK));
         self.graph
             .projected_incoming_relations(member)
-            .filter(|(_, _, payload)| payload.has_relation(hyperlink))
+            .filter(|(_, _, payload)| payload.has_relation(&hyperlink))
             .map(|(from, _, _)| from)
             .collect()
     }

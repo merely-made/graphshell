@@ -15,9 +15,8 @@ fn selector_hides_classify_exact_nonsemantic_assertions_by_canonical_predicate()
     let b = canvas.open_member_as_new_node(None, "https://containment-hide-b.test");
     let ak = canvas.graph().get_node_by_id(a).unwrap().0;
     let bk = canvas.graph().get_node_by_id(b).unwrap().0;
-    let predicate = RelationKind::Containment(mere::model::ContainmentSubKind::CollectionMember)
-        .predicate_iri()
-        .unwrap();
+    let predicate =
+        kernel::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER);
     canvas.ingest_graph(|graph| {
         graph
             .try_assert_persisted_relation_statement(
@@ -26,7 +25,6 @@ fn selector_hides_classify_exact_nonsemantic_assertions_by_canonical_predicate()
                 mere::model::SemanticStatement {
                     statement_id: "urn:containment:hide-test".into(),
                     predicate: predicate.into(),
-                    recognized_sub_kind: None,
                     label: None,
                     basis: mere::model::AssertionBasis::default(),
                     graph_scope: mere::model::GraphScope::Default,
@@ -44,7 +42,9 @@ fn selector_hides_classify_exact_nonsemantic_assertions_by_canonical_predicate()
     let cell = first_edge_cell_between(&canvas, ak, bk);
     assert_eq!(
         cell.selector,
-        RelationSelector::Containment(mere::model::ContainmentSubKind::CollectionMember)
+        mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER
+        ))
     );
     canvas.hidden_edges.insert(cell);
     assert!(canvas.visible_link_appearances().is_empty());
@@ -57,8 +57,16 @@ fn self_links_draw_separate_strata_loops_and_select_through_node_pick_area() {
     let mut canvas = Canvas::new();
     let member = canvas.open_member_as_new_node(None, "https://self-link.test");
     let node = canvas.graph().get_node_by_id(member).unwrap().0;
-    assert!(canvas.assert_relation_between_members(member, member, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(member, member, SemanticSubKind::UserGrouped));
+    assert!(canvas.assert_relation_between_members(
+        member,
+        member,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        member,
+        member,
+        mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED)
+    ));
     canvas
         .view
         .set_position(node, euclid::default::Point2D::new(200.0, 200.0));
@@ -150,8 +158,16 @@ fn closing_a_link_hides_all_parallel_assertions_under_one_key() {
     let b = canvas.open_member_as_new_node(None, "https://closed-b.test");
     let ak = canvas.graph().get_node_by_id(a).unwrap().0;
     let bk = canvas.graph().get_node_by_id(b).unwrap().0;
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Quotes));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+    ));
     canvas
         .view
         .set_position(ak, euclid::default::Point2D::new(0.0, 0.0));
@@ -194,8 +210,16 @@ fn legacy_member_filters_reduce_one_link_summary_without_becoming_link_identity(
     let b = canvas.open_member_as_new_node(None, "https://legacy-filter-b.test");
     let ak = canvas.graph().get_node_by_id(a).unwrap().0;
     let bk = canvas.graph().get_node_by_id(b).unwrap().0;
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Quotes));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+    ));
     canvas
         .view
         .set_position(ak, euclid::default::Point2D::new(0.0, 0.0));
@@ -219,14 +243,16 @@ fn legacy_member_filters_reduce_one_link_summary_without_becoming_link_identity(
         .graph()
         .projected_relations()
         .find_map(|(_, row)| {
-            (row.kind == RelationKind::Semantic(SemanticSubKind::Cites))
+            (row.kind == kernel::graph::RelationTerm::of(mere::profile::core::ids::REL_CITES))
                 .then_some((row.from, row.to))
         })
         .unwrap();
     let hidden = HashSet::from([EdgeCell {
         from,
         to,
-        selector: RelationSelector::Semantic(SemanticSubKind::Cites),
+        selector: mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CITES,
+        )),
     }]);
     let segments = crate::canvas::edge_cells::visible_link_appearances(
         canvas.graph(),
@@ -247,8 +273,16 @@ fn antiparallel_and_opposed_assertions_become_marks_on_one_resting_stroke() {
     let b = canvas.open_member_as_new_node(None, "https://marks-b.test");
     let ak = canvas.graph().get_node_by_id(a).unwrap().0;
     let bk = canvas.graph().get_node_by_id(b).unwrap().0;
-    canvas.assert_relation_between_members(a, b, SemanticSubKind::Supports);
-    canvas.assert_relation_between_members(b, a, SemanticSubKind::Contradicts);
+    canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_SUPPORTS),
+    );
+    canvas.assert_relation_between_members(
+        b,
+        a,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CONTRADICTS),
+    );
     canvas
         .view
         .set_position(ak, euclid::default::Point2D::new(0.0, 0.0));
@@ -278,7 +312,9 @@ fn retract_selected_relation_removes_the_user_relation() {
     canvas.selected.clear();
     canvas.selected.insert(ak);
     canvas.selected.insert(bk);
-    canvas.assert_selected_relation(SemanticSubKind::UserGrouped);
+    canvas.assert_selected_relation(mere::profile::core::iri(
+        mere::profile::core::ids::REL_USER_GROUPED,
+    ));
     let with_edge = canvas.graph().relations().count();
 
     assert_eq!(
@@ -301,7 +337,7 @@ fn retract_selected_relation_removes_the_user_relation() {
 fn pair_unrelate_withdraws_a_resource_relation_the_policy_allows_and_leaves_what_it_refuses() {
     use kernel::graph::Retraction;
     use mere::model::GraphScope;
-    use mere::model::{SemanticStatementSpec, predicate_iri};
+    use mere::model::SemanticStatementSpec;
 
     let mut canvas = Canvas::new();
     let a = canvas.open_member_as_new_node(None, "https://pair-a.test");
@@ -309,12 +345,11 @@ fn pair_unrelate_withdraws_a_resource_relation_the_policy_allows_and_leaves_what
     let ak = canvas.graph().get_node_by_id(a).unwrap().0;
     let bk = canvas.graph().get_node_by_id(b).unwrap().0;
     for (sub_kind, graph_scope) in [
-        (SemanticSubKind::Cites, GraphScope::User),
-        (SemanticSubKind::Quotes, GraphScope::Source),
+        (mere::profile::core::ids::REL_CITES, GraphScope::User),
+        (mere::profile::core::ids::REL_QUOTES, GraphScope::Source),
     ] {
         let spec = SemanticStatementSpec {
-            predicate: predicate_iri(sub_kind).into(),
-            recognized_sub_kind: Some(sub_kind),
+            predicate: mere::profile::core::iri(sub_kind).into(),
             graph_scope,
             ..Default::default()
         };
@@ -342,9 +377,9 @@ fn pair_unrelate_withdraws_a_resource_relation_the_policy_allows_and_leaves_what
     let held: Vec<_> = canvas
         .graph()
         .projected_assertions()
-        .map(|(_, _, _, statement)| statement.recognized_sub_kind)
+        .map(|(_, _, _, statement)| kernel::workspace::id(&statement.predicate))
         .collect();
-    assert_eq!(held, vec![Some(SemanticSubKind::Quotes)]);
+    assert_eq!(held, vec![Some(mere::profile::core::ids::REL_QUOTES)]);
 
     assert_eq!(
         canvas.retract_selected_relation(),
@@ -367,13 +402,23 @@ fn explicit_member_retraction_removes_only_that_relation() {
     let mut canvas = Canvas::new();
     let a = canvas.open_member_as_new_node(None, "https://cell-a.test");
     let b = canvas.open_member_as_new_node(None, "https://cell-b.test");
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Quotes));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+    ));
     assert_eq!(
         canvas.retract_relation_between_members(
             a,
             b,
-            RelationSelector::Semantic(SemanticSubKind::Cites),
+            mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                mere::profile::core::ids::REL_CITES
+            )),
         ),
         1
     );
@@ -384,7 +429,9 @@ fn explicit_member_retraction_removes_only_that_relation() {
         .collect();
     assert_eq!(
         remaining,
-        vec![RelationKind::Semantic(SemanticSubKind::Quotes)],
+        vec![kernel::graph::RelationTerm::of(
+            mere::profile::core::ids::REL_QUOTES
+        )],
         "the other semantic cell survives the canvas-cell delete"
     );
 }
@@ -394,22 +441,36 @@ fn legacy_directed_filter_hides_only_that_member_under_one_link() {
     let mut canvas = Canvas::new();
     let a = canvas.open_member_as_new_node(None, "https://hide-cell-a.test");
     let b = canvas.open_member_as_new_node(None, "https://hide-cell-b.test");
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Quotes));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+    ));
     assert!(canvas.hide_relation_between_members(
         a,
         b,
-        RelationSelector::Semantic(SemanticSubKind::Cites)
+        mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CITES
+        ))
     ));
     assert!(canvas.relation_between_members_hidden(
         a,
         b,
-        RelationSelector::Semantic(SemanticSubKind::Cites)
+        mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CITES
+        ))
     ));
     assert!(!canvas.relation_between_members_hidden(
         a,
         b,
-        RelationSelector::Semantic(SemanticSubKind::Quotes)
+        mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_QUOTES
+        ))
     ));
     assert!(
         !canvas.edge_between_members_hidden(a, b),
@@ -452,7 +513,9 @@ fn unrelate_is_symmetric_with_relate_on_a_two_node_selection() {
     canvas.selected.insert(ak);
     canvas.selected.insert(bk);
 
-    canvas.assert_selected_relation(SemanticSubKind::UserGrouped);
+    canvas.assert_selected_relation(mere::profile::core::iri(
+        mere::profile::core::ids::REL_USER_GROUPED,
+    ));
     assert_eq!(canvas.graph().relations().count(), base + 1, "related");
 
     // No edge selected — the two-node selection alone retracts the relation.

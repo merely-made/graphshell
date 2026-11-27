@@ -10,11 +10,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::forme::{GraphMemberId, SubgraphBinding, SubgraphId, SubgraphKind, SubgraphRef};
-use kernel::graph::{FieldDefinition, FieldExtent, FieldId, Graph, NodeKey};
-use mere::model::{
-    ContainmentSubKind, EdgeFamily, ProvenanceSubKind, RelationKind, RelationSelector,
-    SemanticSubKind,
-};
+use kernel::graph::{FieldDefinition, FieldExtent, FieldId, Graph, NodeKey, RelationTerm};
+use kernel::workspace::ids as ws;
+use mere::model::RelationSelector;
+use mere::profile::core::ids;
+use mere::profile::intern::TermId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RosterTab {
@@ -84,7 +84,7 @@ pub enum FacetSubject {
     LinkFamily {
         from: GraphMemberId,
         to: GraphMemberId,
-        family: EdgeFamily,
+        family: TermId,
     },
     FieldRule(FieldId),
     FieldExtent(FieldId),
@@ -122,18 +122,20 @@ impl FacetSubject {
     }
 }
 
-pub const RELATE_PICKER_KINDS: &[(SemanticSubKind, &str)] = &[
-    (SemanticSubKind::Cites, "Cites"),
-    (SemanticSubKind::Quotes, "Quotes"),
-    (SemanticSubKind::Summarizes, "Summarizes"),
-    (SemanticSubKind::Elaborates, "Elaborates"),
-    (SemanticSubKind::ExampleOf, "Example of"),
-    (SemanticSubKind::Supports, "Supports"),
-    (SemanticSubKind::Contradicts, "Contradicts"),
-    (SemanticSubKind::Questions, "Questions"),
-    (SemanticSubKind::SameEntityAs, "Same entity as"),
-    (SemanticSubKind::DuplicateOf, "Duplicate of"),
-    (SemanticSubKind::Hyperlink, "Hyperlink"),
+/// The semantic predicates the relate picker offers, by generated id, with
+/// their picker labels.
+pub const RELATE_PICKER_KINDS: &[(TermId, &str)] = &[
+    (ids::REL_CITES, "Cites"),
+    (ids::REL_QUOTES, "Quotes"),
+    (ids::REL_SUMMARIZES, "Summarizes"),
+    (ids::REL_ELABORATES, "Elaborates"),
+    (ids::REL_EXAMPLE_OF, "Example of"),
+    (ids::REL_SUPPORTS, "Supports"),
+    (ids::REL_CONTRADICTS, "Contradicts"),
+    (ids::REL_QUESTIONS, "Questions"),
+    (ids::REL_SAME_ENTITY_AS, "Same entity as"),
+    (ids::REL_DUPLICATE_OF, "Duplicate of"),
+    (ids::REL_HYPERLINK, "Hyperlink"),
 ];
 
 #[derive(Clone)]
@@ -160,7 +162,7 @@ pub struct LinkRow {
     pub target_title: String,
     pub target_url: String,
     pub direction_label: String,
-    pub family: EdgeFamily,
+    pub family: TermId,
     pub family_label: String,
     pub kind_label: String,
     pub source_label: Option<String>,
@@ -210,7 +212,7 @@ pub struct LinkRelationRow {
     pub from: GraphMemberId,
     pub to: GraphMemberId,
     pub assertion_id: String,
-    pub family: EdgeFamily,
+    pub family: TermId,
     pub family_label: String,
     pub kind_label: String,
     pub label: Option<String>,
@@ -240,7 +242,7 @@ pub struct SubgraphCard {
     pub binding_label: String,
     pub members: Vec<String>,
     pub selectors_label: String,
-    pub family_selectors: Option<Vec<(EdgeFamily, bool)>>,
+    pub family_selectors: Option<Vec<(TermId, bool)>>,
     pub drift_tracking: bool,
     pub drift_summary: String,
     pub added: Vec<String>,
@@ -332,7 +334,7 @@ pub struct SubgraphCardInput {
     pub kind: Option<SubgraphKind>,
     pub binding: SubgraphBinding,
     pub members: Vec<String>,
-    pub family_selectors: Option<Vec<(EdgeFamily, bool)>>,
+    pub family_selectors: Option<Vec<(TermId, bool)>>,
     pub added: Vec<String>,
     pub removed: Vec<String>,
 }
@@ -357,7 +359,7 @@ pub struct LinkRowInput {
     pub source_url: String,
     pub target_title: String,
     pub target_url: String,
-    pub kind: RelationKind,
+    pub kind: RelationTerm,
     pub source_label: Option<String>,
     /// Source-owned edit capability; generated/read-only assertions pass false.
     pub editable: bool,
@@ -392,7 +394,7 @@ pub struct LinkRelationInput {
     pub from: GraphMemberId,
     pub to: GraphMemberId,
     pub assertion_id: String,
-    pub kind: RelationKind,
+    pub kind: RelationTerm,
     pub label: Option<String>,
     /// Source-owned edit capability; never inferred from the predicate family.
     pub editable: bool,
@@ -426,7 +428,7 @@ pub struct FieldDetailInput {
 pub struct NodeRelationsFacetInput {
     pub member: GraphMemberId,
     pub title: String,
-    pub counts_by_family: Vec<(EdgeFamily, usize)>,
+    pub counts_by_family: Vec<(TermId, usize)>,
 }
 
 pub fn build_node_rows(inputs: Vec<NodeRowInput>) -> Vec<RosterRow> {
@@ -465,7 +467,7 @@ pub fn build_link_rows(inputs: Vec<LinkRowInput>) -> Vec<LinkRow> {
         .into_iter()
         .map(|input| {
             let family = input.kind.family();
-            let selector = relation_selector(input.kind);
+            let selector = relation_selector(&input.kind);
             LinkRow {
                 from: input.from,
                 to: input.to,
@@ -477,7 +479,7 @@ pub fn build_link_rows(inputs: Vec<LinkRowInput>) -> Vec<LinkRow> {
                 direction_label: "->".to_string(),
                 family,
                 family_label: edge_family_label(family).to_string(),
-                kind_label: relation_kind_label(input.kind).to_string(),
+                kind_label: relation_kind_label(&input.kind).to_string(),
                 source_label: input.source_label,
                 selector,
                 editable: input.editable,
@@ -578,14 +580,14 @@ pub fn build_link_card(input: LinkCardInput) -> LinkCard {
         .into_iter()
         .map(|input| {
             let family = input.kind.family();
-            let selector = relation_selector(input.kind);
+            let selector = relation_selector(&input.kind);
             LinkRelationRow {
                 from: input.from,
                 to: input.to,
                 assertion_id: input.assertion_id,
                 family,
                 family_label: edge_family_label(family).to_string(),
-                kind_label: relation_kind_label(input.kind).to_string(),
+                kind_label: relation_kind_label(&input.kind).to_string(),
                 label: input.label,
                 selector,
                 editable: input.editable,
@@ -683,27 +685,14 @@ pub fn relation_label(graph: &Graph, from: NodeKey, to: NodeKey) -> Option<Strin
         .and_then(|payload| payload.label().map(str::to_string))
 }
 
-pub fn relation_selector(kind: RelationKind) -> RelationSelector {
-    match kind {
-        RelationKind::Semantic(sub) => RelationSelector::Semantic(sub),
-        RelationKind::OpenPredicate => RelationSelector::Family(EdgeFamily::Semantic),
-        RelationKind::Traversal => RelationSelector::Family(EdgeFamily::Traversal),
-        RelationKind::Containment(sub) => RelationSelector::Containment(sub),
-        RelationKind::Arrangement(sub) => RelationSelector::Arrangement(sub),
-        RelationKind::Imported(sub) => RelationSelector::Imported(sub),
-        RelationKind::Provenance(sub) => RelationSelector::Provenance(sub),
-    }
+/// The selector a row keys its relation by ([`RelationTerm::selector`]).
+pub fn relation_selector(kind: &RelationTerm) -> RelationSelector {
+    kind.selector()
 }
 
-pub fn edge_family_label(family: EdgeFamily) -> &'static str {
-    match family {
-        EdgeFamily::Semantic => "Semantic",
-        EdgeFamily::Traversal => "Traversal",
-        EdgeFamily::Containment => "Containment",
-        EdgeFamily::Arrangement => "Arrangement",
-        EdgeFamily::Imported => "Imported",
-        EdgeFamily::Provenance => "Provenance",
-    }
+/// A family's display name; a family no table here holds has none.
+pub fn edge_family_label(family: TermId) -> &'static str {
+    kernel::workspace::family_label(family).unwrap_or("Relation")
 }
 
 pub fn subgraph_kind_label(kind: Option<&SubgraphKind>) -> String {
@@ -807,49 +796,53 @@ pub fn display_field_name(name: Option<&str>, id: FieldId) -> String {
     }
 }
 
-pub fn relation_kind_label(kind: RelationKind) -> &'static str {
-    use ContainmentSubKind::*;
-    use ProvenanceSubKind::*;
-    use SemanticSubKind::*;
-    match kind {
-        RelationKind::Traversal => "Traversal",
-        RelationKind::OpenPredicate => "Predicate",
-        RelationKind::Semantic(Hyperlink) => "Hyperlink",
-        RelationKind::Semantic(UserGrouped) => "Grouped",
-        RelationKind::Semantic(AgentDerived) => "Agent",
-        RelationKind::Semantic(Cites) => "Cites",
-        RelationKind::Semantic(Quotes) => "Quotes",
-        RelationKind::Semantic(Summarizes) => "Summarizes",
-        RelationKind::Semantic(Elaborates) => "Elaborates",
-        RelationKind::Semantic(ExampleOf) => "Example",
-        RelationKind::Semantic(Supports) => "Supports",
-        RelationKind::Semantic(Contradicts) => "Contradicts",
-        RelationKind::Semantic(Questions) => "Questions",
-        RelationKind::Semantic(SameEntityAs) => "Same As",
-        RelationKind::Semantic(DuplicateOf) => "Duplicate",
-        RelationKind::Semantic(CanonicalMirrorOf) => "Mirror",
-        RelationKind::Semantic(DependsOn) => "Depends",
-        RelationKind::Semantic(Blocks) => "Blocks",
-        RelationKind::Semantic(NextStep) => "Next",
-        RelationKind::Containment(UrlPath) => "Path",
-        RelationKind::Containment(Domain) => "Domain",
-        RelationKind::Containment(FileSystem) => "Filesystem",
-        RelationKind::Containment(UserFolder) => "Folder",
-        RelationKind::Containment(ClipSource) => "Clip",
-        RelationKind::Containment(NotebookSection) => "Section",
-        RelationKind::Containment(CollectionMember) => "Collection",
-        RelationKind::Arrangement(_) => "Arrangement",
-        RelationKind::Imported(_) => "Imported",
-        RelationKind::Provenance(ClippedFrom) => "Clipped",
-        RelationKind::Provenance(ExcerptedFrom) => "Excerpt",
-        RelationKind::Provenance(SummarizedFrom) => "Summary",
-        RelationKind::Provenance(TranslatedFrom) => "Translation",
-        RelationKind::Provenance(RewrittenFrom) => "Rewritten",
-        RelationKind::Provenance(GeneratedFrom) => "Generated",
-        RelationKind::Provenance(ExtractedFrom) => "Extracted",
-        RelationKind::Provenance(ImportedFromSource) => "Imported",
-        RelationKind::Provenance(CopiedFrom) => "Copied",
-        RelationKind::Provenance(MergedFrom) => "Merged",
+/// A relation's short roster label, by its predicate's generated id: traversal,
+/// an open predicate, or a core or workspace term.
+pub fn relation_kind_label(kind: &RelationTerm) -> &'static str {
+    if kind.is_traversal() {
+        return "Traversal";
+    }
+    match kind.id() {
+        None => "Predicate",
+        Some(ids::REL_HYPERLINK) => "Hyperlink",
+        Some(ids::REL_USER_GROUPED) => "Grouped",
+        Some(ids::REL_AGENT_DERIVED) => "Agent",
+        Some(ids::REL_CITES) => "Cites",
+        Some(ids::REL_QUOTES) => "Quotes",
+        Some(ids::REL_SUMMARIZES) => "Summarizes",
+        Some(ids::REL_ELABORATES) => "Elaborates",
+        Some(ids::REL_EXAMPLE_OF) => "Example",
+        Some(ids::REL_SUPPORTS) => "Supports",
+        Some(ids::REL_CONTRADICTS) => "Contradicts",
+        Some(ids::REL_QUESTIONS) => "Questions",
+        Some(ids::REL_SAME_ENTITY_AS) => "Same As",
+        Some(ids::REL_DUPLICATE_OF) => "Duplicate",
+        Some(ids::REL_CANONICAL_MIRROR_OF) => "Mirror",
+        Some(ids::REL_DEPENDS_ON) => "Depends",
+        Some(ids::REL_BLOCKS) => "Blocks",
+        Some(ids::REL_NEXT_STEP) => "Next",
+        Some(ids::REL_CONTAINMENT_URL_PATH) => "Path",
+        Some(ids::REL_CONTAINMENT_DOMAIN) => "Domain",
+        Some(ids::REL_CONTAINMENT_FILESYSTEM) => "Filesystem",
+        Some(ids::REL_CONTAINMENT_USER_FOLDER) => "Folder",
+        Some(ids::REL_CONTAINMENT_CLIP_SOURCE) => "Clip",
+        Some(ids::REL_CONTAINMENT_NOTEBOOK_SECTION) => "Section",
+        Some(ids::REL_CONTAINMENT_COLLECTION_MEMBER) => "Collection",
+        Some(ids::REL_PROVENANCE_CLIPPED_FROM) => "Clipped",
+        Some(ids::REL_PROVENANCE_EXCERPTED_FROM) => "Excerpt",
+        Some(ids::REL_PROVENANCE_SUMMARIZED_FROM) => "Summary",
+        Some(ids::REL_PROVENANCE_TRANSLATED_FROM) => "Translation",
+        Some(ids::REL_PROVENANCE_REWRITTEN_FROM) => "Rewritten",
+        Some(ids::REL_PROVENANCE_GENERATED_FROM) => "Generated",
+        Some(ids::REL_PROVENANCE_EXTRACTED_FROM) => "Extracted",
+        Some(ids::REL_PROVENANCE_IMPORTED_FROM_SOURCE) => "Imported",
+        Some(ids::REL_PROVENANCE_COPIED_FROM) => "Copied",
+        Some(ids::REL_PROVENANCE_MERGED_FROM) => "Merged",
+        Some(_) => match kind.family() {
+            ws::FAMILY_ARRANGEMENT => "Arrangement",
+            ids::FAMILY_IMPORTED => "Imported",
+            _ => "Predicate",
+        },
     }
 }
 
@@ -889,7 +882,7 @@ pub fn link_facets(
     to: GraphMemberId,
     relations: &[LinkRelationRow],
 ) -> Vec<FacetEntry> {
-    let mut by_family: BTreeMap<EdgeFamily, (usize, BTreeSet<String>)> = BTreeMap::new();
+    let mut by_family: BTreeMap<TermId, (usize, BTreeSet<String>)> = BTreeMap::new();
     for rel in relations {
         let (count, kinds) = by_family.entry(rel.family).or_default();
         *count += 1;
@@ -984,7 +977,7 @@ pub fn build_node_fields_facet_card(detail: &NodeDetail, fields: &[String]) -> F
     )
 }
 
-pub fn build_link_family_facet_card(link: &LinkCard, family: EdgeFamily) -> FacetCard {
+pub fn build_link_family_facet_card(link: &LinkCard, family: TermId) -> FacetCard {
     let mut rows = Vec::new();
     for rel in link.relations.iter().filter(|rel| rel.family == family) {
         rows.push(info(
@@ -1199,11 +1192,13 @@ mod tests {
                     from,
                     to,
                     assertion_id: "cite-a".to_string(),
-                    family: EdgeFamily::Semantic,
+                    family: ids::FAMILY_SEMANTIC,
                     family_label: "Semantic".to_string(),
                     kind_label: "Cites".to_string(),
                     label: None,
-                    selector: RelationSelector::Semantic(SemanticSubKind::Cites),
+                    selector: mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                        mere::profile::core::ids::REL_CITES,
+                    )),
                     editable: true,
                     selected: false,
                     hidden: false,
@@ -1212,11 +1207,13 @@ mod tests {
                     from,
                     to,
                     assertion_id: "quote-a".to_string(),
-                    family: EdgeFamily::Semantic,
+                    family: ids::FAMILY_SEMANTIC,
                     family_label: "Semantic".to_string(),
                     kind_label: "Quotes".to_string(),
                     label: None,
-                    selector: RelationSelector::Semantic(SemanticSubKind::Quotes),
+                    selector: mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                        mere::profile::core::ids::REL_QUOTES,
+                    )),
                     editable: true,
                     selected: false,
                     hidden: false,
@@ -1231,7 +1228,7 @@ mod tests {
             RosterSubject::Facet(FacetSubject::LinkFamily {
                 from,
                 to,
-                family: EdgeFamily::Semantic,
+                family: ids::FAMILY_SEMANTIC,
             })
         );
     }
@@ -1277,7 +1274,9 @@ mod tests {
                 source_url: "https://from.test".to_string(),
                 target_title: "To".to_string(),
                 target_url: "https://to.test".to_string(),
-                kind: RelationKind::Containment(ContainmentSubKind::CollectionMember),
+                kind: kernel::graph::RelationTerm::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+                ),
                 source_label: Some("second reason".to_string()),
                 editable: false,
                 selected: false,
@@ -1290,7 +1289,9 @@ mod tests {
                 source_url: "https://from.test".to_string(),
                 target_title: "To".to_string(),
                 target_url: "https://to.test".to_string(),
-                kind: RelationKind::Containment(ContainmentSubKind::CollectionMember),
+                kind: kernel::graph::RelationTerm::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+                ),
                 source_label: Some("first reason".to_string()),
                 editable: true,
                 selected: false,
@@ -1322,7 +1323,7 @@ mod tests {
                     from,
                     to,
                     assertion_id: "quote-a".to_string(),
-                    kind: RelationKind::Semantic(SemanticSubKind::Quotes),
+                    kind: kernel::graph::RelationTerm::of(mere::profile::core::ids::REL_QUOTES),
                     label: None,
                     editable: false,
                     selected: false,
@@ -1332,7 +1333,7 @@ mod tests {
                     from,
                     to,
                     assertion_id: "cite-a".to_string(),
-                    kind: RelationKind::Semantic(SemanticSubKind::Cites),
+                    kind: kernel::graph::RelationTerm::of(mere::profile::core::ids::REL_CITES),
                     label: None,
                     editable: true,
                     selected: true,
@@ -1347,7 +1348,9 @@ mod tests {
         assert!(!card.relations[1].editable);
         assert_eq!(
             card.relations[0].selector,
-            RelationSelector::Semantic(SemanticSubKind::Cites)
+            mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                mere::profile::core::ids::REL_CITES
+            ))
         );
         assert_eq!(card.facets[0].label, "Semantic");
     }
@@ -1366,7 +1369,7 @@ mod tests {
                 },
             },
             members: vec!["A".to_string()],
-            family_selectors: Some(vec![(EdgeFamily::Semantic, true)]),
+            family_selectors: Some(vec![(ids::FAMILY_SEMANTIC, true)]),
             added: vec!["B".to_string()],
             removed: vec!["C".to_string()],
         });

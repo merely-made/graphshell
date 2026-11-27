@@ -7,8 +7,8 @@
 //! The coop owner attached to the ordinary `MereHost` (engine split D88; it
 //! joined the coop tests when `MereHost` moved here, D68).
 
-use chirograph::Revision;
 use super::{Contact, GraphAuthority, GraphReading, Operation, Owner, TERMS, hex, now_ms};
+use chirograph::Revision;
 use kernel::graph::apply::GraphDelta;
 use mere::model::author::Author;
 use personae::{IdentityProvider, InMemoryProvider};
@@ -84,9 +84,13 @@ fn attached_ordinary_host_is_the_only_writer_and_reopens_with_guest_authorship()
         Arc::new(Attached(host.clone())),
     ))
     .unwrap();
-    let invite =
-        pollster::block_on(owner.invite(&a, Contact::create(&b, &TERMS).unwrap(), true, now_ms() + 60000))
-            .unwrap();
+    let invite = pollster::block_on(owner.invite(
+        &a,
+        Contact::create(&b, &TERMS).unwrap(),
+        true,
+        now_ms() + 60000,
+    ))
+    .unwrap();
     assert_eq!(owner.owner_data().nodes[0].id, first);
     let ordinary_revision = host.lock().unwrap().projection_revision();
     let edit = owner.owner_data().edit(Operation::Rename {
@@ -112,10 +116,7 @@ fn attached_ordinary_host_is_the_only_writer_and_reopens_with_guest_authorship()
             kernel::graph::CapturedDelta::ReplayAssertRelationByIds {
                 from_id: first.to_string(),
                 to_id: second.to_string(),
-                assertion: mere::model::EdgeAssertion::Semantic {
-                    sub_kind: mere::model::SemanticSubKind::Cites,
-                    label: None,
-                },
+                relation: kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
             },
         ],
     ))

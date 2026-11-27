@@ -7,6 +7,7 @@
 //! Tests for the view sidecar, moved with it from pandect (engine split D78).
 
 use super::*;
+use mere::profile::core::{self, ids};
 
 fn temp_session_dir(label: &str) -> PathBuf {
     let pid = std::process::id();
@@ -29,14 +30,12 @@ fn sample_intent() -> ViewIntent {
     intent.hidden_relations.insert(HiddenRelationRecord::new(
         Uuid::from_u128(0xa1),
         Uuid::from_u128(0xa2),
-        // Cites tag: Semantic family (0 << 24) + sub ordinal 3.
-        3,
+        core::iri(ids::REL_CITES),
     ));
     intent.hidden_relations.insert(HiddenRelationRecord::new(
         Uuid::from_u128(0xb1),
         Uuid::from_u128(0xb2),
-        // Hyperlink tag: family 0, sub 0.
-        0,
+        core::iri(ids::REL_HYPERLINK),
     ));
     intent
 }
@@ -105,7 +104,7 @@ fn exact_assertion_hides_round_trip_independently_and_compose_with_other_hides()
     intent.hidden_relations.insert(HiddenRelationRecord::new(
         Uuid::from_u128(1),
         Uuid::from_u128(2),
-        3,
+        core::iri(ids::REL_CITES),
     ));
     intent.hidden_links.insert(LinkKey::new(
         sceno::LinkStratum::Surface,
@@ -268,7 +267,7 @@ fn save_overwrites_existing_intent_atomically() {
     updated.hidden_relations.insert(HiddenRelationRecord::new(
         Uuid::from_u128(0xc1),
         Uuid::from_u128(0xc2),
-        0,
+        core::iri(ids::REL_HYPERLINK),
     ));
     save_view_intent(&dir, &frame, 1, &updated).unwrap();
     let restored = load_view_intent(&dir, &frame, 1).unwrap().unwrap();
@@ -330,30 +329,50 @@ fn intent_path_composition_matches_spec() {
 }
 
 #[test]
-fn relation_tag_round_trips_through_disk() {
-    // Cites tag in the file → RelationKind::Cites in memory.
-    // Pins the contract: relation_tag is the
-    // `RelationKind::tag()` ordinal and survives the round-trip
-    // intact. If the tag ordinal scheme ever shifts, this test
-    // breaks and forces an explicit decision on migration.
-    let dir = temp_session_dir("tag-round-trip");
+fn relation_iri_round_trips_through_disk() {
+    let dir = temp_session_dir("iri-round-trip");
     let frame = fixture_frame();
     let mut original = ViewIntent::new();
-    let from = Uuid::from_u128(1);
-    let to = Uuid::from_u128(2);
-    let cites_tag =
-        mere::model::RelationKind::Semantic(mere::model::SemanticSubKind::Cites).tag();
-    original
-        .hidden_relations
-        .insert(HiddenRelationRecord::new(from, to, cites_tag));
+    let (from, to) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    original.hidden_relations.insert(HiddenRelationRecord::new(
+        from,
+        to,
+        core::iri(ids::REL_CITES),
+    ));
     save_view_intent(&dir, &frame, 1, &original).unwrap();
     let restored = load_view_intent(&dir, &frame, 1).unwrap().unwrap();
     let record = restored.hidden_relations.iter().next().unwrap();
-    assert_eq!(
-        mere::model::RelationKind::from_tag(record.relation_tag),
-        Some(mere::model::RelationKind::Semantic(
-            mere::model::SemanticSubKind::Cites,
-        )),
-    );
+    assert_eq!(record.relation, core::iri(ids::REL_CITES));
     fs::remove_dir_all(&dir).ok();
+}
+
+/// D19: the ordinal tags written before L7 read once as the IRIs they named.
+#[test]
+fn an_old_relation_tag_reads_as_its_iri_and_saves_as_the_iri() {
+    use kernel::workspace::{self, ids as ws};
+    let cases = [
+        (3, core::iri(ids::REL_CITES)),
+        (0, core::iri(ids::REL_HYPERLINK)),
+        (0x00ff_ffff, core::iri(ids::FAMILY_SEMANTIC)),
+        (1 << 24, workspace::iri(ws::FAMILY_TRAVERSAL)),
+        (2 << 24 | 2, core::iri(ids::REL_CONTAINMENT_FILESYSTEM)),
+        (3 << 24, workspace::iri(ws::REL_ARRANGEMENT_FRAME_MEMBER)),
+        (4 << 24 | 4, core::iri(ids::REL_IMPORTED_FILESYSTEM_IMPORT)),
+        (5 << 24 | 9, core::iri(ids::REL_PROVENANCE_MERGED_FROM)),
+    ];
+    for (tag, iri) in cases {
+        let json = format!(
+            r#"{{"from_id":"00000000-0000-0000-0000-000000000001","to_id":"00000000-0000-0000-0000-000000000002","relation_tag":{tag}}}"#
+        );
+        let record: HiddenRelationRecord = serde_json::from_str(&json).unwrap();
+        assert_eq!(record.relation, iri, "tag {tag:#x}");
+        let saved = serde_json::to_value(&record).unwrap();
+        assert_eq!(saved["relation"], iri);
+        assert!(saved.get("relation_tag").is_none());
+    }
+    let unknown: HiddenRelationRecord = serde_json::from_str(
+        r#"{"from_id":"00000000-0000-0000-0000-000000000001","to_id":"00000000-0000-0000-0000-000000000002","relation_tag":4278190080}"#,
+    )
+    .unwrap();
+    assert_eq!(unknown.relation, "urn:mere:relation-tag:0xff000000");
 }

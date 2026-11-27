@@ -12,7 +12,6 @@ use kernel::graph::{
     COUPLING_VOCAB, Coupling, CouplingId, CouplingResponse, Field, FieldDefinition, FieldId,
     NodeSelector, ScalarField,
 };
-use mere::model::{EdgeAssertion, SemanticSubKind};
 use paint_list_api::{PaintCmd, PaintList};
 use uuid::Uuid;
 
@@ -327,9 +326,6 @@ fn projected_edges_dedup_per_pair_and_weight_by_multiplicity() {
     );
 }
 
-fn hyperlink() -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Hyperlink,
-        label: None,
-    }
+fn hyperlink() -> kernel::graph::RelationClaim {
+    kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK)
 }

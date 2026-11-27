@@ -15,7 +15,7 @@ use uuid::Uuid;
 fn fixture() -> (Graph, Uuid, Uuid, Vec<EdgePayload>) {
     let (snapshot, _, from, other) = resource_snapshot_fixture();
     let mut graph = Graph::try_from_snapshot(&snapshot).unwrap();
-    let mut payload = complete_payload();
+    let mut payload = complete_payload().payload;
     for statement in &mut payload.assertions.statements {
         statement.statement_id = format!("live-{}", statement.statement_id);
         statement.normalize_legacy_asserter();

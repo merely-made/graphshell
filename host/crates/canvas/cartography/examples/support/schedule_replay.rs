@@ -7,12 +7,11 @@
 //! Fresh direct Canvas replay of a bounded two-stage schedule. Witnesses use
 //! only public Canvas positions, roles, and schedule-stage readback.
 
+use cartography::canvas::Canvas;
+use cartography::canvas::dynamics_spec::DynamicsSpec;
 use kernel::geometry::PortablePoint;
 use kernel::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
 use kernel::graph::{Graph, NodeKey};
-use cartography::canvas::Canvas;
-use cartography::canvas::dynamics_spec::DynamicsSpec;
-use mere::model::{EdgeAssertion, SemanticSubKind};
 use serde::Deserialize;
 use serde_json::json;
 use state_witness::{Trace, Witness, label};
@@ -180,10 +179,10 @@ fn build_graph(case: &Case) -> Result<(Graph, Vec<NodeKey>), String> {
             GraphDelta::AssertRelation {
                 from,
                 to,
-                assertion: EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::UserGrouped,
-                    label: Some("schedule replay fixture".into()),
-                },
+                relation: kernel::graph::RelationClaim::with_label(
+                    mere::profile::core::ids::REL_USER_GROUPED,
+                    Some("schedule replay fixture".into()),
+                ),
                 asserter_iri: "urn:mere:seiche:schedule-replay".into(),
             },
         );

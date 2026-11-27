@@ -14,7 +14,6 @@ fn fixture(asserter: Option<&str>) -> (Graph, NodeKey, NodeKey, EdgeKey) {
     payload.push_persisted_semantic_statement(SemanticStatement {
         statement_id: "carried legacy handle".into(),
         predicate: "https://predicate.test/before".into(),
-        recognized_sub_kind: None,
         label: Some("held label".into()),
         graph_scope: GraphScope::User,
         provenance_iri: asserter.map(str::to_owned),
@@ -23,7 +22,9 @@ fn fixture(asserter: Option<&str>) -> (Graph, NodeKey, NodeKey, EdgeKey) {
         withdrawn: None,
         basis: Default::default(),
     });
-    let edge = graph.inner.connect(from, to, (payload).into());
+    let edge = graph
+        .inner
+        .connect(from, to, crate::graph::SurfaceEdge::from(payload).into());
     (graph, from, to, edge)
 }
 

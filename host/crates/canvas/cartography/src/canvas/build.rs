@@ -16,10 +16,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use kernel::geometry::PortablePoint;
+use kernel::graph::RelationClaim;
 use kernel::graph::apply::{self as graph_apply};
 use kernel::graph::{FieldExtent, FieldId, Graph, NodeKey};
 use layout_dom_api::{LayoutDom, LayoutDomMut, LocalName, Namespace, QualName};
-use mere::model::{EdgeAssertion, RelationKind, SemanticSubKind};
 use paint_list_api::{
     ColorF, CommonPlacement, DashPattern, ExtendMode, GradientStop, LayoutPoint, LayoutRect,
     LayoutSize, PaintCmd, PathCommand, PathData, RadialGradientItem, RadialGradientPayload,
@@ -31,8 +31,8 @@ use crate::canvas::scene_paint::ScenePaintStyle;
 use crate::signals::{BridgeNodes, ClusterSet};
 use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
 
-use crate::canvas::palette;
 use crate::canvas::NodeShape;
+use crate::canvas::palette;
 
 /// The geometry every `.gnode` color class repeats; only the fill/label differ.
 /// The frame's `translate(anchor - half) scale(zoom)` scales about the top-left;
@@ -130,7 +130,10 @@ fn build_node_sheet() -> Vec<String> {
             .iter()
             .map(|(x, y)| format!("{}% {}%", (x + 0.5) * 100.0, (y + 0.5) * 100.0))
             .collect();
-        sheet.push(format!(".{class} {{ clip-path: polygon({}); }}", points.join(", ")));
+        sheet.push(format!(
+            ".{class} {{ clip-path: polygon({}); }}",
+            points.join(", ")
+        ));
     }
     sheet.extend(CATEGORY_PALETTE.iter().enumerate().map(|(i, (r, g, b))| {
         format!(
@@ -182,11 +185,8 @@ pub(crate) fn sample_graph() -> Graph {
 }
 
 /// A plain hyperlink relation (the canvas draws one undirected line per pair).
-pub(crate) fn hyperlink() -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Hyperlink,
-        label: None,
-    }
+pub(crate) fn hyperlink() -> RelationClaim {
+    RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK)
 }
 
 /// The undirected, de-duplicated relation pairs that feed the layout springs.
@@ -228,7 +228,7 @@ pub(crate) fn dedup_edges_weighted(graph: &Graph) -> Vec<(NodeKey, NodeKey, u32)
         } else {
             (r.to, r.from)
         };
-        let is_statement = !matches!(r.kind, RelationKind::Traversal);
+        let is_statement = !r.kind.is_traversal();
         match index.get(&pair) {
             Some(&i) => {
                 if is_statement {

@@ -9,8 +9,9 @@
 //! Direction and kind are retained even when several relations share a member.
 pub mod browser;
 
-use kernel::graph::Graph;
-use mere::model::{RelationKind, SemanticSubKind};
+use kernel::graph::{Graph, RelationTerm};
+use kernel::workspace::ids as ws;
+use mere::profile::core::ids;
 
 /// A bounded, live one-hop neighborhood over canonical projected relations.
 /// A missing root is refused; an isolated root remains a one-member scope.
@@ -61,12 +62,12 @@ pub fn relationship_detail<G>(row: &RelationshipRow<G>) -> String {
     format!("{} · {}", row.relationship, row.address)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RelationshipTarget<G = uuid::Uuid> {
     pub graph: G,
     pub source: uuid::Uuid,
     pub member: uuid::Uuid,
-    pub kind: RelationKind,
+    pub kind: RelationTerm,
     pub incoming: bool,
 }
 
@@ -107,15 +108,16 @@ pub fn relationships<G: Copy + Eq + std::hash::Hash>(
             graph: graph_id,
             source,
             member: node.id,
-            kind: relation.kind,
+            kind: relation.kind.clone(),
             incoming: relation.from != key,
         };
-        if seen.insert(target) {
+        // Open predicates share one row per member and direction, as before.
+        if seen.insert((node.id, target.incoming, relation.kind.selector())) {
             rows.push(RelationshipRow {
+                relationship: relationship_label(&relation.kind, target.incoming),
                 target,
                 title: graph.node_display_label(other),
                 address: node.url().to_string(),
-                relationship: relationship_label(relation.kind, target.incoming),
             });
         }
     }
@@ -128,62 +130,52 @@ pub fn relationships<G: Copy + Eq + std::hash::Hash>(
     rows
 }
 
-fn relationship_label(kind: RelationKind, incoming: bool) -> String {
-    use SemanticSubKind::*;
-    let (out, into) = match kind {
-        RelationKind::Traversal => ("Went to", "Reached from"),
-        RelationKind::Semantic(Hyperlink) => ("Links to", "Linked from"),
-        RelationKind::Semantic(Cites) => ("Cites", "Cited by"),
-        RelationKind::Semantic(Quotes) => ("Quotes", "Quoted by"),
-        RelationKind::Semantic(Summarizes) => ("Summarizes", "Summarized by"),
-        RelationKind::Semantic(Elaborates) => ("Elaborates on", "Elaborated by"),
-        RelationKind::Semantic(ExampleOf) => ("Example of", "Has example"),
-        RelationKind::Semantic(Supports) => ("Supports", "Supported by"),
-        RelationKind::Semantic(Contradicts) => ("Contradicts", "Contradicted by"),
-        RelationKind::Semantic(Questions) => ("Questions", "Questioned by"),
-        RelationKind::Semantic(SameEntityAs) => ("Same entity as", "Same entity as"),
-        RelationKind::Semantic(DuplicateOf) => ("Duplicate of", "Has duplicate"),
-        RelationKind::Semantic(CanonicalMirrorOf) => {
-            ("Canonical mirror of", "Has canonical mirror")
-        },
-        RelationKind::Semantic(DependsOn) => ("Depends on", "Required by"),
-        RelationKind::Semantic(Blocks) => ("Blocks", "Blocked by"),
-        RelationKind::Semantic(NextStep) => ("Next step", "Previous step"),
-        RelationKind::Semantic(UserGrouped) => ("Grouped with", "Grouped with"),
-        RelationKind::Semantic(AgentDerived) => ("Derived relation to", "Derived relation from"),
-        RelationKind::Containment(_) => ("Contains", "Contained by"),
-        RelationKind::Arrangement(_) => ("Arranged with", "Arranged with"),
-        RelationKind::Imported(_) => ("Import relation to", "Import relation from"),
-        RelationKind::Provenance(_) => ("Derived from", "Source for"),
-        RelationKind::OpenPredicate => ("Relation to", "Relation from"),
+/// A relationship's phrase, out of and into the document, by its predicate's
+/// generated id or family; a non-semantic one also names its predicate.
+fn relationship_label(kind: &RelationTerm, incoming: bool) -> String {
+    let (out, into) = match (kind.id(), kind.family()) {
+        _ if kind.is_traversal() => ("Went to", "Reached from"),
+        (Some(ids::REL_HYPERLINK), _) => ("Links to", "Linked from"),
+        (Some(ids::REL_CITES), _) => ("Cites", "Cited by"),
+        (Some(ids::REL_QUOTES), _) => ("Quotes", "Quoted by"),
+        (Some(ids::REL_SUMMARIZES), _) => ("Summarizes", "Summarized by"),
+        (Some(ids::REL_ELABORATES), _) => ("Elaborates on", "Elaborated by"),
+        (Some(ids::REL_EXAMPLE_OF), _) => ("Example of", "Has example"),
+        (Some(ids::REL_SUPPORTS), _) => ("Supports", "Supported by"),
+        (Some(ids::REL_CONTRADICTS), _) => ("Contradicts", "Contradicted by"),
+        (Some(ids::REL_QUESTIONS), _) => ("Questions", "Questioned by"),
+        (Some(ids::REL_SAME_ENTITY_AS), _) => ("Same entity as", "Same entity as"),
+        (Some(ids::REL_DUPLICATE_OF), _) => ("Duplicate of", "Has duplicate"),
+        (Some(ids::REL_CANONICAL_MIRROR_OF), _) => ("Canonical mirror of", "Has canonical mirror"),
+        (Some(ids::REL_DEPENDS_ON), _) => ("Depends on", "Required by"),
+        (Some(ids::REL_BLOCKS), _) => ("Blocks", "Blocked by"),
+        (Some(ids::REL_NEXT_STEP), _) => ("Next step", "Previous step"),
+        (Some(ids::REL_USER_GROUPED), _) => ("Grouped with", "Grouped with"),
+        (Some(ids::REL_AGENT_DERIVED), _) => ("Derived relation to", "Derived relation from"),
+        (_, ids::FAMILY_CONTAINMENT) => ("Contains", "Contained by"),
+        (_, ws::FAMILY_ARRANGEMENT) => ("Arranged with", "Arranged with"),
+        (_, ids::FAMILY_IMPORTED) => ("Import relation to", "Import relation from"),
+        (_, ids::FAMILY_PROVENANCE) => ("Derived from", "Source for"),
+        _ => ("Relation to", "Relation from"),
     };
     let label = if incoming { into } else { out };
-    match kind {
-        RelationKind::Containment(sub) => format!("{label} · {}", words(&format!("{sub:?}"))),
-        RelationKind::Arrangement(sub) => format!("{label} · {}", words(&format!("{sub:?}"))),
-        RelationKind::Imported(sub) => format!("{label} · {}", words(&format!("{sub:?}"))),
-        RelationKind::Provenance(sub) => format!("{label} · {}", words(&format!("{sub:?}"))),
-        _ => label.into(),
+    if kind.family() == ids::FAMILY_SEMANTIC || kind.is_traversal() {
+        return label.into();
     }
-}
-
-fn words(value: &str) -> String {
-    let mut result = String::new();
-    for (i, c) in value.chars().enumerate() {
-        if c.is_uppercase() && i > 0 {
-            result.push(' ');
-        }
-        result.extend(c.to_lowercase());
-    }
-    result
+    // The predicate's English label, the family prefix dropped.
+    let name = kind
+        .id()
+        .and_then(|id| kernel::workspace::terms().get(id))
+        .map(|entry| entry.display_label("en"))
+        .unwrap_or_default();
+    format!("{label} · {}", name.replace('-', " "))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kernel::graph::fixtures::GraphFixtures;
     use kernel::graph::apply::{add_node, assert_relation};
-    use mere::model::{EdgeAssertion, SemanticSubKind};
+    use kernel::graph::fixtures::GraphFixtures;
     #[test]
     fn shared_rows_keep_predicate_direction_graph_and_access_identity() {
         let mut graph = Graph::new();
@@ -200,20 +192,11 @@ mod tests {
             Default::default(),
         );
         for (from, to, kind) in [
-            (a, b, SemanticSubKind::Hyperlink),
-            (a, b, SemanticSubKind::Cites),
-            (b, a, SemanticSubKind::Quotes),
+            (a, b, mere::profile::core::ids::REL_HYPERLINK),
+            (a, b, mere::profile::core::ids::REL_CITES),
+            (b, a, mere::profile::core::ids::REL_QUOTES),
         ] {
-            assert_relation(
-                &mut graph,
-                from,
-                to,
-                EdgeAssertion::Semantic {
-                    sub_kind: kind,
-                    label: None,
-                },
-            )
-            .unwrap();
+            assert_relation(&mut graph, from, to, kernel::graph::RelationClaim::of(kind)).unwrap();
         }
         let before = graph.projected_relations().count();
         let rows = relationships(42u64, &graph, uuid::Uuid::from_u128(1));
@@ -261,10 +244,7 @@ mod tests {
                 &mut graph,
                 a,
                 to,
-                EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::Cites,
-                    label: None,
-                },
+                kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
             )
             .unwrap();
         }

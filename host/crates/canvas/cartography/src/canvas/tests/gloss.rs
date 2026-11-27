@@ -291,10 +291,7 @@ fn gloss_edges_carry_multiplicity_weight() {
     graph.assert_relation(
         a,
         b,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::UserGrouped,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
     );
     graph.assert_relation(b, c, crate::canvas::build::hyperlink());
     let mut canvas = Canvas::with_graph(graph);

@@ -9,10 +9,7 @@ use super::*;
 #[test]
 fn legacy_surface_identity_uses_pair_local_ordinal_in_snapshot_and_replay() {
     use crate::graph::capture::{CapturedDelta, replay_captured_deltas_onto};
-    use crate::persistence::{
-        PersistedContainmentEdgeData, PersistedContainmentSubKind, PersistedEdge,
-        PersistedEdgeFamily,
-    };
+    use crate::persistence::{PersistedEdge, PersistedSubKinds};
 
     let mut graph = Graph::new();
     let unrelated_from = graph.add_node("https://unrelated.test/a".into(), Default::default());
@@ -24,13 +21,10 @@ fn legacy_surface_identity_uses_pair_local_ordinal_in_snapshot_and_replay() {
     let make_legacy = |from: String, to: String| PersistedEdge {
         from_node_id: from,
         to_node_id: to,
-        families: vec![PersistedEdgeFamily::Containment],
         semantic: None,
-        traversal: None,
-        containment: Some(PersistedContainmentEdgeData {
-            sub_kinds: vec![PersistedContainmentSubKind::CollectionMember],
+        containment: Some(PersistedSubKinds {
+            sub_kinds: vec!["CollectionMember".to_owned()],
         }),
-        arrangement: None,
         imported: None,
         provenance: None,
         assertions: None,
@@ -40,7 +34,11 @@ fn legacy_surface_identity_uses_pair_local_ordinal_in_snapshot_and_replay() {
     let target_b = make_legacy(id(target_from), id(target_to));
     let mut legacy = snapshot.clone();
     legacy.assertion_schema = 0;
-    legacy.edges = vec![unrelated, target_a.clone(), target_b.clone()];
+    legacy.edges = vec![
+        unrelated.into(),
+        target_a.clone().into(),
+        target_b.clone().into(),
+    ];
 
     let loaded = Graph::try_from_recorded_snapshot(&legacy)
         .unwrap()
@@ -66,7 +64,7 @@ fn legacy_surface_identity_uses_pair_local_ordinal_in_snapshot_and_replay() {
         [CapturedDelta::ReplaySetEdgesByIds {
             from_id: target_pair.0.clone(),
             to_id: target_pair.1.clone(),
-            edges: vec![target_a, target_b],
+            edges: vec![target_a.into(), target_b.into()],
         }],
     );
     let replayed = replayed.to_snapshot();
@@ -136,24 +134,14 @@ fn legacy_four_sidecar_json_migrates_to_stable_unknown_records() {
 
     let mut first_by_kind: Vec<_> = first_records
         .iter()
-        .map(|record| {
-            (
-                RelationKind::from_predicate_iri(&record.predicate),
-                record.statement_id.clone(),
-            )
-        })
+        .map(|record| (record.predicate.clone(), record.statement_id.clone()))
         .collect();
     let mut second_by_kind: Vec<_> = second_records
         .iter()
-        .map(|record| {
-            (
-                RelationKind::from_predicate_iri(&record.predicate),
-                record.statement_id.clone(),
-            )
-        })
+        .map(|record| (record.predicate.clone(), record.statement_id.clone()))
         .collect();
-    first_by_kind.sort_by_key(|(kind, _)| kind.map(RelationKind::tag));
-    second_by_kind.sort_by_key(|(kind, _)| kind.map(RelationKind::tag));
+    first_by_kind.sort();
+    second_by_kind.sort();
     assert_eq!(
         first_by_kind, second_by_kind,
         "legacy IDs do not depend on process randomness"
@@ -181,11 +169,14 @@ fn derived_url_and_domain_records_are_rebuilt_without_stale_assertion_metadata()
     let child = graph.add_node("https://derived.test/root/item".into(), Default::default());
     // The compatibility snapshot reader rebuilds the old Surface rule
     // outputs. Recorded Resource assertions are a separate placement boundary.
-    for sub_kind in [ContainmentSubKind::UrlPath, ContainmentSubKind::Domain] {
+    for sub_kind in [
+        mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
+        mere::profile::core::ids::REL_CONTAINMENT_DOMAIN,
+    ] {
         graph.assert_surface_relation_as(
             child,
             parent,
-            EdgeAssertion::Containment { sub_kind },
+            crate::graph::RelationClaim::of(sub_kind),
             "urn:old:rule".into(),
             None,
         );
@@ -196,13 +187,21 @@ fn derived_url_and_domain_records_are_rebuilt_without_stale_assertion_metadata()
         .collect();
     assert!(!pair_keys.is_empty(), "derived child-to-parent rows exist");
     for (kind, id) in [
-        (ContainmentSubKind::UrlPath, "old-url-path-derived-id"),
-        (ContainmentSubKind::Domain, "old-domain-derived-id"),
+        (
+            mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
+            "old-url-path-derived-id",
+        ),
+        (
+            mere::profile::core::ids::REL_CONTAINMENT_DOMAIN,
+            "old-domain-derived-id",
+        ),
     ] {
         let mut found = false;
         for key in &pair_keys {
             for record in &mut graph.get_relation_mut(*key).unwrap().assertions.statements {
-                if record.relation_kind() != RelationKind::Containment(kind) {
+                if crate::graph::RelationTerm::predicate(&record.predicate)
+                    != crate::graph::RelationTerm::of(kind)
+                {
                     continue;
                 }
                 found = true;
@@ -241,17 +240,15 @@ fn derived_url_and_domain_records_are_rebuilt_without_stale_assertion_metadata()
     );
     let records: Vec<_> = restored_pairs
         .iter()
-        .flat_map(|(_, payload)| payload.assertions())
+        .flat_map(|(_, payload)| payload.payload().assertions())
         .collect();
-    for kind in [ContainmentSubKind::UrlPath, ContainmentSubKind::Domain] {
+    for kind in [
+        mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
+        mere::profile::core::ids::REL_CONTAINMENT_DOMAIN,
+    ] {
         let derived: Vec<_> = records
             .iter()
-            .filter(|record| {
-                record.predicate
-                    == RelationKind::Containment(kind)
-                        .predicate_iri()
-                        .expect("derived containment has a canonical predicate")
-            })
+            .filter(|record| record.predicate == crate::workspace::iri(kind))
             .collect();
         assert_eq!(derived.len(), 1, "one current derived member for {kind:?}");
         assert!(
@@ -295,15 +292,18 @@ fn snapshot_rebuild_preserves_unmarked_canonical_urlpath_and_domain_claims() {
     let mut expected = Vec::new();
 
     for (kind, name) in [
-        (ContainmentSubKind::UrlPath, "url-path"),
-        (ContainmentSubKind::Domain, "domain"),
+        (
+            mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
+            "url-path",
+        ),
+        (mere::profile::core::ids::REL_CONTAINMENT_DOMAIN, "domain"),
     ] {
         for (surface, stratum) in [(true, "surface"), (false, "resource")] {
             let edge = if surface {
                 graph.assert_surface_relation_as(
                     child,
                     parent,
-                    EdgeAssertion::Containment { sub_kind: kind },
+                    crate::graph::RelationClaim::of(kind),
                     "urn:initial:rule".into(),
                     None,
                 )
@@ -311,7 +311,7 @@ fn snapshot_rebuild_preserves_unmarked_canonical_urlpath_and_domain_claims() {
                 graph.assert_relation_as(
                     child,
                     parent,
-                    EdgeAssertion::Containment { sub_kind: kind },
+                    crate::graph::RelationClaim::of(kind),
                     "urn:initial:rule".into(),
                     None,
                 )
@@ -322,7 +322,10 @@ fn snapshot_rebuild_preserves_unmarked_canonical_urlpath_and_domain_claims() {
                 .assertions
                 .statements
                 .iter_mut()
-                .find(|record| record.relation_kind() == RelationKind::Containment(kind))
+                .find(|record| {
+                    crate::graph::RelationTerm::predicate(&record.predicate)
+                        == crate::graph::RelationTerm::of(kind)
+                })
                 .expect("inserted exact assertion exists");
             record.statement_id = format!("canonical-{stratum}-{name}");
             record.provenance_iri = Some(format!("urn:author:{stratum}"));
@@ -361,17 +364,18 @@ fn ordinary_snapshot_rebuild_keeps_withdrawn_rule_identity_terminal() {
     graph.assert_surface_relation_as(
         child,
         parent,
-        EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::UrlPath,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_URL_PATH),
         "urn:mere:rule:derived-containment:v1".into(),
         None,
     );
     let held = graph
         .retained_relations_between(child, parent)
-        .flat_map(|(_, payload)| payload.held_assertions())
+        .flat_map(|(_, payload)| payload.payload().held_assertions())
         .find(|record| {
-            record.relation_kind() == RelationKind::Containment(ContainmentSubKind::UrlPath)
+            crate::graph::RelationTerm::predicate(&record.predicate)
+                == crate::graph::RelationTerm::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
+                )
         })
         .expect("live URL path derivation exists")
         .clone();
@@ -380,7 +384,7 @@ fn ordinary_snapshot_rebuild_keeps_withdrawn_rule_identity_terminal() {
     let restored = Graph::from_snapshot(&graph.to_snapshot_at(0));
     let rows: Vec<_> = restored
         .retained_relations_between(child, parent)
-        .flat_map(|(_, payload)| payload.assertions())
+        .flat_map(|(_, payload)| payload.payload().assertions())
         .filter(|record| record.statement_id == held.statement_id)
         .collect();
     assert_eq!(
@@ -407,9 +411,7 @@ fn ordinary_legacy_sidecar_rebuild_replaces_only_surface_rule_rows() {
     graph.assert_surface_relation_as(
         child,
         stale_parent,
-        EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::UrlPath,
-        },
+        crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_URL_PATH),
         "urn:legacy:producer".into(),
         None,
     );
@@ -425,8 +427,8 @@ fn ordinary_legacy_sidecar_rebuild_replaces_only_surface_rule_rows() {
         .expect("stale Surface row is serialized");
     edge.assertions = None;
     edge.semantic = None;
-    edge.containment = Some(PersistedContainmentEdgeData {
-        sub_kinds: vec![PersistedContainmentSubKind::UrlPath],
+    edge.containment = Some(crate::persistence::PersistedSubKinds {
+        sub_kinds: vec!["UrlPath".to_owned()],
     });
 
     let restored = Graph::from_snapshot(&legacy);
@@ -442,17 +444,25 @@ fn ordinary_legacy_sidecar_rebuild_replaces_only_surface_rule_rows() {
     assert!(
         restored
             .retained_relations_between(restored_child, restored_stale)
-            .flat_map(|(_, payload)| payload.held_assertions())
-            .all(|record| record.relation_kind()
-                != RelationKind::Containment(ContainmentSubKind::UrlPath)),
+            .flat_map(|(_, payload)| payload.payload().held_assertions())
+            .all(
+                |record| crate::graph::RelationTerm::predicate(&record.predicate)
+                    != crate::graph::RelationTerm::of(
+                        mere::profile::core::ids::REL_CONTAINMENT_URL_PATH
+                    )
+            ),
         "the old Surface sidecar is identified as rebuildable legacy rule output"
     );
     assert!(
         restored
             .retained_relations_between(restored_child, restored_current)
-            .flat_map(|(_, payload)| payload.held_assertions())
-            .any(|record| record.relation_kind()
-                == RelationKind::Containment(ContainmentSubKind::UrlPath)),
+            .flat_map(|(_, payload)| payload.payload().held_assertions())
+            .any(
+                |record| crate::graph::RelationTerm::predicate(&record.predicate)
+                    == crate::graph::RelationTerm::of(
+                        mere::profile::core::ids::REL_CONTAINMENT_URL_PATH
+                    )
+            ),
         "the current URL-derived Surface relation is rebuilt"
     );
 }

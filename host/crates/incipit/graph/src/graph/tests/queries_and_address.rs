@@ -11,11 +11,8 @@
 use super::super::*;
 
 // These connectivity APIs deliberately traverse Surface topology.
-fn surface_group() -> EdgeAssertion {
-    EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::UserGrouped,
-        label: None,
-    }
+fn surface_group() -> crate::graph::RelationClaim {
+    crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED)
 }
 
 // --- MIME / address-kind detection tests ---
@@ -162,10 +159,7 @@ fn hop_distances_shortest_path_and_reachability_use_undirected_connectivity() {
         .assert_relation(
             a,
             d,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Hyperlink,
-                label: None,
-            },
+            crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         )
         .unwrap();
     assert!(matches!(content, RelationKey::Resource(_)));

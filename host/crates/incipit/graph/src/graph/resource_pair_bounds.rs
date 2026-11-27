@@ -13,10 +13,9 @@ use serde::ser::{SerializeSeq, SerializeStruct};
 use serde::{Serialize, Serializer};
 use uuid::Uuid;
 
-use super::{EdgeFamily, EdgePayload, Graph, SemanticStatement};
+use super::{EdgePayload, Graph, SemanticStatement};
 use crate::persistence::PersistedEdge;
 use crate::types::GraphScope;
-use mere::model::edge_data::TraversalData;
 
 /// A bounded pair capture refused without returning any partial rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,13 +153,6 @@ where
 pub(super) struct BorrowedEdge<'a> {
     from_node_id: String,
     to_node_id: String,
-    families: BTreeSet<EdgeFamily>,
-    semantic: Option<()>,
-    traversal: Option<&'a TraversalData>,
-    containment: Option<()>,
-    arrangement: Option<()>,
-    imported: Option<()>,
-    provenance: Option<()>,
     assertions: BorrowedAssertions<'a>,
 }
 
@@ -169,13 +161,6 @@ impl<'a> BorrowedEdge<'a> {
         Self {
             from_node_id: from.to_string(),
             to_node_id: to.to_string(),
-            families: payload.families(),
-            semantic: None,
-            traversal: payload.traversal_data(),
-            containment: None,
-            arrangement: None,
-            imported: None,
-            provenance: None,
             assertions: BorrowedAssertions(payload.assertions()),
         }
     }
@@ -201,9 +186,6 @@ impl Serialize for BorrowedStatement<'_> {
         let mut state = serializer.serialize_struct("PersistedSemanticStatement", 10)?;
         state.serialize_field("statement_id", &statement.statement_id)?;
         state.serialize_field("predicate", &statement.predicate)?;
-        if statement.recognized_sub_kind.is_some() {
-            state.serialize_field("recognized_sub_kind", &statement.recognized_sub_kind)?;
-        }
         if statement.label.is_some() {
             state.serialize_field("label", &statement.label)?;
         }

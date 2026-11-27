@@ -10,7 +10,12 @@ use incipit_session::IncipitSessions;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, SystemTime};
 
-use portolan::{FacetError, FacetId};
+use crate::handlers::{
+    HandlerOffer, HandlerRegistry, OpenAddressV1, handler_from_intent, intent_id,
+};
+use crate::session_item;
+use crate::{GraphSession, MereSessions, Pending, Reverted};
+use attention::decode_view;
 use chirograph::{
     BoundsRelationship, CachePolicy, CardValueV1, ContentHash, EndpointDescriptor,
     IntentInvocation, IntentResult, PortableCardV1, PresentationBinding, PresentationCapability,
@@ -19,25 +24,19 @@ use chirograph::{
     ProjectionSnapshot, ProtocolVersion, ResourceRequest, ResourceResponse, SemanticRole,
 };
 use graphshell_endpoint::{IntentSink, PresentationSource, ProjectionCatalog, ProjectionSource};
-use crate::handlers::{
-    HandlerOffer, HandlerRegistry, OpenAddressV1, handler_from_intent, intent_id,
-};
-use crate::session_item;
+/// The view types a host writes through [`MereHost::set_view_now`].
+pub use incipit::view::ViewIntent as SessionViewIntent;
+use incipit::view::{VIEW_INTENT_SCHEMA, ViewIntent};
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
 use kernel::graph::{CapturedDelta, Graph, NodeFacetStore, NodeKey, RelationKey};
 use kernel::persistence::GraphSnapshot;
 use kernel::time::wall_clock_now;
-use mere::model::RelationKind;
 use mere::model::author::Author;
 use muniment::{Backend, JsonSlots, StoreError};
-/// The view types a host writes through [`MereHost::set_view_now`].
-pub use incipit::view::ViewIntent as SessionViewIntent;
-use incipit::view::{VIEW_INTENT_SCHEMA, ViewIntent};
-use attention::decode_view;
-use crate::{GraphSession, MereSessions, Pending, Reverted};
 use pandect::graph_placement::{PlacementProfile, materialize_snapshot_with};
 use pandect::graph_session::{CommitExtra, LegacyTransactionBackend};
 use pandect::{SessionError, SessionId, ViewKey, ViewState};
+use portolan::{FacetError, FacetId};
 use sceno::{
     Arrangement, Footprint, InstanceId, LinkKey, LinkStratum, ProjectedItem, Rect, Representation,
     RoutedRelation, Scene, Score, Size2, SourceInterner, SourceRef, Transform2, Vec2,
@@ -423,9 +422,9 @@ impl<B: Backend + Clone> MereHost<B> {
                     // The old host's own load, so the first baseline is the
                     // graph it would have opened.
                     let mut graph =
-                        materialize_snapshot_with::<Graph>(&saved.graph, saved.placement).map_err(|error| {
-                            MereHostError::InvalidSnapshot(format!("{HOST_SLOT}: {error}"))
-                        })?;
+                        materialize_snapshot_with::<Graph>(&saved.graph, saved.placement).map_err(
+                            |error| MereHostError::InvalidSnapshot(format!("{HOST_SLOT}: {error}")),
+                        )?;
                     graph.overlay_facets(saved.facets).map_err(|error| {
                         MereHostError::InvalidSnapshot(format!("{HOST_SLOT}: {error}"))
                     })?;
@@ -1248,9 +1247,7 @@ impl<B: Backend> MereHost<B> {
                     .graph_session
                     .views()
                     .filter(|(key, _)| key.app() == self.via)
-                    .filter_map(|(key, state)| {
-                        Some((key.view().to_owned(), decode_view(state)?))
-                    })
+                    .filter_map(|(key, state)| Some((key.view().to_owned(), decode_view(state)?)))
                     .collect(),
                 attention: self.attention_of_app(),
                 session: self.graph_session.id(),
@@ -1522,7 +1519,7 @@ impl<B: Backend> MereHost<B> {
 /// in products (`test-support`).
 #[cfg(any(test, feature = "test-support"))]
 pub fn placement_test_graph() -> Graph {
-    use mere::model::{PersistedEdge, PersistedEdgeFamily, PersistedSemanticStatement};
+    use mere::model::{PersistedEdge, PersistedSemanticStatement};
     let mut graph = Graph::new();
     let ids = [uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2)];
     for (id, iri) in ids
@@ -1537,32 +1534,31 @@ pub fn placement_test_graph() -> Graph {
         );
     }
     let mut snapshot = graph.to_snapshot();
-    snapshot.edges = vec![PersistedEdge {
-        from_node_id: ids[0].to_string(),
-        to_node_id: ids[1].to_string(),
-        families: vec![PersistedEdgeFamily::Semantic],
-        semantic: None,
-        assertions: Some(vec![PersistedSemanticStatement {
-            statement_id: "held-profile-handle".into(),
-            predicate: "urn:mere:profile:held-custom".into(),
-            recognized_sub_kind: None,
-            label: Some("held Surface claim".into()),
-            basis: mere::model::AssertionBasis {
-                note: Some("held Surface claim".into()),
-                ..Default::default()
-            },
-            graph_scope: mere::model::GraphScope::Default,
-            provenance_iri: Some("urn:mere:profile:source".into()),
-            asserted_at_ms: Some(42),
-            first_asserted_ms: Some(42),
-            withdrawn: None,
-        }]),
-        traversal: None,
-        containment: None,
-        arrangement: None,
-        imported: None,
-        provenance: None,
-    }];
+    snapshot.edges = vec![
+        PersistedEdge {
+            from_node_id: ids[0].to_string(),
+            to_node_id: ids[1].to_string(),
+            semantic: None,
+            assertions: Some(vec![PersistedSemanticStatement {
+                statement_id: "held-profile-handle".into(),
+                predicate: "urn:mere:profile:held-custom".into(),
+                label: Some("held Surface claim".into()),
+                basis: mere::model::AssertionBasis {
+                    note: Some("held Surface claim".into()),
+                    ..Default::default()
+                },
+                graph_scope: mere::model::GraphScope::Default,
+                provenance_iri: Some("urn:mere:profile:source".into()),
+                asserted_at_ms: Some(42),
+                first_asserted_ms: Some(42),
+                withdrawn: None,
+            }]),
+            containment: None,
+            imported: None,
+            provenance: None,
+        }
+        .into(),
+    ];
     let mut result = Graph::try_from_recorded_snapshot(&snapshot).unwrap();
     result.install_facets(graph.facets().clone()).unwrap();
     result
@@ -1720,15 +1716,9 @@ fn routed_link_key(
     }
 }
 
-fn relation_kind_label(kind: RelationKind) -> &'static str {
-    match kind {
-        RelationKind::Semantic(_) | RelationKind::OpenPredicate => "semantic",
-        RelationKind::Traversal => "traversal",
-        RelationKind::Containment(_) => "containment",
-        RelationKind::Arrangement(_) => "arrangement",
-        RelationKind::Imported(_) => "imported",
-        RelationKind::Provenance(_) => "provenance",
-    }
+/// A relation's family name, as served scenes give it.
+fn relation_kind_label(kind: &kernel::graph::RelationTerm) -> &'static str {
+    kernel::workspace::family_name(kind.family())
 }
 
 /// The H1 fixture's two explicit handler choices.
@@ -1897,9 +1887,7 @@ mod tests {
                     facets
                         .set(
                             surface_id,
-                            portolan::FacetId::new(
-                                kernel::graph::node_facets::SEMANTIC_PROPERTIES,
-                            ),
+                            portolan::FacetId::new(kernel::graph::node_facets::SEMANTIC_PROPERTIES),
                             serde_json::to_value(vec![property.clone(), property]).unwrap(),
                             &portolan::AcceptAll,
                         )
@@ -2088,7 +2076,6 @@ mod tests {
     #[test]
     fn hosted_projection_lifts_content_and_resource_badges_across_aliases() {
         use kernel::graph::apply::assert_relation;
-        use mere::model::{EdgeAssertion, SemanticSubKind};
         let mut host = MereHost::empty(
             MemoryBackend::new(),
             selected_persona(),
@@ -2138,10 +2125,7 @@ mod tests {
                 graph,
                 first_key,
                 alias_key,
-                EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::Cites,
-                    label: None,
-                },
+                kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
             );
         })
         .unwrap();
@@ -2240,25 +2224,26 @@ mod tests {
             )
             .with_launch(5);
             // The app's `create_address` (engine split D93): one product edit.
-            let create_address = |host: &mut MereHost<MemoryBackend>, address: &str, title: &str| {
-                let id = uuid::Uuid::new_v4();
-                host.mutate_product_graph(|graph| {
-                    let key = kernel::graph::apply::add_node(
-                        graph,
-                        Some(id),
-                        address.to_string(),
-                        kernel::geometry::PortablePoint::new(0.0, 0.0),
-                    );
-                    apply_graph_delta(
-                        graph,
-                        GraphDelta::SetNodeTitle {
-                            key,
-                            title: title.to_string(),
-                        },
-                    );
-                })
-                .map(|_| id)
-            };
+            let create_address =
+                |host: &mut MereHost<MemoryBackend>, address: &str, title: &str| {
+                    let id = uuid::Uuid::new_v4();
+                    host.mutate_product_graph(|graph| {
+                        let key = kernel::graph::apply::add_node(
+                            graph,
+                            Some(id),
+                            address.to_string(),
+                            kernel::geometry::PortablePoint::new(0.0, 0.0),
+                        );
+                        apply_graph_delta(
+                            graph,
+                            GraphDelta::SetNodeTitle {
+                                key,
+                                title: title.to_string(),
+                            },
+                        );
+                    })
+                    .map(|_| id)
+                };
             let first = create_address(&mut host, "https://launch.test/a", "a").unwrap();
             assert_eq!(stamp(&host, first), Some(0), "creating is not navigating");
             navigate(&mut host, first, "https://launch.test/a/next");

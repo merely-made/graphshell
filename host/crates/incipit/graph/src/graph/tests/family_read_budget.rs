@@ -4,7 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-use crate::graph::{ContainmentSubKind, Graph, RelationKind, SemanticStatementSpec};
+use crate::graph::{Graph, SemanticStatementSpec};
 use crate::types::{AssertionBasis, AssertionWithdrawal};
 use std::time::{Duration, Instant};
 
@@ -15,9 +15,8 @@ fn family_read_budget_keeps_fifty_thousand_withdrawals_out_of_held_rows() {
     let mut seed = Graph::new();
     let from = seed.add_node("urn:budget:from".into(), Default::default());
     let to = seed.add_node("urn:budget:to".into(), Default::default());
-    let predicate = RelationKind::Containment(ContainmentSubKind::CollectionMember)
-        .predicate_iri()
-        .unwrap();
+    let predicate =
+        crate::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER);
     for evidence in ["urn:reason:first", "urn:reason:second"] {
         seed.try_assert_relation_statement(
             from,

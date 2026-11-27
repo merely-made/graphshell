@@ -5,23 +5,17 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The exact relation-cell input seam shared by the controller and inspector.
 //! Cell multiplicity is not assertion multiplicity or a measured force value.
-use kernel::graph::{Graph, NodeKey};
-use mere::model::{EdgeFamily, GraphStratum, RelationKind, RelationSelector};
+use kernel::graph::{Graph, NodeKey, RelationTerm};
+use mere::model::relation::legacy;
+use mere::model::{GraphStratum, RelationSelector};
 use scenograph::link::{LinkKey, LinkLegacyMember, LinkSource};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-pub fn selector_for_relation_kind(kind: RelationKind) -> RelationSelector {
-    match kind {
-        RelationKind::Semantic(sub) => RelationSelector::Semantic(sub),
-        RelationKind::OpenPredicate => RelationSelector::Family(EdgeFamily::Semantic),
-        RelationKind::Traversal => RelationSelector::Family(EdgeFamily::Traversal),
-        RelationKind::Containment(sub) => RelationSelector::Containment(sub),
-        RelationKind::Arrangement(sub) => RelationSelector::Arrangement(sub),
-        RelationKind::Imported(sub) => RelationSelector::Imported(sub),
-        RelationKind::Provenance(sub) => RelationSelector::Provenance(sub),
-    }
+/// The selector a cell keys a relation by ([`RelationTerm::selector`]).
+pub fn selector_for_relation_kind(kind: &RelationTerm) -> RelationSelector {
+    kind.selector()
 }
 /// One edge slot per visible projected relation row, including parallel buckets.
 pub fn visible_edges(
@@ -30,7 +24,7 @@ pub fn visible_edges(
 ) -> Vec<(NodeKey, NodeKey)> {
     graph
         .projected_relations()
-        .filter(|(_, row)| !hidden(row.from, row.to, selector_for_relation_kind(row.kind)))
+        .filter(|(_, row)| !hidden(row.from, row.to, selector_for_relation_kind(&row.kind)))
         .map(|(_, row)| (row.from, row.to))
         .collect()
 }
@@ -120,10 +114,9 @@ pub fn inspect_pair_with_link_hides(
                 .id
                 .parse()
                 .map_err(|_| "Invalid target endpoint identity")?;
-            let mut rows = Vec::<(RelationKind, Option<String>)>::new();
+            let mut rows = Vec::<(RelationTerm, Option<String>)>::new();
             rows.extend(bucket.assertions.into_iter().map(|assertion| {
-                let kind = RelationKind::from_predicate_iri(&assertion.predicate)
-                    .unwrap_or(RelationKind::OpenPredicate);
+                let kind = RelationTerm::predicate(&assertion.predicate);
                 (kind, Some(assertion.id))
             }));
             rows.extend(
@@ -134,14 +127,14 @@ pub fn inspect_pair_with_link_hides(
                     .map(|kind| (kind, None)),
             );
             for (kind, assertion) in rows {
-                let selector = selector_for_relation_kind(kind);
+                let selector = selector_for_relation_kind(&kind);
                 let owner = CellOwner {
                     from,
                     to,
                     stratum,
                     source_from,
                     source_to,
-                    selector,
+                    selector: selector.clone(),
                 };
                 let group = cells
                     .entry(serde_json::to_string(&owner).unwrap())
@@ -173,20 +166,19 @@ pub fn inspect_pair_with_link_hides(
     })
 }
 
-fn legacy_relation_kind(member: &LinkLegacyMember) -> Option<RelationKind> {
-    if member.family == "Traversal" {
-        return Some(RelationKind::Traversal);
+/// A legacy member's relation: its family and sub-kind names read as the
+/// IRI they meant, or the traversal family.
+pub(crate) fn legacy_relation_kind(member: &LinkLegacyMember) -> Option<RelationTerm> {
+    if legacy::family_iri(&member.family)
+        == kernel::workspace::iri(kernel::workspace::ids::FAMILY_TRAVERSAL)
+    {
+        return Some(RelationTerm::traversal());
     }
     let sub_kind = member.sub_kind.as_ref()?;
-    let variant = match member.family.as_str() {
-        "Semantic" => "Semantic",
-        "Containment" => "Containment",
-        "Arrangement" => "Arrangement",
-        "Imported" => "Imported",
-        "Provenance" => "Provenance",
-        _ => return None,
-    };
-    serde_json::from_value(serde_json::json!({ (variant): sub_kind })).ok()
+    Some(RelationTerm::predicate(&legacy::predicate_iri(
+        &member.family,
+        sub_kind,
+    )))
 }
 #[cfg(test)]
 #[path = "relationship_topology_tests.rs"]

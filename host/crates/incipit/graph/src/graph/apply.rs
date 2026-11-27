@@ -9,15 +9,15 @@ use hodograph::TransitionKind;
 use uuid::Uuid;
 
 use super::{
-    Coupling, CouplingId, EdgeAssertion, Field, FieldId, FrameLayoutHint, Graph, NavigationTrigger,
-    NodeKey, RelationKey, RelationSelector, SemanticSubKind, Traversal,
+    Coupling, CouplingId, Field, FieldId, FrameLayoutHint, Graph, NavigationTrigger, NodeKey,
+    RelationClaim, RelationKey, RelationSelector, Traversal,
     capture::{
         CapturedDelta, coupling_from_persisted, field_from_persisted,
         persisted_coupling_from_coupling, persisted_field_from_field,
     },
 };
 use crate::persistence::{
-    PersistedCoupling, PersistedEdge, PersistedField, PersistedResourceRecord,
+    PersistedCoupling, PersistedEdge, PersistedField, PersistedResourceRecord, PersistedSurfaceEdge,
 };
 use crate::types::{
     BadgeIcon, ClassificationScheme, ClassificationStatus, GraphScope, ImageRef, ImageRole,
@@ -36,7 +36,7 @@ pub enum GraphDelta {
     AssertRelation {
         from: NodeKey,
         to: NodeKey,
-        assertion: EdgeAssertion,
+        relation: RelationClaim,
         asserter_iri: String,
     },
     RemoveNode {
@@ -50,7 +50,7 @@ pub enum GraphDelta {
     ReplayAssertRelationByIds {
         from_id: Uuid,
         to_id: Uuid,
-        assertion: EdgeAssertion,
+        relation: RelationClaim,
         asserter_iri: String,
     },
     ReplayRemoveNodeById {
@@ -211,7 +211,7 @@ pub enum GraphDelta {
     ReplaySetEdgesByIds {
         from_id: Uuid,
         to_id: Uuid,
-        edges: Vec<PersistedEdge>,
+        edges: Vec<PersistedSurfaceEdge>,
     },
     ReplaySetResourceRecordById {
         resource_id: Uuid,
@@ -593,10 +593,10 @@ pub fn apply_graph_delta(graph: &mut Graph, delta: GraphDelta) -> GraphDeltaResu
         GraphDelta::AssertRelation {
             from,
             to,
-            assertion,
+            relation,
             asserter_iri,
         } => {
-            let edge = graph.assert_relation_as(from, to, assertion, asserter_iri, None);
+            let edge = graph.assert_relation_as(from, to, relation, asserter_iri, None);
             GraphDeltaResult::EdgeAdded(edge)
         },
         GraphDelta::RemoveNode { key } => {
@@ -626,22 +626,22 @@ pub fn apply_graph_delta(graph: &mut Graph, delta: GraphDelta) -> GraphDeltaResu
         GraphDelta::ReplayAssertRelationByIds {
             from_id,
             to_id,
-            assertion,
+            relation,
             asserter_iri,
         } => {
-            let capture_assertion = assertion.clone();
-            let semantic = matches!(assertion, EdgeAssertion::Semantic { .. });
+            let capture_relation = relation.clone();
+            let semantic = relation.is_semantic();
             let edge = graph
                 .get_node_key_by_id(from_id)
                 .zip(graph.get_node_key_by_id(to_id))
                 .and_then(|(from, to)| {
-                    graph.replay_surface_relation_as(from, to, assertion, asserter_iri)
+                    graph.replay_surface_relation_as(from, to, relation, asserter_iri)
                 });
             if edge.is_some() && !semantic {
                 graph.record_delta(&CapturedDelta::ReplayAssertRelationByIds {
                     from_id: from_id.to_string(),
                     to_id: to_id.to_string(),
-                    assertion: capture_assertion,
+                    relation: capture_relation,
                 });
             }
             GraphDeltaResult::EdgeAdded(edge)
@@ -660,7 +660,7 @@ pub fn apply_graph_delta(graph: &mut Graph, delta: GraphDelta) -> GraphDeltaResu
             to_id,
             selector,
         } => {
-            let removed = graph.replay_retract_relations_by_ids(from_id, to_id, selector);
+            let removed = graph.replay_retract_relations_by_ids(from_id, to_id, selector.clone());
             if removed > 0 {
                 graph.record_delta(&CapturedDelta::ReplayRetractRelationsByIds {
                     from_id: from_id.to_string(),
@@ -1594,7 +1594,6 @@ pub fn apply_graph_delta(graph: &mut Graph, delta: GraphDelta) -> GraphDeltaResu
                     to,
                     super::SemanticStatementSpec {
                         predicate,
-                        recognized_sub_kind: None,
                         label: None,
                         graph_scope: GraphScope::Default,
                         provenance_iri: Some(asserter_iri),
@@ -1825,7 +1824,7 @@ pub fn assert_relation(
     graph: &mut Graph,
     from: NodeKey,
     to: NodeKey,
-    assertion: EdgeAssertion,
+    relation: RelationClaim,
 ) -> Option<RelationKey> {
     let asserter_iri = graph.write_author().asserter_iri();
     match apply_graph_delta(
@@ -1833,7 +1832,7 @@ pub fn assert_relation(
         GraphDelta::AssertRelation {
             from,
             to,
-            assertion,
+            relation,
             asserter_iri,
         },
     ) {
@@ -1842,16 +1841,16 @@ pub fn assert_relation(
     }
 }
 
-/// Assert a recognized semantic statement in a specific named-graph scope.
+/// Assert a semantic statement of `predicate` in a specific named-graph scope.
 pub fn assert_semantic_relation_in_scope(
     graph: &mut Graph,
     from: NodeKey,
     to: NodeKey,
-    sub_kind: SemanticSubKind,
+    predicate: &str,
     label: Option<String>,
     graph_scope: GraphScope,
 ) -> Option<RelationKey> {
-    graph.assert_semantic_relation_in_scope(from, to, sub_kind, label, graph_scope)
+    graph.assert_semantic_relation_in_scope(from, to, predicate, label, graph_scope)
 }
 
 /// Assert an open-predicate semantic statement in a specific named-graph scope.

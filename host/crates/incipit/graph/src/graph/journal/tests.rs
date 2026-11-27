@@ -8,7 +8,7 @@ use super::*;
 use crate::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
 use crate::graph::capture::{replay_captured_deltas, replay_captured_deltas_onto};
 use crate::graph::set_captured_delta_hook;
-use crate::graph::{EdgeAssertion, SemanticSubKind, SourceExtent, SourceTime};
+use crate::graph::{SourceExtent, SourceTime};
 use euclid::default::Point2D;
 use muniment::LogId;
 use uuid::Uuid;
@@ -322,10 +322,7 @@ fn the_capture_hook_feeds_the_journal_and_replay_matches_live() {
             asserter_iri: crate::graph::journal::Author::user().asserter_iri(),
             from: a,
             to: b,
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Cites,
-                label: None,
-            },
+            relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
         },
     );
     apply_graph_delta(

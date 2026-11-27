@@ -9,8 +9,12 @@
 use std::collections::HashSet;
 
 use euclid::default::{Box2D, Point2D};
+use kernel::graph::RelationTerm;
 use kernel::graph::{Graph, NodeKey};
-use mere::model::{EdgeFamily, RelationKind, RelationSelector};
+use kernel::workspace::ids as ws;
+use mere::model::RelationSelector;
+use mere::profile::core::ids as core;
+use mere::profile::intern::TermId;
 use paint_list_api::{ColorF, PaintCmd};
 use scenograph::link::{
     LinkAssertion, LinkKey, LinkLegacyMember, LinkPairReading, LinkSource, LinkStratum,
@@ -300,29 +304,11 @@ fn visible_link_geometry_inner(
 mod self_link_tests;
 
 fn selector_for_link_assertion(assertion: &LinkAssertion) -> Option<RelationSelector> {
-    Some(
-        RelationKind::from_predicate_iri(&assertion.predicate)
-            .map(super::relationship_topology::selector_for_relation_kind)
-            .unwrap_or(RelationSelector::Family(EdgeFamily::Semantic)),
-    )
+    Some(RelationTerm::predicate(&assertion.predicate).selector())
 }
 
 fn selector_for_legacy_member(member: &LinkLegacyMember) -> Option<RelationSelector> {
-    if member.family == "Traversal" {
-        return Some(RelationSelector::Family(EdgeFamily::Traversal));
-    }
-    let sub_kind = member.sub_kind.as_ref()?;
-    let variant = match member.family.as_str() {
-        "Semantic" => "Semantic",
-        "Containment" => "Containment",
-        "Arrangement" => "Arrangement",
-        "Imported" => "Imported",
-        "Provenance" => "Provenance",
-        _ => return None,
-    };
-    let kind: RelationKind =
-        serde_json::from_value(serde_json::json!({ (variant): sub_kind })).ok()?;
-    Some(selector_for_relation_kind(kind))
+    super::relationship_topology::legacy_relation_kind(member).map(|kind| kind.selector())
 }
 
 #[derive(Clone, Debug)]
@@ -412,7 +398,7 @@ pub(crate) fn link_overlay_with_assertion_hides(
 
 pub(crate) use super::relationship_topology::selector_for_relation_kind;
 
-pub(crate) fn edge_cell_for_relation(from: NodeKey, to: NodeKey, kind: RelationKind) -> EdgeCell {
+pub(crate) fn edge_cell_for_relation(from: NodeKey, to: NodeKey, kind: &RelationTerm) -> EdgeCell {
     EdgeCell {
         from,
         to,
@@ -424,14 +410,15 @@ fn endpoint_pair(a: NodeKey, b: NodeKey) -> (NodeKey, NodeKey) {
     if a <= b { (a, b) } else { (b, a) }
 }
 
-pub(crate) fn relation_family_color(family: EdgeFamily) -> ColorF {
+/// A family's stroke color; a family no table here holds draws as semantic.
+pub(crate) fn relation_family_color(family: TermId) -> ColorF {
     match family {
-        EdgeFamily::Semantic => ColorF::new(0.93, 0.70, 0.34, 0.76),
-        EdgeFamily::Traversal => ColorF::new(0.55, 0.72, 0.92, 0.62),
-        EdgeFamily::Containment => ColorF::new(0.47, 0.80, 0.58, 0.70),
-        EdgeFamily::Arrangement => ColorF::new(0.75, 0.63, 0.92, 0.70),
-        EdgeFamily::Imported => ColorF::new(0.50, 0.78, 0.82, 0.68),
-        EdgeFamily::Provenance => ColorF::new(0.90, 0.58, 0.68, 0.72),
+        ws::FAMILY_TRAVERSAL => ColorF::new(0.55, 0.72, 0.92, 0.62),
+        core::FAMILY_CONTAINMENT => ColorF::new(0.47, 0.80, 0.58, 0.70),
+        ws::FAMILY_ARRANGEMENT => ColorF::new(0.75, 0.63, 0.92, 0.70),
+        core::FAMILY_IMPORTED => ColorF::new(0.50, 0.78, 0.82, 0.68),
+        core::FAMILY_PROVENANCE => ColorF::new(0.90, 0.58, 0.68, 0.72),
+        _ => ColorF::new(0.93, 0.70, 0.34, 0.76),
     }
 }
 

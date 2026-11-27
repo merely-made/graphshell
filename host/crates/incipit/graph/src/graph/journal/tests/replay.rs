@@ -35,10 +35,7 @@ fn replay_reproduces_visit_stamps_and_statement_ids() {
             asserter_iri: crate::graph::journal::Author::user().asserter_iri(),
             from: a,
             to: b,
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Cites,
-                label: None,
-            },
+            relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
         },
     );
     apply_graph_delta(
@@ -192,10 +189,7 @@ fn records_and_replays_reconstruct_the_graph() {
     journal.record(CapturedDelta::ReplayAssertRelationByIds {
         from_id: Uuid::from_u128(1).to_string(),
         to_id: Uuid::from_u128(2).to_string(),
-        assertion: EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: None,
-        },
+        relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
     });
     journal.record(CapturedDelta::ReplaySetNodeTitleById {
         node_id: Uuid::from_u128(1).to_string(),
@@ -219,10 +213,7 @@ fn prefix_cursors_replay_historical_graphs_without_touching_live_history() {
     journal.record(CapturedDelta::ReplayAssertRelationByIds {
         from_id: Uuid::from_u128(1).to_string(),
         to_id: Uuid::from_u128(2).to_string(),
-        assertion: EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: None,
-        },
+        relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
     });
 
     assert_eq!(journal.earliest_cursor(), Seq(0));

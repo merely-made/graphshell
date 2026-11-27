@@ -59,21 +59,14 @@ fn set_record(graph: &mut Graph, iri: &str, properties: &[NodeProperty]) {
 
 /// One row from `from` to `to` carrying the statement `handle`.
 fn row(from: Uuid, to: Uuid, handle: &str) -> PersistedEdge {
-    claim(from, to, handle, "urn:edge:predicate", None)
+    claim(from, to, handle, "urn:edge:predicate")
 }
 
-fn claim(
-    from: Uuid,
-    to: Uuid,
-    handle: &str,
-    predicate: &str,
-    recognized_sub_kind: Option<SemanticSubKind>,
-) -> PersistedEdge {
+fn claim(from: Uuid, to: Uuid, handle: &str, predicate: &str) -> PersistedEdge {
     let mut payload = EdgePayload::new();
     payload.push_persisted_semantic_statement(SemanticStatement {
         statement_id: handle.into(),
         predicate: predicate.into(),
-        recognized_sub_kind,
         label: None,
         graph_scope: GraphScope::User,
         provenance_iri: Some("urn:edge:author".into()),
@@ -91,7 +84,7 @@ fn replace_resource_edges(
     to: Uuid,
     handles: &[&str],
 ) -> GraphDeltaResult {
-    let edges = handles.iter().map(|h| row(from, to, h)).collect();
+    let edges = handles.iter().map(|h| row(from, to, h).into()).collect();
     apply_graph_delta(
         graph,
         GraphDelta::ReplaySetResourceEdgesByIds {
@@ -108,7 +101,7 @@ fn replace_surface_edges(
     to: Uuid,
     handles: &[&str],
 ) -> GraphDeltaResult {
-    let edges = handles.iter().map(|h| row(from, to, h)).collect();
+    let edges = handles.iter().map(|h| row(from, to, h).into()).collect();
     apply_graph_delta(
         graph,
         GraphDelta::ReplaySetEdgesByIds {
@@ -425,15 +418,15 @@ fn legacy_migration_reads_its_source_through_the_staged_state_repeated_rows_incl
     for (id, url) in [(a, "https://a.test/"), (b, "https://b.test/")] {
         add_node(&mut baseline, Some(id), url.into(), Default::default());
     }
-    let cites = SemanticSubKind::Cites;
-    let copy = claim(a, b, "legacy-copy", predicate_iri(cites), Some(cites));
+    let cites = mere::profile::core::ids::REL_CITES;
+    let copy = claim(a, b, "legacy-copy", mere::profile::core::iri(cites));
     let mut journal = GraphJournal::new();
     journal.record_as(
         Author::user(),
         CapturedDelta::ReplaySetEdgesByIds {
             from_id: a.to_string(),
             to_id: b.to_string(),
-            edges: vec![copy.clone(), copy],
+            edges: vec![copy.clone().into(), copy.into()],
         },
     );
 

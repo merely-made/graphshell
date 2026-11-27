@@ -13,9 +13,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use kernel::geometry::PortablePoint;
+use kernel::graph::RelationClaim;
 use kernel::graph::{Graph, SharedNavigationMemory, apply};
+use kernel::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER;
 use mere::dataset::View;
-use mere::model::{ArrangementSubKind, EdgeAssertion};
 use oxrdf::vocab::rdf;
 use oxrdf::{Literal, NamedNode, Quad, Term};
 use uuid::Uuid;
@@ -62,7 +63,7 @@ pub fn export(graph: &Graph, origin: Uuid) -> Result<String> {
     history::write(graph, &mut out)?;
     let mut frames = std::collections::BTreeSet::new();
     for relation in graph.arrangement_edges() {
-        if relation.sub_kind == ArrangementSubKind::FrameMember {
+        if relation.predicate == REL_ARRANGEMENT_FRAME_MEMBER {
             let from = graph
                 .get_node(relation.from)
                 .ok_or("missing frame surface")?
@@ -122,9 +123,7 @@ pub fn reopen(text: &str) -> Result<ReopenedTrail> {
             &mut graph,
             from,
             to,
-            EdgeAssertion::Arrangement {
-                sub_kind: ArrangementSubKind::FrameMember,
-            },
+            RelationClaim::of(REL_ARRANGEMENT_FRAME_MEMBER),
         )
         .ok_or("frame membership could not be restored")?;
     }

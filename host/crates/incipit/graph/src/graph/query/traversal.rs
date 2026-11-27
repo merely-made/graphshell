@@ -338,7 +338,7 @@ impl Graph {
                         if !selectors.is_empty()
                             && !selectors
                                 .iter()
-                                .any(|&selector| edge.weight().has_relation(selector))
+                                .any(|selector| edge.weight().has_relation(selector))
                         {
                             continue;
                         }
@@ -379,7 +379,7 @@ impl Graph {
         selectors: &[super::super::RelationSelector],
     ) -> bool {
         self.edges_between_undirected(a, b)
-            .any(|(_, payload)| selectors.iter().any(|&s| payload.has_relation(s)))
+            .any(|(_, payload)| selectors.iter().any(|s| payload.has_relation(s)))
     }
 
     /// Strongly connected components in the directed graph.

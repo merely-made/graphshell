@@ -1,0 +1,54 @@
+# Graphshell's workspace pack (declared-lens D13, D20, D22): the surface
+# terms the core pack leaves out. Traversal is a family with no predicate;
+# arrangement's three predicates live on the surface, and tile groups and
+# split pairs last only while the session does. build.rs compiles it and
+# emits the id constants; P7 grows it.
+
+id = "pack:workspace"
+version = "0.1.0"
+kind = ["vocabulary", "lens"]
+licence = "MPL-2.0"
+credit = ["Mark Alan Boykin"]
+provides = ["rel:arrangement.", "family:traversal", "family:arrangement"]
+requires = [{ pack = "pack:core", version = "0.1.0" }]
+
+[prefixes]
+pack = "https://mere.computer/packs/"
+rel = "https://mere.computer/ns/rel#"
+family = "https://mere.computer/ns/family#"
+axis = "https://mere.computer/ns/axis#"
+stratum = "https://mere.computer/ns/stratum#"
+durability = "https://mere.computer/ns/durability#"
+
+[lens]
+
+[[vocabulary.terms]]
+iri = "family:traversal"
+kind = "family"
+labels = { en = "traversal" }
+
+[[vocabulary.terms]]
+iri = "family:arrangement"
+kind = "family"
+labels = { en = "arrangement" }
+
+[[vocabulary.terms]]
+iri = "rel:arrangement.frame-member"
+kind = "predicate"
+family = "family:arrangement"
+axes = { "axis:stratum" = "stratum:surface" }
+labels = { en = "frame-member" }
+
+[[vocabulary.terms]]
+iri = "rel:arrangement.tile-group"
+kind = "predicate"
+family = "family:arrangement"
+axes = { "axis:stratum" = "stratum:surface", "axis:durability" = "durability:session" }
+labels = { en = "tile-group" }
+
+[[vocabulary.terms]]
+iri = "rel:arrangement.split-pair"
+kind = "predicate"
+family = "family:arrangement"
+axes = { "axis:stratum" = "stratum:surface", "axis:durability" = "durability:session" }
+labels = { en = "split-pair" }

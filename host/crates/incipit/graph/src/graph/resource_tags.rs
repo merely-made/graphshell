@@ -83,7 +83,6 @@ impl Graph {
         let statement = SemanticStatement::new(
             TAGGED_WITH_IRI.into(),
             None,
-            None,
             GraphScope::Default,
             Some(self.write_author().asserter_iri()),
             Some(Self::epoch_ms()),
@@ -101,7 +100,6 @@ impl Graph {
     ) -> Result<bool, ContentError> {
         let statement = SemanticStatement::new(
             TAGGED_WITH_IRI.into(),
-            None,
             None,
             GraphScope::Default,
             Some(asserter_iri),

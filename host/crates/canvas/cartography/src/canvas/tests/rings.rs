@@ -65,7 +65,6 @@ fn strategy_cache_tracks_visible_payload_and_resource_rebinding() {
                 b,
                 SemanticStatementSpec {
                     predicate: claim.predicate,
-                    recognized_sub_kind: claim.recognized_sub_kind,
                     label: Some("edited metadata".into()),
                     basis: Default::default(),
                     graph_scope: claim.graph_scope,
@@ -260,8 +259,7 @@ fn strategy_cache_tracks_exact_assertion_insertions_and_retractions() {
     let mut canvas = Canvas::with_graph(graph);
     let exact = |id: &str| SemanticStatement {
         statement_id: id.into(),
-        predicate: mere::model::predicate_iri(SemanticSubKind::UserGrouped).into(),
-        recognized_sub_kind: Some(SemanticSubKind::UserGrouped),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED).into(),
         label: Some(id.into()),
         basis: mere::model::AssertionBasis {
             note: Some(id.into()),

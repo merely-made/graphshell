@@ -16,7 +16,6 @@ use fleece::clip::{ClipFragment, clip_title};
 use incipit::forme::GraphMemberId;
 use kernel::graph::{Graph, NodeKey};
 use kernel::types::{ImageRef, ImageRole};
-use mere::model::{EdgeAssertion, ProvenanceSubKind};
 
 /// Insert an already formatted clip and relate it to its source node.
 ///
@@ -74,9 +73,7 @@ pub fn write_clip_node(
         graph,
         clip_key,
         source_key,
-        EdgeAssertion::Provenance {
-            sub_kind: ProvenanceSubKind::ClippedFrom,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM),
     );
     member
 }
@@ -84,8 +81,8 @@ pub fn write_clip_node(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kernel::graph::fixtures::GraphFixtures;
     use kernel::graph::RelationKey;
+    use kernel::graph::fixtures::GraphFixtures;
     use mere::model::RelationSelector;
 
     #[test]
@@ -120,8 +117,10 @@ mod tests {
                 .projected_relations_between(clip_key, source)
                 .any(|(key, payload)| {
                     matches!(key, RelationKey::Resource(_))
-                        && payload.has_relation(RelationSelector::Provenance(
-                            ProvenanceSubKind::ClippedFrom,
+                        && payload.has_relation(&RelationSelector::predicate(
+                            mere::profile::core::iri(
+                                mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM,
+                            ),
                         ))
                 })
         );

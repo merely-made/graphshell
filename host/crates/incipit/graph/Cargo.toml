@@ -59,9 +59,6 @@ uuid = { version = "1", features = ["serde", "v5"] }
 euclid = { version = "0.22", features = ["serde"] }
 # Captured facets are decimal JSON and must replay to the same floating-point bits.
 serde_json = { version = "1.0", features = ["float_roundtrip"] }
-# Enum derives (FromRepr / EnumIter) for the relation taxonomy's recognized
-# core — replaces the hand-written ordinal mirror tables in edge_taxonomy.rs.
-strum = { version = "0.28", features = ["derive"] }
 # The generic container-graph substrate. mere's Node implements its capability
 # traits (Identified / Addressed / Labeled), the first step of the graph re-base
 # onto chartulary. Git sibling; local checkout via the gitignored
@@ -75,6 +72,14 @@ muniment.workspace = true
 # Persistent maps for the handle, URL and Resource-to-Surface indexes, so a
 # graph clone shares them whole (engine split D167).
 rpds = "1.2.1"
+# The workspace pack's loader inputs (declared-lens D13): its origin and trust
+# envelope, and the term kinds its rows carry. Already in the tree through mere.
+eidetic = { version = ">=0.0.3", default-features = false, git = "https://github.com/merely-made/eidetic.git", branch = "main" }
+
+[build-dependencies]
+# build.rs compiles the workspace pack's authored TOML, as Mere's does the core
+# pack, so the TOML parser stays out of the run-time graph.
+eidetic = { version = ">=0.0.3", default-features = false, features = ["pack-authoring"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 uuid = { version = "1", features = ["serde", "v4"] }

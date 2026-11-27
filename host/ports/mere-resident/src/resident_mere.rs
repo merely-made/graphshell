@@ -28,6 +28,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::MereSessions;
 use crate::door::app_broker::{AppEndpointCatalog, WeakAppEndpointCatalog};
 use crate::resident_reservoir::ResidentReservoir;
 use chirograph::{
@@ -38,17 +39,14 @@ use chirograph::{
     ProjectionOffer, ProjectionRequest, ProjectionSession, ProjectionSnapshot, ProtocolVersion,
     ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest, SemanticRole,
 };
-use crate::MereSessions;
-use graphshell_host::handlers::HandlerRegistry;
-use graphshell_host::mere_host::{MereHost, MereHostError, SelectedPersonaRef};
 use djinn::door::app_admission::AppRouteGrants;
-use ostiary::app_admission::{AppId, AppRequest, AppRouteId};
-use ostiary::route::ResidentEndpointRoute;
 use graphshell_endpoint::{
     IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
     ResumableProjectionSource,
 };
+use graphshell_host::handlers::HandlerRegistry;
 use graphshell_host::lifecycle::AdmittedEndpointContext;
+use graphshell_host::mere_host::{MereHost, MereHostError, SelectedPersonaRef};
 use incipit_session::access::AccessContext;
 use mere_overmap::wire::{
     self as session_item, ARCHIVE_SCHEMA, ARCHIVE_SOURCE, ATTACH_SESSION_INTENT, ApplyEditsV1,
@@ -60,6 +58,8 @@ use mere_overmap::wire::{
     SessionsActionV1, SetAttentionV1, SetViewV1, StepV1, TRASH_SESSION_INTENT,
 };
 use muniment::{DirectoryBackend, JsonSlots, RedbBackend};
+use ostiary::app_admission::{AppId, AppRequest, AppRouteId};
+use ostiary::route::ResidentEndpointRoute;
 use pandect::{
     Author, GraphSessionManifest, MereApplicationAccess, MereId, MereRecord, SessionId,
     open_mere_archive_backend, open_mere_backend,
@@ -127,8 +127,8 @@ pub struct MereRoutes {
 }
 
 use crate::domain_registry::{
-    DomainNotRegistered, DomainRegistration, DomainRegistry, Installed, ProfileLookup, RegisteredDomain,
-    RegistryError, Unregistered,
+    DomainNotRegistered, DomainRegistration, DomainRegistry, Installed, ProfileLookup,
+    RegisteredDomain, RegistryError, Unregistered,
 };
 
 /// What the boot owner reads from the persona's settings once per process.
@@ -172,7 +172,10 @@ impl MereRoutes {
     /// Seal retained page text through `sealing` (the custodian's retained
     /// payload lane) and pause keeping while it is locked or unavailable.
     /// Composed before any route is served.
-    pub fn with_retained_sealing(mut self, sealing: crate::retained_custody::RetainedSealing) -> Self {
+    pub fn with_retained_sealing(
+        mut self,
+        sealing: crate::retained_custody::RetainedSealing,
+    ) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("compose retained sealing before serving routes")
             .retained = sealing;
@@ -222,7 +225,10 @@ impl MereRoutes {
             .iter()
             .map(|(domain, installed)| RegisteredDomain {
                 domain: domain.clone(),
-                owner: installed.owner.as_ref().map(|owner| owner.as_str().to_string()),
+                owner: installed
+                    .owner
+                    .as_ref()
+                    .map(|owner| owner.as_str().to_string()),
                 version: installed.version.to_string(),
                 authority: installed.kind.to_string(),
             })
@@ -237,7 +243,9 @@ impl MereRoutes {
     ) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("set profile authority before serving routes")
-            .profile_lookup = Some(Arc::new(move |id| Ok(!host.is_locked() && host.has_profile(id).unwrap_or(false))));
+            .profile_lookup = Some(Arc::new(move |id| {
+            Ok(!host.is_locked() && host.has_profile(id).unwrap_or(false))
+        }));
         self
     }
 
@@ -260,7 +268,10 @@ impl MereRoutes {
                 grants,
                 registered: BTreeMap::new(),
                 // Product domains are refused until registered, with or without a registry.
-                reserved: BTreeSet::from(["divination".to_string(), personal_facts::DOMAIN.to_string()]),
+                reserved: BTreeSet::from([
+                    "divination".to_string(),
+                    personal_facts::DOMAIN.to_string(),
+                ]),
                 unregistered: Unregistered::default(),
                 handlers: HandlerRegistry::default(),
                 turnstone_view_handoff: false,
@@ -531,7 +542,9 @@ impl MereRoutes {
             .map_err(|error| error.to_string())?;
         let grants = self.inner.grants.clone();
         catalog
-            .update(|catalog| register_mere_routes(catalog, &route, &ambient, &shared, &grants, true))
+            .update(|catalog| {
+                register_mere_routes(catalog, &route, &ambient, &shared, &grants, true)
+            })
             .await
             .map_err(|error| error.to_string())?;
         if let Some(remote) = &self.inner.remote {
@@ -817,7 +830,10 @@ impl ResumableProjectionSource for AccessEndpoint {
             .request;
         // Current only for the acknowledged engine revision too; every gap
         // is a fresh keyframe, nothing retained (engine split D206).
-        Ok(chirograph::keyframe_reply(&request, self.snapshot(projection)?))
+        Ok(chirograph::keyframe_reply(
+            &request,
+            self.snapshot(projection)?,
+        ))
     }
 }
 
@@ -906,8 +922,10 @@ impl MereShared {
         let mut sessions = Vec::new();
         if let Ok(parsed) = incipit_session::graph_codicil::parse_codicil_id(id)
             && let Ok(Some(codicil)) =
-                incipit_session::graph_codicil::load_profiled_graph_codicil_sealed(store, None, parsed)
-                    .await
+                incipit_session::graph_codicil::load_profiled_graph_codicil_sealed(
+                    store, None, parsed,
+                )
+                .await
         {
             sessions = codicil
                 .codicil
@@ -1451,7 +1469,10 @@ impl MereEndpoint {
                         value: session.as_uuid().to_string(),
                     });
                 let card = PortableCardV1 {
-                    title: format!("Codicil {}", incipit_session::graph_codicil::codicil_short_id(&id)),
+                    title: format!(
+                        "Codicil {}",
+                        incipit_session::graph_codicil::codicil_short_id(&id)
+                    ),
                     values: vec![
                         CardValueV1 {
                             label: "Codicil".into(),
@@ -1492,7 +1513,10 @@ impl MereEndpoint {
 
     fn invoke_archive(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
         if intent.observed_epoch != SESSIONS_EPOCH {
-            return Ok(IntentResult::stale(SESSIONS_EPOCH, self.sessions_revision()));
+            return Ok(IntentResult::stale(
+                SESSIONS_EPOCH,
+                self.sessions_revision(),
+            ));
         }
         let outcome = (|| -> Result<Option<(SessionId, SharedHost)>, String> {
             let payload: ArchiveActionV1 =
@@ -1515,14 +1539,15 @@ impl MereEndpoint {
                         let host = shared.host(id).await?;
                         let mut host = host.lock().await;
                         let payload = host.graph_session().profiled_codicil_payload();
-                        let id = incipit_session::graph_codicil::save_profiled_session_codicil_checked(
-                            &mut store,
-                            payload,
-                            incipit_session::graph_codicil::archive_timestamp(),
-                            |graph| shared.validate(graph),
-                        )
-                        .await
-                        .map_err(|e| e.to_string())?;
+                        let id =
+                            incipit_session::graph_codicil::save_profiled_session_codicil_checked(
+                                &mut store,
+                                payload,
+                                incipit_session::graph_codicil::archive_timestamp(),
+                                |graph| shared.validate(graph),
+                            )
+                            .await
+                            .map_err(|e| e.to_string())?;
                         host.archive_receipt(&app, id.to_string())
                             .await
                             .map_err(|e| e.to_string())?;
@@ -1580,7 +1605,10 @@ impl MereEndpoint {
         // A step names its session by id, so it is taken at any revision of
         // the list (§7 item 33), though not across an epoch.
         if intent.observed_epoch != SESSIONS_EPOCH {
-            return Ok(IntentResult::stale(SESSIONS_EPOCH, self.sessions_revision()));
+            return Ok(IntentResult::stale(
+                SESSIONS_EPOCH,
+                self.sessions_revision(),
+            ));
         }
         if matches!(
             intent.intent.as_str(),
@@ -1868,21 +1896,17 @@ impl MereEndpoint {
                 return (IntentResult::Rejected { reason }, None);
             }
             if intent.observed_epoch != host.projection_epoch() {
-                let stale = IntentResult::stale(
-                    host.projection_epoch(),
-                    host.projection_revision(),
-                );
+                let stale =
+                    IntentResult::stale(host.projection_epoch(), host.projection_revision());
                 return (stale, None);
             }
             let outcome = match chirograph::wire::decode::<SetAttentionV1>(&intent.payload) {
-                Ok(payload) if payload.schema == session_item::SET_ATTENTION_SCHEMA => {
-                    async {
-                        host.load_attention().await?;
-                        host.set_attention(&app, &payload.view, payload.state).await
-                    }
-                    .await
-                    .map_err(|error| error.to_string())
-                },
+                Ok(payload) if payload.schema == session_item::SET_ATTENTION_SCHEMA => async {
+                    host.load_attention().await?;
+                    host.set_attention(&app, &payload.view, payload.state).await
+                }
+                .await
+                .map_err(|error| error.to_string()),
                 Ok(payload) => Err(format!("unknown attention schema {:?}", payload.schema)),
                 Err(error) => Err(format!("invalid attention payload: {error}")),
             };
@@ -2049,10 +2073,7 @@ impl MereEndpoint {
                                 .expected_revision
                                 .is_some_and(|expected| expected != revision)
                             {
-                                return (
-                                    Ok(IntentResult::stale(epoch, revision)),
-                                    None,
-                                );
+                                return (Ok(IntentResult::stale(epoch, revision)), None);
                             }
                             host.transact_edits(&app, payload.edits)
                                 .await
@@ -2241,9 +2262,7 @@ impl IntentSink for MereEndpoint {
             MERE_SESSIONS if intent.intent == SAVE_CODICIL_INTENT => self.invoke_archive(intent),
             MERE_SESSIONS => self.invoke_sessions(intent),
             MERE_ARCHIVE => self.invoke_archive(intent),
-            MERE_GRAPH if retained::is_retained_intent(&intent) => {
-                self.invoke_retained(intent)
-            },
+            MERE_GRAPH if retained::is_retained_intent(&intent) => self.invoke_retained(intent),
             MERE_GRAPH => self.invoke_graph(intent),
             MERE_NOTES => self.invoke_notes(intent),
             other => Ok(IntentResult::Rejected {
@@ -2315,11 +2334,10 @@ mod tests {
         request
     }
     use djinn::door::app_admission::AllowedAppRoutes;
-    use ostiary::app_admission::{AppHello, AppRouteId};
     use graphshell_host::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpointSession};
-    use mere::model::{ContainmentSubKind, EdgeAssertion, SemanticSubKind};
     use mere_overmap::route as mere_route;
     use mere_view::{MereViewModel, MereViewRequest, SessionStep};
+    use ostiary::app_admission::{AppHello, AppRouteId};
     use pandect::{Change, ChangeKind, mere_dir};
     use uuid::Uuid;
 
@@ -2420,7 +2438,6 @@ mod tests {
         );
     }
 
-
     fn node(n: u128) -> kernel::graph::CapturedDelta {
         kernel::graph::CapturedDelta::ReplayAddNodeWithIdIfMissing {
             id: Uuid::from_u128(n).to_string(),
@@ -2435,7 +2452,6 @@ mod tests {
             title: title.to_string(),
         }
     }
-
 
     fn projection(session: &mut ResidentEndpointSession, index: usize) -> ProjectionSnapshot {
         let request = session.describe().projections[index].request.clone();
@@ -2507,12 +2523,18 @@ mod tests {
         let edits = ApplyEditsV1::new(vec![node(1)]);
         let send = |payload| on_item(&start, session_item::APPLY_EDITS_INTENT, payload);
         let json = send(serde_json::to_vec(&edits).unwrap());
-        assert!(matches!(app.invoke(json).unwrap(), IntentResult::Rejected { .. }));
+        assert!(matches!(
+            app.invoke(json).unwrap(),
+            IntentResult::Rejected { .. }
+        ));
         let canonical = chirograph::wire::encode(&edits).unwrap();
         assert!((0xa0..0xb8).contains(&canonical[0]), "a small map");
         let mut loose = vec![0xb8, canonical[0] - 0xa0];
         loose.extend_from_slice(&canonical[1..]);
-        assert!(matches!(app.invoke(send(loose)).unwrap(), IntentResult::Rejected { .. }));
+        assert!(matches!(
+            app.invoke(send(loose)).unwrap(),
+            IntentResult::Rejected { .. }
+        ));
         assert_eq!(app.invoke(send(canonical)).unwrap(), IntentResult::Accepted);
     }
 
@@ -2522,10 +2544,15 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../crates/script/authority-host/guest/target/wasm32-wasip2/release/authority_fixture_guest.wasm"
         );
-        let bytes = std::fs::read(path).expect("the fixture guest is built by authority-host's build.rs");
+        let bytes =
+            std::fs::read(path).expect("the fixture guest is built by authority-host's build.rs");
         let runtime = Arc::new(
-            crate::authority_guest::GuestRuntime::load("fixture", &bytes, &crate::authority_guest::component_hash(&bytes))
-                .unwrap(),
+            crate::authority_guest::GuestRuntime::load(
+                "fixture",
+                &bytes,
+                &crate::authority_guest::component_hash(&bytes),
+            )
+            .unwrap(),
         );
         let fixture = fixture_with_validator(0x6775, "fixture", Some(runtime.validator())).await;
         let mut app = fixture.attach("turnstone").await;
@@ -2539,9 +2566,16 @@ mod tests {
             app.invoke(apply(&current, vec![node(2), retitle(1, "Forbidden")])).unwrap(),
             IntentResult::Rejected { reason } if reason.contains("fixture forbids")
         ));
-        assert_eq!(nodes(&graph(&mut app)), 1, "the refused batch changed nothing");
+        assert_eq!(
+            nodes(&graph(&mut app)),
+            1,
+            "the refused batch changed nothing"
+        );
         let stats = runtime.stats();
-        assert!(stats.calls >= 2 && stats.refused >= 1 && stats.trapped == 0, "{stats:?}");
+        assert!(
+            stats.calls >= 2 && stats.refused >= 1 && stats.trapped == 0,
+            "{stats:?}"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -3055,8 +3089,11 @@ mod tests {
                 .invoke(on_item(
                     &other,
                     session_item::SET_VIEW_INTENT,
-                    chirograph::wire::encode(&SetViewV1::new("reading", incipit::view::ViewIntent::default()))
-                        .unwrap()
+                    chirograph::wire::encode(&SetViewV1::new(
+                        "reading",
+                        incipit::view::ViewIntent::default()
+                    ))
+                    .unwrap()
                 ))
                 .unwrap(),
             IntentResult::Accepted
@@ -3803,7 +3840,10 @@ mod tests {
             .unwrap();
         drive_common_panel(&mut panel, &mut endpoint, false);
         assert!(panel.view_saved());
-        assert_eq!(panel.saved_attention().focus.as_deref(), Some("https://1.test/"));
+        assert_eq!(
+            panel.saved_attention().focus.as_deref(),
+            Some("https://1.test/")
+        );
         assert_eq!(panel.saved_view().strategy.as_deref(), Some("grid.default"));
         let saved = panel.saved_view().clone();
         let current = graph(&mut endpoint);
@@ -4993,19 +5033,20 @@ mod tests {
         assert_eq!(label_of(&read.model, 2).as_deref(), Some("Branch two"));
     }
 
-    fn relate(from: u128, to: u128, assertion: EdgeAssertion) -> kernel::graph::CapturedDelta {
+    fn relate(
+        from: u128,
+        to: u128,
+        assertion: kernel::graph::RelationClaim,
+    ) -> kernel::graph::CapturedDelta {
         kernel::graph::CapturedDelta::ReplayAssertRelationByIds {
             from_id: Uuid::from_u128(from).to_string(),
             to_id: Uuid::from_u128(to).to_string(),
-            assertion,
+            relation: assertion,
         }
     }
 
-    fn semantic(sub_kind: SemanticSubKind) -> EdgeAssertion {
-        EdgeAssertion::Semantic {
-            sub_kind,
-            label: None,
-        }
+    fn semantic(sub_kind: mere::profile::intern::TermId) -> kernel::graph::RelationClaim {
+        kernel::graph::RelationClaim::of(sub_kind)
     }
 
     /// The route as the adapter reads it: both projections, the cards they
@@ -5062,14 +5103,14 @@ mod tests {
             node(1),
             node(2),
             retitle(1, "Alpha"),
-            relate(1, 2, semantic(SemanticSubKind::Hyperlink)),
-            relate(1, 2, semantic(SemanticSubKind::UserGrouped)),
+            relate(1, 2, semantic(mere::profile::core::ids::REL_HYPERLINK)),
+            relate(1, 2, semantic(mere::profile::core::ids::REL_USER_GROUPED)),
             relate(
                 1,
                 2,
-                EdgeAssertion::Containment {
-                    sub_kind: ContainmentSubKind::UserFolder,
-                },
+                kernel::graph::RelationClaim::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER,
+                ),
             ),
         ];
         assert_eq!(
@@ -5122,21 +5163,15 @@ mod tests {
         let material = disclosed_graph(&mut knot, &projected).into_graph().unwrap();
         let source_kinds: Vec<_> = material.relations().map(|r| r.kind).collect();
         assert_eq!(source_kinds.len(), 3);
-        assert!(
-            source_kinds.contains(&mere::model::RelationKind::Containment(
-                ContainmentSubKind::UserFolder
-            ))
-        );
-        assert!(
-            source_kinds.contains(&mere::model::RelationKind::Semantic(
-                SemanticSubKind::Hyperlink
-            ))
-        );
-        assert!(
-            source_kinds.contains(&mere::model::RelationKind::Semantic(
-                SemanticSubKind::UserGrouped
-            ))
-        );
+        assert!(source_kinds.contains(&kernel::graph::RelationTerm::of(
+            mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER
+        )));
+        assert!(source_kinds.contains(&kernel::graph::RelationTerm::of(
+            mere::profile::core::ids::REL_HYPERLINK
+        )));
+        assert!(source_kinds.contains(&kernel::graph::RelationTerm::of(
+            mere::profile::core::ids::REL_USER_GROUPED
+        )));
         let mut keys: Vec<&str> = relations
             .iter()
             .map(|relation| relation.key.as_str())

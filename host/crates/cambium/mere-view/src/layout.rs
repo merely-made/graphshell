@@ -7,12 +7,12 @@
 use std::collections::HashMap;
 
 use cartography::adapters::{channels_read, project_graph_only};
+use cartography::signals::ChannelRegistry;
 use cartography::{Projection, ProjectionRequest, TargetSize, ViewIntent};
 use kernel::geometry::PortablePoint;
-use kernel::graph::apply::{add_node, assert_relation};
 use kernel::graph::Graph;
-use cartography::signals::ChannelRegistry;
-use mere::model::{EdgeAssertion, SemanticSubKind};
+use kernel::graph::RelationClaim;
+use kernel::graph::apply::{add_node, assert_relation};
 use uuid::Uuid;
 
 use crate::model::GraphModel;
@@ -69,10 +69,7 @@ pub fn lay_out(
             continue;
         };
         // Strategies read adjacency, not kind.
-        let link = EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Hyperlink,
-            label: None,
-        };
+        let link = RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK);
         assert_relation(&mut scratch, from, to, link);
     }
 

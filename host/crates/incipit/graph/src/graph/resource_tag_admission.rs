@@ -121,7 +121,6 @@ impl super::Graph {
         let mut statement = SemanticStatement::new(
             TAGGED_WITH_IRI.into(),
             None,
-            None,
             GraphScope::Default,
             Some(accepted.asserter_iri.clone()),
             Some(crate::time::unix_epoch_millis()),

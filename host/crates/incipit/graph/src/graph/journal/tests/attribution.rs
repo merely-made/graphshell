@@ -14,10 +14,7 @@ fn legacy_journal_assertions_use_each_entry_author_on_full_and_prefix_replay() {
     let recognized = CapturedDelta::ReplayAssertRelationByIds {
         from_id: Uuid::from_u128(1).to_string(),
         to_id: Uuid::from_u128(2).to_string(),
-        assertion: EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: None,
-        },
+        relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
     };
     let open = CapturedDelta::ReplayAssertSemanticPredicateByIds {
         from_id: Uuid::from_u128(1).to_string(),
@@ -97,8 +94,7 @@ fn exact_statement_capture_preserves_source_over_journal_recorder() {
             a,
             b,
             super::super::super::SemanticStatementSpec {
-                predicate: super::super::super::predicate_iri(SemanticSubKind::Cites).into(),
-                recognized_sub_kind: Some(SemanticSubKind::Cites),
+                predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                 provenance_iri: Some(source_iri.into()),
                 asserted_at_ms: Some(100),
                 ..Default::default()
@@ -150,8 +146,7 @@ fn legacy_exact_capture_attribution_matches_checkpoint_replay() {
                 from,
                 to,
                 SemanticStatementSpec {
-                    predicate: super::super::super::predicate_iri(SemanticSubKind::Cites).into(),
-                    recognized_sub_kind: Some(SemanticSubKind::Cites),
+                    predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                     provenance_iri: Some("https://template.test/".into()),
                     asserted_at_ms: Some(100),
                     ..Default::default()
@@ -192,10 +187,7 @@ fn legacy_exact_capture_attribution_matches_checkpoint_replay() {
             CapturedDelta::ReplayAssertRelationByIds {
                 from_id: Uuid::from_u128(1).to_string(),
                 to_id: Uuid::from_u128(2).to_string(),
-                assertion: EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::Cites,
-                    label: None,
-                },
+                relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
             },
         );
         let prefix = journal.snapshot_at(Seq(3)).unwrap().unwrap();
@@ -253,8 +245,7 @@ fn legacy_checkpoint_empty_tail_recovers_proven_minting_attribution() {
         from,
         to,
         SemanticStatementSpec {
-            predicate: super::super::super::predicate_iri(SemanticSubKind::Cites).into(),
-            recognized_sub_kind: Some(SemanticSubKind::Cites),
+            predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
             provenance_iri: Some("https://template.test/".into()),
             asserted_at_ms: Some(100),
             ..Default::default()
@@ -344,8 +335,7 @@ fn exact_capture_attribution_survives_later_authors_and_absent_checkpoint_handle
         from,
         to,
         SemanticStatementSpec {
-            predicate: super::super::super::predicate_iri(SemanticSubKind::Cites).into(),
-            recognized_sub_kind: Some(SemanticSubKind::Cites),
+            predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
             provenance_iri: Some("https://template.test/".into()),
             asserted_at_ms: Some(100),
             ..Default::default()

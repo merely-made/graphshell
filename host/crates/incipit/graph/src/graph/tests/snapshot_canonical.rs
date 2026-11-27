@@ -19,7 +19,6 @@ fn claim(handle: &str) -> PersistedSemanticStatement {
     PersistedSemanticStatement {
         statement_id: handle.into(),
         predicate: "urn:canonical:p".into(),
-        recognized_sub_kind: None,
         label: None,
         graph_scope: GraphScope::User,
         provenance_iri: None,
@@ -35,11 +34,8 @@ fn edges(from: u128, to: u128, handles: &[&str]) -> GraphDelta {
     let row = |handle: &&str| PersistedEdge {
         from_node_id: Uuid::from_u128(from).to_string(),
         to_node_id: Uuid::from_u128(to).to_string(),
-        families: Vec::new(),
         semantic: None,
-        traversal: None,
         containment: None,
-        arrangement: None,
         imported: None,
         provenance: None,
         assertions: Some(vec![claim(handle)]),
@@ -47,7 +43,7 @@ fn edges(from: u128, to: u128, handles: &[&str]) -> GraphDelta {
     GraphDelta::ReplaySetEdgesByIds {
         from_id: Uuid::from_u128(from),
         to_id: Uuid::from_u128(to),
-        edges: handles.iter().map(row).collect(),
+        edges: handles.iter().map(row).map(Into::into).collect(),
     }
 }
 

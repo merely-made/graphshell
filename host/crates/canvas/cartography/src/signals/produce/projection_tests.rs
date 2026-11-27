@@ -5,9 +5,10 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use kernel::graph::apply::{GraphDelta, apply_graph_delta};
 use kernel::graph::CapturedDelta;
-use mere::model::{EdgeAssertion, NavigationTrigger, ProvenanceSubKind, SemanticSubKind};
+use kernel::graph::apply::{GraphDelta, apply_graph_delta};
+
+use kernel::graph::NavigationTrigger;
 
 #[test]
 fn projected_signal_buckets_keep_surface_edges_aliases_and_numerical_parity() {
@@ -18,19 +19,14 @@ fn projected_signal_buckets_keep_surface_edges_aliases_and_numerical_parity() {
         .assert_relation(
             hub,
             leaf,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Hyperlink,
-                label: None,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         )
         .unwrap();
     graph
         .assert_relation(
             hub,
             leaf,
-            EdgeAssertion::Provenance {
-                sub_kind: ProvenanceSubKind::ClippedFrom,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_PROVENANCE_CLIPPED_FROM),
         )
         .unwrap();
     apply_graph_delta(
@@ -93,7 +89,7 @@ fn projected_signal_buckets_keep_surface_edges_aliases_and_numerical_parity() {
                 .statement_id
                 .push_str(&format!("-surface-{}", target.index()));
         }
-        recorded.edges.push(edge);
+        recorded.edges.push(edge.into());
     }
     recorded.resources.clear();
     recorded.resource_edges.clear();
@@ -160,10 +156,7 @@ fn projected_signal_self_loops_keep_legacy_incident_bucket_count() {
         [CapturedDelta::ReplayAssertRelationByIds {
             from_id: id.clone(),
             to_id: id,
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::UserGrouped,
-                label: None,
-            },
+            relation: kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
         }],
     );
     let old_count = Graph::neighbors_undirected(&graph, nodes[0]).count();
@@ -176,10 +169,7 @@ fn projected_signal_self_loops_keep_legacy_incident_bucket_count() {
         .assert_relation(
             nodes[0],
             nodes[0],
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Hyperlink,
-                label: None,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         )
         .unwrap();
     assert_eq!(graph.resource_relations().count(), 1);

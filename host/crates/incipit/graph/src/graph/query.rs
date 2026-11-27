@@ -25,42 +25,51 @@ use uuid::Uuid;
 use super::identity::{EdgeKey, NodeKey, RelationKey};
 use super::node::Node;
 use super::snapshot::containment_parent_url;
-use super::{ArrangementEdgeView, ContainmentEdgeView, Graph, RelationView, SemanticEdgeView};
+use super::{
+    ArrangementEdgeView, ContainmentEdgeView, Graph, RelationClaim, RelationTerm, RelationView,
+    SemanticEdgeView, SurfaceEdge,
+};
+use crate::workspace::{self, ids};
+use mere::model::RelationSelector;
 use mere::model::edge_payload::EdgePayload;
-use mere::model::edge_taxonomy::{ContainmentSubKind, EdgeAssertion, RelationSelector};
+use mere::profile::core::ids as core;
 
 /// Expand one pair-local edge bucket into held [`RelationView`] rows: one
-/// per held semantic statement (`Semantic(sub_kind)` when recognized, else
-/// `OpenPredicate`), one for traversal-sidecar presence, and one per
-/// sub-kind in each of the remaining families. Shared by every relation
-/// iterator so per-node and whole-graph reads agree row for row.
+/// per held record, by its predicate, and one for a traversal sidecar's
+/// presence. Shared by every relation iterator so per-node and whole-graph
+/// reads agree row for row.
 ///
-/// Row families agree with [`EdgePayload::families`] for every edge
-/// shape (Q1 ruling, 2026-09-12; pinned by `row_family_parity_tests`).
-fn relation_rows(from: NodeKey, to: NodeKey, payload: &EdgePayload) -> Vec<RelationView> {
-    use mere::model::edge_taxonomy::RelationKind;
-    let mut out: Vec<RelationView> = Vec::new();
-    for statement in payload.held_assertions() {
+/// Row families agree with [`SurfaceEdge::families`](super::SurfaceEdge::families)
+/// for every edge shape (Q1 ruling, 2026-09-12; pinned by `row_family_parity_tests`).
+fn relation_rows(
+    from: NodeKey,
+    to: NodeKey,
+    payload: &EdgePayload,
+    traversal: bool,
+) -> Vec<RelationView> {
+    let mut out: Vec<RelationView> = payload
+        .held_assertions()
+        .map(|statement| RelationView {
+            from,
+            to,
+            kind: RelationTerm::predicate(&statement.predicate),
+        })
+        .collect();
+    // Traversal is event-shaped: the sidecar's presence yields one row, an
+    // event-free one (reachable only by deserializing one) included.
+    if traversal {
         out.push(RelationView {
             from,
             to,
-            kind: statement.relation_kind(),
-        });
-    }
-    // Traversal is event-shaped, no sub-kind. Presence of the
-    // traversal sidecar yields one row, matching
-    // `has_family(Traversal)`; an event-free sidecar (reachable
-    // only by deserializing such a snapshot) still counts.
-    // Family-aware view callers reach for the typed payload for
-    // actual events.
-    if payload.traversal_data().is_some() {
-        out.push(RelationView {
-            from,
-            to,
-            kind: RelationKind::Traversal,
+            kind: RelationTerm::traversal(),
         });
     }
     out
+}
+
+/// Rows of one surface bucket.
+fn surface_rows(from: NodeKey, to: NodeKey, edge: &SurfaceEdge) -> Vec<RelationView> {
+    relation_rows(from, to, &edge.payload, edge.traversal.is_some())
 }
 
 #[cfg(test)]
@@ -144,7 +153,7 @@ impl Graph {
         self.inner
             .inner()
             .edge_references()
-            .flat_map(|edge| relation_rows(edge.source(), edge.target(), &**edge.weight()))
+            .flat_map(|edge| surface_rows(edge.source(), edge.target(), edge.weight()))
     }
 
     /// Retained Surface buckets without expanding statements or lifting
@@ -153,7 +162,7 @@ impl Graph {
     /// iterators for ordinary reads. Tombstone-only buckets remain included.
     pub fn surface_relation_buckets(
         &self,
-    ) -> impl Iterator<Item = (EdgeKey, NodeKey, NodeKey, &EdgePayload)> + '_ {
+    ) -> impl Iterator<Item = (EdgeKey, NodeKey, NodeKey, &SurfaceEdge)> + '_ {
         self.inner
             .inner()
             .edge_references()
@@ -166,7 +175,7 @@ impl Graph {
     pub fn surface_outgoing_relation_buckets(
         &self,
         from: NodeKey,
-    ) -> impl Iterator<Item = (EdgeKey, NodeKey, NodeKey, &EdgePayload)> + '_ {
+    ) -> impl Iterator<Item = (EdgeKey, NodeKey, NodeKey, &SurfaceEdge)> + '_ {
         self.inner
             .inner()
             .edges_directed(from, Direction::Outgoing)
@@ -179,7 +188,7 @@ impl Graph {
     pub(crate) fn surface_incoming_relation_buckets(
         &self,
         to: NodeKey,
-    ) -> impl Iterator<Item = (EdgeKey, NodeKey, NodeKey, &EdgePayload)> + '_ {
+    ) -> impl Iterator<Item = (EdgeKey, NodeKey, NodeKey, &SurfaceEdge)> + '_ {
         self.inner
             .inner()
             .edges_directed(to, Direction::Incoming)
@@ -192,7 +201,7 @@ impl Graph {
     pub fn projected_relations(&self) -> impl Iterator<Item = (RelationKey, RelationView)> + '_ {
         let surfaces = self.inner.inner().edge_references().flat_map(|edge| {
             let key = RelationKey::Surface(edge.id());
-            relation_rows(edge.source(), edge.target(), &**edge.weight())
+            surface_rows(edge.source(), edge.target(), edge.weight())
                 .into_iter()
                 .map(move |row| (key, row))
         });
@@ -211,7 +220,7 @@ impl Graph {
                             continue;
                         };
                         rows.extend(
-                            relation_rows(source, target, payload)
+                            relation_rows(source, target, payload, false)
                                 .into_iter()
                                 .map(|row| (RelationKey::Resource(key), row)),
                         );
@@ -267,7 +276,7 @@ impl Graph {
         self.inner
             .inner()
             .edges_directed(key, Direction::Outgoing)
-            .flat_map(|edge| relation_rows(edge.source(), edge.target(), &**edge.weight()))
+            .flat_map(|edge| surface_rows(edge.source(), edge.target(), edge.weight()))
     }
 
     /// Relations whose `to` endpoint is `key`, expanded with exactly the
@@ -278,7 +287,7 @@ impl Graph {
         self.inner
             .inner()
             .edges_directed(key, Direction::Incoming)
-            .flat_map(|edge| relation_rows(edge.source(), edge.target(), &**edge.weight()))
+            .flat_map(|edge| surface_rows(edge.source(), edge.target(), edge.weight()))
     }
 
     pub fn semantic_edges(&self) -> impl Iterator<Item = SemanticEdgeView> + '_ {
@@ -289,14 +298,12 @@ impl Graph {
             payload
                 .held_semantic_statements()
                 .filter_map(|statement| {
-                    statement
-                        .recognized_sub_kind
-                        .map(|sub_kind| SemanticEdgeView {
-                            from,
-                            to,
-                            sub_kind,
-                            label: statement.label.clone(),
-                        })
+                    workspace::id(&statement.predicate).map(|predicate| SemanticEdgeView {
+                        from,
+                        to,
+                        predicate,
+                        label: statement.label.clone(),
+                    })
                 })
                 .collect::<Vec<_>>()
                 .into_iter()
@@ -308,14 +315,15 @@ impl Graph {
             let from = e.source();
             let to = e.target();
             e.weight()
-                .arrangement_data()
-                .map(|data| {
-                    data.sub_kinds
-                        .into_iter()
-                        .map(move |sub_kind| ArrangementEdgeView { from, to, sub_kind })
-                })
+                .held_predicates(ids::FAMILY_ARRANGEMENT)
                 .into_iter()
-                .flatten()
+                .filter_map(workspace::id)
+                .map(move |predicate| ArrangementEdgeView {
+                    from,
+                    to,
+                    predicate,
+                })
+                .collect::<Vec<_>>()
         })
     }
 
@@ -324,14 +332,15 @@ impl Graph {
             let from = e.source();
             let to = e.target();
             e.weight()
-                .containment_data()
-                .map(|data| {
-                    data.sub_kinds
-                        .into_iter()
-                        .map(move |sub_kind| ContainmentEdgeView { from, to, sub_kind })
-                })
+                .held_predicates(core::FAMILY_CONTAINMENT)
                 .into_iter()
-                .flatten()
+                .filter_map(workspace::id)
+                .map(move |predicate| ContainmentEdgeView {
+                    from,
+                    to,
+                    predicate,
+                })
+                .collect::<Vec<_>>()
         })
     }
 
@@ -376,9 +385,7 @@ impl Graph {
         let _ = self.assert_relation(
             key,
             parent_key,
-            EdgeAssertion::Containment {
-                sub_kind: ContainmentSubKind::UrlPath,
-            },
+            RelationClaim::of(core::REL_CONTAINMENT_URL_PATH),
         );
     }
 
@@ -397,10 +404,8 @@ impl Graph {
                     !(statement.is_held()
                         && is_derived_containment_record(statement)
                         && matches!(
-                            statement.relation_kind(),
-                            super::RelationKind::Containment(
-                                ContainmentSubKind::UrlPath | ContainmentSubKind::Domain
-                            )
+                            workspace::id(&statement.predicate),
+                            Some(core::REL_CONTAINMENT_URL_PATH | core::REL_CONTAINMENT_DOMAIN)
                         ))
                 });
                 let removed_any = payload.assertions().len() != before;
@@ -477,9 +482,7 @@ impl Graph {
             let _ = self.assert_surface_relation_as(
                 from,
                 to,
-                EdgeAssertion::Containment {
-                    sub_kind: ContainmentSubKind::UrlPath,
-                },
+                RelationClaim::of(core::REL_CONTAINMENT_URL_PATH),
                 self.write_author().asserter_iri(),
                 None,
             );
@@ -488,9 +491,7 @@ impl Graph {
             let _ = self.assert_surface_relation_as(
                 from,
                 to,
-                EdgeAssertion::Containment {
-                    sub_kind: ContainmentSubKind::Domain,
-                },
+                RelationClaim::of(core::REL_CONTAINMENT_DOMAIN),
                 self.write_author().asserter_iri(),
                 None,
             );

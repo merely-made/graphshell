@@ -20,11 +20,11 @@ use crate::canvas::tests::ThroughView;
 /// relation kind each time (asserting one kind twice is idempotent), so it
 /// carries that many relation cells.
 fn wired(urls: &[&str], edges: &[(usize, usize)]) -> (Canvas, Vec<NodeKey>) {
-    const KINDS: [SemanticSubKind; 4] = [
-        SemanticSubKind::Cites,
-        SemanticSubKind::Quotes,
-        SemanticSubKind::Summarizes,
-        SemanticSubKind::Elaborates,
+    const KINDS: [mere::profile::intern::TermId; 4] = [
+        mere::profile::core::ids::REL_CITES,
+        mere::profile::core::ids::REL_QUOTES,
+        mere::profile::core::ids::REL_SUMMARIZES,
+        mere::profile::core::ids::REL_ELABORATES,
     ];
     let mut canvas = Canvas::new();
     let ids: Vec<uuid::Uuid> = urls
@@ -34,7 +34,11 @@ fn wired(urls: &[&str], edges: &[(usize, usize)]) -> (Canvas, Vec<NodeKey>) {
     let mut seen: HashMap<(usize, usize), usize> = HashMap::new();
     for &(a, b) in edges {
         let nth = seen.entry((a, b)).or_default();
-        assert!(canvas.assert_relation_between_members(ids[a], ids[b], KINDS[*nth]));
+        assert!(canvas.assert_relation_between_members(
+            ids[a],
+            ids[b],
+            mere::profile::core::iri(KINDS[*nth])
+        ));
         *nth += 1;
     }
     let keys = ids

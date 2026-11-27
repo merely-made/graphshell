@@ -191,7 +191,6 @@ fn caller_selected_handle_cannot_change_claim_with_distinct_handle_control() {
     let mut other = SemanticStatement::new(
         "urn:predicate:other".into(),
         None,
-        None,
         Default::default(),
         Some("urn:author:held".into()),
         None,

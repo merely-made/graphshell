@@ -13,10 +13,10 @@ use super::build::hyperlink;
 use super::*;
 use crate::canvas::edge_cells::selector_for_relation_kind;
 use kernel::geometry::PortablePoint;
-use kernel::graph::fixtures::GraphFixtures;
 use kernel::graph::Graph;
+use kernel::graph::fixtures::GraphFixtures;
 use layout_dom_api::{LayoutDom, LocalName, Namespace};
-use mere::model::{RelationKind, RelationSelector, SemanticSubKind};
+use mere::model::RelationSelector;
 use std::collections::HashMap;
 pub(crate) use through_view::ThroughView;
 
@@ -45,6 +45,7 @@ mod host_lifetimes;
 mod layout_and_drag;
 mod link_suggestions;
 mod live_physics;
+pub(crate) mod loopback;
 mod meaning;
 pub(crate) mod meaning_topics;
 mod mosaic;
@@ -52,7 +53,6 @@ mod node_face;
 mod node_minting;
 mod node_state;
 mod permitted_actions;
-pub(crate) mod loopback;
 mod physics_catalog;
 mod physics_form;
 mod physics_registry;
@@ -86,7 +86,7 @@ fn first_edge_cell_between(
             same_pair.then_some(EdgeCell {
                 from: relation.from,
                 to: relation.to,
-                selector: selector_for_relation_kind(relation.kind),
+                selector: selector_for_relation_kind(&relation.kind),
             })
         })
         .expect("relation cell between the endpoints")

@@ -4,7 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-use crate::graph::{Graph, SemanticStatement, SemanticSubKind, predicate_iri};
+use crate::graph::{Graph, SemanticStatement};
 use crate::types::{AssertionWithdrawal, GraphScope};
 use mere::query::{sparql, sparql_with_history};
 
@@ -20,8 +20,7 @@ fn history_requires_an_explicit_projection_and_named_graph_query() {
             to,
             SemanticStatement {
                 statement_id: id.into(),
-                predicate: predicate_iri(SemanticSubKind::Cites).into(),
-                recognized_sub_kind: Some(SemanticSubKind::Cites),
+                predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                 label: None,
                 basis: Default::default(),
                 graph_scope: GraphScope::Default,

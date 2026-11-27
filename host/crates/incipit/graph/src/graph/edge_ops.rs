@@ -8,11 +8,9 @@
 //! recording.
 //!
 //! Extracted from `graph/mod.rs` per the 2026-05-11 kernel
-//! decomposition pass. Stage 4 of the 2026-05-11 relation-taxonomy
-//! plan removed the legacy `add_edge` / `remove_edges` /
-//! `replay_add_edge_by_ids` / `replay_remove_edges_by_ids` paths and
-//! their `EdgeType`-shaped helpers; everything goes through
-//! [`EdgeAssertion`] / [`RelationSelector`] now.
+//! decomposition pass. Writes name a predicate IRI
+//! ([`RelationClaim`](super::RelationClaim)) and reads select by
+//! [`RelationSelector`] (declared-lens D20).
 
 use euclid::default::Point2D;
 use petgraph::Direction;
@@ -23,12 +21,13 @@ use crate::time::unix_epoch_millis;
 use crate::types::GraphScope;
 
 use super::identity::{EdgeKey, NodeKey, RelationKey};
-use super::{DissolvedTraversalRecord, Graph};
-use crate::persistence::PersistedEdge;
-use mere::model::edge_data::Traversal;
+use super::traversal::{NavigationTrigger, Traversal};
+use super::{DissolvedTraversalRecord, Graph, RelationClaim, SurfaceEdge};
+use crate::persistence::PersistedSurfaceEdge;
+use crate::workspace::{self, ids};
+use mere::model::RelationSelector;
 use mere::model::edge_data::{SemanticStatement, SemanticStatementSpec, StatementAssert};
 use mere::model::edge_payload::EdgePayload;
-use mere::model::edge_taxonomy::{EdgeAssertion, RelationKind, RelationSelector, SemanticSubKind};
 
 /// What a selector retraction did to the statements it found: those it
 /// withdrew, and those the caller's predicate refused, which stay held.
@@ -133,7 +132,6 @@ impl Graph {
                     .find(|statement| {
                         statement.withdrawn.is_none()
                             && statement.predicate == spec.predicate
-                            && statement.recognized_sub_kind == spec.recognized_sub_kind
                             && statement.graph_scope == spec.graph_scope
                             && statement.provenance_iri == spec.provenance_iri
                             && statement.basis.same_reason_as(&spec.basis)
@@ -256,7 +254,7 @@ impl Graph {
         selector: RelationSelector,
         mut allow: impl FnMut(&SemanticStatement) -> bool,
     ) -> Retraction {
-        if selector == RelationSelector::Family(super::EdgeFamily::Traversal) {
+        if SurfaceEdge::is_traversal(&selector) {
             return Retraction {
                 withdrawn: self.retract_traversals(from, to, selector),
                 refused: 0,
@@ -271,7 +269,7 @@ impl Graph {
         to: NodeKey,
         selector: RelationSelector,
     ) -> usize {
-        let mut removed = self.retract_surface_relations(from, to, selector);
+        let mut removed = self.retract_surface_relations(from, to, selector.clone());
         if removed > 0 {
             self.capture_semantic_pair(from, to);
         }
@@ -282,7 +280,7 @@ impl Graph {
         let keys: Vec<_> = self
             .resource_relations()
             .filter(|(_, a, b, payload)| {
-                (*a, *b) == (source, target) && payload.has_relation(selector)
+                (*a, *b) == (source, target) && payload.has_relation(&selector)
             })
             .map(|(key, _, _, _)| key)
             .collect();
@@ -292,7 +290,7 @@ impl Graph {
                 .resources
                 .edge_mut(key.raw())
                 .expect("resource relation");
-            if payload.retract_relation(selector) {
+            if payload.retract_relation(&selector) {
                 resource_removed += 1;
                 if payload.is_empty() {
                     self.resources.disconnect(key.raw());
@@ -315,9 +313,9 @@ impl Graph {
         authored: bool,
         allow: &mut dyn FnMut(&SemanticStatement) -> bool,
     ) -> Retraction {
-        let matches_selector = |statement: &SemanticStatement| {
-            mere::model::edge_payload::selector_matches_kind(selector, statement.relation_kind())
-        };
+        let vocabulary = workspace::vocabulary();
+        let matches_selector =
+            |statement: &SemanticStatement| selector.matches(&statement.predicate, vocabulary);
         let mut found = self
             .inner
             .inner()
@@ -371,7 +369,9 @@ impl Graph {
             .inner()
             .edge_references()
             .filter(|edge| {
-                edge.source() == from && edge.target() == to && edge.weight().has_relation(selector)
+                edge.source() == from
+                    && edge.target() == to
+                    && edge.weight().has_relation(&selector)
             })
             .map(|edge| edge.id())
             .collect();
@@ -380,7 +380,7 @@ impl Graph {
         let mut edges_to_delete = Vec::new();
         for edge_id in edge_ids {
             if let Some(payload) = self.get_edge_mut(edge_id)
-                && payload.retract_relation(selector)
+                && payload.retract_relation(&selector)
             {
                 removed += 1;
                 if payload.is_empty() {
@@ -404,7 +404,7 @@ impl Graph {
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        edges: &[PersistedEdge],
+        edges: &[PersistedSurfaceEdge],
     ) {
         let existing: Vec<EdgeKey> = self
             .inner
@@ -418,7 +418,7 @@ impl Graph {
         // Pair iteration visits the newest edge first, so insert in reverse
         // order to preserve the exact capture's row order.
         for (ordinal, edge) in edges.iter().enumerate().rev() {
-            let mut payload = super::snapshot::payload_from_persisted_at(
+            let mut payload = crate::persistence_surface_edge::surface_edge_from_persisted_at(
                 edge,
                 super::GraphStratum::Surface,
                 ordinal,
@@ -490,7 +490,7 @@ impl Graph {
             payload.push_traversal(traversal);
             return true;
         }
-        let mut payload = EdgePayload::new();
+        let mut payload = SurfaceEdge::new();
         payload.push_traversal(traversal);
         let _ = self.connect_surface(from, to, payload);
         self.bump_revision();
@@ -509,7 +509,7 @@ impl Graph {
         &mut self,
         from: NodeKey,
         to: NodeKey,
-        trigger: mere::model::edge_taxonomy::NavigationTrigger,
+        trigger: NavigationTrigger,
         timestamp_ms: Option<u64>,
     ) -> bool {
         if from == to || !self.inner.contains_node(from) || !self.inner.contains_node(to) {
@@ -518,7 +518,11 @@ impl Graph {
         let recorded_by = self.write_author().asserter_iri();
         let at_ms = timestamp_ms.unwrap_or_else(mere::model::clock::unix_epoch_millis);
         let session = self.browsing_session.session_for(at_ms);
-        self.push_traversal(from, to, Traversal::at(at_ms, trigger, recorded_by, session))
+        self.push_traversal(
+            from,
+            to,
+            Traversal::at(at_ms, trigger, recorded_by, session),
+        )
     }
 }
 
@@ -526,11 +530,8 @@ fn derived_containment_statement_id(
     stratum: &str,
     from: Uuid,
     to: Uuid,
-    kind: RelationKind,
+    predicate: &str,
 ) -> String {
-    let predicate = kind
-        .predicate_iri()
-        .expect("derived containment has a canonical predicate");
     let bytes = serde_json::to_vec(&(
         "mere.derived-containment",
         1u8,
@@ -547,12 +548,12 @@ fn derived_containment_statement_id(
 #[path = "edge_ops/legacy_predicate_revision_tests.rs"]
 mod legacy_predicate_revision_tests;
 
-fn is_derived_containment(kind: RelationKind) -> bool {
+/// Containment the address implies: a rule output, not authored history.
+fn is_derived_containment(predicate: &str) -> bool {
+    use mere::profile::core::ids as core;
     matches!(
-        kind,
-        RelationKind::Containment(
-            super::ContainmentSubKind::UrlPath | super::ContainmentSubKind::Domain
-        )
+        workspace::id(predicate),
+        Some(core::REL_CONTAINMENT_URL_PATH | core::REL_CONTAINMENT_DOMAIN)
     )
 }
 

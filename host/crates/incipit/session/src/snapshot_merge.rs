@@ -24,7 +24,9 @@ use std::collections::{HashMap, HashSet};
 
 use eidetic::{Error, Result};
 use kernel::graph::Graph;
-use kernel::persistence::GraphSnapshot;
+#[cfg(test)]
+use kernel::persistence::PersistedSurfaceEdge;
+use kernel::persistence::{EdgeRecord, GraphSnapshot};
 use mere::model::PersistedEdge;
 #[cfg(test)]
 use mere::model::predicate_declarations::PREDICATE_DECLARATIONS_FACET;
@@ -103,10 +105,13 @@ fn canonical_assertion_columns(snapshot: &GraphSnapshot) -> Result<GraphSnapshot
 /// source has already been validated independently, so a repeated handle
 /// within either input remains an error. A handle with a different owner or
 /// payload stays present and is rejected by the merged snapshot validation.
-fn remove_identical_assertion_overlaps(held: &[PersistedEdge], incoming: &mut Vec<PersistedEdge>) {
+fn remove_identical_assertion_overlaps<E: EdgeRecord + std::fmt::Debug>(
+    held: &[E],
+    incoming: &mut Vec<E>,
+) {
     let mut assertions = HashMap::new();
     let exact_edges: HashSet<_> = held.iter().map(edge_signature).collect();
-    for edge in held {
+    for edge in held.iter().map(EdgeRecord::edge) {
         for statement in edge.retained_assertions() {
             assertions.insert(
                 statement.statement_id.clone(),
@@ -118,12 +123,14 @@ fn remove_identical_assertion_overlaps(held: &[PersistedEdge], incoming: &mut Ve
             );
         }
     }
-    incoming.retain_mut(|edge| {
-        if exact_edges.contains(&edge_signature(edge)) {
+    incoming.retain_mut(|row| {
+        if exact_edges.contains(&edge_signature(row)) {
             // Leave full edge copies intact so the ordinary edge union records
             // them as deduped rather than as newly introduced empty buckets.
             return true;
         }
+        let sidecars = row.sidecars();
+        let edge = row.edge_mut();
         let from = edge.from_node_id.clone();
         let to = edge.to_node_id.clone();
         let before = edge.retained_assertions().len();
@@ -137,12 +144,7 @@ fn remove_identical_assertion_overlaps(held: &[PersistedEdge], incoming: &mut Ve
             });
         }
         let remaining = edge.retained_assertions().len();
-        let sidecar = edge.traversal.is_some()
-            || edge.containment.is_some()
-            || edge.arrangement.is_some()
-            || edge.imported.is_some()
-            || edge.provenance.is_some()
-            || edge.has_legacy_assertion_data();
+        let sidecar = sidecars;
         // Keep pre-existing empty buckets. Drop a bucket only when overlap
         // removal made it empty and it carries no other sidecar data.
         !(before > remaining && remaining == 0 && !sidecar)
@@ -318,7 +320,7 @@ pub(crate) fn merge_snapshots_with_remap(
     report.added_edges = merged
         .edges
         .iter()
-        .filter(|edge| !held_edge_signatures.contains(&edge_signature(edge)))
+        .filter(|edge| !held_edge_signatures.contains(&edge_signature(*edge)))
         .count();
     report.deduped_edges = incoming_edge_signatures
         .intersection(&held_edge_signatures)
@@ -358,19 +360,17 @@ mod tests {
     }
 
     /// A minimal kind-less edge between two node ids.
-    fn edge(from: &str, to: &str) -> PersistedEdge {
+    fn edge(from: &str, to: &str) -> PersistedSurfaceEdge {
         PersistedEdge {
             assertions: None,
             from_node_id: from.to_string(),
             to_node_id: to.to_string(),
-            families: Vec::new(),
             semantic: None,
-            traversal: None,
             containment: None,
-            arrangement: None,
             imported: None,
             provenance: None,
         }
+        .into()
     }
 
     #[test]
@@ -438,11 +438,11 @@ mod tests {
     fn dedups_a_relation_asserted_in_both() {
         let mut a = snap(&["https://x", "https://y"]);
         let (ax, ay) = (a.nodes[0].node_id.clone(), a.nodes[1].node_id.clone());
-        a.edges.push(assertion(&ax, &ay, "surface-held"));
+        a.edges.push(assertion(&ax, &ay, "surface-held").into());
         let mut b = a.clone();
         b.edges.clear();
         let (bx, by) = (b.nodes[0].node_id.clone(), b.nodes[1].node_id.clone());
-        b.edges.push(assertion(&bx, &by, "surface-held"));
+        b.edges.push(assertion(&bx, &by, "surface-held").into());
 
         let (merged, report) = merge_snapshots(&a, &b);
         assert_eq!(
@@ -481,12 +481,10 @@ mod tests {
     }
 
     fn assertion(from: &str, to: &str, handle: &str) -> PersistedEdge {
-        let mut edge = edge(from, to);
-        edge.families = vec![mere::model::PersistedEdgeFamily::Semantic];
+        let mut edge = edge(from, to).edge;
         edge.assertions = Some(vec![mere::model::PersistedSemanticStatement {
             statement_id: handle.into(),
             predicate: "https://schema.org/citation".into(),
-            recognized_sub_kind: None,
             label: Some("citation".into()),
             basis: mere::model::AssertionBasis {
                 note: Some("citation".into()),
@@ -508,29 +506,27 @@ mod tests {
         for edge in snapshot
             .edges
             .iter_mut()
+            .map(|edge| &mut edge.edge)
             .chain(snapshot.resource_edges.iter_mut())
         {
             if let Some(assertions) = edge.assertions.take() {
-                edge.semantic = (!assertions.is_empty()).then(|| {
-                    mere::model::PersistedSemanticEdgeData {
+                edge.semantic =
+                    (!assertions.is_empty()).then(|| mere::model::PersistedSemanticEdgeData {
                         statements: assertions,
                         ..Default::default()
-                    }
-                });
+                    });
             }
         }
     }
 
-    fn canonical_claim(id: &str, predicate: &str, evidence: &str) -> PersistedEdge {
+    fn canonical_claim(id: &str, predicate: &str, evidence: &str) -> PersistedSurfaceEdge {
+        use mere::model::PersistedSemanticStatement;
         use mere::model::{AssertionBasis, GraphScope};
-        use mere::model::{PersistedEdgeFamily, PersistedSemanticStatement};
 
         let mut edge = edge("", "");
-        edge.families = vec![PersistedEdgeFamily::Containment];
         edge.assertions = Some(vec![PersistedSemanticStatement {
             statement_id: id.into(),
             predicate: predicate.into(),
-            recognized_sub_kind: None,
             label: Some(evidence.into()),
             graph_scope: GraphScope::User,
             provenance_iri: Some("urn:test:author".into()),
@@ -547,10 +543,6 @@ mod tests {
 
     #[test]
     fn mixed_legacy_and_canonical_snapshots_merge_without_losing_claims_or_placement() {
-        use mere::model::PersistedContainmentEdgeData;
-        use mere::model::PersistedEdgeFamily;
-        use mere::model::{ContainmentSubKind, RelationKind};
-
         let mut legacy = snap(&["https://sub.example.test/a", "https://target.test/"]);
         let mut canonical = legacy.clone();
         let (from, to) = (
@@ -560,23 +552,19 @@ mod tests {
         let old = PersistedEdge {
             from_node_id: from.clone(),
             to_node_id: to.clone(),
-            families: vec![PersistedEdgeFamily::Containment],
             semantic: None,
-            traversal: None,
-            containment: Some(PersistedContainmentEdgeData {
-                sub_kinds: vec![mere::model::PersistedContainmentSubKind::CollectionMember],
+            containment: Some(mere::model::PersistedSubKinds {
+                sub_kinds: vec!["CollectionMember".to_owned()],
             }),
-            arrangement: None,
             imported: None,
             provenance: None,
             assertions: None,
         };
         legacy.assertion_schema = 0;
-        legacy.edges.push(old);
+        legacy.edges.push(old.into());
 
-        let predicate = RelationKind::Containment(ContainmentSubKind::CollectionMember)
-            .predicate_iri()
-            .expect("stable predicate for collection membership");
+        let predicate =
+            mere::profile::core::iri(mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER);
         let mut first = canonical_claim("canonical-reason-a", predicate, "reason-a");
         first.from_node_id = from.clone();
         first.to_node_id = to.clone();
@@ -724,7 +712,7 @@ mod tests {
         let mut surface_claim = assertion(&b.nodes[0].node_id, &b.nodes[1].node_id, "held-surface");
         surface_claim.retained_assertions_mut()[0].predicate = predicate.to_string();
         a.resource_edges.push(resource_claim.clone());
-        b.edges.push(surface_claim.clone());
+        b.edges.push(surface_claim.clone().into());
         let before = (
             serde_json::to_value(&a).unwrap(),
             serde_json::to_value(&b).unwrap(),
@@ -740,7 +728,7 @@ mod tests {
             "composition chooses no survivor"
         );
         assert_eq!(merged.resource_edges, vec![resource_claim]);
-        assert_eq!(merged.edges, vec![surface_claim]);
+        assert_eq!(merged.edges, vec![surface_claim.into()]);
         let (reverse, _) = try_merge_snapshots(&b, &a).unwrap();
         assert_eq!(stored_declarations(&reverse, predicate), declarations);
         assert_eq!(serde_json::to_value(&a).unwrap(), before.0);
@@ -1035,12 +1023,10 @@ mod tests {
         let mut surface_a = snap(&["https://surface.test/a", "https://surface.test/b"]);
         let surface_from = surface_a.nodes[0].node_id.clone();
         let surface_to = surface_a.nodes[1].node_id.clone();
-        surface_a.edges = vec![assertion(&surface_from, &surface_to, "surface-held")];
+        surface_a.edges = vec![assertion(&surface_from, &surface_to, "surface-held").into()];
         let mut surface_b = surface_a.clone();
-        let mut traversal_overlap = assertion(&surface_from, &surface_to, "surface-held");
-        traversal_overlap
-            .families
-            .push(mere::model::PersistedEdgeFamily::Traversal);
+        let mut traversal_overlap =
+            PersistedSurfaceEdge::from(assertion(&surface_from, &surface_to, "surface-held"));
         traversal_overlap.traversal = Some(Default::default());
         surface_b.edges = vec![traversal_overlap];
         let (sidecar_merge, sidecar_report) = try_merge_snapshots(&surface_a, &surface_b).unwrap();
@@ -1124,11 +1110,14 @@ mod tests {
         );
 
         let mut stratum_conflict = snap(&["https://surface.test/a", "https://surface.test/b"]);
-        stratum_conflict.edges = vec![assertion(
-            &stratum_conflict.nodes[0].node_id,
-            &stratum_conflict.nodes[1].node_id,
-            "shared-handle",
-        )];
+        stratum_conflict.edges = vec![
+            assertion(
+                &stratum_conflict.nodes[0].node_id,
+                &stratum_conflict.nodes[1].node_id,
+                "shared-handle",
+            )
+            .into(),
+        ];
         assert!(
             try_merge_snapshots(&valid, &stratum_conflict)
                 .unwrap_err()
@@ -1212,7 +1201,7 @@ mod tests {
         let mut a = snap(&["https://a.test/", "https://b.test/", "https://c.test/"]);
         let from = a.nodes[0].node_id.clone();
         let to = a.nodes[1].node_id.clone();
-        a.edges = vec![assertion(&from, &to, "legacy-handle")];
+        a.edges = vec![assertion(&from, &to, "legacy-handle").into()];
         use_legacy_schema_zero(&mut a);
         let mut b = a.clone();
         b.edges[0].to_node_id = a.nodes[2].node_id.clone();
@@ -1246,7 +1235,7 @@ mod tests {
             "schema-1 exact endpoints remain strict"
         );
         let mut cross_domain = a.clone();
-        cross_domain.resource_edges = a.edges.clone();
+        cross_domain.resource_edges = a.edges.iter().map(|edge| edge.edge.clone()).collect();
         assert!(
             check_assertion_handles(&cross_domain).is_err(),
             "one handle cannot name assertions in both active strata"
@@ -1265,11 +1254,14 @@ mod tests {
             resource_record(to_iri, "test.origin", "2"),
         ];
         source.resource_edges = vec![assertion(&from, &to, "resource-handle")];
-        source.edges = vec![assertion(
-            &source.nodes[0].node_id,
-            &uuid::Uuid::from_u128(999).to_string(),
-            "resource-handle",
-        )];
+        source.edges = vec![
+            assertion(
+                &source.nodes[0].node_id,
+                &uuid::Uuid::from_u128(999).to_string(),
+                "resource-handle",
+            )
+            .into(),
+        ];
         use_legacy_schema_zero(&mut source);
         assert!(Graph::try_from_snapshot(&source).is_ok());
         let before = serde_json::to_value(&source).unwrap();

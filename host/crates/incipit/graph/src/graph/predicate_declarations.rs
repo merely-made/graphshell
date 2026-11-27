@@ -5,9 +5,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Per-mere predicate nature, recorded as ordinary resource metadata.
 
-use super::{CapturedDelta, Graph, GraphStratum, ResourceNode, built_in_predicate_stratum};
+use super::{CapturedDelta, Graph, GraphStratum, ResourceNode};
+// Placement reads the core and workspace table first, then the declarations.
 use crate::persistence::{PersistedResourceFacet, PersistedResourceRecord};
 use crate::types::mint_local_statement_id;
+use crate::workspace::predicate_stratum as built_in_predicate_stratum;
 pub(crate) use mere::model::predicate_declarations::{
     PREDICATE_DECLARATIONS_FACET, PredicateDeclaration, PredicateDeclarationError,
     PredicateDeclarations, predicate_declarations_from_record,

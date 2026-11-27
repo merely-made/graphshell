@@ -10,7 +10,6 @@
 use super::*;
 use crate::canvas::physics_controls::{FREE_ARRANGEMENT, apply_arrangement};
 use crate::canvas::scene_axes::SOURCES_COLUMN;
-use mere::model::{EdgeAssertion, ProvenanceSubKind};
 
 const VIEW: (u32, u32) = (800, 600);
 
@@ -28,16 +27,12 @@ fn scene_graph() -> (Graph, Vec<NodeKey>) {
     graph.assert_relation(
         keys[0],
         keys[3],
-        EdgeAssertion::Provenance {
-            sub_kind: ProvenanceSubKind::ExtractedFrom,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_PROVENANCE_EXTRACTED_FROM),
     );
     graph.assert_relation(
         keys[2],
         keys[0],
-        EdgeAssertion::Provenance {
-            sub_kind: ProvenanceSubKind::RewrittenFrom,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_PROVENANCE_REWRITTEN_FROM),
     );
     (graph, keys)
 }
@@ -197,7 +192,10 @@ fn the_territory_field_claims_ground_by_site_beneath_the_graph() {
     }
     canvas.set_physics_paused(true);
     canvas.set_territory_field(true);
-    canvas.set_camera(crate::canvas::CameraView { offset: (400.0, 300.0), zoom: 1.0 });
+    canvas.set_camera(crate::canvas::CameraView {
+        offset: (400.0, 300.0),
+        zoom: 1.0,
+    });
     canvas.frame(VIEW.0, VIEW.1);
     let runs = canvas.territory_runs();
     let mut domains: Vec<usize> = runs.iter().map(|r| r.domain).collect();
@@ -256,8 +254,7 @@ fn a_saved_scene_carries_the_seed_and_the_regions() {
     let regions = canvas.strategy_regions().to_vec();
     let json = serde_json::to_string(&canvas.cartography_geometry()).unwrap();
 
-    let geometry: pandect::CartographyGeometry =
-        serde_json::from_str(&json).unwrap();
+    let geometry: pandect::CartographyGeometry = serde_json::from_str(&json).unwrap();
     let mut restored = Canvas::with_graph(canvas.graph().clone());
     restored.resize(VIEW.0, VIEW.1);
     restored.set_physics_paused(true);
@@ -282,8 +279,7 @@ fn a_saved_scene_carries_the_seed_and_the_regions() {
             .all(|r| r.members.iter().all(|m| *m == kept))
     );
 
-    let old: pandect::CartographyGeometry =
-        serde_json::from_str(r#"{"positions": []}"#).unwrap();
+    let old: pandect::CartographyGeometry = serde_json::from_str(r#"{"positions": []}"#).unwrap();
     assert!(
         old.seed().is_none() && old.regions().is_empty(),
         "an older scene still loads"

@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
+use kernel::persistence::{EdgeRecord, PersistedSurfaceEdge};
 use kernel::persistence::{GraphSnapshot, PersistedShownResource};
 use mere::model::PersistedEdge;
 use mere::model::coverage::CoverageLayer;
@@ -52,7 +53,7 @@ fn scanned_links(snapshot: &GraphSnapshot) -> NodeLinks<'_> {
     }
 }
 impl<'a> NodeLinks<'a> {
-    fn surface_edges(&self, id: &str) -> Vec<(usize, PersistedEdge)> {
+    fn surface_edges(&self, id: &str) -> Vec<(usize, PersistedSurfaceEdge)> {
         match &self.lookup {
             Lookup::Maps { edges, .. } => listed(&self.snapshot.edges, edges, id),
             #[cfg(test)]
@@ -81,9 +82,9 @@ impl<'a> NodeLinks<'a> {
     }
 }
 /// Edge positions by endpoint, each list in edge order; a self-loop once.
-fn by_endpoint(edges: &[PersistedEdge]) -> HashMap<&str, Vec<usize>> {
+fn by_endpoint<E: EdgeRecord>(edges: &[E]) -> HashMap<&str, Vec<usize>> {
     let mut map: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (i, edge) in edges.iter().enumerate() {
+    for (i, edge) in edges.iter().map(EdgeRecord::edge).enumerate() {
         map.entry(edge.from_node_id.as_str()).or_default().push(i);
         if edge.to_node_id != edge.from_node_id {
             map.entry(edge.to_node_id.as_str()).or_default().push(i);
@@ -91,22 +92,18 @@ fn by_endpoint(edges: &[PersistedEdge]) -> HashMap<&str, Vec<usize>> {
     }
     map
 }
-fn listed(
-    edges: &[PersistedEdge],
-    index: &HashMap<&str, Vec<usize>>,
-    id: &str,
-) -> Vec<(usize, PersistedEdge)> {
+fn listed<E: Clone>(edges: &[E], index: &HashMap<&str, Vec<usize>>, id: &str) -> Vec<(usize, E)> {
     index
         .get(id)
         .map(|at| at.iter().map(|&i| (i, edges[i].clone())).collect())
         .unwrap_or_default()
 }
 #[cfg(test)]
-fn scanned(edges: &[PersistedEdge], id: &str) -> Vec<(usize, PersistedEdge)> {
+fn scanned<E: EdgeRecord + Clone>(edges: &[E], id: &str) -> Vec<(usize, E)> {
     edges
         .iter()
         .enumerate()
-        .filter(|(_, e)| e.from_node_id == id || e.to_node_id == id)
+        .filter(|(_, e)| e.edge().from_node_id == id || e.edge().to_node_id == id)
         .map(|(i, e)| (i, e.clone()))
         .collect()
 }

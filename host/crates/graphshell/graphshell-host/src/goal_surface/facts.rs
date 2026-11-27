@@ -9,10 +9,9 @@
 //! concepts with who holds them. A browser task owns these across a store
 //! read, where it cannot hold the graph.
 
-use portolan::Labeled;
 use kernel::graph::Graph;
-use mere::model::RelationKind;
 use mere::model::resource::TAGGED_WITH_IRI;
+use portolan::Labeled;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
@@ -48,10 +47,12 @@ impl GraphFacts {
         let mut facts = Self::default();
         for (key, node) in graph.nodes() {
             if let Some(resource) = graph.shown_resource_id(key) {
-                facts
-                    .records
-                    .entry(resource)
-                    .or_insert_with(|| (node.url().to_owned(), Labeled::title(node).map(str::to_owned)));
+                facts.records.entry(resource).or_insert_with(|| {
+                    (
+                        node.url().to_owned(),
+                        Labeled::title(node).map(str::to_owned),
+                    )
+                });
             }
         }
         facts.read_links(graph);
@@ -63,10 +64,10 @@ impl GraphFacts {
         // Projected relations are surface edges plus resource-level assertions
         // lifted to the surfaces showing their endpoints.
         for (relation, row) in graph.projected_relations() {
-            if !matches!(
-                row.kind,
-                RelationKind::Semantic(_) | RelationKind::OpenPredicate | RelationKind::Traversal
-            ) {
+            // Semantic relations and traversal.
+            if !row.kind.is_traversal()
+                && row.kind.family() != mere::profile::core::ids::FAMILY_SEMANTIC
+            {
                 continue;
             }
             let (Some(from), Some(to), Some(target)) = (
@@ -79,16 +80,26 @@ impl GraphFacts {
             if to == from {
                 continue;
             }
+            // A held semantic statement of the row's predicate (an open row:
+            // of any open predicate), by its label, else a recognized
+            // predicate's English label or an open one's IRI.
             let edge_label = graph.get_relation(relation).and_then(|payload| {
-                payload.held_semantic_statements().find_map(|statement| match row.kind {
-                    RelationKind::Semantic(sub) if statement.recognized_sub_kind == Some(sub) => {
-                        Some(statement.label.clone().unwrap_or_else(|| format!("{sub:?}").to_lowercase()))
-                    },
-                    RelationKind::OpenPredicate if statement.recognized_sub_kind.is_none() => {
-                        Some(statement.label.clone().unwrap_or_else(|| statement.predicate.clone()))
-                    },
-                    _ => None,
-                })
+                payload
+                    .payload()
+                    .held_semantic_statements()
+                    .find(|statement| match row.kind.iri() {
+                        Some(predicate) => statement.predicate == predicate,
+                        None => kernel::workspace::id(&statement.predicate).is_none(),
+                    })
+                    .map(|statement| {
+                        let predicate = statement.predicate.as_str();
+                        statement.label.clone().unwrap_or_else(|| {
+                            mere::profile::core::terms()
+                                .entry(predicate)
+                                .map_or(predicate, |entry| entry.display_label("en"))
+                                .to_owned()
+                        })
+                    })
             });
             let to_title = Labeled::title(target).map(str::to_owned);
             let label = match (to_title.clone(), edge_label) {
@@ -121,7 +132,8 @@ impl GraphFacts {
                 .any(|statement| statement.predicate == TAGGED_WITH_IRI)
                 && graph.resource_tag_concept(to.id()).is_some()
             {
-                self.tagged.insert((from.id(), to.canonical_iri().to_owned()));
+                self.tagged
+                    .insert((from.id(), to.canonical_iri().to_owned()));
             }
         }
     }
@@ -154,6 +166,8 @@ impl GraphFacts {
 
     /// The concept with this IRI and owner, if the graph holds it.
     pub fn concept(&self, owner: &str, iri: &str) -> Option<&ConceptFact> {
-        self.concepts.iter().find(|c| c.owner == owner && c.iri == iri)
+        self.concepts
+            .iter()
+            .find(|c| c.owner == owner && c.iri == iri)
     }
 }

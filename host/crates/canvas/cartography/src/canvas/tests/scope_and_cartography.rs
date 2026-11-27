@@ -17,7 +17,11 @@ fn isolating_a_selection_keeps_a_resource_neighbour_and_degree_counts_it() {
     let [hub_key, cited_key, apart_key] =
         [hub, cited, apart].map(|id| canvas.graph().get_node_by_id(id).unwrap().0);
     // A Cites lives on the Resource stratum, where the Surface reader sees nothing.
-    assert!(canvas.assert_relation_between_members(hub, cited, SemanticSubKind::Cites));
+    assert!(canvas.assert_relation_between_members(
+        hub,
+        cited,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
     assert_eq!(canvas.graph().neighbors_undirected(hub_key).count(), 0);
 
     canvas.select_member(hub);

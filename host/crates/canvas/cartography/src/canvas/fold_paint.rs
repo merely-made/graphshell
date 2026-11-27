@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use kernel::geometry::PortablePoint;
 use kernel::graph::NodeKey;
-use mere::model::EdgeFamily;
+use mere::profile::intern::TermId;
 use paint_list_api::{
     CommonPlacement, LayoutPoint, LayoutRect, PaintCmd, PathCommand, PathData, RectItem, StrokeCap,
     StrokeItem, StrokeJoin,
@@ -32,7 +32,7 @@ pub enum FoldEndpoint {
 pub struct FoldRoute {
     pub from: FoldEndpoint,
     pub to: FoldEndpoint,
-    pub family: EdgeFamily,
+    pub family: TermId,
     pub count: usize,
 }
 
@@ -66,7 +66,7 @@ impl Canvas {
                 || self.hidden_edges.contains(&edge_cell_for_relation(
                     relation.from,
                     relation.to,
-                    relation.kind,
+                    &relation.kind,
                 ))
             {
                 continue;
@@ -169,9 +169,8 @@ impl Canvas {
 mod tests {
     use super::*;
     use incipit::curation::{FoldId, FoldRecord, FoldStandIn};
-    use kernel::graph::fixtures::GraphFixtures;
     use kernel::graph::Graph;
-    use mere::model::{EdgeAssertion, RelationKind, SemanticSubKind};
+    use kernel::graph::fixtures::GraphFixtures;
 
     fn fixture(summary: bool) -> (Canvas, [NodeKey; 5]) {
         let mut graph = Graph::new();
@@ -181,10 +180,8 @@ mod tests {
                 PortablePoint::zero(),
             )
         });
-        let relation = || EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::UserGrouped,
-            label: None,
-        };
+        let relation =
+            || kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED);
         graph.assert_relation(keys[1], keys[3], relation());
         graph.assert_relation(keys[0], keys[2], relation());
         graph.assert_relation(keys[1], keys[4], relation());
@@ -256,13 +253,13 @@ mod tests {
         canvas.hidden_edges.insert(edge_cell_for_relation(
             keys[1],
             keys[3],
-            RelationKind::Semantic(SemanticSubKind::UserGrouped),
+            &kernel::graph::RelationTerm::of(mere::profile::core::ids::REL_USER_GROUPED),
         ));
         assert!(strokes(&canvas).iter().all(|stroke| stroke.width == 2.0));
         canvas.hidden_edges.insert(edge_cell_for_relation(
             keys[0],
             keys[2],
-            RelationKind::Semantic(SemanticSubKind::UserGrouped),
+            &kernel::graph::RelationTerm::of(mere::profile::core::ids::REL_USER_GROUPED),
         ));
         assert_eq!(
             strokes(&canvas).len(),
@@ -304,21 +301,16 @@ mod tests {
         canvas.graph.assert_relation(
             keys[1],
             keys[3],
-            EdgeAssertion::Containment {
-                sub_kind: mere::model::ContainmentSubKind::Domain,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
         );
         canvas.graph.assert_relation(
             keys[3],
             keys[1],
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::UserGrouped,
-                label: None,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
         );
         let painted = strokes(&canvas);
         assert_eq!(painted.len(), 4);
-        let semantic = relation_family_color(mere::model::EdgeFamily::Semantic);
+        let semantic = relation_family_color(mere::profile::core::ids::FAMILY_SEMANTIC);
         assert_eq!(
             painted
                 .iter()

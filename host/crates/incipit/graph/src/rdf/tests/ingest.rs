@@ -113,7 +113,7 @@ fn from_jsonld_parses_nodes_literals_types_and_edges() {
 
 #[test]
 fn apply_materializes_recognized_and_raw_edges() {
-    use crate::graph::{EdgeFamily, Graph, RelationSelector, SemanticSubKind};
+    use crate::graph::{Graph, RelationSelector};
 
     let contribution = from_jsonld(SAMPLE).expect("valid JSON-LD");
     let mut graph = Graph::new();
@@ -148,7 +148,11 @@ fn apply_materializes_recognized_and_raw_edges() {
                 .expect("a→b"),
         )
         .unwrap();
-    assert!(cites.has_relation(RelationSelector::Semantic(SemanticSubKind::Cites)));
+    assert!(
+        cites.has_relation(&mere::model::RelationSelector::predicate(
+            mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+        ))
+    );
     assert_eq!(
         cites.semantic_data().and_then(|d| d.predicate.as_deref()),
         Some("https://mere.computer/ns/rel#cites")
@@ -162,11 +166,10 @@ fn apply_materializes_recognized_and_raw_edges() {
                 .expect("a→c"),
         )
         .unwrap();
-    assert!(citation.has_relation(RelationSelector::Family(EdgeFamily::Semantic)));
     assert!(
-        citation
-            .semantic_data()
-            .is_some_and(|d| d.sub_kinds.is_empty())
+        citation.has_relation(&mere::model::RelationSelector::family(
+            mere::profile::core::ids::FAMILY_SEMANTIC
+        ))
     );
     assert_eq!(
         citation
@@ -217,7 +220,7 @@ fn from_jsonld_preserves_typed_and_language_tagged_literals() {
 
 #[test]
 fn a_harvested_hyperlink_records_extracted_from_provenance_on_the_target() {
-    use crate::graph::{Graph, ProvenanceSubKind};
+    use crate::graph::Graph;
 
     // The shape a materialize / crawl contribution carries: a source page
     // linking to a target (capture plan C3).
@@ -258,7 +261,10 @@ fn a_harvested_hyperlink_records_extracted_from_provenance_on_the_target() {
     let derivations = graph.node_derivations(dst_key).unwrap();
     assert_eq!(derivations.len(), 1, "the target carries one derivation");
     let d = &derivations[0];
-    assert_eq!(d.sub_kind, ProvenanceSubKind::ExtractedFrom);
+    assert_eq!(
+        d.predicate,
+        mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_EXTRACTED_FROM)
+    );
     assert_eq!(
         d.source_node,
         src.id.to_string(),

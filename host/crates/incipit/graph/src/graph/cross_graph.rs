@@ -20,8 +20,9 @@ use euclid::default::Point2D;
 use uuid::Uuid;
 
 use super::node_facets::PROVENANCE_DERIVATIONS;
-use super::{Graph, Node, NodeKey, ProvenanceSubKind};
+use super::{Graph, Node, NodeKey};
 use crate::types::NodeDerivation;
+use mere::profile::core::{self, ids};
 
 impl Graph {
     /// Copy `source`'s content into this graph, minting a fresh node and
@@ -68,7 +69,7 @@ impl Graph {
         _position: Point2D<f32>,
     ) -> NodeKey {
         let derivation = NodeDerivation {
-            sub_kind: ProvenanceSubKind::CopiedFrom,
+            predicate: core::iri(ids::REL_PROVENANCE_COPIED_FROM).into(),
             source_node: source.id.to_string(),
             source_graph,
         };
@@ -392,7 +393,10 @@ mod tests {
         let derivations = b.node_derivations(copy_key).unwrap();
         assert_eq!(derivations.len(), 1);
         let d = &derivations[0];
-        assert_eq!(d.sub_kind, ProvenanceSubKind::CopiedFrom);
+        assert_eq!(
+            d.predicate,
+            mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_COPIED_FROM)
+        );
         assert_eq!(d.source_node, source_id.to_string());
         assert_eq!(d.source_graph.as_deref(), Some("graph-A"));
 
@@ -429,7 +433,6 @@ mod tests {
 
     #[test]
     fn copy_component_clones_the_connected_subgraph_with_edges_and_provenance() {
-        use crate::graph::{EdgeAssertion, SemanticSubKind};
         let mut a = Graph::new();
         let k1 = a.add_node("https://a.com/1".to_string(), Point2D::new(0.0, 0.0));
         let k2 = a.add_node("https://a.com/2".to_string(), Point2D::new(1.0, 0.0));
@@ -437,11 +440,8 @@ mod tests {
         a.assert_relation(
             k1,
             k2,
-            EdgeAssertion::Semantic {
-                // A Surface relation; the Resource case is the test below.
-                sub_kind: SemanticSubKind::UserGrouped,
-                label: None,
-            },
+            // A Surface relation; the Resource case is the test below.
+            crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
         );
         let seed = a.get_node(k1).unwrap().id;
 
@@ -461,7 +461,10 @@ mod tests {
         for (key, _) in b.nodes() {
             let derivations = b.node_derivations(key).unwrap();
             assert_eq!(derivations.len(), 1);
-            assert_eq!(derivations[0].sub_kind, ProvenanceSubKind::CopiedFrom);
+            assert_eq!(
+                derivations[0].predicate,
+                mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_COPIED_FROM)
+            );
             assert_eq!(derivations[0].source_graph.as_deref(), Some("graph-A"));
         }
         // The id remap pairs each source id with its minted copy's id — the seam
@@ -483,7 +486,6 @@ mod tests {
 
     #[test]
     fn copy_component_carries_a_resource_relation_whole() {
-        use crate::graph::{EdgeAssertion, SemanticSubKind};
         let mut a = Graph::new();
         let k1 = a.add_node("https://r.com/1".to_string(), Point2D::zero());
         let k2 = a.add_node("https://r.com/2".to_string(), Point2D::zero());
@@ -491,10 +493,7 @@ mod tests {
         a.assert_relation(
             k1,
             k2,
-            EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Hyperlink,
-                label: None,
-            },
+            crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         );
         // Precondition: the relation lives in the resource stratum only.
         assert_eq!(a.edge_count(), 0, "no surface edge");

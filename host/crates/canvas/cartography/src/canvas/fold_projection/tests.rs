@@ -6,7 +6,6 @@
 
 use euclid::default::Point2D;
 use kernel::graph::fixtures::GraphFixtures;
-use mere::model::{ArrangementSubKind, ContainmentSubKind, EdgeAssertion, SemanticSubKind};
 
 use super::*;
 use crate::canvas::Canvas;
@@ -36,33 +35,22 @@ fn fold_projects_members_and_bundles_only_boundary_cells_by_family() {
     graph.assert_relation(
         a,
         b,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Hyperlink,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
     );
     graph.assert_relation(
         a,
         outside,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
     );
     graph.assert_relation(
         b,
         outside,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Quotes,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_QUOTES),
     );
     graph.assert_relation(
         outside,
         b,
-        EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::Domain,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
     );
     let fold = selection([graph.get_node(a).unwrap().id, graph.get_node(b).unwrap().id]);
 
@@ -76,13 +64,13 @@ fn fold_projects_members_and_bundles_only_boundary_cells_by_family() {
             FoldBoundaryBundle {
                 outside,
                 direction: FoldBoundaryDirection::Incoming,
-                family: EdgeFamily::Containment,
+                family: mere::profile::core::ids::FAMILY_CONTAINMENT,
                 count: 1,
             },
             FoldBoundaryBundle {
                 outside,
                 direction: FoldBoundaryDirection::Outgoing,
-                family: EdgeFamily::Semantic,
+                family: mere::profile::core::ids::FAMILY_SEMANTIC,
                 count: 2,
             },
         ],
@@ -114,24 +102,17 @@ fn collapsing_descendants_follows_only_the_explicit_family_and_direction() {
     graph.assert_relation(
         root,
         child,
-        EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::Domain,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
     );
     graph.assert_relation(
         child,
         grandchild,
-        EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::Domain,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
     );
     graph.assert_relation(
         child,
         linked,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
     );
     let source_nodes = graph.nodes().count();
     let source_relations = graph.projected_relations().count();
@@ -140,7 +121,7 @@ fn collapsing_descendants_follows_only_the_explicit_family_and_direction() {
     let id = canvas
         .collapse_descendants(
             root,
-            EdgeFamily::Containment,
+            mere::profile::core::ids::FAMILY_CONTAINMENT,
             FoldTraversalDirection::Outgoing,
             "canvas:hierarchy-test",
         )
@@ -156,7 +137,10 @@ fn collapsing_descendants_follows_only_the_explicit_family_and_direction() {
     assert_eq!(projection.internal_relation_count, 2);
     assert_eq!(projection.boundary_bundles.len(), 1);
     assert_eq!(projection.boundary_bundles[0].outside, linked);
-    assert_eq!(projection.boundary_bundles[0].family, EdgeFamily::Semantic);
+    assert_eq!(
+        projection.boundary_bundles[0].family,
+        mere::profile::core::ids::FAMILY_SEMANTIC
+    );
     assert_eq!(canvas.graph().nodes().count(), source_nodes);
     assert_eq!(
         canvas.graph().projected_relations().count(),
@@ -174,7 +158,7 @@ fn collapsing_descendants_follows_only_the_explicit_family_and_direction() {
 fn brute_force_hierarchy_closure(
     graph: &Graph,
     root: NodeKey,
-    hierarchy_family: EdgeFamily,
+    hierarchy_family: mere::profile::intern::TermId,
     direction: FoldTraversalDirection,
 ) -> BTreeSet<NodeKey> {
     let relations: Vec<_> = graph.projected_relations().map(|(_, row)| row).collect();
@@ -211,9 +195,7 @@ fn large_hierarchy_fixture(chain_len: usize, star_len: usize) -> (Graph, Vec<Nod
         graph.assert_relation(
             pair[0],
             pair[1],
-            EdgeAssertion::Containment {
-                sub_kind: ContainmentSubKind::Domain,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
         );
     }
     let hub = chain[chain_len / 2];
@@ -224,9 +206,7 @@ fn large_hierarchy_fixture(chain_len: usize, star_len: usize) -> (Graph, Vec<Nod
         graph.assert_relation(
             hub,
             leaf,
-            EdgeAssertion::Containment {
-                sub_kind: ContainmentSubKind::Domain,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
         );
     }
     // Unrelated families in every direction, including edges that would
@@ -239,17 +219,14 @@ fn large_hierarchy_fixture(chain_len: usize, star_len: usize) -> (Graph, Vec<Nod
             graph.assert_relation(
                 to,
                 from,
-                EdgeAssertion::Semantic {
-                    sub_kind: SemanticSubKind::Cites,
-                    label: None,
-                },
+                kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
             );
             graph.assert_relation(
                 from,
                 to,
-                EdgeAssertion::Arrangement {
-                    sub_kind: ArrangementSubKind::TileGroup,
-                },
+                kernel::graph::RelationClaim::of(
+                    kernel::workspace::ids::REL_ARRANGEMENT_TILE_GROUP,
+                ),
             );
         }
     }
@@ -273,8 +250,12 @@ fn incident_edge_walk_matches_brute_force_closure_on_large_hierarchy() {
         (mid, FoldTraversalDirection::Incoming),
         (tip, FoldTraversalDirection::Incoming),
     ] {
-        let expected =
-            brute_force_hierarchy_closure(&graph, start, EdgeFamily::Containment, direction);
+        let expected = brute_force_hierarchy_closure(
+            &graph,
+            start,
+            mere::profile::core::ids::FAMILY_CONTAINMENT,
+            direction,
+        );
         assert!(
             expected.len() >= 2,
             "{direction:?} from {start:?} reaches a fold"
@@ -283,7 +264,7 @@ fn incident_edge_walk_matches_brute_force_closure_on_large_hierarchy() {
         canvas
             .collapse_descendants(
                 start,
-                EdgeFamily::Containment,
+                mere::profile::core::ids::FAMILY_CONTAINMENT,
                 direction,
                 "canvas:hierarchy-large",
             )
@@ -297,7 +278,7 @@ fn incident_edge_walk_matches_brute_force_closure_on_large_hierarchy() {
     let whole = brute_force_hierarchy_closure(
         &graph,
         root,
-        EdgeFamily::Containment,
+        mere::profile::core::ids::FAMILY_CONTAINMENT,
         FoldTraversalDirection::Outgoing,
     );
     assert_eq!(whole.len(), 600);
@@ -308,7 +289,7 @@ fn incident_edge_walk_matches_brute_force_closure_on_large_hierarchy() {
     let alone = brute_force_hierarchy_closure(
         &graph,
         tip,
-        EdgeFamily::Containment,
+        mere::profile::core::ids::FAMILY_CONTAINMENT,
         FoldTraversalDirection::Outgoing,
     );
     assert_eq!(alone, BTreeSet::from([tip]));
@@ -317,7 +298,7 @@ fn incident_edge_walk_matches_brute_force_closure_on_large_hierarchy() {
         canvas
             .collapse_descendants(
                 tip,
-                EdgeFamily::Containment,
+                mere::profile::core::ids::FAMILY_CONTAINMENT,
                 FoldTraversalDirection::Outgoing,
                 "canvas:hierarchy-large",
             )
@@ -335,7 +316,7 @@ fn outgoing_and_incoming_from_mid_chain_yield_distinct_correct_sets() {
     let mut down = Canvas::with_graph(graph.clone());
     down.collapse_descendants(
         mid,
-        EdgeFamily::Containment,
+        mere::profile::core::ids::FAMILY_CONTAINMENT,
         FoldTraversalDirection::Outgoing,
         "canvas:hierarchy-down",
     )
@@ -345,7 +326,7 @@ fn outgoing_and_incoming_from_mid_chain_yield_distinct_correct_sets() {
     let mut up = Canvas::with_graph(graph);
     up.collapse_descendants(
         mid,
-        EdgeFamily::Containment,
+        mere::profile::core::ids::FAMILY_CONTAINMENT,
         FoldTraversalDirection::Incoming,
         "canvas:hierarchy-up",
     )
@@ -379,28 +360,23 @@ fn hierarchy_closure_keeps_legacy_surface_and_resource_families_distinct() {
         [kernel::graph::CapturedDelta::ReplayAssertRelationByIds {
             from_id,
             to_id,
-            assertion: EdgeAssertion::Containment {
-                sub_kind: ContainmentSubKind::Domain,
-            },
+            relation: kernel::graph::RelationClaim::of(
+                mere::profile::core::ids::REL_CONTAINMENT_DOMAIN,
+            ),
         }],
     );
     let resource = graph
         .assert_relation(
             child,
             grandchild,
-            EdgeAssertion::Containment {
-                sub_kind: ContainmentSubKind::Domain,
-            },
+            kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
         )
         .unwrap();
     assert!(matches!(resource, kernel::graph::RelationKey::Resource(_)));
     graph.assert_relation(
         root,
         linked,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Cites,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CITES),
     );
     assert_eq!(
         graph.relations().count(),
@@ -415,11 +391,21 @@ fn hierarchy_closure_keeps_legacy_surface_and_resource_families_distinct() {
         (grandchild, FoldTraversalDirection::Incoming),
     ] {
         assert_eq!(
-            hierarchy_closure(&graph, start, EdgeFamily::Containment, direction),
+            hierarchy_closure(
+                &graph,
+                start,
+                mere::profile::core::ids::FAMILY_CONTAINMENT,
+                direction
+            ),
             expected
         );
         assert_eq!(
-            brute_force_hierarchy_closure(&graph, start, EdgeFamily::Containment, direction),
+            brute_force_hierarchy_closure(
+                &graph,
+                start,
+                mere::profile::core::ids::FAMILY_CONTAINMENT,
+                direction
+            ),
             expected
         );
     }
@@ -427,7 +413,7 @@ fn hierarchy_closure_keeps_legacy_surface_and_resource_families_distinct() {
         hierarchy_closure(
             &graph,
             root,
-            EdgeFamily::Semantic,
+            mere::profile::core::ids::FAMILY_SEMANTIC,
             FoldTraversalDirection::Outgoing
         ),
         BTreeSet::from([root, linked])

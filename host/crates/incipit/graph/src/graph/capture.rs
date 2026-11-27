@@ -18,26 +18,27 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use hodograph::TransitionKind;
 use euclid::default::Point2D;
+use hodograph::TransitionKind;
 use rkyv::{Archive, Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
 use super::{
-    Coupling, CouplingResponse, EdgeAssertion, Field, FieldDefinition, FieldExtent, FieldId,
-    FieldLifecycle, FrameLayoutHint, Graph, NavigationTrigger, NodeSelector, RelationSelector,
+    Coupling, CouplingResponse, Field, FieldDefinition, FieldExtent, FieldId, FieldLifecycle,
+    FrameLayoutHint, Graph, NavigationTrigger, NodeSelector, RelationClaim, RelationSelector,
+    Traversal,
 };
 use crate::persistence::{
     PersistedCoupling, PersistedCouplingResponse, PersistedEdge, PersistedField,
     PersistedFieldExtent, PersistedFieldLifecycle, PersistedNodeSelector, PersistedResourceRecord,
+    PersistedSurfaceEdge,
 };
 use crate::types::{
     BadgeIcon, ClassificationScheme, ClassificationStatus, ImageRef, ImageRole, ImportRecord,
     NodeClassification, NodeDerivation, NodeProperty,
 };
 
-mod edge_assertion_compat;
 mod envelope;
 mod replay_outcome;
 pub(crate) use replay_outcome::replay_outcomes_onto;
@@ -58,12 +59,14 @@ pub enum CapturedDelta {
         url: String,
         position: [f32; 2],
     },
+    /// A non-semantic surface relation by IRI. Entries written before L7
+    /// name it as `assertion`, by family and sub-kind, and read as the IRI
+    /// they meant (declared-lens D17).
     ReplayAssertRelationByIds {
         from_id: String,
         to_id: String,
-        #[serde(with = "edge_assertion_compat")]
-        #[rkyv(with = edge_assertion_compat::Rkyv)]
-        assertion: EdgeAssertion,
+        #[serde(alias = "assertion")]
+        relation: RelationClaim,
     },
     ReplayRemoveNodeById {
         node_id: String,
@@ -243,7 +246,7 @@ pub enum CapturedDelta {
     ReplaySetEdgesByIds {
         from_id: String,
         to_id: String,
-        edges: Vec<PersistedEdge>,
+        edges: Vec<PersistedSurfaceEdge>,
     },
     ReplayTouchNodeLastVisitedById {
         node_id: String,
@@ -308,11 +311,11 @@ impl CapturedDelta {
             Self::ReplayAssertRelationByIds {
                 from_id,
                 to_id,
-                assertion,
+                relation,
             } => GraphDelta::ReplayAssertRelationByIds {
                 from_id: parse_uuid(from_id),
                 to_id: parse_uuid(to_id),
-                assertion: assertion.clone(),
+                relation: relation.clone(),
                 asserter_iri: mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI.into(),
             },
             Self::ReplayRemoveNodeById { node_id } => GraphDelta::ReplayRemoveNodeById {
@@ -325,7 +328,7 @@ impl CapturedDelta {
             } => GraphDelta::ReplayRetractRelationsByIds {
                 from_id: parse_uuid(from_id),
                 to_id: parse_uuid(to_id),
-                selector: *selector,
+                selector: selector.clone(),
             },
             Self::ReplayAppendTraversalByIds {
                 from_id,
@@ -338,7 +341,7 @@ impl CapturedDelta {
             } => GraphDelta::ReplayAppendTraversalByIds {
                 from_id: parse_uuid(from_id),
                 to_id: parse_uuid(to_id),
-                traversal: mere::model::edge_data::Traversal {
+                traversal: Traversal {
                     id: parse_uuid(traversal_id),
                     timestamp_ms: *timestamp_ms,
                     trigger: *trigger,
@@ -662,11 +665,7 @@ impl CapturedDelta {
 
 impl CapturedDelta {
     /// The journal form of a recorded traversal event.
-    pub fn replay_append_traversal(
-        from_id: Uuid,
-        to_id: Uuid,
-        traversal: &mere::model::edge_data::Traversal,
-    ) -> Self {
+    pub fn replay_append_traversal(from_id: Uuid, to_id: Uuid, traversal: &Traversal) -> Self {
         Self::ReplayAppendTraversalByIds {
             from_id: from_id.to_string(),
             to_id: to_id.to_string(),
@@ -920,7 +919,8 @@ impl ReplayAttribution {
             .inner
             .inner()
             .edge_weights()
-            .chain(graph.resources.inner().edge_weights())
+            .map(|edge| &edge.payload)
+            .chain(graph.resources.inner().edge_weights().map(|edge| &**edge))
         {
             for statement in edge.assertions() {
                 if statement.statement_id.starts_with(
@@ -956,13 +956,13 @@ impl ReplayAttribution {
 
     fn repair_edges<N: portolan::Identified>(
         &self,
-        graph: &mut portolan::Graph<N, mere::model::Shared<super::EdgePayload>>,
+        graph: &mut portolan::Graph<N, mere::model::Shared<super::SurfaceEdge>>,
     ) -> bool {
         let keys: Vec<_> = graph.inner().edge_indices().collect();
         let mut changed = false;
         for key in keys {
-            if let Some(payload) = graph.edge_mut(key) {
-                changed |= self.repair_payload(payload);
+            if let Some(edge) = graph.edge_mut(key) {
+                changed |= self.repair_payload(&mut edge.payload);
             }
         }
         changed
@@ -997,10 +997,15 @@ impl ReplayAttribution {
             Replay::Apply(delta) => delta,
             other => return other,
         };
-        if let GraphDelta::ReplaySetEdgesByIds { edges, .. }
-        | GraphDelta::ReplaySetResourceEdgesByIds { edges, .. } = &mut delta
+        let rows: Vec<&mut PersistedEdge> = match &mut delta {
+            GraphDelta::ReplaySetEdgesByIds { edges, .. } => {
+                edges.iter_mut().map(|edge| &mut edge.edge).collect()
+            },
+            GraphDelta::ReplaySetResourceEdgesByIds { edges, .. } => edges.iter_mut().collect(),
+            _ => Vec::new(),
+        };
         {
-            for edge in edges {
+            for edge in rows {
                 for statement in edge.retained_assertions_mut() {
                     if statement.statement_id.starts_with(
                         super::legacy_family_attribution::LEGACY_FAMILY_ASSERTION_ID_PREFIX,
@@ -1169,9 +1174,8 @@ mod tests {
     use std::sync::Mutex;
 
     use crate::graph::{
-        ContainmentSubKind, Coupling, CouplingId, CouplingResponse, EdgeAssertion, Field,
-        FieldDefinition, FieldExtent, FieldId, Graph, NavigationTrigger, NodeSelector,
-        ProvenanceSubKind, RelationKind, ScalarField, SemanticSubKind, SharedNavigationMemory,
+        Coupling, CouplingId, CouplingResponse, Field, FieldDefinition, FieldExtent, FieldId,
+        Graph, NavigationTrigger, NodeSelector, ScalarField, SharedNavigationMemory,
     };
     use crate::types::{
         BadgeIcon, ClassificationProvenance, ClassificationScheme, ClassificationStatus,
@@ -1217,10 +1221,10 @@ mod tests {
         let delta = CapturedDelta::ReplayAssertRelationByIds {
             from_id: Uuid::from_u128(1).to_string(),
             to_id: Uuid::from_u128(2).to_string(),
-            assertion: EdgeAssertion::Semantic {
-                sub_kind: SemanticSubKind::Hyperlink,
-                label: Some("next".into()),
-            },
+            relation: crate::graph::RelationClaim::with_label(
+                mere::profile::core::ids::REL_HYPERLINK,
+                Some("next".into()),
+            ),
         };
         let restored = by_name(&delta);
         assert_eq!(restored, delta);
@@ -1534,9 +1538,9 @@ mod tests {
             CapturedDelta::ReplayAssertRelationByIds {
                 from_id: a_id.to_string(),
                 to_id: b_id.to_string(),
-                assertion: EdgeAssertion::Containment {
-                    sub_kind: ContainmentSubKind::CollectionMember,
-                },
+                relation: crate::graph::RelationClaim::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+                ),
             },
             CapturedDelta::ReplayAppendTraversalByIds {
                 from_id: a_id.to_string(),
@@ -1719,7 +1723,10 @@ mod tests {
             CapturedDelta::ReplayRecordNodeDerivationById {
                 node_id: a_id.to_string(),
                 derivation: NodeDerivation {
-                    sub_kind: ProvenanceSubKind::ExtractedFrom,
+                    predicate: mere::profile::core::iri(
+                        mere::profile::core::ids::REL_PROVENANCE_EXTRACTED_FROM,
+                    )
+                    .into(),
                     source_node: Uuid::from_u128(99).to_string(),
                     source_graph: Some("graph:test".into()),
                 },
@@ -1801,16 +1808,10 @@ mod tests {
         // Four rows over two edges: a->b carries Containment + Traversal +
         // the open predicate set by `ReplaySetEdgeSemanticPredicateByIds`,
         // and b->c is an open-predicate-only edge. Open-predicate
-        // statements emit `RelationKind::OpenPredicate` rows since the
+        // statements emit open-predicate rows since the
         // 2026-09-12 Q1 ruling (previously invisible to `relations()`).
         assert_eq!(graph.relations().count(), 4);
-        assert_eq!(
-            graph
-                .relations()
-                .filter(|r| r.kind == RelationKind::OpenPredicate)
-                .count(),
-            2
-        );
+        assert_eq!(graph.relations().filter(|r| r.kind.is_open()).count(), 2);
         let from = graph.get_node_key_by_id(a_id).expect("from key");
         let to = graph.get_node_key_by_id(b_id).expect("to key");
         let edge = graph.find_edge_key(from, to).expect("edge key");
@@ -1868,7 +1869,10 @@ mod tests {
         );
         let derivations = graph.node_derivations(from).unwrap();
         assert_eq!(derivations.len(), 1);
-        assert_eq!(derivations[0].sub_kind, ProvenanceSubKind::ExtractedFrom);
+        assert_eq!(
+            derivations[0].predicate,
+            mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_EXTRACTED_FROM)
+        );
         assert_eq!(
             payload
                 .semantic_data()
@@ -2061,7 +2065,6 @@ mod tests {
             b,
             crate::graph::SemanticStatementSpec {
                 predicate: "https://schema.org/author".into(),
-                recognized_sub_kind: Some(SemanticSubKind::Hyperlink),
                 provenance_iri: Some(crate::graph::journal::Author::user().asserter_iri()),
                 ..Default::default()
             },
@@ -2333,7 +2336,10 @@ mod tests {
             GraphDelta::RecordNodeDerivation {
                 key: a,
                 derivation: NodeDerivation {
-                    sub_kind: ProvenanceSubKind::ExtractedFrom,
+                    predicate: mere::profile::core::iri(
+                        mere::profile::core::ids::REL_PROVENANCE_EXTRACTED_FROM,
+                    )
+                    .into(),
                     source_node: Uuid::from_u128(99).to_string(),
                     source_graph: Some("graph:test".into()),
                 },
@@ -2443,7 +2449,9 @@ mod tests {
             GraphDelta::RetractRelations {
                 from: a,
                 to: b,
-                selector: RelationSelector::Semantic(SemanticSubKind::Hyperlink),
+                selector: mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                    mere::profile::core::ids::REL_HYPERLINK,
+                )),
             },
         );
         let _ =
@@ -2819,7 +2827,6 @@ mod resource_capture_tests {
                 SemanticStatement {
                     statement_id: statement_id.into(),
                     predicate: "https://vocab.test/relation".into(),
-                    recognized_sub_kind: None,
                     label: None,
                     graph_scope: crate::types::GraphScope::User,
                     provenance_iri: Some(source_iri.into()),
@@ -2829,7 +2836,12 @@ mod resource_capture_tests {
                     basis: Default::default(),
                 },
             );
-            persisted.extend(graph.persisted_edges_between(source, target));
+            persisted.extend(
+                graph
+                    .persisted_edges_between(source, target)
+                    .into_iter()
+                    .map(|edge| edge.edge),
+            );
         }
         persisted
     }
@@ -2911,7 +2923,6 @@ mod resource_capture_tests {
             SemanticStatement {
                 statement_id: "surface-control".into(),
                 predicate: "https://vocab.test/surface".into(),
-                recognized_sub_kind: None,
                 label: None,
                 graph_scope: crate::types::GraphScope::User,
                 provenance_iri: Some("https://people.test/surface".into()),

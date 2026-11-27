@@ -128,12 +128,15 @@ fn surface_nodes<'a>(
 }
 
 /// Whether node slot `i` holds a node of one identity on both sides.
-fn same_identity<N: portolan::Identified>(
-    a: &StableGraph<Shared<N>, Shared<EdgePayload>>,
-    b: &StableGraph<Shared<N>, Shared<EdgePayload>>,
+fn same_identity<N: portolan::Identified, E>(
+    a: &StableGraph<Shared<N>, Shared<E>>,
+    b: &StableGraph<Shared<N>, Shared<E>>,
 ) -> bool {
     (0..a.node_bound().max(b.node_bound())).all(|i| {
-        match (a.node_weight(NodeIndex::new(i)), b.node_weight(NodeIndex::new(i))) {
+        match (
+            a.node_weight(NodeIndex::new(i)),
+            b.node_weight(NodeIndex::new(i)),
+        ) {
             (None, None) => true,
             (Some(x), Some(y)) => Shared::ptr_eq(x, y) || x.id() == y.id(),
             _ => false,
@@ -143,9 +146,9 @@ fn same_identity<N: portolan::Identified>(
 
 /// Edge slots that do not hold one shared payload between the same two node
 /// slots on both sides.
-fn unshared_edge_slots(
-    a: &StableGraph<impl Sized, Shared<EdgePayload>>,
-    b: &StableGraph<impl Sized, Shared<EdgePayload>>,
+fn unshared_edge_slots<E>(
+    a: &StableGraph<impl Sized, Shared<E>>,
+    b: &StableGraph<impl Sized, Shared<E>>,
 ) -> Vec<EdgeIndex> {
     (0..a.edge_bound().max(b.edge_bound()))
         .map(EdgeIndex::new)

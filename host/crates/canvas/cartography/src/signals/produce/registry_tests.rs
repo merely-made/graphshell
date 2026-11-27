@@ -17,7 +17,6 @@ use kernel::geometry::PortablePoint;
 use kernel::graph::apply::{GraphDelta, add_node, apply_graph_delta};
 use kernel::graph::fixtures::GraphFixtures;
 use kernel::graph::{Graph, NodeKey};
-use mere::model::{EdgeAssertion, SemanticSubKind};
 use uuid::Uuid;
 
 use super::{BridgeMetric, ChannelRegistry, ImportanceMetric, RegistryRuns, recency};
@@ -41,10 +40,7 @@ fn parity_fixture_in_store(legacy_surface: bool) -> (Graph, Vec<NodeKey>) {
             )
         })
         .collect();
-    let hyperlink = || EdgeAssertion::Semantic {
-        sub_kind: SemanticSubKind::Hyperlink,
-        label: None,
-    };
+    let hyperlink = || kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK);
     let mut assert = |from: NodeKey, to: NodeKey| {
         if legacy_surface {
             let from_id = graph.get_node(from).unwrap().id.to_string();
@@ -54,7 +50,7 @@ fn parity_fixture_in_store(legacy_surface: bool) -> (Graph, Vec<NodeKey>) {
                 [kernel::graph::CapturedDelta::ReplayAssertRelationByIds {
                     from_id,
                     to_id,
-                    assertion: hyperlink(),
+                    relation: hyperlink(),
                 }],
             );
         } else {
@@ -149,16 +145,15 @@ fn radial_from_the_registry_matches_the_pre_migration_placement() {
             channels_read(crate::adapters::RadialAdapter::PROJECTION_ID),
             Some(keys[0]),
         );
-        let projection =
-            crate::adapters::RadialAdapter::default().project(&ProjectionRequest {
-                graph: &graph,
-                signals: &signals,
-                intent: ViewIntent {
-                    target_size: TargetSize::default(),
-                    focus: Some(keys[0]),
-                    ..ViewIntent::default()
-                },
-            });
+        let projection = crate::adapters::RadialAdapter::default().project(&ProjectionRequest {
+            graph: &graph,
+            signals: &signals,
+            intent: ViewIntent {
+                target_size: TargetSize::default(),
+                focus: Some(keys[0]),
+                ..ViewIntent::default()
+            },
+        });
         assert_golden(
             "radial",
             &keys,
@@ -497,18 +492,12 @@ fn topology_producers_combine_resource_and_surface_buckets() {
     graph.assert_relation(
         keys[0],
         keys[1],
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::UserGrouped,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
     );
     graph.assert_relation(
         keys[3],
         keys[6],
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::UserGrouped,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
     );
     let rings = radial_rings(&graph, keys[0]);
     assert_eq!(rings[&keys[0]], 0);

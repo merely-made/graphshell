@@ -9,7 +9,7 @@
 use kernel::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
 use kernel::graph::{Graph, Retraction};
 use mere::model::GraphScope;
-use mere::model::{EdgeFamily, SemanticStatement};
+use mere::model::SemanticStatement;
 
 use super::*;
 
@@ -445,16 +445,12 @@ impl Canvas {
     ) -> Option<EdgeCell> {
         let from = self.graph.get_node_key_by_id(from_id)?;
         let to = self.graph.get_node_key_by_id(to_id)?;
-        let cell = EdgeCell { from, to, selector };
-        self.graph
-            .projected_relations()
-            .any(|(_, relation)| {
-                relation.from == from
-                    && relation.to == to
-                    && crate::canvas::edge_cells::selector_for_relation_kind(relation.kind)
-                        == selector
-            })
-            .then_some(cell)
+        let found = self.graph.projected_relations().any(|(_, relation)| {
+            relation.from == from
+                && relation.to == to
+                && crate::canvas::edge_cells::selector_for_relation_kind(&relation.kind) == selector
+        });
+        found.then_some(EdgeCell { from, to, selector })
     }
 
     fn edge_cells_between_members(
@@ -480,7 +476,7 @@ impl Canvas {
                 (rel_pair == pair).then_some(crate::canvas::edge_cells::edge_cell_for_relation(
                     relation.from,
                     relation.to,
-                    relation.kind,
+                    &relation.kind,
                 ))
             })
             .collect()

@@ -8,7 +8,7 @@ use super::*;
 use crate::graph::resource::ResourceNode;
 use crate::graph::{Graph, SemanticStatement};
 use crate::persistence::PersistedSemanticStatement;
-use crate::persistence::{PersistedEdge, PersistedEdgeFamily, PersistedResourceRecord};
+use crate::persistence::{PersistedEdge, PersistedResourceRecord};
 use crate::types::{GraphScope, NodeProperty};
 use mere::acquire::ingest::{IngestError, from_quads};
 #[allow(unused_imports)]
@@ -94,7 +94,6 @@ fn profile_graph() -> Graph {
                         ][index]
                             .into(),
                         predicate: "https://example.test/claims".into(),
-                        recognized_sub_kind: None,
                         label: Some(format!("label {index}")),
                         basis: Default::default(),
                         graph_scope: scope,
@@ -141,7 +140,6 @@ fn profile_graph() -> Graph {
     snapshot.resource_edges.push(PersistedEdge {
         from_node_id: a.id().to_string(),
         to_node_id: b.id().to_string(),
-        families: vec![PersistedEdgeFamily::Semantic],
         assertions: Some(
             ["resource one", "resource\n二"]
                 .into_iter()
@@ -149,7 +147,6 @@ fn profile_graph() -> Graph {
                 .map(|(index, id)| PersistedSemanticStatement {
                     statement_id: id.into(),
                     predicate: crate::graph::resource::TAGGED_WITH_IRI.into(),
-                    recognized_sub_kind: None,
                     label: Some(format!("resource {index}")),
                     basis: Default::default(),
                     graph_scope: GraphScope::User,
@@ -161,9 +158,7 @@ fn profile_graph() -> Graph {
                 .collect(),
         ),
         semantic: None,
-        traversal: None,
         containment: None,
-        arrangement: None,
         imported: None,
         provenance: None,
     });

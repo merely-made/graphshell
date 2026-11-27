@@ -4,12 +4,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-use mere::model::{
-    ArrangementSubKind, ContainmentSubKind, ImportedSubKind, ProvenanceSubKind, RelationKind,
-    SemanticStatement, SemanticStatementSpec, SemanticSubKind, predicate_iri,
-};
-use mere::model::{AssertionBasis, AssertionMethod, GraphScope};
 use super::*;
+use mere::model::{AssertionBasis, AssertionMethod, GraphScope};
+use mere::model::{SemanticStatement, SemanticStatementSpec};
 
 #[test]
 fn reading_keys_each_stratum_separately_and_preserves_assertion_source_facts() {
@@ -33,8 +30,7 @@ fn reading_keys_each_stratum_separately_and_preserves_assertion_source_facts() {
             graph.get_node_key_by_id(a).unwrap(),
             graph.get_node_key_by_id(b).unwrap(),
             SemanticStatementSpec {
-                predicate: predicate_iri(SemanticSubKind::Cites).into(),
-                recognized_sub_kind: Some(SemanticSubKind::Cites),
+                predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                 label: Some("source claim".into()),
                 basis: AssertionBasis::default(),
                 graph_scope: GraphScope::Custom("urn:scope".into()),
@@ -50,8 +46,8 @@ fn reading_keys_each_stratum_separately_and_preserves_assertion_source_facts() {
             graph.get_node_key_by_id(b).unwrap(),
             graph.get_node_key_by_id(a).unwrap(),
             SemanticStatementSpec {
-                predicate: predicate_iri(SemanticSubKind::UserGrouped).into(),
-                recognized_sub_kind: Some(SemanticSubKind::UserGrouped),
+                predicate: mere::profile::core::iri(mere::profile::core::ids::REL_USER_GROUPED)
+                    .into(),
                 ..Default::default()
             },
         )
@@ -110,7 +106,10 @@ fn reading_keys_each_stratum_separately_and_preserves_assertion_source_facts() {
         .flat_map(|bucket| &bucket.assertions)
         .find(|assertion| assertion.id == resource_assertion)
         .unwrap();
-    assert_eq!(member.predicate, predicate_iri(SemanticSubKind::Cites));
+    assert_eq!(
+        member.predicate,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    );
     assert_eq!(member.recognized_kind.as_deref(), Some("Cites"));
     assert_eq!(member.asserter.as_deref(), Some("urn:asserter"));
     assert_eq!(member.asserted_at_ms, Some(42));
@@ -158,8 +157,7 @@ fn explicit_history_reads_first_last_withdrawal_and_basis_but_default_is_held_on
                 graph.get_node_key_by_id(b).unwrap(),
                 SemanticStatement {
                     statement_id: id.into(),
-                    predicate: predicate_iri(SemanticSubKind::Cites).into(),
-                    recognized_sub_kind: Some(SemanticSubKind::Cites),
+                    predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
                     label: Some(format!("note:{id}")),
                     basis: AssertionBasis {
                         note: Some(format!("note:{id}")),
@@ -242,7 +240,7 @@ fn portable_link_reads_bound_held_work_and_materialize_substantial_history() {
     use std::time::{Duration, Instant};
 
     use mere::model::{AssertionBasis, AssertionMethod, AssertionWithdrawal};
-    use mere::model::{PersistedEdge, PersistedEdgeFamily, PersistedSemanticStatement};
+    use mere::model::{PersistedEdge, PersistedSemanticStatement};
 
     // Declared acceptance budgets for this debug portable-reader probe:
     // 16 held reads, nearest-rank p95 <100 ms; one explicit history materialization <2 s;
@@ -268,10 +266,9 @@ fn portable_link_reads_bound_held_work_and_materialize_substantial_history() {
         "https://history-budget.test/to".into(),
         Default::default(),
     );
-    let predicate = RelationKind::Containment(ContainmentSubKind::CollectionMember)
-        .predicate_iri()
-        .unwrap()
-        .to_owned();
+    let predicate =
+        kernel::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER)
+            .to_owned();
     let actor = "urn:history-budget:author";
     let method = AssertionMethod {
         iri: "urn:history-budget:method".into(),
@@ -286,7 +283,6 @@ fn portable_link_reads_bound_held_work_and_materialize_substantial_history() {
         PersistedSemanticStatement {
             statement_id: id,
             predicate: predicate.clone(),
-            recognized_sub_kind: None,
             label: Some(note.clone()),
             basis: AssertionBasis {
                 note: Some(note),
@@ -332,18 +328,18 @@ fn portable_link_reads_bound_held_work_and_materialize_substantial_history() {
         }),
     );
     let mut snapshot = graph.to_snapshot_at(123);
-    snapshot.edges.push(PersistedEdge {
-        from_node_id: from.to_string(),
-        to_node_id: to.to_string(),
-        families: vec![PersistedEdgeFamily::Containment],
-        assertions: Some(assertions),
-        semantic: None,
-        traversal: None,
-        containment: None,
-        arrangement: None,
-        imported: None,
-        provenance: None,
-    });
+    snapshot.edges.push(
+        PersistedEdge {
+            from_node_id: from.to_string(),
+            to_node_id: to.to_string(),
+            assertions: Some(assertions),
+            semantic: None,
+            containment: None,
+            imported: None,
+            provenance: None,
+        }
+        .into(),
+    );
     snapshot.assertion_schema = 1;
     let graph = Graph::try_from_recorded_snapshot(&snapshot)
         .expect("canonical checked snapshot retains exact family history");
@@ -488,19 +484,19 @@ fn portable_link_reads_bound_held_work_and_materialize_substantial_history() {
 
 #[test]
 fn summary_free_read_keeps_traversal_members_without_copying_event_history() {
-    let mut payload = EdgePayload::new();
-    payload.push_traversal(mere::model::edge_data::Traversal::at(
+    let mut payload = kernel::graph::SurfaceEdge::new();
+    payload.push_traversal(kernel::graph::Traversal::at(
         9,
-        mere::model::NavigationTrigger::LinkClick,
+        kernel::graph::NavigationTrigger::LinkClick,
         "urn:test:recorder",
         uuid::Uuid::from_u128(0x5e55),
     ));
 
-    let (members, summaries) = legacy_data(&payload, false);
+    let (members, summaries) = legacy_data(RelationRef::Surface(&payload), false);
     assert!(summaries.is_empty());
     assert!(members.iter().any(|member| member.family == "Traversal"));
 
-    let (_, summaries) = legacy_data(&payload, true);
+    let (_, summaries) = legacy_data(RelationRef::Surface(&payload), true);
     assert_eq!(summaries.len(), 1);
     assert_eq!(summaries[0].family, "Traversal");
     assert_eq!(summaries[0].data["traversals"].as_array().unwrap().len(), 1);
@@ -509,22 +505,25 @@ fn summary_free_read_keeps_traversal_members_without_copying_event_history() {
     // inputs normalized from old snapshots. These records never duplicate
     // themselves as compatibility members or family summaries.
     for assertion in [
-        mere::model::EdgeAssertion::Semantic {
-            sub_kind: mere::model::SemanticSubKind::Cites,
-            label: Some("exact note".into()),
-        },
-        mere::model::EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::CollectionMember,
-        },
+        kernel::graph::RelationClaim::with_label(
+            mere::profile::core::ids::REL_CITES,
+            Some("exact note".into()),
+        ),
+        kernel::graph::RelationClaim::of(
+            mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+        ),
     ] {
-        let mut exact = EdgePayload::new();
-        assert!(exact.assert_relation(assertion));
+        let mut exact = mere::model::EdgePayload::new();
+        assert!(exact.assert_relation(&assertion.predicate));
         assert_eq!(exact.assertions().len(), 1);
-        let (members, summaries) = legacy_data(&exact, true);
+        let (members, summaries) = legacy_data(RelationRef::Resource(&exact), true);
         assert!(members.is_empty());
         assert!(summaries.is_empty());
     }
-    let (members, summaries) = legacy_data(&EdgePayload::new(), true);
+    let (members, summaries) = legacy_data(
+        RelationRef::Resource(&mere::model::EdgePayload::new()),
+        true,
+    );
     assert!(members.is_empty());
     assert!(summaries.is_empty());
 }

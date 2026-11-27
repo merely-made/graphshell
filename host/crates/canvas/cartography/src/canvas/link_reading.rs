@@ -9,10 +9,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use kernel::graph::RelationRef;
 use kernel::graph::{Graph, RelationKey};
 use mere::model::GraphScope;
+use mere::model::GraphStratum;
 use mere::model::coverage::CoverageLayer;
-use mere::model::{EdgeFamily, EdgePayload, GraphStratum};
 use scenograph::link::{
     LinkAssertion, LinkAssertionBasis, LinkAssertionMethod, LinkBucket, LinkCoverage,
     LinkCoverageLayer, LinkCoverageLimit, LinkEndpoint, LinkGraphScope, LinkKey, LinkLegacyFamily,
@@ -31,15 +32,21 @@ fn scope(scope: &GraphScope) -> LinkGraphScope {
     }
 }
 
-fn serialized_name<T: serde::Serialize>(value: &T) -> String {
-    serde_json::to_value(value)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_else(|| "unknown".to_owned())
+/// The name a legacy member gives its family: the family term's English
+/// label, capitalized as the names older engines wrote.
+fn family_name(family: mere::profile::intern::TermId) -> String {
+    let label = kernel::workspace::terms()
+        .get(family)
+        .map_or("unknown", |entry| entry.display_label("en"));
+    let mut chars = label.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 fn family(
-    family: EdgeFamily,
+    family: mere::profile::intern::TermId,
     data: impl FnOnce() -> serde_json::Value,
     out: &mut Vec<LinkLegacyFamily>,
     include_summaries: bool,
@@ -48,7 +55,7 @@ fn family(
         return;
     }
     out.push(LinkLegacyFamily {
-        family: serialized_name(&family),
+        family: family_name(family),
         data: data(),
     });
 }
@@ -56,14 +63,14 @@ fn family(
 // Every relation family now has exact records. Traversal remains an event
 // rollup and is the sole compatibility member/summary in this adapter.
 fn legacy_data(
-    payload: &EdgePayload,
+    payload: RelationRef<'_>,
     include_summaries: bool,
 ) -> (Vec<LinkLegacyMember>, Vec<LinkLegacyFamily>) {
     let mut members = Vec::new();
     let mut out = Vec::new();
-    if let Some(data) = &payload.traversal {
+    if let Some(data) = payload.traversal_data() {
         family(
-            EdgeFamily::Traversal,
+            kernel::workspace::ids::FAMILY_TRAVERSAL,
             || {
                 serde_json::json!({
                     "traversals": data.traversals.iter().map(|event| serde_json::json!({
@@ -81,11 +88,34 @@ fn legacy_data(
             include_summaries,
         );
         members.push(LinkLegacyMember {
-            family: serialized_name(&EdgeFamily::Traversal),
+            family: family_name(kernel::workspace::ids::FAMILY_TRAVERSAL),
             sub_kind: None,
         });
     }
     (members, out)
+}
+
+/// The compatibility name a core semantic predicate was read by before L7
+/// (`same-entity-as` as `SameEntityAs`); none for any other relation.
+fn recognized_kind(predicate: &str) -> Option<String> {
+    let terms = mere::profile::core::terms();
+    if terms.family(predicate) != Some(mere::profile::core::ids::FAMILY_SEMANTIC) {
+        return None;
+    }
+    let (_, local) = terms.entry(predicate)?.iri.rsplit_once('#')?;
+    Some(
+        local
+            .split('-')
+            .flat_map(|word| {
+                let mut chars = word.chars();
+                chars
+                    .next()
+                    .map(|first| first.to_ascii_uppercase())
+                    .into_iter()
+                    .chain(chars)
+            })
+            .collect(),
+    )
 }
 
 fn coverage_layer(layer: CoverageLayer) -> LinkCoverageLayer {
@@ -214,7 +244,7 @@ pub fn read_link_with_options(
         ]
     };
     for (displayed_from, displayed_to, from_key, to_key) in pairs {
-        let pair_relations: Vec<(RelationKey, &EdgePayload)> = match options.scope {
+        let pair_relations: Vec<(RelationKey, RelationRef<'_>)> = match options.scope {
             LinkReadScope::Held => graph
                 .projected_relations_between(from_key, to_key)
                 .collect(),
@@ -257,40 +287,36 @@ pub fn read_link_with_options(
                 projected_endpoint_id(&source_to, portable_stratum),
             );
             let mut assertions = Vec::new();
-            let mut add_assertion = |statement: &mere::model::SemanticStatement| {
-                assertions.push(LinkAssertion {
-                    id: statement.statement_id.clone(),
-                    predicate: statement.predicate.clone(),
-                    recognized_kind: match statement.relation_kind() {
-                        mere::model::RelationKind::Semantic(kind) => Some(serialized_name(&kind)),
-                        _ => None,
-                    },
-                    label: statement.label.clone(),
-                    scope: scope(&statement.graph_scope),
-                    asserter: statement.provenance_iri.clone(),
-                    first_asserted_ms: statement.first_asserted_ms,
-                    asserted_at_ms: statement.asserted_at_ms,
-                    withdrawn: statement
-                        .withdrawn
-                        .as_ref()
-                        .map(|withdrawal| LinkWithdrawal {
-                            at_ms: withdrawal.at_ms,
-                            by: withdrawal.by.clone(),
-                        }),
-                    basis: LinkAssertionBasis {
-                        note: statement.basis.note.clone(),
-                        method: statement
-                            .basis
-                            .method
+            let mut add_assertion =
+                |statement: &mere::model::SemanticStatement| {
+                    assertions.push(LinkAssertion {
+                        id: statement.statement_id.clone(),
+                        predicate: statement.predicate.clone(),
+                        recognized_kind: recognized_kind(&statement.predicate),
+                        label: statement.label.clone(),
+                        scope: scope(&statement.graph_scope),
+                        asserter: statement.provenance_iri.clone(),
+                        first_asserted_ms: statement.first_asserted_ms,
+                        asserted_at_ms: statement.asserted_at_ms,
+                        withdrawn: statement
+                            .withdrawn
                             .as_ref()
-                            .map(|method| LinkAssertionMethod {
-                                iri: method.iri.clone(),
-                                version: method.version.clone(),
+                            .map(|withdrawal| LinkWithdrawal {
+                                at_ms: withdrawal.at_ms,
+                                by: withdrawal.by.clone(),
                             }),
-                        evidence: statement.basis.evidence.clone(),
-                    },
-                })
-            };
+                        basis: LinkAssertionBasis {
+                            note: statement.basis.note.clone(),
+                            method: statement.basis.method.as_ref().map(|method| {
+                                LinkAssertionMethod {
+                                    iri: method.iri.clone(),
+                                    version: method.version.clone(),
+                                }
+                            }),
+                            evidence: statement.basis.evidence.clone(),
+                        },
+                    })
+                };
             match options.scope {
                 LinkReadScope::Held => payload.held_assertions().for_each(&mut add_assertion),
                 LinkReadScope::History => payload.assertions().iter().for_each(&mut add_assertion),

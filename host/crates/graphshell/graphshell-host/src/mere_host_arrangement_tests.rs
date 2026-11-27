@@ -12,7 +12,7 @@ use super::*;
 use crate::mere_host::{FIXTURE_DEVICE_TWO_ADDRESS, FIXTURE_PERSONA_ADDRESS, fixture_handlers};
 use incipit_session::access::AccessContext;
 use kernel::graph::apply::assert_relation;
-use mere::model::{ArrangementSubKind, EdgeAssertion, SemanticStatementSpec};
+use mere::model::SemanticStatementSpec;
 use mere::projection::RdfSource;
 use muniment::MemoryBackend;
 use std::collections::BTreeSet;
@@ -115,9 +115,9 @@ fn an_arrangement_edit_leaves_every_resource_quad_and_a_resource_edit_does_not()
                 graph,
                 frame,
                 member,
-                EdgeAssertion::Arrangement {
-                    sub_kind: ArrangementSubKind::FrameMember,
-                },
+                kernel::graph::RelationClaim::of(
+                    kernel::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER,
+                ),
             )
         })
         .unwrap();

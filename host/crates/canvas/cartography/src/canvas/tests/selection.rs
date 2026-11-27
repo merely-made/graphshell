@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use crate::canvas::Canvas;
-use mere::model::{RelationKind, RelationSelector, SemanticSubKind};
+use mere::model::RelationSelector;
 
 #[test]
 fn member_addressed_relation_editing_targets_one_relation_cell() {
@@ -13,8 +13,16 @@ fn member_addressed_relation_editing_targets_one_relation_cell() {
     let a = canvas.open_member_as_new_node(None, "https://a.test");
     let b = canvas.open_member_as_new_node(None, "https://b.test");
 
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Cites));
-    assert!(canvas.assert_relation_between_members(a, b, SemanticSubKind::Quotes));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
+    assert!(canvas.assert_relation_between_members(
+        a,
+        b,
+        mere::profile::core::iri(mere::profile::core::ids::REL_QUOTES)
+    ));
     assert_eq!(
         canvas.graph().projected_relations().count(),
         2,
@@ -25,7 +33,9 @@ fn member_addressed_relation_editing_targets_one_relation_cell() {
         canvas.retract_relation_between_members(
             a,
             b,
-            RelationSelector::Semantic(SemanticSubKind::Cites),
+            mere::model::RelationSelector::predicate(mere::profile::core::iri(
+                mere::profile::core::ids::REL_CITES
+            )),
         ),
         1,
         "only the selected relation cell is removed",
@@ -37,6 +47,8 @@ fn member_addressed_relation_editing_targets_one_relation_cell() {
         .collect();
     assert_eq!(
         remaining,
-        vec![RelationKind::Semantic(SemanticSubKind::Quotes)]
+        vec![kernel::graph::RelationTerm::of(
+            mere::profile::core::ids::REL_QUOTES
+        )]
     );
 }

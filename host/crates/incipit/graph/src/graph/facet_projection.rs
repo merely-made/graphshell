@@ -21,7 +21,10 @@ use petgraph::Direction;
 use petgraph::visit::EdgeRef;
 
 use super::filter::{FacetProjection, FacetScalar, FacetValue, facet_keys};
-use super::{ArrangementSubKind, EdgeFamily, Graph, NodeKey};
+use super::{Graph, NodeKey};
+use crate::workspace::{self, ids as ws};
+use mere::profile::core::ids as core;
+use mere::profile::intern::TermId;
 
 /// Compute the PMEST facet projection for a single node.
 ///
@@ -84,7 +87,7 @@ pub fn facet_projection_for_node(graph: &Graph, key: NodeKey) -> Option<FacetPro
     let mut edge_kind_labels: HashSet<&'static str> = HashSet::new();
     for (_, _, payload) in out_edges.iter().chain(in_edges.iter()) {
         for family in payload.families() {
-            edge_kind_labels.insert(edge_family_label(family));
+            edge_kind_labels.extend(edge_family_label(family));
         }
     }
 
@@ -133,8 +136,7 @@ pub fn facet_projection_for_node(graph: &Graph, key: NodeKey) -> Option<FacetPro
         .edges_directed(key, Direction::Incoming)
         .filter(|e| {
             e.weight()
-                .arrangement_data()
-                .is_some_and(|a| a.sub_kinds.contains(&ArrangementSubKind::FrameMember))
+                .has_predicate(workspace::iri(ws::REL_ARRANGEMENT_FRAME_MEMBER))
         })
         .map(|e| FacetScalar::Text(format!("{:?}", e.source())))
         .collect();
@@ -190,15 +192,17 @@ pub fn facet_projection_for_node(graph: &Graph, key: NodeKey) -> Option<FacetPro
     Some(proj)
 }
 
-fn edge_family_label(family: EdgeFamily) -> &'static str {
-    match family {
-        EdgeFamily::Semantic => "Semantic",
-        EdgeFamily::Traversal => "Traversal",
-        EdgeFamily::Containment => "Containment",
-        EdgeFamily::Arrangement => "Arrangement",
-        EdgeFamily::Imported => "Imported",
-        EdgeFamily::Provenance => "Provenance",
-    }
+/// The facet value a family filters by; a family no table here holds has none.
+fn edge_family_label(family: TermId) -> Option<&'static str> {
+    Some(match family {
+        core::FAMILY_SEMANTIC => "Semantic",
+        ws::FAMILY_TRAVERSAL => "Traversal",
+        core::FAMILY_CONTAINMENT => "Containment",
+        ws::FAMILY_ARRANGEMENT => "Arrangement",
+        core::FAMILY_IMPORTED => "Imported",
+        core::FAMILY_PROVENANCE => "Provenance",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -250,10 +254,7 @@ mod tests {
                 asserter_iri: crate::graph::journal::Author::user().asserter_iri(),
                 from: a,
                 to: b,
-                assertion: crate::graph::EdgeAssertion::Semantic {
-                    sub_kind: crate::graph::SemanticSubKind::Hyperlink,
-                    label: None,
-                },
+                relation: crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
             },
         );
 

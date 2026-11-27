@@ -5,8 +5,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
+use crate::graph::SemanticStatementSpec;
 use crate::graph::apply::assert_semantic_relation_in_scope;
-use crate::graph::{SemanticStatementSpec, SemanticSubKind};
 use crate::types::{GraphScope, NodeProperty};
 use mere::query::*;
 use oxrdf::Term;
@@ -60,7 +60,7 @@ fn rich_graph() -> Graph {
         &mut graph,
         a,
         b,
-        SemanticSubKind::Cites,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES),
         Some("cites".to_string()),
         GraphScope::Source,
     );
@@ -69,7 +69,6 @@ fn rich_graph() -> Graph {
         c,
         SemanticStatementSpec {
             predicate: "https://mere.computer/ns/rel#cites".to_string(),
-            recognized_sub_kind: Some(SemanticSubKind::Cites),
             label: Some("also cites".to_string()),
             basis: Default::default(),
             graph_scope: GraphScope::User,
@@ -395,7 +394,7 @@ fn adapter_deduplicates_base_quads_but_keeps_each_assertion_reifier() {
 fn explicit_resource_assertions_keep_canonical_pages_exact_terms_and_scopes() {
     use crate::graph::resource::{ResourceNode, TAGGED_WITH_IRI};
     use crate::persistence::{
-        PersistedEdge, PersistedEdgeFamily, PersistedResourceRecord, PersistedSemanticEdgeData,
+        PersistedEdge, PersistedResourceRecord, PersistedSemanticEdgeData,
         PersistedSemanticStatement,
     };
 
@@ -424,7 +423,6 @@ fn explicit_resource_assertions_keep_canonical_pages_exact_terms_and_scopes() {
                     .map(|(index, author)| PersistedSemanticStatement {
                         statement_id: format!("tag-{author}"),
                         predicate: TAGGED_WITH_IRI.to_string(),
-                        recognized_sub_kind: None,
                         graph_scope: scope.clone(),
                         label: Some(format!("tag asserted by {author}")),
                         basis: Default::default(),
@@ -437,11 +435,8 @@ fn explicit_resource_assertions_keep_canonical_pages_exact_terms_and_scopes() {
             ),
             from_node_id: page.id().to_string(),
             to_node_id: target.id().to_string(),
-            families: vec![PersistedEdgeFamily::Semantic],
             semantic: None,
-            traversal: None,
             containment: None,
-            arrangement: None,
             imported: None,
             provenance: None,
         });

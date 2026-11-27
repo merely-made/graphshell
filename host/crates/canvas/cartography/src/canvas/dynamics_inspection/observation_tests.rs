@@ -188,7 +188,11 @@ fn trace_discloses_cohort_truncation_and_is_cleared_by_binding_retirement() {
 #[test]
 fn pair_path_readback_preserves_exact_appearances_and_view_only_hides() {
     let (mut canvas, first, second, _) = fixture();
-    assert!(canvas.assert_relation_between_members(first, second, SemanticSubKind::Cites));
+    assert!(canvas.assert_relation_between_members(
+        first,
+        second,
+        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+    ));
     let target = DynamicsTarget::Pair { first, second };
     let reading = canvas.inspect_dynamics(target).unwrap();
     let path = &reading.path_response.as_ref().unwrap()["paths"][0];

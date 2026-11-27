@@ -7,17 +7,12 @@
 //! Exact-record controls for the former non-semantic edge families.
 
 use super::super::*;
-use crate::graph::{
-    ArrangementSubKind, ContainmentSubKind, EdgeAssertion, ImportedSubKind, ProvenanceSubKind,
-    RelationKey, RelationKind, SemanticStatement, StatementWriteError,
-};
-use crate::persistence::{
-    GraphSnapshot, PersistedContainmentEdgeData, PersistedContainmentSubKind,
-};
+use crate::graph::{RelationKey, RelationTerm, SemanticStatement, StatementWriteError};
+use crate::persistence::GraphSnapshot;
 use crate::types::{AssertionBasis, AssertionMethod, GraphScope};
 
 fn reason_spec(
-    kind: RelationKind,
+    kind: &RelationTerm,
     actor: &str,
     time_ms: u64,
     method_iri: &str,
@@ -25,14 +20,7 @@ fn reason_spec(
     note: &str,
 ) -> SemanticStatementSpec {
     SemanticStatementSpec {
-        predicate: kind
-            .predicate_iri()
-            .expect("assertion kind has a predicate")
-            .into(),
-        recognized_sub_kind: match kind {
-            RelationKind::Semantic(sub_kind) => Some(sub_kind),
-            _ => None,
-        },
+        predicate: kind.iri().expect("assertion kind has a predicate").into(),
         label: Some(note.into()),
         graph_scope: GraphScope::User,
         provenance_iri: Some(actor.into()),
@@ -60,6 +48,7 @@ fn persisted_ids(snapshot: &GraphSnapshot) -> Vec<String> {
     snapshot
         .edges
         .iter()
+        .map(|edge| &edge.edge)
         .chain(&snapshot.resource_edges)
         .flat_map(|edge| edge.retained_assertions())
         .map(|record| record.statement_id.clone())
@@ -73,14 +62,15 @@ fn collection_member_reasons_keep_exact_handles_and_stale_replay_cannot_revive()
     let from = graph.add_node("https://source.test/item".into(), Default::default());
     let to = graph.add_node("https://target.other/item".into(), Default::default());
     let other = graph.add_node("https://other.test/item".into(), Default::default());
-    let kind = RelationKind::Containment(ContainmentSubKind::CollectionMember);
+    let kind =
+        crate::graph::RelationTerm::of(mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER);
 
     let (owner, first) = graph
         .try_assert_relation_statement(
             from,
             to,
             reason_spec(
-                kind,
+                &kind,
                 actor,
                 100,
                 "urn:method:collection-import",
@@ -95,7 +85,7 @@ fn collection_member_reasons_keep_exact_handles_and_stale_replay_cannot_revive()
             from,
             to,
             reason_spec(
-                kind,
+                &kind,
                 actor,
                 110,
                 "urn:method:collection-review",
@@ -125,14 +115,14 @@ fn collection_member_reasons_keep_exact_handles_and_stale_replay_cannot_revive()
             .find_held_assertion(&first.statement_id)
             .unwrap()
             .1
-            .relation_kind(),
-        kind
+            .predicate,
+        kind.iri().unwrap()
     );
 
     // The L13 reason key excludes the note and method version. A new note for
     // the same method IRI and evidence confirms the existing exact assertion.
     let mut note_only = reason_spec(
-        kind,
+        &kind,
         actor,
         120,
         "urn:method:collection-import",
@@ -212,27 +202,29 @@ fn all_nonsemantic_families_preserve_metadata_and_arrangement_durability() {
     let actor = "urn:agent:family-fixture";
     let cases = [
         (
-            RelationKind::Containment(ContainmentSubKind::CollectionMember),
+            crate::graph::RelationTerm::of(
+                mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+            ),
             "containment",
             "urn:evidence:containment",
         ),
         (
-            RelationKind::Arrangement(ArrangementSubKind::FrameMember),
+            crate::graph::RelationTerm::of(crate::workspace::ids::REL_ARRANGEMENT_FRAME_MEMBER),
             "arrangement-frame",
             "urn:evidence:arrangement-frame",
         ),
         (
-            RelationKind::Arrangement(ArrangementSubKind::TileGroup),
+            crate::graph::RelationTerm::of(crate::workspace::ids::REL_ARRANGEMENT_TILE_GROUP),
             "arrangement-session",
             "urn:evidence:arrangement-session",
         ),
         (
-            RelationKind::Imported(ImportedSubKind::BookmarkFolder),
+            crate::graph::RelationTerm::of(mere::profile::core::ids::REL_IMPORTED_BOOKMARK_FOLDER),
             "imported",
             "urn:evidence:imported",
         ),
         (
-            RelationKind::Provenance(ProvenanceSubKind::CopiedFrom),
+            crate::graph::RelationTerm::of(mere::profile::core::ids::REL_PROVENANCE_COPIED_FROM),
             "provenance",
             "urn:evidence:provenance",
         ),
@@ -245,7 +237,7 @@ fn all_nonsemantic_families_preserve_metadata_and_arrangement_durability() {
                 from,
                 to,
                 reason_spec(
-                    kind,
+                    &kind,
                     actor,
                     1_000 + index as u64,
                     &format!("urn:method:{method}"),
@@ -281,7 +273,10 @@ fn all_nonsemantic_families_preserve_metadata_and_arrangement_durability() {
     for (id, kind, evidence, method, time) in &ids {
         let (actual_owner, record) = graph.find_held_assertion(id).unwrap();
         assert_eq!(actual_owner, owner);
-        assert_eq!(record.relation_kind(), *kind);
+        assert_eq!(
+            crate::graph::RelationTerm::predicate(&record.predicate),
+            *kind
+        );
         assert_eq!(record.provenance_iri.as_deref(), Some(actor));
         assert_eq!(record.first_asserted_ms, Some(*time));
         assert_eq!(record.asserted_at_ms, Some(*time));
@@ -305,8 +300,8 @@ fn all_nonsemantic_families_preserve_metadata_and_arrangement_durability() {
     let durable_ids = persisted_ids(&snapshot);
     assert_eq!(durable_ids.len(), cases_len() - 1);
     assert!(ids.iter().all(|(id, kind, ..)| {
-        let is_session_arrangement =
-            *kind == RelationKind::Arrangement(ArrangementSubKind::TileGroup);
+        let is_session_arrangement = *kind
+            == crate::graph::RelationTerm::of(crate::workspace::ids::REL_ARRANGEMENT_TILE_GROUP);
         durable_ids.contains(id) != is_session_arrangement
     }));
     let restored = Graph::from_snapshot(&snapshot);
@@ -314,12 +309,14 @@ fn all_nonsemantic_families_preserve_metadata_and_arrangement_durability() {
         restored.find_assertion(&ids[2].0).is_none(),
         "session arrangement is excluded from durable snapshot"
     );
-    for (id, kind, evidence, method, time) in ids
-        .iter()
-        .filter(|(_, kind, ..)| *kind != RelationKind::Arrangement(ArrangementSubKind::TileGroup))
-    {
+    for (id, kind, evidence, method, time) in ids.iter().filter(|(_, kind, ..)| {
+        *kind != crate::graph::RelationTerm::of(crate::workspace::ids::REL_ARRANGEMENT_TILE_GROUP)
+    }) {
         let (restored_owner, record) = restored.find_assertion(id).unwrap();
-        assert_eq!(record.relation_kind(), *kind);
+        assert_eq!(
+            crate::graph::RelationTerm::predicate(&record.predicate),
+            *kind
+        );
         assert_eq!(record.provenance_iri.as_deref(), Some(actor));
         assert_eq!(record.first_asserted_ms, Some(*time));
         assert_eq!(record.asserted_at_ms, Some(*time));
@@ -356,9 +353,12 @@ fn derived_admission_refuses_a_retained_stable_id_on_another_pair() {
     seed.derive_containment_for(child);
     let deterministic_id = seed
         .retained_relations_between(child, parent)
-        .flat_map(|(_, payload)| payload.held_assertions())
+        .flat_map(|(_, payload)| payload.payload().held_assertions())
         .find(|record| {
-            record.relation_kind() == RelationKind::Containment(ContainmentSubKind::UrlPath)
+            crate::graph::RelationTerm::predicate(&record.predicate)
+                == crate::graph::RelationTerm::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
+                )
         })
         .expect("seed derives its stable Resource identity")
         .statement_id
@@ -378,11 +378,7 @@ fn derived_admission_refuses_a_retained_stable_id_on_another_pair() {
         Default::default(),
     );
     let mut carried = SemanticStatement::new(
-        RelationKind::Containment(ContainmentSubKind::UrlPath)
-            .predicate_iri()
-            .unwrap()
-            .into(),
-        None,
+        crate::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_URL_PATH).into(),
         Some("foreign carried row".into()),
         GraphScope::User,
         Some("urn:actor:foreign".into()),
@@ -416,6 +412,7 @@ fn derived_admission_refuses_a_retained_stable_id_on_another_pair() {
         after
             .edges
             .iter()
+            .map(|edge| &edge.edge)
             .chain(&after.resource_edges)
             .flat_map(|edge| edge.retained_assertions())
             .filter(|record| record.statement_id == deterministic_id)
@@ -449,9 +446,12 @@ fn live_resource_rule_output_keeps_recorded_owner_during_compatibility_rebuild()
     let before = graph
         .retained_relations_between(child, parent)
         .filter(|(key, _)| matches!(key, RelationKey::Resource(_)))
-        .flat_map(|(_, payload)| payload.held_assertions())
+        .flat_map(|(_, payload)| payload.payload().held_assertions())
         .find(|record| {
-            record.relation_kind() == RelationKind::Containment(ContainmentSubKind::UrlPath)
+            crate::graph::RelationTerm::predicate(&record.predicate)
+                == crate::graph::RelationTerm::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
+                )
         })
         .unwrap()
         .clone();
@@ -464,9 +464,12 @@ fn live_resource_rule_output_keeps_recorded_owner_during_compatibility_rebuild()
     let surface: Vec<_> = restored
         .retained_relations_between(child, parent)
         .filter(|(key, _)| matches!(key, RelationKey::Surface(_)))
-        .flat_map(|(_, payload)| payload.held_assertions())
+        .flat_map(|(_, payload)| payload.payload().held_assertions())
         .filter(|record| {
-            record.relation_kind() == RelationKind::Containment(ContainmentSubKind::UrlPath)
+            crate::graph::RelationTerm::predicate(&record.predicate)
+                == crate::graph::RelationTerm::of(
+                    mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
+                )
         })
         .collect();
     assert_eq!(surface.len(), 1);

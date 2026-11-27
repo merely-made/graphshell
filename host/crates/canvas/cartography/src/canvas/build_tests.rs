@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use euclid::default::Point2D;
 use kernel::graph::{Graph, NodeKey};
 use layout_dom_api::{LayoutDom, LayoutDomMut};
-use mere::model::{ContainmentSubKind, EdgeAssertion, RelationSelector, SemanticSubKind};
+use mere::model::RelationSelector;
 
 use crate::canvas::build::*;
 use crate::canvas::seiche_bridge::{build_simulation, visible_relation_edges};
@@ -63,7 +63,11 @@ fn sample_graph_has_nodes_and_edges() {
         assert_ne!(from_resource, to_resource);
         let (handle, payload) = g.projected_relations_between(from, to).next().unwrap();
         assert!(matches!(handle, kernel::graph::RelationKey::Resource(_)));
-        assert!(payload.has_relation(RelationSelector::Semantic(SemanticSubKind::Hyperlink)));
+        assert!(
+            payload.has_relation(&mere::model::RelationSelector::predicate(
+                mere::profile::core::iri(mere::profile::core::ids::REL_HYPERLINK)
+            ))
+        );
         assert!(
             g.find_resource_edge_key(from_resource, to_resource)
                 .is_some()
@@ -101,17 +105,12 @@ fn visible_relation_edges_keeps_one_tuple_per_cell_and_drops_hidden_ones() {
     graph.assert_relation(
         a,
         b,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::Hyperlink,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
     );
     graph.assert_relation(
         a,
         b,
-        EdgeAssertion::Containment {
-            sub_kind: ContainmentSubKind::Domain,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
     );
 
     let edges = visible_relation_edges(&graph, &HashSet::new());
@@ -125,7 +124,9 @@ fn visible_relation_edges_keeps_one_tuple_per_cell_and_drops_hidden_ones() {
     hidden.insert(crate::canvas::EdgeCell {
         from: a,
         to: b,
-        selector: RelationSelector::Containment(ContainmentSubKind::Domain),
+        selector: mere::model::RelationSelector::predicate(mere::profile::core::iri(
+            mere::profile::core::ids::REL_CONTAINMENT_DOMAIN,
+        )),
     });
     let edges = visible_relation_edges(&graph, &hidden);
     assert_eq!(
@@ -260,8 +261,7 @@ fn independent_assertions_group_into_one_drawn_link() {
     let a = graph.add_node("https://a.test/".into(), Default::default());
     let b = graph.add_node("https://b.test/".into(), Default::default());
     let assertion = |asserter: &str| SemanticStatementSpec {
-        predicate: mere::model::predicate_iri(SemanticSubKind::Cites).into(),
-        recognized_sub_kind: Some(SemanticSubKind::Cites),
+        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
         provenance_iri: Some(asserter.into()),
         ..Default::default()
     };
@@ -291,8 +291,8 @@ pub(super) fn shown_content_graph() -> (Graph, [NodeKey; 5]) {
     use kernel::persistence::PersistedShownResource;
     use mere::model::resource::ResourceNode;
     use mere::model::{
-        PersistedEdge, PersistedEdgeFamily, PersistedResourceRecord, PersistedSemanticEdgeData,
-        PersistedSemanticStatement, PersistedSemanticSubKind,
+        PersistedEdge, PersistedResourceRecord, PersistedSemanticEdgeData,
+        PersistedSemanticStatement,
     };
     let mut graph = Graph::new();
     let keys = ["a", "alias-a", "b", "alias-b", "unbound"].map(|suffix| {
@@ -305,10 +305,7 @@ pub(super) fn shown_content_graph() -> (Graph, [NodeKey; 5]) {
     graph.assert_relation(
         a,
         b,
-        EdgeAssertion::Semantic {
-            sub_kind: SemanticSubKind::UserGrouped,
-            label: None,
-        },
+        kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
     );
     let ids = keys.map(|key| graph.get_node(key).unwrap().id);
     let mut snapshot = graph.to_snapshot();
@@ -327,12 +324,7 @@ pub(super) fn shown_content_graph() -> (Graph, [NodeKey; 5]) {
         .collect();
     let claim = |id: &str, kind| PersistedSemanticStatement {
         statement_id: id.into(),
-        predicate: mere::model::predicate_iri(kind).into(),
-        recognized_sub_kind: Some(match kind {
-            SemanticSubKind::Cites => PersistedSemanticSubKind::Cites,
-            SemanticSubKind::Quotes => PersistedSemanticSubKind::Quotes,
-            _ => unreachable!(),
-        }),
+        predicate: mere::profile::core::iri(kind).into(),
         label: Some(id.into()),
         basis: mere::model::AssertionBasis {
             note: Some(id.into()),
@@ -347,12 +339,9 @@ pub(super) fn shown_content_graph() -> (Graph, [NodeKey; 5]) {
     let pair = |from: uuid::Uuid, to: uuid::Uuid, statements| PersistedEdge {
         from_node_id: from.to_string(),
         to_node_id: to.to_string(),
-        families: vec![PersistedEdgeFamily::Semantic],
         semantic: None,
         assertions: Some(statements),
-        traversal: None,
         containment: None,
-        arrangement: None,
         imported: None,
         provenance: None,
     };
@@ -361,15 +350,15 @@ pub(super) fn shown_content_graph() -> (Graph, [NodeKey; 5]) {
             ra,
             rb,
             vec![
-                claim("alice", SemanticSubKind::Cites),
-                claim("bob", SemanticSubKind::Cites),
-                claim("quote", SemanticSubKind::Quotes),
+                claim("alice", mere::profile::core::ids::REL_CITES),
+                claim("bob", mere::profile::core::ids::REL_CITES),
+                claim("quote", mere::profile::core::ids::REL_QUOTES),
             ],
         ),
         pair(
             ra,
             unshown,
-            vec![claim("not-shown", SemanticSubKind::Cites)],
+            vec![claim("not-shown", mere::profile::core::ids::REL_CITES)],
         ),
     ];
     snapshot.shown_resources = [(ids[0], ra), (ids[1], ra), (ids[2], rb), (ids[3], rb)]

@@ -144,7 +144,7 @@ pub(crate) fn visible_relation_topology_with_assertion_hides(
                 kernel::graph::RelationView {
                     from,
                     to,
-                    kind: statement.relation_kind(),
+                    kind: kernel::graph::RelationTerm::predicate(&statement.predicate),
                 },
                 VisibleRelationOrigin::Assertion {
                     statement_id: statement.statement_id.clone(),
@@ -153,12 +153,12 @@ pub(crate) fn visible_relation_topology_with_assertion_hides(
         });
     let traversals = graph
         .projected_relations()
-        .filter(|(_, relation)| relation.kind == mere::model::RelationKind::Traversal)
+        .filter(|(_, relation)| relation.kind.is_traversal())
         .map(|(key, relation)| (key, relation, VisibleRelationOrigin::Traversal));
     let rows = assertions
         .chain(traversals)
         .filter_map(|(relation_key, relation, origin)| {
-            let selector = super::relationship_topology::selector_for_relation_kind(relation.kind);
+            let selector = super::relationship_topology::selector_for_relation_kind(&relation.kind);
             if hidden_edges.contains(&crate::canvas::EdgeCell {
                 from: relation.from,
                 to: relation.to,
@@ -251,7 +251,9 @@ impl seiche::Transport for UnavailableTransport {
             return None;
         }
         // A protocol version no host speaks.
-        Some(seiche::wire::encode(&seiche::wire::FromWorker::Ready { version: 0 }))
+        Some(seiche::wire::encode(&seiche::wire::FromWorker::Ready {
+            version: 0,
+        }))
     }
 }
 
@@ -266,7 +268,12 @@ pub(crate) fn remote_physics(
     settle: u32,
 ) -> (seiche::Physics, seiche::LayoutView) {
     let mut physics = seiche::Physics::remote(transport);
-    physics.sync_nodes(graph.nodes().map(|(key, _node)| (key, Point2D::zero())).collect());
+    physics.sync_nodes(
+        graph
+            .nodes()
+            .map(|(key, _node)| (key, Point2D::zero()))
+            .collect(),
+    );
     let topology = visible_relation_topology(graph, &HashSet::new()).edge_topology();
     physics.sync_edge_topology(topology.clone());
     physics.set_force_set(springs_descriptor());
@@ -469,9 +476,9 @@ mod tests {
 
 #[cfg(test)]
 mod assertion_hide_controls {
-    use mere::model::AssertionBasis;
-    use mere::model::{ContainmentSubKind, RelationKind, SemanticStatementSpec};
     use super::*;
+    use mere::model::AssertionBasis;
+    use mere::model::SemanticStatementSpec;
 
     #[test]
     fn exact_hide_removes_one_reason_spring_without_hiding_its_same_kind_sibling() {
@@ -486,10 +493,10 @@ mod assertion_hide_controls {
                     from,
                     to,
                     SemanticStatementSpec {
-                        predicate: RelationKind::Containment(ContainmentSubKind::CollectionMember)
-                            .predicate_iri()
-                            .unwrap()
-                            .into(),
+                        predicate: kernel::workspace::iri(
+                            mere::profile::core::ids::REL_CONTAINMENT_COLLECTION_MEMBER,
+                        )
+                        .into(),
                         basis: AssertionBasis {
                             evidence: vec![evidence.into()],
                             ..Default::default()
