@@ -39,12 +39,15 @@ fn graph_codicils_open_through_incipits_hook() {
                 .await
                 .unwrap()
                 .unwrap();
-            assert_eq!(serde_json::to_value(&loaded).unwrap(), read["read"]);
+            assert_eq!(
+                serde_json::to_value(&loaded).unwrap(),
+                today::<pandect::graph_codicil::ProfiledGraphCodicil<Graph>>(&read["read"])
+            );
             let opened = incipit::open_codicil_as_session(&mut store, id)
                 .await
                 .unwrap()
                 .unwrap();
-            assert_eq!(incipit_whole(&opened), read["opened"]);
+            assert_eq!(incipit_whole(&opened), today_whole(&read["opened"]));
         }
         let mut listed: Vec<String> = incipit::list_graph_codicils(&mut store)
             .await
@@ -78,11 +81,14 @@ fn graph_codicils_open_through_incipits_hook() {
             .await
             .unwrap()
             .unwrap();
-        let kernel_read =
-            incipit::load_profiled_graph_codicil_sealed(&mut theirs, None, manifest(&kernel["resaved"]))
-                .await
-                .unwrap()
-                .unwrap();
+        let kernel_read = incipit::load_profiled_graph_codicil_sealed(
+            &mut theirs,
+            None,
+            manifest(&kernel["resaved"]),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         let kernel_read = serde_json::to_value(&kernel_read).unwrap();
         assert_eq!(
             dated_as_kernel(
@@ -120,7 +126,10 @@ fn graph_codicils_open_through_incipits_hook() {
             .open(thawed.session_id)
             .await
             .unwrap();
-        assert_eq!(incipit_whole(thawed.graph()), kernel["thawed"]);
+        assert_eq!(
+            incipit_whole(thawed.graph()),
+            today_whole(&kernel["thawed"])
+        );
 
         // A compose over incipit names the manifest the kernel's compose of
         // the same codicils named, and writes the same bytes (D268), whether

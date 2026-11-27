@@ -7,7 +7,8 @@
 //! pandect's product-codicil wire fixture (Mere 675fd8111,
 //! `tests/pre_p4_wire_fixtures.rs`): the fixture holds a kernel snapshot, so it
 //! decodes over incipit-graph (engine split D272). Written by the code before
-//! the P4 sidecar moves, it decodes strictly and re-encodes to the same bytes.
+//! the P4 sidecar moves, it decodes strictly. Since L7 it re-encodes without
+//! the enum-named fields (declared-lens D17), and that encoding is stable.
 
 use kernel::graph::Graph;
 
@@ -21,9 +22,18 @@ fn a_product_codicil_written_before_the_change_re_encodes_unchanged() {
         .as_ref()
         .expect("the codicil carries its scene");
     assert_eq!(scene.name, "Codicil scene");
+    let encoded = serde_json::to_vec_pretty(&codicil).expect("re-encodes");
+    for field in ["\"families\"", "\"recognized_sub_kind\""] {
+        assert!(
+            !String::from_utf8_lossy(&encoded).contains(field),
+            "{field}"
+        );
+    }
+    let again = pandect::product_codicil::decode_profiled_codicil_with::<Graph>(&encoded)
+        .expect("today's encoding decodes");
     assert_eq!(
-        serde_json::to_vec_pretty(&codicil).expect("re-encodes"),
-        bytes,
-        "the codicil bytes do not move"
+        serde_json::to_vec_pretty(&again).expect("re-encodes"),
+        encoded,
+        "today's encoding does not move"
     );
 }

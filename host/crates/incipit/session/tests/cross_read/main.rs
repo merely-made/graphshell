@@ -24,6 +24,7 @@ use pandect::graph_codicil::RedactionPolicy;
 use pandect::graph_placement::PlacementProfile;
 use pandect::{SessionError, SessionId};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -55,6 +56,20 @@ fn whole(snapshot: &impl Serialize, facets: &impl Serialize) -> Value {
 
 fn incipit_whole(graph: &Graph) -> Value {
     whole(&graph.to_snapshot_at(0), graph.facets())
+}
+
+/// A value the kernel wrote, read and written back by today's `T`: the
+/// kernel wrote the enum-named fields L7 stopped writing (declared-lens D17).
+fn today<T: Serialize + DeserializeOwned>(kernel: &Value) -> Value {
+    serde_json::to_value(serde_json::from_value::<T>(kernel.clone()).unwrap()).unwrap()
+}
+
+/// A kernel's [`whole`] as today's snapshot writes it.
+fn today_whole(kernel: &Value) -> Value {
+    json!({
+        "snapshot": today::<kernel::persistence::GraphSnapshot>(&kernel["snapshot"]),
+        "facets": kernel["facets"],
+    })
 }
 
 /// `whole` without the visit clock a node is minted with: a projection mints

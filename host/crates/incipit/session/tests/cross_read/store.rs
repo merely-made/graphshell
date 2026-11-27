@@ -28,7 +28,7 @@ fn an_addressable_store_and_its_session_open_over_incipit() {
             .await
             .unwrap();
         assert_eq!(json!(view.generation()), kernel["generation"]);
-        assert_eq!(incipit_whole(view.graph()), kernel["view"]);
+        assert_eq!(incipit_whole(view.graph()), today_whole(&kernel["view"]));
         let roots = ResidencyRoots::default();
         let resident = Sessions::new(backend.clone())
             .open_resident_graph(session_id, roots)
@@ -41,7 +41,10 @@ fn an_addressable_store_and_its_session_open_over_incipit() {
             .open(session_id)
             .await
             .unwrap();
-        assert_eq!(incipit_whole(session.graph()), kernel["graph"]);
+        assert_eq!(
+            incipit_whole(session.graph()),
+            today_whole(&kernel["graph"])
+        );
         assert_eq!(
             json!(session.journal().entries().len()),
             kernel["journal_entries"]
@@ -108,11 +111,18 @@ fn an_addressable_store_and_its_session_open_over_incipit() {
         };
         let kernel_snapshot = json_at(&theirs, &snapshot);
         assert_eq!(
-            dated_as_kernel(json_at(&ours, &snapshot), &kernel_snapshot, "/timestamp_secs"),
+            dated_as_kernel(
+                json_at(&ours, &snapshot),
+                &kernel_snapshot,
+                "/timestamp_secs"
+            ),
             kernel_snapshot
         );
         let undigested = |mut checkpoint: Value| {
-            checkpoint.as_object_mut().unwrap().remove("contents_digest");
+            checkpoint
+                .as_object_mut()
+                .unwrap()
+                .remove("contents_digest");
             checkpoint
         };
         assert_eq!(
@@ -130,7 +140,10 @@ fn an_addressable_store_and_its_session_open_over_incipit() {
         assert_eq!(live_digest(&session), live_digest(&kernel_resaved));
         // Control: the comparison sees one edit's difference.
         assert_ne!(incipit_whole(session.graph()), incipit_whole(view.graph()));
-        assert_ne!(incipit_whole(session.graph()), kernel["graph"]);
+        assert_ne!(
+            incipit_whole(session.graph()),
+            today_whole(&kernel["graph"])
+        );
 
         // Control: a tampered record refuses the reader.
         let record = bytes(&backend)
@@ -168,10 +181,7 @@ fn a_session_journal_reopens_at_the_kernels_digest() {
         assert_eq!(live_digest(&session), digest);
         // Every journal prefix pins to the digest the kernel pinned it to.
         let prefixes = kernel["prefix_digests"].as_array().unwrap();
-        assert_eq!(
-            prefixes.len() as u64,
-            session.journal().live_cursor().0 + 1
-        );
+        assert_eq!(prefixes.len() as u64, session.journal().live_cursor().0 + 1);
         for (cursor, kernel_digest) in prefixes.iter().enumerate() {
             let cursor = muniment::Seq(cursor as u64);
             assert_eq!(json!(session.pin(cursor).unwrap().digest()), *kernel_digest);

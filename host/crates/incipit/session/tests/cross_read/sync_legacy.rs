@@ -74,7 +74,7 @@ fn a_personal_sync_projection_and_its_session_journal_read_over_incipit() {
         let ours = replica.projection_with(&IncipitFold).await.unwrap();
         assert_eq!(
             unclocked(incipit_whole(&ours.graph)),
-            unclocked(kernel["projection"].clone())
+            unclocked(today_whole(&kernel["projection"]))
         );
         assert_eq!(ours.graph.nodes().count(), 2);
         assert_eq!(json!(ours.access_records.len()), kernel["access_records"]);
@@ -95,13 +95,13 @@ fn a_personal_sync_projection_and_its_session_journal_read_over_incipit() {
         .unwrap();
         assert_eq!(
             unclocked(incipit_whole(&projected.graph)),
-            unclocked(kernel["projection"].clone())
+            unclocked(today_whole(&kernel["projection"]))
         );
         // Control: a fold that drops one arm projects another graph.
         let dropped = replica.projection_with(&DropsTags).await.unwrap();
         assert_ne!(
             unclocked(incipit_whole(&dropped.graph)),
-            unclocked(kernel["projection"].clone())
+            unclocked(today_whole(&kernel["projection"]))
         );
 
         // The session the kernel began from its projection reopens over
@@ -110,7 +110,10 @@ fn a_personal_sync_projection_and_its_session_journal_read_over_incipit() {
             .open(session_id(&kernel["session"]))
             .await
             .unwrap();
-        assert_eq!(incipit_whole(reopened.graph()), kernel["graph"]);
+        assert_eq!(
+            incipit_whole(reopened.graph()),
+            today_whole(&kernel["graph"])
+        );
         assert_eq!(json!(live_digest(&reopened)), kernel["live_digest"]);
     });
 }
@@ -135,7 +138,7 @@ fn a_stored_legacy_receipt_opens_through_incipits_hook() {
             .open(session_id)
             .await
             .unwrap();
-        assert_eq!(incipit_whole(ours.graph()), kernel["graph"]);
+        assert_eq!(incipit_whole(ours.graph()), today_whole(&kernel["graph"]));
         assert_eq!(json!(live_digest(&ours)), kernel["live_digest"]);
         assert_eq!(
             ours.placement().map(|placement| placement.baseline),
@@ -150,7 +153,10 @@ fn a_stored_legacy_receipt_opens_through_incipits_hook() {
                 ours.graph_at(muniment::Seq(0))
                     .map(|graph| incipit_whole(&graph))
             ),
-            kernel["graph_at_0"]
+            match &kernel["graph_at_0"] {
+                Value::Null => Value::Null,
+                graph => today_whole(graph),
+            }
         );
 
         // Control: sessions with no legacy hook refuse the receipt.
