@@ -209,11 +209,13 @@ pub enum CapturedDelta {
     ReplaySetEdgeSemanticPredicateByIds {
         from_id: String,
         to_id: String,
+        #[serde(with = "crate::graph::stored_predicate::option")]
         predicate: Option<String>,
     },
     ReplayAssertSemanticPredicateByIds {
         from_id: String,
         to_id: String,
+        #[serde(with = "crate::graph::stored_predicate")]
         predicate: String,
     },
     ReplayAppendFrameLayoutHintById {

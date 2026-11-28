@@ -7,12 +7,14 @@
 //! A relation to assert, by IRI (declared-lens D20): its predicate and, for a
 //! semantic one, its label. A journal entry written before L7 stored an
 //! assertion by family and sub-kind name, `{"Containment": {"sub_kind":
-//! "UserFolder"}}`; that reads as the IRI it meant, and new entries write the
-//! IRI only (D17).
+//! "UserFolder"}}`; that reads as the IRI it meant (D17). A claim names its
+//! predicate by UUIDv5, and by IRI too only off the core pack (D28), as
+//! pandect's sync claim does: `{predicate_uuid, predicate?, label?}`.
 
 use std::fmt;
 
 use mere::model::relation::legacy;
+use mere::model::relation::stored::{predicate_uuid, read_predicate, stored_iri};
 use rkyv::{Archive, Deserialize, Serialize};
 use serde::de::{self, MapAccess, SeqAccess, Visitor};
 
@@ -52,10 +54,15 @@ impl serde::Serialize for RelationClaim {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let human = serializer.is_human_readable();
-        let label = !human || self.label.is_some();
-        let mut state = serializer.serialize_struct("RelationClaim", 1 + usize::from(label))?;
-        state.serialize_field("predicate", &self.predicate)?;
-        if label {
+        let iri = stored_iri(&self.predicate);
+        let (with_iri, with_label) = (!human || iri.is_some(), !human || self.label.is_some());
+        let len = 1 + usize::from(with_iri) + usize::from(with_label);
+        let mut state = serializer.serialize_struct("RelationClaim", len)?;
+        state.serialize_field("predicate_uuid", &predicate_uuid(&self.predicate))?;
+        if with_iri {
+            state.serialize_field("predicate", &iri)?;
+        }
+        if with_label {
             state.serialize_field("label", &self.label)?;
         }
         state.end()
@@ -64,7 +71,11 @@ impl serde::Serialize for RelationClaim {
 
 impl<'de> serde::Deserialize<'de> for RelationClaim {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_struct("RelationClaim", &["predicate", "label"], ClaimVisitor)
+        deserializer.deserialize_struct(
+            "RelationClaim",
+            &["predicate_uuid", "predicate", "label"],
+            ClaimVisitor,
+        )
     }
 }
 
@@ -82,44 +93,52 @@ impl<'de> Visitor<'de> for ClaimVisitor {
     type Value = RelationClaim;
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a predicate IRI and label, or a pre-L7 assertion")
+        f.write_str("a predicate's UUID, IRI and label, or a pre-L7 assertion")
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        let predicate = seq
+        let uuid: uuid::Uuid = seq
             .next_element()?
             .ok_or_else(|| de::Error::invalid_length(0, &self))?;
+        let iri: Option<String> = seq.next_element()?.unwrap_or(None);
         let label = seq.next_element()?.unwrap_or(None);
+        let predicate = read_predicate(Some(uuid), iri).map_err(de::Error::custom)?;
         Ok(RelationClaim { predicate, label })
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        let (mut predicate, mut label) = (None, None);
+        let (mut uuid, mut iri, mut label, mut old) = (None, None, None, None);
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
-                "predicate" => predicate = Some(map.next_value::<String>()?),
+                "predicate_uuid" => uuid = Some(map.next_value::<uuid::Uuid>()?),
+                "predicate" => iri = map.next_value::<Option<String>>()?,
                 "label" => label = map.next_value::<Option<String>>()?,
                 family => {
                     let body: LegacyBody = map.next_value()?;
-                    predicate = Some(legacy::predicate_iri(family, &body.sub_kind));
+                    old = Some(legacy::predicate_iri(family, &body.sub_kind));
                     label = body.label;
                 },
             }
         }
-        let predicate = predicate.ok_or_else(|| de::Error::missing_field("predicate"))?;
+        let predicate = match (old, uuid, iri) {
+            (Some(old), None, None) => old,
+            (None, uuid, iri) => read_predicate(uuid, iri).map_err(de::Error::custom)?,
+            _ => return Err(de::Error::custom("a claim names one predicate")),
+        };
         Ok(RelationClaim { predicate, label })
     }
 }
 
-/// A provenance predicate stored as its IRI, or before L7 as its sub-kind
-/// name (`CopiedFrom`), read as the IRI.
+/// A provenance predicate as a record stores it (D28), or before D28 as its
+/// IRI, or before L7 as its sub-kind name (`CopiedFrom`), read as the IRI.
 pub fn provenance_predicate<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<String, D::Error> {
-    let stored = <String as serde::Deserialize>::deserialize(deserializer)?;
-    Ok(if legacy::is_iri(&stored) {
-        stored
-    } else {
-        legacy::predicate_iri("Provenance", &stored)
+    crate::graph::stored_predicate::read(deserializer, |stored| {
+        if legacy::is_iri(&stored) {
+            stored
+        } else {
+            legacy::predicate_iri("Provenance", &stored)
+        }
     })
 }

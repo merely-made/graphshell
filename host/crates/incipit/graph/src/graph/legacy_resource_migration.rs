@@ -56,9 +56,14 @@ pub struct LegacyAggregateMigrationNote {
     pub to_resource_id: String,
     pub from_url: String,
     pub to_url: String,
-    /// The member's predicate IRI. A note written before L7 names it `kind`,
-    /// by family and sub-kind, and reads as the IRI it meant (D17).
-    #[serde(alias = "kind", deserialize_with = "legacy_kind::predicate")]
+    /// The member's predicate IRI, stored by UUID (D28). A note written
+    /// before L7 names it `kind`, by family and sub-kind, and reads as the IRI
+    /// it meant (D17).
+    #[serde(
+        alias = "kind",
+        serialize_with = "crate::graph::stored_predicate::serialize",
+        deserialize_with = "legacy_kind::predicate"
+    )]
     pub predicate: String,
     pub author: Option<super::Author>,
     pub uncertainty: String,
@@ -469,10 +474,19 @@ mod legacy_kind {
         #[serde(untagged)]
         enum Stored {
             Iri(String),
+            Uuid {
+                uuid: uuid::Uuid,
+                #[serde(default)]
+                iri: Option<String>,
+            },
             Kind(std::collections::BTreeMap<String, String>),
         }
         match Stored::deserialize(deserializer)? {
             Stored::Iri(iri) => Ok(iri),
+            Stored::Uuid { uuid, iri } => {
+                mere::model::relation::stored::read_predicate(Some(uuid), iri)
+                    .map_err(serde::de::Error::custom)
+            },
             Stored::Kind(kind) => kind
                 .into_iter()
                 .next()

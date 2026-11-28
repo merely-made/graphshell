@@ -367,9 +367,39 @@ fn an_old_relation_tag_reads_as_its_iri_and_saves_as_the_iri() {
         let record: HiddenRelationRecord = serde_json::from_str(&json).unwrap();
         assert_eq!(record.relation, iri, "tag {tag:#x}");
         let saved = serde_json::to_value(&record).unwrap();
-        assert_eq!(saved["relation"], iri);
+        // Saved by UUID, and by IRI only off the core pack (D28).
+        let uuid = mere::model::relation::stored::predicate_uuid(iri);
+        let off_core = mere::model::relation::stored::stored_iri(iri);
+        assert_eq!(saved["relation"]["uuid"], serde_json::json!(uuid));
+        assert_eq!(
+            saved["relation"].get("iri").and_then(|v| v.as_str()),
+            off_core
+        );
         assert!(saved.get("relation_tag").is_none());
+        let again: HiddenRelationRecord = serde_json::from_value(saved).unwrap();
+        assert_eq!(again, record);
     }
+    // A traversal family is a workspace term, so it keeps its IRI.
+    assert!(
+        mere::model::relation::stored::stored_iri(workspace::iri(ws::FAMILY_TRAVERSAL)).is_some()
+    );
+    // An IRI saved before D28 still reads; a UUID with no IRI that no core
+    // term has is refused, its well-formed twin read as the control.
+    let iri_text = r#"{"from_id":"00000000-0000-0000-0000-000000000001","to_id":"00000000-0000-0000-0000-000000000002","relation":"urn:test:open"}"#;
+    assert_eq!(
+        serde_json::from_str::<HiddenRelationRecord>(iri_text)
+            .unwrap()
+            .relation,
+        "urn:test:open"
+    );
+    let open = HiddenRelationRecord::new(Uuid::from_u128(1), Uuid::from_u128(2), "urn:test:open");
+    let mut saved = serde_json::to_value(&open).unwrap();
+    assert_eq!(
+        serde_json::from_value::<HiddenRelationRecord>(saved.clone()).unwrap(),
+        open
+    );
+    saved["relation"].as_object_mut().unwrap().remove("iri");
+    assert!(serde_json::from_value::<HiddenRelationRecord>(saved).is_err());
     let unknown: HiddenRelationRecord = serde_json::from_str(
         r#"{"from_id":"00000000-0000-0000-0000-000000000001","to_id":"00000000-0000-0000-0000-000000000002","relation_tag":4278190080}"#,
     )

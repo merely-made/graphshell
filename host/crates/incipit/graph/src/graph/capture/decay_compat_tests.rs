@@ -100,15 +100,41 @@ fn legacy_json_assertion_replays_and_new_captured_json_omits_decay() {
         "replay continues past the legacy assertion shape"
     );
 
-    // New entries name the predicate by IRI and drop the old assertion shape.
+    // New entries drop the old assertion shape and name the predicate by
+    // UUIDv5, and by IRI too off the core pack (declared-lens D28).
     let value = serde_json::to_value(&legacy[0]).expect("serialize current captured JSON");
     let entry = &value["ReplayAssertRelationByIds"];
     assert!(entry.get("assertion").is_none());
+    let cites = workspace::iri(ids::REL_CITES);
     assert_eq!(
         entry["relation"],
         serde_json::json!({
-            "predicate": workspace::iri(ids::REL_CITES),
+            "predicate_uuid": mere::model::relation::stored::predicate_uuid(cites),
             "label": "historical reason",
         })
     );
+    let frame = serde_json::to_value(&legacy[5]).unwrap();
+    assert_eq!(
+        frame["ReplayAssertRelationByIds"]["relation"]["predicate"],
+        workspace::iri(ws::REL_ARRANGEMENT_FRAME_MEMBER),
+        "a workspace term is not a core one"
+    );
+    for delta in &legacy {
+        let again: CapturedDelta =
+            serde_json::from_value(serde_json::to_value(delta).unwrap()).unwrap();
+        assert_eq!(&again, delta);
+    }
+}
+
+/// Writes the positional fixture from the JSON one; run once when the
+/// record shape moves.
+#[test]
+#[ignore = "writes the fixture"]
+fn write_captured_postcard_fixture() {
+    let json: Vec<CapturedDelta> = serde_json::from_slice(LEGACY_JSON).unwrap();
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/graph/capture/fixtures/captured-with-decay.postcard"
+    );
+    std::fs::write(path, postcard::to_allocvec(&json).unwrap()).unwrap();
 }

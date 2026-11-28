@@ -58,11 +58,14 @@ pub const VIEW_INTENT_SCHEMA_V1: &str = "mere.view-intent/v1";
 /// traversal and open predicates its family's, so a Hyperlink line and a
 /// Cites line on the same node pair persist independently. A record written
 /// before L7 holds the engine's ordinal `relation_tag` instead; it reads as
-/// the IRI it named, and the next save writes the IRI.
+/// the IRI it named, and the next save writes the IRI. The IRI is stored by
+/// its UUIDv5, and as text too off the core pack (D28), as
+/// `{"uuid": .., "iri": ..}`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub struct HiddenRelationRecord {
     pub from_id: Uuid,
     pub to_id: Uuid,
+    #[serde(serialize_with = "stored_relation::serialize")]
     pub relation: String,
 }
 
@@ -82,7 +85,7 @@ impl<'de> Deserialize<'de> for HiddenRelationRecord {
         struct Fields {
             from_id: Uuid,
             to_id: Uuid,
-            #[serde(default)]
+            #[serde(default, deserialize_with = "stored_relation::deserialize")]
             relation: Option<String>,
             #[serde(default)]
             relation_tag: Option<u32>,
@@ -229,6 +232,7 @@ pub fn view_intent_exists(session_dir: &Path, frame_id_str: &str, pane_id: u64) 
 
 mod attention;
 mod legacy_tag;
+mod stored_relation;
 pub use attention::{AttentionState, CameraSnapshot};
 
 #[cfg(test)]

@@ -152,11 +152,12 @@ pub struct NodeImportProvenance {
     serde::Deserialize,
 )]
 pub struct NodeDerivation {
-    /// The provenance predicate's IRI (`provenance.copied-from`, say). One
-    /// stored before L7 names it as `sub_kind`, by name, and reads as the IRI
-    /// it meant (declared-lens D17).
+    /// The provenance predicate's IRI (`provenance.copied-from`, say), stored
+    /// by UUID (declared-lens D28). One stored before L7 names it as
+    /// `sub_kind`, by name, and reads as the IRI it meant (D17).
     #[serde(
         alias = "sub_kind",
+        serialize_with = "crate::graph::stored_predicate::serialize",
         deserialize_with = "crate::graph::provenance_predicate"
     )]
     pub predicate: String,

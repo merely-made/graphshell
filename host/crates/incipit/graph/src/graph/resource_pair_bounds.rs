@@ -185,7 +185,13 @@ impl Serialize for BorrowedStatement<'_> {
         let statement = self.0;
         let mut state = serializer.serialize_struct("PersistedSemanticStatement", 10)?;
         state.serialize_field("statement_id", &statement.statement_id)?;
-        state.serialize_field("predicate", &statement.predicate)?;
+        // As the engine's record names it (D28): by UUID, and by IRI off core.
+        let iri = mere::model::relation::stored::stored_iri(&statement.predicate);
+        let uuid = mere::model::relation::stored::predicate_uuid(&statement.predicate);
+        state.serialize_field("predicate_uuid", &Some(uuid))?;
+        if iri.is_some() {
+            state.serialize_field("predicate", &iri)?;
+        }
         if statement.label.is_some() {
             state.serialize_field("label", &statement.label)?;
         }

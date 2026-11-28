@@ -56,7 +56,7 @@ fn carried() -> PersistedEdge {
 }
 
 fn statement(edge: &PersistedEdge) -> SemanticStatement {
-    serde_json::from_value(serde_json::to_value(&edge.retained_assertions()[0]).unwrap()).unwrap()
+    mere::model::edge_decode::runtime_assertion(&edge.retained_assertions()[0])
 }
 
 fn replace(edge: PersistedEdge) -> CapturedDelta {
