@@ -128,18 +128,43 @@ pub fn family_label(family: TermId) -> Option<&'static str> {
         .map(|entry| entry.display_label("en"))
 }
 
-/// A predicate's display text read from subject to object, or with
-/// `incoming` from object to subject: its pack label or inverse label (D29).
-/// `None` for an id with no such label.
-pub fn predicate_label(id: TermId, incoming: bool) -> Option<&'static str> {
-    let entry = terms().get(id)?;
-    if incoming {
-        entry.display_inverse_label("en")
-    } else {
-        entry
-            .labels
-            .contains_key("en")
-            .then(|| entry.display_label("en"))
+/// A relation's text read from subject to object, or with `incoming` from
+/// object to subject (declared-lens D29, D33): its predicate row's label or
+/// inverse label, the label where a row declares no inverse. An undeclared
+/// predicate, `None`, takes the core pack's label defaults (D39).
+pub fn relation_label(id: Option<TermId>, incoming: bool) -> &'static str {
+    match id.and_then(|id| terms().get(id)) {
+        Some(entry) => {
+            let label = entry.display_label("en");
+            if incoming {
+                entry.display_inverse_label("en").unwrap_or(label)
+            } else {
+                label
+            }
+        },
+        None => {
+            let defaults = terms().label_defaults();
+            let map = if incoming {
+                &defaults.inverse_labels
+            } else {
+                &defaults.labels
+            };
+            map.get("en").map_or("", String::as_str)
+        },
+    }
+}
+
+/// A relation's short label, the noun a list, a picker or a qualifier shows
+/// (D33, D43): its predicate row's, else its label; an undeclared predicate,
+/// `None`, takes the core pack's default (D39).
+pub fn relation_short_label(id: Option<TermId>) -> &'static str {
+    match id.and_then(|id| terms().get(id)) {
+        Some(entry) => entry.display_short_label("en"),
+        None => terms()
+            .label_defaults()
+            .short_labels
+            .get("en")
+            .map_or("", String::as_str),
     }
 }
 

@@ -41,6 +41,10 @@ impl Graph {
                 .and_then(|(edge, outcome)| outcome.changed.then_some(edge));
         }
         let predicate = relation.predicate.as_str();
+        // Traversal is recorded as events, never as an assertion (D34).
+        if crate::workspace::family_of(predicate) == crate::workspace::ids::FAMILY_TRAVERSAL {
+            return None;
+        }
         let derived = is_derived_containment(predicate);
         // A non-semantic predicate is a term of the core or workspace table.
         let stratum = crate::workspace::predicate_stratum(predicate)
@@ -107,6 +111,10 @@ impl Graph {
                 .and_then(|(edge, outcome)| outcome.changed.then_some(edge));
         }
         let predicate = relation.predicate.as_str();
+        // Traversal is recorded as events, never as an assertion (D34).
+        if crate::workspace::family_of(predicate) == crate::workspace::ids::FAMILY_TRAVERSAL {
+            return None;
+        }
         let derived = is_derived_containment(predicate);
         if !self.inner.contains_node(from) || !self.inner.contains_node(to) {
             return None;

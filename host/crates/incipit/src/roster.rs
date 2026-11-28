@@ -122,21 +122,27 @@ impl FacetSubject {
     }
 }
 
-/// The semantic predicates the relate picker offers, by generated id, with
-/// their picker labels.
-pub const RELATE_PICKER_KINDS: &[(TermId, &str)] = &[
-    (ids::REL_CITES, "Cites"),
-    (ids::REL_QUOTES, "Quotes"),
-    (ids::REL_SUMMARIZES, "Summarizes"),
-    (ids::REL_ELABORATES, "Elaborates"),
-    (ids::REL_EXAMPLE_OF, "Example of"),
-    (ids::REL_SUPPORTS, "Supports"),
-    (ids::REL_CONTRADICTS, "Contradicts"),
-    (ids::REL_QUESTIONS, "Questions"),
-    (ids::REL_SAME_ENTITY_AS, "Same entity as"),
-    (ids::REL_DUPLICATE_OF, "Duplicate of"),
-    (ids::REL_HYPERLINK, "Hyperlink"),
+/// The semantic predicates the relate picker offers, by generated id; each
+/// shows its short label ([`relate_picker_label`]).
+pub const RELATE_PICKER_KINDS: &[TermId] = &[
+    ids::REL_CITES,
+    ids::REL_QUOTES,
+    ids::REL_SUMMARIZES,
+    ids::REL_ELABORATES,
+    ids::REL_EXAMPLE_OF,
+    ids::REL_SUPPORTS,
+    ids::REL_CONTRADICTS,
+    ids::REL_QUESTIONS,
+    ids::REL_SAME_ENTITY_AS,
+    ids::REL_DUPLICATE_OF,
+    ids::REL_HYPERLINK,
 ];
+
+/// What the relate picker shows for a predicate: its pack short label
+/// (declared-lens D33).
+pub fn relate_picker_label(id: TermId) -> &'static str {
+    kernel::workspace::relation_short_label(Some(id))
+}
 
 #[derive(Clone)]
 pub struct RosterRow {
@@ -796,54 +802,16 @@ pub fn display_field_name(name: Option<&str>, id: FieldId) -> String {
     }
 }
 
-/// A relation's short roster label, by its predicate's generated id: traversal,
-/// an open predicate, or a core or workspace term.
+/// A relation's short roster label: its predicate's pack short label
+/// (declared-lens D33, D43), traversal's from the traversal predicate's row
+/// (D34), an undeclared predicate's the core pack's default (D39).
 pub fn relation_kind_label(kind: &RelationTerm) -> &'static str {
-    if kind.is_traversal() {
-        return "Traversal";
-    }
-    match kind.id() {
-        None => "Predicate",
-        Some(ids::REL_HYPERLINK) => "Hyperlink",
-        Some(ids::REL_USER_GROUPED) => "Grouped",
-        Some(ids::REL_AGENT_DERIVED) => "Agent",
-        Some(ids::REL_CITES) => "Cites",
-        Some(ids::REL_QUOTES) => "Quotes",
-        Some(ids::REL_SUMMARIZES) => "Summarizes",
-        Some(ids::REL_ELABORATES) => "Elaborates",
-        Some(ids::REL_EXAMPLE_OF) => "Example",
-        Some(ids::REL_SUPPORTS) => "Supports",
-        Some(ids::REL_CONTRADICTS) => "Contradicts",
-        Some(ids::REL_QUESTIONS) => "Questions",
-        Some(ids::REL_SAME_ENTITY_AS) => "Same As",
-        Some(ids::REL_DUPLICATE_OF) => "Duplicate",
-        Some(ids::REL_CANONICAL_MIRROR_OF) => "Mirror",
-        Some(ids::REL_DEPENDS_ON) => "Depends",
-        Some(ids::REL_BLOCKS) => "Blocks",
-        Some(ids::REL_NEXT_STEP) => "Next",
-        Some(ids::REL_CONTAINMENT_URL_PATH) => "Path",
-        Some(ids::REL_CONTAINMENT_DOMAIN) => "Domain",
-        Some(ids::REL_CONTAINMENT_FILESYSTEM) => "Filesystem",
-        Some(ids::REL_CONTAINMENT_USER_FOLDER) => "Folder",
-        Some(ids::REL_CONTAINMENT_CLIP_SOURCE) => "Clip",
-        Some(ids::REL_CONTAINMENT_NOTEBOOK_SECTION) => "Section",
-        Some(ids::REL_CONTAINMENT_COLLECTION_MEMBER) => "Collection",
-        Some(ids::REL_PROVENANCE_CLIPPED_FROM) => "Clipped",
-        Some(ids::REL_PROVENANCE_EXCERPTED_FROM) => "Excerpt",
-        Some(ids::REL_PROVENANCE_SUMMARIZED_FROM) => "Summary",
-        Some(ids::REL_PROVENANCE_TRANSLATED_FROM) => "Translation",
-        Some(ids::REL_PROVENANCE_REWRITTEN_FROM) => "Rewritten",
-        Some(ids::REL_PROVENANCE_GENERATED_FROM) => "Generated",
-        Some(ids::REL_PROVENANCE_EXTRACTED_FROM) => "Extracted",
-        Some(ids::REL_PROVENANCE_IMPORTED_FROM_SOURCE) => "Imported",
-        Some(ids::REL_PROVENANCE_COPIED_FROM) => "Copied",
-        Some(ids::REL_PROVENANCE_MERGED_FROM) => "Merged",
-        Some(_) => match kind.family() {
-            ws::FAMILY_ARRANGEMENT => "Arrangement",
-            ids::FAMILY_IMPORTED => "Imported",
-            _ => "Predicate",
-        },
-    }
+    let id = if kind.is_traversal() {
+        Some(ws::REL_TRAVERSAL)
+    } else {
+        kind.id()
+    };
+    kernel::workspace::relation_short_label(id)
 }
 
 pub fn node_facets(

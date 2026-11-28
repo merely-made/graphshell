@@ -130,47 +130,23 @@ pub fn relationships<G: Copy + Eq + std::hash::Hash>(
     rows
 }
 
-/// A relationship's phrase, out of and into the document, by its predicate's
-/// generated id or family; a non-semantic one also names its predicate.
+/// A relationship's text, out of and into the document: its predicate's pack
+/// label or inverse label (declared-lens D29, D33), traversal's from the
+/// traversal predicate's row (D34), an undeclared predicate's the core pack's
+/// defaults (D39). A non-semantic one is qualified by its predicate's short
+/// label, lowercased (D43).
 fn relationship_label(kind: &RelationTerm, incoming: bool) -> String {
-    // A semantic predicate with a reading both ways is its pack label or
-    // inverse label (D29); others take the family phrase below.
-    if kind.family() == ids::FAMILY_SEMANTIC
-        && let Some(id) = kind.id()
-        && let (Some(out), Some(into)) = (
-            kernel::workspace::predicate_label(id, false),
-            kernel::workspace::predicate_label(id, true),
-        )
-    {
-        return if incoming { into } else { out }.into();
-    }
-    // The per-family phrases stay here until their pack text is ruled.
-    let (out, into) = match kind.family() {
-        _ if kind.is_traversal() => ("Went to", "Reached from"),
-        ids::FAMILY_CONTAINMENT => ("Contains", "Contained by"),
-        ws::FAMILY_ARRANGEMENT => ("Arranged with", "Arranged with"),
-        ids::FAMILY_IMPORTED => ("Import relation to", "Import relation from"),
-        ids::FAMILY_PROVENANCE => ("Derived from", "Source for"),
-        _ => ("Relation to", "Relation from"),
+    let id = if kind.is_traversal() {
+        Some(ws::REL_TRAVERSAL)
+    } else {
+        kind.id()
     };
-    let label = if incoming { into } else { out };
-    if kind.family() == ids::FAMILY_SEMANTIC || kind.is_traversal() {
+    let label = kernel::workspace::relation_label(id, incoming);
+    if id.is_none() || kind.family() == ids::FAMILY_SEMANTIC || kind.is_traversal() {
         return label.into();
     }
-    format!("{label} · {}", predicate_words(kind))
-}
-
-/// The predicate the old text named after the family phrase, in words: its
-/// pack slug, but for the two whose slug lost a word break.
-fn predicate_words(kind: &RelationTerm) -> String {
-    match kind.id() {
-        Some(ids::REL_CONTAINMENT_FILESYSTEM) => "file system".into(),
-        Some(ids::REL_IMPORTED_FILESYSTEM_IMPORT) => "file system import".into(),
-        id => id
-            .and_then(|id| kernel::workspace::terms().get(id))
-            .map(|entry| entry.display_label("en").replace('-', " "))
-            .unwrap_or_default(),
-    }
+    let qualifier = kernel::workspace::relation_short_label(id).to_lowercase();
+    format!("{label} · {qualifier}")
 }
 
 #[cfg(test)]
@@ -179,9 +155,10 @@ mod tests {
     use kernel::graph::apply::{add_node, assert_relation};
     use kernel::graph::fixtures::GraphFixtures;
 
-    /// D29: a semantic predicate's text both ways and a family's name are
-    /// the packs' labels; the per-family phrases and their words stay the
-    /// old text.
+    /// D29, D33, D42, D43: a predicate's text both ways, its short noun (also
+    /// the qualifier, lowercased) and a family's name are the packs' labels;
+    /// traversal's are its predicate row's (D34); an undeclared predicate's
+    /// are the core pack's defaults (D39).
     #[test]
     fn relationship_and_family_text_is_the_packs() {
         let cites = RelationTerm::of(ids::REL_CITES);
@@ -211,6 +188,23 @@ mod tests {
             relationship_label(&RelationTerm::traversal(), true),
             "Reached from"
         );
+        let clipped = RelationTerm::of(ids::REL_PROVENANCE_CLIPPED_FROM);
+        assert_eq!(
+            relationship_label(&clipped, true),
+            "Source for · clipped from"
+        );
+        let open = RelationTerm::predicate("urn:test:open");
+        assert_eq!(relationship_label(&open, false), "Relation to");
+        use crate::roster::{relate_picker_label, relation_kind_label};
+        let same = RelationTerm::of(ids::REL_SAME_ENTITY_AS);
+        assert_eq!(relation_kind_label(&same), "Same As");
+        assert_eq!(relation_kind_label(&tiles), "Tile group");
+        let next = RelationTerm::of(ids::REL_NEXT_STEP);
+        assert_eq!(relationship_label(&next, false), "Leads to");
+        assert_eq!(relationship_label(&next, true), "Follows from");
+        assert_eq!(relation_kind_label(&RelationTerm::traversal()), "Traversal");
+        assert_eq!(relation_kind_label(&open), "Predicate");
+        assert_eq!(relate_picker_label(ids::REL_EXAMPLE_OF), "Example");
     }
     #[test]
     fn shared_rows_keep_predicate_direction_graph_and_access_identity() {
