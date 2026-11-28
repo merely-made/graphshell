@@ -134,7 +134,7 @@ impl<'de> Visitor<'de> for ClaimVisitor {
 pub fn provenance_predicate<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<String, D::Error> {
-    crate::graph::stored_predicate::read(deserializer, |stored| {
+    mere::model::relation::stored::nested::read(deserializer, |stored| {
         if legacy::is_iri(&stored) {
             stored
         } else {

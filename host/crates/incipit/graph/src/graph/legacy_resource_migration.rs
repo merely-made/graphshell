@@ -61,7 +61,7 @@ pub struct LegacyAggregateMigrationNote {
     /// it meant (D17).
     #[serde(
         alias = "kind",
-        serialize_with = "crate::graph::stored_predicate::serialize",
+        serialize_with = "mere::model::relation::stored::nested::serialize",
         deserialize_with = "legacy_kind::predicate"
     )]
     pub predicate: String,

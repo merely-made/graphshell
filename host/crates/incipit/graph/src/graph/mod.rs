@@ -131,7 +131,6 @@ mod resource_tags_tests;
 pub mod revert;
 mod session_graph;
 pub mod source_time;
-pub mod stored_predicate;
 // chartulary capability-trait impls for `Node` (graph re-base, G5).
 mod chart;
 

@@ -65,7 +65,7 @@ pub const VIEW_INTENT_SCHEMA_V1: &str = "mere.view-intent/v1";
 pub struct HiddenRelationRecord {
     pub from_id: Uuid,
     pub to_id: Uuid,
-    #[serde(serialize_with = "stored_relation::serialize")]
+    #[serde(serialize_with = "mere::model::relation::stored::nested::serialize")]
     pub relation: String,
 }
 
@@ -85,7 +85,10 @@ impl<'de> Deserialize<'de> for HiddenRelationRecord {
         struct Fields {
             from_id: Uuid,
             to_id: Uuid,
-            #[serde(default, deserialize_with = "stored_relation::deserialize")]
+            #[serde(
+                default,
+                deserialize_with = "mere::model::relation::stored::nested::option::deserialize"
+            )]
             relation: Option<String>,
             #[serde(default)]
             relation_tag: Option<u32>,
@@ -232,7 +235,6 @@ pub fn view_intent_exists(session_dir: &Path, frame_id_str: &str, pane_id: u64) 
 
 mod attention;
 mod legacy_tag;
-mod stored_relation;
 pub use attention::{AttentionState, CameraSnapshot};
 
 #[cfg(test)]

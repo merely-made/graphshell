@@ -157,7 +157,7 @@ pub struct NodeDerivation {
     /// `sub_kind`, by name, and reads as the IRI it meant (D17).
     #[serde(
         alias = "sub_kind",
-        serialize_with = "crate::graph::stored_predicate::serialize",
+        serialize_with = "mere::model::relation::stored::nested::serialize",
         deserialize_with = "crate::graph::provenance_predicate"
     )]
     pub predicate: String,
