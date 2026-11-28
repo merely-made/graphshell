@@ -371,11 +371,17 @@ fn current_live_relation_commands_reject_the_retired_decay_field() {
         relation: semantic(mere::profile::core::ids::REL_CITES, "independent reason"),
     };
     let current = serde_json::to_value(&command).unwrap();
-    // A command names its predicate by IRI; the retired decay field has no
-    // place in it and is refused.
+    // A command names a core predicate by its UUIDv5 alone (declared-lens
+    // D28); the retired decay field has no place in it and is refused.
+    let cites = mere::profile::core::iri(mere::profile::core::ids::REL_CITES);
     assert_eq!(
-        current["AssertRelation"]["relation"]["predicate"],
-        mere::profile::core::iri(mere::profile::core::ids::REL_CITES)
+        current["AssertRelation"]["relation"]["predicate_uuid"],
+        serde_json::json!(mere::model::relation::stored::predicate_uuid(cites))
+    );
+    assert!(
+        current["AssertRelation"]["relation"]
+            .get("predicate")
+            .is_none()
     );
     assert!(current["AssertRelation"].get("assertion").is_none());
     assert!(serde_json::from_value::<LiveCommand>(current.clone()).is_ok());
