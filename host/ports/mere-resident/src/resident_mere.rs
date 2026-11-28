@@ -4268,34 +4268,59 @@ mod tests {
             personal_facts::births(&data).unwrap(),
             vec![expected.clone()]
         );
-        // The record itself forged: the birth resource carrying altered facts,
-        // which no longer match the revision its address names, so `validate`
-        // refuses it (D248) and the shared graph is unchanged.
+        // The record itself forged: the birth resource stating another date,
+        // which no longer matches the revision its address names, so `validate`
+        // refuses it (D248, declared-lens D25); the old facet form of the same
+        // forgery is refused too (D26). The shared graph is unchanged.
         let before = serde_json::to_value(disclosed_graph(&mut second, &shared)).unwrap();
         let resource = mere::model::resource::ResourceNode::for_term(&expected.resource.id);
-        assert!(matches!(
-            second
-                .invoke(apply(
-                    &shared,
-                    vec![kernel::graph::CapturedDelta::ReplaySetResourceRecordById {
-                        resource_id: resource.id().to_string(),
-                        record: Some(mere::model::PersistedResourceRecord {
-                            canonical_iri: expected.resource.id.clone(),
-                            facets: vec![mere::model::PersistedResourceFacet {
-                                facet: personal_facts::BIRTH_FACET.into(),
-                                value_json: altered,
-                            }],
-                        }),
-                    }]
-                ))
-                .unwrap(),
-            IntentResult::Rejected { .. }
-        ));
-        let after = graph(&mut second);
-        assert_eq!(
-            serde_json::to_value(disclosed_graph(&mut second, &after)).unwrap(),
-            before
-        );
+        let mut statements = data
+            .to_snapshot()
+            .resources
+            .into_iter()
+            .find(|record| record.canonical_iri == expected.resource.id)
+            .expect("the birth is a resource record");
+        let date = format!("{}birthDate", personal_facts::vocab::NAMESPACE);
+        let literals = statements
+            .facets
+            .iter_mut()
+            .find(|facet| facet.facet == mere::model::RESOURCE_PROPERTIES)
+            .expect("the birth's literals");
+        let mut rows: Vec<mere::model::NodeProperty> =
+            serde_json::from_str(&literals.value_json).unwrap();
+        let held = rows
+            .iter_mut()
+            .find(|row| row.predicate == date)
+            .expect("the birth date is a literal");
+        assert_eq!(held.value, "2000-01-01");
+        held.value = "2000-01-02".into();
+        literals.value_json = serde_json::to_string(&rows).unwrap();
+        let facet_form = mere::model::PersistedResourceRecord {
+            canonical_iri: expected.resource.id.clone(),
+            facets: vec![mere::model::PersistedResourceFacet {
+                facet: personal_facts::BIRTH_FACET.into(),
+                value_json: altered,
+            }],
+        };
+        for forged in [statements, facet_form] {
+            assert!(matches!(
+                second
+                    .invoke(apply(
+                        &shared,
+                        vec![kernel::graph::CapturedDelta::ReplaySetResourceRecordById {
+                            resource_id: resource.id().to_string(),
+                            record: Some(forged),
+                        }]
+                    ))
+                    .unwrap(),
+                IntentResult::Rejected { .. }
+            ));
+            let after = graph(&mut second);
+            assert_eq!(
+                serde_json::to_value(disclosed_graph(&mut second, &after)).unwrap(),
+                before
+            );
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
