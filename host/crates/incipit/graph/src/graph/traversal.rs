@@ -7,27 +7,21 @@
 //! Traversal: the surface's navigation events between a pair, moved out of
 //! the engine (declared-lens D22). A family with no predicate, so it is
 //! event-shaped: each event carries its trigger, and the pair keeps rollups
-//! that survive eviction. The stored shape is the one the engine wrote, and
-//! triggers keep their stored names (fork F-B).
+//! that survive eviction. The stored shape is the one the engine wrote, but a
+//! trigger is stored by its class IRI in the workspace pack,
+//! `https://mere.computer/ns/trigger#<kebab>` (declared-lens D34); a trigger
+//! stored by variant name before then still reads.
 
+use mere::profile::intern::TermId;
 use rkyv::{Archive, Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::workspace::{self, ids};
+
 use super::UuidAsBytes;
 
-/// What set off a traversal. Stored by variant name.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Archive,
-    Serialize,
-    Deserialize,
-    serde::Serialize,
-    serde::Deserialize,
-)]
+/// What set off a traversal. Stored by its class IRI (D34).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Archive, Serialize, Deserialize)]
 #[rkyv(derive(Debug, PartialEq))]
 pub enum NavigationTrigger {
     Unknown,
@@ -52,6 +46,86 @@ pub enum NavigationTrigger {
 impl NavigationTrigger {
     pub fn contributes_to_forward_count(self) -> bool {
         !matches!(self, Self::Back)
+    }
+
+    /// The trigger's class in the workspace pack.
+    pub fn class(self) -> TermId {
+        match self {
+            Self::Unknown => ids::TRIGGER_UNKNOWN,
+            Self::LinkClick => ids::TRIGGER_LINK_CLICK,
+            Self::Back => ids::TRIGGER_BACK,
+            Self::Forward => ids::TRIGGER_FORWARD,
+            Self::AddressBarEntry => ids::TRIGGER_ADDRESS_BAR_ENTRY,
+            Self::PanePromotion => ids::TRIGGER_PANE_PROMOTION,
+            Self::Programmatic => ids::TRIGGER_PROGRAMMATIC,
+            Self::Redirect => ids::TRIGGER_REDIRECT,
+            Self::ReopenSession => ids::TRIGGER_REOPEN_SESSION,
+            Self::JumpAnchor => ids::TRIGGER_JUMP_ANCHOR,
+            Self::InPageSearchJump => ids::TRIGGER_IN_PAGE_SEARCH_JUMP,
+            Self::ImportedHistory => ids::TRIGGER_IMPORTED_HISTORY,
+        }
+    }
+
+    /// The class IRI the trigger is stored by.
+    pub fn iri(self) -> &'static str {
+        workspace::iri(self.class())
+    }
+
+    /// The trigger a class IRI names.
+    pub fn from_iri(iri: &str) -> Option<Self> {
+        let id = workspace::id(iri)?;
+        Self::ALL.into_iter().find(|trigger| trigger.class() == id)
+    }
+
+    /// Every trigger, in declaration order.
+    pub const ALL: [Self; 12] = [
+        Self::Unknown,
+        Self::LinkClick,
+        Self::Back,
+        Self::Forward,
+        Self::AddressBarEntry,
+        Self::PanePromotion,
+        Self::Programmatic,
+        Self::Redirect,
+        Self::ReopenSession,
+        Self::JumpAnchor,
+        Self::InPageSearchJump,
+        Self::ImportedHistory,
+    ];
+
+    /// The trigger a name stored before D34 meant: its variant name.
+    /// Conversion only (D21).
+    fn from_old_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "Unknown" => Self::Unknown,
+            "LinkClick" => Self::LinkClick,
+            "Back" => Self::Back,
+            "Forward" => Self::Forward,
+            "AddressBarEntry" => Self::AddressBarEntry,
+            "PanePromotion" => Self::PanePromotion,
+            "Programmatic" => Self::Programmatic,
+            "Redirect" => Self::Redirect,
+            "ReopenSession" => Self::ReopenSession,
+            "JumpAnchor" => Self::JumpAnchor,
+            "InPageSearchJump" => Self::InPageSearchJump,
+            "ImportedHistory" => Self::ImportedHistory,
+            _ => return None,
+        })
+    }
+}
+
+impl serde::Serialize for NavigationTrigger {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.iri())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for NavigationTrigger {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let stored = <std::borrow::Cow<'de, str> as serde::Deserialize>::deserialize(deserializer)?;
+        Self::from_iri(&stored)
+            .or_else(|| Self::from_old_name(&stored))
+            .ok_or_else(|| serde::de::Error::custom(format!("unknown navigation trigger {stored}")))
     }
 }
 
@@ -171,5 +245,42 @@ impl TraversalData {
     pub fn push(&mut self, traversal: Traversal) {
         self.metrics.record(&traversal);
         self.traversals.push(traversal);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// D34: a trigger is written as its class IRI, positional too, and one
+    /// stored by variant name before then still reads; anything else is
+    /// refused.
+    #[test]
+    fn a_trigger_writes_its_class_iri_and_an_old_name_reads() {
+        for trigger in NavigationTrigger::ALL {
+            let wire = serde_json::to_value(trigger).unwrap();
+            assert_eq!(wire, serde_json::json!(trigger.iri()));
+            assert!(
+                trigger
+                    .iri()
+                    .starts_with("https://mere.computer/ns/trigger#")
+            );
+            assert_eq!(
+                serde_json::from_value::<NavigationTrigger>(wire).unwrap(),
+                trigger
+            );
+            let bytes = postcard::to_allocvec(&trigger).unwrap();
+            assert_eq!(
+                postcard::from_bytes::<NavigationTrigger>(&bytes).unwrap(),
+                trigger
+            );
+        }
+        let link = NavigationTrigger::LinkClick;
+        assert_eq!(link.iri(), "https://mere.computer/ns/trigger#link-click");
+        let old: NavigationTrigger = serde_json::from_str("\"LinkClick\"").unwrap();
+        assert_eq!(old, link);
+        assert!(serde_json::from_str::<NavigationTrigger>("\"Teleport\"").is_err());
+        let stranger = "\"https://mere.computer/ns/trigger#teleport\"";
+        assert!(serde_json::from_str::<NavigationTrigger>(stranger).is_err());
     }
 }
