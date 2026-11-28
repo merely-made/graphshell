@@ -133,42 +133,44 @@ pub fn relationships<G: Copy + Eq + std::hash::Hash>(
 /// A relationship's phrase, out of and into the document, by its predicate's
 /// generated id or family; a non-semantic one also names its predicate.
 fn relationship_label(kind: &RelationTerm, incoming: bool) -> String {
-    let (out, into) = match (kind.id(), kind.family()) {
+    // A semantic predicate with a reading both ways is its pack label or
+    // inverse label (D29); others take the family phrase below.
+    if kind.family() == ids::FAMILY_SEMANTIC
+        && let Some(id) = kind.id()
+        && let (Some(out), Some(into)) = (
+            kernel::workspace::predicate_label(id, false),
+            kernel::workspace::predicate_label(id, true),
+        )
+    {
+        return if incoming { into } else { out }.into();
+    }
+    // The per-family phrases stay here until their pack text is ruled.
+    let (out, into) = match kind.family() {
         _ if kind.is_traversal() => ("Went to", "Reached from"),
-        (Some(ids::REL_HYPERLINK), _) => ("Links to", "Linked from"),
-        (Some(ids::REL_CITES), _) => ("Cites", "Cited by"),
-        (Some(ids::REL_QUOTES), _) => ("Quotes", "Quoted by"),
-        (Some(ids::REL_SUMMARIZES), _) => ("Summarizes", "Summarized by"),
-        (Some(ids::REL_ELABORATES), _) => ("Elaborates on", "Elaborated by"),
-        (Some(ids::REL_EXAMPLE_OF), _) => ("Example of", "Has example"),
-        (Some(ids::REL_SUPPORTS), _) => ("Supports", "Supported by"),
-        (Some(ids::REL_CONTRADICTS), _) => ("Contradicts", "Contradicted by"),
-        (Some(ids::REL_QUESTIONS), _) => ("Questions", "Questioned by"),
-        (Some(ids::REL_SAME_ENTITY_AS), _) => ("Same entity as", "Same entity as"),
-        (Some(ids::REL_DUPLICATE_OF), _) => ("Duplicate of", "Has duplicate"),
-        (Some(ids::REL_CANONICAL_MIRROR_OF), _) => ("Canonical mirror of", "Has canonical mirror"),
-        (Some(ids::REL_DEPENDS_ON), _) => ("Depends on", "Required by"),
-        (Some(ids::REL_BLOCKS), _) => ("Blocks", "Blocked by"),
-        (Some(ids::REL_NEXT_STEP), _) => ("Next step", "Previous step"),
-        (Some(ids::REL_USER_GROUPED), _) => ("Grouped with", "Grouped with"),
-        (Some(ids::REL_AGENT_DERIVED), _) => ("Derived relation to", "Derived relation from"),
-        (_, ids::FAMILY_CONTAINMENT) => ("Contains", "Contained by"),
-        (_, ws::FAMILY_ARRANGEMENT) => ("Arranged with", "Arranged with"),
-        (_, ids::FAMILY_IMPORTED) => ("Import relation to", "Import relation from"),
-        (_, ids::FAMILY_PROVENANCE) => ("Derived from", "Source for"),
+        ids::FAMILY_CONTAINMENT => ("Contains", "Contained by"),
+        ws::FAMILY_ARRANGEMENT => ("Arranged with", "Arranged with"),
+        ids::FAMILY_IMPORTED => ("Import relation to", "Import relation from"),
+        ids::FAMILY_PROVENANCE => ("Derived from", "Source for"),
         _ => ("Relation to", "Relation from"),
     };
     let label = if incoming { into } else { out };
     if kind.family() == ids::FAMILY_SEMANTIC || kind.is_traversal() {
         return label.into();
     }
-    // The predicate's English label, the family prefix dropped.
-    let name = kind
-        .id()
-        .and_then(|id| kernel::workspace::terms().get(id))
-        .map(|entry| entry.display_label("en"))
-        .unwrap_or_default();
-    format!("{label} · {}", name.replace('-', " "))
+    format!("{label} · {}", predicate_words(kind))
+}
+
+/// The predicate the old text named after the family phrase, in words: its
+/// pack slug, but for the two whose slug lost a word break.
+fn predicate_words(kind: &RelationTerm) -> String {
+    match kind.id() {
+        Some(ids::REL_CONTAINMENT_FILESYSTEM) => "file system".into(),
+        Some(ids::REL_IMPORTED_FILESYSTEM_IMPORT) => "file system import".into(),
+        id => id
+            .and_then(|id| kernel::workspace::terms().get(id))
+            .map(|entry| entry.display_label("en").replace('-', " "))
+            .unwrap_or_default(),
+    }
 }
 
 #[cfg(test)]
@@ -176,6 +178,40 @@ mod tests {
     use super::*;
     use kernel::graph::apply::{add_node, assert_relation};
     use kernel::graph::fixtures::GraphFixtures;
+
+    /// D29: a semantic predicate's text both ways and a family's name are
+    /// the packs' labels; the per-family phrases and their words stay the
+    /// old text.
+    #[test]
+    fn relationship_and_family_text_is_the_packs() {
+        let cites = RelationTerm::of(ids::REL_CITES);
+        assert_eq!(relationship_label(&cites, false), "Cites");
+        assert_eq!(relationship_label(&cites, true), "Cited by");
+        let elaborates = RelationTerm::of(ids::REL_ELABORATES);
+        assert_eq!(relationship_label(&elaborates, false), "Elaborates on");
+        assert_eq!(
+            crate::roster::edge_family_label(ws::FAMILY_ARRANGEMENT),
+            "Arrangement"
+        );
+        assert_eq!(
+            crate::roster::edge_family_label(ids::FAMILY_CONTAINMENT),
+            "Containment"
+        );
+        let filesystem = RelationTerm::of(ids::REL_CONTAINMENT_FILESYSTEM);
+        assert_eq!(
+            relationship_label(&filesystem, false),
+            "Contains · file system"
+        );
+        let tiles = RelationTerm::of(ws::REL_ARRANGEMENT_TILE_GROUP);
+        assert_eq!(
+            relationship_label(&tiles, true),
+            "Arranged with · tile group"
+        );
+        assert_eq!(
+            relationship_label(&RelationTerm::traversal(), true),
+            "Reached from"
+        );
+    }
     #[test]
     fn shared_rows_keep_predicate_direction_graph_and_access_identity() {
         let mut graph = Graph::new();

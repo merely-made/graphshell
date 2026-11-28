@@ -81,8 +81,7 @@ impl GraphFacts {
                 continue;
             }
             // A held semantic statement of the row's predicate (an open row:
-            // of any open predicate), by its label, else a recognized
-            // predicate's English label or an open one's IRI.
+            // of any open predicate), by its label, else by `unlabelled`.
             let edge_label = graph.get_relation(relation).and_then(|payload| {
                 payload
                     .payload()
@@ -92,13 +91,10 @@ impl GraphFacts {
                         None => kernel::workspace::id(&statement.predicate).is_none(),
                     })
                     .map(|statement| {
-                        let predicate = statement.predicate.as_str();
-                        statement.label.clone().unwrap_or_else(|| {
-                            mere::profile::core::terms()
-                                .entry(predicate)
-                                .map_or(predicate, |entry| entry.display_label("en"))
-                                .to_owned()
-                        })
+                        statement
+                            .label
+                            .clone()
+                            .unwrap_or_else(|| unlabelled(&statement.predicate))
                     })
             });
             let to_title = Labeled::title(target).map(str::to_owned);
@@ -169,5 +165,19 @@ impl GraphFacts {
         self.concepts
             .iter()
             .find(|c| c.owner == owner && c.iri == iri)
+    }
+}
+
+/// The text an unlabelled statement shows: a core predicate's local name run
+/// together (`sameentityas`), the old text the pack's labels do not give
+/// (D29), and an open predicate's IRI.
+fn unlabelled(predicate: &str) -> String {
+    match mere::profile::core::terms().entry(predicate) {
+        Some(entry) => entry
+            .iri
+            .rsplit_once('#')
+            .map_or(predicate, |(_, local)| local)
+            .replace('-', ""),
+        None => predicate.to_owned(),
     }
 }

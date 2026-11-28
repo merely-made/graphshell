@@ -120,25 +120,27 @@ pub fn family_named(name: &str) -> Option<TermId> {
     (terms().get(id)?.kind == eidetic::pack::TermKind::Family).then_some(id)
 }
 
-static FAMILY_LABELS: LazyLock<std::collections::BTreeMap<TermId, String>> = LazyLock::new(|| {
-    terms()
-        .iter()
-        .filter(|(_, e)| e.kind == eidetic::pack::TermKind::Family)
-        .map(|(id, e)| {
-            let label = e.display_label("en");
-            let mut chars = label.chars();
-            let capitalized = chars
-                .next()
-                .map(|first| first.to_uppercase().chain(chars).collect())
-                .unwrap_or_default();
-            (id, capitalized)
-        })
-        .collect()
-});
-
-/// A family's display name: its English label, capitalized (`Containment`).
+/// A family's display name, its pack label (`Containment`, D29).
 pub fn family_label(family: TermId) -> Option<&'static str> {
-    FAMILY_LABELS.get(&family).map(String::as_str)
+    terms()
+        .get(family)
+        .filter(|entry| entry.kind == eidetic::pack::TermKind::Family)
+        .map(|entry| entry.display_label("en"))
+}
+
+/// A predicate's display text read from subject to object, or with
+/// `incoming` from object to subject: its pack label or inverse label (D29).
+/// `None` for an id with no such label.
+pub fn predicate_label(id: TermId, incoming: bool) -> Option<&'static str> {
+    let entry = terms().get(id)?;
+    if incoming {
+        entry.display_inverse_label("en")
+    } else {
+        entry
+            .labels
+            .contains_key("en")
+            .then(|| entry.display_label("en"))
+    }
 }
 
 /// Whether `predicate` is a workspace term rather than a core one.

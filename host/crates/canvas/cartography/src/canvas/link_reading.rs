@@ -32,17 +32,12 @@ fn scope(scope: &GraphScope) -> LinkGraphScope {
     }
 }
 
-/// The name a legacy member gives its family: the family term's English
-/// label, capitalized as the names older engines wrote.
+/// The name a legacy member gives its family: the family's pack label
+/// (D29), the names older engines wrote.
 fn family_name(family: mere::profile::intern::TermId) -> String {
-    let label = kernel::workspace::terms()
-        .get(family)
-        .map_or("unknown", |entry| entry.display_label("en"));
-    let mut chars = label.chars();
-    chars
-        .next()
-        .map(|first| first.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
+    kernel::workspace::family_label(family)
+        .unwrap_or("unknown")
+        .to_owned()
 }
 
 fn family(

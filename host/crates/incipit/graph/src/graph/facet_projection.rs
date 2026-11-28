@@ -192,17 +192,10 @@ pub fn facet_projection_for_node(graph: &Graph, key: NodeKey) -> Option<FacetPro
     Some(proj)
 }
 
-/// The facet value a family filters by; a family no table here holds has none.
+/// The facet value a family filters by: its pack label (D29); a family no
+/// table here holds has none.
 fn edge_family_label(family: TermId) -> Option<&'static str> {
-    Some(match family {
-        core::FAMILY_SEMANTIC => "Semantic",
-        ws::FAMILY_TRAVERSAL => "Traversal",
-        core::FAMILY_CONTAINMENT => "Containment",
-        ws::FAMILY_ARRANGEMENT => "Arrangement",
-        core::FAMILY_IMPORTED => "Imported",
-        core::FAMILY_PROVENANCE => "Provenance",
-        _ => return None,
-    })
+    crate::workspace::family_label(family)
 }
 
 #[cfg(test)]

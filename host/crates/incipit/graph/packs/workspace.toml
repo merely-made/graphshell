@@ -1,8 +1,9 @@
 # Graphshell's workspace pack (declared-lens D13, D20, D22): the surface
 # terms the core pack leaves out. Traversal is a family with no predicate;
 # arrangement's three predicates live on the surface, and tile groups and
-# split pairs last only while the session does. build.rs compiles it and
-# emits the id constants; P7 grows it.
+# split pairs last only while the session does. Labels are the text the UI
+# shows (D29); the arrangement predicates keep slugs while their text is a
+# fork. build.rs compiles it and emits the id constants; P7 grows it.
 
 id = "pack:workspace"
 version = "0.1.0"
@@ -23,14 +24,16 @@ durability = "https://mere.computer/ns/durability#"
 [lens]
 
 [[vocabulary.terms]]
+# Labels: Graphshell f61ae5c9 incipit/src/roster.rs:701 (D29).
 iri = "family:traversal"
 kind = "family"
-labels = { en = "traversal" }
+labels = { en = "Traversal" }
 
 [[vocabulary.terms]]
+# Labels: Graphshell f61ae5c9 incipit/src/roster.rs:703 (D29).
 iri = "family:arrangement"
 kind = "family"
-labels = { en = "arrangement" }
+labels = { en = "Arrangement" }
 
 [[vocabulary.terms]]
 iri = "rel:arrangement.frame-member"
