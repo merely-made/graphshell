@@ -24,6 +24,7 @@ fn graph_codicils_open_through_incipits_hook() {
     pollster::block_on(async {
         let mut store = store("codicil/input.bin").await;
         let kernel = expected("codicil");
+        let mut pins = L7Pins::open("codicil", "writes");
         let (plain, profiled, other) = (
             manifest(&kernel["plain"]),
             manifest(&kernel["profiled"]),
@@ -110,9 +111,13 @@ fn graph_codicils_open_through_incipits_hook() {
                 })
                 .collect()
         };
-        assert_eq!(
-            unaddressed(incipit::list_graph_codicils(&mut ours).await.unwrap()),
-            unaddressed(incipit::list_graph_codicils(&mut theirs).await.unwrap())
+        // The re-save's manifests and keys, but for the content address the
+        // date moves: L7 moved their sizes once (declared-lens D30).
+        pins.value(
+            "resaved_manifests",
+            json!(unaddressed(
+                incipit::list_graph_codicils(&mut ours).await.unwrap()
+            )),
         );
         assert_eq!(bytes(&ours).await.len(), held("codicil/resaved.bin").len());
 
@@ -131,9 +136,9 @@ fn graph_codicils_open_through_incipits_hook() {
             today_whole(&kernel["thawed"])
         );
 
-        // A compose over incipit names the manifest the kernel's compose of
-        // the same codicils named, and writes the same bytes (D268), whether
-        // redacted or checked.
+        // A compose over incipit names the manifest pinned when L7 moved the
+        // kernel's (D268, D30), and writes the pinned bytes, whether redacted
+        // or checked.
         let mut ours = copy_of(&store).await;
         let composed = incipit::compose_graph_codicils(
             &mut ours,
@@ -144,7 +149,7 @@ fn graph_codicils_open_through_incipits_hook() {
         .await
         .unwrap()
         .unwrap();
-        assert_eq!(json!(composed), kernel["composed"]);
+        pins.value("composed", json!(composed));
         let checked = incipit::compose_graph_codicils_checked(
             &mut ours,
             &[profiled, other],
@@ -154,8 +159,9 @@ fn graph_codicils_open_through_incipits_hook() {
         .await
         .unwrap()
         .unwrap();
-        assert_eq!(json!(checked), kernel["checked"]);
-        assert_eq!(bytes(&ours).await, held("codicil/composed.bin"));
+        pins.value("checked", json!(checked));
+        let composed_bytes = bytes(&ours).await;
+        assert_eq!(pins.store("composed", &composed_bytes), composed_bytes);
         // Control: the same codicils in the other order compose to another
         // manifest, so the comparison sees the inputs.
         let reversed = incipit::compose_graph_codicils(
@@ -191,5 +197,6 @@ fn graph_codicils_open_through_incipits_hook() {
                 "{refused:?}"
             );
         }
+        pins.finish();
     });
 }

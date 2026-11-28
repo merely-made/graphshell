@@ -30,7 +30,7 @@ use uuid::Uuid;
 
 #[path = "../common/kernel_written.rs"]
 mod kernel_written;
-use kernel_written::{expected, held, store, uuid_of};
+use kernel_written::{L7Pins, expected, held, store, uuid_of};
 
 type Graph = kernel::graph::Graph;
 type Sessions = pandect::MereSessions<MemoryBackend, Graph>;

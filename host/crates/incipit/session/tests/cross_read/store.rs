@@ -12,13 +12,16 @@
 use super::*;
 
 /// The addressable store and the session a kernel host wrote open over
-/// incipit-graph at the generation, digest and graph the kernel read, and a
-/// re-save through incipit writes the bytes the kernel's re-save wrote.
+/// incipit-graph at the generation and graph the kernel read, and a re-save
+/// through incipit writes what the kernel's re-save wrote, read back alike.
+/// The digests and bytes L7 moved once (declared-lens D30) are pinned to what
+/// this re-save wrote then, in `store/l7-resave.json` and `l7-resaved.bin`.
 #[test]
 fn an_addressable_store_and_its_session_open_over_incipit() {
     pollster::block_on(async {
         let backend = store("store/written.bin").await;
         let kernel = expected("store");
+        let mut pins = L7Pins::open("store", "resave");
         let session_id = session_id(&kernel["session"]);
         let container = uuid_of(&kernel["container"]);
 
@@ -49,7 +52,7 @@ fn an_addressable_store_and_its_session_open_over_incipit() {
             json!(session.journal().entries().len()),
             kernel["journal_entries"]
         );
-        assert_eq!(json!(live_digest(&session)), kernel["live_digest"]);
+        pins.value("live_digest", json!(live_digest(&session)));
         // The access history the kernel's writer left reads back through
         // incipit's reader.
         let key = session.graph().get_node_key_by_id(id(1)).unwrap();
@@ -59,10 +62,11 @@ fn an_addressable_store_and_its_session_open_over_incipit() {
             kernel["access_history"]
         );
         assert_eq!(history.records.len(), 1);
-        // incipit's publication of the reopened graph names the same generation.
-        assert_eq!(
+        // incipit's publication of the reopened graph names the pinned
+        // revision: its digest is the journal's, which L7 moved once.
+        pins.value(
+            "operation_revision",
             json!(session.operation_revision().unwrap()),
-            kernel["operation_revision"]
         );
 
         // A re-save from the same bytes: a checkpoint and its publication,
@@ -72,9 +76,9 @@ fn an_addressable_store_and_its_session_open_over_incipit() {
             .open(session_id)
             .await
             .unwrap();
-        assert_eq!(
+        pins.value(
+            "checkpoint",
             json!(session.publish_resident_checkpoint().await.unwrap()),
-            kernel["checkpoint"]
         );
         let incipit_edit = session
             .transact_deltas_published(
@@ -88,13 +92,13 @@ fn an_addressable_store_and_its_session_open_over_incipit() {
             .await
             .unwrap()
             .1;
-        assert_eq!(json!(incipit_edit), kernel["edit_generation"]);
+        pins.value("edit_generation", json!(incipit_edit));
         // The checkpoint's snapshot is dated by the wall clock, so the re-save
-        // matches the kernel's up to that second: every other key byte for
+        // matches the pinned one up to that second: every other key byte for
         // byte, the snapshot once dated alike, the checkpoint but for its digest
-        // over the snapshot, and the kernel's re-save reopens to this graph.
+        // over the snapshot; and the kernel's re-save reopens to this graph.
         let ours = bytes(&incipit_store).await;
-        let theirs = held("store/resaved.bin");
+        let theirs = pins.store("resaved", &ours);
         assert_eq!(
             ours.keys().collect::<Vec<_>>(),
             theirs.keys().collect::<Vec<_>>()
@@ -109,14 +113,25 @@ fn an_addressable_store_and_its_session_open_over_incipit() {
         let json_at = |held: &BTreeMap<String, Vec<u8>>, key: &str| -> Value {
             serde_json::from_slice(&held[key]).unwrap()
         };
-        let kernel_snapshot = json_at(&theirs, &snapshot);
+        let pinned_snapshot = json_at(&theirs, &snapshot);
+        assert_eq!(
+            dated_as_kernel(
+                json_at(&ours, &snapshot),
+                &pinned_snapshot,
+                "/timestamp_secs"
+            ),
+            pinned_snapshot
+        );
+        // The kernel's own re-save, read through today's types, is the same
+        // snapshot.
+        let kernel_snapshot = json_at(&held("store/resaved.bin"), &snapshot);
         assert_eq!(
             dated_as_kernel(
                 json_at(&ours, &snapshot),
                 &kernel_snapshot,
                 "/timestamp_secs"
             ),
-            kernel_snapshot
+            today::<kernel::persistence::GraphSnapshot>(&kernel_snapshot)
         );
         let undigested = |mut checkpoint: Value| {
             checkpoint
@@ -162,30 +177,38 @@ fn an_addressable_store_and_its_session_open_over_incipit() {
                 .is_err(),
             "a tampered record is refused"
         );
+        pins.finish();
     });
 }
 
-/// A session journal reopens over incipit at the kernel's digest, and a
-/// tampered journal line names another digest or is refused.
+/// A session journal reopens over incipit at the digests pinned when L7
+/// moved them once (declared-lens D30), and every prefix before the first
+/// entry today's types re-encode keeps the kernel's; a tampered journal line
+/// names another digest or is refused.
 #[test]
 fn a_session_journal_reopens_at_the_kernels_digest() {
     pollster::block_on(async {
         let backend = store("store/written.bin").await;
         let kernel = expected("store");
+        let mut pins = L7Pins::open("store", "journal");
         let session_id = session_id(&kernel["session"]);
-        let digest = kernel["live_digest"].as_str().unwrap();
         let session = Sessions::new(backend.clone())
             .open(session_id)
             .await
             .unwrap();
-        assert_eq!(live_digest(&session), digest);
-        // Every journal prefix pins to the digest the kernel pinned it to.
+        let digest = live_digest(&session);
+        pins.value("live_digest", json!(digest));
         let prefixes = kernel["prefix_digests"].as_array().unwrap();
         assert_eq!(prefixes.len() as u64, session.journal().live_cursor().0 + 1);
-        for (cursor, kernel_digest) in prefixes.iter().enumerate() {
-            let cursor = muniment::Seq(cursor as u64);
-            assert_eq!(json!(session.pin(cursor).unwrap().digest()), *kernel_digest);
-        }
+        let ours: Vec<Value> = (0..prefixes.len())
+            .map(|cursor| json!(session.pin(muniment::Seq(cursor as u64)).unwrap().digest()))
+            .collect();
+        pins.value("prefix_digests", json!(ours));
+        // The digests move from the prefix holding entry 11, the pair's edge
+        // record in its pre-L7 shape, and not before.
+        let moved = ours.iter().zip(prefixes).position(|(a, b)| a != b);
+        assert_eq!(moved, Some(12));
+        let digest = digest.as_str();
 
         // Each journal entry is its own key under the journal's name.
         let prefix = format!("sessions/{}/journal.jsonl", session_id.as_uuid());
@@ -208,5 +231,6 @@ fn a_session_journal_reopens_at_the_kernels_digest() {
                 assert!(matches!(error, SessionError::Corrupt(_)), "{error}")
             },
         }
+        pins.finish();
     });
 }
