@@ -25,7 +25,7 @@ use mere_resident::resident_status::{
     SyncStatusV1, default_endpoints_taken,
 };
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
-use ostiary::app_admission::{AppId, AppRouteId, default_app_endpoint};
+use ostiary::app_admission::{AppAdmissionError, AppId, AppRouteId, default_app_endpoint};
 use ostiary::app_client::AppClientError;
 use graphshell_door::projection::AppBrokerClient;
 use dramatis::view::VaultProtectionView;
@@ -284,15 +284,26 @@ async fn only_djinn_reads_the_status_and_stops_the_resident() {
     assert!(resident_status::request_stop(&mut again).await.is_err());
     again.close().await.unwrap();
 
-    // Other applications are refused both routes before a session opens.
+    // Other applications are refused both routes before a session opens:
+    // Turnstone, known by its identity grant, is not granted the route, and an
+    // unknown application is not allowed at all.
     for route in [RESIDENT_STATUS_ROUTE, RESIDENT_CONTROL_ROUTE] {
-        for app in ["turnstone", "someone-elses-app"] {
+        let id = AppRouteId::new(route).unwrap();
+        for (app, expected) in [
+            (
+                "turnstone",
+                AppAdmissionError::RouteNotGranted { app: AppId::new("turnstone"), route: id.clone() },
+            ),
+            (
+                "someone-elses-app",
+                AppAdmissionError::NotAllowed(AppId::new("someone-elses-app")),
+            ),
+        ] {
+            let refused = open(&endpoint, app, route).await;
             assert!(
-                matches!(
-                    open(&endpoint, app, route).await,
-                    Err(AppClientError::Closed)
-                ),
-                "{app} must be refused {route}"
+                matches!(&refused, Err(AppClientError::Admission(refusal)) if *refusal == expected),
+                "{app} must be refused {route} with {expected:?}, got {:?}",
+                refused.map(|_| "a session")
             );
         }
     }

@@ -528,12 +528,10 @@ impl PersonalSyncHost {
                 short_hex(&node)
             )));
         }
+        // The lease is taken with the fetch, not after it: a collecting store
+        // could take untagged bytes in between (long-runs D10).
         self.blobs
-            .fetch_from(self.network.transport(), peer, hash)
-            .await
-            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
-        self.blobs
-            .lease(&lease, hash)
+            .fetch_from_named(self.network.transport(), peer, hash, lease.as_bytes())
             .await
             .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
         self.blobs
@@ -1751,6 +1749,69 @@ mod tests {
                 .unwrap(),
             payload,
             "the fetched bytes must be the staged bytes"
+        );
+
+        source.close().await.unwrap();
+        destination.close().await.unwrap();
+    }
+
+    /// A fetched blob survives a store that collects untagged bytes: the
+    /// destination collects every millisecond while it pulls a megabyte, and the
+    /// bytes must still be there, leased, afterwards (long-runs D10).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_fetched_blob_survives_a_collecting_store() {
+        let directory = tempfile::tempdir().unwrap();
+        let graph = [0x85; 32];
+        let source_identity = InMemoryProvider::from_seed([0x86; 32]);
+        let destination_identity = InMemoryProvider::from_seed([0x87; 32]);
+        let roster = SyncRoster::new([
+            source_identity.master_public_key().to_bytes(),
+            destination_identity.master_public_key().to_bytes(),
+        ]);
+        let payload: Vec<u8> = (0..1usize << 20).map(|i| (i % 251) as u8).collect();
+        let config = |name: &str, tickets| PersonalSyncHostConfig {
+            graph,
+            store_path: directory.path().join(name),
+            roster: roster.clone(),
+            selection: SyncSelection::default().with_blob_availability(true),
+            peer_tickets: tickets,
+            peer_hints: Vec::new(),
+            paired_nodes: Vec::new(),
+            relay_urls: Vec::new(),
+        };
+        let source = PersonalSyncHost::open(&source_identity, config("source.redb", Vec::new()))
+            .await
+            .unwrap();
+        let collecting = Arc::new(BlobStore::new_collecting(std::time::Duration::from_millis(1)));
+        let destination = PersonalSyncHost::open_with_blob_custody(
+            &destination_identity,
+            config("destination.redb", vec![source.ticket().await.unwrap()]),
+            collecting.clone(),
+            BlobReadAuthorizer::new(),
+        )
+        .await
+        .unwrap();
+        source.pair_node(destination.node_id()).await.unwrap();
+
+        let blob = source
+            .stage_blob(Uuid::from_u128(0x88), payload.clone())
+            .await
+            .unwrap();
+        for _ in 0..50 {
+            if !destination.blob_holders(blob).await.unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        destination
+            .fetch_blob_by_availability(blob)
+            .await
+            .expect("the fetch keeps its bytes through collection");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        assert_eq!(
+            collecting.get_bytes(BlobHash::from_bytes(blob)).await.unwrap(),
+            payload,
+            "the leased bytes outlive later collection passes"
         );
 
         source.close().await.unwrap();

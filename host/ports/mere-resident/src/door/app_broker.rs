@@ -353,7 +353,15 @@ where
             admitted
         }
     })
-    .await?;
+    .await;
+    let admitted = match admitted {
+        Ok(admitted) => admitted,
+        Err(error) => {
+            // The client learns why before the stream ends (capability door D24).
+            let _ = djinn::door::server::refuse(writer, &error).await;
+            return Err(error.into());
+        }
+    };
     let djinn::door::server::AdmittedApp {
         app,
         route,

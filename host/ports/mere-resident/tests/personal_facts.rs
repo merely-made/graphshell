@@ -16,6 +16,14 @@ use ostiary::app_admission::AppId;
 use dramatis::view::VaultProtectionView;
 use personae::{Ed25519Keypair, PersonaId, ProfileId};
 use std::{process::Command, sync::Arc, time::Duration};
+/// The app door, named by the parent-owned root so every phase reaches the same one.
+fn endpoint(root: &std::path::Path) -> String {
+    let name = root.file_name().unwrap().to_string_lossy();
+    #[cfg(windows)]
+    return format!(r"\\.\pipe\pf-{name}");
+    #[cfg(not(windows))]
+    return format!("/tmp/pf-{name}.sock");
+}
 #[test]
 fn shared_births_survive_a_fresh_owner_process() {
     let root = tempfile::tempdir().unwrap();
@@ -46,10 +54,7 @@ fn personal_facts_child() {
         std::env::var_os("PERSONAL_FACTS_TEST_ROOT").expect("parent-owned root"),
     );
     let mode = std::env::var("PERSONAL_FACTS_TEST_MODE").unwrap();
-    let address = format!(
-        "/tmp/pf-{}.sock",
-        root.file_name().unwrap().to_string_lossy()
-    );
+    let address = endpoint(&root);
     let identity: Arc<dyn dramatis_resident::custody_host::ResidentCustody> = Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(
             InMemoryStorage::new(),

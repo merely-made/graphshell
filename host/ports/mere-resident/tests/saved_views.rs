@@ -98,13 +98,19 @@ fn source(id: &str, revision: &str, address: &str) -> SourceMaterial {
     }
 }
 
+/// The app door, named by the parent-owned root so every phase reaches the same one.
+fn endpoint(root: &Path) -> String {
+    let name = root.file_name().unwrap().to_string_lossy();
+    #[cfg(windows)]
+    return format!(r"\\.\pipe\mv-{name}");
+    #[cfg(not(windows))]
+    return format!("/tmp/mv-{name}.sock");
+}
+
 fn options(root: &Path, app: &str) -> ReservoirAttachmentOptions {
     let owner_declaration = mere_client_declaration();
     ReservoirAttachmentOptions {
-        endpoint: format!(
-            "/tmp/mv-{}.sock",
-            root.file_name().unwrap().to_string_lossy()
-        ),
+        endpoint: endpoint(root),
         application: AppId::new(app),
         grants: [READER, CLI]
             .into_iter()

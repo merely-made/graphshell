@@ -31,7 +31,7 @@ use mere_resident::door::app_broker::{AppEndpointCatalog, serve_app_broker};
 use mere_resident::resident::DjinnResident;
 use mere_resident::settings::{InferenceLaneSettings, InferenceModelSettings, OwnerSettings};
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
-use ostiary::app_admission::AppId;
+use ostiary::app_admission::{AppAdmissionError, AppId};
 use ostiary::app_client::AppClientError;
 use ostiary::route::ResidentEndpointRoute;
 use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
@@ -44,7 +44,7 @@ fn stub_lane() -> Option<InferenceLaneSettings> {
     })
 }
 
-use common::inference_door::{endpoint_name, intent, keeper_host, open, read_runs};
+use common::inference_door::{endpoint_name, intent, keeper_host, open, open_served, read_runs};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_resident_answers_an_ask_on_its_route_and_closes_the_lane() {
@@ -195,10 +195,10 @@ async fn exercise_route(library_model: bool) {
     grants.grant(AppId::new("turnstone"), route);
 
     let endpoint = endpoint_name();
-    let server = {
+    let mut server = {
         let (endpoint, grants, catalog) = (endpoint.clone(), grants.clone(), catalog.clone());
         tokio::spawn(async move {
-            let _ = serve_app_broker(
+            serve_app_broker(
                 &endpoint,
                 Arc::new(dramatis_resident::keeper::Keeper::new(keeper_host())),
                 grants,
@@ -206,18 +206,10 @@ async fn exercise_route(library_model: bool) {
                 None,
                 catalog,
             )
-            .await;
+            .await
         })
     };
-    let mut client = None;
-    for _ in 0..100 {
-        if let Ok(opened) = open(&endpoint, "turnstone").await {
-            client = Some(opened);
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    let mut client = client.expect("Turnstone's label is admitted");
+    let mut client = open_served(&endpoint, "turnstone", &mut server, Duration::from_secs(2)).await;
     let opened = client.open_session().await.unwrap();
     let request = opened.descriptor.projections[0].request.clone();
 
@@ -300,9 +292,15 @@ async fn exercise_route(library_model: bool) {
 
     // Granted to Turnstone alone (ruling 8).
     for app in ["knot-editor", "djinn", "someone-elses-app"] {
+        let refused = open(&endpoint, app).await;
         assert!(
-            matches!(open(&endpoint, app).await, Err(AppClientError::Closed)),
-            "{app} must be refused {INFERENCE_ASK_ROUTE}"
+            matches!(
+                &refused,
+                Err(AppClientError::Admission(AppAdmissionError::NotAllowed(refused_app)))
+                    if *refused_app == AppId::new(app)
+            ),
+            "{app} must be refused {INFERENCE_ASK_ROUTE}, got {:?}",
+            refused.map(|_| "a session")
         );
     }
 
@@ -1161,12 +1159,12 @@ async fn a_real_model_cites_exact_retained_versions_and_reopens_its_run() {
         .unwrap();
     grants.grant(AppId::new("turnstone"), route);
     let endpoint = endpoint_name();
-    let server = {
+    let mut server = {
         let endpoint = endpoint.clone();
         let grants = grants.clone();
         let catalog = catalog.clone();
         tokio::spawn(async move {
-            let _ = serve_app_broker(
+            serve_app_broker(
                 &endpoint,
                 Arc::new(dramatis_resident::keeper::Keeper::new(keeper_host())),
                 grants,
@@ -1174,18 +1172,10 @@ async fn a_real_model_cites_exact_retained_versions_and_reopens_its_run() {
                 None,
                 catalog,
             )
-            .await;
+            .await
         })
     };
-    let mut client = None;
-    for _ in 0..100 {
-        if let Ok(opened) = open(&endpoint, "turnstone").await {
-            client = Some(opened);
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    let mut client = client.unwrap();
+    let mut client = open_served(&endpoint, "turnstone", &mut server, Duration::from_secs(2)).await;
     let opened = client.open_session().await.unwrap();
     let request = opened.descriptor.projections[0].request.clone();
     let source = RecallSourceId {
@@ -1795,12 +1785,12 @@ async fn serve_trained_model_for_headed_turnstone() {
                 .unwrap();
             mere_resident::custody::grant(&grants).unwrap();
         }
-        let server = {
+        let mut server = {
             let endpoint = endpoint.clone();
             let grants = grants.clone();
             let catalog = catalog.clone();
             tokio::spawn(async move {
-                let _ = serve_app_broker(
+                serve_app_broker(
                     &endpoint,
                     keeper,
                     grants,
@@ -1808,18 +1798,14 @@ async fn serve_trained_model_for_headed_turnstone() {
                     None,
                     catalog,
                 )
-                .await;
+                .await
             })
         };
         // Prove the application endpoint is accepting before announcing readiness.
-        for attempt in 0..100 {
-            if let Ok(mut client) = open(&endpoint, "turnstone").await {
-                let _ = client.close().await;
-                break;
-            }
-            assert!(attempt < 99);
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        let _ = open_served(&endpoint, "turnstone", &mut server, Duration::from_secs(2))
+            .await
+            .close()
+            .await;
         std::fs::write(
             output.join(format!("ready-{phase}.json")),
             serde_json::to_vec_pretty(&lane.runs()).unwrap(),

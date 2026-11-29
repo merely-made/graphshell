@@ -26,7 +26,7 @@ use chirograph::{
     PortableCardV1, ProtocolVersion, ResourceRequest, SessionOpen,
 };
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
-use ostiary::app_admission::{AppHello, AppId, AppRouteId};
+use ostiary::app_admission::{AppAdmissionError, AppHello, AppId, AppRouteId};
 use ostiary::declaration::{AppDeclaration, NamePattern};
 use graphshell_door::projection::AppBrokerClient;
 use ostiary::wire::{APP_CONNECT_SCHEMA, AppHostMessage as WireHostMessage, AppMessage as WireMessage};
@@ -253,17 +253,20 @@ async fn an_unadmitted_application_never_sees_a_challenge() {
     // on an end that never comes.
     drop(host_writer);
     drop(host_reader);
-    let refused = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        read_cbor_message_async::<_, AppHostMessage>(&mut app_reader),
-    )
-    .await
-    .expect("the refused application reaches an end rather than hanging")
-    .unwrap();
-    assert!(
-        refused.is_none(),
-        "no challenge was written to a refused application, got {refused:?}",
-    );
+    let refused = refusal_then_end(&mut app_reader).await;
+    assert_eq!(refused, AppAdmissionError::NotAllowed(AppId::new("not-ours")));
+}
+
+/// A refused client reads one typed refusal (capability door D24), then the end.
+async fn refusal_then_end(reader: &mut (impl tokio::io::AsyncRead + Unpin)) -> AppAdmissionError {
+    let patience = std::time::Duration::from_secs(5);
+    let first = tokio::time::timeout(patience, read_cbor_message_async::<_, AppHostMessage>(&mut *reader)).await;
+    let Ok(Ok(Some(AppHostMessage::Refused { refusal }))) = first else {
+        panic!("expected a typed refusal, got {first:?}");
+    };
+    let rest = tokio::time::timeout(patience, read_cbor_message_async::<_, AppHostMessage>(reader)).await;
+    assert!(matches!(rest, Ok(Ok(None))), "no challenge follows a refusal, got {rest:?}");
+    refusal
 }
 
 /// A known application cannot turn its name into product authority. Route
@@ -541,11 +544,18 @@ async fn a_route_granted_while_serving_opens_for_the_next_connection() {
 #[tokio::test]
 async fn denials_and_ambient_refusals_precede_product_construction() {
     use ostiary::route::ResidentEndpointRoute;
+    use AppAdmissionError::{NotAllowed, RouteDenied, RouteNotGranted};
     for (app, route, denied) in [
         ("turnstone", "mere/divination", true),
         ("turnstone", "ambient/mere/divination", false),
         ("unknown", "mere/divination", false),
     ] {
+        let (id, path) = (AppId::new(app), AppRouteId::new(route).unwrap());
+        let expected = match (app, denied) {
+            ("turnstone", true) => RouteDenied { app: id.clone(), route: path.clone() },
+            ("turnstone", false) => RouteNotGranted { app: id.clone(), route: path.clone() },
+            _ => NotAllowed(id.clone()),
+        };
         let opened = Arc::new(AtomicUsize::new(0));
         let counter = opened.clone();
         let mut catalog = ResidentEndpointCatalog::new();
@@ -561,17 +571,14 @@ async fn denials_and_ambient_refusals_precede_product_construction() {
                 .unwrap(),
         );
         if denied {
-            allowed.set_denied(AppId::new(app), AppRouteId::new(route).unwrap(), true);
+            allowed.set_denied(id.clone(), path.clone(), true);
         }
         let (host, client) = tokio::io::duplex(16 * 1024);
         let (mut reader, mut writer) = tokio::io::split(host);
         let (mut client_reader, mut client_writer) = tokio::io::split(client);
-        write_cbor_message_async(
-            &mut client_writer,
-            &AppHello::for_route(AppId::new(app), AppRouteId::new(route).unwrap()),
-        )
-        .await
-        .unwrap();
+        // Declared, so the refusal is the denial or missing grant, not the bare hello.
+        let hello = AppHello::for_route(id, path).declaring(declaring(&[route]));
+        write_cbor_message_async(&mut client_writer, &hello).await.unwrap();
         let result = serve_app_connection_for_tests(
             &mut reader,
             &mut writer,
@@ -586,11 +593,6 @@ async fn denials_and_ambient_refusals_precede_product_construction() {
         assert_eq!(opened.load(Ordering::SeqCst), 0);
         drop(reader);
         drop(writer);
-        assert!(
-            read_cbor_message_async::<_, AppHostMessage>(&mut client_reader)
-                .await
-                .unwrap()
-                .is_none()
-        );
+        assert_eq!(refusal_then_end(&mut client_reader).await, expected, "{app} on {route}");
     }
 }

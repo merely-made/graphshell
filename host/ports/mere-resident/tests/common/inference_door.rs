@@ -13,6 +13,7 @@ use chirograph::{
 use distillery::inference::{INFERENCE_ASK_ROUTE, InferenceRunsV1};
 use ostiary::app_admission::{AppId, AppRouteId};
 use ostiary::app_client::AppClientError;
+use ostiary::declaration::{AppDeclaration, NamePattern};
 use graphshell_door::projection::AppBrokerClient;
 use dramatis::view::VaultProtectionView;
 use personae::{Ed25519Keypair, ProfileId};
@@ -47,13 +48,55 @@ pub fn keeper_host() -> Arc<PersonaeHost<InMemoryStorage>> {
     ))
 }
 
+/// What the test's application declares: the ask route alone. The door admits
+/// by declaration only (capability door D24).
+pub fn declaring() -> AppDeclaration {
+    AppDeclaration {
+        routes: vec![NamePattern::exact(INFERENCE_ASK_ROUTE)],
+        ..AppDeclaration::default()
+    }
+}
+
 pub async fn open(endpoint: &str, app: &str) -> Result<AppBrokerClient, AppClientError> {
-    AppBrokerClient::open_route_at(
+    AppBrokerClient::open_declared_route_at(
         endpoint,
         AppId::new(app),
         AppRouteId::new(INFERENCE_ASK_ROUTE).unwrap(),
+        declaring(),
     )
     .await
+}
+
+/// Open the app door while its server runs. A typed refusal fails at once, since
+/// waiting cannot change it; a server that stops fails with its own result; a
+/// door still shut after `patience` fails with the client's error.
+pub async fn open_served<E: std::fmt::Debug>(
+    endpoint: &str,
+    app: &str,
+    server: &mut tokio::task::JoinHandle<Result<(), E>>,
+    patience: std::time::Duration,
+) -> AppBrokerClient {
+    let deadline = tokio::time::Instant::now() + patience;
+    loop {
+        let refused = match open(endpoint, app).await {
+            Ok(client) => return client,
+            Err(AppClientError::Admission(refusal)) => {
+                panic!("the app door refused {app}: {refusal:?}")
+            }
+            Err(error) => error,
+        };
+        if server.is_finished() {
+            panic!(
+                "the app door's server stopped with {:?}; the client saw {refused:?}",
+                server.await
+            );
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "app door did not open within {patience:?}: the client saw {refused:?}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
 }
 
 /// Read the run table the route serves.

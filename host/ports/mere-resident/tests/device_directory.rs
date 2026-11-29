@@ -22,7 +22,7 @@ use mere_resident::resident_devices::{
     DeviceDirectorySource, DeviceDirectoryV1, read_directory,
 };
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
-use ostiary::app_admission::{AppId, AppRouteId};
+use ostiary::app_admission::{AppAdmissionError, AppId, AppRouteId};
 use ostiary::app_client::AppClientError;
 use graphshell_door::projection::AppBrokerClient;
 use dramatis::view::VaultProtectionView;
@@ -126,18 +126,36 @@ async fn only_the_granted_caller_reads_the_device_directory() {
 
     // A first-party app granted other routes, an app the device does not know,
     // and the granted label on the version-one hello are each refused.
-    for app in ["turnstone", "someone-elses-app"] {
+    let directory = AppRouteId::new(DEVICE_DIRECTORY_ROUTE).unwrap();
+    for (app, expected) in [
+        (
+            "turnstone",
+            AppAdmissionError::RouteNotGranted {
+                app: AppId::new("turnstone"),
+                route: directory.clone(),
+            },
+        ),
+        (
+            "someone-elses-app",
+            AppAdmissionError::NotAllowed(AppId::new("someone-elses-app")),
+        ),
+    ] {
         let refused = open(&endpoint, app).await;
         assert!(
-            matches!(refused, Err(AppClientError::Closed)),
-            "{app} must be refused the device directory, got {:?}",
+            matches!(&refused, Err(AppClientError::Admission(refusal)) if *refusal == expected),
+            "{app} must be refused the device directory with {expected:?}, got {:?}",
             refused.map(|_| "a session")
         );
     }
     let legacy = AppBrokerClient::open_at(&endpoint, AppId::new(DEVICE_DIRECTORY_APP)).await;
     assert!(
-        matches!(legacy, Err(AppClientError::Closed)),
-        "the directory's label holds no identity-route grant"
+        matches!(
+            &legacy,
+            Err(AppClientError::Admission(AppAdmissionError::DeclarationRequired(app)))
+                if *app == AppId::new(DEVICE_DIRECTORY_APP)
+        ),
+        "the directory's version-one hello declares nothing, got {:?}",
+        legacy.map(|_| "a session")
     );
 
     // And the door still serves the granted caller after the refusals.

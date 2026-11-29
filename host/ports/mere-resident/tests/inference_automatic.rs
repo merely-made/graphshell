@@ -11,7 +11,7 @@ mod common;
 #[path = "fixtures/esp/decoder.rs"]
 mod fixture;
 
-use common::inference_door::{endpoint_name, intent, keeper_host, open, read_runs};
+use common::inference_door::{endpoint_name, intent, keeper_host, open_served, read_runs};
 use common::{lane, lending, open_vault, owner, profile, write_device_settings};
 use distillery::inference::{ASK_INTENT, AskRequestV1, GenerationCheckpoint, RunStateV1};
 use distillery::inference_protocol::AutomaticStageSettings;
@@ -132,6 +132,10 @@ async fn exercise_inner(native: bool) {
         let data = root.join("data");
         let mut posture = lending();
         posture.allowed_resources.clear(); // explicit test posture permits device-addressed stages
+        // This test is about stage placement and recovery, not lending
+        // conditions; sensed idle on an interactive desktop reads 0, which
+        // would reclaim every lease while someone uses the machine (long-runs D9).
+        posture.min_idle_ms = 0;
         write_device_settings(&data, Some(posture));
         let selected = if native {
             let source = std::path::PathBuf::from(
@@ -366,8 +370,8 @@ async fn exercise_inner(native: bool) {
     let grants = AppRouteGrants::new(AllowedAppRoutes::new([(AppId::new("turnstone"), route)]));
     let endpoint = endpoint_name();
     let server_endpoint = endpoint.clone();
-    let server = tokio::spawn(async move {
-        let _ = serve_app_broker(
+    let mut server = tokio::spawn(async move {
+        serve_app_broker(
             &server_endpoint,
             Arc::new(dramatis_resident::keeper::Keeper::new(keeper_host())),
             grants,
@@ -375,19 +379,10 @@ async fn exercise_inner(native: bool) {
             None,
             catalog,
         )
-        .await;
+        .await
     });
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(180);
-    let mut client = loop {
-        if let Ok(client) = open(&endpoint, "turnstone").await {
-            break client;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "app door did not open"
-        );
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    };
+    let mut client =
+        open_served(&endpoint, "turnstone", &mut server, Duration::from_secs(180)).await;
     let session = client.open_session().await.unwrap();
     let projection = session.descriptor.projections[0].request.clone();
     let journal = devices[0].inference().unwrap().journal().unwrap().clone();
