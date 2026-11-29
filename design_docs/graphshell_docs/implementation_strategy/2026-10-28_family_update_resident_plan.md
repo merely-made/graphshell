@@ -8,6 +8,9 @@ device host as the desktop composition root. A4 is partly built (`ReleaseRefV1` 
 gate, A1 to A4, B to G, the release gates, the physical two-device and remaining headed receipts, the command-palette
 frame-time item, and the resident's real sign-out or reboot recovery.
 
+**Cross-reference, 2026-11-28:** [`2026-11-28_long_runs_plan.md`](2026-11-28_long_runs_plan.md) keeps the installed resident current over Luggage's operator-pushed SSH
+route ahead of phase D (long-runs L5, D3, D4); this plan's self-update stays later.
+
 **For:** one product-neutral desktop resident for the Merely family that carries device services while no application is
 running: Luggage's update policy, verified staging and apply boundary; a Djinn family update resident that polls,
 stages and projects status; Hocket as its first migration; Djinn updating itself through the platform launcher; a

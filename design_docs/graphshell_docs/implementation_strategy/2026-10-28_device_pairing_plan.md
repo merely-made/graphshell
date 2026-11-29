@@ -8,6 +8,9 @@ real-machine items, the overlay restart gap (held for iroh-gossip's next release
 with its Linux launcher, D3 (SSH by key), D4 (host certificates approved by the master), D5 (one ceremony) and D6 (the other
 network's relay).
 
+**Cross-reference, 2026-11-28:** [`2026-11-28_long_runs_plan.md`](2026-11-28_long_runs_plan.md) installs and updates the resident on O-PC, Q-PC and T-PC, and its
+updated resident reports the commit it was built from (long-runs L5, D5 (12)).
+
 **Fleet assessment, 2026-11-04:** the requested personal mesh is O-PC, T-PC,
 Q-PC, S-PC, Y-PC, iMac-M4 and X-PC. The D3 branch records O-PC as the common
 roster root; that decision is not a completed fleet enrollment receipt.

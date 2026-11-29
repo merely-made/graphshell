@@ -7,6 +7,9 @@ records with a verifier) landed, and the graceful stop with personal sync was fi
 status route reports lock state and startup mode). Open: H4's other conditions, H5 (remote runs), H6 (load), the controls
 without recorded results, the audit's Q053 and Q055 and fork 7's missing ruling. Q054's ordinary completed-finalization failures are repaired; publication limits remain explicit in Findings.
 
+**Cross-reference, 2026-11-28:** [`2026-11-28_long_runs_plan.md`](2026-11-28_long_runs_plan.md) is H5's first real use: Murm's suite and the mDNS tests run on
+T-PC through this plan's runner (long-runs L4, D2).
+
 **For:** one shared, tested way to run djinn residents under test: isolated, observed without scraping logs, stopped and
 restarted, held behind enforced walls around the installed resident, and recorded as receipts. It replaced the per-lane
 two-resident harnesses rebuilt in the week of 2026-10-05 (Mark: "i have been wondering about our testing framework for djinn

@@ -1,0 +1,213 @@
+# Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
+
+**Status:** 2026-11-28: plan. Nothing is built. Its forks are ruled (D1 to D5); L1 is next.
+
+**For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
+tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
+disk and time; Linux runs go to a Linux host over SSH; and the resident installed on Windows, macOS and Linux is kept
+current through a real update route, so app and LAN runs use a binary at a fixed path with one firewall rule.
+
+Mark, 2026-11-28: "is it necessary to trip the windows firewall with every build or whatever? seems like that puts a
+real cramp on things happening quickly ... maybe I should just build the relevant apps on linux hosts via ssh, so
+mere_resident or carriage_commissioning can run unencumbered, or install it on the windows host and update it in a
+realistic way (which would be dogfooding the update process and should be done across all three hosts anyway)".
+
+**Not here** (each stays where it is and is cited, not copied):
+- the remote runner itself and the harness walls: `2026-10-28_djinn_test_harness_plan.md` H5, ruling 4 ("bundle,
+  separate worktree, run, fetch the record"). L4 below is its first real use;
+- Djinn updating itself through the platform launcher, the policy grammar and staged offers:
+  `2026-10-28_family_update_resident_plan.md` phases A to D. L5 below does not wait for them (D3);
+- a resident on every machine, pairing and the fleet roster: `2026-10-28_device_pairing_plan.md` D2;
+- the custodian's installers, its Luggage SSH update route and macOS signing:
+  `dramatis/design_docs/2026-11-05_fleet_custody_rollout_plan.md` and `dramatis/crates/djinn-custodian/README.md`;
+- removing the 1,650 stale firewall rules: `Code/testing/firewall/remove_stale_build_rules.ps1`, Mark's to run elevated;
+- Knot's and Turnstone's 22 wide-bind call sites: a note to each once Murm's main carries the setting (D5 (11)).
+
+## Constraints
+
+- **Loopback bind (D1).** Single-host tests and fixtures bind 127.0.0.1/::1; real runs keep the wildcard default;
+  LAN tests bind wide and run on a Linux host or an installed build.
+- **Builds** (`~/.claude/CLAUDE.md`, memories `feedback_frugal_builds`, `feedback_cleanup_after_phase`): one build
+  directory per worktree, never shared (F183); debug info off; check before test; at most three cargo builds at once,
+  `-j 4`; C: stays at or above 500 GB free; a lane's worktree, branch and build directory go when it lands.
+- **No locks** (`Code/CLAUDE.md`, D139): nothing tracked, nothing `--locked`, family rows `{ git, branch = "main" }`.
+- **Hooks**: `.pre-commit-config.yaml` is written by `house hooks` and never hand-edited; no hook is skipped.
+- **Remote sync is already ruled** (harness ruling 4): bundle, separate worktree, run, fetch the record.
+- **Update invariants** (family update plan, Constraints): manifest and artifact verified before staging; `Applied`
+  means the new binary reported its version; no general elevated update service.
+
+## Phases
+
+### L1. Main's seven red resident tests go green
+Four of the seven are one defect: `tests/personal_facts.rs:49-52` and `tests/saved_views.rs:104-107` name their app
+door `/tmp/<x>.sock` on every platform, and on Windows that string goes verbatim to `create_pipe_instance`
+(`armillary/crates/djinn/src/door/local_endpoint.rs:62-66`), which refuses it with os error 123. Their siblings
+already carry the Windows arm (`tests/embedded_reservoir_two_process.rs:55-60`). The other three
+(`inference_route.rs:220` twice, `inference_automatic.rs:385`) never print os error 123: the client cannot open the
+door, and the server's result is thrown away (`let _ = serve_app_broker(..)`, `inference_route.rs:201`,
+`inference_automatic.rs:370`), so the cause is not in any log.
+- Done when: `personal_facts` and `saved_views` pass on O-PC with a pipe name on Windows and their socket path
+  elsewhere; the three inference tests report the server's error when the door does not open, the cause is in
+  Findings with its file and line, and they pass or are refused by name with a reason; `cargo test -p mere-resident`
+  at main reports 0 failed on O-PC.
+- Needs: nothing. Rulings: D5 (2), lands before L2.
+
+### L2. Single-host tests bind loopback (the ruled fix)
+Murm first: the builder setting, passed to the fork's existing `.config(IrohConfig)`
+(`crates/p2mere/p2panda-net/src/iroh_endpoint/config.rs:7-43`, `builder.rs:99`; the fork needs no change), wildcard
+by default with a test that pins the default. Then Graphshell: every single-host test and fixture selects loopback,
+which includes the three places `mere-resident` builds a transport inside a host
+(`src/sync/carriage_host.rs:169-174`, `src/sync/personal_sync_host.rs:279`, `src/resident_projection.rs:129`), since
+the tests Mark named reach the transport through those hosts and not through the builder.
+- Done when: on O-PC, a full `cargo test --workspace` in Murm and `cargo test -p mere-resident` in Graphshell add
+  zero Windows firewall rules, counted before and after with `Get-NetFirewallApplicationFilter`, and in the same run
+  a control test that binds wide adds at least one (the positive control); a test pins the wildcard default for real
+  runs; each test that keeps a wide bind or mDNS says so by name and carries its home (Linux host or installed
+  build); Graphshell resolves the Murm commit from `branch = "main"` with no pin.
+- Needs: L1. Rulings: D1; D5 (3), (4), (11).
+
+### L3. A lane's build spends less
+- The hooked commit builds in the worktree's one build directory, not a third one (`l7f-gs-hooks` beside
+  `l7f-graphshell`): a lane-script change, no hook change.
+- The lane's disk watchdog stops its own process tree. `l7f/gs_commit.sh` kills `cargo.exe`, `clippy-driver.exe` and
+  `rustc.exe` by image name, which is every session's build on the machine; `l7f/run.sh` already kills by PID.
+- One ordinary resident build is run with `--timings`, and the test executables under
+  `b/debug/build/mere-resident/*/out/` are sized, so D5 (6)'s second step is decided with measurements.
+- The 15 `[[bin]]` targets with no tests stop producing a test executable each (`test = false`, D5 (6)).
+- Baselines stop once main is green (D5 (5)); the standing T-PC build directory is set up (D5 (7)).
+- Done when: a lane's hooked commit leaves no second build directory; the watchdog control (a dummy cargo in another
+  directory survives a triggered kill) passes; Findings carries the per-crate compile times and the executable sizes;
+  D5 (5) to (7) are carried out and the next lane's summary shows the difference in seconds and GB.
+- Needs: L1 (a green main). Rulings: D5 (5) to (8).
+
+### L4. Linux runs on a Linux host
+The harness plan's H5 runner, used for real: a bundle per changed repository to T-PC, a worktree there with its own
+build directory, the run, and the record fetched back. Multi-repo lanes carry their path patches as a generated
+`.cargo/config.toml` in the remote worktree root, as `C:/t/<lane>/.cargo/config.toml` does locally.
+- Done when: Murm's workspace suite and the three mDNS tests run on T-PC from a bundle of an unpushed branch and the
+  fetched record names the commit, the dirty count and the counts; the same Murm suite on O-PC and T-PC agree test
+  for test; the cold and warm wall time and the build directory size on T-PC are in Findings; nothing on T-PC's
+  installed resident (`djinn.service`) moved during the run, checked by its PID and start time before and after.
+- Needs: L2 for the mDNS tests' home. Rulings: D2; D5 (7), (8).
+
+### L5. The installed resident is kept current on three hosts
+Each host builds its own binary (no cross-compilation: ring's C build has no cross compiler on O-PC; macOS signing
+sits at Q-PC's signing login). The resident gains what the custodian already has: an upgrade adapter per platform
+answering `running-version` and `install VERSION`, with its health check and rollback, driven by Luggage's receiver.
+The resident reports the commit it was built from, which today it cannot (`src/bin/djinn.rs:273` reports only
+`CARGO_PKG_VERSION`; pairing D2 lists the Windows binary's source commit as not established).
+- Done when: on O-PC, on the macOS host and on the Linux host, the installed resident goes from build N to N+1
+  through the update route, reports N+1's version and commit over `--resident-status`, and a deliberately broken
+  N+2 is rolled back to N+1 (the control); the owner's SSH agent and vault stay as they were on each host, checked by
+  fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
+  count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
+  with the installed binaries and no prompt.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12).
+
+## Decisions
+
+- **D1. Single-host tests bind loopback; real runs keep the wildcard (Mark, 2026-11-28):** Windows asks once per new
+  executable path that listens off loopback, and a test executable gets a new hashed path every build: 1,206 rules for
+  `deps\*-<hash>.exe` had piled up. Murm's transport builds p2panda-net's endpoint with no `.config(IrohConfig)`
+  (`murm/crates/transport/src/p2panda_transport.rs:771-784`), whose default bind is `UNSPECIFIED`
+  (`crates/p2mere/p2panda-net/src/iroh_endpoint/config.rs:36-38`). "Loopback bind for tests (Recommended)": Murm's
+  builder gains a bind-IP setting, single-host tests and fixtures bind 127.0.0.1 and ::1, real runs keep the wildcard
+  default, and LAN tests bind wide and run on a Linux host or an installed build; it lands after L7 lane 2 ("After
+  lane 2 lands (Recommended)"). Against moving the network tests to Linux alone, which keeps the cause in the code,
+  and against silencing the firewall's notice, which makes Windows LAN tests fail silently. Outcome: *New.*
+
+  Links: plans long-runs L2 · summary Single-host tests bind loopback, so Windows never prompts for them; real runs keep the wildcard.
+
+- **D2. The Linux host takes work additively (Mark, 2026-11-28):** L7 lane 2 spent 9,317 s of cargo time, 56% of it on
+  Graphshell, and one Graphshell tree is 17 GB, which O-PC's 516 GB free cannot hold above its 500 GB floor. T-PC has 8
+  threads, 14 GB, 410 GB free and cargo 1.99.1; Graphshell's host has 211 `cfg(windows)` lines. "Additive
+  (Recommended)": Murm's suite, the mDNS and LAN tests and a Graphshell Linux cross-check go to T-PC, O-PC keeps the
+  full Graphshell suite, and T-PC's measured cost comes back before anything more moves. Against T-PC as the lane's
+  gate, which finds a Windows-only regression at the end, and against no remote runs. Outcome: *New.*
+
+  Links: plans long-runs L4 · summary The Linux host adds runs; no Windows coverage leaves O-PC.
+
+- **D3. The resident updates over Luggage's SSH route now (Mark, 2026-11-28):** the custodian already updates over
+  Luggage's operator-pushed SSH route (`eidetic/crates/luggage`, `luggage-ssh-publish`, `luggage-ssh-update`) with
+  Dramatis's per-platform adapters; the resident has no adapter, and `install-linux.sh:27-29` refuses an active
+  resident. "Luggage SSH route now (Recommended)": the resident gets an upgrade adapter per platform, O-PC receives
+  through the same receiver run locally, and the family update plan's self-update phase D stays later. Against
+  re-running the installer, which exercises install and not update, and against waiting for phase D. Outcome: *New.*
+
+  Links: plans long-runs L5 · summary The installed resident goes N to N+1 over Luggage's existing SSH route.
+
+- **D4. Mark triggers each dogfood push, signed with a development key (Mark, 2026-11-28):** the fleet publisher key and
+  its DPAPI-protected passphrase sit in O-PC's profile, and the family update plan holds release keys as offline
+  product keys. "You trigger, dev key (Recommended)": the lane prepares the signed bundle and the one command, Mark
+  runs it, and a separate development publisher key, enrolled only in a development policy on his machines, signs it.
+  Against the fleet key signing development builds, and against a lane pushing to hosts on landing. Outcome: *New.*
+
+  Links: draws on long-runs D3 · plans long-runs L5 · summary Dogfood releases are Mark's to push and carry a development key, never the fleet key.
+
+- **D5. The rest of the plan's forks take the recommendations (Mark, 2026-11-28):** "Take all (Recommended)", under
+  his "accept the recommendations unless there are significant forks". (1) The plan lives here, citing the harness,
+  family update, pairing and Dramatis fleet plans, with a cross-reference line in each; Murm has no `design_docs/`.
+  (2) L1 lands before L2, so L2 shows "no new failures" against a green main. (3) A test selects loopback through an
+  explicit builder method and a field on each host's config, defaulting wide, about 91 one-line edits; against a
+  feature-gated constructor and an environment variable that would make a real run's bind depend on its environment.
+  (4) Host configs carry discovery beside bind; single-host tests turn mDNS off (`carriage_host.rs:171` turns it on
+  unconditionally); the three deliberate mDNS tests (`p2panda_transport/tests.rs:207`, `:241`,
+  `tests/seed_residue.rs:138`) run on Linux and are ignored on Windows by name. (5) Once main is green a lane compares
+  against zero failures and runs a baseline only for a failure it did not expect (baselines were 4,353 s of 9,317 s).
+  (6) The 15 `[[bin]]` targets with no tests take `test = false`; the 43 integration files are measured before anything
+  folds them. (7) A standing lane worktree and build directory on T-PC is reused lane after lane (811 of 935 units are
+  third-party and identical); O-PC stays fresh per lane. (8) A remote build is one of the agent's three tasks, one
+  cargo build at a time on T-PC, not counted against O-PC's three. (9) A development build is `0.0.3-dev.<n>`, ordered
+  by semver, nothing published. (10) O-PC carries one inbound allow rule for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`,
+  Private profile, which Mark creates once elevated and the installer prints. (11) Knot (10 sites) and Turnstone (12)
+  get a one-line note once Murm's main carries the setting, not edits. (12) L5 runs on O-PC, Q-PC and T-PC, each
+  building and installing its own. Outcome: applies D1, D2, D3.
+
+  Links: draws on long-runs D1, long-runs D2, long-runs D3 · plans long-runs L1, long-runs L2, long-runs L3, long-runs L4, long-runs L5 · summary The plan's remaining forks were taken as recommended.
+
+## Open questions
+
+- Why the three inference tests cannot open their door. Not answerable by reading; L1 surfaces the error.
+- Does an mDNS socket alone raise the Windows prompt? L2's control settles it.
+- Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
+  hashed paths piled up); L5's done-condition checks it.
+- T-PC's build times; whether T-PC is enrolled for the Luggage SSH route (S-PC is).
+- The hooked commit's own duration: only an upper bound was read (Findings).
+
+## Findings
+
+All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f/logs/`), nothing rebuilt.
+
+- **Lane 2's cargo time: 9,317 s** across 35 commands (`summary.txt`): baselines 4,353 s, lane runs 4,265 s, controls
+  699 s. By repository: Graphshell 5,246 s, Cleromancy 3,432 s, Mere 639 s. Compile was about 5,700 s of it: resident
+  test builds 12 m 04 s and 14 m 55 s, the seven-crate set 8 m 16 s and 8 m 51 s, Cleromancy 17 m 18 s and 17 m 39 s,
+  one control 8 m 22 s.
+- **Disk:** free space went 522 to 514 GB over the seven-crate build and to 505 GB over the resident build (17 GB for
+  one tree); the lane's second Graphshell test run was killed by the watchdog at 499 GB and rerun. Now 516 GB free of
+  1,862.
+- **A known-red test costs 188 s a run:** `inference_automatic` waits out its 180 s deadline (`:380-388`).
+- **The hooked Graphshell commit** ran three clippy passes in its own build directory; script written 18:37:53, log
+  closed 18:48:42, so at most 10 m 49 s; free space 513 to 510 GB.
+- **os error 123** is the two hard-coded `/tmp` endpoints, not the build directory's path: four of the seven failure
+  lines (two parents, two children). The lane's Progress line calling all seven "real-process failures, os error 123"
+  was wrong for the three inference tests; it was corrected (Mere c0f78d194).
+- **Which tests need a real network.** In `mere-resident`, the two that do are already ignored
+  (`mdns_first_contact_two_instance.rs:115`, `device_directory_two_instance.rs:41`). `blob_door` (three binds,
+  peers added by address) and `carriage_commissioning` (two hosts joined by ticket) are single-host. No default-run
+  resident test names a relay.
+- **The prompt's cause** is as briefed: `murm/crates/transport/src/p2panda_transport.rs:771-784` builds the endpoint
+  with no `.config(..)`, and the fork's default is `UNSPECIFIED` (`config.rs:36-38`). The resident's own listeners
+  are loopback (`resident_site.rs:1003`, `micron_site.rs:334`).
+- **Installed on O-PC:** `djinn.exe` written 2026-11-02, running since 2026-11-23 under task `djinn-resident`,
+  `sync: null`, five live Turnstone connections; the SSH agent endpoint is the custodian's pipe, so a resident
+  restart does not take the agent with it. No firewall rule names it.
+- **Hosts, probed over SSH:** T-PC 8 threads, 14 GB, 410 GB free, cargo 1.99.1, `djinn.service` active. Q-PC 16
+  threads, 245 GB free, cargo 1.99.1, `org.merely.djinn` and the custodian running. S-PC 8 threads, 5 GB, 100 GB
+  free. Y-PC 4 threads, 7 GB, 213 GB free. R-PC did not answer.
+- **Update parts that exist:** `eidetic/crates/luggage` (`luggage-ssh-publish`, `luggage-ssh-update`, commit
+  `a78a49e`); Dramatis's `upgrade-linux.py`, `upgrade-macos.py`, `support/send-djinn-fleet-release.ps1`; Graphshell's
+  `install-windows.ps1` and `install-linux.sh`. No resident adapter, no Graphshell macOS installer.
+
+## Progress
+
+- 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
