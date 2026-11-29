@@ -1347,9 +1347,9 @@ Left from the headed pages (T4):
 - 2026-11-28: with one row entering and one leaving, the borrowed scroll batch formatted
   9 fragment nodes at each of 4, 8 and 12 visible rows. Structural admission visited 80,
   152 and 224 boxes in its old/new identity checks. Formatting passed the D81 size test.
-  The identity check failed it. These counts cover those two stages. The normal test
-  pins local formatting, and the explicit `d81_one_row_entry_has_bounded_identity_visits`
-  test records the outstanding bound (`testing/graphshell/frame-cost/d81-relayout-work/`).
+  The identity check failed it. These counts cover those two stages. At this revision
+  the local-formatting test ran by default and the identity test ran explicitly
+  (`testing/graphshell/frame-cost/d81-relayout-work/`).
 - Two headed runs used the published host lock and 10,000 rows. At 2 px per frame,
   300 frames measured 24.771 and 25.467 ms p95. At 40 px per frame, 120 frames
   measured 31.867 and 32.447 ms p95. Both final steps counted toward the combined
@@ -1358,3 +1358,21 @@ Left from the headed pages (T4):
   were zero before and after each run. System CPU was 28–71% at those checkpoints.
   The 20 ms stall control also failed both gates with all 420 samples. Receipts are
   under `testing/graphshell/frame-cost/d81-relayout-work/host-minimal/`.
+- 2026-11-29: Genet `ddafd98a207` checks the IDs of entering and leaving boxes
+  against the cached largest live ID and the final box count. With one row in and
+  one out, the 4-, 8- and 12-row windows each required 18 identity checks and
+  formatted 9 fragments. `d81_one_row_entry_has_bounded_identity_visits` runs by
+  default. An equal-size regenerated tree with a changed ID outside the entering
+  row is still refused. In the native table sample with two rows entering and two
+  leaving, identity checks fell from 1,348 to 108 and formatting stayed at 54
+  fragments. Box-tree cloning and storage compaction still scale with the window.
+  Receipts are under `testing/graphshell/frame-cost/d81-bounded-identity/`.
+- On the host dependency set from `e309d821` with only Genet advanced, the 2 px
+  phase measured 22.960 and 24.316 ms p95 over 300 frames per run. The 40 px
+  phase measured 30.983 and 30.459 ms over 120. The combined 420-frame p95
+  was 28.681 and 28.537 ms against 16.7 ms. Sort p95 was 176.754 and 190.476 ms
+  against 100 ms. System CPU sampled 74–96% before and after these runs, with
+  zero compiler or linker processes at those checkpoints (`published-parent/`).
+  A separate run using the previous table report's dependencies with only Genet
+  advanced measured 16.367, 24.789 and 22.484 ms for the two phases and combined
+  gate. Two compilers were active at the end of that run (`headed-matched-prior/`).
