@@ -1365,7 +1365,8 @@ Left from the headed pages (T4):
   default. An equal-size regenerated tree with a changed ID outside the entering
   row is still refused. In the native table sample with two rows entering and two
   leaving, identity checks fell from 1,348 to 108 and formatting stayed at 54
-  fragments. Box-tree cloning and storage compaction still scale with the window.
+  fragments. At this revision, box-tree cloning and storage compaction still scaled
+  with the window.
   Receipts are under `testing/graphshell/frame-cost/d81-bounded-identity/`.
 - On the host dependency set from `e309d821` with only Genet advanced, the 2 px
   phase measured 22.960 and 24.316 ms p95 over 300 frames per run. The 40 px
@@ -1376,3 +1377,25 @@ Left from the headed pages (T4):
   A separate run using the previous table report's dependencies with only Genet
   advanced measured 16.367, 24.789 and 22.484 ms for the two phases and combined
   gate. Two compilers were active at the end of that run (`headed-matched-prior/`).
+- 2026-11-29: Genet `b269d5b9bfa` stages entering boxes in the live tree. Once
+  formatting succeeds, each retiring box vacates one slot, which the last live
+  box can fill. Iteration still follows generation order. The default D81 test
+  holds one row entering and one leaving at 4, 8 and 12 visible rows. Each case
+  copied 0 boxes, wrote 27 box-to-slot entries, checked 18 box identities and
+  formatted 9 fragments. Restoring the clone for a control produced 40, 76 and
+  112 copies. Rewriting the entire slot map on removal produced 67, 103 and 139
+  writes. Each control failed the test. Forward and reverse scrolls matched fresh
+  generation, and a refused batch preserved the tree for the next scroll.
+  The local formatter still scans the tree for positioned candidates. Receipts
+  are under `testing/graphshell/frame-cost/d81-box-storage/`.
+- Two release runs on 10,000 rows passed the 16.7 ms combined scroll gate and
+  the 100 ms sort gate. The 2 px phase measured 14.674 and 13.304 ms p95
+  (300 frames each), the 40 px phase 16.195 and 15.205 ms (120 each), and the
+  combined gate 15.549 and 14.719 ms (420 each). Ten sorts per run measured
+  94.392 and 88.702 ms p95. System CPU was 7–19% at the endpoints with zero
+  compilers. The preceding identity runs sampled 74–96% CPU, which limits a
+  direct timing comparison.
+- A separate frame trace caught 79 one-row shifts and 64 two-row shifts. One
+  native row has 27 boxes. One-row shifts copied 0 boxes, wrote 81 slot entries,
+  checked 54 box identities and formatted 27 fragments. Two-row shifts also
+  copied 0 boxes and doubled each of the other counts.

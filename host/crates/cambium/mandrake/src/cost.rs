@@ -489,6 +489,14 @@ fn sample(
             p.layout_work.borrowed.identity_box_visits as u64,
         ),
         (
+            "layout_copied_boxes",
+            p.layout_work.borrowed.copied_boxes as u64,
+        ),
+        (
+            "layout_rewritten_slots",
+            p.layout_work.borrowed.rewritten_slots as u64,
+        ),
+        (
             "layout_local_formatted_fragments",
             p.layout_work.borrowed.formatted_fragments as u64,
         ),

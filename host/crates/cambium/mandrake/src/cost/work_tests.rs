@@ -27,6 +27,8 @@ fn layout_work_serializes_on_its_attempt_and_excludes_unpresented_work_from_tota
     submit.layout_work.borrowed.entering_roots = 2;
     submit.layout_work.borrowed.leaving_roots = 3;
     submit.layout_work.borrowed.identity_box_visits = 5;
+    submit.layout_work.borrowed.copied_boxes = 6;
+    submit.layout_work.borrowed.rewritten_slots = 8;
     submit.layout_work.borrowed.formatted_fragments = 7;
     submit.layout_work.leaf_geometry_node_visits = 19;
     costs
@@ -73,6 +75,8 @@ fn layout_work_serializes_on_its_attempt_and_excludes_unpresented_work_from_tota
         ("layout_entering_roots", 2),
         ("layout_leaving_roots", 3),
         ("layout_identity_box_visits", 5),
+        ("layout_copied_boxes", 6),
+        ("layout_rewritten_slots", 8),
         ("layout_local_formatted_fragments", 7),
         ("restyled_elements", 11),
     ] {
