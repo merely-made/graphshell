@@ -1,6 +1,7 @@
 // Copyright 2026 Mark Alan Boykin
 // SPDX-License-Identifier: MPL-2.0
 
+use super::sources::{ASSERTIONS, SOURCES};
 use cambium::{GenetCtx, GenetElement, View, el, text};
 use cambium_genet_winit_host::Harness;
 use taproot::{Selector, matching_classes};
@@ -36,21 +37,10 @@ pub struct Diagram {
     pub edges: Vec<Edge>,
 }
 
-// Line breaks exported by Mermaid 0.3.1 for flowchart LR, A -->|cites| B,
-// A -->|quotes| B. Each ID below is the graph's recorded assertion handle.
-const LABELS: [&str; 2] = [
-    "An editorial history of the\nchanges made to this\nunusually long document\ntitle",
-    "Source",
-];
-const ASSERTIONS: [(&str, &str); 2] = [
-    ("01a22528dd21-dc40ff8eb71b9d64-0000000000000001", "cites"),
-    ("01a22528dd2c-dc40ff8eb71b9d64-0000000000000002", "quotes"),
-];
-
 fn measurement_view(px: &f32) -> impl View<f32, (), GenetCtx, Element = GenetElement> + use<> {
-    let labels: Vec<_> = LABELS
-        .into_iter()
-        .map(|label| el("span", text(label)).attr("class", "diagram-box"))
+    let labels: Vec<_> = SOURCES
+        .iter()
+        .map(|source| el("span", text(source.diagram_label)).attr("class", "diagram-box"))
         .collect();
     el("div", labels).attr("style", format!("font-size:{px}px"))
 }
@@ -71,7 +61,11 @@ fn measure(font_px: f32) -> [(f32, f32); 2] {
 
 impl Diagram {
     pub fn new(font_px: f32) -> Self {
-        Self::place(font_px, measure(font_px), ASSERTIONS)
+        Self::place(
+            font_px,
+            measure(font_px),
+            ASSERTIONS.map(|edge| (edge.id, edge.label)),
+        )
     }
 
     /// A single left-to-right pair with two parallel assertions. The native
@@ -86,8 +80,12 @@ impl Diagram {
             let (w, h) = sizes[i];
             let x = [pad, right_port][i];
             Node {
-                id: ["A", "B"][i].into(),
-                lines: LABELS[i].lines().map(str::to_owned).collect(),
+                id: SOURCES[i].id.into(),
+                lines: SOURCES[i]
+                    .diagram_label
+                    .lines()
+                    .map(str::to_owned)
+                    .collect(),
                 rect: [x, center_y - h / 2., w, h],
             }
         });

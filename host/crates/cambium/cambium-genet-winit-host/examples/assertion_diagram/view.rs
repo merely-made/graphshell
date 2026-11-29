@@ -6,8 +6,7 @@
 
 use cambium::{
     GRAPH_CANVAS_SWATCH_CSS, GenetCtx, GenetElement, GraphCanvasEvent, GraphCanvasNode,
-    GraphCanvasRelation, GraphCanvasSubgraph, GraphCanvasSwatch, PointerClick, View, el,
-    graph_canvas, on_click,
+    GraphCanvasRelation, GraphCanvasSubgraph, GraphCanvasSwatch, View, button, el, graph_canvas,
 };
 use sceno::LinkMarks;
 use sprigging::{ColorF, GraphCanvas};
@@ -15,10 +14,21 @@ use sprigging::{ColorF, GraphCanvas};
 use super::State;
 use super::model::{Diagram, NODE_CSS};
 
+#[path = "paired_view.rs"]
+mod paired_view;
+
+pub use paired_view::paired;
+
 pub const LEAF_KEY: u64 = 1;
 
 pub fn stylesheet() -> String {
-    [GRAPH_CANVAS_SWATCH_CSS, NODE_CSS, DIAGRAM_CSS].join("\n")
+    [
+        GRAPH_CANVAS_SWATCH_CSS,
+        NODE_CSS,
+        DIAGRAM_CSS,
+        paired_view::PAIRED_CSS,
+    ]
+    .join("\n")
 }
 
 const DIAGRAM_CSS: &str = r#"
@@ -173,13 +183,13 @@ pub fn paint_leaf(state: &State) -> GraphCanvas {
     leaf
 }
 
-pub fn view(state: &State) -> impl View<State, (), GenetCtx, Element = GenetElement> + use<> {
+fn chart(state: &State) -> impl View<State, (), GenetCtx, Element = GenetElement> + use<> {
     let diagram = &state.diagram;
     let selected = state.selected.as_deref();
     let swatch = swatch(diagram, selected);
     let canvas = graph_canvas(&swatch, |state: &mut State, event| {
         if let GraphCanvasEvent::RelationActivate(id) = event {
-            state.selected = Some(id);
+            state.open_wire(id);
         }
     });
     let nodes: Vec<_> = diagram
@@ -218,42 +228,50 @@ pub fn view(state: &State) -> impl View<State, (), GenetCtx, Element = GenetElem
         })
         .collect();
 
+    el("div", (canvas, nodes, labels))
+        .attr("class", "assertion-diagram")
+        .attr("data-key", "assertion-diagram")
+        .attr(
+            "style",
+            format!("width:{}px;height:{}px;", diagram.width, diagram.height),
+        )
+}
+
+fn wire_selection(state: &State) -> impl View<State, (), GenetCtx, Element = GenetElement> + use<> {
+    let selected = state.selected.as_deref();
+    el(
+        "div",
+        (
+            el(
+                "span",
+                state
+                    .diagram
+                    .edges
+                    .iter()
+                    .find(|edge| Some(edge.id.as_str()) == selected)
+                    .map_or_else(
+                        || "Select a connection".to_string(),
+                        |edge| format!("{}  {}", edge.label, edge.id),
+                    ),
+            )
+            .attr("role", "status")
+            .attr("data-key", "selected-assertion"),
+            button("Clear selection", |state: &mut State, _| state.clear_wire())
+                .attr("type", "button")
+                .attr("aria-label", "Clear wire selection")
+                .attr("data-key", "clear-assertion"),
+        ),
+    )
+    .attr("class", "diagram-tools")
+}
+
+pub fn view(state: &State) -> impl View<State, (), GenetCtx, Element = GenetElement> + use<> {
     el(
         "main",
         (
             el("h1", "Assertion diagram"),
-            el("div", (canvas, nodes, labels))
-                .attr("class", "assertion-diagram")
-                .attr("data-key", "assertion-diagram")
-                .attr(
-                    "style",
-                    format!("width:{}px;height:{}px;", diagram.width, diagram.height),
-                ),
-            el(
-                "div",
-                (
-                    el(
-                        "span",
-                        diagram
-                            .edges
-                            .iter()
-                            .find(|edge| Some(edge.id.as_str()) == selected)
-                            .map_or_else(
-                                || "Select a connection".to_string(),
-                                |edge| format!("{}  {}", edge.label, edge.id),
-                            ),
-                    )
-                    .attr("role", "status")
-                    .attr("data-key", "selected-assertion"),
-                    on_click(
-                        el("button", "Clear selection")
-                            .attr("type", "button")
-                            .attr("data-key", "clear-assertion"),
-                        |state: &mut State, _: PointerClick| state.selected = None,
-                    ),
-                ),
-            )
-            .attr("class", "diagram-tools"),
+            chart(state),
+            wire_selection(state),
         ),
     )
     .attr("class", "diagram-app")

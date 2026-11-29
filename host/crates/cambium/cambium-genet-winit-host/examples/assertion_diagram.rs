@@ -4,12 +4,12 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Native assertion diagram. Click a wire to inspect its assertion ID.
+//! Two native views of the same sample sources. Open a quotation or inspect a source's share of the passage records.
 //!
 //! `cargo run -p cambium-desktop --example assertion_diagram -- --font 24`
 //!
-//! Append `--replay <new.png>` to drive coordinate clicks through the native
-//! host and capture the final presented frame.
+//! Append `--paired-replay <new.png>` to exercise both views and capture the final
+//! presented frame. `--replay <new.png>` still runs the original wire-only control.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -25,15 +25,18 @@ use layout_dom_api::{LayoutDom, LocalName, Namespace};
 
 #[path = "assertion_diagram/model.rs"]
 mod model;
+#[path = "assertion_diagram/paired_replay.rs"]
+mod paired_replay;
+#[path = "assertion_diagram/partition.rs"]
+mod partition;
+#[path = "assertion_diagram/sources.rs"]
+mod sources;
+#[path = "assertion_diagram/state.rs"]
+mod state;
 #[path = "assertion_diagram/view.rs"]
 mod view;
 
-use model::Diagram;
-
-pub struct State {
-    pub diagram: Diagram,
-    pub selected: Option<String>,
-}
+use state::State;
 
 type Child = Box<dyn AnyView<State, (), GenetCtx, GenetElement>>;
 type Logic = fn(&State) -> Child;
@@ -41,6 +44,10 @@ type Context<'a> = AppCtx<'a, State, Logic, Child>;
 type Rect = (f32, f32, f32, f32);
 
 fn root(state: &State) -> Child {
+    Box::new(view::paired(state))
+}
+
+fn wires(state: &State) -> Child {
     Box::new(view::view(state))
 }
 
@@ -48,6 +55,7 @@ fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let mut font_px = 14.0;
     let mut screenshot = None;
+    let mut paired = true;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--font" => match args.next().as_deref() {
@@ -55,8 +63,9 @@ fn main() -> Result<(), String> {
                 Some("24") => font_px = 24.0,
                 _ => return Err("--font expects 14 or 24".into()),
             },
-            "--replay" if screenshot.is_none() => {
-                let path = PathBuf::from(args.next().ok_or("--replay expects a new PNG path")?);
+            "--replay" | "--paired-replay" if screenshot.is_none() => {
+                paired = arg == "--paired-replay";
+                let path = PathBuf::from(args.next().ok_or("replay expects a new PNG path")?);
                 if path.exists() {
                     return Err(format!(
                         "replay capture already exists at {}",
@@ -69,16 +78,28 @@ fn main() -> Result<(), String> {
         }
     }
 
-    let state = State {
-        diagram: Diagram::new(font_px),
-        selected: None,
+    let state = State::new(font_px)?;
+    let (size, logic, title) = if paired {
+        (
+            (
+                state.diagram.width as f32 + 406.,
+                state.diagram.height as f32 + 368.,
+            ),
+            root as Logic,
+            "Graphshell source swatches",
+        )
+    } else {
+        (
+            (
+                state.diagram.width as f32 + 48.,
+                state.diagram.height as f32 + 146.,
+            ),
+            wires as Logic,
+            "Graphshell assertion diagram",
+        )
     };
-    let size = (
-        state.diagram.width as f32 + 48.0,
-        state.diagram.height as f32 + 146.0,
-    );
     let options = HostOptions {
-        title: "Graphshell assertion diagram".into(),
+        title: title.into(),
         initial_logical_size: (f64::from(size.0), f64::from(size.1)),
         fit_design: Some(size),
         ..HostOptions::default()
@@ -103,7 +124,11 @@ fn main() -> Result<(), String> {
     if let Some(screenshot) = screenshot {
         let started = Instant::now();
         let result = completion.clone();
-        let mut step = ReplayStep::Measure;
+        let mut step = if paired {
+            ReplayStep::Paired(paired_replay::PairedReplay::new())
+        } else {
+            ReplayStep::Measure
+        };
         hooks.after_frame = Box::new(move |ctx| {
             let outcome = if started.elapsed() >= Duration::from_secs(30) {
                 Err(format!("timed out at {}", step.name()))
@@ -124,7 +149,7 @@ fn main() -> Result<(), String> {
         options,
         move |_, _, _| Init {
             state,
-            logic: root as Logic,
+            logic,
             sheet: view::stylesheet(),
             fonts: Vec::new(),
             images: Vec::new(),
@@ -143,7 +168,40 @@ fn main() -> Result<(), String> {
 
 type PendingCapture = Rc<RefCell<Option<Result<CaptureFrame, String>>>>;
 
+fn request_capture(ctx: &mut Context<'_>) -> PendingCapture {
+    let pending = Rc::new(RefCell::new(None));
+    let result = pending.clone();
+    *ctx.capture = Some(Box::new(move |capture| {
+        *result.borrow_mut() = Some(capture.map_err(|why| why.to_string()));
+    }));
+    pending
+}
+
+fn finish_capture(
+    pending: &PendingCapture,
+    path: &std::path::Path,
+    verify: impl FnOnce() -> Result<(), String>,
+) -> Result<bool, String> {
+    let mut pending = pending.borrow_mut();
+    let Some(capture) = pending.as_mut() else {
+        return Ok(false);
+    };
+    let Some(result) = capture.as_mut().map_err(|why| why.clone())?.poll() else {
+        return Ok(false);
+    };
+    let (stamp, frame) = result.map_err(|why| why.to_string())?;
+    verify()?;
+    mandrake::write_png(path, &frame)?;
+    println!(
+        "captured {}x{} at presentation {}",
+        frame.width, frame.height, stamp.sequence
+    );
+    println!("saved {}", path.display());
+    Ok(true)
+}
+
 enum ReplayStep {
+    Paired(paired_replay::PairedReplay),
     Measure,
     VerifyBlank,
     VerifyWire(usize),
@@ -156,6 +214,7 @@ enum ReplayStep {
 impl ReplayStep {
     fn name(&self) -> &'static str {
         match self {
+            Self::Paired(_) => "paired source replay",
             Self::Measure => "initial presentation",
             Self::VerifyBlank => "blank pointer control",
             Self::VerifyWire(_) => "assertion pointer activation",
@@ -168,27 +227,18 @@ impl ReplayStep {
         ctx: &mut Context<'_>,
         screenshot: &std::path::Path,
     ) -> Result<bool, String> {
+        if let Self::Paired(replay) = self {
+            return replay.advance(ctx, screenshot);
+        }
         if let Self::Capture { pending, expected } = self {
-            let mut capture = pending.borrow_mut();
-            let Some(capture) = capture.as_mut() else {
-                return Ok(false);
-            };
-            let Some(result) = capture.as_mut().map_err(|why| why.clone())?.poll() else {
-                return Ok(false);
-            };
-            let (stamp, frame) = result.map_err(|why| why.to_string())?;
-            if ctx.runner.state().selected.as_deref() != Some(expected.as_str()) {
-                return Err(format!(
-                    "selection changed while capturing assertion {expected}"
-                ));
-            }
-            mandrake::write_png(screenshot, &frame)?;
-            println!(
-                "captured {}x{} at presentation {} with assertion {expected}",
-                frame.width, frame.height, stamp.sequence
-            );
-            println!("saved {}", screenshot.display());
-            return Ok(true);
+            return finish_capture(pending, screenshot, || {
+                if ctx.runner.state().selected.as_deref() != Some(expected.as_str()) {
+                    return Err(format!(
+                        "selection changed while capturing assertion {expected}"
+                    ));
+                }
+                Ok(())
+            });
         }
 
         if ctx.presentation.is_none() {
@@ -222,35 +272,31 @@ impl ReplayStep {
                     queue_wire_click(ctx, diagram_rect, step + 1);
                     *self = Self::VerifyWire(step + 1);
                 } else {
-                    let capture = Rc::new(RefCell::new(None));
-                    let pending = capture.clone();
-                    *ctx.capture = Some(Box::new(move |result| {
-                        *pending.borrow_mut() = Some(result.map_err(|why| why.to_string()));
-                    }));
+                    let expected = expected.to_owned();
                     *self = Self::Capture {
-                        pending: capture,
-                        expected: expected.into(),
+                        pending: request_capture(ctx),
+                        expected,
                     };
                 }
             },
-            Self::Capture { .. } => unreachable!("capture handled above"),
+            Self::Paired(_) | Self::Capture { .. } => unreachable!("handled above"),
         }
         Ok(false)
     }
 }
 
-fn retained_rect(ctx: &Context<'_>, key: &str) -> Result<Rect, String> {
-    fn find(dom: &ScriptedDom, node: NodeId, name: &LocalName, key: &str) -> Option<NodeId> {
-        if dom.attribute(node, &Namespace::from(""), name) == Some(key) {
-            return Some(node);
-        }
-        dom.dom_children(node)
-            .find_map(|child| find(dom, child, name, key))
+fn find_key(dom: &ScriptedDom, node: NodeId, key: &str) -> Option<NodeId> {
+    if dom.attribute(node, &Namespace::from(""), &LocalName::from("data-key")) == Some(key) {
+        return Some(node);
     }
+    dom.dom_children(node)
+        .find_map(|child| find_key(dom, child, key))
+}
 
+fn retained_rect(ctx: &Context<'_>, key: &str) -> Result<Rect, String> {
     let dom = ctx.runner.dom();
     let dom = dom.borrow();
-    let node = find(&dom, dom.document(), &LocalName::from("data-key"), key);
+    let node = find_key(&dom, dom.document(), key);
     node.and_then(|node| ctx.painted_rect(node))
         .ok_or_else(|| format!("no retained box for {key}"))
 }
