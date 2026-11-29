@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-28: plan. Nothing is built. Its forks are ruled (D1 to D5); L1 is next.
+**Status:** 2026-11-29: L1 landed; L2 is next. Forks ruled D1 to D10.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -276,3 +276,14 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
+- 2026-11-29: L1 landed. Graphshell a4b101c2: the two socket tests name a pipe on Windows, the inference tests
+  declare their route, the resident's door sends its typed refusal (D6), the staged-inference test switches the idle
+  rule off (D9), and the sync host fetches through Murm's tagged fetch (D10). Murm b5bb67c holds a temporary tag across
+  `fetch_from_named` (D8; the family's `constant_time_eq@0.4.2` stopgap skip added); distillery 913e1dd reads a
+  wrapped missing input as `InputUnavailable` (D8); genet 51ea15a takes quick-xml 0.42, our own holder of the 0.41
+  that plist 1.10.5 left duplicated (D137; the family's wayland-scanner skip added). `cargo test --all-features -p
+  mere-resident`: 427 passed, 0 failed, 25 ignored; `inference_automatic` 8 of 8 at the 1 s interval (6 of 8 failed
+  before). Every fix was broken and restored: socket path, declaration, typed refusal, fast-fail on refusal, declared
+  denial hellos, Murm's tag hold (4 of 4 broken), `release_reason`, the idle rule (24 h floor), the sync host's fetch.
+  Left for their owners: Knot's `door_evidence.rs:146-154` fetches untagged into a 5 s collecting store; Knot and
+  Turnstone clients that read `Closed` as a refusal now get `Admission(..)`.
