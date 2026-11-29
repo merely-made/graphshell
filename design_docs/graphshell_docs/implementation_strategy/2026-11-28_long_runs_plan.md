@@ -51,7 +51,7 @@ door, and the server's result is thrown away (`let _ = serve_app_broker(..)`, `i
   Findings with its file and line, and they pass or are refused by name with a reason; `cargo test --all-features -p mere-resident`
   at main reports 0 failed on O-PC (five of the seven compile only with features, D6); the resident's door sends its
   typed refusal (D6).
-- Needs: nothing. Rulings: D5 (2), lands before L2; D6; D7.
+- Needs: nothing. Rulings: D5 (2), lands before L2; D6; D7; D8.
 
 ### L2. Single-host tests bind loopback (the ruled fix)
 Murm first: the builder setting, passed to the fork's existing `.config(IrohConfig)`
@@ -190,6 +190,19 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D6 · plans long-runs L1 · summary L1 finds and fixes the staged-lease refusal before main goes green.
 
+- **D8. Murm tags a fetched blob before the fetch, not after (Mark, 2026-11-29):** the staged-lease failure is a
+  race in Murm. `fetch_from_named` (`murm/crates/transport/src/blobs.rs:769-778` at 3705ef3) fetches first and tags
+  second, and the worker's store collects untagged bytes every second (distillery `resident.rs:86`; the test's 1 s at
+  `tests/common/mod.rs:153`), so a fresh input can be collected in between; the tag then fails `NotFound`
+  (`blobs.rs:627-630`), the stage fails on a missing blob, and `LeaseNotHeld` follows. 6 of 8 runs failed at 1 s, 4
+  of 4 passed at an hour; production's 300 s makes it rarer, not absent. "Murm: tag before fetch (Recommended)": L1
+  widens to Murm, `fetch_from_named` holds its tag across the fetch and drops it on failure, fixing every transport
+  caller at once; distillery's `release_reason` (`mesh_host/inflight.rs:86-90`) matches through `Resource(..)`, so a
+  missing input reads `InputUnavailable`. Against distillery tagging in its courier, which copies a transport concern
+  into a consumer, and against a longer test interval, which hides the race. Outcome: refines D7.
+
+  Links: draws on long-runs D7 · plans long-runs L1 · summary A fetched blob is tagged before the fetch, so collection cannot take it.
+
 ## Open questions
 
 - Does an mDNS socket alone raise the Windows prompt? L2's control settles it.
@@ -228,6 +241,9 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   `inference_automatic` (`inference-stages`) compile only with their features, so a default run holds none of the five;
   main's seven came from lane 2's `--all-features` run (421 passed, 7 failed, 25 ignored). Graphshell's sweep that made
   every door client declare (bea89a3b, e6f06268, 2026-11-01) ran default features.
+- **`LeaseNotHeld` was a symptom** (L1, traced runs): the worker's board showed the lease released `Failed` before
+  the first refusal, and the coordinator called the dead lease about 600 times before its deadline. The failure is
+  intermittent, not deterministic as first reported: 6 of 8 runs.
 - **Installed on O-PC:** `djinn.exe` written 2026-11-02, running since 2026-11-23 under task `djinn-resident`,
   `sync: null`, five live Turnstone connections; the SSH agent endpoint is the custodian's pipe, so a resident
   restart does not take the agent with it. No firewall rule names it.
