@@ -61,11 +61,13 @@ which includes the three places `mere-resident` builds a transport inside a host
 (`src/sync/carriage_host.rs:169-174`, `src/sync/personal_sync_host.rs:279`, `src/resident_projection.rs:129`), since
 the tests Mark named reach the transport through those hosts and not through the builder.
 - Done when: on O-PC, a full `cargo test --workspace` in Murm and `cargo test -p mere-resident` in Graphshell add
-  zero Windows firewall rules, counted before and after with `Get-NetFirewallApplicationFilter`, and in the same run
-  a control test that binds wide adds at least one (the positive control); a test pins the wildcard default for real
+  zero Windows firewall rules, counted before and after with `Get-NetFirewallApplicationFilter` (paths and firewall
+  events 2097/2099 beside the count), and in the same run a control test that binds wide adds at least one (the
+  positive control); a socket sampler over the test processes finds no non-loopback socket, and a held wide UDP bind
+  in the same run shows in it (D11); a test pins the wildcard default for real
   runs; each test that keeps a wide bind or mDNS says so by name and carries its home (Linux host or installed
   build); Graphshell resolves the Murm commit from `branch = "main"` with no pin.
-- Needs: L1. Rulings: D1; D5 (3), (4), (11).
+- Needs: L1. Rulings: D1; D5 (3), (4), (11); D11; D12.
 
 ### L3. A lane's build spends less
 - The hooked commit builds in the worktree's one build directory, not a third one (`l7f-gs-hooks` beside
@@ -108,7 +110,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 ## Decisions
 
 - **D1. Single-host tests bind loopback; real runs keep the wildcard (Mark, 2026-11-28):** Windows asks once per new
-  executable path that listens off loopback, and a test executable gets a new hashed path every build: 1,206 rules for
+  executable path that listens on TCP off loopback or whose socket hears the LAN (D12), and a test executable gets a new hashed path every build: 1,206 rules for
   `deps\*-<hash>.exe` had piled up. Murm's transport builds p2panda-net's endpoint with no `.config(IrohConfig)`
   (`murm/crates/transport/src/p2panda_transport.rs:771-784`), whose default bind is `UNSPECIFIED`
   (`crates/p2mere/p2panda-net/src/iroh_endpoint/config.rs:36-38`). "Loopback bind for tests (Recommended)": Murm's
@@ -222,9 +224,31 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D8 · plans long-runs L1 · summary No family fetch leaves its bytes untagged on a collecting store.
 
+- **D11. A counted L2 run shows both the firewall count and the sockets (Mark, 2026-11-29):** L2's probes showed the
+  count cannot see the bind D1 is about: of the lane's probes, only a TCP listener (906 to 908, event 2097 by svchost
+  at +0.18 s) and an mDNS socket drew a rule; wide UDP binds, sends and multicast joins drew none (906 to 906), and
+  Murm's transport broken to bind wide drew none (902 to 902), since iroh's QUIC is UDP only. "Count + socket sampler
+  (Recommended)": a counted run records zero new rules by count, paths and events 2097/2099, and zero non-loopback
+  sockets from a 100 ms sampler over the test processes; the same run's positive controls are a TCP probe for the
+  count and a held wide UDP bind for the sampler, and the report says the sampler can miss millisecond binds and shared
+  ports. The code carries the rest: every test bind calls `.loopback()`, and a runtime test asserts the bound sockets.
+  Against the count alone, which is blind to a wide iroh bind, and against WFP bind auditing (events 5158), a security
+  setting only Mark can change. Outcome: refines D1.
+
+  Links: draws on long-runs D1 · plans long-runs L2 · summary L2's zero is shown by the firewall count and by the sockets, each with its own control.
+
+- **D12. D1 stands on corrected evidence (Mark, 2026-11-29):** a transport bound to loopback with mDNS `Active` drew a
+  rule in about 2 s (900 to 902) while its own sockets were 127.0.0.1 and ::1, because the mDNS socket binds
+  0.0.0.0:5353 and hears the LAN; a plain wide UDP bind stays silent until off-machine traffic reaches it. So the 1,206
+  rules most likely came from `carriage_host.rs:171`'s unconditional mDNS and from TCP listeners, not from iroh's bind.
+  "Record it, keep D1 (Recommended)": Findings and D1's evidence say so, and the ruling stays, since a wide QUIC socket
+  draws a rule once a LAN packet reaches it; turning mDNS off in single-host tests (D5 (4)) carries the most weight.
+  Against reopening D1. Outcome: applies D1.
+
+  Links: draws on long-runs D1, long-runs D11 · plans long-runs L2 · summary What draws a Windows rule is a TCP listen or a socket that hears the LAN; loopback stays the fix.
+
 ## Open questions
 
-- Does an mDNS socket alone raise the Windows prompt? L2's control settles it.
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
   hashed paths piled up); L5's done-condition checks it.
 - T-PC's build times; whether T-PC is enrolled for the Luggage SSH route (S-PC is).
@@ -254,6 +278,11 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
 - **The prompt's cause** is as briefed: `murm/crates/transport/src/p2panda_transport.rs:771-784` builds the endpoint
   with no `.config(..)`, and the fork's default is `UNSPECIFIED` (`config.rs:36-38`). The resident's own listeners
   are loopback (`resident_site.rs:1003`, `micron_site.rs:334`).
+- **What draws a rule on O-PC** (L2, 2026-11-29, fresh executables, count and paths before and after, events
+  2097/2099): a TCP listen on 0.0.0.0 (rule at +0.18 s, added by svchost, no prompt answered) and an mDNS socket, even
+  with the transport bound to loopback (+2 s). A wide UDP bind, a datagram received over loopback, a send to
+  224.0.0.251:5353 and a multicast join drew none. So the prompt's cause above is the bind default plus what reaches
+  it: iroh's wide UDP socket is silent until a LAN packet arrives, and mDNS brings those packets.
 - **The inference tests' cause** (L1, surfaced by a test subscriber): the server logged `first-party session failed
   error=turnstone is admitted by its declaration, and its hello declared nothing`, 65 times in `inference_route` and
   6,296 in `inference_automatic`, nothing else. `saved_views` (`saved-views`), `inference_route` (`inference`) and
