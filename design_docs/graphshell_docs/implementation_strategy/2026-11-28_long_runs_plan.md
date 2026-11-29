@@ -51,7 +51,7 @@ door, and the server's result is thrown away (`let _ = serve_app_broker(..)`, `i
   Findings with its file and line, and they pass or are refused by name with a reason; `cargo test --all-features -p mere-resident`
   at main reports 0 failed on O-PC (five of the seven compile only with features, D6); the resident's door sends its
   typed refusal (D6).
-- Needs: nothing. Rulings: D5 (2), lands before L2; D6.
+- Needs: nothing. Rulings: D5 (2), lands before L2; D6; D7.
 
 ### L2. Single-host tests bind loopback (the ruled fix)
 Murm first: the builder setting, passed to the fork's existing `.config(IrohConfig)`
@@ -179,6 +179,16 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   test and not to the client. The counted run is `--all-features`, the form main's seven came from. Outcome: *New.*
 
   Links: plans long-runs L1 · summary A refused app is told why; the inference tests declare their route.
+
+- **D7. L1 fixes the staged-lease defect before it lands (Mark, 2026-11-29):** with D6 in, the counted
+  `--all-features` run fell to one failure: `inference_automatic` gets through the door, and both staged workers then
+  refuse their lease with `LeaseNotHeld` (distillery `crates/mesh/src/remote.rs:247` at d17c505), so the ask runs
+  locally and the assertion at `tests/inference_automatic.rs:561` fails; 2 of 2 runs, about 85 s each, no record of
+  it passing on Windows, hidden by the door refusal since about 2026-11-01. "Fix it in this lane": L1 widens to the
+  defect, in distillery or mere-resident wherever the cause is, and L2 waits. Against ignoring it by name and
+  assessing it apart, and against landing with one known failure. Outcome: *New.*
+
+  Links: draws on long-runs D6 · plans long-runs L1 · summary L1 finds and fixes the staged-lease refusal before main goes green.
 
 ## Open questions
 
