@@ -603,6 +603,12 @@ summary = "The plan's remaining forks were taken as recommended."
 draws_on = ["long-runs D1", "long-runs D2", "long-runs D3"]
 plans = ["long-runs"]
 
+[decisions."long-runs D6"]
+title = "The inference tests declare, and the resident's door says why it refused (Mark, 2026-11-28)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "A refused app is told why; the inference tests declare their route."
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"

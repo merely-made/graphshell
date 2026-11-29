@@ -48,9 +48,10 @@ door, and the server's result is thrown away (`let _ = serve_app_broker(..)`, `i
 `inference_automatic.rs:370`), so the cause is not in any log.
 - Done when: `personal_facts` and `saved_views` pass on O-PC with a pipe name on Windows and their socket path
   elsewhere; the three inference tests report the server's error when the door does not open, the cause is in
-  Findings with its file and line, and they pass or are refused by name with a reason; `cargo test -p mere-resident`
-  at main reports 0 failed on O-PC.
-- Needs: nothing. Rulings: D5 (2), lands before L2.
+  Findings with its file and line, and they pass or are refused by name with a reason; `cargo test --all-features -p mere-resident`
+  at main reports 0 failed on O-PC (five of the seven compile only with features, D6); the resident's door sends its
+  typed refusal (D6).
+- Needs: nothing. Rulings: D5 (2), lands before L2; D6.
 
 ### L2. Single-host tests bind loopback (the ruled fix)
 Murm first: the builder setting, passed to the fork's existing `.config(IrohConfig)`
@@ -165,9 +166,22 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D1, long-runs D2, long-runs D3 · plans long-runs L1, long-runs L2, long-runs L3, long-runs L4, long-runs L5 · summary The plan's remaining forks were taken as recommended.
 
+- **D6. The inference tests declare, and the resident's door says why it refused (Mark, 2026-11-28):** the
+  inference tests' helper opens with a hello that declares nothing (`tests/common/inference_door.rs:50-57`), which
+  Armillary has refused since a333f51 (2026-10-30, capability door D22/D24; `djinn/src/door/app_admission.rs:128-129`
+  at ec1f543). The client sees only `Closed` because the resident's door returns the admission error with `?`
+  (`src/door/app_broker.rs:320-356`) and logs it (`:271`), never calling djinn's `refuse()`
+  (`djinn/src/door/server.rs:90`), which sends the typed frame D24 describes. "Declare + typed refusal
+  (Recommended)": the helper declares exactly `INFERENCE_ASK_ROUTE`, as `tests/app_projection_offers.rs:84` does, and
+  the door sends the refusal before the stream ends, so every refused client reads `Admission(..)`; the assertions that
+  expected `Closed` name the refusal instead. Against the helper's declaration alone, which leaves the next missing
+  declaration as silent as this one, and against capturing the server's log in tests, which explains a failure to the
+  test and not to the client. The counted run is `--all-features`, the form main's seven came from. Outcome: *New.*
+
+  Links: plans long-runs L1 · summary A refused app is told why; the inference tests declare their route.
+
 ## Open questions
 
-- Why the three inference tests cannot open their door. Not answerable by reading; L1 surfaces the error.
 - Does an mDNS socket alone raise the Windows prompt? L2's control settles it.
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
   hashed paths piled up); L5's done-condition checks it.
@@ -198,6 +212,12 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
 - **The prompt's cause** is as briefed: `murm/crates/transport/src/p2panda_transport.rs:771-784` builds the endpoint
   with no `.config(..)`, and the fork's default is `UNSPECIFIED` (`config.rs:36-38`). The resident's own listeners
   are loopback (`resident_site.rs:1003`, `micron_site.rs:334`).
+- **The inference tests' cause** (L1, surfaced by a test subscriber): the server logged `first-party session failed
+  error=turnstone is admitted by its declaration, and its hello declared nothing`, 65 times in `inference_route` and
+  6,296 in `inference_automatic`, nothing else. `saved_views` (`saved-views`), `inference_route` (`inference`) and
+  `inference_automatic` (`inference-stages`) compile only with their features, so a default run holds none of the five;
+  main's seven came from lane 2's `--all-features` run (421 passed, 7 failed, 25 ignored). Graphshell's sweep that made
+  every door client declare (bea89a3b, e6f06268, 2026-11-01) ran default features.
 - **Installed on O-PC:** `djinn.exe` written 2026-11-02, running since 2026-11-23 under task `djinn-resident`,
   `sync: null`, five live Turnstone connections; the SSH agent endpoint is the custodian's pipe, so a resident
   restart does not take the agent with it. No firewall rule names it.
