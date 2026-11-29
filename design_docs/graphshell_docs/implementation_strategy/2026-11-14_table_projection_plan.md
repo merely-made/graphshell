@@ -1350,9 +1350,11 @@ Left from the headed pages (T4):
   The identity check failed it. These counts cover those two stages. The normal test
   pins local formatting, and the explicit `d81_one_row_entry_has_bounded_identity_visits`
   test records the outstanding bound (`testing/graphshell/frame-cost/d81-relayout-work/`).
-- On the 10,000-row headed run, the 2 px phase had 300 frames at 16.211 ms p95 and the
-  40 px phase had 120 at 20.418 ms p95. All 420 frames count toward the 16.7 ms gate,
-  including the final step of each phase. The combined p95 was 18.616 ms and ten sorts
-  reached 113.472 ms p95 against 100 ms. Both gates failed. Compiler counts were zero
-  before and after this run. The 20 ms stall control also failed both gates with all 420
-  samples (`testing/graphshell/frame-cost/d81-relayout-work/{headed,stall-control}/`).
+- Two headed runs used the published host lock and 10,000 rows. At 2 px per frame,
+  300 frames measured 24.771 and 25.467 ms p95. At 40 px per frame, 120 frames
+  measured 31.867 and 32.447 ms p95. Both final steps counted toward the combined
+  420-frame gate. The combined p95 was 30.319 and 30.505 ms against 16.7 ms. Ten
+  sorts per run measured 149.125 and 167.997 ms p95 against 100 ms. Compiler counts
+  were zero before and after each run. System CPU was 28–71% at those checkpoints.
+  The 20 ms stall control also failed both gates with all 420 samples. Receipts are
+  under `testing/graphshell/frame-cost/d81-relayout-work/host-minimal/`.
