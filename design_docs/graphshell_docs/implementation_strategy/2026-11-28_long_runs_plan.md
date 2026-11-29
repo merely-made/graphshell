@@ -51,7 +51,7 @@ door, and the server's result is thrown away (`let _ = serve_app_broker(..)`, `i
   Findings with its file and line, and they pass or are refused by name with a reason; `cargo test --all-features -p mere-resident`
   at main reports 0 failed on O-PC (five of the seven compile only with features, D6); the resident's door sends its
   typed refusal (D6).
-- Needs: nothing. Rulings: D5 (2), lands before L2; D6; D7; D8.
+- Needs: nothing. Rulings: D5 (2), lands before L2; D6 to D10.
 
 ### L2. Single-host tests bind loopback (the ruled fix)
 Murm first: the builder setting, passed to the fork's existing `.config(IrohConfig)`
@@ -202,6 +202,25 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   into a consumer, and against a longer test interval, which hides the race. Outcome: refines D7.
 
   Links: draws on long-runs D7 · plans long-runs L1 · summary A fetched blob is tagged before the fetch, so collection cannot take it.
+
+- **D9. The staged-inference test switches the idle rule off (Mark, 2026-11-29):** with D8 in, `inference_automatic`
+  still failed 4 of 8: the workers hand leases back as `ForegroundActivity` (distillery `mesh/src/policy.rs:161-163`)
+  because the shared posture `tests/common/mod.rs` `lending()` sets `min_idle_ms: 1`, and a sensed idle time beats a
+  stated one (`src/conditions.rs:279-285`), which on an interactive Windows desktop reads 0 ms after any input in the
+  tick. "Own posture, idle off (Recommended)": the test builds its own posture with `min_idle_ms: 0`, since it is about
+  placement and recovery, and `lending()` keeps the rule other tests rely on (`tests/distillery_lane.rs:62-67`).
+  Against letting stated conditions beat sensed ones in tests, which changes the resident's settings semantics, and
+  against leaving it red whenever the machine is in use. Outcome: *New.*
+
+  Links: draws on long-runs D8 · plans long-runs L1 · summary The staged-inference test does not depend on nobody touching the machine.
+
+- **D10. Every fetch that tags afterwards holds its tag across the fetch (Mark, 2026-11-29):** Graphshell's personal
+  sync host fetches and then leases on a collecting store (`ports/mere-resident/src/sync/personal_sync_host.rs:532`),
+  the window D8 closed in Murm, and `ports/moot/examples/capsule-library.rs:474` also fetches untagged. "Fix in L1
+  (Recommended)": both go through Murm's tagged fetch, one implementation, with a control on the sync host; other
+  repositories' callers are listed, not edited. Against ledgering it for later. Outcome: applies D8.
+
+  Links: draws on long-runs D8 · plans long-runs L1 · summary No family fetch leaves its bytes untagged on a collecting store.
 
 ## Open questions
 

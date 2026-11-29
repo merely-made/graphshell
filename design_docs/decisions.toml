@@ -623,6 +623,20 @@ summary = "A fetched blob is tagged before the fetch, so collection cannot take 
 draws_on = ["long-runs D7"]
 plans = ["long-runs"]
 
+[decisions."long-runs D9"]
+title = "The staged-inference test switches the idle rule off (Mark, 2026-11-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "The staged-inference test does not depend on nobody touching the machine."
+draws_on = ["long-runs D8"]
+plans = ["long-runs"]
+
+[decisions."long-runs D10"]
+title = "Every fetch that tags afterwards holds its tag across the fetch (Mark, 2026-11-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "No family fetch leaves its bytes untagged on a collecting store."
+draws_on = ["long-runs D8"]
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
