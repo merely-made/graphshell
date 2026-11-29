@@ -29,7 +29,7 @@
 #[path = "../../cambium/examples/support/table_fixture.rs"]
 mod table_fixture;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -46,8 +46,8 @@ const SORT_BUDGET_US: u64 = 100_000;
 
 struct TableApp {
     table: ProjectionTable,
-    /// Pixels per frame and frames left.
-    autoscroll: Option<(f32, u32)>,
+    /// Receipt phase, pixels per frame and frames left.
+    autoscroll: Option<(usize, f32, u32)>,
     /// A column to sort at the top of the next frame.
     pending_sort: Option<usize>,
     /// When the frame carrying a sort began.
@@ -84,10 +84,17 @@ fn p95(values: &[u64]) -> u64 {
         .unwrap_or(0)
 }
 
+struct ScrollPhase {
+    px: f32,
+    requested_frames: u32,
+    frames: Vec<u64>,
+}
+
 #[derive(Default)]
 struct Timings {
     /// UI time of each autoscrolled frame, in µs.
     scroll_frames: Vec<u64>,
+    scroll_phases: Vec<ScrollPhase>,
     /// Sort start to its frame drawn, in µs.
     sorts: Vec<u64>,
     /// UI time of frames drawn with nothing changed, in µs.
@@ -168,7 +175,18 @@ impl mandrake::Product for TableLane {
             ["autoscroll", px, frames] => {
                 let px: f32 = px.parse().map_err(|_| format!("bad px {px}"))?;
                 let frames: u32 = frames.parse().map_err(|_| format!("bad frames {frames}"))?;
-                ctx.runner.update(|app| app.autoscroll = Some((px, frames)));
+                if frames == 0 || !px.is_finite() {
+                    return Err("autoscroll requires finite travel and at least one frame".into());
+                }
+                let mut timings = self.timings.borrow_mut();
+                let phase = timings.scroll_phases.len();
+                timings.scroll_phases.push(ScrollPhase {
+                    px,
+                    requested_frames: frames,
+                    frames: Vec::new(),
+                });
+                ctx.runner
+                    .update(|app| app.autoscroll = Some((phase, px, frames)));
                 Ok(())
             },
             ["sort-next", column] => {
@@ -237,7 +255,7 @@ impl mandrake::Product for TableLane {
     fn receipt_lines(&self) -> Vec<String> {
         let timings = self.timings.borrow();
         let max = |v: &[u64]| v.iter().copied().max().unwrap_or(0);
-        vec![
+        let mut lines = vec![
             format!(
                 "rows {} scroll frames={} p95_us={} max_us={}",
                 self.rows,
@@ -260,7 +278,18 @@ impl mandrake::Product for TableLane {
                 max(&timings.sorts),
                 timings.sorts
             ),
-        ]
+        ];
+        for phase in &timings.scroll_phases {
+            lines.push(format!(
+                "rows {} scroll px_per_frame={} frames={} p95_us={} max_us={}",
+                self.rows,
+                phase.px,
+                phase.frames.len(),
+                p95(&phase.frames),
+                max(&phase.frames)
+            ));
+        }
+        lines
     }
 
     /// The gate (table D8): scrolling holds 16.7 ms at the 95th percentile
@@ -273,6 +302,17 @@ impl mandrake::Product for TableLane {
                 "only {} scroll frames timed",
                 timings.scroll_frames.len()
             ));
+        }
+        for (index, phase) in timings.scroll_phases.iter().enumerate() {
+            if phase.frames.len() != phase.requested_frames as usize {
+                failures.push(format!(
+                    "scroll phase {} ({} px/frame) timed {} of {} requested frames",
+                    index + 1,
+                    phase.px,
+                    phase.frames.len(),
+                    phase.requested_frames
+                ));
+            }
         }
         if timings.sorts.is_empty() {
             failures.push("no sort timed".into());
@@ -340,10 +380,15 @@ fn main() {
         opened.elapsed().as_millis()
     );
 
+    // The native host can collect the submitted frame on a later redraw. Keep
+    // the phase of the actual step until presentation, including its last step.
+    let timed_scroll = Rc::new(Cell::new(None));
+    let prepared_scroll = timed_scroll.clone();
     let hooks: HostHooks<TableApp, Logic, Child> = HostHooks {
         prepare_presentation: Box::new(|_, _| None),
         // The timed work starts at the top of the frame.
         frame: Box::new(move |ctx: &mut AppCtx<'_, TableApp, Logic, Child>| {
+            prepared_scroll.set(None);
             let mut live = false;
             ctx.runner.update(|app| {
                 if let Some(column) = app.pending_sort.take() {
@@ -357,10 +402,11 @@ fn main() {
                     std::thread::sleep(app.stall);
                     live = true;
                 }
-                if let Some((px, frames)) = app.autoscroll {
+                if let Some((phase, px, frames)) = app.autoscroll {
+                    prepared_scroll.set(Some(phase));
                     app.table.scroll_by(px);
                     std::thread::sleep(app.stall);
-                    app.autoscroll = (frames > 1).then_some((px, frames - 1));
+                    app.autoscroll = (frames > 1).then_some((phase, px, frames - 1));
                     live = true;
                 }
             });
@@ -369,18 +415,18 @@ fn main() {
         after_dispatch: Box::new(|_ctx| {}),
         after_frame: Box::new(move |ctx: &mut AppCtx<'_, TableApp, Logic, Child>| {
             // A frame that scrolled or sorted is timed once it is drawn.
-            let scrolling = ctx.runner.state().autoscroll.is_some();
             let idling = ctx.runner.state().idle > 0;
             let total = ctx.frame_profile.map(|profile| profile.total_us);
             if ctx.presentation.is_some() {
                 let mut timings = frame_timings.borrow_mut();
-                if scrolling && let Some(total) = total {
+                if let (Some(phase), Some(total)) = (timed_scroll.take(), total) {
+                    timings.scroll_phases[phase].frames.push(total);
                     timings.scroll_frames.push(total);
                     let every = std::env::var_os("TABLE_FRAME_LOG").is_some();
                     if every || timings.scroll_frames.len() % 100 == 50 {
                         if let Some(profile) = ctx.frame_profile {
                             eprintln!(
-                                "[table] scroll frame: total {} us, style {} us, layout {} us, a11y {} us, emit {} us, raster {} us, mutations {}, retained {}",
+                                "[table] scroll frame: total {} us, style {} us, layout {} us, a11y {} us, emit {} us, raster {} us, mutations {}, retained {}, layout work {:?}",
                                 profile.total_us,
                                 profile.style_resolve_us,
                                 profile.layout_with_text_us,
@@ -388,7 +434,8 @@ fn main() {
                                 profile.emit_scene_us,
                                 profile.raster_us,
                                 profile.layout_mutations,
-                                profile.layout_retained
+                                profile.layout_retained,
+                                profile.layout_work
                             );
                             if every {
                                 eprintln!("[table] scroll profile: {profile:?}");

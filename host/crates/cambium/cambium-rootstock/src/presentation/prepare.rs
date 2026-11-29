@@ -129,6 +129,7 @@ where
             let (lw, lh) = self.logical_size();
             let phase = crate::Instant::now();
             self.relayout(lw, lh);
+            profile.layout_work = self.s.last_layout_work;
             profile.relayout_us = micros(phase.elapsed());
             profile.total_us = micros(started.elapsed());
             self.s.last_frame_profile = Some(profile);
@@ -154,6 +155,8 @@ where
         profile.style_resolve_us = self.s.last_style_resolve_us;
         profile.layout_with_text_us = self.s.last_layout_with_text_us;
         profile.content_extent_us = self.s.last_content_extent_us;
+        self.collect_interaction_layout_work();
+        profile.layout_work = self.s.last_layout_work;
         profile.layout_mutations = self.s.last_layout_mutations;
         profile.layout_rebuilt = self.s.last_layout_rebuilt;
         profile.layout_retained = self.s.last_layout_retained;

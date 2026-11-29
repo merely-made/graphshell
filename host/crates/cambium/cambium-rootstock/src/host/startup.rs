@@ -172,6 +172,7 @@ where
             layout_with_text_us: self.s.last_layout_with_text_us,
             content_extent_us: self.s.last_content_extent_us,
             layout_mutations: self.s.last_layout_mutations,
+            layout_work: self.s.last_layout_work,
             layout_rebuilt: self.s.last_layout_rebuilt,
             leaf_boxes_us: self.s.last_leaf_boxes_us,
             leaf_render_us: self.s.last_leaf_render_us,

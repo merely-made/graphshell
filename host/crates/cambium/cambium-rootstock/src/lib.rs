@@ -161,9 +161,9 @@ pub trait HostWindow {
 /// neutral layer computes the published values from this.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TitlebarInsets {
-    /// Reserved at the leading edge — macOS's traffic lights.
+    /// Reserved at the leading edge â€” macOS's traffic lights.
     pub left: f32,
-    /// Reserved at the trailing edge — a platform that puts its controls right.
+    /// Reserved at the trailing edge â€” a platform that puts its controls right.
     pub right: f32,
     /// How tall the reserved strip is. Zero means nothing is reserved at all,
     /// so a stylesheet reserving `--titlebar-area-height` gets a no-op rather
@@ -422,7 +422,7 @@ pub trait Accessibility {
     /// only when that node is really in the tree, so a stale id never points
     /// the reader at nothing.
     ///
-    /// `layout_scale` is [`Host::layout_scale`] — device scale times UI zoom —
+    /// `layout_scale` is [`Host::layout_scale`] â€” device scale times UI zoom â€”
     /// and is what the projected boxes ride into the platform's physical client
     /// coordinates. It is passed rather than read off a window because the zoom
     /// half of it is the host's, not the window's.
@@ -476,7 +476,7 @@ mod document_projection;
 pub use document_projection::document_projection;
 
 /// How much an off-axis offset costs relative to on-axis distance. Above 1 so a
-/// control that is roughly in line wins over a nearer one well off to the side —
+/// control that is roughly in line wins over a nearer one well off to the side â€”
 /// which is what "down" means to a person looking at a column.
 const OFF_AXIS_COST: f32 = 2.0;
 
@@ -565,14 +565,15 @@ pub use capture::{
     CaptureOwner, CaptureScope, Frame, PendingFrame, read_frame, start_frame_readback,
     start_presentation_readback,
 };
+pub use genet_livery::{BorrowedLayoutRoute, BoxSpliceRefusal};
 pub use host::{
     AppCtx, AppFrameInsets, AppHook, AppShared, CaptureFn, CaptureFrame, CaptureRefusal,
     CloseDisposition, CloseRequest, CloseRequestHook, FocusedTextHook, FocusedTextSlot, FrameHook,
     FrameProfile, HOST_WHEEL_LINE_PX, Hook, Host, HostDisposal, HostFont, HostHooks, HostImage,
     HostOptions, HostPointer, HostState, IdlePolicy, Init, KeyInterceptHook, PaintCaptureFn,
-    PresentationObserver, PresentedFrame, RelayoutProfile, Runner, ScrollIntoView, ScrollRequest,
-    StampedCaptureFn, StampedCaptureFrame, VectorImageSource, WheelUnit, WindowFrame, ZOOM_LADDER,
-    env_size, fit_zoom, ladder_step,
+    PresentationObserver, PresentedFrame, RelayoutCause, RelayoutProfile, RelayoutWork, Runner,
+    ScrollIntoView, ScrollRequest, StampedCaptureFn, StampedCaptureFrame, VectorImageSource,
+    WheelUnit, WindowFrame, ZOOM_LADDER, env_size, fit_zoom, ladder_step,
 };
 pub use multi_host::{MultiHost, MultiRunner, WindowRequests, WindowSlot, WindowTree};
 pub use tree::HostTree;

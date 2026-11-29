@@ -8,9 +8,10 @@
 //!
 //! Product-neutral: the per-frame totals, eligibility and populated flags
 //! arrive as a [`CostObservation`] the product computes from its own scenes.
-use cambium_rootstock::FrameProfile;
+use cambium_rootstock::{BorrowedLayoutRoute, BoxSpliceRefusal, FrameProfile, RelayoutCause};
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::fmt::Debug;
 const MAX_SAMPLES: usize = 4096;
 const MAX_PHASES: usize = 32;
 
@@ -50,6 +51,12 @@ struct Sample {
     native_pending: bool,
     native_timing_available: bool,
     native_work: Option<cambium_rootstock::NativeWorkAttribution>,
+    layout_cause: RelayoutCause,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    layout_cause_node: Option<u64>,
+    layout_attempt: LayoutLabel<BorrowedLayoutRoute>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    box_splice_refusal: Option<LayoutLabel<BoxSpliceRefusal>>,
     /// Immutable product snapshot, taken outside the timed producer stages.
     #[serde(skip_serializing_if = "Option::is_none")]
     product_work: Option<serde_json::Value>,
@@ -59,6 +66,17 @@ struct Sample {
     times_us: BTreeMap<&'static str, u64>,
     counts: BTreeMap<&'static str, u64>,
 }
+
+/// Retain the layout enum in samples and render its label when writing the receipt.
+#[derive(Clone)]
+struct LayoutLabel<T>(T);
+
+impl<T: Debug> Serialize for LayoutLabel<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(&format_args!("{:?}", self.0))
+    }
+}
+
 #[derive(Clone, Serialize)]
 struct ProductWorkSnapshot {
     attempt: u64,
@@ -458,6 +476,39 @@ fn sample(
         ("mesh_upload_bytes", delta.mesh_bytes),
         ("instance_upload_bytes", delta.instance_bytes),
         ("layout_mutations", p.layout_mutations),
+        (
+            "layout_entering_roots",
+            p.layout_work.borrowed.entering_roots as u64,
+        ),
+        (
+            "layout_leaving_roots",
+            p.layout_work.borrowed.leaving_roots as u64,
+        ),
+        (
+            "layout_identity_box_visits",
+            p.layout_work.borrowed.identity_box_visits as u64,
+        ),
+        (
+            "layout_local_formatted_fragments",
+            p.layout_work.borrowed.formatted_fragments as u64,
+        ),
+        (
+            "layout_full_output_fragments",
+            p.layout_work.full_fragments as u64,
+        ),
+        (
+            "layout_leaf_geometry_node_visits",
+            p.layout_work.leaf_geometry_node_visits as u64,
+        ),
+        (
+            "layout_interaction_passes",
+            p.layout_work.interaction_layouts as u64,
+        ),
+        (
+            "layout_interaction_output_fragments",
+            p.layout_work.interaction_fragments as u64,
+        ),
+        ("restyled_elements", p.restyled_elements as u64),
         ("layout_rebuilt", u64::from(p.layout_rebuilt)),
         ("leaf_repaints", p.leaf_repaints),
         ("dirty_tiles", p.dirty_tiles),
@@ -469,6 +520,10 @@ fn sample(
         native_pending: p.native_pending,
         native_timing_available: p.native_timing_available,
         native_work: p.native_work.available().then_some(p.native_work),
+        layout_cause: p.layout_work.cause,
+        layout_cause_node: p.layout_work.cause_node.map(|node| node.raw()),
+        layout_attempt: LayoutLabel(p.layout_work.borrowed.route),
+        box_splice_refusal: p.layout_work.borrowed.splice_refusal.map(LayoutLabel),
         product_work: None,
         frame,
         capture,

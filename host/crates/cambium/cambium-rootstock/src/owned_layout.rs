@@ -113,23 +113,31 @@ pub struct OwnedLayout {
     style_resolve_us: u64,
     layout_with_text_us: u64,
     content_extent_us: u64,
+    pub(crate) borrowed_work: genet_livery::BorrowedLayoutWork,
     generation: u64,
     input_lifetime: std::sync::Arc<()>,
     a11y_journal: Option<A11yJournal>,
+}
+
+#[derive(Default)]
+pub(crate) struct CustomLeafBoxes {
+    pub(crate) sizes: Vec<(u64, (f32, f32))>,
+    pub(crate) node_visits: usize,
 }
 
 impl OwnedLayout {
     pub(crate) fn custom_leaf_boxes<D: LayoutDom<NodeId = NodeId>>(
         &self,
         dom: &D,
-    ) -> Vec<(u64, (f32, f32))> {
-        let mut boxes = Vec::new();
+    ) -> CustomLeafBoxes {
+        let mut boxes = CustomLeafBoxes::default();
         self.walk_painted_geometry(dom, |node, geometry| {
+            boxes.node_visits += 1;
             if geometry.placement_visible
                 && let Some(key) = custom_leaf_key(dom, node)
                 && let Some((_, _, width, height)) = geometry.content_rect
             {
-                boxes.push((key, (width, height)));
+                boxes.sizes.push((key, (width, height)));
             }
         });
         boxes

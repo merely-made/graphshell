@@ -86,6 +86,7 @@ impl OwnedLayout {
             style_resolve_us,
             layout_with_text_us,
             content_extent_us,
+            borrowed_work: Default::default(),
             generation: 1,
             input_lifetime: std::sync::Arc::new(()),
             a11y_journal: None,
@@ -110,11 +111,12 @@ impl OwnedLayout {
         self.device.set_viewport_size(width, height);
         self.update_style(dom, mutations);
         let phase = crate::Instant::now();
+        self.borrowed_work = Default::default();
         let retained = retain
             && stable_viewport
             && self
                 .fragments
-                .relayout_borrowed_dom(
+                .relayout_borrowed_dom_profiled(
                     dom,
                     &self.style_set,
                     self.style.styles(),
@@ -127,6 +129,7 @@ impl OwnedLayout {
                         bytes: &self.images,
                         vectors: self.vectors.as_ref(),
                     },
+                    &mut self.borrowed_work,
                 )
                 .unwrap_or(false);
         if retained {

@@ -353,6 +353,38 @@ fn a_request_issued_before_the_first_layout_resolves_after_it() {
 }
 
 #[test]
+fn relayout_profile_records_the_cause_and_skips_formatting_on_an_idle_pass() {
+    use cambium_genet_winit_host::{RelayoutCause, RelayoutWork};
+
+    let (mut host, _) = unlaid();
+    host.layout_at(400.0, 400.0);
+    let first = host.relayout_profile().layout_work;
+    assert_eq!(first.cause, RelayoutCause::NewSession);
+    assert!(first.full_fragments > 0);
+
+    host.update(|state| state.removed = true);
+    let mutation = host.relayout_profile().layout_work;
+    assert_eq!(mutation.cause, RelayoutCause::Structure);
+    assert!(mutation.cause_node.is_some());
+
+    host.layout_at(380.0, 400.0);
+    let resized = host.relayout_profile().layout_work;
+    assert_eq!(resized.cause, RelayoutCause::Viewport);
+    assert!(resized.full_fragments > 0);
+    host.layout_at(380.0, 400.0);
+    let idle = host.relayout_profile();
+    assert!(!idle.layout_rebuilt);
+    assert!(idle.layout_work.leaf_geometry_node_visits > 0);
+    assert_eq!(
+        idle.layout_work,
+        RelayoutWork {
+            leaf_geometry_node_visits: resized.leaf_geometry_node_visits,
+            ..Default::default()
+        }
+    );
+}
+
+#[test]
 fn the_offsets_survive_a_rebuild() {
     let (mut host, queue) = harness();
     let far = node(&host, "far");

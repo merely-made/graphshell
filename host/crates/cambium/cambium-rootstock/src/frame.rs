@@ -520,6 +520,10 @@ where
             layout.note_interaction(hovered_node, focused_node)
         };
         if restyled {
+            if settled {
+                self.s.interaction_layouts += 1;
+                self.s.interaction_fragments += layout.fragments().fragments().len();
+            }
             drop(dom_ref);
             if let Some(window) = self.s.window.as_ref() {
                 window.request_redraw();

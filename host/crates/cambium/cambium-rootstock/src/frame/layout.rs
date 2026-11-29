@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
+use crate::{RelayoutCause, RelayoutWork};
 
 impl<State, Logic, V, T> Host<State, Logic, V, T>
 where
@@ -65,7 +66,8 @@ where
         let titlebar_moved = self.publish_titlebar_area(lw);
         // Another window swapped the shared sheet: lay out afresh, as the
         // window that swapped it does.
-        if self.s.layout_sheet_generation != self.s.shared.sheet_generation {
+        let sheet_changed = self.s.layout_sheet_generation != self.s.shared.sheet_generation;
+        if sheet_changed {
             self.s.layout = None;
             self.s.layout_size = (0.0, 0.0);
             self.s.layout_sheet_generation = self.s.shared.sheet_generation;
@@ -88,6 +90,7 @@ where
         let mut content_extent_us = 0;
         let mut rebuilt = false;
         let mut retained = false;
+        let mut work = RelayoutWork::default();
         match self.s.layout.as_mut() {
             Some(layout) if muts.is_empty() && !size_changed && !titlebar_moved => {
                 let phase = crate::Instant::now();
@@ -97,11 +100,21 @@ where
             Some(layout) if !size_changed && !titlebar_moved => {
                 rebuilt = true;
                 let phase = crate::Instant::now();
+                (work.cause, work.cause_node) = RelayoutCause::from_mutations(&muts);
                 retained =
                     layout.rebuild(&view, lw, lh, &muts, !self.options.force_full_dom_layout);
                 rebuild_us = elapsed_us(phase.elapsed());
             },
             _ => {
+                work.cause = if sheet_changed {
+                    RelayoutCause::Stylesheet
+                } else if self.s.layout.is_none() {
+                    RelayoutCause::NewSession
+                } else if size_changed {
+                    RelayoutCause::Viewport
+                } else {
+                    RelayoutCause::Titlebar
+                };
                 rebuilt = true;
                 let phase = crate::Instant::now();
                 let vectors = self
@@ -178,11 +191,17 @@ where
         let layout = self.s.layout.as_ref().expect("layout just ensured");
         if rebuilt {
             (style_resolve_us, layout_with_text_us, content_extent_us) = layout.stage_timings();
+            work.borrowed = layout.borrowed_work;
+            if !retained {
+                work.full_fragments = layout.fragments().fragments().len();
+            }
         }
         let anim_active = layout.has_active_animations();
         let layout_update_us = elapsed_us(layout_update_started.elapsed());
         let leaf_boxes_started = crate::Instant::now();
-        let sizes: HashMap<u64, (f32, f32)> = layout.custom_leaf_boxes(&view).into_iter().collect();
+        let leaf_boxes = layout.custom_leaf_boxes(&view);
+        work.leaf_geometry_node_visits = leaf_boxes.node_visits;
+        let sizes: HashMap<u64, (f32, f32)> = leaf_boxes.sizes.into_iter().collect();
         self.s.leaf_keys.clear();
         self.s.leaf_keys.extend(sizes.keys().copied());
         let leaf_boxes_us = elapsed_us(leaf_boxes_started.elapsed());
@@ -203,6 +222,7 @@ where
         self.s.last_layout_with_text_us = layout_with_text_us;
         self.s.last_content_extent_us = content_extent_us;
         self.s.last_layout_mutations = mutation_count;
+        self.s.last_layout_work = work;
         self.s.last_layout_rebuilt = rebuilt;
         self.s.last_layout_retained = retained;
         self.s.last_restyled_elements = if rebuilt {
@@ -213,7 +233,17 @@ where
         self.s.last_leaf_boxes_us = leaf_boxes_us;
         self.s.last_leaf_render_us = elapsed_us(leaf_render_started.elapsed());
         self.s.last_leaf_repaints = leaf_repaints as u64;
+        self.collect_interaction_layout_work();
         anim_active
+    }
+
+    /// Include completed hover/focus layout since the last drain. A focus
+    /// refresh can run after the main pass, before a frame is submitted.
+    pub(crate) fn collect_interaction_layout_work(&mut self) {
+        self.s.last_layout_work.interaction_layouts +=
+            std::mem::take(&mut self.s.interaction_layouts);
+        self.s.last_layout_work.interaction_fragments +=
+            std::mem::take(&mut self.s.interaction_fragments);
     }
 
     /// Netrender roadmap E4 — reconcile the renderer's retained-fragment

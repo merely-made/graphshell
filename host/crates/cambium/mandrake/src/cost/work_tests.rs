@@ -7,8 +7,95 @@
 use super::*;
 use cambium_rootstock::{
     NativeGpuWork, NativeWorkAttribution, NativeWorkCall, NativeWorkCallKind, NativeWorkPacket,
-    NativeWorkSpan, NativeWorkerWork,
+    NativeWorkSpan, NativeWorkerWork, NodeId,
 };
+
+#[test]
+fn layout_work_serializes_on_its_attempt_and_excludes_unpresented_work_from_totals() {
+    let mut costs = Costs::default();
+    costs.begin("layout").unwrap();
+    let node = NodeId::try_from_raw((1 << NodeId::LOCAL_BITS) | 7).unwrap();
+    let mut submit = FrameProfile {
+        native_pending: true,
+        restyled_elements: 11,
+        ..Default::default()
+    };
+    submit.layout_work.cause = RelayoutCause::Structure;
+    submit.layout_work.cause_node = Some(node);
+    submit.layout_work.borrowed.route = BorrowedLayoutRoute::ScrollBatch;
+    submit.layout_work.borrowed.splice_refusal = Some(BoxSpliceRefusal::ForeignChild);
+    submit.layout_work.borrowed.entering_roots = 2;
+    submit.layout_work.borrowed.leaving_roots = 3;
+    submit.layout_work.borrowed.identity_box_visits = 5;
+    submit.layout_work.borrowed.formatted_fragments = 7;
+    submit.layout_work.leaf_geometry_node_visits = 19;
+    costs
+        .observe_attempt(
+            0,
+            Some(submit),
+            Totals::default(),
+            false,
+            true,
+            false,
+            false,
+        )
+        .unwrap();
+    costs
+        .observe_attempt(0, None, Totals::default(), false, true, false, false)
+        .unwrap();
+    let mut presented = FrameProfile::default();
+    presented.layout_work.cause = RelayoutCause::Viewport;
+    presented.layout_work.full_fragments = 13;
+    presented.layout_work.leaf_geometry_node_visits = 23;
+    presented.layout_work.interaction_layouts = 1;
+    presented.layout_work.interaction_fragments = 17;
+    costs
+        .observe(1, Some(presented), Totals::default(), false, true, false)
+        .unwrap();
+    costs.end().unwrap();
+
+    let report = costs.report();
+    let phase = &report["phases"][0];
+    let samples = phase["samples"].as_array().unwrap();
+    let submit = &samples[0];
+    assert_eq!(submit["presented"], false);
+    assert_eq!(submit["layout_cause"], "structure");
+    assert_eq!(submit["layout_cause_node"], node.raw());
+    assert_eq!(submit["layout_attempt"], "ScrollBatch");
+    assert_eq!(submit["box_splice_refusal"], "ForeignChild");
+    let missing = samples[1].as_object().unwrap();
+    assert_eq!(missing["valid"], false);
+    assert_eq!(missing["layout_cause"], "unchanged");
+    assert_eq!(missing["layout_attempt"], "NotAttempted");
+    assert!(!missing.contains_key("layout_cause_node"));
+    assert!(!missing.contains_key("box_splice_refusal"));
+    for (key, expected) in [
+        ("layout_entering_roots", 2),
+        ("layout_leaving_roots", 3),
+        ("layout_identity_box_visits", 5),
+        ("layout_local_formatted_fragments", 7),
+        ("restyled_elements", 11),
+    ] {
+        assert_eq!(submit["counts"][key], expected, "{key}");
+        assert_eq!(missing["counts"][key], 0, "{key}");
+        assert_eq!(phase["eligible_counter_totals"][key], 0, "{key}");
+    }
+    let presented = &samples[2];
+    assert_eq!(presented["presented"], true);
+    assert_eq!(presented["layout_cause"], "viewport");
+    let geometry_visits = "layout_leaf_geometry_node_visits";
+    assert_eq!(submit["counts"][geometry_visits], 19);
+    assert_eq!(missing["counts"][geometry_visits], 0);
+    for (key, expected) in [
+        ("layout_full_output_fragments", 13),
+        (geometry_visits, 23),
+        ("layout_interaction_passes", 1),
+        ("layout_interaction_output_fragments", 17),
+    ] {
+        assert_eq!(presented["counts"][key], expected, "{key}");
+        assert_eq!(phase["eligible_counter_totals"][key], expected, "{key}");
+    }
+}
 
 #[test]
 fn raw_work_stays_with_its_batch_and_current_callback_without_repeating_ui_cpu() {

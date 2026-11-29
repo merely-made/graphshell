@@ -162,7 +162,7 @@ fn cpu_appearance_reads_only_declared_values_with_typed_used_color() {
         layout.resolved_appearance(node, &[]),
         ResolvedAppearance::default()
     );
-    assert_eq!(layout.custom_leaf_boxes(&dom), vec![(7, (8.0, 6.0))]);
+    assert_eq!(layout.custom_leaf_boxes(&dom).sizes, vec![(7, (8.0, 6.0))]);
 }
 
 #[test]
@@ -170,7 +170,10 @@ fn cpu_content_extent_and_pointer_mapping_exclude_border_and_padding() {
     let (dom, layout, node) = fixture(
         "custom-leaf { position:absolute;display:block;left:20px;top:30px;width:80px;height:40px;padding:7px;border:5px solid black;transform:scale(2);transform-origin:0 0; }",
     );
-    assert_eq!(layout.custom_leaf_boxes(&dom), vec![(7, (80.0, 40.0))]);
+    assert_eq!(
+        layout.custom_leaf_boxes(&dom).sizes,
+        vec![(7, (80.0, 40.0))]
+    );
     let geometry = layout.element_geometry(&dom, node).unwrap();
     // Content starts at (20+2*12,30+2*12). One content pixel is two document pixels.
     let local = geometry.map_to_content(54.0, 68.0).unwrap();

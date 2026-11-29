@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
+use layout_dom_api::DomMutation;
 
 /// An application-level close request. Native window chrome and an app's own
 /// Close command deliberately use the same path.
@@ -27,6 +28,65 @@ pub enum CloseDisposition {
     Exit,
 }
 
+/// The reason for the main layout pass. Mixed mutation batches select the
+/// first structural change, or the first mutation if there is no structure change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayoutCause {
+    #[default]
+    Unchanged,
+    NewSession,
+    Stylesheet,
+    Viewport,
+    Titlebar,
+    Structure,
+    Attribute,
+    Text,
+    ControlState,
+}
+
+impl RelayoutCause {
+    pub(crate) fn from_mutations(mutations: &[DomMutation<NodeId>]) -> (Self, Option<NodeId>) {
+        let mut first = (Self::Unchanged, None);
+        for mutation in mutations {
+            let (cause, node) = match *mutation {
+                DomMutation::Inserted { node, .. }
+                | DomMutation::Removed { node, .. }
+                | DomMutation::SubtreeReplaced { node }
+                | DomMutation::Moved { node, .. } => return (Self::Structure, Some(node)),
+                DomMutation::AttributeChanged { node, .. } => (Self::Attribute, node),
+                DomMutation::CharacterDataChanged { node } => (Self::Text, node),
+                DomMutation::FormControlStateChanged { node }
+                | DomMutation::FormControlInteractionStateChanged { node }
+                | DomMutation::OptionStateChanged { node }
+                | DomMutation::FormControlCustomValidityChanged { node } => {
+                    (Self::ControlState, node)
+                },
+            };
+            if first.1.is_none() {
+                first = (cause, Some(node));
+            }
+        }
+        first
+    }
+}
+
+/// Work that produced this layout. Node identities are local to the document.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RelayoutWork {
+    pub cause: RelayoutCause,
+    pub cause_node: Option<NodeId>,
+    pub borrowed: genet_livery::BorrowedLayoutWork,
+    /// Fragment nodes in the final full-layout output. Intermediate sizing passes are excluded.
+    pub full_fragments: usize,
+    /// Flat-tree DOM nodes visited to collect custom-leaf boxes after layout.
+    pub leaf_geometry_node_visits: usize,
+    /// Complete layouts caused by hover or focus changes since the preceding frame.
+    pub interaction_layouts: usize,
+    /// Sum of final fragment-tree sizes from those interaction layouts.
+    pub interaction_fragments: usize,
+}
+
 /// CPU-side timings from the most recent retained relayout.
 ///
 /// This remains available to windowless harnesses, where no frame is
@@ -41,6 +101,7 @@ pub struct RelayoutProfile {
     pub layout_with_text_us: u64,
     pub content_extent_us: u64,
     pub layout_mutations: u64,
+    pub layout_work: RelayoutWork,
     pub layout_rebuilt: bool,
     pub leaf_boxes_us: u64,
     pub leaf_render_us: u64,
@@ -70,6 +131,7 @@ pub struct FrameProfile {
     pub layout_with_text_us: u64,
     pub content_extent_us: u64,
     pub layout_mutations: u64,
+    pub layout_work: RelayoutWork,
     pub layout_rebuilt: bool,
     pub layout_retained: bool,
     pub restyled_elements: usize,
@@ -231,7 +293,7 @@ impl FrameProfile {
     /// One compact line suitable for a headed receipt's diagnostic log.
     pub fn summary(self) -> String {
         format!(
-            "native-pending={} native-submit={}us native-collect={}us native-latency={}us total={}us hook={}us relayout={}us layout-update={}us tick={}us apply={}us layout-rebuild={}us style-resolve={}us layout-text={}us content-extent={}us mutations={} layout-rebuilt={} leaf-boxes={}us leaf-render={}us leaf-repaints={} fragments={}us emit={}us raster={}us raster-reused={} acquire={}us clear={}us compose={}us capture={}us present={}us a11y={}us raster-inner={}us invalidate={}us rebuild={}us master={}us vello={}us dirty-tiles={} producer={}us staging={}us producer-calls={} stages={} work=[{}]",
+            "native-pending={} native-submit={}us native-collect={}us native-latency={}us total={}us hook={}us relayout={}us layout-update={}us tick={}us apply={}us layout-rebuild={}us style-resolve={}us layout-text={}us content-extent={}us mutations={} layout-rebuilt={} layout-work={:?} leaf-boxes={}us leaf-render={}us leaf-repaints={} fragments={}us emit={}us raster={}us raster-reused={} acquire={}us clear={}us compose={}us capture={}us present={}us a11y={}us raster-inner={}us invalidate={}us rebuild={}us master={}us vello={}us dirty-tiles={} producer={}us staging={}us producer-calls={} stages={} work=[{}]",
             self.native_pending,
             self.native_submit_us,
             self.native_collect_us,
@@ -248,6 +310,7 @@ impl FrameProfile {
             self.content_extent_us,
             self.layout_mutations,
             self.layout_rebuilt,
+            self.layout_work,
             self.leaf_boxes_us,
             self.leaf_render_us,
             self.leaf_repaints,

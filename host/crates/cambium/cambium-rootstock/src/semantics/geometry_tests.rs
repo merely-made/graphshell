@@ -71,7 +71,10 @@ fn batch_producer_geometry_preserves_content_edges_translation_and_hidden_ancest
             bounds.y0 + 30.0
         ))
     );
-    assert_eq!(layout.custom_leaf_boxes(&dom), vec![(7, (80.0, 30.0))]);
+    assert_eq!(
+        layout.custom_leaf_boxes(&dom).sizes,
+        vec![(7, (80.0, 30.0))]
+    );
 
     let mut mutations = Vec::new();
     dom.drain_mutations(&mut mutations);
@@ -103,7 +106,7 @@ fn batch_producer_geometry_preserves_content_edges_translation_and_hidden_ancest
         child.bounds().is_none(),
         "producer placement preserves its hidden-ancestor refusal"
     );
-    assert!(layout.custom_leaf_boxes(&dom).is_empty());
+    assert!(layout.custom_leaf_boxes(&dom).sizes.is_empty());
 }
 
 #[test]

@@ -402,6 +402,9 @@ where
     pub(crate) last_layout_with_text_us: u64,
     pub(crate) last_content_extent_us: u64,
     pub(crate) last_layout_mutations: u64,
+    pub(crate) last_layout_work: RelayoutWork,
+    pub(crate) interaction_layouts: usize,
+    pub(crate) interaction_fragments: usize,
     pub(crate) last_layout_rebuilt: bool,
     pub(crate) last_layout_retained: bool,
     pub(crate) last_restyled_elements: usize,
@@ -559,8 +562,8 @@ pub use capture_types::{
 mod events;
 
 pub use events::{
-    CloseDisposition, CloseRequest, FrameProfile, HostPointer, IdlePolicy, RelayoutProfile,
-    ScrollIntoView, ScrollRequest, WheelUnit,
+    CloseDisposition, CloseRequest, FrameProfile, HostPointer, IdlePolicy, RelayoutCause,
+    RelayoutProfile, RelayoutWork, ScrollIntoView, ScrollRequest, WheelUnit,
 };
 
 #[path = "host/context.rs"]

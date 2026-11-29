@@ -1344,3 +1344,15 @@ Left from the headed pages (T4):
   16.4, no-change 3.40 to 2.58; scroll p95 20.2 to 16.6 ms, sort p95 114 to 93 ms,
   idle p95 5.2 to 5.8. The receipt passes the gate (`testing/graphshell/
   frame-cost/viewmemo-1/`).
+- 2026-11-28: with one row entering and one leaving, the borrowed scroll batch formatted
+  9 fragment nodes at each of 4, 8 and 12 visible rows. Structural admission visited 80,
+  152 and 224 boxes in its old/new identity checks. Formatting passed the D81 size test.
+  The identity check failed it. These counts cover those two stages. The normal test
+  pins local formatting, and the explicit `d81_one_row_entry_has_bounded_identity_visits`
+  test records the outstanding bound (`testing/graphshell/frame-cost/d81-relayout-work/`).
+- On the 10,000-row headed run, the 2 px phase had 300 frames at 16.211 ms p95 and the
+  40 px phase had 120 at 20.418 ms p95. All 420 frames count toward the 16.7 ms gate,
+  including the final step of each phase. The combined p95 was 18.616 ms and ten sorts
+  reached 113.472 ms p95 against 100 ms. Both gates failed. Compiler counts were zero
+  before and after this run. The 20 ms stall control also failed both gates with all 420
+  samples (`testing/graphshell/frame-cost/d81-relayout-work/{headed,stall-control}/`).
