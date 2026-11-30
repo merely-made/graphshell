@@ -348,6 +348,12 @@ pub enum GraphDelta {
         key: NodeKey,
         url: String,
     },
+    /// Navigate with the transition known by the initiating host.
+    NavigateNodeWithTransition {
+        key: NodeKey,
+        url: String,
+        transition: TransitionKind,
+    },
     /// Anchor a freshly-minted `child` node's history under `parent`'s current
     /// visit (the navigated-from anchor; call before the child's first navigate).
     BranchHistory {
@@ -1175,25 +1181,15 @@ pub fn apply_graph_delta(graph: &mut Graph, delta: GraphDelta) -> GraphDeltaResu
             GraphDeltaResult::NodeMetadataUpdated(updated)
         },
         GraphDelta::NavigateNode { key, url } => {
-            let timestamp_ms = Graph::epoch_ms();
-            let last_session_visited = graph.current_session;
-            let Some(node_id) = graph.navigate_node(
-                key,
-                &url,
-                TransitionKind::UrlTyped,
-                timestamp_ms,
-                last_session_visited,
-            ) else {
-                return GraphDeltaResult::Applied;
-            };
-            graph.record_delta(&CapturedDelta::ReplayNavigateNodeById {
-                node_id: node_id.to_string(),
-                url,
-                transition: TransitionKind::UrlTyped,
-                timestamp_ms,
-                last_session_visited,
-            });
-            graph.refresh_surface_resource(key);
+            navigate_node_with_transition(graph, key, url, TransitionKind::UrlTyped);
+            GraphDeltaResult::Applied
+        },
+        GraphDelta::NavigateNodeWithTransition {
+            key,
+            url,
+            transition,
+        } => {
+            navigate_node_with_transition(graph, key, url, transition);
             GraphDeltaResult::Applied
         },
         GraphDelta::BranchHistory { child, parent } => {
@@ -1803,6 +1799,31 @@ pub fn apply_graph_delta(graph: &mut Graph, delta: GraphDelta) -> GraphDeltaResu
 // caller almost always unwraps. They keep the funnel — every one routes through
 // `apply_graph_delta`, so a future recording hook (the event log) instruments
 // exactly one function — while sparing hot call sites the enum-unwrap noise.
+
+/// Record a live visit with the cause known by its initiating host.
+fn navigate_node_with_transition(
+    graph: &mut Graph,
+    key: NodeKey,
+    url: String,
+    transition: TransitionKind,
+) -> bool {
+    let timestamp_ms = Graph::epoch_ms();
+    let last_session_visited = graph.current_session;
+    let Some(node_id) =
+        graph.navigate_node(key, &url, transition, timestamp_ms, last_session_visited)
+    else {
+        return false;
+    };
+    graph.record_delta(&CapturedDelta::ReplayNavigateNodeById {
+        node_id: node_id.to_string(),
+        url,
+        transition,
+        timestamp_ms,
+        last_session_visited,
+    });
+    graph.refresh_surface_resource(key);
+    true
+}
 
 /// Add a node (fresh random id when `id` is `None`; not available on wasm
 /// without an explicit id) and return its key.

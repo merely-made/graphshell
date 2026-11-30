@@ -57,6 +57,46 @@ fn held_claim(graph: &mut Graph, from: Uuid, to: Uuid) -> PersistedEdge {
 }
 
 #[test]
+fn typed_and_clicked_navigation_retry_pending_links_after_resource_admission() {
+    for clicked in [false, true] {
+        let mut graph = Graph::new();
+        let source = add_live(&mut graph, 1, "https://example.test/source");
+        let target = add_live(&mut graph, 2, "https://example.test/old");
+        let source_resource = graph.shown_resource_id(source).unwrap();
+        graph.queue_pending_link(crate::graph::PendingLink {
+            source_resource,
+            source_surface: Some(Uuid::from_u128(1)),
+            target_iri: "https://example.test/target".into(),
+            statement: SemanticStatementSpec {
+                predicate: "https://mere.computer/ns/rel#cites".into(),
+                ..Default::default()
+            },
+        });
+        assert_eq!(graph.pending_links().len(), 1);
+        let delta = if clicked {
+            GraphDelta::NavigateNodeWithTransition {
+                key: target,
+                url: "https://example.test/target".into(),
+                transition: hodograph::TransitionKind::LinkClick,
+            }
+        } else {
+            GraphDelta::NavigateNode {
+                key: target,
+                url: "https://example.test/target".into(),
+            }
+        };
+        apply_graph_delta(&mut graph, delta);
+        assert!(graph.pending_links().is_empty());
+        let target_resource = graph.shown_resource_id(target).unwrap();
+        assert!(
+            !graph
+                .persisted_resource_edges_between(source_resource, target_resource)
+                .is_empty()
+        );
+    }
+}
+
+#[test]
 fn ensure_binding_is_explicit_and_idempotent_with_missing_surface_control() {
     let mut graph = Graph::new();
     let captured = record(&mut graph);

@@ -498,6 +498,21 @@ impl Canvas {
     /// re-mints a deleted node under its original id (identity restored); every
     /// fresh-surface path mints a new v4 through the wrapper above.
     fn mint_node_as(&mut self, origin: Option<NodeKey>, url: &str, id: uuid::Uuid) -> NodeKey {
+        self.mint_node_as_with_transition(
+            origin,
+            url,
+            id,
+            kernel::graph::NodeHistoryTransitionKind::UrlTyped,
+        )
+    }
+
+    fn mint_node_as_with_transition(
+        &mut self,
+        origin: Option<NodeKey>,
+        url: &str,
+        id: uuid::Uuid,
+        transition: kernel::graph::NodeHistoryTransitionKind,
+    ) -> NodeKey {
         let anchor = origin
             .and_then(|k| self.view.position_of(k))
             .unwrap_or(Point2D::new(0.0, 0.0));
@@ -526,11 +541,12 @@ impl Canvas {
         }
         // The new surface opens on `url`: seed its own history with that first
         // visit (the node is born with one page, not an empty history).
-        let _ = apply_graph_delta(
+        apply_graph_delta(
             &mut self.graph,
-            GraphDelta::NavigateNode {
+            GraphDelta::NavigateNodeWithTransition {
                 key,
                 url: url.to_string(),
+                transition,
             },
         );
         if let Some(origin) = origin {
@@ -558,3 +574,6 @@ mod tests;
 
 #[path = "input/pointer.rs"]
 mod pointer;
+
+#[path = "input/link.rs"]
+mod link;

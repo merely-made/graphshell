@@ -8,6 +8,74 @@ use super::*;
 use crate::canvas::{NodeShape, Viewport};
 use std::collections::HashMap;
 
+#[test]
+fn opening_links_in_new_nodes_records_distinct_clicks_and_histories() {
+    let mut canvas = Canvas::new();
+    let key = canvas.visit("https://example.test/source");
+    let source = canvas.graph.get_node(key).unwrap().id;
+    assert!(
+        canvas
+            .follow_link(uuid::Uuid::new_v4(), "https://example.test/shared", true)
+            .is_none()
+    );
+    assert_eq!(canvas.graph.node_count(), 1);
+    let first = canvas
+        .follow_link(source, "https://example.test/shared", true)
+        .unwrap();
+    let second = canvas
+        .follow_link(source, "https://example.test/shared", true)
+        .unwrap();
+    assert_ne!(first, second);
+    let count = canvas.graph.node_count();
+    let ordinary = canvas
+        .follow_link(source, "https://example.test/shared", false)
+        .unwrap();
+    assert!([first, second].contains(&ordinary));
+    canvas.visit("https://example.test/shared");
+    assert_eq!(
+        canvas.graph.node_count(),
+        count,
+        "ordinary visits still deduplicate"
+    );
+    let snapshot = canvas.graph.to_snapshot_at(0);
+    let visits = &snapshot.navigation.snapshot().visits;
+    let clicks = visits
+        .iter()
+        .filter(|visit| {
+            visit.inbound.as_ref().is_some_and(|event| {
+                event.kind == kernel::graph::NodeHistoryTransitionKind::LinkClick
+            })
+        })
+        .count();
+    assert_eq!(clicks, 3);
+    let mut targets = Vec::new();
+    for (_, from, to, payload) in canvas.graph.surface_relation_buckets() {
+        for event in payload.traversal.iter().flat_map(|data| &data.traversals) {
+            assert_eq!(canvas.graph.get_node(from).unwrap().id, source);
+            assert_eq!(event.trigger, kernel::graph::NavigationTrigger::LinkClick);
+            assert!(event.timestamp_ms > 0);
+            targets.push(canvas.graph.get_node(to).unwrap().id);
+        }
+    }
+    targets.sort();
+    let mut expected = vec![first, second, ordinary];
+    expected.sort();
+    assert_eq!(targets, expected);
+    let reopened = kernel::graph::Graph::try_from_recorded_snapshot(&snapshot).unwrap();
+    assert_eq!(reopened.to_snapshot_at(0).navigation, snapshot.navigation);
+    let restored_clicks: usize = reopened
+        .surface_relation_buckets()
+        .map(|(_, _, _, payload)| {
+            payload
+                .traversal
+                .iter()
+                .map(|data| data.traversals.len())
+                .sum::<usize>()
+        })
+        .sum();
+    assert_eq!(restored_clicks, 3);
+}
+
 fn park_sample_nodes(canvas: &mut Canvas, target: NodeKey, at: Point2D<f32>) {
     for (index, (key, _)) in canvas.graph.nodes().enumerate() {
         let position = if key == target {
