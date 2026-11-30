@@ -1416,3 +1416,13 @@ Left from the headed pages (T4):
   preceding storage trace also shows that the host walked 675 nodes for
   custom-leaf geometry on every scroll frame, including the 277 steps with
   no row change. Receipts are under `testing/graphshell/frame-cost/d81-positioned-search/`.
+- The integrated host at Graphshell `2bfea6d0` uses its parent's published
+  dependency set, including Genet `8501f9f77d5`, which contains the positioning
+  change. Its two release runs measured 32.258 and 30.262 ms p95 at 2 px,
+  45.782 and 38.527 ms at 40 px, and 39.279 and 37.452 ms combined. Each run
+  contributed all 300 slow and 120 fast samples. Ten sorts per run measured
+  230.117 and 233.735 ms p95. Both gates failed. System CPU sampled 99.8–100%
+  with 10–14 compilers or linkers at the endpoints. A separate 420-frame trace
+  counted 27 positioned-box visits on all 79 one-row shifts and 54 on all
+  64 two-row shifts. Timings, counts and machine conditions are in
+  `d81-positioned-search/integrated/`.
