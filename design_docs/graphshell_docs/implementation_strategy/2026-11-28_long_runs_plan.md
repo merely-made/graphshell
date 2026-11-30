@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-29: L1 landed; L2 is next. Forks ruled D1 to D10.
+**Status:** 2026-11-30: L1 and L2 landed; L3 is next. Forks ruled D1 to D21.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -343,6 +343,10 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   hashed paths piled up); L5's done-condition checks it.
 - T-PC's build times; whether T-PC is enrolled for the Luggage SSH route (S-PC is).
 - The hooked commit's own duration: only an upper bound was read (Findings).
+- Wide binds L2 listed and left: p2mere's own suite (spaces, api, groups, p2mere-net's tests and two doctests; 14
+  rules on O-PC); distillery's tests outside `bind_resident` (`authority`, `mesh_host_blob_delivery`,
+  `mesh_host_supervised_reclaim`, `record_ingress`, `resident`); real-run paths wide on purpose (mere-cli
+  `carriers.rs:80`, `:143`; moot's capsule-library example).
 
 ## Findings
 
@@ -406,3 +410,25 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   denial hellos, Murm's tag hold (4 of 4 broken), `release_reason`, the idle rule (24 h floor), the sync host's fetch.
   Left for their owners: Knot's `door_evidence.rs:146-154` fetches untagged into a 5 s collecting store; Knot and
   Turnstone clients that read `Closed` as a refusal now get `Admission(..)`.
+- 2026-11-30: L2 landed. Murm 8d2bf68 (`BindIps`, `.loopback()`, a bind on `P2pandaHostPolicy`, `bound_sockets()`;
+  64 test binds on loopback) and b614121 (a loopback bind turns iroh's portmapper off, D13); p2mere 0.12.2 published,
+  all eleven crates (f83bb990, `IrohConfig.portmapper`, D13, D16); Graphshell 70c246df (host configs carry bind and
+  mDNS; production stays wide with mDNS on, tests loopback with mDNS off; the coop and dial binds take a bind, D18)
+  and e6fc1664 (`DjinnResident::open` takes a bind for its Distillery lane, D21); distillery a40dcc6
+  (`ResidentSettings.bind`, `BindIps` re-exported, D17); Turnstone a9ed6e38 (its one `ResidentSettings` literal, D20).
+  Counted runs, firewall count with paths and events beside a 100 ms socket sampler, each with a TCP-probe and
+  wide-UDP-probe control in the same run (D11): Murm `cargo test --workspace` 301 passed, 0 failed, 12 ignored, 0 new
+  rules, 0 wide sockets (47 before b614121); `cargo test --all-features -p mere-resident` from a fresh resolve of
+  mains, 427 passed, 0 failed, 25 ignored, 936 rules before and after, 0 wide sockets in 6,619 samples (40 before
+  distillery's change), controls 936 to 938. The wildcard default is pinned
+  (`a_real_run_binds_the_wildcard_by_default`); tests that keep a wide bind or mDNS are ignored on Windows by name with
+  their home (Murm: `a_default_bind_listens_on_every_interface`, the two mDNS binds, seed_residue's three mDNS shapes,
+  webrtc-carrier's two wildcard tests; Graphshell: the two two-instance mDNS tests). Every fix was broken and
+  restored. Notes for owners (D5 (11)), unedited: Knot `examples/k2_peer.rs:171`, `:258`,
+  `examples/knot_publish_peer.rs:107`, `:220`, `src/publish_host/tests/connections.rs:78`, `:83`,
+  `src/resident/operations.rs:171`, `tests/knot_residue.rs:260`, knot-sync `src/knot/sync.rs:4182`, `:4187`;
+  Turnstone `ports/graphshell/src/bin/g5_peer/connect.rs:51`, `serve.rs:43`, `h6_transfer_peer/destination.rs:83`,
+  `source.rs:165`, `h7_sync_peer.rs:108`, `src/place/lanes/join_live.rs:50`, its three lane tests (`:166`; `:54`,
+  `:275`; `:39`), `src/publish_service.rs:238`, `src/share_reader_service.rs:154`. Murm's clone has no hooks
+  installed (`prek install` once). C: fell to 386 GB free during the lane; D19 pruned 691 old git checkouts, and it
+  ended at 834.
