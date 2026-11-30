@@ -4119,7 +4119,7 @@ dependencies = [
 [[package]]
 name = "buckram"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "genet-flow",
  "genet-taffy",
@@ -4684,7 +4684,7 @@ dependencies = [
 [[package]]
 name = "cadency"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "cssparser",
 ]
@@ -7470,7 +7470,7 @@ dependencies = [
 [[package]]
 name = "document-session-api"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "accesskit",
  "serde",
@@ -7655,7 +7655,7 @@ dependencies = [
 [[package]]
 name = "ecmascript_atomics"
 version = "0.2.3"
-source = "git+https://github.com/merely-made/vano.git?branch=main#6223598b759eb453ef5a0022c3e3407baf81942c"
+source = "git+https://github.com/merely-made/vano.git?branch=main#1481f9eee3fa5c475c42a3e11b3e646d0cb34245"
 dependencies = [
  "ecmascript_atomics_gen_copy",
 ]
@@ -7925,7 +7925,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 [[package]]
 name = "engine-observables-api"
 version = "0.2.1"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "genet-paint-types",
  "serde",
@@ -8411,7 +8411,7 @@ dependencies = [
 [[package]]
 name = "fleece"
 version = "0.5.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "layout-dom-api",
  "serde",
@@ -8969,7 +8969,7 @@ dependencies = [
 [[package]]
 name = "genet-bole"
 version = "0.0.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "boa_engine",
  "boa_gc",
@@ -8980,7 +8980,7 @@ dependencies = [
 [[package]]
 name = "genet-browsing"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "url",
 ]
@@ -8988,7 +8988,7 @@ dependencies = [
 [[package]]
 name = "genet-compositor"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "ash",
  "bytemuck",
@@ -9017,7 +9017,7 @@ dependencies = [
 [[package]]
 name = "genet-document-resources"
 version = "0.3.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "genet-host-api",
  "layout-dom-api",
@@ -9026,7 +9026,7 @@ dependencies = [
 [[package]]
 name = "genet-documents"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "data-url",
  "document-session-api",
@@ -9052,7 +9052,7 @@ dependencies = [
 [[package]]
 name = "genet-essl"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "naga",
  "rspirv",
@@ -9061,7 +9061,7 @@ dependencies = [
 [[package]]
 name = "genet-events"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "genet-scripted-dom",
  "layout-dom-api",
@@ -9070,12 +9070,12 @@ dependencies = [
 [[package]]
 name = "genet-flow"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 
 [[package]]
 name = "genet-fontique"
 version = "0.11.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "hashbrown 0.17.2",
  "linebender_resource_handle",
@@ -9096,7 +9096,7 @@ dependencies = [
 [[package]]
 name = "genet-host-api"
 version = "0.3.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "serde",
 ]
@@ -9104,7 +9104,7 @@ dependencies = [
 [[package]]
 name = "genet-livery"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "buckram",
  "cssparser",
@@ -9128,7 +9128,7 @@ dependencies = [
 [[package]]
 name = "genet-paint-types"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "app_units",
  "euclid",
@@ -9138,7 +9138,7 @@ dependencies = [
 [[package]]
 name = "genet-parley"
 version = "0.11.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "genet-fontique",
  "harfrust 0.16.2",
@@ -9159,7 +9159,7 @@ dependencies = [
 [[package]]
 name = "genet-presenter"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "gloo-timers",
  "js-sys",
@@ -9174,7 +9174,7 @@ dependencies = [
 [[package]]
 name = "genet-render"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "accesskit",
  "document-session-api",
@@ -9189,7 +9189,7 @@ dependencies = [
 [[package]]
 name = "genet-runtime"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "cadency",
  "encoding_rs",
@@ -9221,7 +9221,7 @@ dependencies = [
 [[package]]
 name = "genet-scripted"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "encoding_rs",
  "engine-observables-api",
@@ -9249,7 +9249,7 @@ dependencies = [
 [[package]]
 name = "genet-scripted-dom"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "encoding_rs",
  "engine-observables-api",
@@ -9266,7 +9266,7 @@ dependencies = [
 [[package]]
 name = "genet-sri"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "base64 0.22.1",
  "sha2 0.11.2",
@@ -9275,7 +9275,7 @@ dependencies = [
 [[package]]
 name = "genet-static-dom"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "html5ever",
  "layout-dom-api",
@@ -9299,7 +9299,7 @@ dependencies = [
 [[package]]
 name = "genet-text"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "unicode-segmentation",
 ]
@@ -9307,7 +9307,7 @@ dependencies = [
 [[package]]
 name = "genet-vano"
 version = "0.0.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "nova_vm",
  "script-engine-api",
@@ -9316,7 +9316,7 @@ dependencies = [
 [[package]]
 name = "genet-wasm"
 version = "0.0.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "wasmi",
 ]
@@ -9324,7 +9324,7 @@ dependencies = [
 [[package]]
 name = "genet-webgl"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "genet-compositor",
  "genet-essl",
@@ -9334,7 +9334,7 @@ dependencies = [
 [[package]]
 name = "genet-winit"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -9351,7 +9351,7 @@ dependencies = [
 [[package]]
 name = "genet-wire"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "bytes",
  "futures-util",
@@ -9374,7 +9374,7 @@ dependencies = [
 [[package]]
 name = "genet-xpath"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "log",
  "markup5ever",
@@ -11717,7 +11717,7 @@ checksum = "d4345964bb142484797b161f473a503a434de77149dd8c7427788c6e13379388"
 [[package]]
 name = "layout-dom-api"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "markup5ever",
  "serde",
@@ -12050,7 +12050,7 @@ checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 [[package]]
 name = "livery"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "cadency",
  "cssparser",
@@ -13624,7 +13624,7 @@ dependencies = [
 [[package]]
 name = "netfetcher"
 version = "0.1.1"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "async-compression",
  "base64 0.22.1",
@@ -14031,7 +14031,7 @@ dependencies = [
 [[package]]
 name = "nova_vm"
 version = "1.0.0"
-source = "git+https://github.com/merely-made/vano.git?branch=main#6223598b759eb453ef5a0022c3e3407baf81942c"
+source = "git+https://github.com/merely-made/vano.git?branch=main#1481f9eee3fa5c475c42a3e11b3e646d0cb34245"
 dependencies = [
  "ahash",
  "ecmascript_atomics",
@@ -18116,7 +18116,7 @@ dependencies = [
 [[package]]
 name = "script-engine-api"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 
 [[package]]
 name = "script-wire"
@@ -18793,7 +18793,7 @@ dependencies = [
 [[package]]
 name = "small_string"
 version = "1.0.0"
-source = "git+https://github.com/merely-made/vano.git?branch=main#6223598b759eb453ef5a0022c3e3407baf81942c"
+source = "git+https://github.com/merely-made/vano.git?branch=main#1481f9eee3fa5c475c42a3e11b3e646d0cb34245"
 dependencies = [
  "wtf8",
 ]
@@ -19716,7 +19716,7 @@ checksum = "55937e1799185b12863d447f42597ed69d9928686b8d88a1df17376a097d8369"
 [[package]]
 name = "taproot"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/genet.git?branch=main#98661f217224ff40502d6e745a251dd261a59742"
+source = "git+https://github.com/merely-made/genet.git?branch=main#8501f9f77d570bf584e9eabfbc8e744e0f8c2737"
 dependencies = [
  "accesskit",
  "document-session-api",
@@ -23612,6 +23612,7 @@ dependencies = [
 [[patch.unused]]
 name = "cubek-matmul"
 version = "0.3.1"
+
 # ---- host/crates/script/app-host/guest-projection/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
