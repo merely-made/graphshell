@@ -22,6 +22,7 @@
 //! DJINN_RECEIPTS_ROOT=C:\t\receipts cargo test -p djinn --test device_directory_two_instance -- --ignored --nocapture
 //! ```
 
+#[path = "../resident_harness/mod.rs"]
 mod resident_harness;
 
 use std::time::Duration;

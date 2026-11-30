@@ -74,6 +74,7 @@
 
 #![cfg(feature = "trainer-gpu")]
 
+#[path = "../common/mod.rs"]
 mod common;
 
 use std::collections::BTreeSet;

@@ -20,6 +20,7 @@
 //! DJINN_RECEIPTS_ROOT=C:\t\receipts cargo test -p djinn --test mdns_first_contact_two_instance -- --ignored --nocapture
 //! ```
 
+#[path = "../resident_harness/mod.rs"]
 mod resident_harness;
 
 use std::collections::BTreeSet;

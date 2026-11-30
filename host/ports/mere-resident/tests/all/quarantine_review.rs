@@ -12,6 +12,7 @@
 //! custodian's own test (`djinn-custodian` credential tests).
 #![cfg(all(unix, feature = "cxf"))]
 
+#[path = "../custodian_fixture/mod.rs"]
 mod custodian_fixture;
 
 use custodian_fixture::{TestCustodian, manage_grants};
@@ -28,7 +29,7 @@ use castellan_client::custody_client::{CustodyClient, CustodyClientError};
 use castellan_client::quarantine::{QuarantineCard, ReviewAction, ReviewRequest};
 use personae::{PersonaId, ProfileId};
 use serde_json::json;
-#[path = "fixture_declarations/mod.rs"]
+#[path = "../fixture_declarations/mod.rs"]
 mod fixture_declarations;
 use std::{
     sync::{

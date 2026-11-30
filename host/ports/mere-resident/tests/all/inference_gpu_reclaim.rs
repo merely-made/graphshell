@@ -8,6 +8,7 @@
 //! inference ask. Both arms use the composed library, device gate and host.
 #![cfg(all(feature = "inference-gpu", feature = "trainer-gpu"))]
 
+#[path = "../common/mod.rs"]
 mod common;
 
 use common::*;
@@ -77,7 +78,7 @@ async fn reclaim(autodiff: bool, checkpoint: mesh::CheckpointClass) {
         let mut store = muniment::RedbBackend::open(&path).unwrap();
         let (model, tokenizer, corpus) = author_fixture(&mut store, "inference-reclaim").await;
         let mut template =
-            PromptTemplate::from_bytes(include_bytes!("fixtures/esp/smollm2-instruct-v1.json"))
+            PromptTemplate::from_bytes(include_bytes!("../fixtures/esp/smollm2-instruct-v1.json"))
                 .unwrap();
         template.system_prompt.clear();
         template.bos.clear();

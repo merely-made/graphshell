@@ -11,6 +11,7 @@
 
 #![cfg(unix)]
 
+#[path = "../resident_harness/mod.rs"]
 mod resident_harness;
 
 use std::time::{Duration, Instant};

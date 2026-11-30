@@ -7,8 +7,9 @@
 //! Real resident settings, graph key agreement, app route and supervisor leases.
 #![cfg(feature = "inference-stages")]
 
+#[path = "../common/mod.rs"]
 mod common;
-#[path = "fixtures/esp/decoder.rs"]
+#[path = "../fixtures/esp/decoder.rs"]
 mod fixture;
 
 use common::inference_door::{endpoint_name, intent, keeper_host, open_served, read_runs};
@@ -62,7 +63,7 @@ async fn save_library(data: &std::path::Path, root: &std::path::Path) -> eidetic
     .await
     .unwrap();
     let mut template =
-        PromptTemplate::from_bytes(include_bytes!("fixtures/esp/smollm2-instruct-v1.json"))
+        PromptTemplate::from_bytes(include_bytes!("../fixtures/esp/smollm2-instruct-v1.json"))
             .unwrap();
     template.bos.clear();
     template.eos.clear();

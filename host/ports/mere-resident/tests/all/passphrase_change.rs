@@ -31,7 +31,7 @@ use std::{
     time::Duration,
 };
 use zeroize::Zeroizing;
-#[path = "fixture_declarations/mod.rs"]
+#[path = "../fixture_declarations/mod.rs"]
 mod fixture_declarations;
 const OLD: &str = "Old local fixture";
 // Deliberately exercise exact Linux helper output, including two spaces and a glob.

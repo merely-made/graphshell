@@ -12,8 +12,9 @@
 
 #![cfg(feature = "inference")]
 
+#[path = "../common/mod.rs"]
 mod common;
-#[path = "fixtures/esp/decoder.rs"]
+#[path = "../fixtures/esp/decoder.rs"]
 mod decoder_fixture;
 
 use std::sync::Arc;
@@ -81,7 +82,7 @@ async fn save_library(data_root: &std::path::Path) -> eidetic::ManifestId {
     .await
     .unwrap();
     let mut template =
-        PromptTemplate::from_bytes(include_bytes!("fixtures/esp/smollm2-instruct-v1.json"))
+        PromptTemplate::from_bytes(include_bytes!("../fixtures/esp/smollm2-instruct-v1.json"))
             .unwrap();
     template.system_prompt.clear();
     template.user.prefix = "t1 ".into();
@@ -1390,7 +1391,7 @@ async fn save_pinned_answer_model(data_root: &std::path::Path) -> eidetic::Manif
     let directory =
         std::path::PathBuf::from(std::env::var_os("ESP_SMOLLM2_DIR").expect("ESP_SMOLLM2_DIR"));
     let reference: serde_json::Value =
-        serde_json::from_slice(include_bytes!("fixtures/esp/smollm2_360m_reference.json")).unwrap();
+        serde_json::from_slice(include_bytes!("../fixtures/esp/smollm2_360m_reference.json")).unwrap();
     let read = |name: &str| {
         let bytes = std::fs::read(directory.join(name)).unwrap();
         assert_eq!(
@@ -1429,7 +1430,7 @@ async fn save_pinned_answer_model(data_root: &std::path::Path) -> eidetic::Manif
     .unwrap();
     drop(weights);
     let template =
-        PromptTemplate::from_bytes(include_bytes!("fixtures/esp/smollm2-instruct-v1.json"))
+        PromptTemplate::from_bytes(include_bytes!("../fixtures/esp/smollm2-instruct-v1.json"))
             .unwrap();
     let template = save_typed(
         &mut library,
@@ -1475,11 +1476,11 @@ async fn save_cross_source_answer_model(data_root: &std::path::Path) -> eidetic:
     let qwen3 = std::env::var_os("DJINN_CROSS_SOURCE_QWEN3").is_some();
     let qwen15 = std::env::var_os("DJINN_CROSS_SOURCE_QWEN15").is_some();
     let reference: serde_json::Value = serde_json::from_slice(if qwen15 {
-        include_bytes!("fixtures/esp/qwen2_5_1_5b_instruct_artifacts.json").as_slice()
+        include_bytes!("../fixtures/esp/qwen2_5_1_5b_instruct_artifacts.json").as_slice()
     } else if qwen3 {
-        include_bytes!("fixtures/esp/qwen3_0_6b_artifacts.json").as_slice()
+        include_bytes!("../fixtures/esp/qwen3_0_6b_artifacts.json").as_slice()
     } else {
-        include_bytes!("fixtures/esp/qwen2_5_0_5b_instruct_artifacts.json").as_slice()
+        include_bytes!("../fixtures/esp/qwen2_5_0_5b_instruct_artifacts.json").as_slice()
     })
     .unwrap();
     let read = |name: &str| {
@@ -1555,9 +1556,9 @@ async fn save_cross_source_answer_model(data_root: &std::path::Path) -> eidetic:
         imported
     };
     let template = PromptTemplate::from_bytes(if qwen3 {
-        include_bytes!("fixtures/esp/qwen3_non_thinking_v1.json").as_slice()
+        include_bytes!("../fixtures/esp/qwen3_non_thinking_v1.json").as_slice()
     } else {
-        include_bytes!("fixtures/esp/qwen2_5_instruct_v1.json").as_slice()
+        include_bytes!("../fixtures/esp/qwen2_5_instruct_v1.json").as_slice()
     })
     .unwrap();
     let template = eidetic::typed::save_typed(

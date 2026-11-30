@@ -34,6 +34,7 @@
 //! `ManualClock` here, because a lease is a wall-clock promise and a receipt
 //! taken on a hand-set clock would not be a receipt about this device.
 
+#[path = "../common/mod.rs"]
 mod common;
 
 use std::collections::BTreeSet;

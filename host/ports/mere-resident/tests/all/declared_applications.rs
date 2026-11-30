@@ -70,7 +70,7 @@ async fn serve(wallet: &Path, extra: Vec<AppGrant>, catalog: AppEndpointCatalog)
     let grants = AppRouteGrants::new(AllowedAppRoutes::none());
     mere_resident::custody::grant(&grants).unwrap();
     let mut policy: Vec<AppGrant> =
-        serde_json::from_str(include_str!("fixtures/owner_applications.json")).unwrap();
+        serde_json::from_str(include_str!("../fixtures/owner_applications.json")).unwrap();
     policy.extend(extra);
     mere_resident::applications::install(
         &grants,

@@ -7,6 +7,7 @@
 //! The sync host's residue verdict on the audit's four shapes (Q052): what it
 //! judges, and that every hit it does not judge is still reported.
 
+#[path = "../residue_verdict/mod.rs"]
 mod residue_verdict;
 
 use residue_verdict::{OUTER_FRAME, Reason, Run, Unjudged, own_blocks, unjudged};

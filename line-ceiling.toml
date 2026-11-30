@@ -311,11 +311,11 @@ path = "host/ports/mere-resident/src/sync/personal_sync_host.rs"
 reason = "Resident owner of Graphshell's durable personal-graph replica. Existing source-size debt; a responsibility split must preserve PersonalSyncHostConfig, PersonalSyncHostError, PersonalSyncHost and existing module visibility."
 
 [[exception]]
-path = "host/ports/mere-resident/tests/inference_automatic.rs"
+path = "host/ports/mere-resident/tests/all/inference_automatic.rs"
 reason = "Real resident settings, graph key agreement, app route and supervisor leases. Existing source-size debt; a responsibility split must preserve existing entry points, fixture identity and module visibility."
 
 [[exception]]
-path = "host/ports/mere-resident/tests/inference_route.rs"
+path = "host/ports/mere-resident/tests/all/inference_route.rs"
 reason = "The resident inference lane through Djinn's application door (resident inference and recall plan, I1): a resident with the lane on answers an ask over inference.ask to Turnstone's. Existing source-size debt; a responsibility split must preserve existing entry points, fixture identity and module visibility."
 
 [[exception]]

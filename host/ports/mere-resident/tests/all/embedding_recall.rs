@@ -5,8 +5,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Explicit separate-process qualification of the real resident recall route.
 #![cfg(feature = "inference-embedding")]
+#[path = "../common/mod.rs"]
 mod common;
-#[path = "fixtures/esp/decoder.rs"]
+#[path = "../fixtures/esp/decoder.rs"]
 mod decoder_fixture;
 use common::inference_door::{endpoint_name, intent, keeper_host, open, read_runs};
 use common::{lane, lending, open_vault, owner, profile, write_device_settings};
@@ -27,7 +28,7 @@ use std::{
     time::Duration,
 };
 
-const CORPUS: &str = include_str!("fixtures/embedding/retained-paraphrases-v1.json");
+const CORPUS: &str = include_str!("../fixtures/embedding/retained-paraphrases-v1.json");
 fn settings(model: &str) -> EmbeddingRecallSettings {
     EmbeddingRecallSettings {
         provider: EmbeddingRecallProvider::Library {
@@ -91,7 +92,7 @@ async fn seed_generation_model(root: &Path, data: &Path) -> eidetic::ManifestId 
     .await
     .unwrap();
     let mut template =
-        PromptTemplate::from_bytes(include_bytes!("fixtures/esp/smollm2-instruct-v1.json"))
+        PromptTemplate::from_bytes(include_bytes!("../fixtures/esp/smollm2-instruct-v1.json"))
             .unwrap();
     template.system_prompt.clear();
     template.user.prefix = "t1 ".into();

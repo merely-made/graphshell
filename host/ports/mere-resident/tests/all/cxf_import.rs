@@ -9,6 +9,7 @@
 //! credential catalog, parses and commits it (custody isolation plan, H2).
 #![cfg(all(unix, feature = "cxf"))]
 
+#[path = "../custodian_fixture/mod.rs"]
 mod custodian_fixture;
 
 use custodian_fixture::{TestCustodian, manage_grants};
@@ -22,7 +23,7 @@ use castellan_client::custody_client::{CustodyClient, CustodyClientError};
 use personae::{PersonaId, ProfileId};
 use serde_json::{Value, json};
 use std::sync::Arc;
-#[path = "fixture_declarations/mod.rs"]
+#[path = "../fixture_declarations/mod.rs"]
 mod fixture_declarations;
 
 const PASSPHRASE: &str = "synthetic custody wire receipt";

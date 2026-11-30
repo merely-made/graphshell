@@ -56,6 +56,7 @@
 
 #![cfg(feature = "trainer")]
 
+#[path = "../common/mod.rs"]
 mod common;
 
 use std::collections::BTreeSet;

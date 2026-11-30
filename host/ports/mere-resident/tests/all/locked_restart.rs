@@ -11,6 +11,7 @@
 
 #![cfg(windows)]
 
+#[path = "../resident_harness/mod.rs"]
 mod resident_harness;
 
 use std::path::{Path, PathBuf};

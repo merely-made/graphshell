@@ -6,6 +6,7 @@
 
 //! The resident Distillery board through Djinn's admitted Chronicle route.
 
+#[path = "../common/mod.rs"]
 mod common;
 
 use std::sync::{Arc, mpsc};
