@@ -560,9 +560,13 @@ impl IntentSink for ReservoirEndpoint {
                     .duration_since(UNIX_EPOCH)
                     .map(|elapsed| elapsed.as_millis() as u64)
                     .unwrap_or_default();
+                let vault = match &self.routes {
+                    Some(routes) => routes.check_enrollment(domain.as_str())?,
+                    None => None,
+                };
                 let result = self.run(async {
                     self.shared.store().await?
-                        .ensure(domain, created_at_ms)
+                        .ensure_with_vault(domain, created_at_ms, vault)
                         .await.map_err(|error| error.to_string())
                 });
                 match result {
@@ -676,6 +680,102 @@ mod tests {
         assert_eq!(reopened.meres().await.unwrap(), vec![record.clone()]);
         assert_eq!(keys.open_sessions(&root, record.id).unwrap().get("saved").await.unwrap().unwrap(), b"private session");
         assert_eq!(keys.open_archive(&root, record.id).unwrap().get("saved").await.unwrap().unwrap(), b"private archive");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_domain_vault_locks_its_open_route_and_survives_a_restart() {
+        use crate::domain_registry::{Authority, DomainRegistration, DomainRegistry};
+        use crate::door::app_broker::AppEndpointCatalog;
+        use crate::resident_mere::fixture::{VAULT_PASSPHRASE, retained_custody};
+        use djinn::door::app_admission::AllowedAppRoutes;
+        use djinn::door::app_admission::AppRouteGrants;
+
+        let temp = tempfile::tempdir().unwrap();
+        let person = persona(0x5336_77);
+        let (host, _) = retained_custody(temp.path());
+        let vault =
+            ReservoirCustody::new(host.clone(), temp.path().join("retained-custody"), person);
+        let id = vault.vault_id().unwrap();
+        let registration = DomainRegistration::new(
+            "music",
+            AppId::new("woodshed"),
+            "v1",
+            Authority::graph(Arc::new(|_| Ok(()))),
+        )
+        .with_vault(id);
+        let registry = DomainRegistry::new().register(registration).unwrap();
+        let app_catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
+        let grants = AppRouteGrants::new(AllowedAppRoutes::none());
+        crate::applications::install(
+            &grants,
+            vec![crate::applications::grant_for(
+                &AppId::new("woodshed"),
+                &mere_client_declaration(),
+                None,
+            )],
+        );
+        let routes = || {
+            MereRoutes::new(
+                temp.path().into(),
+                person,
+                app_catalog.clone(),
+                grants.clone(),
+            )
+        };
+        let opted = routes()
+            .with_registry(&registry)
+            .unwrap()
+            .with_domain_vault(id, vault)
+            .unwrap();
+        let reservoir = ResidentReservoir::open_fixture(temp.path(), person)
+            .await
+            .unwrap();
+        let mut catalog = ResidentEndpointCatalog::new();
+        reservoir
+            .register(&mut catalog, Some(opted.clone()))
+            .unwrap();
+        let context = AdmittedEndpointContext::new(ProjectionSession("fixture".into()), [9; 32]);
+        let mut endpoint = catalog.open(RESIDENT_RESERVOIR_ROUTE, &context).unwrap();
+        let request = ReservoirEndpoint::request();
+        let before = endpoint.snapshot(request.clone()).unwrap();
+        host.lock_vault().unwrap();
+        assert!(endpoint.invoke(ensure(&before, "music")).is_err());
+        assert!(reservoir.meres().await.unwrap().is_empty());
+        host.unlock_vault(castellan::custody::UnlockMethod::Passphrase(
+            VAULT_PASSPHRASE,
+        ))
+        .unwrap();
+        assert_eq!(
+            endpoint.invoke(ensure(&before, "music")).unwrap(),
+            IntentResult::Accepted
+        );
+        let record = reservoir.meres().await.unwrap().remove(0);
+        assert_eq!(record.vault, Some(id));
+        let app = crate::resident_mere::fixture::context("woodshed");
+        let mut open = app_catalog
+            .update(|routes| routes.open("mere/music", &app))
+            .await
+            .unwrap();
+        let summary = open.describe().projections[0].request.clone();
+        open.snapshot(summary.clone()).unwrap();
+        host.lock_vault().unwrap();
+        assert!(endpoint.snapshot(request).is_ok());
+        assert!(open.snapshot(summary.clone()).is_err());
+        assert!(opted.serve(&record).await.is_err());
+        host.unlock_vault(castellan::custody::UnlockMethod::Passphrase(
+            VAULT_PASSPHRASE,
+        ))
+        .unwrap();
+        opted.serve(&record).await.unwrap();
+        open.snapshot(summary).unwrap();
+        drop((open, endpoint, catalog, opted, reservoir));
+        let reopened = ResidentReservoir::open_fixture(temp.path(), person)
+            .await
+            .unwrap();
+        let record = reopened.meres().await.unwrap().remove(0);
+        let ordinary = routes();
+        ordinary.load_access(&reopened).await.unwrap();
+        assert!(ordinary.serve(&record).await.is_err());
     }
 
     #[tokio::test(flavor = "multi_thread")]

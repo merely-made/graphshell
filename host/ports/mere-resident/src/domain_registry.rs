@@ -201,6 +201,8 @@ pub struct DomainRegistration {
     /// The grammar version, shown in status.
     pub version: &'static str,
     pub authority: Authority,
+    vault: Option<uuid::Uuid>,
+    causal_history: bool,
 }
 
 impl DomainRegistration {
@@ -215,11 +217,31 @@ impl DomainRegistration {
             owner,
             version,
             authority,
+            vault: None,
+            causal_history: false,
         }
     }
 }
 
 impl DomainRegistration {
+    /// This product authors its graph on the signed per-mere log everywhere it is installed.
+    pub fn with_causal_history(mut self) -> Self {
+        self.causal_history = true;
+        self
+    }
+
+    pub fn causal_history(&self) -> bool { self.causal_history }
+
+    /// Require this vault when creating and serving the domain.
+    pub fn with_vault(mut self, id: uuid::Uuid) -> Self {
+        self.vault = Some(id);
+        self
+    }
+
+    pub fn vault(&self) -> Option<uuid::Uuid> {
+        self.vault
+    }
+
     /// Run this registration's complete-candidate check over `graph`, as a route would
     /// on an edit or a load. A guest authority without an installed guest refuses with
     /// [`PENDING`].
@@ -370,6 +392,8 @@ impl DomainRegistry {
 /// What the resident knows about one installed registration.
 #[derive(Clone)]
 pub(crate) struct Installed {
+    pub causal_history: bool,
+    pub vault: Option<uuid::Uuid>,
     pub owner: Option<AppId>,
     pub version: &'static str,
     pub kind: &'static str,

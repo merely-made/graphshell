@@ -41,6 +41,7 @@ const LOCKED: &str = "The vault is locked; page text is not being kept or read."
 #[derive(Clone)]
 pub struct RetainedSealing {
     pub(crate) sealer: SharedSealer,
+    pub(crate) vault: Option<(uuid::Uuid, SharedSealer)>,
     pub(crate) gate: Arc<dyn RetainedCustody>,
 }
 
@@ -48,6 +49,7 @@ impl RetainedSealing {
     /// No wallet is composed: nothing is written, and the person is told why.
     pub fn unconfigured() -> Self {
         Self {
+            vault: None,
             sealer: Arc::new(Refusing),
             gate: Arc::new(Refusing),
         }
@@ -83,6 +85,7 @@ impl RetainedSealing {
             profile,
         });
         Self {
+            vault: None,
             sealer: custody.clone(),
             gate: custody,
         }
@@ -90,7 +93,11 @@ impl RetainedSealing {
 
     /// An explicit sealer and gate, for tests that supply their own.
     pub fn with(sealer: SharedSealer, gate: Arc<dyn RetainedCustody>) -> Self {
-        Self { sealer, gate }
+        Self {
+            sealer,
+            gate,
+            vault: None,
+        }
     }
 }
 

@@ -61,10 +61,7 @@ impl MereShared {
                 pandect::open_mere_retained_backend(&self.shared_root, self.persona, self.mere)
                     .map(|backend| {
                         RetainedText::new(
-                            pandect::SealedValues::new(
-                                backend,
-                                Arc::clone(&self.retained_sealing.sealer),
-                            ),
+                            self.retained_sealing.values(backend),
                             Arc::clone(&self.retained_sealing.gate),
                         )
                     })

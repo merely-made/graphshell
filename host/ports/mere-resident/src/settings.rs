@@ -483,6 +483,9 @@ pub struct ResidentContentSettings {
     pub root: Option<PathBuf>,
     /// How often unleased bytes are considered for collection.
     pub gc_interval_seconds: u64,
+    /// Maximum ciphertext bytes kept after fetching domain media on this device.
+    /// A zero budget allows an open without keeping a copy. Origin bodies are pinned separately.
+    pub domain_cache_bytes: u64,
 }
 
 impl ResidentContentSettings {
@@ -497,6 +500,7 @@ impl Default for ResidentContentSettings {
             retained_persona: None,
             root: None,
             gc_interval_seconds: 300,
+            domain_cache_bytes: 256 * 1024 * 1024,
         }
     }
 }
@@ -511,6 +515,13 @@ pub struct ReservoirLaneSettings {
     /// The wallet persona whose reservoir this resident holds. Unset means the
     /// sole persona in the wallet's index, which custody discloses.
     pub persona: Option<personae::PersonaId>,
+    /// Device-local installed custodian client files for independently unlocked domains.
+    /// A new registered mere records the custodian's public identity at enrollment.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub domain_vaults: std::collections::BTreeMap<String, PathBuf>,
+    /// Opt enrolled products into a fresh signed log. Existing journals are retained.
+    #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub causal_domains: std::collections::BTreeSet<String>,
     /// Offer web-address handoff to the receiving device's default browser.
     /// Profile-local, opt-in and read at resident startup; no executable paths.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -541,6 +552,8 @@ impl Default for ReservoirLaneSettings {
         Self {
             enabled: true,
             persona: None,
+            domain_vaults: Default::default(),
+            causal_domains: Default::default(),
             open_web_addresses: false,
             turnstone_view_handoff: false,
         }

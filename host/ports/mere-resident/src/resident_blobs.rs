@@ -65,6 +65,10 @@ struct ScopeOwners {
 /// The device host's single physical iroh store and serving authorizer.
 #[derive(Clone)]
 pub struct ResidentBlobCustody {
+    domain_cache:
+        Arc<tokio::sync::OnceCell<crate::sync::personal_sync_host::domain_media::DomainMediaCache>>,
+    domain_cache_path: PathBuf,
+    domain_cache_bytes: u64,
     root: PathBuf,
     migration_root: PathBuf,
     owners_path: PathBuf,
@@ -94,6 +98,9 @@ impl ResidentBlobCustody {
         let owners_path = content_root.join("scope-owners.json");
         let owners = load_owners(&owners_path)?;
         Ok(Self {
+            domain_cache: Default::default(),
+            domain_cache_path: content_root.join("domain-media.redb"),
+            domain_cache_bytes: settings.domain_cache_bytes,
             root,
             migration_root: content_root.join("migrations"),
             owners_path,
@@ -101,6 +108,24 @@ impl ResidentBlobCustody {
             blobs: Arc::new(blobs),
             readers: BlobReadAuthorizer::new(),
         })
+    }
+
+    /// All meres share this device's fetched-media budget.
+    pub async fn domain_media_cache(
+        &self,
+    ) -> Result<&crate::sync::personal_sync_host::domain_media::DomainMediaCache, String> {
+        self.domain_cache
+            .get_or_try_init(|| async {
+                if let Some(dir) = self.domain_cache_path.parent() {
+                    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                }
+                crate::sync::personal_sync_host::domain_media::DomainMediaCache::open(
+                    &self.domain_cache_path,
+                    self.domain_cache_bytes,
+                )
+                .await
+            })
+            .await
     }
 
     /// Record that `owner` holds `scope`, for the blob door route. The first

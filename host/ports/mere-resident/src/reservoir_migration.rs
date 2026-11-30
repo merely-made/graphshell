@@ -129,9 +129,12 @@ pub(super) async fn open(
             if legacy {
                 let index = index.expect("legacy catalog bytes");
                 // Validate ownership before recording even the preparation marker.
-                ReservoirStore::<_, pandect::Author>::open(raw.clone(), keys.persona)
+                let catalog = ReservoirStore::<_, pandect::Author>::open(raw.clone(), keys.persona)
                     .await
                     .map_err(message)?;
+                if catalog.meres().any(|record| record.vault.is_some()) {
+                    return Err("legacy plaintext catalog contains a domain vault binding".into());
+                }
                 let id = match preparing {
                     Some(Phase::Preparing(id)) => id,
                     None => {

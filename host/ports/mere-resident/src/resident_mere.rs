@@ -111,6 +111,8 @@ fn now_secs() -> u64 {
 
 fn install(registration: &DomainRegistration) -> Installed {
     Installed {
+        causal_history: registration.causal_history(),
+        vault: registration.vault(),
         owner: Some(registration.owner.clone()),
         version: registration.version,
         kind: registration.authority.kind(),
@@ -138,7 +140,19 @@ struct PersonaLaunch {
     browsing_idle_gap_ms: u64,
 }
 
+mod causal_endpoint;
+mod domain_replication;
+mod domain_vaults;
+
 struct Routes {
+    domain_blobs: Option<crate::resident_blobs::ResidentBlobCustody>,
+    causal_domains: BTreeSet<String>,
+    domain_transport: Option<(
+        Arc<crate::sync::personal_sync_host::PersonalSyncHost>,
+        Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
+    )>,
+    causal_served: Mutex<BTreeMap<String, Arc<crate::sync::domain_graph::GraphReplica<Protected<RedbBackend>>>>>,
+    configured_vaults: domain_vaults::ConfiguredVaults,
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
     coop_relays: Vec<transport::p2panda_transport::RelayUrl>,
     shared_root: PathBuf,
@@ -163,12 +177,39 @@ struct Routes {
     served: Mutex<BTreeMap<String, Arc<MereShared>>>,
     access: Mutex<BTreeMap<(MereId, AppId), MereApplicationAccess>>,
     keys: std::sync::OnceLock<ReservoirCustody>,
+    vaults: BTreeMap<uuid::Uuid, ReservoirCustody>,
     /// How each mere's retained page text is sealed, and whether it may be
     /// written now. Unconfigured by default: nothing is written in plaintext.
     retained: crate::retained_custody::RetainedSealing,
 }
 
 impl MereRoutes {
+    /// Select fresh causal stores for registered products. Their former journals stay on disk.
+    pub fn with_causal_domains(mut self, domains: BTreeSet<String>) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure domains before serving")
+            .causal_domains = domains;
+        self
+    }
+
+    pub fn with_domain_blobs(mut self, blobs: crate::resident_blobs::ResidentBlobCustody) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure media before serving")
+            .domain_blobs = Some(blobs);
+        self
+    }
+
+    pub fn with_domain_transport(
+        mut self,
+        sync: Option<Arc<crate::sync::personal_sync_host::PersonalSyncHost>>,
+        identity: Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
+    ) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure transport before serving")
+            .domain_transport = sync.map(|sync| (sync, identity));
+        self
+    }
+
     /// Seal retained page text through `sealing` (the custodian's retained
     /// payload lane) and pause keeping while it is locked or unavailable.
     /// Composed before any route is served.
@@ -180,6 +221,24 @@ impl MereRoutes {
             .expect("compose retained sealing before serving routes")
             .retained = sealing;
         self
+    }
+
+    /// Supply the independent custody handle for a registered domain vault.
+    /// Opening a route still requires its persona and its catalog binding.
+    pub fn with_domain_vault(
+        mut self,
+        id: uuid::Uuid,
+        vault: ReservoirCustody,
+    ) -> Result<Self, String> {
+        if vault.persona != self.persona() {
+            return Err("domain vault belongs to another persona".into());
+        }
+        let routes =
+            Arc::get_mut(&mut self.inner).expect("compose domain custody before serving routes");
+        if routes.vaults.insert(id, vault).is_some() {
+            return Err("duplicate domain vault".into());
+        }
+        Ok(self)
     }
 
     /// Install a domain registry before serving routes: each registration's
@@ -259,6 +318,10 @@ impl MereRoutes {
     ) -> Self {
         Self {
             inner: Arc::new(Routes {
+                domain_blobs: None,
+                causal_domains: Default::default(),
+                domain_transport: None,
+                causal_served: Default::default(),
                 coop_custody: None,
                 coop_relays: Vec::new(),
                 shared_root,
@@ -280,6 +343,8 @@ impl MereRoutes {
                 served: Mutex::new(BTreeMap::new()),
                 access: Mutex::new(BTreeMap::new()),
                 keys: std::sync::OnceLock::new(),
+                vaults: BTreeMap::new(),
+                configured_vaults: Default::default(),
                 retained: crate::retained_custody::RetainedSealing::unconfigured(),
             }),
         }
@@ -431,6 +496,8 @@ impl MereRoutes {
             .insert(
                 domain.into(),
                 Installed {
+                    causal_history: false,
+                vault: None,
                     owner: None,
                     version: "",
                     kind: "graph",
@@ -467,8 +534,6 @@ impl MereRoutes {
     pub async fn serve(&self, mere: &MereRecord) -> Result<ResidentEndpointRoute, String> {
         let keys = self.inner.keys.get()
             .ok_or("load reservoir access decisions before serving mere routes")?;
-        let sessions_seal = keys.sessions(mere.id);
-        sessions_seal.gate.writable()?;
         if mere.persona != self.inner.persona
             || mere.id != MereId::derive(mere.persona, &mere.domain)
         {
@@ -490,6 +555,27 @@ impl MereRoutes {
             }
             .to_string());
         }
+        if self.uses_causal_store(mere)? {
+            return self.serve_causal(mere, keys).await;
+        }
+        let enrollment = self.domain_vault(&domain, mere.vault)?;
+        let mut retained = self.inner.retained.clone();
+        let scoped;
+        let keys = if let Some((id, vault)) = enrollment {
+            if mere.vault != Some(id) {
+                return Err("domain vault registration differs from the stored binding".into());
+            }
+            scoped = keys.with_domain_vault(id, &vault)?;
+            retained = retained.require_vault(
+                id,
+                (vault.for_lane)(format!("mere.domain-vault/{id}/{}/retained", mere.id)),
+            );
+            &scoped
+        } else {
+            keys
+        };
+        let sessions_seal = keys.sessions(mere.id);
+        sessions_seal.gate.writable()?;
         let catalog = self
             .inner
             .catalog
@@ -532,7 +618,7 @@ impl MereRoutes {
             mere: mere.id,
             retained: OnceCell::new(),
             retained_write: Mutex::new(()),
-            retained_sealing: self.inner.retained.clone(),
+            retained_sealing: retained,
         });
         let ambient = ResidentEndpointRoute::new(ambient_mere_route_id(&domain), MERE_NOTICE_POLL)
             .map_err(|error| error.to_string())?;

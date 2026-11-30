@@ -22,15 +22,23 @@ pub type Protected<B> = Custodied<SealedValues<B>>;
 #[derive(Clone)]
 pub struct ReservoirCustody {
     pub(crate) persona: PersonaId,
-    for_lane: Arc<dyn Fn(String) -> RetainedSealing + Send + Sync>,
+    authority: Option<[u8; 32]>,
+    vault_id: Option<uuid::Uuid>,
+    pub(crate) for_lane: Arc<dyn Fn(String) -> RetainedSealing + Send + Sync>,
 }
 
 impl ReservoirCustody {
     pub fn new(host: Arc<dyn ResidentCustody>, wallet_root: PathBuf, persona: PersonaId) -> Self {
         let profile = host.current_profile_id();
         let master = host.master_public_key().to_bytes();
+        let namespace = uuid::Uuid::from_u128(0x6d657265_646f_6d61_696e_7661756c7401);
+        let mut binding = persona.as_uuid().as_bytes().to_vec();
+        binding.extend_from_slice(&master);
+        binding.extend_from_slice(profile.0.as_bytes());
         Self {
             persona,
+            authority: Some(master),
+            vault_id: Some(uuid::Uuid::new_v5(&namespace, &binding)),
             for_lane: Arc::new(move |lane| {
                 RetainedSealing::in_lane(
                     host.clone(),
@@ -42,6 +50,36 @@ impl ReservoirCustody {
                 )
             }),
         }
+    }
+
+    /// Stable identifier used to enroll this independently managed wallet.
+    pub fn vault_id(&self) -> Option<uuid::Uuid> {
+        self.vault_id
+    }
+
+    /// Bind an independently released custodian to an opted-in mere.
+    pub(crate) fn with_domain_vault(&self, id: uuid::Uuid, vault: &Self) -> Result<Self, String> {
+        if vault.vault_id.is_some_and(|actual| actual != id) {
+            return Err(
+                "the supplied custody identity does not match the enrolled domain vault".into(),
+            );
+        }
+        if self.persona != vault.persona
+            || self.authority.is_some() && self.authority == vault.authority
+        {
+            return Err("a domain vault requires independent custody for this persona".into());
+        }
+        let persona = self.for_lane.clone();
+        let domain = vault.for_lane.clone();
+        Ok(Self {
+            persona: self.persona,
+            authority: self.authority,
+            vault_id: self.vault_id,
+            for_lane: Arc::new(move |lane| {
+                let inside = domain(format!("mere.domain-vault/{id}/{lane}"));
+                persona(lane).require_vault(id, inside)
+            }),
+        })
     }
 
     /// Open the persona's sealed catalog under the shared root.
@@ -95,6 +133,8 @@ impl ReservoirCustody {
     pub fn fixture(persona: PersonaId) -> Self {
         Self {
             persona,
+            authority: None,
+            vault_id: None,
             for_lane: Arc::new(move |lane| {
                 RetainedSealing::with(
                     Arc::new(
@@ -112,11 +152,34 @@ impl ReservoirCustody {
     }
 }
 
+struct BothGates(
+    Arc<dyn catchment::StoreCustody>,
+    Arc<dyn catchment::StoreCustody>,
+);
+
+impl catchment::StoreCustody for BothGates {
+    fn writable(&self) -> Result<(), String> {
+        self.0.writable()?;
+        self.1.writable()
+    }
+}
+
 impl RetainedSealing {
+    pub(crate) fn require_vault(mut self, id: uuid::Uuid, inside: Self) -> Self {
+        self.vault = Some((id, inside.sealer));
+        self.gate = Arc::new(BothGates(self.gate, inside.gate));
+        self
+    }
+
+    pub(crate) fn values<B>(&self, raw: B) -> SealedValues<B> {
+        let values = SealedValues::new(raw, self.sealer.clone());
+        match &self.vault {
+            Some((id, vault)) => values.with_domain_vault(*id, vault.clone()),
+            None => values,
+        }
+    }
+
     pub(crate) fn protect<B>(&self, backend: B) -> Protected<B> {
-        Custodied::new(
-            SealedValues::new(backend, self.sealer.clone()).with_chunking(),
-            self.gate.clone(),
-        )
+        Custodied::new(self.values(backend).with_chunking(), self.gate.clone())
     }
 }

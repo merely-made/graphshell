@@ -172,7 +172,7 @@ custody-wire.workspace = true
 muniment.workspace = true
 notochord.workspace = true
 # The personal graph replica and events, and access history (engine split D69).
-catchment = { workspace = true, features = ["store"] }
+catchment = { workspace = true, features = ["replication"] }
 pandect = { workspace = true, features = ["personal-sync"] }
 # Sessions over the kernel graph with incipit's hooks, and the surface readers
 # (engine split D256, D267).
