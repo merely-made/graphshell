@@ -68,7 +68,7 @@ the tests Mark named reach the transport through those hosts and not through the
   in the same run shows in it (D11); a test pins the wildcard default for real
   runs; each test that keeps a wide bind or mDNS says so by name and carries its home (Linux host or installed
   build); Graphshell resolves the Murm commit from `branch = "main"` with no pin.
-- Needs: L1. Rulings: D1; D5 (3), (4), (11); D11 to D18.
+- Needs: L1. Rulings: D1; D5 (3), (4), (11); D11 to D18; D20; D21.
 
 ### L3. A lane's build spends less
 - The hooked commit builds in the worktree's one build directory, not a third one (`l7f-gs-hooks` beside
@@ -315,6 +315,27 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   pruning by hand. Outcome: *New.*
 
   Links: plans long-runs L3 · summary Cargo's git checkouts stay pruned to two days and three per repository.
+
+- **D20. L2 makes Turnstone's one-line distillery fix itself (Mark, 2026-11-30):** distillery's `ResidentSettings`
+  gains a required `bind` (D17), and the type deliberately has no `Default`, so every literal names it. The one
+  literal outside distillery and Graphshell is Turnstone's `src/distillery_installed_surface.rs:149`, behind its
+  `inference` feature, which would fail on its next fresh resolve. "L2 adds Turnstone's one line (Recommended)": the
+  lane adds `bind: BindIps::WILDCARD` there, checks it with the feature, and it lands right after distillery, so
+  Turnstone is never red. Against a note to Turnstone's owner, as D5 (11) does for the wide-bind sites, which leaves
+  its build red until someone applies it, and against a serde default on the field, which breaks the type's rule that
+  every caller states its settings. Outcome: refines D5 (11): a dependency change that breaks a consumer's build gets
+  the consumer's one-line fix in the same landing; a note covers only what still builds.
+
+  Links: draws on long-runs D5, long-runs D17 · plans long-runs L2 · summary A change that breaks another repository's build lands with that repository's fix.
+
+- **D21. The resident's bind reaches distillery through an explicit parameter (Mark, 2026-11-30):** no test calls
+  `ResidentDistillery` directly; it is reached through `DjinnResident::open` and `open_deferred_inference`, called by
+  two production binaries and 27 times in tests. "A bind parameter (Recommended)": both take `bind: BindIps`; the
+  binaries pass the wildcard, the tests loopback; nothing persisted changes. Against a `#[serde(skip)]` field on
+  `OwnerSettings` defaulting to the wildcard, a runtime knob on the owner's settings type that defaults silently.
+  Outcome: applies D5 (3).
+
+  Links: draws on long-runs D5, long-runs D17 · plans long-runs L2 · summary The resident's callers say where its distillery endpoint binds.
 
 ## Open questions
 
