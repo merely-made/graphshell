@@ -68,7 +68,7 @@ the tests Mark named reach the transport through those hosts and not through the
   in the same run shows in it (D11); a test pins the wildcard default for real
   runs; each test that keeps a wide bind or mDNS says so by name and carries its home (Linux host or installed
   build); Graphshell resolves the Murm commit from `branch = "main"` with no pin.
-- Needs: L1. Rulings: D1; D5 (3), (4), (11); D11 to D16.
+- Needs: L1. Rulings: D1; D5 (3), (4), (11); D11 to D18.
 
 ### L3. A lane's build spends less
 - The hooked commit builds in the worktree's one build directory, not a third one (`l7f-gs-hooks` beside
@@ -280,6 +280,27 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   others carry no change. Against p2mere-net alone, which breaks the repository's release rule. Outcome: refines D13.
 
   Links: draws on long-runs D13 · plans long-runs L2 · summary p2mere's portmapper release moves all eleven packages to 0.12.2.
+
+- **D17. L2 widens to distillery's resident bind (Mark, 2026-11-29):** Graphshell's counted run against Murm
+  b614121 passed 427, failed 0, ignored 25, and added no firewall rule, but the D11 sampler saw 40 wide UDP sockets
+  (26 IPv4, 14 IPv6) from six test executables (`distillery_chronicle_route`, `distillery_lane`, `distillery_trainer`,
+  `distillery_trainer_gpu`, `inference_automatic`, `inference_route`): `ResidentDistillery` calls distillery's
+  `InstalledAuthority::bind_resident`, which binds Murm's transport with no bind setting (distillery
+  `crates/distillery/src/installed.rs:331` at d916d6d). "Widen L2 to distillery (Recommended)": the settings
+  `bind_resident` takes gain a bind field, defaulting to the wildcard; `ResidentDistillery` passes loopback in tests
+  and the wildcard in real runs, and the sampler reads zero. Against recording the 40 as an exception and giving
+  distillery its own pass later. Outcome: applies D1.
+
+  Links: draws on long-runs D1, long-runs D11 · plans long-runs L2 · summary Distillery's resident bind takes the setting, so no single-host test binds wide.
+
+- **D18. Graphshell's remaining wide binds take a bind parameter (Mark, 2026-11-29):** two binds no counted test
+  reaches stay wide: `resident_projection::bind_dial_transport`, which has no callers, and graphshell-host's
+  `coop::network::bind` / `bind_with_relays`, used in production by `resident_mere_coop.rs:115` and by two
+  graphshell-host tests outside the counted run. "Both get a bind parameter (Recommended)": each takes `bind:
+  BindIps`; production passes the wildcard, the two coop tests loopback. Against leaving both and listing them.
+  Outcome: applies D5 (3).
+
+  Links: draws on long-runs D5 · plans long-runs L2 · summary Every Graphshell transport bind names its addresses.
 
 ## Open questions
 
