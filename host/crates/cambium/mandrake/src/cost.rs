@@ -489,6 +489,10 @@ fn sample(
             p.layout_work.borrowed.identity_box_visits as u64,
         ),
         (
+            "layout_positioned_box_visits",
+            p.layout_work.borrowed.positioned_box_visits as u64,
+        ),
+        (
             "layout_copied_boxes",
             p.layout_work.borrowed.copied_boxes as u64,
         ),

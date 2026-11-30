@@ -1386,7 +1386,7 @@ Left from the headed pages (T4):
   112 copies. Rewriting the entire slot map on removal produced 67, 103 and 139
   writes. Each control failed the test. Forward and reverse scrolls matched fresh
   generation, and a refused batch preserved the tree for the next scroll.
-  The local formatter still scans the tree for positioned candidates. Receipts
+  At this revision the local formatter scanned the tree for positioned candidates. Receipts
   are under `testing/graphshell/frame-cost/d81-box-storage/`.
 - Two release runs on 10,000 rows passed the 16.7 ms combined scroll gate and
   the 100 ms sort gate. The 2 px phase measured 14.674 and 13.304 ms p95
@@ -1399,3 +1399,20 @@ Left from the headed pages (T4):
   native row has 27 boxes. One-row shifts copied 0 boxes, wrote 81 slot entries,
   checked 54 box identities and formatted 27 fragments. Two-row shifts also
   copied 0 boxes and doubled each of the other counts.
+- 2026-11-29: Genet `af55d4b35ff` searches each entering root's boxes in
+  breadth-first order for positioned descendants. With one row entering and
+  one leaving at 4, 8 and 12 visible rows, the default D81 test examined
+  9 boxes each time. Restoring the full-tree search examined 49, 85 and 121
+  and failed the test. Nested absolute descendants kept their offsets and
+  matched fresh layout in both scroll directions.
+- On Graphshell `2f186055` with the Mandrake counter and the new Genet pin,
+  two 10,000-row release runs measured 34.132 and 28.886 ms p95 at 2 px
+  (300 frames), 45.706 and 35.101 ms at 40 px (120 frames), and 40.056 and
+  34.132 ms combined (420 frames). Both exceeded the 16.7 ms scroll budget.
+  Ten sorts per run measured 218.036 and 210.496 ms p95 against 100 ms.
+  CPU sampled 99–100% with 4–8 compiler or linker processes at the endpoints.
+  A separate instrumented run timed out at 405 frames. All 72 one-row shifts
+  captured examined 27 boxes and all 56 two-row shifts examined 54. The
+  preceding storage trace also shows that the host walked 675 nodes for
+  custom-leaf geometry on every scroll frame, including the 277 steps with
+  no row change. Receipts are under `testing/graphshell/frame-cost/d81-positioned-search/`.
