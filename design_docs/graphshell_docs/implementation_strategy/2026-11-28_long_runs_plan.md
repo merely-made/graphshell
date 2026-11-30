@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-30: L1 and L2 landed; L3 is next. Forks ruled D1 to D21.
+**Status:** 2026-11-30: L1 and L2 landed; L3 is next. Forks ruled D1 to D24.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -72,29 +72,30 @@ the tests Mark named reach the transport through those hosts and not through the
 
 ### L3. A lane's build spends less
 - The hooked commit builds in the worktree's one build directory, not a third one (`l7f-gs-hooks` beside
-  `l7f-graphshell`): a lane-script change, no hook change.
-- The lane's disk watchdog stops its own process tree. `l7f/gs_commit.sh` kills `cargo.exe`, `clippy-driver.exe` and
-  `rustc.exe` by image name, which is every session's build on the machine; `l7f/run.sh` already kills by PID.
+  `l7f-graphshell`), and the lane's disk watchdog stops its own process tree, not every `cargo.exe`, `clippy-driver.exe`
+  and `rustc.exe` on the machine as `l7f/gs_commit.sh` did. L2's brief already did both from a session scratchpad;
+  `house watch` carries them from here (D22).
 - One ordinary resident build is run with `--timings`, and the test executables under
   `b/debug/build/mere-resident/*/out/` are sized, so D5 (6)'s second step is decided with measurements.
 - The 15 `[[bin]]` targets with no tests stop producing a test executable each (`test = false`, D5 (6)).
 - `house` prunes cargo's git checkouts older than 48 hours, keeping the three newest per repository, at most once a
-  day (D19).
-- Baselines stop once main is green (D5 (5)); the standing T-PC build directory is set up (D5 (7)).
-- Done when: a lane's hooked commit leaves no second build directory; the watchdog control (a dummy cargo in another
-  directory survives a triggered kill) passes; Findings carries the per-crate compile times and the executable sizes;
-  D5 (5) to (7) are carried out and the next lane's summary shows the difference in seconds and GB.
-- Needs: L1 (a green main). Rulings: D5 (5) to (8); D19.
+  day, from the post-commit `house resolved record` (D19, D23).
+- Baselines stop once main is green (D5 (5)). T-PC's standing build directory moved to L4 (D24).
+- Done when: a lane's hooked commit under `house watch` leaves no second build directory; the watchdog control (a dummy
+  cargo in another directory survives a triggered kill) passes; Findings carries the per-crate compile times and the
+  executable sizes; D5 (5) and (6) are carried out and the next lane's summary shows the difference in seconds and GB.
+- Needs: L1 (a green main). Rulings: D5 (5), (6), (8); D19; D22 to D24.
 
 ### L4. Linux runs on a Linux host
 The harness plan's H5 runner, used for real: a bundle per changed repository to T-PC, a worktree there with its own
 build directory, the run, and the record fetched back. Multi-repo lanes carry their path patches as a generated
-`.cargo/config.toml` in the remote worktree root, as `C:/t/<lane>/.cargo/config.toml` does locally.
+`.cargo/config.toml` in the remote worktree root, as `C:/t/<lane>/.cargo/config.toml` does locally. The standing
+T-PC worktree and build directory (D5 (7)) is set up here, by its first user (D24).
 - Done when: Murm's workspace suite and the three mDNS tests run on T-PC from a bundle of an unpushed branch and the
   fetched record names the commit, the dirty count and the counts; the same Murm suite on O-PC and T-PC agree test
   for test; the cold and warm wall time and the build directory size on T-PC are in Findings; nothing on T-PC's
   installed resident (`djinn.service`) moved during the run, checked by its PID and start time before and after.
-- Needs: L2 for the mDNS tests' home. Rulings: D2; D5 (7), (8).
+- Needs: L2 for the mDNS tests' home. Rulings: D2; D5 (7), (8); D24.
 
 ### L5. The installed resident is kept current on three hosts
 Each host builds its own binary (no cross-compilation: ring's C build has no cross compiler on O-PC; macOS signing
@@ -336,6 +337,31 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   Outcome: applies D5 (3).
 
   Links: draws on long-runs D5, long-runs D17 · plans long-runs L2 · summary The resident's callers say where its distillery endpoint binds.
+
+- **D22. `house watch` carries a lane's disk watchdog and build directory (Mark, 2026-11-30):** L2's brief ran the
+  hooked commit in the worktree's one build directory and stopped only its own process tree by Windows PID, so L3's
+  first two items already held in practice, but only from a session scratchpad, and its free-space read calls
+  `powershell.exe`, which T-PC has no use for in L4. "`house watch` in Eidetic (Recommended)": a `house` subcommand
+  runs a command with the worktree's one build directory set and a free-space floor, and stops only that command's
+  process tree when the floor is crossed; it builds on Windows, macOS and Linux and is installed wherever `house` is.
+  Against scripts in `Code/testing`, which no repository versions, and against pasting the scripts into each brief.
+  Outcome: refines L3's first two items: the lane script becomes a `house` command.
+
+  Links: plans long-runs L3, long-runs L4 · summary A lane's watchdog and build directory come from `house watch`.
+
+- **D23. `house resolved record` runs the daily checkout prune (Mark, 2026-11-30):** 18 repositories carry a config
+  written by `house hooks`, and `house hooks --check` fails a commit when one drifts. "Inside resolved record
+  (Recommended)": the post-commit `house resolved record` prunes by D19's rule when its stamp is over 24 hours old,
+  and `house checkouts prune` runs the same rule by hand; no repository's hook config changes. Against a new generated
+  hook, which regenerates and commits all 18 configs. Outcome: applies D19.
+
+  Links: draws on long-runs D19 · plans long-runs L3 · summary The post-commit hook already present prunes checkouts once a day.
+
+- **D24. T-PC's standing worktree is set up in L4 (Mark, 2026-11-30):** nothing in L3 runs on T-PC, and L4's runner is
+  the standing worktree's first user. "Move it to L4 (Recommended)". Against setting it up in L3, unused until L4.
+  Outcome: refines D5 (7): the standing T-PC worktree and build directory is L4's.
+
+  Links: draws on long-runs D5 · plans long-runs L3, long-runs L4 · summary T-PC's standing build directory arrives with its first user.
 
 ## Open questions
 
