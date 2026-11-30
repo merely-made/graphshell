@@ -33,10 +33,10 @@ fn current_caption_platform() -> CaptionPlatform {
 
 fn default_window_frame(platform: CaptionPlatform) -> crate::WindowFrame {
     match platform {
-        CaptionPlatform::Windows => crate::WindowFrame::App,
-        CaptionPlatform::MacOs | CaptionPlatform::Linux | CaptionPlatform::Other => {
-            crate::WindowFrame::Host
+        CaptionPlatform::Windows | CaptionPlatform::MacOs | CaptionPlatform::Linux => {
+            crate::WindowFrame::App
         }
+        CaptionPlatform::Other => crate::WindowFrame::Host,
     }
 }
 
@@ -50,8 +50,8 @@ fn uses_explicit_caption_controls(
 /// The desktop host's suggested frame policy for this platform.
 ///
 /// Applications can still override this through [`crate::HostOptions::window_frame`].
-/// Windows defaults to an application frame; macOS and Linux default to the
-/// platform-owned frame.
+/// Desktop products share an application-drawn title row. On macOS the
+/// native traffic lights occupy its leading inset.
 pub fn platform_window_frame() -> crate::WindowFrame {
     default_window_frame(current_caption_platform())
 }
@@ -122,11 +122,7 @@ pub fn platform_caption_controls<State: 'static>(
     commands: &WindowCommands,
     labels: &CaptionLabels,
 ) -> TitleBarSlot<State> {
-    if cfg!(target_os = "macos") {
-        Box::new(String::new())
-    } else {
-        window_caption_controls(commands, labels)
-    }
+    caption_controls_for_frame(commands, labels, crate::WindowFrame::App)
 }
 
 /// Caption controls appropriate for the selected frame on this platform.
@@ -153,17 +149,10 @@ mod tests {
 
     #[test]
     fn platform_frame_defaults_are_explicit_for_desktop_targets() {
-        assert_eq!(
-            default_window_frame(CaptionPlatform::Windows),
-            WindowFrame::App
-        );
-        for platform in [
-            CaptionPlatform::MacOs,
-            CaptionPlatform::Linux,
-            CaptionPlatform::Other,
-        ] {
-            assert_eq!(default_window_frame(platform), WindowFrame::Host);
+        for platform in [CaptionPlatform::Windows, CaptionPlatform::MacOs, CaptionPlatform::Linux] {
+            assert_eq!(default_window_frame(platform), WindowFrame::App);
         }
+        assert_eq!(default_window_frame(CaptionPlatform::Other), WindowFrame::Host);
     }
 
     #[test]

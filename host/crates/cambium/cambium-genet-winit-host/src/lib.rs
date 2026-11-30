@@ -86,6 +86,7 @@ pub use cambium_rootstock::{
     VectorImageSource, WheelUnit, WindowCommand, WindowCommands, WindowFrame, WindowGeometry,
     WindowTree, ZOOM_LADDER, fit_zoom, ladder_step, read_frame,
 };
+pub use decorations::frame_window_attributes;
 pub use caption_controls::{
     CaptionLabels, caption_controls_for_frame, platform_caption_controls, platform_window_frame,
     window_caption_controls,
@@ -962,48 +963,12 @@ where
                     false,
                 )),
         };
-        // macOS does not do client-side decorations the way Windows and Linux
-        // do. Turning decorations off there removes the traffic lights along
-        // with the title bar, which is not what a Mac user expects of a
-        // window; the platform's own answer is a full-size content view --
-        // content extends under a transparent title bar while the system keeps
-        // drawing and placing the buttons. That is why this path exists and
-        // why `titlebar_insets` is nonzero only here.
-        //
-        // Note what this does NOT do: pass `decorations = false` through. On
-        // macOS that is borderless, which takes the traffic lights with it.
-        // The frame stays decorated and the title bar is made transparent
-        // instead, so the buttons remain exactly where a Mac user reaches for
-        // them while the page draws behind them.
-        #[cfg(target_os = "macos")]
-        let (attributes, decorated) = {
-            use winit::platform::macos::WindowAttributesMacOS;
-            let attributes = winit::window::WindowAttributes::default();
-            if self.options.effective_window_frame() == WindowFrame::Host {
-                (attributes, true)
-            } else {
-                (
-                    attributes.with_platform_attributes(Box::new(
-                        WindowAttributesMacOS::default()
-                            .with_titlebar_transparent(true)
-                            .with_fullsize_content_view(true)
-                            .with_title_hidden(true),
-                    )),
-                    true,
-                )
-            }
-        };
-        #[cfg(not(target_os = "macos"))]
-        let (attributes, decorated) = (
-            winit::window::WindowAttributes::default(),
-            self.options.effective_window_frame() == WindowFrame::Host,
-        );
+        let attributes = frame_window_attributes(self.options.effective_window_frame());
         let window: Arc<dyn Window> = Arc::from(
             event_loop
                 .create_window(
                     attributes
                         .with_title(self.options.title.clone())
-                        .with_decorations(decorated)
                         .with_transparent(self.options.app_frame_is_transparent())
                         // Hidden until the a11y adapter is installed on the
                         // first frame — the Windows AccessKit adapter must

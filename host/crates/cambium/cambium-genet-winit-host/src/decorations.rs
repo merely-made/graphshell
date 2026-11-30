@@ -43,6 +43,26 @@ use layout_dom_api::{LayoutDom, LocalName, Namespace};
 
 use crate::{AppRegion, WindowCommand, WindowGeometry};
 
+/// Native window attributes for a Cambium frame, including independently hosted windows.
+pub fn frame_window_attributes(frame: crate::WindowFrame) -> winit::window::WindowAttributes {
+    let attributes = winit::window::WindowAttributes::default();
+    if frame == crate::WindowFrame::Host {
+        return attributes;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use winit::platform::macos::WindowAttributesMacOS;
+        attributes.with_platform_attributes(Box::new(
+            WindowAttributesMacOS::default()
+                .with_titlebar_transparent(true)
+                .with_fullsize_content_view(true)
+                .with_title_hidden(true),
+        ))
+    }
+    #[cfg(not(target_os = "macos"))]
+    attributes.with_decorations(false)
+}
+
 fn remember_geometry(previous: Option<WindowGeometry>, current: WindowGeometry) -> WindowGeometry {
     if current.maximized {
         let mut restored = previous.unwrap_or(current);

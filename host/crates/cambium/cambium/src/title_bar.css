@@ -40,3 +40,17 @@
     min-height: 30px;
     padding: 4px 8px;
 }
+.window-caption-controls button {
+    box-sizing: border-box;
+    color: inherit;
+    background-color: transparent;
+    border: 1px solid transparent;
+}
+.window-caption-controls button:hover {
+    background-color: var(--titlebar-control-hover, var(--tabard-color-surface-2, transparent));
+    border-color: currentColor;
+}
+.window-caption-controls button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+}

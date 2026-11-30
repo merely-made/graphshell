@@ -46,7 +46,9 @@ or slot styles for the application's ornament. The title and ornament reserve
 the native title-bar inset and form a drag region; interactive content belongs
 in actions or captions, which exclude dragging. There is no second theme model.
 
-For a native app frame, pass `platform_caption_controls(&commands, &labels)`
+Desktop products use `platform_window_frame()` for a themed row on Windows, Linux
+and macOS. An independent event loop can use `frame_window_attributes(frame)`
+to open a matching native window. For a native app frame, pass `platform_caption_controls(&commands, &labels)`
 from `cambium-desktop` as the caption slot. macOS keeps its native
 traffic lights; other platforms receive Minimize, Maximize and Close buttons.
 Use `WindowFrame::App`, and set `HostOptions.maximize_control_label` to
