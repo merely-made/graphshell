@@ -24,14 +24,16 @@ mod fixture {
         time::{Duration, Instant},
     };
 
-    use mere_resident::{
+    use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
+    use djinn::door::local_endpoint::LocalListener;
+    use dramatis_resident::{
         custodian::InstalledCustodian,
         custody_host::{ResidentCustody, remote::RemoteHost},
-        door::app_broker::{AppEndpointCatalog, serve_app_broker_on},
         keeper::Keeper,
     };
-    use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
-use djinn::door::local_endpoint::LocalListener;
+    use mere_resident::door::app_broker::{AppEndpointCatalog, serve_app_broker_on};
+    use ostiary::app_admission::AppId;
+    use ostiary::declaration::{AppGrant, CustodyOperation, NamePattern};
     use personae::{PersonaId, ProfileId};
     use serde_json::json;
 
@@ -189,6 +191,19 @@ use djinn::door::local_endpoint::LocalListener;
         )?;
         let grants = AppRouteGrants::new(AllowedAppRoutes::none());
         mere_resident::custody::grant(&grants).map_err(|e| e.to_string())?;
+        // Act as the synthetic owner. Turnstone must still declare these
+        // operations when it connects to retain and reopen private sources.
+        let mut turnstone = AppGrant::new(AppId::new("turnstone"));
+        turnstone.routes = vec![NamePattern::exact(castellan_client::custody::CUSTODY_ROUTE)];
+        turnstone.custody.operations = [
+            CustodyOperation::Status,
+            CustodyOperation::WatchLock,
+            CustodyOperation::Payload,
+        ]
+        .into();
+        let policy =
+            mere_resident::applications::validated(vec![turnstone]).map_err(|e| e.to_string())?;
+        mere_resident::applications::install(&grants, policy);
         let endpoint = root
             .join("app.sock")
             .to_str()
