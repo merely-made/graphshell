@@ -1426,3 +1426,19 @@ Left from the headed pages (T4):
   counted 27 positioned-box visits on all 79 one-row shifts and 54 on all
   64 two-row shifts. Timings, counts and machine conditions are in
   `d81-positioned-search/integrated/`.
+- Rootstock at Graphshell `86552924` tracks custom-leaf tags per window. The
+  default sparkline test checks that insertion paints a 188 × 20 CSS pixel
+  content box, resizing the viewport paints it at 288 × 20, and removal
+  returns sizing visits and repaints to zero with the leaf still registered.
+  In the leafless row test, inserting one row examined five DOM nodes for tag
+  discovery at each of 4, 8 and 12 visible rows. The geometry walk visited
+  zero nodes across all 420 scroll steps and all 1,245 profiled redraw
+  attempts, down from 675 visits per scroll step in the preceding trace.
+- Two 10,000-row release runs measured 28.521 and 28.365 ms p95 at 2 px
+  (300 frames), 101.824 and 34.132 ms at 40 px (120 frames), and 86.185
+  and 33.369 ms combined (420 frames). Both exceeded the 16.7 ms scroll
+  budget. Ten sorts per run measured 222.005 and 209.519 ms p95 against
+  100 ms. CPU sampled 100% at both ends of both runs, with 34 to 34 and
+  31 to 13 compilers or linkers respectively. A further three-minute wait
+  found no quiet launch window. The traces, timing receipts and build inputs
+  are under `testing/graphshell/frame-cost/d81-leaf-sizing/integrated/`.
