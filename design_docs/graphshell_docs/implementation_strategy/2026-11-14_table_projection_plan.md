@@ -1466,3 +1466,23 @@ Left from the headed pages (T4):
   CPU sampled 41–68% and 72–84% at the run endpoints, with three to four
   compilers or linkers. The final trace and both untraced receipts are under
   `testing/graphshell/frame-cost/d81-input-snapshot/`.
+- Quiet-machine checks at `126dbec6` used the same published host lock and
+  10,000-row scenario. Each run measured 300 steps at 2 px, 120 at 40 px
+  and ten sorts. Both Windows runs passed the 16.7 ms combined scroll and
+  100 ms sort budgets. T-PC missed both in all three runs. No compiler or
+  linker appeared in the launch or runtime samples. Windows started after
+  10 seconds below 30% CPU and T-PC after 12 seconds below 15%.
+
+  | Host and run | 2 px p95 (ms) | 40 px p95 (ms) | Combined p95 (ms) | Sort p95 (ms) |
+  | --- | ---: | ---: | ---: | ---: |
+  | Windows 1 | 12.602 | 18.015 | 15.448 | 99.061 |
+  | Windows 2 | 11.816 | 13.981 | 13.583 | 97.290 |
+  | T-PC 1 | 16.655 | 25.853 | 18.905 | 158.318 |
+  | T-PC 2 | 16.764 | 17.877 | 17.434 | 103.682 |
+  | T-PC 3 | 16.640 | 17.548 | 17.321 | 106.734 |
+
+  Both hosts used the default 960 × 640 logical window. Windows captured
+  1920 × 1280 pixels. T-PC's 60 Hz Wayland desktop captured 960 × 640 on
+  its integrated Radeon GPU. Idle-frame p95 on T-PC ranged from 16.656 to
+  16.754 ms. Receipts are under `d81-input-snapshot/calm-windows/` and
+  `d81-input-snapshot/calm-linux/`.
