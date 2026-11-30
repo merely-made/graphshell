@@ -384,11 +384,13 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
     .unwrap();
 
     let alice_transport = P2pandaTransport::builder(alice_identity.master_keypair())
+        .loopback()
         .gossip()
         .bind()
         .await
         .unwrap();
     let bob_transport = P2pandaTransport::builder(bob_identity.master_keypair())
+        .loopback()
         .gossip()
         .bind()
         .await

@@ -295,18 +295,21 @@ async fn an_application_without_the_store_serves_verified_streams_through_the_do
     let small = app.put(SCOPE, "fixture.evidence", b"small", b"a small blob").await.unwrap();
 
     let provider = P2pandaTransport::builder_from_seed_ref(&[0xA5; 32])
+        .loopback()
         .scoped_source(source.clone(), scope)
         .bind()
         .await
         .unwrap();
     let bob_blobs = transport::BlobStore::new();
     let bob = P2pandaTransport::builder_from_seed_ref(&[0xB5; 32])
+        .loopback()
         .blobs(&bob_blobs)
         .bind()
         .await
         .unwrap();
     let mallory_blobs = transport::BlobStore::new();
     let mallory = P2pandaTransport::builder_from_seed_ref(&[0xC5; 32])
+        .loopback()
         .blobs(&mallory_blobs)
         .bind()
         .await

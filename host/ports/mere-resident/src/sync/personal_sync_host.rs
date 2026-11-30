@@ -20,9 +20,9 @@ use murm_sync::{JoinedSpace, SyncStatus};
 
 use stickleback::DataKeyring;
 use tokio::sync::{Mutex, RwLock};
-use transport::p2panda_transport::{KnownPeer, RelayUrl};
+use transport::p2panda_transport::{KnownPeer, MdnsDiscoveryMode, RelayUrl};
 use transport::{
-    BlobHash, BlobLease, BlobReadAuthorizer, BlobScope, BlobStore, P2pandaHostPolicy,
+    BindIps, BlobHash, BlobLease, BlobReadAuthorizer, BlobScope, BlobStore, P2pandaHostPolicy,
     P2pandaOverlayHost, P2pandaTransport, PeerID, sync_overlay_topic,
 };
 use uuid::Uuid;
@@ -83,6 +83,12 @@ pub struct PersonalSyncHostConfig {
     pub paired_nodes: Vec<[u8; 32]>,
     /// iroh relays to register. Empty leaves this transport LAN-only.
     pub relay_urls: Vec<RelayUrl>,
+    /// Where the endpoint binds: [`BindIps::WILDCARD`] for a real run,
+    /// [`BindIps::LOOPBACK`] for a single-host test (long-runs D1).
+    pub bind: BindIps,
+    /// Local discovery; a real run uses `Some(Active)`, which makes a paired
+    /// node dialable without a ticket, and a single-host test `None`.
+    pub mdns: Option<MdnsDiscoveryMode>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -284,8 +290,9 @@ impl PersonalSyncHost {
             builder,
             overlay,
             &P2pandaHostPolicy {
+                mdns: config.mdns.clone(),
                 relay_urls: config.relay_urls.clone(),
-                ..P2pandaHostPolicy::default()
+                bind: config.bind,
             },
         )
         .await
@@ -1500,10 +1507,18 @@ mod tests {
             peer_hints: Vec::new(),
             paired_nodes: Vec::new(),
             relay_urls: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         };
         let node = Uuid::from_u128(0x63);
 
         let host = PersonalSyncHost::open(&identity, config()).await.unwrap();
+        // The config's loopback bind reaches the endpoint (long-runs L2).
+        let sockets = host.network.transport().bound_sockets();
+        assert!(
+            !sockets.is_empty() && sockets.iter().all(|s| s.ip().is_loopback()),
+            "a loopback sync host holds {sockets:?}"
+        );
         host.author(vec![
             PersonalGraphEvent::AddNode {
                 id: node,
@@ -1572,6 +1587,8 @@ mod tests {
             peer_hints: Vec::new(),
             paired_nodes: Vec::new(),
             relay_urls: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         };
         for _ in 0..2 {
             let result = tokio::time::timeout(
@@ -1609,6 +1626,8 @@ mod tests {
                 peer_hints: Vec::new(),
                 paired_nodes: Vec::new(),
                 relay_urls: Vec::new(),
+                bind: transport::BindIps::LOOPBACK,
+                mdns: None,
             },
             blobs.clone(),
             BlobReadAuthorizer::new(),
@@ -1655,6 +1674,8 @@ mod tests {
                 peer_hints: Vec::new(),
                 paired_nodes: vec![peer_node],
                 relay_urls: Vec::new(),
+                bind: transport::BindIps::LOOPBACK,
+                mdns: None,
             },
         )
         .await
@@ -1700,6 +1721,8 @@ mod tests {
                 peer_hints: Vec::new(),
                 paired_nodes: Vec::new(),
                 relay_urls: Vec::new(),
+                bind: transport::BindIps::LOOPBACK,
+                mdns: None,
             },
         )
         .await
@@ -1715,6 +1738,8 @@ mod tests {
                 peer_hints: Vec::new(),
                 paired_nodes: Vec::new(),
                 relay_urls: Vec::new(),
+                bind: transport::BindIps::LOOPBACK,
+                mdns: None,
             },
         )
         .await
@@ -1778,6 +1803,8 @@ mod tests {
             peer_hints: Vec::new(),
             paired_nodes: Vec::new(),
             relay_urls: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         };
         let source = PersonalSyncHost::open(&source_identity, config("source.redb", Vec::new()))
             .await
@@ -1857,6 +1884,8 @@ mod tests {
                         peer_hints: Vec::new(),
                         paired_nodes: Vec::new(),
                         relay_urls: Vec::new(),
+                        bind: transport::BindIps::LOOPBACK,
+                        mdns: None,
                     },
                 )
                 .await
@@ -1926,6 +1955,8 @@ mod tests {
                 peer_hints: Vec::new(),
                 paired_nodes: Vec::new(),
                 relay_urls: Vec::new(),
+                bind: transport::BindIps::LOOPBACK,
+                mdns: None,
             },
         )
         .await
@@ -1994,6 +2025,8 @@ mod tests {
             peer_hints: Vec::new(),
             paired_nodes: Vec::new(),
             relay_urls: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         };
 
         let owner = PersonalSyncHost::open(&owner_identity, config("owner"))
@@ -2125,6 +2158,8 @@ mod tests {
                 peer_hints: Vec::new(),
                 paired_nodes: Vec::new(),
                 relay_urls: Vec::new(),
+                bind: transport::BindIps::LOOPBACK,
+                mdns: None,
             },
         )
         .await
@@ -2164,6 +2199,8 @@ mod tests {
             peer_hints: Vec::new(),
             paired_nodes: Vec::new(),
             relay_urls: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         };
 
         let owner = PersonalSyncHost::open(&owner_identity, config("owner"))
@@ -2234,6 +2271,8 @@ mod tests {
             peer_hints: Vec::new(),
             paired_nodes: Vec::new(),
             relay_urls: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         };
 
         let owner = PersonalSyncHost::open(&owner_identity, config("owner"))
@@ -2342,6 +2381,8 @@ mod tests {
                         peer_hints: Vec::new(),
                         paired_nodes: Vec::new(),
                         relay_urls: Vec::new(),
+                        bind: transport::BindIps::LOOPBACK,
+                        mdns: None,
                     },
                 )
                 .await
@@ -2438,6 +2479,8 @@ mod tests {
                 peer_hints: vec!["not a ticket at all".into(), String::new()],
                 paired_nodes: Vec::new(),
                 relay_urls: Vec::new(),
+                bind: transport::BindIps::LOOPBACK,
+                mdns: None,
             },
         )
         .await
@@ -2465,6 +2508,8 @@ mod tests {
                 peer_hints: Vec::new(),
                 paired_nodes: Vec::new(),
                 relay_urls: Vec::new(),
+                bind: transport::BindIps::LOOPBACK,
+                mdns: None,
             },
         )
         .await
@@ -2503,6 +2548,8 @@ mod tests {
                 peer_hints: Vec::new(),
                 paired_nodes: Vec::new(),
                 relay_urls: Vec::new(),
+                bind: transport::BindIps::LOOPBACK,
+                mdns: None,
             },
         )
         .await

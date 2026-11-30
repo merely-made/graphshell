@@ -15,7 +15,7 @@ use crate::{
 };
 use notochord::{NetworkId, ProfileRef, TrustedRoot};
 use std::{path::Path, time::Duration};
-use transport::{P2pandaTransport, Transport};
+use transport::{BindIps, P2pandaTransport, Transport};
 
 pub fn profile() -> ProfileRef {
     ProfileRef {
@@ -32,20 +32,26 @@ pub fn identity() -> Result<Arc<CustodyIdentity>, String> {
     .map(Arc::new)
         .map_err(|e| format!("identity pending: {e}"))
 }
+/// Bind a real run's carrier: every interface, no relay.
 pub async fn bind(identity: &dyn IdentityProvider) -> Result<Arc<P2pandaTransport>, String> {
-    bind_with_relays(identity, &[]).await
+    bind_with_relays(identity, &[], BindIps::WILDCARD).await
 }
 
 /// Bind with relays explicitly selected by the holder. Reachability never
 /// changes graph admission, and no public relay is selected implicitly.
+/// `bind` is [`BindIps::WILDCARD`] for a real run and
+/// [`BindIps::LOOPBACK`] for a single-host test (long-runs D1).
 pub async fn bind_with_relays(
     identity: &dyn IdentityProvider,
     relays: &[transport::p2panda_transport::RelayUrl],
+    bind: BindIps,
 ) -> Result<Arc<P2pandaTransport>, String> {
     let key = identity
         .derived_keypair(TRANSPORT_SALT)
         .map_err(|e| e.to_string())?;
-    let mut builder = P2pandaTransport::builder_for(&key).alpns(vec![projection_alpn()]);
+    let mut builder = P2pandaTransport::builder_for(&key)
+        .alpns(vec![projection_alpn()])
+        .bind_ips(bind);
     for relay in relays {
         builder = builder.relay_url(relay.clone());
     }
@@ -377,7 +383,7 @@ mod tests {
         // A bound, non-serving listener keeps the test's port from being
         // reused by an actual relay while exercising readiness failure.
         let relay = format!("http://{address}/").parse().unwrap();
-        let result = bind_with_relays(&identity, &[relay]).await;
+        let result = bind_with_relays(&identity, &[relay], BindIps::LOOPBACK).await;
         assert!(matches!(result, Err(error) if error.contains("configured co-op relay")));
         drop(listener);
     }
@@ -390,7 +396,9 @@ mod tests {
             .block_on(owner.invite(&a, Contact::create(&b, &TERMS).unwrap(), true, now_ms() + 120000))
             .unwrap();
         let shared = Arc::new(Mutex::new(owner));
-        let transport = runtime.block_on(bind(&a)).unwrap();
+        let transport = runtime
+            .block_on(bind_with_relays(&a, &[], BindIps::LOOPBACK))
+            .unwrap();
         let contact = runtime
             .block_on(card(&a, SessionId(invitation.session), &transport))
             .unwrap();
@@ -459,7 +467,9 @@ mod tests {
         // A malicious peer bypassing Guest::connect's helpful prechecks still
         // cannot use the invited guest's certificate on its own carrier key.
         let wrong = personae::InMemoryProvider::from_seed([91; 32]);
-        let wrong_transport = runtime.block_on(bind(&wrong)).unwrap();
+        let wrong_transport = runtime
+            .block_on(bind_with_relays(&wrong, &[], BindIps::LOOPBACK))
+            .unwrap();
         let peer = runtime
             .block_on(wrong_transport.add_peer_ticket(&contact.ticket))
             .unwrap();

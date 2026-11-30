@@ -118,8 +118,13 @@ pub fn select_mere_route(
 /// Bind the dialable host's own transport: iroh QUIC through p2panda, on the
 /// key `identity` derives with [`RESIDENT_PROJECTION_SALT`], accepting only
 /// Graphshell's projection ALPN. A dialler addresses the resident by this
-/// key's peer id, which no other lane of the resident answers to.
-pub async fn bind_dial_transport<P>(identity: &P) -> Result<transport::P2pandaTransport, String>
+/// key's peer id, which no other lane of the resident answers to. `bind` is
+/// [`transport::BindIps::WILDCARD`] for a real run and
+/// [`transport::BindIps::LOOPBACK`] for a single-host test (long-runs D1).
+pub async fn bind_dial_transport<P>(
+    identity: &P,
+    bind: transport::BindIps,
+) -> Result<transport::P2pandaTransport, String>
 where
     P: personae::IdentityProvider + ?Sized,
 {
@@ -128,6 +133,7 @@ where
         .map_err(|error| error.to_string())?;
     transport::P2pandaTransport::builder_for(&key)
         .alpns(vec![graphshell_host::carrier::projection_alpn()])
+        .bind_ips(bind)
         .bind()
         .await
         .map_err(|error| error.to_string())

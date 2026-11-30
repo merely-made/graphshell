@@ -297,6 +297,8 @@ async fn exercise_inner(native: bool) {
                     peer_hints: vec![],
                     paired_nodes: vec![],
                     relay_urls: vec![],
+                    bind: transport::BindIps::LOOPBACK,
+                    mdns: None,
                 },
                 custody.blobs(),
                 custody.authorizer(),

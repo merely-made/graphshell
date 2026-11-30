@@ -441,6 +441,8 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         peer_hints: Vec::new(),
         paired_nodes: Vec::new(),
         relay_urls: Vec::new(),
+        bind: transport::BindIps::LOOPBACK,
+        mdns: None,
     };
     let custody_a = a.blobs();
     let custody_b = b.blobs();

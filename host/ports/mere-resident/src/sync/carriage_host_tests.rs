@@ -33,6 +33,8 @@ mod lane {
             ceilings: CarriageCeilings::default(),
             peer_tickets: tickets,
             paired_nodes: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         }
     }
 
@@ -52,6 +54,12 @@ mod lane {
         )
         .await
         .unwrap();
+        // The config's loopback bind reaches the endpoint (long-runs L2).
+        let sockets = wallet.transport.as_ref().unwrap().bound_sockets();
+        assert!(
+            !sockets.is_empty() && sockets.iter().all(|s| s.ip().is_loopback()),
+            "a loopback carriage host holds {sockets:?}"
+        );
         let replica = CarriageHost::open(
             &replica_device,
             config(
@@ -239,6 +247,8 @@ mod attached {
             peer_hints: Vec::new(),
             paired_nodes: Vec::new(),
             relay_urls: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         };
         let owner_sync = PersonalSyncHost::open(
             &owner,

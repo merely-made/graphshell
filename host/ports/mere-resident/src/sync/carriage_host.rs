@@ -34,7 +34,7 @@ use stickleback::{MunimentStore, OperationProcessor, lane_id};
 use murm_sync::JoinedSpace;
 use tokio::sync::RwLock;
 use transport::p2panda_transport::MdnsDiscoveryMode;
-use transport::{P2pandaTransport, PeerID, Transport, sync_overlay_topic};
+use transport::{BindIps, P2pandaTransport, PeerID, Transport, sync_overlay_topic};
 
 use super::carriage::{
     CarriageAdmissionPolicy, CarriageCeilings, CarriageExt, CarriagePurgeProposal, HeldLease,
@@ -57,6 +57,12 @@ pub struct CarriageHostConfig {
     pub peer_tickets: Vec<String>,
     /// Paired node ids to tag onto the overlay, dialable via discovery.
     pub paired_nodes: Vec<[u8; 32]>,
+    /// Where the endpoint binds: [`BindIps::WILDCARD`] for a real run,
+    /// [`BindIps::LOOPBACK`] for a single-host test (long-runs D1).
+    pub bind: BindIps,
+    /// Local discovery; a real run uses `Some(Active)`, and a single-host test
+    /// `None`, since an mDNS socket alone draws a firewall rule on Windows.
+    pub mdns: Option<MdnsDiscoveryMode>,
 }
 
 /// One device's seat on one graph's carriage topic.
@@ -166,9 +172,13 @@ impl CarriageHost {
 
         let transport_key = identity.derived_keypair(&carriage_identity_salt(config.graph))?;
         let writer = SigningKey::from_bytes(&transport_key.to_seed());
-        let transport = P2pandaTransport::builder_for(&transport_key)
+        let mut builder = P2pandaTransport::builder_for(&transport_key)
             .gossip()
-            .mdns(MdnsDiscoveryMode::Active)
+            .bind_ips(config.bind);
+        if let Some(mode) = config.mdns.clone() {
+            builder = builder.mdns(mode);
+        }
+        let transport = builder
             .bind()
             .await
             .map_err(|error| CarriageHostError::Transport(error.to_string()))?;

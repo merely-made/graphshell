@@ -255,6 +255,8 @@ pub async fn start<P: IdentityProvider + ?Sized>(
                 peer_hints,
                 paired_nodes: paired_nodes.clone(),
                 relay_urls: relays,
+                bind: transport::BindIps::WILDCARD,
+                mdns: Some(transport::p2panda_transport::MdnsDiscoveryMode::Active),
             },
             blob_custody.blobs(),
             blob_custody.authorizer(),
@@ -1190,6 +1192,8 @@ mod tests {
                 peer_hints: Vec::new(),
                 paired_nodes: Vec::new(),
                 relay_urls: Vec::new(),
+                bind: transport::BindIps::LOOPBACK,
+                mdns: None,
             },
         )
         .await

@@ -92,6 +92,8 @@ async fn main() -> ProbeResult<()> {
                     peer_hints: Vec::new(),
                     paired_nodes: Vec::new(),
                     relay_urls: Vec::new(),
+                    bind: policy.bind,
+                    mdns: policy.mdns.clone(),
                 };
                 Endpoint::Sync(Box::new(
                     PersonalSyncHost::open_with_blob_custody(

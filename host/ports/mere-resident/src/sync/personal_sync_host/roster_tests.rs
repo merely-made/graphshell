@@ -30,6 +30,8 @@ async fn roster_host(
             peer_hints: Vec::new(),
             paired_nodes: Vec::new(),
             relay_urls: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         },
     )
     .await

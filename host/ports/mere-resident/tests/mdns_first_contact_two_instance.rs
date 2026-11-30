@@ -112,7 +112,7 @@ fn restart_without_hints(
 }
 
 #[test]
-#[ignore = "runs two real djinn residents; see the module note"]
+#[ignore = "runs two real djinn residents that meet over mDNS on every interface; see the module note. Runs on the Linux host or an installed build (long-runs D1)"]
 fn two_paired_residents_meet_by_mdns_alone_and_again_after_restarts() {
     let run = begin(
         "pairing-d1b",

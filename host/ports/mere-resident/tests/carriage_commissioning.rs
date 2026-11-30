@@ -108,6 +108,8 @@ mod commissioning {
             ceilings: CarriageCeilings::default(),
             peer_tickets: tickets,
             paired_nodes: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         };
         let wallet_host = CarriageHost::open(
             &wallet_device,
@@ -242,6 +244,8 @@ mod retraction {
             ceilings: CarriageCeilings::default(),
             peer_tickets: tickets,
             paired_nodes: Vec::new(),
+            bind: transport::BindIps::LOOPBACK,
+            mdns: None,
         };
         let wallet_host = CarriageHost::open(
             &InMemoryProvider::from_seed([0xA4; 32]),

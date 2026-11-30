@@ -112,7 +112,11 @@ impl Activities {
                 })
             }));
             let owner = Arc::new(SyncMutex::new(owner));
-            let transport = run(network::bind_with_relays(&*identity, &shared.coop_relays))?;
+            let transport = run(network::bind_with_relays(
+                &*identity,
+                &shared.coop_relays,
+                transport::BindIps::WILDCARD,
+            ))?;
             let contact = run(network::card(&*identity, graph, &transport))?;
             let mut host = network::host(owner.clone())?;
             let ledger = host.revocations().clone();

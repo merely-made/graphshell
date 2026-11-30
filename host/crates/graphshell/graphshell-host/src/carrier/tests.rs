@@ -294,11 +294,13 @@ async fn a_webrtc_session_is_admitted_with_no_authenticated_peer() {
 
 async fn p2panda_pair() -> (P2pandaTransport, P2pandaTransport, PeerID, PeerID) {
     let client = P2pandaTransport::builder_from_seed_ref(&viewer().master_keypair().to_seed())
+        .loopback()
         .alpns(vec![projection_alpn()])
         .bind()
         .await
         .expect("bind projection client");
     let server = P2pandaTransport::builder_from_seed_ref(&owner().master_keypair().to_seed())
+        .loopback()
         .alpns(vec![projection_alpn()])
         .bind()
         .await

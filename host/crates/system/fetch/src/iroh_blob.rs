@@ -192,12 +192,12 @@ mod tests {
         let bob_blobs = Arc::new(BlobStore::new());
 
         let alice_transport = Arc::new(
-            P2pandaTransport::bind_with_blobs(&alice_kp, vec![], Some(&alice_blobs))
+            P2pandaTransport::builder(&alice_kp).blobs(&alice_blobs).loopback().bind()
                 .await
                 .expect("alice bind"),
         );
         let bob_transport = Arc::new(
-            P2pandaTransport::bind_with_blobs(&bob_kp, vec![], Some(&bob_blobs))
+            P2pandaTransport::builder(&bob_kp).blobs(&bob_blobs).loopback().bind()
                 .await
                 .expect("bob bind"),
         );
@@ -236,7 +236,7 @@ mod tests {
         let kp = provider.master_keypair().clone();
         let blobs = Arc::new(BlobStore::new());
         let transport = Arc::new(
-            P2pandaTransport::bind_with_blobs(&kp, vec![], Some(&blobs))
+            P2pandaTransport::builder(&kp).blobs(&blobs).loopback().bind()
                 .await
                 .unwrap(),
         );

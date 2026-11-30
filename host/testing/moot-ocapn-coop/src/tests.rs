@@ -764,11 +764,13 @@ async fn existing_native_endpoints_admit_root_authority_then_run_the_real_gemot_
             .unwrap();
         let service = NativeService::gemot(2, SetupLimits::default());
         let server = P2pandaTransport::builder_for(&server_key)
+            .loopback()
             .alpns(vec![])
             .bind()
             .await
             .unwrap();
         let client = P2pandaTransport::builder_for(&client_key)
+            .loopback()
             .alpns(vec![])
             .bind()
             .await

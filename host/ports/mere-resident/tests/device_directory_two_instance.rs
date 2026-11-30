@@ -38,7 +38,7 @@ const SLACK: Duration = Duration::from_secs(2);
 const PATIENCE: Duration = Duration::from_secs(120);
 
 #[test]
-#[ignore = "runs two real djinn residents; see the module note"]
+#[ignore = "runs two real djinn residents that meet over mDNS on every interface; see the module note. Runs on the Linux host or an installed build (long-runs D1)"]
 fn two_paired_residents_report_each_other_through_the_directory() {
     let run = begin(
         "pairing-d1",
