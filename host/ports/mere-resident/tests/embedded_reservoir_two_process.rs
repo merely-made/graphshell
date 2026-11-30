@@ -10,6 +10,10 @@
 //! and an identity factory that panics if called. Receipts name the checkout
 //! revision; a dirty checkout is explicitly diagnostic evidence only.
 
+#[path = "support/fixture_wallet.rs"]
+mod fixture_wallet;
+use mere_resident::reservoir_custody::ReservoirCustody;
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -210,6 +214,7 @@ async fn edit(client: &mut AppBrokerClient, id: u128) {
 #[tokio::test(flavor = "multi_thread")]
 async fn standalone_and_client_processes_share_one_owner_and_reopen() {
     let root = tempfile::tempdir().unwrap();
+    fixture_wallet::provision(root.path(), persona());
     let address = endpoint();
     let mut standalone = Process::spawn(root.path(), &address, "owner", 1);
     let owned = standalone.receive("RECEIPT OWNED");
@@ -293,6 +298,7 @@ async fn standalone_and_client_processes_share_one_owner_and_reopen() {
 #[tokio::test(flavor = "multi_thread")]
 async fn two_starting_processes_cannot_both_own_the_reservoir() {
     let root = tempfile::tempdir().unwrap();
+    fixture_wallet::provision(root.path(), persona());
     let mut first = Process::spawn(root.path(), &endpoint(), "race", 0);
     let mut second = Process::spawn(root.path(), &endpoint(), "race", 0);
     first.receive("READY");
@@ -310,7 +316,7 @@ async fn two_starting_processes_cannot_both_own_the_reservoir() {
     second.signal();
     first.finish();
     second.finish();
-    ResidentReservoir::open(root.path(), persona())
+    ResidentReservoir::open(root.path(), ReservoirCustody::new(identity(), root.path().to_path_buf(), persona()))
         .await
         .unwrap();
 }
@@ -360,13 +366,15 @@ async fn locked_identity_never_opens_a_reservoir_and_lock_stops_an_embedded_owne
         b"isolated v5 fixture",
     ))
     .unwrap();
+    fixture_wallet::provision(&config.shared_root, persona());
     let attached = ReservoirAttachment::open(config.clone(), || async { Ok(host.clone() as Arc<dyn dramatis_resident::custody_host::ResidentCustody>) })
         .await
         .unwrap();
     host.lock_vault().unwrap();
     // Awaiting close also awaits cancellation and release after the lock bell.
     let _ = attached.close().await;
-    ResidentReservoir::open(&config.shared_root, persona())
+    host.unlock_vault(castellan::custody::UnlockMethod::Passphrase(b"isolated v5 fixture")).unwrap();
+    ResidentReservoir::open(&config.shared_root, ReservoirCustody::new(host, config.shared_root.clone(), persona()))
         .await
         .unwrap();
     println!(
@@ -387,6 +395,7 @@ async fn child_runs_the_standalone_application() {
         return;
     };
     let config = options(Path::new(&root), &address);
+    fixture_wallet::unlock(&config.shared_root);
     if role == "daemon" {
         daemon_fixture(config).await;
         return;
@@ -445,7 +454,7 @@ async fn child_runs_the_standalone_application() {
             let mut line = String::new();
             std::io::stdin().read_line(&mut line).unwrap();
             attached.close().await.unwrap();
-            ResidentReservoir::open(Path::new(&root), persona())
+            ResidentReservoir::open(Path::new(&root), ReservoirCustody::new(identity(), Path::new(&root).to_path_buf(), persona()))
                 .await
                 .unwrap();
             println!(
@@ -468,7 +477,7 @@ async fn child_runs_the_standalone_application() {
 /// This is a library daemon fixture, not the full installed Djinn binary or
 /// its network/credential lanes. It owns real disk stores in this process.
 async fn daemon_fixture(config: ReservoirAttachmentOptions) {
-    let reservoir = ResidentReservoir::open(&config.shared_root, config.persona)
+    let reservoir = ResidentReservoir::open(&config.shared_root, ReservoirCustody::new(identity(), config.shared_root.to_path_buf(), config.persona))
         .await
         .unwrap();
     let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
@@ -485,7 +494,7 @@ async fn daemon_fixture(config: ReservoirAttachmentOptions) {
     .with_resident_defaults()
     .unwrap();
     routes.load_access(&reservoir).await.unwrap();
-    for mere in reservoir.meres().await {
+    for mere in reservoir.meres().await.unwrap() {
         routes
             .set_access(
                 &reservoir,
@@ -547,7 +556,7 @@ async fn daemon_fixture(config: ReservoirAttachmentOptions) {
         .update(|catalog| *catalog = ResidentEndpointCatalog::new())
         .await;
     drop(reservoir);
-    ResidentReservoir::open(&config.shared_root, config.persona)
+    ResidentReservoir::open(&config.shared_root, ReservoirCustody::new(identity(), config.shared_root.to_path_buf(), config.persona))
         .await
         .unwrap();
     println!(

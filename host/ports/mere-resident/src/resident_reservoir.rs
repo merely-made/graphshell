@@ -38,7 +38,6 @@ use graphshell_host::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpoin
 use muniment::RedbBackend;
 use pandect::{
     Author, DomainId, MereApplicationAccess, MereId, MereRecord, ReservoirStore,
-    open_reservoir_backend,
 };
 use personae::PersonaId;
 use sceno::{
@@ -49,6 +48,7 @@ use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use serde::{Deserialize, Serialize};
 
 use dramatis_resident::custody_host::{PersonaIndex, resolve_persona};
+use crate::reservoir_custody::{Protected, ReservoirCustody};
 use crate::resident_mere::MereRoutes;
 use crate::settings::ReservoirLaneSettings;
 
@@ -113,7 +113,12 @@ impl ReservoirLane {
     /// the sole persona in `personas` is the one: custody's index, never a
     /// wallet file read here. This never fails the resident: a reservoir
     /// that cannot open is reported with its reason.
-    pub async fn open(shared_root: &Path, settings: &ReservoirLaneSettings, personas: Arc<dyn PersonaIndex>) -> Self {
+    pub async fn open(
+        shared_root: &Path,
+        settings: &ReservoirLaneSettings,
+        personas: Arc<dyn PersonaIndex>,
+        keys: impl FnOnce(PersonaId) -> ReservoirCustody,
+    ) -> Self {
         if !settings.enabled {
             return Self::Off;
         }
@@ -121,7 +126,11 @@ impl ReservoirLane {
             Ok(persona) => persona,
             Err(reason) => return Self::Unavailable(reason),
         };
-        match ResidentReservoir::open(shared_root, persona).await {
+        let keys = keys(persona);
+        if keys.persona != persona {
+            return Self::Unavailable("custody belongs to another reservoir persona".into());
+        }
+        match ResidentReservoir::open(shared_root, keys).await {
             Ok(reservoir) => Self::Open(reservoir),
             Err(reason) => Self::Unavailable(reason),
         }
@@ -149,8 +158,20 @@ impl ReservoirLane {
 
 struct Shared {
     persona: PersonaId,
-    store: tokio::sync::Mutex<ReservoirStore<RedbBackend>>,
+    keys: ReservoirCustody,
+    gate: Arc<dyn catchment::StoreCustody>,
+    store: tokio::sync::Mutex<ReservoirStore<Protected<RedbBackend>>>,
     revision: AtomicU64,
+}
+
+impl Shared {
+    async fn store(
+        &self,
+    ) -> Result<tokio::sync::MutexGuard<'_, ReservoirStore<Protected<RedbBackend>>>, String> {
+        let store = self.store.lock().await;
+        self.gate.writable()?;
+        Ok(store)
+    }
 }
 
 /// The one open reservoir of one persona, shared by every admitted session.
@@ -161,19 +182,31 @@ pub struct ResidentReservoir {
 impl ResidentReservoir {
     /// Open `persona`'s reservoir under `shared_root`. Takes the reservoir's
     /// exclusive lock. Choosing the persona is [`resolve_persona`]'s.
-    pub async fn open(shared_root: &Path, persona: PersonaId) -> Result<Self, String> {
-        let backend =
-            open_reservoir_backend(shared_root, persona).map_err(|error| error.to_string())?;
-        let store = ReservoirStore::open(backend, persona)
-            .await
-            .map_err(|error| error.to_string())?;
+    pub async fn open(shared_root: &Path, keys: ReservoirCustody) -> Result<Self, String> {
+        let persona = keys.persona;
+        let gate = keys.index().gate;
+        let backend = keys.open_index(shared_root).await?;
+        let store = ReservoirStore::open(backend, persona).await.map_err(|error| error.to_string())?;
         Ok(Self {
             shared: Arc::new(Shared {
                 persona,
+                keys,
+                gate,
                 store: tokio::sync::Mutex::new(store),
                 revision: AtomicU64::new(1),
             }),
         })
+    }
+
+    /// Open a public receipt fixture using its reproducible test keys.
+    #[cfg(any(test, feature = "test-fixtures"))]
+    #[doc(hidden)]
+    pub async fn open_fixture(shared_root: &Path, persona: PersonaId) -> Result<Self, String> {
+        Self::open(shared_root, ReservoirCustody::fixture(persona)).await
+    }
+
+    pub(crate) fn custody(&self) -> &ReservoirCustody {
+        &self.shared.keys
     }
 
     pub fn persona(&self) -> PersonaId {
@@ -181,19 +214,18 @@ impl ResidentReservoir {
     }
 
     /// Every mere, in domain order.
-    pub async fn meres(&self) -> Vec<MereRecord> {
-        self.shared.store.lock().await.meres().cloned().collect()
+    pub async fn meres(&self) -> Result<Vec<MereRecord>, String> {
+        Ok(self.shared.store().await?.meres().cloned().collect())
     }
 
     /// The reservoir's durable policy, never an application-private copy.
-    pub async fn access_decisions(&self) -> Vec<(MereId, AppId, MereApplicationAccess)> {
-        self.shared
-            .store
-            .lock()
-            .await
+    pub async fn access_decisions(&self) -> Result<Vec<(MereId, AppId, MereApplicationAccess)>, String> {
+        Ok(self.shared
+            .store()
+            .await?
             .access()
             .map(|(mere, app, access)| (mere, AppId::new(app), access.clone()))
-            .collect()
+            .collect())
     }
 
     pub(crate) async fn record_access(
@@ -204,10 +236,7 @@ impl ResidentReservoir {
         ambient: bool,
         via: AppId,
     ) -> Result<(), String> {
-        self.shared
-            .store
-            .lock()
-            .await
+        self.shared.store().await?
             .set_application_access(
                 mere,
                 app.to_string(),
@@ -315,8 +344,8 @@ impl ReservoirEndpoint {
     /// The reservoir card first, then one card per mere in domain order.
     fn cards(&self) -> Result<Vec<ServedCard>, String> {
         let meres = self.run(async {
-            let store = self.shared.store.lock().await;
-            store
+            let store = self.shared.store().await?;
+            Ok::<_, String>(store
                 .meres()
                 .filter(|mere| {
                     self.application.as_ref().is_none_or(|app| {
@@ -326,8 +355,8 @@ impl ReservoirEndpoint {
                     })
                 })
                 .cloned()
-                .collect::<Vec<_>>()
-        });
+                .collect::<Vec<_>>())
+        })?;
         let mut cards = Vec::with_capacity(meres.len() + 1);
         let reservoir = PortableCardV1 {
             title: "Reservoir".into(),
@@ -485,6 +514,7 @@ impl IntentSink for ReservoirEndpoint {
     type Error = String;
 
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, Self::Error> {
+        self.shared.gate.writable()?;
         if let Err(result) = self.check_intent(&intent) {
             return Ok(result);
         }
@@ -512,15 +542,15 @@ impl IntentSink for ReservoirEndpoint {
                     },
                 };
                 let denied = self.run(async {
-                    let store = self.shared.store.lock().await;
-                    store.get(&domain).is_some_and(|mere| {
+                    let store = self.shared.store().await?;
+                    Ok::<_, String>(store.get(&domain).is_some_and(|mere| {
                         self.application.as_ref().is_some_and(|app| {
                             store
                                 .application_access(mere.id, app.as_str())
                                 .is_some_and(|access| access.denied)
                         })
-                    })
-                });
+                    }))
+                })?;
                 if denied {
                     return Ok(IntentResult::Rejected {
                         reason: "this application is explicitly denied the mere".into(),
@@ -531,12 +561,9 @@ impl IntentSink for ReservoirEndpoint {
                     .map(|elapsed| elapsed.as_millis() as u64)
                     .unwrap_or_default();
                 let result = self.run(async {
-                    self.shared
-                        .store
-                        .lock()
-                        .await
+                    self.shared.store().await?
                         .ensure(domain, created_at_ms)
-                        .await
+                        .await.map_err(|error| error.to_string())
                 });
                 match result {
                     Ok((mere, created)) => {
@@ -589,10 +616,72 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn opening_a_plain_catalog_preserves_its_records() {
+        use muniment::Backend;
+        let root = tempfile::tempdir().unwrap();
+        let person = persona(11);
+        let raw = catchment::open_reservoir_backend(root.path(), person).unwrap();
+        let mut old = ReservoirStore::open(raw.clone(), person).await.unwrap();
+        old.ensure(DomainId::new("music").unwrap(), 42).await.unwrap();
+        let previous = raw.get(catchment::RESERVOIR_INDEX_SLOT).await.unwrap().unwrap();
+        drop((old, raw));
+        let keys = ReservoirCustody::fixture(person);
+        let migrated = ResidentReservoir::open(root.path(), keys.clone()).await.unwrap();
+        assert_eq!(migrated.meres().await.unwrap()[0].created_at_ms, 42);
+        drop(migrated);
+        let sealed = keys.open_index(root.path()).await.unwrap();
+        assert_eq!(sealed.get(catchment::RESERVOIR_INDEX_SLOT).await.unwrap(), Some(previous));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_custody_protects_disk_stores_and_a_previously_open_catalog() {
+        use crate::resident_mere::fixture::{VAULT_PASSPHRASE, retained_custody};
+        use muniment::Backend;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let (host, _) = retained_custody(tmp.path());
+        let root = tmp.path().join("retained-custody");
+        let persona = persona(0x5336_77);
+        let keys = ReservoirCustody::new(host.clone(), root.clone(), persona);
+        let reservoir = ResidentReservoir::open(&root, keys.clone()).await.unwrap();
+        let mut catalog = ResidentEndpointCatalog::new();
+        reservoir.register(&mut catalog, None).unwrap();
+        let context = AdmittedEndpointContext::new(ProjectionSession("fixture".into()), [9; 32]);
+        let mut endpoint = catalog.open(RESIDENT_RESERVOIR_ROUTE, &context).unwrap();
+        let request = ReservoirEndpoint::request();
+        let before = endpoint.snapshot(request.clone()).unwrap();
+        assert_eq!(endpoint.invoke(ensure(&before, "music")).unwrap(), IntentResult::Accepted);
+        let record = reservoir.meres().await.unwrap().remove(0);
+        let sessions = keys.open_sessions(&root, record.id).unwrap();
+        let archive = keys.open_archive(&root, record.id).unwrap();
+        sessions.put("saved", b"private session").await.unwrap();
+        archive.put("saved", b"private archive").await.unwrap();
+
+        host.lock_vault().unwrap();
+        assert!(reservoir.meres().await.is_err());
+        assert!(reservoir.access_decisions().await.is_err());
+        assert!(endpoint.snapshot(request.clone()).is_err());
+        assert!(endpoint.invoke(ensure(&before, "music")).is_err());
+        assert!(sessions.get("saved").await.is_err());
+        assert!(archive.delete("saved").await.is_err());
+        host.unlock_vault(castellan::custody::UnlockMethod::Passphrase(VAULT_PASSPHRASE)).unwrap();
+        assert!(endpoint.snapshot(request).is_ok());
+        drop((endpoint, catalog, reservoir, sessions, archive));
+        let raw_index = catchment::open_reservoir_backend(&root, persona).unwrap();
+        let index = raw_index.get(catchment::RESERVOIR_INDEX_SLOT).await.unwrap().unwrap();
+        assert!(serde_json::from_slice::<serde_json::Value>(&index).unwrap().get("ciphertext").is_some());
+        drop(raw_index);
+        let reopened = ResidentReservoir::open(&root, keys.clone()).await.unwrap();
+        assert_eq!(reopened.meres().await.unwrap(), vec![record.clone()]);
+        assert_eq!(keys.open_sessions(&root, record.id).unwrap().get("saved").await.unwrap().unwrap(), b"private session");
+        assert_eq!(keys.open_archive(&root, record.id).unwrap().get("saved").await.unwrap().unwrap(), b"private archive");
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn an_admitted_session_ensures_and_lists_meres_through_the_route() {
         let root = tempfile::tempdir().unwrap();
-        let reservoir = ResidentReservoir::open(root.path(), persona(7))
+        let reservoir = ResidentReservoir::open_fixture(root.path(), persona(7))
             .await
             .unwrap();
         let mut catalog = ResidentEndpointCatalog::new();
@@ -632,7 +721,7 @@ mod tests {
         let seen = other.snapshot(request).unwrap();
         assert_eq!(seen.presentation.bindings.len(), 2);
 
-        let meres = reservoir.meres().await;
+        let meres = reservoir.meres().await.unwrap();
         assert_eq!(meres.len(), 1);
         assert_eq!(meres[0].domain.as_str(), "divination");
     }
@@ -640,7 +729,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_bad_domain_or_a_stale_revision_changes_nothing() {
         let root = tempfile::tempdir().unwrap();
-        let reservoir = ResidentReservoir::open(root.path(), persona(8))
+        let reservoir = ResidentReservoir::open_fixture(root.path(), persona(8))
             .await
             .unwrap();
         let mut catalog = ResidentEndpointCatalog::new();
@@ -664,7 +753,7 @@ mod tests {
             session.invoke(ensure(&snapshot, "seeds")).unwrap(),
             IntentResult::Stale { .. }
         ));
-        assert_eq!(reservoir.meres().await.len(), 1);
+        assert_eq!(reservoir.meres().await.unwrap().len(), 1);
     }
 
     /// A persona index that discloses a fixed list, as custody would.
@@ -683,11 +772,11 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn the_lane_takes_the_sole_persona_custody_discloses_and_refuses_several() {
         let root = tempfile::tempdir().unwrap();
-        match ReservoirLane::open(root.path(), &ReservoirLaneSettings::default(), index(&[5, 6])).await {
+        match ReservoirLane::open(root.path(), &ReservoirLaneSettings::default(), index(&[5, 6]), ReservoirCustody::fixture).await {
             ReservoirLane::Unavailable(reason) => assert!(reason.contains("several personas") && reason.contains(&persona(6).as_uuid().to_string())),
             _ => panic!("two personas and none named must leave the lane unavailable"),
         }
-        let lane = ReservoirLane::open(root.path(), &ReservoirLaneSettings::default(), index(&[5])).await;
+        let lane = ReservoirLane::open(root.path(), &ReservoirLaneSettings::default(), index(&[5]), ReservoirCustody::fixture).await;
         assert_eq!(lane.reservoir().unwrap().persona(), persona(5));
     }
 
@@ -695,7 +784,7 @@ mod tests {
     async fn the_lane_reports_why_it_is_unavailable_and_refuses_a_second_owner() {
         let root = tempfile::tempdir().unwrap();
         // Custody discloses no persona wallet and none is named.
-        match ReservoirLane::open(root.path(), &ReservoirLaneSettings::default(), index(&[])).await {
+        match ReservoirLane::open(root.path(), &ReservoirLaneSettings::default(), index(&[]), ReservoirCustody::fixture).await {
             ReservoirLane::Unavailable(reason) => assert!(reason.contains("no persona wallet")),
             _ => panic!("a root with no persona wallet must leave the lane unavailable"),
         }
@@ -704,7 +793,7 @@ mod tests {
             ..ReservoirLaneSettings::default()
         };
         assert!(matches!(
-            ReservoirLane::open(root.path(), &off, index(&[])).await,
+            ReservoirLane::open(root.path(), &off, index(&[]), ReservoirCustody::fixture).await,
             ReservoirLane::Off
         ));
 
@@ -712,9 +801,9 @@ mod tests {
             persona: Some(persona(9)),
             ..ReservoirLaneSettings::default()
         };
-        let first = ReservoirLane::open(root.path(), &named, index(&[])).await;
+        let first = ReservoirLane::open(root.path(), &named, index(&[]), ReservoirCustody::fixture).await;
         assert!(first.reservoir().is_some());
-        match ReservoirLane::open(root.path(), &named, index(&[])).await {
+        match ReservoirLane::open(root.path(), &named, index(&[]), ReservoirCustody::fixture).await {
             ReservoirLane::Unavailable(reason) => {
                 assert!(reason.contains("could not open the reservoir"))
             },
@@ -722,7 +811,7 @@ mod tests {
         }
         drop(first);
         assert!(
-            ReservoirLane::open(root.path(), &named, index(&[]))
+            ReservoirLane::open(root.path(), &named, index(&[]), ReservoirCustody::fixture)
                 .await
                 .reservoir()
                 .is_some()

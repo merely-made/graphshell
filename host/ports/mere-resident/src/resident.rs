@@ -344,8 +344,18 @@ impl DjinnResident {
     /// test passes a scratch directory rather than the owner's real one. It
     /// never fails the resident; a reservoir that cannot open leaves the lane
     /// unavailable with its reason.
-    pub async fn open_reservoir(&mut self, shared_root: &Path, personas: Arc<dyn dramatis_resident::custody_host::PersonaIndex>) -> &ReservoirLane {
-        self.reservoir = ReservoirLane::open(shared_root, &self.reservoir_settings, personas).await;
+    pub async fn open_reservoir(
+        &mut self,
+        shared_root: &Path,
+        host: Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
+    ) -> &ReservoirLane {
+        let personas = Arc::new(dramatis_resident::custody_host::CustodyPersonas {
+            custody: host.clone(),
+            wallet_root: shared_root.to_owned(),
+        });
+        self.reservoir = ReservoirLane::open(shared_root, &self.reservoir_settings, personas, |persona| {
+            crate::reservoir_custody::ReservoirCustody::new(host, shared_root.to_owned(), persona)
+        }).await;
         &self.reservoir
     }
 

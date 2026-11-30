@@ -84,7 +84,7 @@ impl Note {
 }
 
 /// Every note in `host`'s graph, newest first.
-fn notes_in(host: &MereHost<DirectoryBackend>) -> Vec<Note> {
+fn notes_in(host: &MereHost<Protected<DirectoryBackend>>) -> Vec<Note> {
     let mut notes: Vec<Note> = host
         .graph()
         .nodes()

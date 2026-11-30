@@ -230,7 +230,7 @@ async fn a_graph_the_client_does_not_hold_is_refused_and_so_is_the_remote_and_am
         assert!(refusal.contains("attached graph"), "{foreign}: {refusal}");
     }
     // An application without the route grant never reaches the endpoint.
-    let mere = fixture.reservoir.meres().await.remove(0);
+    let mere = fixture.reservoir.meres().await.unwrap().remove(0);
     fixture
         .routes
         .set_access(
@@ -410,7 +410,7 @@ async fn values_are_sealed_at_rest_and_another_lane_cannot_open_them() {
         IntentResult::Accepted
     );
     assert_eq!(read(&mut app, &graph, Default::default()).unwrap().pages.len(), 1);
-    let mere = fixture.reservoir.meres().await.remove(0);
+    let mere = fixture.reservoir.meres().await.unwrap().remove(0);
     let persona = fixture.reservoir.persona();
     let shared_root = fixture._root.path().to_path_buf();
     let Fixture { _root, reservoir, catalog, grants, routes, .. } = fixture;
@@ -501,7 +501,7 @@ async fn an_explicit_fetch_is_recorded_beside_the_text_it_produced() {
         app.invoke(graph_intent(&graph, KEEP_PAGES_INTENT, payload)).unwrap(),
         IntentResult::Accepted
     );
-    let mere = fixture.reservoir.meres().await.remove(0);
+    let mere = fixture.reservoir.meres().await.unwrap().remove(0);
     let persona = fixture.reservoir.persona();
     let (host, sealing) = (fixture.retained_host.clone().unwrap(), ());
     let _ = sealing;

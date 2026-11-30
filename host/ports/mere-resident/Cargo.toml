@@ -172,6 +172,7 @@ custody-wire.workspace = true
 muniment.workspace = true
 notochord.workspace = true
 # The personal graph replica and events, and access history (engine split D69).
+catchment = { workspace = true, features = ["store"] }
 pandect = { workspace = true, features = ["personal-sync"] }
 # Sessions over the kernel graph with incipit's hooks, and the surface readers
 # (engine split D256, D267).
@@ -314,7 +315,7 @@ required-features = ["distillery-chronicle-receipt-host"]
 esp.workspace = true
 # This package with `passphrase-fd`, so the binary the tests spawn reads the
 # harness's passphrase (ruling 65).
-mere-resident = { path = ".", default-features = false, features = ["passphrase-fd", "in-process-custody"] }
+mere-resident = { path = ".", default-features = false, features = ["passphrase-fd", "test-fixtures"] }
 # The in-memory wallet store a test installs for its data root (custody D5):
 # test builds have no implicit OS store. Never a binary's feature.
 castellan = { workspace = true, features = ["keeper", "os-presence", "test-support"] }

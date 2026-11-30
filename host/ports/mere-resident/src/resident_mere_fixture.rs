@@ -34,12 +34,12 @@ pub fn context(app: &str) -> AdmittedEndpointContext {
         .with_application(app)
 }
 
-pub(super) type RetainedHost = castellan::authority::PersonaeHost<castellan::custody::SealedProfileStorage>;
-pub(super) const VAULT_PASSPHRASE: &[u8] = b"isolated retained-content fixture";
+pub(crate) type RetainedHost = castellan::authority::PersonaeHost<castellan::custody::SealedProfileStorage>;
+pub(crate) const VAULT_PASSPHRASE: &[u8] = b"isolated retained-content fixture";
 
 /// A real custodian host with a wallet and a staged epoch under `root`,
 /// reopened if it is already there, and the sealing that uses it.
-pub(super) fn retained_custody(
+pub(crate) fn retained_custody(
     root: &std::path::Path,
 ) -> (Arc<RetainedHost>, crate::retained_custody::RetainedSealing) {
     use castellan::custody::{IdentityStorage, IdentityVault, Profile, SealedProfileStorage};
@@ -148,7 +148,7 @@ pub(super) async fn fixture_inner(
     reopen: Option<tempfile::TempDir>,
 ) -> Fixture {
     let root = reopen.unwrap_or_else(|| tempfile::tempdir().unwrap());
-    let reservoir = ResidentReservoir::open(root.path(), persona(persona_n))
+    let reservoir = ResidentReservoir::open_fixture(root.path(), persona(persona_n))
         .await
         .unwrap();
     let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());

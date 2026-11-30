@@ -452,7 +452,9 @@ impl EmbeddedOwner {
             .ok_or_else(|| {
                 ReservoirAttachmentError::Embedded("invalid session lease duration".into())
             })?;
-        let reservoir = ResidentReservoir::open(&options.shared_root, options.persona)
+        let reservoir = ResidentReservoir::open(&options.shared_root, crate::reservoir_custody::ReservoirCustody::new(
+            host.clone(), options.shared_root.clone(), options.persona,
+        ))
             .await
             .map_err(ReservoirAttachmentError::Embedded)?;
         let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
@@ -477,7 +479,7 @@ impl EmbeddedOwner {
             .load_access(&reservoir)
             .await
             .map_err(ReservoirAttachmentError::Embedded)?;
-        for mere in reservoir.meres().await {
+        for mere in reservoir.meres().await.map_err(ReservoirAttachmentError::Embedded)? {
             routes
                 .serve(&mere)
                 .await

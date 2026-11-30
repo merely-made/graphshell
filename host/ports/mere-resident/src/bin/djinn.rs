@@ -1236,10 +1236,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     match resident
         .open_reservoir(
             &pandect::shared_root::shared_root(),
-            Arc::new(dramatis_resident::custody_host::CustodyPersonas {
-                custody: Arc::clone(&personae),
-                wallet_root: pandect::shared_root::shared_root(),
-            }),
+            Arc::clone(&personae),
         )
         .await
     {
@@ -1431,7 +1428,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             }
             if let (Some(routes), Some(reservoir)) = (&routes, resident.reservoir().reservoir()) {
                 routes.load_access(reservoir).await?;
-                for mere in reservoir.meres().await {
+                for mere in reservoir.meres().await? {
                     match routes.serve(&mere).await {
                         Ok(route) => tracing::info!(route = route.id(), "mere route open"),
                         Err(reason) => {
