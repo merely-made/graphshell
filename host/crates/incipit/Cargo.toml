@@ -46,10 +46,10 @@ mere = { workspace = true, optional = true }
 sceno = { workspace = true, optional = true }
 hest = { workspace = true, optional = true }
 muniment = { workspace = true, optional = true }
-# Forme's persisted arrangement vocabulary still uses the stable-0.11
-# `Dimension` API. This is independent of Livery/Buckram's current Taffy slot;
-# migrate it only with a serialization review.
-taffy = { version = "=0.11.0-experimental-cache-fix.3", optional = true }
+# Split-pane layout only (`forme/tree/layout.rs`); no taffy type is persisted.
+# 0.15 is the line servo-layout takes, so Turnstone builds one taffy
+# (Eidetic's convergence plan D11).
+taffy = { version = "0.15", optional = true }
 # `forme::derive_topology` walks a petgraph graph. Every arrangement consumer
 # already builds petgraph 0.8 through the kernel, so it is not gated further.
 petgraph = { version = "0.8", features = ["serde-1"], optional = true }

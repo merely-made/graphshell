@@ -271,12 +271,12 @@ impl<N: MemberId> GraphTree<N> {
             min_size: taffy::Size {
                 width: lo
                     .and_then(|o| o.min_width)
-                    .map(taffy::Dimension::length)
-                    .unwrap_or(taffy::Dimension::auto()),
+                    .map(taffy::LengthPercentageAuto::length)
+                    .unwrap_or(taffy::LengthPercentageAuto::auto()),
                 height: lo
                     .and_then(|o| o.min_height)
-                    .map(taffy::Dimension::length)
-                    .unwrap_or(taffy::Dimension::auto()),
+                    .map(taffy::LengthPercentageAuto::length)
+                    .unwrap_or(taffy::LengthPercentageAuto::auto()),
             },
             ..Default::default()
         }
