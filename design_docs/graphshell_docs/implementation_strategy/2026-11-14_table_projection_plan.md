@@ -1486,3 +1486,21 @@ Left from the headed pages (T4):
   its integrated Radeon GPU. Idle-frame p95 on T-PC ranged from 16.656 to
   16.754 ms. Receipts are under `d81-input-snapshot/calm-windows/` and
   `d81-input-snapshot/calm-linux/`.
+- T-PC's idle floor follows Wayland presentation mode. On the same 60 Hz
+  Radeon surface, the unmodified `126dbec6` executable measured 17.018 ms
+  idle p95 with its default FIFO mode and 3.559 ms with Mesa's per-process
+  mailbox override. Fast-scroll p95 was 19.101 and 19.859 ms respectively.
+  Both runs used the canonical 10,000-row scenario with tracing off.
+- A diagnostic using the same release libraries buffered the exact profiles
+  counted by the gate. At the FIFO idle p95 frame (16.689 ms), acquiring the
+  next surface texture took 13.216 ms wall time and 0.183 ms of thread CPU.
+  After subtracting off-CPU time in acquire and present, that frame had
+  3.654 ms left. At 40 px per step the FIFO p95 was 19.939 ms; subtracting
+  the same two waits per frame and then re-ranking gave 19.937 ms. Of 64
+  two-row shifts, 63 exceeded 16.7 ms, alongside 4 of 56 one-row shifts.
+  A two-row frame near the middle took 17.823 ms, including 4.420 ms for
+  model/layout, 3.566 ms for scene emission, 3.510 ms to refresh retired
+  input planes, 2.512 ms for accessibility and 2.399 ms for encoding.
+  Its acquire and present calls together spent 0.002 ms off-CPU. The
+  per-frame wall and thread-CPU measurements are under
+  `testing/graphshell/frame-cost/tpc-presentation-pacing/`.
