@@ -58,6 +58,8 @@ members = [
     "ports/pelt/core",
 ]
 exclude = [
+    "support/patches/cubecl-core",
+    "support/patches/cubecl-ir",
     "support/patches/light-file-dialog",
 ]
 
@@ -549,10 +551,20 @@ totp-rs = { git = "https://github.com/constantoine/totp-rs", branch = "master" }
 # by reducing unit stage partitions after register partitions reach one.
 # Remove when upstream selection admits the same bounded packed-weight rows.
 cubek-matmul = { path = "support/patches/cubek-matmul" }
+# cubecl-core 0.12.0-pre.2 as released, its cubecl-macros row bounded below
+# pre.3: Burn 0.23.0-pre.2 holds cubecl =0.12.0-pre.2, and macros pre.3 emit
+# code cubecl-ir pre.2 lacks (long-runs D27). Remove when Burn releases a
+# version taking cubecl pre.3.
+cubecl-core = { path = "support/patches/cubecl-core" }
+cubecl-ir = { path = "support/patches/cubecl-ir" }
 # rust-ipns 0.9.0 (its latest release) takes libp2p-identity 0.2, which holds
 # the elliptic-curve 0.13 / ed25519-dalek 2 / rand 0.8 stack. Upstream main
 # already takes libp2p-identity 0.3 (9e3dcb37); the row leaves when that releases.
 rust-ipns = { git = "https://github.com/dariusc93/rust-ipfs", branch = "libp2p-next" }
+# dirs-sys 0.5.0 takes any windows-sys from 0.59 up, so a fresh resolve adds
+# 0.101 beside the 0.61 every other holder uses; the fork bounds it below 0.62
+# (long-runs D26). Remove when the 0.61 holders take 0.101.
+dirs-sys = { git = "https://github.com/mark-ik/dirs-sys-rs", branch = "mark-ik/0.5" }
 # house patches --from https://github.com/merely-made/mere.git
 # Written by `house patches` (eidetic, crates/house) from the upstream's [patch.crates-io]; `house patches --check` fails when they drift.
 oxjsonld = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }

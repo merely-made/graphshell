@@ -416,10 +416,6 @@ crate = "windows-link@0.2.1"
 reason = "held by backtrace 0.3.77, chrono 0.4.45, gethostname 1.1.0, jni 0.22.4 +11 more; gone when its holders move to windows-link 0.100.0 (backtrace 0.3.77 is its latest release; chrono 0.4.45 is its latest release)"
 
 [[bans.skip]]
-crate = "windows-link@0.100.0"
-reason = "held by windows-core 0.100.0, windows-result 0.100.0; windows-sys 0.101.0 (through dirs-sys 0.5.0) brought windows-link 0.101.0 on 2026-11-30; gone when its holders move to windows-link 0.101.0"
-
-[[bans.skip]]
 crate = "windows-result@0.4.1"
 reason = "held by ipconfig 0.3.4, netwatch 0.19.3, wgpu-hal 30.0.2, windows-core 0.62.2 +1 more; gone when its holders move to windows-result 0.100.0 (ipconfig 0.3.4 is its latest release; netwatch 0.19.3 in the graph, 0.20.0 newest)"
 
@@ -434,10 +430,6 @@ reason = "held by jni 0.21.1; gone when its holders move to windows-sys 0.61.2 (
 [[bans.skip]]
 crate = "windows-sys@0.52.0"
 reason = "held by ring 0.17.14, winit 0.30.13; gone when its holders move to windows-sys 0.61.2 (ring 0.17.14 is its latest release; winit 0.30.13 is its latest release)"
-
-[[bans.skip]]
-crate = "windows-sys@0.61.2"
-reason = "held by anstyle-query 1.1.5, anstyle-wincon 3.0.11, mio 1.2.5, errno 0.3.15 +37 more; dirs-sys 0.5.0 resolves windows-sys 0.101.0 since 2026-11-30 (wasmtime's directories 6.0.0); gone when its holders move to windows-sys 0.101.0, or dirs-sys stops being the only holder of 0.101.0"
 
 [[bans.skip]]
 crate = "windows-targets@0.42.2"
