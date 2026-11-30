@@ -1,25 +1,32 @@
 # Engine binding plan: a host view names the Mere revision it shows
 
-**Status:** 2026-11-24: E1 to E4 are built: a scene names its engine revision, a stale intent
-names the revision now current, a missed delta is seen before the next applies and recovered with
-a fresh keyframe, and `MereHost` reports a pinned view's Resource digest on request (D1, D2, D5,
-D6). Deltas are not retained or served until placement changes (`mere:engine-split D206`); D7
-waits with them. E3 lands after D5's consumer step (distillery, knot, mer3ly and Turnstone build
-`SceneDiff` and `ResumeRequest` through constructors). The CBOR envelope, its schema and vectors
-stay open (`mere:engine-split D181`, D189). The E5 finding panel and native kept-source binding
-are built. The general scene binding remains an open lane of `mere:engine-split P8`.
+**Status:** 2026-11-29: E1 to E4 are built and tested. `MereHost` holds a `PinnedView`, builds
+scenes from that graph and stamps the engine's session, cursor and digest; stale intents name the
+current engine revision. E3 checks dropped, reordered and divergent deltas, resumes from the
+acknowledged identity, and falls back to a fresh keyframe. D206 withdraws retained-delta serving
+until placement keeps edits local, so the host does not retain a suffix. The requested envelope,
+CDDL schema and keyframe/diff vectors are implemented and validated together (D207–D224). E4's
+Resource digest accessor and full-quad arrangement probe are built. The E5 finding panel and native
+kept-source binding are built. The host binding seam is in production source, and focused tests
+cover E1–E4 and P8's probes. The 2026-11-29 published-main rerun at Graphshell 8cfdeef9 passed
+the pinned-view tests (3), stale-intent test (1), full Resource-quad arrangement test (1), and all
+five envelope/schema/vector tests; exact locks and names are in
+`Code/testing/engine-split/p8_closeout/report.md`. No current product calls `show_pinned`, so
+historical-view selection remains a product integration task.
 
 **For:** Graphshell's half of the engine-to-workspace contract
 (`mere/design_docs/mere_docs/technical_architecture/2026-11-16_engine_workspace_contract.md`). The
 contract says that the exact dataset revision bound to a rendered view accompanies its keyframe and
-deltas, and that an intent against a stale bound revision is refused. It also records that the host
-does not do this yet. No Graphshell document named the contract before this one.
+deltas, and that an intent against a stale bound revision is refused. The updated Mere contract
+records that Graphshell's host now implements this binding seam; this plan keeps the host
+implementation and test detail beside the code.
 
 **Not here:** the contract and its rulings, which stay in Mere's engine split plan
 (`mere/design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md`, P8; D147 to
-D149, D158, D161, D163, D166, D169, D179, D181); the kernel's surface half moving here (D146, the
-same phase); how graph-stored arrangement facts and device-local attention share a host model (the
-contract's open question); a trail's RDF form (`mere:engine-split D182`, P7).
+D149, D158, D161, D163, D166, D169, D179, D181); the kernel's surface half, now moved here as
+`incipit-graph` and `incipit-session` (D146, P8 lane 4); arrangement and device-local attention's
+shared host model (ruled C7, D133, D138; see the contract); a trail's RDF form
+(`mere:engine-split D182`, P7).
 
 ## Constraints
 
@@ -29,8 +36,9 @@ contract's open question); a trail's RDF form (`mere:engine-split D182`, P7).
   engine's revision and stays scoped to its view (the contract, "Ownership").
 - The host owns its `PinnedView`, its lifetime and its release cost (`mere:engine-split D179`).
 - A keyframe is a versioned CBOR envelope around the existing projection snapshot, and a host that
-  misses a delta resumes or takes a fresh keyframe (`mere:engine-split D181`). The envelope's
-  schema, its vectors and the retention bound are open there, and the bound is a number for Mark.
+  misses a delta resumes or takes a fresh keyframe (`mere:engine-split D181`). D207–D224 settle its
+  codec, schema and vectors. D206 withdraws retained-delta serving until placement keeps edits local,
+  so every gap currently receives a fresh keyframe.
 - The Resource digest is measured before it is used on the edit path (`mere:engine-split D181`).
 
 ## Phases
@@ -276,6 +284,7 @@ evidence actions become stale. The scene envelope and its intent routing remain 
   match when there is one, or offers a button per candidate when there are several. The
   caller owns the current selection and resolves the evidence handle. Cambium's 456 Windows
   library tests pass, including keyboard activation, multiple candidates and a finding with
-  no matching evidence. E5's native product round trip and pinned-view acceptance remain open.
+  no matching evidence. E5's native product round trip and product-level historical-view selection remain open;
+  host-level pinned-view acceptance is covered by P8.
 - 2026-11-19: plan opened from a review's first point, folded in at Mark's word with Mere's shared
   milestone (`mere:engine-split D184` to `D186`). Nothing built.
