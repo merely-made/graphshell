@@ -169,7 +169,7 @@ impl std::fmt::Debug for WindowCommands {
 /// exist before using it, so a window last seen on a since-unplugged display
 /// does not open off-screen. Persisting it is the application's job â€” the host
 /// has no storage and should not grow one.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WindowGeometry {
     /// Logical position of the top-left corner.
     pub position: (f64, f64),

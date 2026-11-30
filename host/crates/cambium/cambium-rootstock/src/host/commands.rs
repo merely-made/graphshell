@@ -98,6 +98,28 @@ where
     Logic: FnMut(&State) -> V,
     V: RootView<State>,
 {
+    /// Pass the last floating rectangle and maximized state to the application's
+    /// preference store when its close policy accepts an exit.
+    pub fn save_window_placement_on_exit(
+        mut self,
+        mut save: impl FnMut(WindowGeometry) + 'static,
+    ) -> Self
+    where
+        Logic: 'static,
+        V: 'static,
+        T: 'static,
+    {
+        let mut close = self.close_request;
+        self.close_request = Box::new(move |ctx, request| {
+            let disposition = close(ctx, request);
+            if disposition == CloseDisposition::Exit && let Some(geometry) = ctx.geometry {
+                save(geometry);
+            }
+            disposition
+        });
+        self
+    }
+
     /// Hooks that do nothing: the starting point for a test that only cares
     /// about routing, and what a multi-window host's windows hold between
     /// turns while the application's own hooks are lent to another window.

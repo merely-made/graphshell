@@ -709,7 +709,7 @@ where
         self.s.set_resources(fonts, images);
         self.install_window(window.clone(), restored)?;
         self.s.runner = Some(runner);
-        self.first_frame();
+        self.first_frame(restored);
         Ok(window)
     }
 
@@ -1048,7 +1048,7 @@ where
     /// Drive the first frame synchronously while the window is hidden: lay
     /// out, install the a11y tree, then reveal. A hidden winit window may not
     /// receive a deferred redraw.
-    pub(crate) fn first_frame(&mut self) {
+    pub(crate) fn first_frame(&mut self, restored: Option<WindowGeometry>) {
         self.redraw();
         self.sync_a11y();
         #[cfg(target_os = "macos")]
@@ -1059,6 +1059,10 @@ where
         // window must owe a fresh attempt even on platforms that do not send
         // another RedrawRequested for this visibility transition.
         if let Some(window) = self.native_window.as_ref() {
+            // Some window managers only accept a maximize request after the window is mapped.
+            if restored.is_some_and(|geometry| geometry.maximized) && !window.is_maximized() {
+                window.set_maximized(true);
+            }
             window.request_redraw();
         }
     }

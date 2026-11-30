@@ -210,7 +210,7 @@ where
                 wanted: wanted.clone(),
             }));
             window.paced = Some(wanted);
-            window.first_frame();
+            window.first_frame(restored);
             native_id
         });
         if let Some(native_id) = native {
