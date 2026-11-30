@@ -230,4 +230,68 @@ mod tests {
         )));
         assert_eq!(predicate_stratum(iri(ids::FAMILY_TRAVERSAL)), None);
     }
+
+    #[test]
+    fn workspace_pack_resolves_through_the_common_loader_over_core_containment() {
+        let profile = profile();
+        assert_eq!(profile.selection.lens.id, ids::PACK_ID);
+        let workspace_pin = profile
+            .selection
+            .pins
+            .iter()
+            .find(|resolved| resolved.pin.id == ids::PACK_ID)
+            .expect("the Graphshell workspace pack is selected");
+        assert!(workspace_pin.pin.matches(WORKSPACE_PACK));
+        assert!(
+            profile
+                .selection
+                .pins
+                .iter()
+                .any(|resolved| { resolved.pin.id == mere::profile::core::CORE_PACK_ID })
+        );
+
+        use mere::profile::core::ids as core_ids;
+
+        let containment = mere::profile::core::iri(core_ids::FAMILY_CONTAINMENT);
+        assert_eq!(
+            family_named("containment"),
+            Some(core_ids::FAMILY_CONTAINMENT)
+        );
+        assert_eq!(
+            profile.terms.id(containment),
+            Some(core_ids::FAMILY_CONTAINMENT)
+        );
+        assert_eq!(
+            predicate_stratum(mere::profile::core::iri(
+                core_ids::REL_CONTAINMENT_COLLECTION_MEMBER
+            )),
+            Some(GraphStratum::Surface),
+            "containment stays in the core pack and is observed as Surface"
+        );
+        assert!(
+            ids::TERMS
+                .iter()
+                .all(|(iri, _)| profile.terms.id(iri).is_some())
+        );
+        assert_eq!(relation_label(Some(ids::REL_TRAVERSAL), false), "Went to");
+        assert_eq!(
+            relation_label(Some(ids::REL_TRAVERSAL), true),
+            "Reached from"
+        );
+        assert_eq!(relation_short_label(Some(ids::REL_TRAVERSAL)), "Traversal");
+        assert!(
+            ids::TERMS
+                .iter()
+                .filter(|(iri, _)| iri.starts_with("https://mere.computer/ns/trigger#"))
+                .all(|(_, id)| profile
+                    .terms
+                    .get(*id)
+                    .is_some_and(|entry| { entry.kind == eidetic::pack::TermKind::Class }))
+        );
+        assert!(
+            ids::TERMS
+                .iter()
+                .all(|(iri, _)| !iri.contains("containment."))
+        );
+    }
 }

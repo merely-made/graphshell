@@ -175,6 +175,10 @@ mod tests;
 #[path = "mere_host_arrangement_tests.rs"]
 mod arrangement_tests;
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "mere_host_p7_arrangement_tests.rs"]
+mod p7_arrangement_tests;
+
 #[cfg(test)]
 #[path = "mere_host_digest_tests.rs"]
 mod digest_tests;

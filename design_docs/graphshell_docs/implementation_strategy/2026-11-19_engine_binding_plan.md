@@ -28,6 +28,20 @@ D149, D158, D161, D163, D166, D169, D179, D181); the kernel's surface half, now 
 shared host model (ruled C7, D133, D138; see the contract); a trail's RDF form
 (`mere:engine-split D182`, P7).
 
+## P7 workspace pack and arrangement acceptance
+
+On 2026-11-30, Graphshell's bundled `pack:workspace` resolved through the shared
+Mere profile loader over `pack:core`, and a six-relation arrangement authored
+through `MereHost::mutate_product_graph` survived ordinary TriG export and a
+fresh Graph import. The ordinary export preserved held quads; the explicit
+`to_trig_with_history` path preserved the full held and withdrawn dataset,
+including the intentional one-edge loss control. A parallel arrangement and
+core-containment pair exposed that the RDF exporter selected only the first
+edge for a node pair; it now emits metadata for every surface relation bucket.
+The pack and exact rows, identity checks, loss control, lock revisions and test
+commands are recorded in
+`Code/testing/engine-split/p7_graphshell/README.md`.
+
 ## Constraints
 
 - The engine's revision is the pair (session, journal cursor) locally and the v2 journal-prefix

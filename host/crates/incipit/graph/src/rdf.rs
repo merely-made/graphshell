@@ -181,13 +181,7 @@ fn node_metadata_quads(graph: &Graph, key: NodeKey, node: &Node) -> Vec<Quad> {
     };
 
     let mut semantic_statements = Vec::new();
-    for target in graph.out_neighbors(key) {
-        let Some(edge_key) = graph.find_edge_key(key, target) else {
-            continue;
-        };
-        let Some(payload) = graph.get_edge(edge_key) else {
-            continue;
-        };
+    for (_, _, target, payload) in graph.surface_outgoing_relation_buckets(key) {
         let Some(target_node) = graph.get_node(target) else {
             continue;
         };
