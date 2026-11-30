@@ -68,7 +68,7 @@ the tests Mark named reach the transport through those hosts and not through the
   in the same run shows in it (D11); a test pins the wildcard default for real
   runs; each test that keeps a wide bind or mDNS says so by name and carries its home (Linux host or installed
   build); Graphshell resolves the Murm commit from `branch = "main"` with no pin.
-- Needs: L1. Rulings: D1; D5 (3), (4), (11); D11 to D15.
+- Needs: L1. Rulings: D1; D5 (3), (4), (11); D11 to D16.
 
 ### L3. A lane's build spends less
 - The hooked commit builds in the worktree's one build directory, not a third one (`l7f-gs-hooks` beside
@@ -254,8 +254,8 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   0.0.0.0:0 (portmapper 0.20.2 `upnp.rs:75`, igd-next 0.18.0 `options.rs:54`); a probe showed one such socket with it
   on and none with it off. p2mere's actor builds the iroh endpoint and its `IrohConfig` has no switch. "p2mere gains a
   switch (Recommended)": `IrohConfig.portmapper: bool`, default true, applied as `PortmapperConfig::Disabled` when
-  false; Murm sets it false for a loopback `BindIps`; p2mere-net goes to 0.12.2 on crates.io, published as its own
-  step. Against the fork turning it off by itself whenever both binds are loopback, a rule Murm cannot see or override,
+  false; Murm sets it false for a loopback `BindIps`; p2mere goes to 0.12.2 on crates.io in lockstep (D16), published
+  as its own step. Against the fork turning it off by itself whenever both binds are loopback, a rule Murm cannot see or override,
   and against recording the probes as the sampler's exception, which leaves macOS's SSDP dialog untested. Outcome:
   refines D1.
 
@@ -273,6 +273,13 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   portmapper commit follows p2mere-net 0.12.2. Against holding Murm until the release. Outcome: *New.*
 
   Links: draws on long-runs D13 · plans long-runs L2 · summary Murm's bind lands first; the portmapper follows its release.
+
+- **D16. p2mere releases in lockstep (Mark, 2026-11-29):** p2mere's `RELEASE.md` says "one version per release for
+  all crates", and 0.12.1 (987f7e2a) moved all eleven `p2mere-*` packages together, while D13 named p2mere-net alone.
+  "All eleven to 0.12.2 (Recommended)": every package and workspace row goes to 0.12.2, and the changelog says the ten
+  others carry no change. Against p2mere-net alone, which breaks the repository's release rule. Outcome: refines D13.
+
+  Links: draws on long-runs D13 · plans long-runs L2 · summary p2mere's portmapper release moves all eleven packages to 0.12.2.
 
 ## Open questions
 
