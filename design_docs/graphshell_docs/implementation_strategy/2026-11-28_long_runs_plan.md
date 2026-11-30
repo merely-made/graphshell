@@ -55,7 +55,8 @@ door, and the server's result is thrown away (`let _ = serve_app_broker(..)`, `i
 
 ### L2. Single-host tests bind loopback (the ruled fix)
 Murm first: the builder setting, passed to the fork's existing `.config(IrohConfig)`
-(`crates/p2mere/p2panda-net/src/iroh_endpoint/config.rs:7-43`, `builder.rs:99`; the fork needs no change), wildcard
+(`crates/p2mere/p2panda-net/src/iroh_endpoint/config.rs:7-43`, `builder.rs:99`; the fork needs no change for the
+bind, and gains a portmapper switch, D13), wildcard
 by default with a test that pins the default. Then Graphshell: every single-host test and fixture selects loopback,
 which includes the three places `mere-resident` builds a transport inside a host
 (`src/sync/carriage_host.rs:169-174`, `src/sync/personal_sync_host.rs:279`, `src/resident_projection.rs:129`), since
@@ -67,7 +68,7 @@ the tests Mark named reach the transport through those hosts and not through the
   in the same run shows in it (D11); a test pins the wildcard default for real
   runs; each test that keeps a wide bind or mDNS says so by name and carries its home (Linux host or installed
   build); Graphshell resolves the Murm commit from `branch = "main"` with no pin.
-- Needs: L1. Rulings: D1; D5 (3), (4), (11); D11; D12.
+- Needs: L1. Rulings: D1; D5 (3), (4), (11); D11 to D15.
 
 ### L3. A lane's build spends less
 - The hooked commit builds in the worktree's one build directory, not a third one (`l7f-gs-hooks` beside
@@ -246,6 +247,32 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   Against reopening D1. Outcome: applies D1.
 
   Links: draws on long-runs D1, long-runs D11 · plans long-runs L2 · summary What draws a Windows rule is a TCP listen or a socket that hears the LAN; loopback stays the fix.
+
+- **D13. p2mere gains a portmapper switch, off for a loopback bind (Mark, 2026-11-29):** with Murm's bind setting in,
+  `cargo test --workspace` passed 301, failed 0, added no firewall rule, and both controls fired, but the D11 sampler
+  saw 47 wide IPv4 UDP sockets, one per endpoint: iroh's portmapper, on by default, searches for a UPnP gateway from
+  0.0.0.0:0 (portmapper 0.20.2 `upnp.rs:75`, igd-next 0.18.0 `options.rs:54`); a probe showed one such socket with it
+  on and none with it off. p2mere's actor builds the iroh endpoint and its `IrohConfig` has no switch. "p2mere gains a
+  switch (Recommended)": `IrohConfig.portmapper: bool`, default true, applied as `PortmapperConfig::Disabled` when
+  false; Murm sets it false for a loopback `BindIps`; p2mere-net goes to 0.12.2 on crates.io, published as its own
+  step. Against the fork turning it off by itself whenever both binds are loopback, a rule Murm cannot see or override,
+  and against recording the probes as the sampler's exception, which leaves macOS's SSDP dialog untested. Outcome:
+  refines D1.
+
+  Links: draws on long-runs D1, long-runs D11 · plans long-runs L2 · summary A loopback endpoint opens no wide socket, the portmapper's included.
+
+- **D14. seed_residue skips only its mDNS shapes on Windows (Mark, 2026-11-29):** Murm's `tests/seed_residue.rs` runs
+  nine shapes without the test harness, three of them with mDNS. "Skip the three mDNS shapes (Recommended)": those
+  three skip on Windows by name and print that they run on the Linux host; the other six run on Windows on loopback,
+  keeping Windows allocator coverage. Against skipping the whole binary on Windows. Outcome: applies D5 (4).
+
+  Links: draws on long-runs D5 · plans long-runs L2 · summary Windows keeps six of seed_residue's nine shapes.
+
+- **D15. Murm's bind setting lands before the portmapper switch (Mark, 2026-11-29):** "Commit now, portmapper after
+  (Recommended)": Murm's bind setting lands on main green, Graphshell's half of L2 starts against it, and Murm's
+  portmapper commit follows p2mere-net 0.12.2. Against holding Murm until the release. Outcome: *New.*
+
+  Links: draws on long-runs D13 · plans long-runs L2 · summary Murm's bind lands first; the portmapper follows its release.
 
 ## Open questions
 

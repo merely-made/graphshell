@@ -651,6 +651,27 @@ summary = "What draws a Windows rule is a TCP listen or a socket that hears the 
 draws_on = ["long-runs D1", "long-runs D11"]
 plans = ["long-runs"]
 
+[decisions."long-runs D13"]
+title = "p2mere gains a portmapper switch, off for a loopback bind (Mark, 2026-11-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "A loopback endpoint opens no wide socket, the portmapper's included."
+draws_on = ["long-runs D1", "long-runs D11"]
+plans = ["long-runs"]
+
+[decisions."long-runs D14"]
+title = "seed_residue skips only its mDNS shapes on Windows (Mark, 2026-11-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Windows keeps six of seed_residue's nine shapes."
+draws_on = ["long-runs D5"]
+plans = ["long-runs"]
+
+[decisions."long-runs D15"]
+title = "Murm's bind setting lands before the portmapper switch (Mark, 2026-11-29)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Murm's bind lands first; the portmapper follows its release."
+draws_on = ["long-runs D13"]
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
