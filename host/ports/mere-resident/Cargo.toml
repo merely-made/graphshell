@@ -80,15 +80,18 @@ distillery-chronicle-receipt-host = [
 [[bin]]
 name = "graphshell_native_host"
 path = "src/bin/graphshell_native_host.rs"
+test = false
 
 [[bin]]
 name = "c1-receipt-host"
 path = "src/bin/c1_receipt_host.rs"
+test = false
 required-features = ["custody-receipt-host"]
 
 [[bin]]
 name = "mere-reservoir-view"
 path = "src/bin/mere_reservoir_view.rs"
+test = false
 required-features = ["saved-views"]
 
 [dependencies]
@@ -255,11 +258,13 @@ libc = "0.2"
 [[bin]]
 name = "djinn"
 path = "src/bin/djinn.rs"
+test = false
 required-features = ["personal-sync"]
 
 [[bin]]
 name = "djinn-moot-site"
 path = "src/bin/djinn_moot_site.rs"
+test = false
 required-features = ["moot-site"]
 
 # Ingest a scenario-receipt directory into the personal graph's blob store
@@ -267,6 +272,7 @@ required-features = ["moot-site"]
 [[bin]]
 name = "receipt_ingest"
 path = "src/bin/receipt_ingest.rs"
+test = false
 required-features = ["personal-sync"]
 
 [[bin]]
@@ -280,6 +286,7 @@ required-features = ["personal-sync"]
 [[bin]]
 name = "distillery-installed"
 path = "src/bin/distillery_installed.rs"
+test = false
 required-features = ["personal-sync"]
 
 # The keeper's identity receipts, moved from graphshell with the adapters
@@ -287,26 +294,31 @@ required-features = ["personal-sync"]
 [[bin]]
 name = "h4_identity_receipt"
 path = "src/bin/h4_identity_receipt.rs"
+test = false
 required-features = ["personal-sync", "in-process-custody"]
 
 [[bin]]
 name = "persona_switch_receipt"
 path = "src/bin/persona_switch_receipt.rs"
+test = false
 required-features = ["personal-sync", "in-process-custody"]
 
 [[bin]]
 name = "h4d_browser_receipt_host"
 path = "src/bin/h4d_browser_receipt_host.rs"
+test = false
 required-features = ["personal-sync", "in-process-custody"]
 
 [[bin]]
 name = "h4e_browser_import_receipt_host"
 path = "src/bin/h4e_browser_import_receipt_host.rs"
+test = false
 required-features = ["personal-sync", "in-process-custody"]
 
 [[bin]]
 name = "distillery_chronicle_receipt_host"
 path = "src/bin/distillery_chronicle_receipt_host.rs"
+test = false
 required-features = ["distillery-chronicle-receipt-host"]
 
 [dev-dependencies]
@@ -365,16 +377,19 @@ tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", 
 [[bin]]
 name = "dr-c-receipt-host"
 path = "src/bin/dr_c_receipt_host.rs"
+test = false
 required-features = ["custody-receipt-host"]
 
 [[bin]]
 name = "tucket-custody-receipt-host"
 path = "src/bin/tucket_custody_receipt_host.rs"
+test = false
 required-features = ["custody-receipt-host"]
 
 [[bin]]
 name = "dramatis-review-host"
 path = "src/bin/dramatis_review_host.rs"
+test = false
 required-features = ["custody-receipt-host", "cxf"]
 
 [[example]]
