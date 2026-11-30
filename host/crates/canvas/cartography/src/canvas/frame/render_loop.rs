@@ -98,6 +98,9 @@ impl Canvas {
                     .set_position(d.node, self.screen_to_world(self.cursor));
             }
         }
+        if std::mem::take(&mut self.fit_visible_on_next_frame) {
+            self.fit_visible();
+        }
         // Pan inertia: glide + decay when not actively middle-dragging.
         let hand_panning = self.middle_drag.is_some() || self.left_panning();
         let gliding =

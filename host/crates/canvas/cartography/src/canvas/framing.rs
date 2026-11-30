@@ -9,6 +9,11 @@
 use super::*;
 
 impl Canvas {
+    /// Fit inside the next frame's viewport once its node positions are ready for paint.
+    pub fn fit_visible_on_next_frame(&mut self) {
+        self.fit_visible_on_next_frame = true;
+    }
+
     /// Frame the currently visible nodes and any fold summary, without applying
     /// an arrangement or moving a node. Preserves the camera's yaw and tilt;
     /// stops following and pan inertia when a finite placement can be framed.

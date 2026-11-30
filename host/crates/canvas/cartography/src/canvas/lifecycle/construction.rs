@@ -240,6 +240,7 @@ impl Canvas {
             last_translation_error: None,
             cursor: (0.0, 0.0),
             pan_velocity: (0.0, 0.0),
+            fit_visible_on_next_frame: false,
             follow: false,
             middle_drag: None,
             orbit_drag: None,

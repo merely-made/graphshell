@@ -487,6 +487,7 @@ pub struct Canvas {
     cursor: (f32, f32),
     /// Inertial pan velocity (px/frame); decays each frame when not dragging.
     pan_velocity: (f32, f32),
+    fit_visible_on_next_frame: bool,
     /// Whether the camera follows the layout while physics plays (eases toward
     /// fit-to-content each frame). A pan, zoom or node drag clears it; off by
     /// default.

@@ -31,6 +31,28 @@ fn inside(canvas: &Canvas, key: NodeKey) {
 }
 
 #[test]
+fn next_frame_fit_uses_the_drawn_placement_and_leaves_later_pans_alone() {
+    let (mut canvas, keys) = placed(&[(0.0, 0.0), (40.0, 0.0)]);
+    canvas.set_layout_strategy(Some("test.grid".into()));
+    canvas.set_physics_paused(true);
+    canvas.apply_strategy_positions(&[
+        (keys[0], PortablePoint::new(4000.0, -2600.0)),
+        (keys[1], PortablePoint::new(6000.0, -2000.0)),
+    ]);
+    canvas.fit_visible_on_next_frame();
+    canvas.frame(460, 320);
+    for key in keys {
+        let (x, y) = canvas.screen_position_of(key).unwrap();
+        assert!((0.0..460.0).contains(&x) && (0.0..320.0).contains(&y), "{x}, {y}");
+    }
+    let mut manual = canvas.camera();
+    manual.offset.0 += 150.0;
+    canvas.set_camera(manual);
+    canvas.frame(460, 320);
+    assert_eq!(canvas.camera().offset, manual.offset);
+}
+
+#[test]
 fn visible_fit_frames_forme_boundaries_but_ignores_an_unrelated_scoped_out_forme() {
     let (mut canvas,keys)=placed(&[(0.0,0.0),(30.0,20.0)]);
     let member=canvas.graph.get_node(keys[0]).unwrap().id;
