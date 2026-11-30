@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-30: L1 and L2 landed; L3 is next. Forks ruled D1 to D24.
+**Status:** 2026-11-30: L1 and L2 landed; L3 is next. Forks ruled D1 to D27.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -84,7 +84,7 @@ the tests Mark named reach the transport through those hosts and not through the
 - Done when: a lane's hooked commit under `house watch` leaves no second build directory; the watchdog control (a dummy
   cargo in another directory survives a triggered kill) passes; Findings carries the per-crate compile times and the
   executable sizes; D5 (5) and (6) are carried out and the next lane's summary shows the difference in seconds and GB.
-- Needs: L1 (a green main). Rulings: D5 (5), (6), (8); D19; D22 to D24.
+- Needs: L1 (a green main). Rulings: D5 (5), (6), (8); D19; D22 to D27.
 
 ### L4. Linux runs on a Linux host
 The harness plan's H5 runner, used for real: a bundle per changed repository to T-PC, a worktree there with its own
@@ -363,6 +363,41 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D5 · plans long-runs L3, long-runs L4 · summary T-PC's standing build directory arrives with its first user.
 
+- **D25. On Windows, a dying `house watch` takes its build with it (Mark, 2026-11-30):** as first built, the command
+  runs in a job object of its own, and if `house watch` itself is killed (a stopped task, a closed shell) the build
+  runs on with no floor. "Kill-on-close on Windows (Recommended)": the job carries kill-on-job-close, so the watcher's
+  death ends the whole tree; Unix keeps its own process group and SIGKILL, since Linux would need another mechanism
+  and macOS has none. Against leaving the command running on every platform. Outcome: refines D22.
+
+  Links: draws on long-runs D22 · plans long-runs L3 · summary No build outlives its watchdog on Windows.
+
+- **D26. One windows-sys, by removing a dependency and patching dirs-sys, not by skips (Mark, 2026-11-30):**
+  windows-sys 0.101.0 was published during L3, and dirs-sys 0.5.0, whose requirement is an uncapped `>= 0.59.0`,
+  takes it on a fresh resolve while about twenty holders are on 0.61.2 at their latest releases (D137 has nothing to
+  bump). The duplicate windows-sys and windows-link failed the bans hook for every commit to Graphshell and Eidetic.
+  Mark first said "The skips should be in place now", then asked "Is there no way to eliminate the duplicate", and
+  chose "Luggage drops dirs + dirs-sys patch (Recommended)": Luggage, Eidetic's one route to dirs (one
+  `dirs::cache_dir` on the Linux AppImage path), reads `XDG_CACHE_HOME` or `HOME/.cache` itself; Graphshell, which
+  reaches dirs-sys five ways (wasmtime's `directories`, catchment, djinn-testkit, pelt-desktop, rudof), takes the
+  patch-only fork `mark-ik/dirs-sys-rs` branch `mark-ik/0.5` (85b9a33: crates.io 0.5.0 with `windows-sys >= 0.59.0,
+  < 0.62`), retired when the holders take 0.101; the two stopgap skips another session landed meanwhile (5de10a4e)
+  went with it (72d942aa). Against stopgap skips, and against the patch in Eidetic too.
+  Outcome: applies the one-version rule: a patch gets to one version where a skip would only admit two.
+
+  Links: plans long-runs L3 · summary A fresh windows-sys release is held to one version by a patch, not a skip.
+
+- **D27. Graphshell patches cubecl-core until Burn releases on CubeCL pre.3 (Mark, 2026-11-30):** CubeCL published
+  0.12.0-pre.3 during L3; Burn's 0.23.0-pre.2 crates require `cubecl = "=0.12.0-pre.2"`, but cubecl-core pre.2 asks for
+  `cubecl-macros ^0.12.0-pre.2`, which resolves to pre.3, whose generated code names `side_effects::MemoryLocation`
+  that cubecl-ir pre.2 lacks (E0433). No Burn pre.3 exists; Burn's git main takes CubeCL from git at a matching rev.
+  Mark said "Check git", then chose "Patch cubecl-core, cap macros (Recommended)": cubecl-core pre.2 under
+  `host/support/patches` beside cubek-matmul, identical to the release but for cubecl-macros bounded below pre.3,
+  ledgered and retired when Burn releases on pre.3. cubecl-ir pre.2 carries the same caret row for
+  cubecl-macros-internal, whose `cube_op` output failed the same way, so it is patched alike (Graphshell 72d942aa). Against taking Burn from git main in distillery and conatus,
+  which brings unreleased Burn changes into two more repositories, and against waiting. Outcome: *New.*
+
+  Links: plans long-runs L3 · summary A prerelease that breaks its own set is held to that set by a patch until its consumer moves.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -421,6 +456,9 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
 - **Update parts that exist:** `eidetic/crates/luggage` (`luggage-ssh-publish`, `luggage-ssh-update`, commit
   `a78a49e`); Dramatis's `upgrade-linux.py`, `upgrade-macos.py`, `support/send-djinn-fleet-release.ps1`; Graphshell's
   `install-windows.ps1` and `install-linux.sh`. No resident adapter, no Graphshell macOS installer.
+- **D19's rule can delete a copy in use** (L3, 2026-11-30): a copy over 48 hours old and not among its repository's
+  three newest can be deleted while a build of that old commit still compiles from it. That build fails; a rerun
+  checks the commit out again from `git/db` (shown in a fake cargo home). Accepted as a known risk.
 
 ## Progress
 
