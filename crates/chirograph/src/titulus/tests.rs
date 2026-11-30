@@ -79,6 +79,88 @@ fn an_optional_field_may_be_omitted() {
     assert_eq!(payload, serde_json::json!({"schema": "fixture.save/v1"}));
 }
 
+fn form_with_optional_note() -> ActionFormV1 {
+    form().with_field(
+        ActionFormFieldV1::choice("note", "Note", [ActionFormChoiceV1::new("kept", "Kept")])
+            .optional(),
+    )
+}
+
+#[test]
+fn the_values_schema_is_closed_and_lists_only_the_offered_values() {
+    assert_eq!(
+        form_with_optional_note().values_schema().unwrap(),
+        serde_json::json!({
+            "type": "object",
+            "properties": {
+                "digest": {"enum": ["facts-a", "facts-b"]},
+                "note": {"enum": ["kept", null]},
+            },
+            "required": ["digest", "note"],
+            "additionalProperties": false,
+        })
+    );
+    // A form a host must not expose has no schema either.
+    assert_eq!(
+        ActionFormV1::new(" ").values_schema(),
+        Err(ActionFormError::EmptyFormSchema)
+    );
+}
+
+#[test]
+fn every_value_the_schema_admits_composes_to_the_string_form_s_payload() {
+    // The schema and the composer must agree, or a caller held to the schema
+    // could still be refused, or a refused value could be admitted.
+    let form = form_with_optional_note();
+    let schema = form.values_schema().unwrap();
+    let offered = |name: &str| {
+        schema["properties"][name]["enum"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    for digest in offered("digest") {
+        for note in offered("note") {
+            let json = serde_json::json!({"digest": digest, "note": note});
+            let mut exact =
+                BTreeMap::from([("digest".to_string(), digest.as_str().unwrap().to_string())]);
+            if let Some(note) = note.as_str() {
+                exact.insert("note".to_string(), note.to_string());
+            }
+            assert_eq!(
+                form.compose_payload_json("fixture.save/v1", &json),
+                form.compose_payload("fixture.save/v1", &exact),
+            );
+            assert!(form.compose_payload("fixture.save/v1", &exact).is_ok());
+        }
+    }
+}
+
+#[test]
+fn json_values_outside_the_schema_are_refused_by_name() {
+    let form = form_with_optional_note();
+    let compose = |json: serde_json::Value| form.compose_payload_json("fixture.save/v1", &json);
+    assert_eq!(
+        compose(serde_json::json!(["facts-a"])),
+        Err(ActionFormError::ValuesNotAnObject)
+    );
+    assert_eq!(
+        compose(serde_json::json!({"digest": null, "note": "kept"})),
+        Err(ActionFormError::MissingField("digest".into()))
+    );
+    assert_eq!(
+        compose(serde_json::json!({"digest": 7})),
+        Err(ActionFormError::InvalidChoice {
+            field: "digest".into(),
+            value: "7".into(),
+        })
+    );
+    assert_eq!(
+        compose(serde_json::json!({"digest": "facts-a", "nowhere": null})),
+        Err(ActionFormError::UnknownField("nowhere".into()))
+    );
+}
+
 #[test]
 fn schema_is_a_reserved_field_name_because_the_form_writes_it_itself() {
     let clashing = ActionFormV1::new("fixture.save/v1").with_field(ActionFormFieldV1::choice(

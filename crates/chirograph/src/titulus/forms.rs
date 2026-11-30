@@ -112,6 +112,69 @@ impl ActionFormV1 {
         })
         .map_err(|error| ActionFormError::Encode(error.to_string()))
     }
+
+    /// The JSON Schema a caller's values must satisfy: a closed object with
+    /// every field a required property, each an `enum` of the endpoint's exact
+    /// values. An optional field also admits `null`, which omits it.
+    /// Constraints only; labels and guidance stay on the form.
+    pub fn values_schema(&self) -> Result<serde_json::Value, ActionFormError> {
+        self.validate()?;
+        let mut properties = serde_json::Map::new();
+        for field in &self.fields {
+            let mut offered: Vec<serde_json::Value> = field
+                .choices
+                .iter()
+                .map(|choice| choice.value.as_str().into())
+                .collect();
+            if !field.required {
+                offered.push(serde_json::Value::Null);
+            }
+            properties.insert(field.name.clone(), serde_json::json!({ "enum": offered }));
+        }
+        let required: Vec<&str> = self
+            .fields
+            .iter()
+            .map(|field| field.name.as_str())
+            .collect();
+        Ok(serde_json::json!({
+            "type": "object",
+            "properties": properties,
+            "required": required,
+            "additionalProperties": false,
+        }))
+    }
+
+    /// Build the payload from values written as JSON under
+    /// [`Self::values_schema`]. The same checks as [`Self::compose_payload`]
+    /// decide; a value that is neither a string nor `null` was never offered.
+    pub fn compose_payload_json(
+        &self,
+        expected_schema: &str,
+        values: &serde_json::Value,
+    ) -> Result<Vec<u8>, ActionFormError> {
+        let object = values
+            .as_object()
+            .ok_or(ActionFormError::ValuesNotAnObject)?;
+        let mut exact = BTreeMap::new();
+        for (name, value) in object {
+            match value {
+                serde_json::Value::String(value) => {
+                    exact.insert(name.clone(), value.clone());
+                },
+                // An omitted field; its name must still be one the form has.
+                serde_json::Value::Null if self.fields.iter().any(|field| field.name == *name) => {
+                },
+                serde_json::Value::Null => return Err(ActionFormError::UnknownField(name.clone())),
+                other => {
+                    return Err(ActionFormError::InvalidChoice {
+                        field: name.clone(),
+                        value: other.to_string(),
+                    });
+                },
+            }
+        }
+        self.compose_payload(expected_schema, &exact)
+    }
 }
 
 impl ActionFormFieldV1 {

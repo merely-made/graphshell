@@ -365,6 +365,8 @@ pub enum ActionFormError {
         /// The value that was not on offer.
         value: String,
     },
+    /// Values written as JSON were not a JSON object.
+    ValuesNotAnObject,
     /// The composed object would not serialize.
     Encode(String),
 }
@@ -419,6 +421,7 @@ impl fmt::Display for ActionFormError {
                     "action form field {field} does not offer choice {value}"
                 )
             },
+            Self::ValuesNotAnObject => write!(formatter, "action form values are not an object"),
             Self::Encode(error) => {
                 write!(formatter, "could not encode action form payload: {error}")
             },
