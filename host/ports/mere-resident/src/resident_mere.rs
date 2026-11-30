@@ -5410,8 +5410,10 @@ mod tests {
             .update(|catalog| catalog.open(&ambient_id, &context("cleromancy")))
             .await
             .unwrap();
-        assert_eq!(ambient.describe().projections.len(), 1);
-        let read = projection(&mut ambient, 0);
+        let offers = ambient.describe().projections;
+        assert_eq!(offers.len(), 1);
+        let ambient_request = offers[0].request.clone();
+        let read = ambient.snapshot(ambient_request.clone()).unwrap();
         let explicit_offer = &before
             .presentation
             .offers_for(session_item_of(&before))
@@ -5515,7 +5517,8 @@ mod tests {
                 .is_err()
         );
         assert!(explicit.invoke(apply(&before, vec![node(32)])).is_err());
-        assert!(ambient.snapshot(read_request(&ambient)).is_err());
+        assert!(ambient.describe().projections.is_empty());
+        assert!(ambient.snapshot(ambient_request.clone()).is_err());
         assert!(
             fixture
                 .catalog
@@ -5576,7 +5579,8 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(ambient.snapshot(read_request(&ambient)).is_err());
+        assert!(ambient.describe().projections.is_empty());
+        assert!(ambient.snapshot(ambient_request).is_err());
         assert!(
             fixture
                 .grants
@@ -5589,9 +5593,6 @@ mod tests {
         assert_eq!(decisions[0].2.author.via.as_deref(), Some("turnstone"));
     }
 
-    fn read_request(endpoint: &ResidentEndpointSession) -> ProjectionRequest {
-        endpoint.describe().projections[0].request.clone()
-    }
     #[tokio::test(flavor = "multi_thread")]
     async fn a_product_client_cannot_clear_denial_or_opt_in_ambient_through_the_reservoir() {
         let fixture = fixture(25, "divination").await;
