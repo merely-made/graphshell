@@ -426,6 +426,7 @@ where
     pub(crate) layout_sheet_generation: u64,
     /// The custom-leaf keys this window's last layout held.
     pub(crate) leaf_keys: Vec<u64>,
+    pub(crate) leaf_presence: crate::leaf_presence::LeafPresence,
     /// Cursor position in logical coordinates.
     pub cursor: (f32, f32),
     /// Current native pointer identity (mouse defaults to zero).

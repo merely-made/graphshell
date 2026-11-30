@@ -361,6 +361,7 @@ fn relayout_profile_records_the_cause_and_skips_formatting_on_an_idle_pass() {
     let first = host.relayout_profile().layout_work;
     assert_eq!(first.cause, RelayoutCause::NewSession);
     assert!(first.full_fragments > 0);
+    assert_eq!(first.leaf_geometry_node_visits, 0);
 
     host.update(|state| state.removed = true);
     let mutation = host.relayout_profile().layout_work;
@@ -371,17 +372,11 @@ fn relayout_profile_records_the_cause_and_skips_formatting_on_an_idle_pass() {
     let resized = host.relayout_profile().layout_work;
     assert_eq!(resized.cause, RelayoutCause::Viewport);
     assert!(resized.full_fragments > 0);
+    assert_eq!(resized.leaf_geometry_node_visits, 0);
     host.layout_at(380.0, 400.0);
     let idle = host.relayout_profile();
     assert!(!idle.layout_rebuilt);
-    assert!(idle.layout_work.leaf_geometry_node_visits > 0);
-    assert_eq!(
-        idle.layout_work,
-        RelayoutWork {
-            leaf_geometry_node_visits: resized.leaf_geometry_node_visits,
-            ..Default::default()
-        }
-    );
+    assert_eq!(idle.layout_work, RelayoutWork::default());
 }
 
 #[test]

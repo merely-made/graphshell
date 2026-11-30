@@ -52,6 +52,7 @@ where
             shared: AppShared::default(),
             layout_sheet_generation: 0,
             leaf_keys: Vec::new(),
+            leaf_presence: Default::default(),
             cursor: (0.0, 0.0),
             pointer_id: 0,
             modifiers: Modifiers::NONE,

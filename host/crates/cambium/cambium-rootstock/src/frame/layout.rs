@@ -199,7 +199,11 @@ where
         let anim_active = layout.has_active_animations();
         let layout_update_us = elapsed_us(layout_update_started.elapsed());
         let leaf_boxes_started = crate::Instant::now();
-        let leaf_boxes = layout.custom_leaf_boxes(&view);
+        let leaf_boxes = if self.s.leaf_presence.refresh(&view, &muts) {
+            layout.custom_leaf_boxes(&view)
+        } else {
+            Default::default()
+        };
         work.leaf_geometry_node_visits = leaf_boxes.node_visits;
         let sizes: HashMap<u64, (f32, f32)> = leaf_boxes.sizes.into_iter().collect();
         self.s.leaf_keys.clear();
