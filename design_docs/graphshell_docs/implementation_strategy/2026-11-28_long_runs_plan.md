@@ -78,11 +78,13 @@ the tests Mark named reach the transport through those hosts and not through the
 - One ordinary resident build is run with `--timings`, and the test executables under
   `b/debug/build/mere-resident/*/out/` are sized, so D5 (6)'s second step is decided with measurements.
 - The 15 `[[bin]]` targets with no tests stop producing a test executable each (`test = false`, D5 (6)).
+- `house` prunes cargo's git checkouts older than 48 hours, keeping the three newest per repository, at most once a
+  day (D19).
 - Baselines stop once main is green (D5 (5)); the standing T-PC build directory is set up (D5 (7)).
 - Done when: a lane's hooked commit leaves no second build directory; the watchdog control (a dummy cargo in another
   directory survives a triggered kill) passes; Findings carries the per-crate compile times and the executable sizes;
   D5 (5) to (7) are carried out and the next lane's summary shows the difference in seconds and GB.
-- Needs: L1 (a green main). Rulings: D5 (5) to (8).
+- Needs: L1 (a green main). Rulings: D5 (5) to (8); D19.
 
 ### L4. Linux runs on a Linux host
 The harness plan's H5 runner, used for real: a bundle per changed repository to T-PC, a worktree there with its own
@@ -301,6 +303,18 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   Outcome: applies D5 (3).
 
   Links: draws on long-runs D5 · plans long-runs L2 · summary Every Graphshell transport bind names its addresses.
+
+- **D19. Old git checkouts are pruned now and by `house` from here on (Mark, 2026-11-30):** C: fell from 548 to
+  386 GB free during L2. A drive survey found `~/.cargo/git/checkouts` at 494 GB in 896 copies (genet 93 at 221 GB,
+  murm 45 at 89, graphshell 215 at 63, mere 126 at 58), against 17 GB in `git/db`: with no locks (D139) every family
+  commit a build resolves leaves a full checkout, and cargo's own collection waits months. 830 copies were last
+  written over 48 hours before. "Keep the newest few per repo too": copies older than 48 hours were deleted except the
+  three newest of each repository (691 copies); a build that names a deleted commit checks it out again from `git/db`.
+  "house prunes checkouts (Recommended)": Eidetic's `house`, which every commit's hooks already run, prunes by the same
+  rule at most once a day (L3). Against deleting every old copy, against a scheduled task on O-PC only, and against
+  pruning by hand. Outcome: *New.*
+
+  Links: plans long-runs L3 · summary Cargo's git checkouts stay pruned to two days and three per repository.
 
 ## Open questions
 
