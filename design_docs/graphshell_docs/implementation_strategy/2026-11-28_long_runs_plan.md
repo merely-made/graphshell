@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-30: L1 and L2 landed; L3 is next. Forks ruled D1 to D27.
+**Status:** 2026-11-30: L1 and L2 landed; L3 is next. Forks ruled D1 to D28.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -84,7 +84,7 @@ the tests Mark named reach the transport through those hosts and not through the
 - Done when: a lane's hooked commit under `house watch` leaves no second build directory; the watchdog control (a dummy
   cargo in another directory survives a triggered kill) passes; Findings carries the per-crate compile times and the
   executable sizes; D5 (5) and (6) are carried out and the next lane's summary shows the difference in seconds and GB.
-- Needs: L1 (a green main). Rulings: D5 (5), (6), (8); D19; D22 to D27.
+- Needs: L1 (a green main). Rulings: D5 (5), (6), (8); D19; D22 to D28.
 
 ### L4. Linux runs on a Linux host
 The harness plan's H5 runner, used for real: a bundle per changed repository to T-PC, a worktree there with its own
@@ -397,6 +397,17 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   which brings unreleased Burn changes into two more repositories, and against waiting. Outcome: *New.*
 
   Links: plans long-runs L3 · summary A prerelease that breaks its own set is held to that set by a patch until its consumer moves.
+
+- **D28. Thirty-three of mere-resident's integration files fold into one harness (Mark, 2026-11-30):** measured
+  for D5 (6)'s second step on a clean `--all-features --no-run --timings` build after `test = false` (Graphshell
+  46b235db): the 43 integration files link the resident once each, 3.21 GB of the 3.41 GB of test executables and
+  851 to 872 s of 4,123 s summed unit time, on every clean lane build. Ten re-launch their own executable as a child
+  (`current_exe` or `CARGO_BIN_EXE`); 33 run in one process. "Fold the 33, measure (Recommended)": the 33 become
+  modules of one `tests/all/main.rs`, the ten stay, a file that turns out to need its own process stays and is named,
+  and the same protocol measures before and after, with the suite's test names unchanged. Against leaving them, and
+  against folding all 43 with a rework of the child entry point. Outcome: applies D5 (6).
+
+  Links: draws on long-runs D5 · plans long-runs L3 · summary Single-process integration tests share one link.
 
 ## Open questions
 
