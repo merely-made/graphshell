@@ -220,7 +220,7 @@ async fn resident_embedding_process_fixture() {
         assert!(!root.join("origin-corpus.json").exists());
     }
     let corpus: Arc<dyn RecallCorpus> = Arc::new(PageTextCorpus(source_store.clone()));
-    let resident = DjinnResident::open(&identity, &data, &profile(), owner, mere_resident::resident::MeshAuthor::Resident)
+    let resident = DjinnResident::open(&identity, &data, &profile(), owner, mere_resident::resident::MeshAuthor::Resident, transport::BindIps::LOOPBACK)
         .await
         .unwrap();
     let journal = resident.inference().unwrap().journal().unwrap().clone();

@@ -110,6 +110,7 @@ async fn reclaim(autodiff: bool, checkpoint: mesh::CheckpointClass) {
         &profile(),
         settings,
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .unwrap();

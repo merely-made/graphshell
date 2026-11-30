@@ -78,6 +78,7 @@ async fn the_works_run_a_real_mesh_job_to_completion_and_close_clean() {
         &profile(),
         owner(Some(lane())),
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .expect("compose the Djinn resident with its Distillery lane");
@@ -226,6 +227,7 @@ async fn a_thermal_limit_with_no_stated_temperature_refuses_composition() {
             &profile(),
             owner(Some(lane())),
             mere_resident::resident::MeshAuthor::Resident,
+            transport::BindIps::LOOPBACK,
         )
         .await,
         "a thermal limit on a device with no thermometer is not a policy",
@@ -254,6 +256,7 @@ async fn an_enabled_lane_with_no_stated_lending_posture_refuses_composition() {
             &profile(),
             owner(Some(lane())),
             mere_resident::resident::MeshAuthor::Resident,
+            transport::BindIps::LOOPBACK,
         )
         .await,
         "a works lane with no lending posture must refuse rather than assume one",
@@ -281,6 +284,7 @@ async fn a_profile_with_no_lane_composes_no_works_at_all() {
         &profile(),
         owner(None),
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .expect("a resident with no works lane still opens");
@@ -329,6 +333,7 @@ async fn a_build_with_no_trainer_refuses_a_lane_that_states_one() {
             &profile(),
             owner(Some(asks_for_a_trainer)),
             mere_resident::resident::MeshAuthor::Resident,
+            transport::BindIps::LOOPBACK,
         )
         .await,
         "a build with no trainer must refuse a lane that states one rather than \

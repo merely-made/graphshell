@@ -160,6 +160,7 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
                 &profile(),
                 owner(Some(trains)),
                 mere_resident::resident::MeshAuthor::Resident,
+                transport::BindIps::LOOPBACK,
             )
             .await,
             "a lane that says `device: \"gpu\"` on a machine with no discrete adapter must \
@@ -201,6 +202,7 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
         &profile(),
         owner(Some(trains)),
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .expect("compose the Djinn resident with a GPU trainer on this machine's discrete GPU");

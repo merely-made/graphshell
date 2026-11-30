@@ -129,6 +129,7 @@ async fn the_composed_trainer_trains_a_real_adapter_into_the_personas_model_libr
         &profile(),
         owner(Some(trains)),
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .expect("compose the Djinn resident with a trainer-carrying Distillery lane");
@@ -439,6 +440,7 @@ async fn a_build_with_no_gpu_trainer_refuses_a_lane_that_states_one() {
             &profile(),
             owner(Some(asks_for_a_gpu)),
             mere_resident::resident::MeshAuthor::Resident,
+            transport::BindIps::LOOPBACK,
         )
         .await,
         "a build with no GPU trainer must refuse a lane that states one rather than \

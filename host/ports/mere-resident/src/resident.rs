@@ -97,9 +97,11 @@ impl DjinnResident {
         profile: &ProfileId,
         owner: OwnerSettings,
         mesh_author: MeshAuthor,
+        bind: transport::BindIps,
     ) -> Result<Self, String> {
         let resident =
-            Self::open_deferred_inference(identity, data_root, profile, owner, mesh_author).await?;
+            Self::open_deferred_inference(identity, data_root, profile, owner, mesh_author, bind)
+                .await?;
         #[cfg(feature = "inference")]
         let mut resident = resident;
         #[cfg(feature = "inference")]
@@ -120,12 +122,17 @@ impl DjinnResident {
     /// of the start's passphrase; it now comes from `mesh_author`: exactly
     /// the works' two release salts, captured from `identity` or released by
     /// the custodian (custody isolation plan, §5.1). No vault is opened here.
+    ///
+    /// `bind` is where the Distillery lane's endpoint binds:
+    /// [`transport::BindIps::WILDCARD`] for a real run,
+    /// [`transport::BindIps::LOOPBACK`] for a single-host test (long-runs D1).
     pub async fn open_deferred_inference<P: IdentityProvider + ?Sized>(
         identity: &P,
         data_root: &Path,
         profile: &ProfileId,
         mut owner: OwnerSettings,
         mesh_author: MeshAuthor,
+        bind: transport::BindIps,
     ) -> Result<Self, String> {
         // Before anything opens, so a refusal leaves nothing to unwind.
         resident_inference::validate(&owner)?;
@@ -175,6 +182,7 @@ impl DjinnResident {
                             protection,
                             lane,
                             automatic_mesh,
+                            bind,
                         )
                         .await
                     },

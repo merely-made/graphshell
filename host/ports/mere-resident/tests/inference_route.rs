@@ -178,6 +178,7 @@ async fn exercise_route(library_model: bool) {
         &profile(),
         settings,
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .expect("open a resident with the inference lane");
@@ -329,6 +330,7 @@ async fn the_lane_without_a_distillery_lane_is_refused_before_anything_opens() {
             &profile(),
             settings,
             mere_resident::resident::MeshAuthor::Resident,
+            transport::BindIps::LOOPBACK,
         )
         .await,
         "inference without a distillery lane must be refused",
@@ -384,6 +386,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         &profile(),
         settings.clone(),
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .unwrap();
@@ -411,6 +414,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         &profile(),
         settings.clone(),
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .unwrap();
@@ -420,6 +424,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         &profile(),
         settings.clone(),
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .unwrap();
@@ -1120,6 +1125,7 @@ async fn a_real_model_cites_exact_retained_versions_and_reopens_its_run() {
         &profile(),
         settings.clone(),
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .unwrap();
@@ -1329,6 +1335,7 @@ async fn a_real_model_cites_exact_retained_versions_and_reopens_its_run() {
         &profile(),
         settings,
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .unwrap();
@@ -1740,6 +1747,7 @@ async fn serve_trained_model_for_headed_turnstone() {
             &profile(),
             settings.clone(),
             mere_resident::resident::MeshAuthor::Resident,
+            transport::BindIps::LOOPBACK,
         )
         .await
         .unwrap();
@@ -2341,6 +2349,7 @@ async fn probe_bounded_cross_source_answers() {
         &profile(),
         settings,
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .unwrap();

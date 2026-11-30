@@ -367,8 +367,9 @@ impl ResidentDistillery {
         identity: Arc<dyn personae::IdentityProvider>,
         protection: String,
         lane: DistilleryLaneSettings,
+        bind: transport::BindIps,
     ) -> Result<Self, String> {
-        Self::open_mesh(data_root, profile, identity, protection, lane, None).await
+        Self::open_mesh(data_root, profile, identity, protection, lane, None, bind).await
     }
 
     /// Automatic inference names a common graph compute space even when the
@@ -380,6 +381,7 @@ impl ResidentDistillery {
         protection: String,
         lane: DistilleryLaneSettings,
         mesh: Option<[u8; 32]>,
+        bind: transport::BindIps,
     ) -> Result<Self, String> {
         lane.validate()?;
 
@@ -577,7 +579,7 @@ impl ResidentDistillery {
         let facts = host_facts(composed_gpu)?;
 
         let mut resident = authority
-            .bind_resident(mesh_id, store, resident_settings(&lane), move |space| {
+            .bind_resident(mesh_id, store, resident_settings(&lane, bind), move |space| {
                 let mut config = distillery::mesh_host::HostConfig::supervised(space);
                 config.policy = policy;
                 config.conditions = sensor;
@@ -1091,7 +1093,7 @@ fn checkpoint_set(values: &[String]) -> Result<BTreeSet<mesh::CheckpointClass>, 
 }
 
 /// The cadences the owner stated, as Distillery's resident settings.
-fn resident_settings(lane: &DistilleryLaneSettings) -> ResidentSettings {
+fn resident_settings(lane: &DistilleryLaneSettings, bind: transport::BindIps) -> ResidentSettings {
     ResidentSettings {
         tick_every: Duration::from_millis(lane.tick_every_ms),
         maintenance_every: lane.maintenance_every_ms.map(Duration::from_millis),
@@ -1099,6 +1101,7 @@ fn resident_settings(lane: &DistilleryLaneSettings) -> ResidentSettings {
         retention: RetentionSettings {
             collect_after_checkpoint: lane.collect_after_checkpoint,
         },
+        bind,
     }
 }
 
@@ -1426,7 +1429,8 @@ mod tests {
 
     #[test]
     fn the_cadences_are_exactly_the_ones_the_owner_stated() {
-        let settings = resident_settings(&lane());
+        let settings = resident_settings(&lane(), transport::BindIps::LOOPBACK);
+        assert_eq!(settings.bind, transport::BindIps::LOOPBACK);
         assert_eq!(settings.tick_every, Duration::from_millis(25));
         assert_eq!(settings.maintenance_every, None);
         assert_eq!(settings.blob_gc_every, Duration::from_millis(1_000));

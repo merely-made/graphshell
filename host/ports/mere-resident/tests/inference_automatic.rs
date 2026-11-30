@@ -223,7 +223,7 @@ async fn exercise_inner(native: bool) {
                 },
                 max_tokens: 8,
             };
-            let prior = DjinnResident::open(identity, &data, &profile(), prior, mere_resident::resident::MeshAuthor::Resident)
+            let prior = DjinnResident::open(identity, &data, &profile(), prior, mere_resident::resident::MeshAuthor::Resident, transport::BindIps::LOOPBACK)
                 .await
                 .unwrap();
             prior
@@ -273,6 +273,7 @@ async fn exercise_inner(native: bool) {
             &profile(),
             settings,
             mere_resident::resident::MeshAuthor::Resident,
+            transport::BindIps::LOOPBACK,
         )
         .await
         .unwrap();

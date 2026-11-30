@@ -1224,6 +1224,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         owner,
         // The lane's mesh author: exactly its two release salts, from custody.
         mere_resident::resident::MeshAuthor::Custody(Arc::clone(&personae)),
+        transport::BindIps::WILDCARD,
     )
     .await?;
     // The reservoir lives under the family-shared root, not this resident's

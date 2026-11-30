@@ -116,6 +116,7 @@ async fn resident_board_fold_advances_the_admitted_chronicle_route() {
         &profile(),
         owner(Some(lane())),
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .expect("compose Djinn with its resident Distillery lane");
@@ -296,6 +297,7 @@ async fn resident_board_state_transition_resumes_by_contiguous_diff() {
         &profile(),
         owner(Some(resident_lane)),
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::LOOPBACK,
     )
     .await
     .expect("compose Djinn with its resident Distillery lane");

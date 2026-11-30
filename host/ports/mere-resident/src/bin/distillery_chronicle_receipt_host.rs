@@ -284,6 +284,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         &profile,
         owner,
         mere_resident::resident::MeshAuthor::Resident,
+        transport::BindIps::WILDCARD,
     )
     .await
     .map_err(|error| format!("compose temporary Djinn resident: {error}"))?;
