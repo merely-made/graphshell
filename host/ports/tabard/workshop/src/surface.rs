@@ -32,11 +32,27 @@ pub fn workshop_view(state: &WorkshopState) -> WorkshopView {
 /// The host keeps command and close-policy ownership; the workshop supplies
 /// the title, ornament and ordinary authoring actions.
 pub fn workshop_view_with_captions(state: &WorkshopState, captions: WorkshopView) -> WorkshopView {
+    workshop_surface(state, header(state, captions))
+}
+
+/// Mount the workshop inside a window that already supplies its title row.
+pub fn embedded_workshop_view(state: &WorkshopState) -> WorkshopView {
+    let toolbar = Box::new(
+        el(
+            "div",
+            (el("h2", "Appearance workshop"), header_actions(state)),
+        )
+        .attr("class", "workshop-section-header"),
+    );
+    workshop_surface(state, toolbar)
+}
+
+fn workshop_surface(state: &WorkshopState, toolbar: WorkshopView) -> WorkshopView {
     Box::new(
         el(
             "main",
             vec![
-                header(state, captions),
+                toolbar,
                 close_confirmation(state),
                 body(state),
                 footer(state),
@@ -86,11 +102,6 @@ fn close_confirmation(state: &WorkshopState) -> WorkshopView {
 }
 
 fn header(state: &WorkshopState, captions: WorkshopView) -> WorkshopView {
-    let save_text = if state.is_dirty() {
-        "Unsaved theme"
-    } else {
-        "Saved theme"
-    };
     title_bar(
         Box::new(
             el("div", "T")
@@ -101,25 +112,34 @@ fn header(state: &WorkshopState, captions: WorkshopView) -> WorkshopView {
             el("div", (el("h1", "Tabard"), el("p", "Appearance workshop")))
                 .attr("class", "brand-title"),
         ),
-        Box::new(
-            el(
-                "div",
-                (
-                    el("span", save_text).attr("class", "save-state"),
-                    button("Undo", |s: &mut WorkshopState, _: PointerClick| s.undo())
-                        .attr("data-action", "undo"),
-                    button("Redo", |s: &mut WorkshopState, _: PointerClick| s.redo())
-                        .attr("data-action", "redo"),
-                    button("Save theme", |s: &mut WorkshopState, _: PointerClick| {
-                        s.save()
-                    })
-                    .attr("data-action", "save")
-                    .attr("class", "primary-button"),
-                ),
-            )
-            .attr("class", "header-actions"),
-        ),
+        header_actions(state),
         captions,
+    )
+}
+
+fn header_actions(state: &WorkshopState) -> WorkshopView {
+    let save_text = if state.is_dirty() {
+        "Unsaved theme"
+    } else {
+        "Saved theme"
+    };
+    Box::new(
+        el(
+            "div",
+            (
+                el("span", save_text).attr("class", "save-state"),
+                button("Undo", |s: &mut WorkshopState, _: PointerClick| s.undo())
+                    .attr("data-action", "undo"),
+                button("Redo", |s: &mut WorkshopState, _: PointerClick| s.redo())
+                    .attr("data-action", "redo"),
+                button("Save theme", |s: &mut WorkshopState, _: PointerClick| {
+                    s.save()
+                })
+                .attr("data-action", "save")
+                .attr("class", "primary-button"),
+            ),
+        )
+        .attr("class", "header-actions"),
     )
 }
 

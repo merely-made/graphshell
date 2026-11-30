@@ -17,12 +17,13 @@ so native inspection does not race a guessed frame count.
 
 [CmdletBinding()]
 param(
-    [string] $Out
+    [string] $Out,
+    [string] $HostRoot = (Join-Path $PSScriptRoot '..')
 )
 
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$repoRoot = (Resolve-Path -LiteralPath $HostRoot).Path
 $codeRoot = Split-Path (Split-Path (Split-Path $repoRoot -Parent) -Parent) -Parent
 if (-not $Out) {
     $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
@@ -157,7 +158,7 @@ try {
 
     $cargo = (Get-Command cargo -ErrorAction Stop).Source
     $cargoProcess = Start-Process -FilePath $cargo `
-        -ArgumentList @('run', '-p', 'cambium-genet-winit-host', '--example', 'smoke') `
+        -ArgumentList @('run', '--locked', '-p', 'cambium-desktop', '--example', 'smoke') `
         -WorkingDirectory $repoRoot -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 } finally {
@@ -237,7 +238,7 @@ $artifacts = @(Get-ChildItem -LiteralPath $Out -File | Where-Object Name -ne 'ma
     }
 })
 [ordered]@{
-    repo = 'genet'
+    repo = 'graphshell'
     scenario = 'crates/cambium/cambium-genet-winit-host/examples/smoke_windows_maximized.scn'
     platform = 'windows'
     commit = $commit

@@ -32,6 +32,27 @@ fn host(state: WorkshopState) -> Host {
     host
 }
 
+#[test]
+fn embedded_workshop_preserves_authoring_actions_inside_the_product_window() {
+    let mut host: Host = Harness::new(
+        workshop_stylesheet(),
+        WorkshopState::in_memory(),
+        tabard_workshop::embedded_workshop_view as fn(&WorkshopState) -> WorkshopView,
+    );
+    host.layout_at(900.0, 680.0);
+    assert!(
+        host.resolve(&Selector::class("cambium-title-bar"))
+            .is_none()
+    );
+    assert!(
+        host.resolve(&Selector::class("workshop-section-header"))
+            .is_some()
+    );
+    for name in ["undo", "redo", "save"] {
+        assert!(host.resolve(&action(name)).is_some(), "{name}");
+    }
+}
+
 fn action(name: &str) -> Selector {
     Selector::role("button").with_attr("data-action", name)
 }

@@ -86,10 +86,9 @@ pub use cambium_rootstock::{
     VectorImageSource, WheelUnit, WindowCommand, WindowCommands, WindowFrame, WindowGeometry,
     WindowTree, ZOOM_LADDER, fit_zoom, ladder_step, read_frame,
 };
-pub use decorations::frame_window_attributes;
 pub use caption_controls::{
-    CaptionLabels, caption_controls_for_frame, platform_caption_controls, platform_window_frame,
-    window_caption_controls,
+    CaptionLabels, caption_controls_for_frame, desktop_window, platform_caption_controls,
+    platform_window_frame, window_caption_controls, window_caption_controls_with_state,
 };
 pub use files::{DialogFileChooser, choose_save_path, read_file};
 pub use harness::{Harness, inert_hooks};
@@ -105,7 +104,7 @@ pub use cambium_rootstock::{
     ProducerRegistrationError, ProducerRegistry, ResolvedAppearance, SourceAlpha, SourceEncoding,
     TextureProducer,
 };
-pub use decorations::ClickCadence;
+pub use decorations::{ClickCadence, frame_window_attributes};
 
 /// `CAMBIUM_HOST_FRAME_TRACE=1` publishes the platform's post-configure answer
 /// to the frame-policy request. This is deliberately a diagnostic rather than

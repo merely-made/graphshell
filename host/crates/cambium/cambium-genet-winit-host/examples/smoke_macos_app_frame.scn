@@ -1,0 +1,15 @@
+# AppKit supplies the button reservation in the live content view.
+assert snap window_frame == app
+assert snap native_caption_left >= 1
+assert snap native_caption_height >= 1
+assert text host smoke
+capture opened
+
+click role:button clicked
+settle 1
+assert event clicks 1
+resize 560 400
+settle 4
+assert snap native_caption_left >= 1
+assert snap native_caption_height >= 1
+capture resized

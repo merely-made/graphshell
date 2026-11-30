@@ -56,6 +56,27 @@ pub fn platform_window_frame() -> crate::WindowFrame {
     default_window_frame(current_caption_platform())
 }
 
+/// Mount a product's content below a fixed title row with its own mark and name.
+///
+/// Include `cambium::TITLE_BAR_CSS` in the product sheet and use an app frame.
+pub fn desktop_window<State: 'static>(
+    mark: &str,
+    title: &str,
+    commands: &WindowCommands,
+    body: TitleBarSlot<State>,
+) -> TitleBarSlot<State> {
+    let bar = cambium::title_bar(
+        Box::new(el("span", mark.to_owned()).attr("aria-hidden", "true")),
+        Box::new(el("span", title.to_owned())),
+        Box::new(String::new()),
+        platform_caption_controls(commands, &Default::default()),
+    );
+    Box::new(
+        el("div", (bar, el("div", body).attr("class", "cambium-window-body")))
+            .attr("class", "cambium-window"),
+    )
+}
+
 /// Accessible names for the three window controls.
 ///
 /// `maximize` must equal [`crate::HostOptions::maximize_control_label`] so the
@@ -87,6 +108,16 @@ pub fn window_caption_controls<State: 'static>(
     commands: &WindowCommands,
     labels: &CaptionLabels,
 ) -> TitleBarSlot<State> {
+    window_caption_controls_with_state(commands, labels, false)
+}
+
+/// Draw the restore glyph when the host knows the window is maximized.
+/// The host supplies the corresponding accessible name in `labels.maximize`.
+pub fn window_caption_controls_with_state<State: 'static>(
+    commands: &WindowCommands,
+    labels: &CaptionLabels,
+    maximized: bool,
+) -> TitleBarSlot<State> {
     let minimize = commands.clone();
     let maximize = commands.clone();
     let close = commands.clone();
@@ -97,7 +128,7 @@ pub fn window_caption_controls<State: 'static>(
                 .attr("data-window-action", "minimize"),
         ),
         Box::new(
-            button("□", move |_: &mut State, _| maximize.toggle_maximize())
+            button(if maximized { "❐" } else { "□" }, move |_: &mut State, _| maximize.toggle_maximize())
                 .attr("aria-label", labels.maximize.clone())
                 .attr("data-window-action", "maximize"),
         ),
@@ -149,10 +180,17 @@ mod tests {
 
     #[test]
     fn platform_frame_defaults_are_explicit_for_desktop_targets() {
-        for platform in [CaptionPlatform::Windows, CaptionPlatform::MacOs, CaptionPlatform::Linux] {
+        for platform in [
+            CaptionPlatform::Windows,
+            CaptionPlatform::MacOs,
+            CaptionPlatform::Linux,
+        ] {
             assert_eq!(default_window_frame(platform), WindowFrame::App);
         }
-        assert_eq!(default_window_frame(CaptionPlatform::Other), WindowFrame::Host);
+        assert_eq!(
+            default_window_frame(CaptionPlatform::Other),
+            WindowFrame::Host
+        );
     }
 
     #[test]

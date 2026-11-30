@@ -1898,13 +1898,16 @@ impl WorkspaceApp {
         )
     }
 
-    /// Whether this workspace draws its own caption controls: only when a
-    /// real window exists and was created undecorated (CSD) — Windows today,
-    /// other platforms when their decoration lanes land. The windowless
-    /// GPU-free harness never draws them, which keeps its expectations
-    /// platform-stable.
     fn draws_window_controls(&self) -> bool {
-        cfg!(target_os = "windows") && self.window.is_some()
+        cfg!(any(target_os = "windows", target_os = "linux")) && self.window.is_some()
+    }
+
+    fn native_caption_space(&self) -> (u32, u32) {
+        use cambium_genet_winit_host::{HostWindow, WinitWindow};
+        self.window.as_ref().map_or((0, 0), |window| {
+            let insets = WinitWindow(window.clone()).titlebar_insets();
+            (insets.left.ceil() as u32, insets.height.ceil() as u32)
+        })
     }
 
     fn window_is_maximized(&self) -> bool {
@@ -1934,6 +1937,7 @@ impl WorkspaceApp {
                     .chrome_appearance_open
                     .then(|| self.chrome_appearance()),
                 diagnostic: None,
+                native_caption_space: self.native_caption_space(),
                 window_controls: self.draws_window_controls(),
                 maximized: self.window_is_maximized(),
             };
@@ -2056,6 +2060,7 @@ impl WorkspaceApp {
                 .chrome_appearance_open
                 .then(|| self.chrome_appearance()),
             diagnostic,
+            native_caption_space: self.native_caption_space(),
             window_controls: self.draws_window_controls(),
             maximized: self.window_is_maximized(),
         }
@@ -3811,9 +3816,7 @@ impl WorkspaceApp {
                     self.chrome_engine_menu.take().is_some() || self.chrome_appearance_open;
                 self.clear_chrome_appearance();
                 // CSD: chrome with no interactive target is the drag surface.
-                if self.draws_window_controls()
-                    && let Some(window) = self.window.clone()
-                {
+                if let Some(window) = self.window.clone() {
                     if self
                         .drag_cadence
                         .press((x, y), cambium_genet_winit_host::Instant::now())
@@ -4157,6 +4160,7 @@ fn tearout_error_chrome(
             address,
             message: Some(message),
         }),
+        native_caption_space: (0, 0),
         window_controls: false,
         maximized: false,
     }
@@ -5284,15 +5288,15 @@ impl ApplicationHandler for WorkspaceApp {
         if self.window.is_some() {
             return;
         }
-        let mut attributes =
-            static_viewer::pelt_window_attributes(self.window_title(), self.width, self.height)
-                .with_visible(false);
-        // CSD: the workspace chrome carries the title and caption controls,
-        // so the OS frame would be a second title bar. Windows only — see
-        // the P6b lane; other platforms keep native decorations for now.
-        if cfg!(target_os = "windows") {
-            attributes = attributes.with_decorations(false);
-        }
+        let mut attributes = static_viewer::pelt_frame_attributes(
+            self.window_title(),
+            self.width,
+            self.height,
+            cambium_genet_winit_host::frame_window_attributes(
+                cambium_genet_winit_host::platform_window_frame(),
+            ),
+        )
+        .with_visible(false);
         if let Some((width, height)) = self
             .config
             .workspace_receipt
@@ -5630,12 +5634,10 @@ impl ApplicationHandler for WorkspaceApp {
             } => {
                 // CSD: right-click on the drag surface raises the system menu,
                 // the muscle memory an OS title bar provides.
-                if self.draws_window_controls()
-                    && matches!(
-                        self.frisket.hit(self.cursor.0, self.cursor.1),
-                        Some(FrisketHit::Chrome)
-                    )
-                    && let Some(window) = self.window.as_deref()
+                if matches!(
+                    self.frisket.hit(self.cursor.0, self.cursor.1),
+                    Some(FrisketHit::Chrome)
+                ) && let Some(window) = self.window.as_deref()
                 {
                     window.show_window_menu(winit::dpi::LogicalPosition::new(
                         f64::from(self.cursor.0),

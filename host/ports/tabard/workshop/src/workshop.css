@@ -6,6 +6,7 @@ h1 { font-size: 23px; font-weight: 700; }
 h2 { font-size: 18px; font-weight: 700; }
 h3 { font-size: 13px; font-weight: 600; }
 .tabard-workshop > .cambium-title-bar { display: flex; align-items: center; justify-content: space-between; gap: 20px; --titlebar-padding: 24px; padding-top: 18px; padding-bottom: 18px; border-bottom: 1px solid #dde1e7; background: #ffffff; }
+.workshop-section-header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 14px; background: #ffffff; border-bottom: 1px solid #dde1e7; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .tabard-mark { display: flex; align-items: center; justify-content: center; width: 39px; height: 44px; border-radius: 9px 9px 16px 16px; color: #ffffff; background: #304a60; font-size: 25px; font-weight: 700; }
 .brand-title p { margin-top: 3px; font-size: 12px; color: #667084; }

@@ -275,7 +275,10 @@ impl mandrake::Product for SmokeLane {
         _: f32,
     ) -> ProbeSnapshot {
         let state = ctx.runner.state();
+        let insets = ctx.window.map(|window| window.titlebar_insets()).unwrap_or_default();
         ProbeSnapshot::default()
+            .with_field("native_caption_left", insets.left.to_string())
+            .with_field("native_caption_height", insets.height.to_string())
             .with_field("clicks", state.clicks.to_string())
             .with_field("level", ((state.level * 100.0).round() as i32).to_string())
             .with_field("notches", state.notches.to_string())

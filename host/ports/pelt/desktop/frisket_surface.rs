@@ -64,19 +64,6 @@ fn chrome_button(action: &str, label: &str, accessible_label: &str, disabled: bo
     )
 }
 
-/// A CSD caption control. Same retained-button shape as `chrome_button`, its
-/// own class so the stylesheet can give the trio the caption look rather than
-/// the toolbar look.
-fn caption_button(action: &str, glyph: &str, accessible_label: &str) -> FrameView {
-    Box::new(
-        el::<_, FrameState, ()>("div", glyph.to_owned())
-            .attr("class", "pelt-caption-button")
-            .attr("role", "button")
-            .attr("aria-label", accessible_label)
-            .attr(ATTR_CHROME_ACTION, action),
-    )
-}
-
 fn chrome_toggle_button(
     action: &str,
     label: &str,
@@ -107,6 +94,11 @@ fn chrome_view(chrome: &WorkspaceChrome, pane: FrameView) -> FrameView {
         if chrome.address_focused { " |" } else { "" }
     );
     let toolbar: Vec<FrameView> = vec![
+        Box::new(
+            el::<_, FrameState, ()>("span", "P")
+                .attr("class", "pelt-window-mark")
+                .attr("aria-hidden", "true"),
+        ),
         chrome_button("back", "←", "Back", !chrome.can_go_back),
         chrome_button("forward", "→", "Forward", !chrome.can_go_forward),
         chrome_button("reload", "R", "Reload", false),
@@ -179,17 +171,39 @@ fn chrome_view(chrome: &WorkspaceChrome, pane: FrameView) -> FrameView {
         el::<_, FrameState, ()>("div", chrome.status.clone()).attr("class", "pelt-status"),
     ));
     if chrome.window_controls {
-        let (maximize_glyph, maximize_label) = if chrome.maximized {
-            ("\u{2750}", "Restore")
-        } else {
-            ("\u{25a1}", "Maximize")
-        };
-        toolbar.push(caption_button("minimize", "\u{2013}", "Minimize"));
-        toolbar.push(caption_button("maximize", maximize_glyph, maximize_label));
-        toolbar.push(caption_button("close-window", "\u{d7}", "Close window"));
+        let mut labels = cambium_genet_winit_host::CaptionLabels::default();
+        if chrome.maximized {
+            labels.maximize = "Restore".into();
+        }
+        labels.close = "Close window".into();
+        // Pelt serializes this tree into Livery. Its input path reads the shared
+        // data-window-action on the resulting button and targets the workspace.
+        toolbar.push(
+            cambium_genet_winit_host::window_caption_controls_with_state(
+                &Default::default(),
+                &labels,
+                chrome.maximized,
+            ),
+        );
     }
     let mut header_items: Vec<FrameView> = vec![Box::new(
-        el::<_, FrameState, ()>("div", toolbar).attr("class", "pelt-toolbar"),
+        el::<_, FrameState, ()>("div", toolbar)
+            .attr(
+                "class",
+                if chrome.window_controls || chrome.native_caption_space.0 != 0 {
+                    "pelt-toolbar pelt-toolbar-with-captions"
+                } else {
+                    "pelt-toolbar"
+                },
+            )
+            .attr(
+                "style",
+                format!(
+                    "padding-left:{}px;min-height:{}px",
+                    chrome.native_caption_space.0,
+                    chrome.native_caption_space.1.max(40)
+                ),
+            ),
     )];
     if chrome.engine_menu_open {
         let choices = chrome
@@ -722,6 +736,7 @@ pub(crate) struct WorkspaceChrome {
     /// True only for an undecorated (CSD) window, where the OS no longer
     /// supplies them.
     pub window_controls: bool,
+    pub native_caption_space: (u32, u32),
     /// Whether the window is currently maximized; picks the maximize
     /// button's glyph and accessible label (Maximize vs Restore).
     pub maximized: bool,
@@ -1029,7 +1044,11 @@ impl FrisketSurface {
     }
 
     pub fn chrome_rect(&self, action: &str) -> Option<WorkspaceRect> {
-        self.rect_for_attr(ATTR_CHROME_ACTION, action)
+        match action {
+            "close-window" => self.rect_for_attr("data-window-action", "close"),
+            "minimize" | "maximize" => self.rect_for_attr("data-window-action", action),
+            _ => self.rect_for_attr(ATTR_CHROME_ACTION, action),
+        }
     }
 
     /// Read a resolved style from a named shell class for diagnostics and
@@ -1096,6 +1115,7 @@ fn document_for(
     let mut stylesheets = vec![
         host_css.as_str(),
         FRISKET_CSS,
+        cambium::TITLE_BAR_CSS,
         PELT_CHROME_CSS,
         PELT_LIGHT_THEME_CSS,
     ];
@@ -1143,7 +1163,8 @@ fn truncated(value: &str, max_chars: usize) -> String {
 fn chrome_action(dom: &ScriptedDom, hit: NodeId) -> Option<ChromeAction> {
     let mut node = hit;
     loop {
-        let action = attr(dom, node, ATTR_CHROME_ACTION);
+        let action =
+            attr(dom, node, ATTR_CHROME_ACTION).or_else(|| attr(dom, node, "data-window-action"));
         if let Some(action) = action.as_deref() {
             if attr(dom, node, "aria-disabled").as_deref() == Some("true") {
                 return None;
@@ -1176,7 +1197,7 @@ fn chrome_action(dom: &ScriptedDom, hit: NodeId) -> Option<ChromeAction> {
                     .map(ChromeAction::ChooseThemeMode),
                 "minimize" => Some(ChromeAction::Minimize),
                 "maximize" => Some(ChromeAction::ToggleMaximize),
-                "close-window" => Some(ChromeAction::CloseWindow),
+                "close" => Some(ChromeAction::CloseWindow),
                 _ => None,
             };
         }
@@ -1246,7 +1267,9 @@ const PELT_CHROME_CSS: &str = "\
     .pelt-title { flex-grow: 1; flex-shrink: 1; flex-basis: 0px; min-width: 90px; margin-left: 12px; overflow: hidden; white-space: nowrap; color: var(--pelt-chrome-heading); font-size: 13px; } \
     .pelt-route { flex-grow: 0; flex-shrink: 2; flex-basis: auto; min-width: 0; max-width: 220px; margin-left: 8px; overflow: hidden; white-space: nowrap; color: var(--pelt-chrome-route); font-size: 12px; } \
     .pelt-status { flex-grow: 0; flex-shrink: 1; flex-basis: auto; min-width: 40px; max-width: 150px; margin-left: 8px; overflow: hidden; white-space: nowrap; color: var(--pelt-chrome-status); font-size: 12px; } \
-    .pelt-caption-button { flex-grow: 0; flex-shrink: 0; flex-basis: 44px; width: 44px; height: 40px; margin-left: 0; padding: 13px 0; text-align: center; line-height: 1; font-size: 13px; color: var(--pelt-chrome-control-text); } \
+    .pelt-window-mark { flex-shrink: 0; padding: 0 6px; color: var(--pelt-chrome-heading); font-weight: bold; } \
+    .window-caption-controls { flex-shrink: 0; } \
+    .window-caption-controls button { flex-grow: 0; flex-shrink: 0; flex-basis: 44px; width: 44px; height: 40px; margin-left: 0; padding: 13px 0; text-align: center; line-height: 1; font-size: 13px; color: var(--pelt-chrome-control-text); } \
     .pelt-body { position: relative; display: flex; flex-direction: row; flex-grow: 1; flex-shrink: 1; flex-basis: 0px; min-width: 0; min-height: 0; } \
     .pelt-pane { display: flex; flex-grow: 1; flex-shrink: 1; flex-basis: 0px; min-width: 0; min-height: 0; } \
     .pelt-inspector { position: absolute; top: 0px; right: 0px; bottom: 0px; z-index: 1; display: flex; flex-direction: column; width: 248px; min-width: 248px; min-height: 0; padding: 8px; overflow: hidden; pointer-events: none; color: var(--pelt-chrome-panel-text); background: var(--pelt-chrome-panel-surface); border-left: 1px solid var(--pelt-chrome-panel-border); } \
@@ -1288,16 +1311,18 @@ const PELT_CHROME_CSS: &str = "\
         .pelt-title, .pelt-route, .pelt-status { display: none; } \
     } \
     @media (max-width: 640px) { \
-        .pelt-caption-button { display: none; } \
+        .window-caption-controls button { flex-basis: 32px; width: 32px; } \
         .pelt-engine { flex-basis: 70px; width: 70px; margin-left: 4px; padding: 5px 3px; font-size: 10px; } \
     } \
     @media (max-width: 520px) { \
         .pelt-address { min-width: 140px; } \
+        .pelt-toolbar-with-captions .pelt-address { min-width: 0; } \
         .frisket-tab { padding: 8px 1px; font-size: 12px; } \
         .frisket-close { flex-basis: 28px; width: 28px; margin-left: 2px; } \
     } \
     @media (max-width: 440px) { \
         .pelt-chrome-toggle { display: none; } \
+        .pelt-toolbar-with-captions .pelt-chrome-button { flex-basis: 24px; width: 24px; margin-right: 2px; } \
     }";
 
 const PELT_LIGHT_THEME_CSS: &str = "\
@@ -1472,6 +1497,7 @@ mod tests {
             inspector: None,
             appearance: None,
             diagnostic: None,
+            native_caption_space: (0, 0),
             window_controls: false,
             maximized: false,
         }));
@@ -1579,6 +1605,7 @@ mod tests {
             inspector: None,
             appearance: None,
             diagnostic: None,
+            native_caption_space: (0, 0),
             window_controls: false,
             maximized: false,
         };
@@ -1671,6 +1698,7 @@ mod tests {
             inspector: None,
             appearance: None,
             diagnostic: None,
+            native_caption_space: (0, 0),
             window_controls: false,
             maximized: false,
         };
@@ -1782,6 +1810,7 @@ mod tests {
             inspector: None,
             appearance: None,
             diagnostic: None,
+            native_caption_space: (0, 0),
             window_controls: false,
             maximized: false,
         };
@@ -1873,6 +1902,25 @@ mod tests {
             Some("rgb(183, 194, 217)")
         );
 
+        let mut framed = chrome.clone();
+        framed.window_controls = true;
+        surface.set_chrome(Some(framed));
+        surface
+            .frame(360, 480)
+            .expect("narrow workspace with captions");
+        for (name, action) in [
+            ("minimize", ChromeAction::Minimize),
+            ("maximize", ChromeAction::ToggleMaximize),
+            ("close-window", ChromeAction::CloseWindow),
+        ] {
+            let rect = surface.chrome_rect(name).expect("visible window control");
+            assert!(within(rect), "{name} is outside the title row: {rect:?}");
+            assert_eq!(
+                surface.hit(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0),
+                Some(FrisketHit::ChromeAction(action))
+            );
+        }
+
         let mut light_chrome = chrome;
         light_chrome.theme = AppearanceTheme::Light;
         surface.set_chrome(Some(light_chrome));
@@ -1917,6 +1965,7 @@ mod tests {
             inspector: None,
             appearance: None,
             diagnostic: None,
+            native_caption_space: (0, 0),
             window_controls: false,
             maximized: false,
         };
@@ -2014,6 +2063,7 @@ mod tests {
             inspector: None,
             appearance: None,
             diagnostic: None,
+            native_caption_space: (0, 0),
             window_controls: false,
             maximized: false,
         };
@@ -2113,6 +2163,7 @@ mod tests {
             inspector: None,
             appearance: Some(ChromeAppearance::basic(AppearanceTheme::Light, false)),
             diagnostic: None,
+            native_caption_space: (0, 0),
             window_controls: false,
             maximized: false,
         };
@@ -2258,6 +2309,7 @@ mod tests {
             }),
             appearance: None,
             diagnostic: None,
+            native_caption_space: (0, 0),
             window_controls: false,
             maximized: false,
         };
@@ -2346,6 +2398,7 @@ mod appearance_scroll_tests {
             inspector: None,
             appearance: Some(appearance),
             diagnostic: None,
+            native_caption_space: (0, 0),
             window_controls: false,
             maximized: false,
         };

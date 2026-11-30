@@ -2,6 +2,20 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+.cambium-window {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+}
+.cambium-window-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+.cambium-window .window-caption-controls button {
+    margin: 0;
+}
 .cambium-title-bar {
     --app-region: drag;
     display: flex;

@@ -258,7 +258,11 @@ fn platform_policy_keeps_native_mac_controls_and_adds_explicit_controls_elsewher
 fn selected_frame_gets_controls_only_when_this_platform_draws_them_in_app() {
     assert_eq!(
         platform_window_frame(),
-        if cfg!(any(target_os = "windows", target_os = "macos", target_os = "linux")) {
+        if cfg!(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "linux"
+        )) {
             WindowFrame::App
         } else {
             WindowFrame::Host

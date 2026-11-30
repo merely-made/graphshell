@@ -243,9 +243,23 @@ pub(crate) fn pelt_window_attributes(
     width: u32,
     height: u32,
 ) -> winit::window::WindowAttributes {
+    pelt_frame_attributes(
+        title,
+        width,
+        height,
+        winit::window::WindowAttributes::default(),
+    )
+}
+
+#[cfg(feature = "present")]
+pub(crate) fn pelt_frame_attributes(
+    title: impl Into<String>,
+    width: u32,
+    height: u32,
+    attributes: winit::window::WindowAttributes,
+) -> winit::window::WindowAttributes {
     use winit::dpi::PhysicalSize;
     use winit::icon::RgbaIcon;
-    use winit::window::WindowAttributes;
 
     const EDGE: u32 = 32;
     let mut rgba = vec![0; (EDGE * EDGE * 4) as usize];
@@ -273,7 +287,7 @@ pub(crate) fn pelt_window_attributes(
         }
     }
     let icon = RgbaIcon::new(rgba, EDGE, EDGE).expect("the fixed Pelt icon is valid RGBA");
-    let attributes = WindowAttributes::default()
+    let attributes = attributes
         .with_title(title)
         .with_surface_size(PhysicalSize::new(width.max(1), height.max(1)))
         .with_window_icon(Some(icon.into()));

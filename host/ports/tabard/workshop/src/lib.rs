@@ -27,7 +27,8 @@ pub use reader::{READER_LEAF_KEY, ReaderSpecimen};
 pub use state::{SeedRole, WorkshopState};
 pub use stylesheet::{APPLICATION_SOURCE, PreviewScene, STYLESHEET_LEAF_KEY, StylesheetSpecimen};
 pub use surface::{
-    WORKSHOP_CODE_SAMPLE, WORKSHOP_CSS, WorkshopView, workshop_view, workshop_view_with_captions,
+    WORKSHOP_CODE_SAMPLE, WORKSHOP_CSS, WorkshopView, embedded_workshop_view, workshop_view,
+    workshop_view_with_captions,
 };
 
 /// The shared component sheets and the workshop frame, in cascade order.
