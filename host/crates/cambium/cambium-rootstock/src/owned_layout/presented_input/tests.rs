@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
+use crate::owned_layout::FrozenDomCapture;
 use genet_scripted_dom::ScriptedDom;
 use layout_dom_api::{LayoutDomMut, LocalName, Namespace, QualName, ShadowRootInit};
 
@@ -20,9 +21,13 @@ fn element(dom: &mut ScriptedDom, parent: NodeId, tag: &str, css: &str) -> NodeI
 }
 
 fn layout(dom: &ScriptedDom) -> OwnedLayout {
+    layout_with_sheet(dom, "")
+}
+
+fn layout_with_sheet(dom: &ScriptedDom, sheet: &str) -> OwnedLayout {
     OwnedLayout::new(
         &WindowDom::document(dom),
-        &[""],
+        &[sheet],
         300.0,
         200.0,
         &[],
@@ -34,6 +39,205 @@ fn rebuild(layout: &mut OwnedLayout, dom: &mut ScriptedDom) {
     let mut mutations = Vec::new();
     dom.drain_mutations(&mut mutations);
     layout.rebuild(&WindowDom::document(dom), 300.0, 200.0, &mutations, true);
+}
+
+fn table_row(dom: &mut ScriptedDom, strip: NodeId, index: usize, before: Option<NodeId>) -> NodeId {
+    let row = dom.create_element(name("div"));
+    dom.set_attribute(row, name("class"), "table-row");
+    dom.set_attribute(
+        row,
+        name("style"),
+        &format!(
+            "position:absolute;left:0;top:{}px;width:240px;height:12px",
+            index * 12
+        ),
+    );
+    for column in 0..2 {
+        let cell = element(
+            dom,
+            row,
+            "div",
+            "width:120px;height:6px;font-size:6px;line-height:6px",
+        );
+        let text = dom.create_text(&format!("row {index} cell {column}"));
+        dom.append_child(cell, text);
+    }
+    dom.insert_before(strip, row, before);
+    row
+}
+
+fn one_row_snapshot(window: usize) -> (usize, usize) {
+    let mut dom = ScriptedDom::new();
+    let root = dom.document();
+    let initial_style = "position:absolute;top:0;left:0;width:240px;height:160px";
+    let shifted_style = "position:absolute;top:-12px;left:0;width:240px;height:160px";
+    let strip = element(&mut dom, root, "div", initial_style);
+    let rows: Vec<_> = (0..window)
+        .map(|index| table_row(&mut dom, strip, index, None))
+        .collect();
+    let (leaving, first_kept, last_kept) = (rows[0], rows[1], rows[window - 1]);
+    dom.drain_mutations(&mut Vec::new());
+    let mut layout = layout(&dom);
+    let mut capture = FrozenDomCapture::default();
+    let (displayed, initial) = capture.capture(&WindowDom::document(&dom));
+    assert!(initial.full_capture);
+    assert_eq!(initial.copied_nodes, 2 + 5 * window);
+
+    dom.set_attribute(strip, name("style"), shifted_style);
+    dom.remove(leaving);
+    let entering = table_row(&mut dom, strip, window, None);
+    let mut mutations = Vec::new();
+    dom.drain_mutations(&mut mutations);
+    let view = WindowDom::document(&dom);
+    assert!(layout.rebuild(&view, 300.0, 200.0, &mutations, true));
+    capture.record_mutations(&view, mutations);
+    let (prepared, changed) = capture.capture(&view);
+    assert!(!changed.full_capture);
+
+    let style = |dom: &FrozenDom| {
+        dom.attribute(strip, &Namespace::from(""), &LocalName::from("style"))
+            .map(str::to_owned)
+    };
+    assert_eq!(style(&displayed).as_deref(), Some(initial_style));
+    assert_eq!(displayed.dom_children(strip).next(), Some(leaving));
+    assert_eq!(displayed.prev_sibling(first_kept), Some(leaving));
+    assert_eq!(displayed.next_sibling(last_kept), None);
+    assert!(!displayed.is_live(entering));
+    assert_eq!(style(&prepared).as_deref(), Some(shifted_style));
+    assert_eq!(prepared.dom_children(strip).last(), Some(entering));
+    assert_eq!(prepared.prev_sibling(first_kept), None);
+    assert_eq!(prepared.next_sibling(last_kept), Some(entering));
+    assert!(!prepared.is_live(leaving));
+
+    let (_, idle) = capture.capture(&view);
+    assert!(!idle.full_capture);
+    assert_eq!((idle.copied_nodes, idle.removed_nodes), (0, 0));
+    (changed.copied_nodes, changed.removed_nodes)
+}
+
+#[test]
+fn d81_one_retained_row_shift_bounds_frozen_dom_work_as_the_window_grows() {
+    const NODES_PER_ROW: usize = 5;
+    let samples = [4, 8, 12].map(|window| (window, one_row_snapshot(window)));
+    eprintln!("(visible rows, (copied nodes, removed nodes)): {samples:?}");
+    for (window, (copied, removed)) in samples {
+        // The inserted subtree, the strip, and its two changed adjacency
+        // boundaries. The kept rows' descendants did not change.
+        assert!(
+            (NODES_PER_ROW..=NODES_PER_ROW + 3).contains(&copied),
+            "{window} rows copied {copied} nodes"
+        );
+        assert_eq!((copied, removed), samples[0].1);
+        assert_eq!(removed, NODES_PER_ROW);
+    }
+}
+
+#[test]
+fn d81_consecutive_retained_row_shifts_recycle_input_planes() {
+    const SHEET: &str = ".table-row:nth-child(odd) { background-color: #eee; }";
+    for window in [4, 8, 12] {
+        let mut dom = ScriptedDom::new();
+        let root = dom.document();
+        // A stable branch outside the shifting strip lets structural selector
+        // invalidation remain local, as it does with the table's header.
+        element(
+            &mut dom,
+            root,
+            "div",
+            "position:absolute;top:175px;left:0;width:240px;height:18px",
+        );
+        let strip = element(
+            &mut dom,
+            root,
+            "div",
+            "position:absolute;top:0;left:0;width:240px;height:160px",
+        );
+        let mut rows: Vec<_> = (0..window)
+            .map(|index| table_row(&mut dom, strip, index, None))
+            .collect();
+        dom.drain_mutations(&mut Vec::new());
+        let mut layout = layout_with_sheet(&dom, SHEET);
+        let mut displayed = layout.presented_input(&WindowDom::document(&dom));
+        assert!(layout.take_input_full_plane_copies() > 0, "cold capture");
+
+        for (previous_first, first) in [(0, 1), (1, 2), (2, 3), (3, 2), (2, 1), (1, 0)] {
+            let old_hit = rows[1];
+            let old_caret = displayed.caret_position(old_hit, 8.0, 15.0);
+            let old_style = displayed.styles.get(old_hit).cloned();
+            assert!(old_caret.is_some(), "the displayed row has shaped text");
+            let style = format!(
+                "position:absolute;top:-{}px;left:0;width:240px;height:160px",
+                first * 12
+            );
+            dom.set_attribute(strip, name("style"), &style);
+            if first > previous_first {
+                dom.remove(rows.remove(0));
+                rows.push(table_row(&mut dom, strip, first + window - 1, None));
+            } else {
+                dom.remove(rows.pop().unwrap());
+                let entering = table_row(&mut dom, strip, first, Some(rows[0]));
+                rows.insert(0, entering);
+            }
+            let mut mutations = Vec::new();
+            dom.drain_mutations(&mut mutations);
+            let view = WindowDom::document(&dom);
+            assert!(
+                layout.rebuild(&view, 300.0, 200.0, &mutations, true),
+                "{window} visible rows after shift {previous_first} to {first}: {:?}; {:?}",
+                layout.borrowed_work,
+                layout.style.last_stats()
+            );
+            assert_eq!(
+                layout.borrowed_work.route,
+                genet_livery::BorrowedLayoutRoute::ScrollBatch
+            );
+            assert_eq!(
+                (
+                    layout.borrowed_work.entering_roots,
+                    layout.borrowed_work.leaving_roots
+                ),
+                (1, 1)
+            );
+            let prepared = layout.presented_input(&view);
+
+            assert!(view.contains(old_hit) && view.contains(rows[1]));
+            assert_eq!(displayed.hit_at(220.0, 18.0), Some(old_hit));
+            assert_eq!(displayed.caret_position(old_hit, 8.0, 15.0), old_caret);
+            assert_eq!(displayed.styles.get(old_hit), old_style.as_ref());
+            assert_ne!(
+                prepared.styles.get(old_hit),
+                old_style.as_ref(),
+                "row parity changed"
+            );
+
+            let fresh = layout_with_sheet(&dom, SHEET).presented_input(&view);
+            for (position, &row) in rows.iter().enumerate() {
+                let y = position as f32 * 12.0 + 3.0;
+                assert_eq!(prepared.hit_at(220.0, y), Some(row));
+                assert_eq!(prepared.hit_at(220.0, y), fresh.hit_at(220.0, y));
+                let local = fresh.local_in(row, (220.0, y));
+                assert!(local.is_some());
+                assert_eq!(prepared.local_in(row, (220.0, y)), local);
+                let caret = fresh.caret_position(row, 8.0, y);
+                assert!(
+                    caret.is_some(),
+                    "fresh layout has a text caret in row {position}"
+                );
+                assert_eq!(prepared.caret_position(row, 8.0, y), caret);
+                assert_eq!(prepared.styles.get(row), fresh.styles.get(row));
+            }
+            let retired = std::mem::replace(&mut displayed, prepared);
+            assert!(
+                layout.recycle_input_planes(&view, retired) > 0,
+                "the retired pair formats the entering row"
+            );
+            assert_eq!(
+                layout.take_input_full_plane_copies(),
+                0,
+                "{window} visible rows after shift {first}"
+            );
+        }
+    }
 }
 
 #[test]

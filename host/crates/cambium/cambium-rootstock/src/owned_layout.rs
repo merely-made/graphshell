@@ -6,7 +6,7 @@
 
 //! Rootstock-owned retained Livery session over Cambium's externally owned DOM.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
 use genet_livery::{
     Device, IncrementalStyle, InteractionStates, LiveryLayout, LiveryPaintList, StylePlane,
@@ -29,11 +29,13 @@ mod graph_label_tests;
 mod hidden_panel_tests;
 #[cfg(test)]
 mod incremental_tests;
+mod input_planes;
 mod interaction;
 mod presented_input;
 mod producer;
 pub(crate) use presented_input::PresentedInput;
 pub use presented_input::SemanticStamp;
+pub(crate) use presented_input::{FrozenDomCapture, FrozenDomWork};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -97,13 +99,14 @@ pub struct OwnedLayout {
     // The cascade result, kept across frames and updated from the drained DOM
     // mutations. Layout adjusts a copy of it into `styles`.
     style: IncrementalStyle<NodeId>,
-    styles: StylePlane<NodeId>,
-    fragments: LiveryLayout<NodeId>,
+    styles: Rc<StylePlane<NodeId>>,
+    fragments: Rc<LiveryLayout<NodeId>>,
+    input_planes: input_planes::InputPlanes,
     text: TextSystem,
     font_registration_errors: Vec<genet_livery::GenericFontError>,
     viewport: (f32, f32),
     viewport_scroll: (f32, f32),
-    element_scroll: HashMap<NodeId, (f32, f32)>,
+    element_scroll: Rc<HashMap<NodeId, (f32, f32)>>,
     content_extent: (f32, f32),
     /// Host-supplied image bytes by URL. Layout resolves intrinsic sizes and
     /// paint decodes textures out of the same ledger, so it is retained here.

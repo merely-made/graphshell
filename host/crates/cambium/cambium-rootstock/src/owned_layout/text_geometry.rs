@@ -135,7 +135,10 @@ impl OwnedLayout {
         if next == offset {
             return None;
         }
-        self.element_scroll.entry(container).or_default().0 = next;
+        Rc::make_mut(&mut self.element_scroll)
+            .entry(container)
+            .or_default()
+            .0 = next;
         Some(ScrollTarget::Element(container))
     }
 

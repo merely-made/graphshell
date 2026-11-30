@@ -24,6 +24,9 @@ use cambium::{AnyView, GenetCtx, GenetElement, el, text};
 
 use super::*;
 
+#[cfg(not(target_os = "macos"))]
+mod input_snapshot;
+
 type Child = Box<dyn AnyView<(), (), GenetCtx, GenetElement>>;
 type Logic = fn(&()) -> Child;
 
@@ -115,7 +118,7 @@ impl ApplicationHandler for Driver {
     }
 }
 
-fn drive(drop_core: bool) -> Readings {
+fn headed_event_loop() -> EventLoop {
     let mut builder = EventLoop::builder();
     #[cfg(target_os = "windows")]
     {
@@ -127,7 +130,11 @@ fn drive(drop_core: bool) -> Readings {
         use winit::platform::x11::EventLoopBuilderExtX11;
         builder.with_any_thread(true);
     }
-    let event_loop = builder.build().expect("an event loop");
+    builder.build().expect("an event loop")
+}
+
+fn drive(drop_core: bool) -> Readings {
+    let event_loop = headed_event_loop();
     let s = HostState::new();
     let proxy = event_loop.create_proxy();
     let wake = HostWake::new(

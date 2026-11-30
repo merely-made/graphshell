@@ -73,13 +73,14 @@ impl OwnedLayout {
             hovered: None,
             focused: None,
             style,
-            styles,
-            fragments,
+            styles: Rc::new(styles),
+            fragments: Rc::new(fragments),
+            input_planes: Default::default(),
             text,
             font_registration_errors,
             viewport: (width, height),
             viewport_scroll: (0.0, 0.0),
-            element_scroll: HashMap::new(),
+            element_scroll: Rc::default(),
             content_extent,
             images: images.clone(),
             vectors,
@@ -112,15 +113,18 @@ impl OwnedLayout {
         self.update_style(dom, mutations);
         let phase = crate::Instant::now();
         self.borrowed_work = Default::default();
+        if retain && stable_viewport {
+            self.prepare_writable_planes();
+        }
         let retained = retain
             && stable_viewport
-            && self
-                .fragments
+            && Rc::get_mut(&mut self.fragments)
+                .expect("writable retained fragments")
                 .relayout_borrowed_dom_profiled(
                     dom,
                     &self.style_set,
                     self.style.styles(),
-                    &mut self.styles,
+                    Rc::get_mut(&mut self.styles).expect("writable retained styles"),
                     self.style.restyled_elements(),
                     self.device.viewport_sizes,
                     mutations,
@@ -133,6 +137,7 @@ impl OwnedLayout {
                 )
                 .unwrap_or(false);
         if retained {
+            self.record_input_plane_batch(mutations);
             self.layout_with_text_us = elapsed_us(phase.elapsed());
             self.journal_batch(mutations);
             self.publish_geometry(dom);
@@ -177,8 +182,9 @@ impl OwnedLayout {
         )
         .expect("Cambium's authored Livery layout must resolve");
         self.layout_with_text_us = elapsed_us(phase.elapsed());
-        self.styles = styles;
-        self.fragments = fragments;
+        self.styles = Rc::new(styles);
+        self.fragments = Rc::new(fragments);
+        self.input_planes.reset();
         self.journal_full_layout();
         self.publish_geometry(dom);
     }

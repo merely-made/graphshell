@@ -19,7 +19,7 @@ impl OwnedLayout {
         dom: &D,
         scroll: HashMap<NodeId, (f32, f32)>,
     ) {
-        self.element_scroll = scroll;
+        self.element_scroll = Rc::new(scroll);
         self.clamp_element_scroll(dom);
     }
 
@@ -59,7 +59,7 @@ impl OwnedLayout {
                     },
                 );
                 if next != current {
-                    self.element_scroll.insert(node, next);
+                    Rc::make_mut(&mut self.element_scroll).insert(node, next);
                     return Some(ScrollTarget::Element(node));
                 }
             }
@@ -195,7 +195,12 @@ impl OwnedLayout {
             return false;
         }
         match plane {
-            Some((container, _)) => self.element_scroll.entry(container).or_default().0 = next,
+            Some((container, _)) => {
+                Rc::make_mut(&mut self.element_scroll)
+                    .entry(container)
+                    .or_default()
+                    .0 = next
+            },
             None => self.viewport_scroll.0 = next,
         }
         true
@@ -270,7 +275,10 @@ impl OwnedLayout {
         }
         Some(match container {
             Some((container, _)) => {
-                self.element_scroll.entry(container).or_default().1 = next;
+                Rc::make_mut(&mut self.element_scroll)
+                    .entry(container)
+                    .or_default()
+                    .1 = next;
                 ScrollTarget::Element(container)
             },
             None => {
@@ -313,22 +321,35 @@ impl OwnedLayout {
     }
 
     /// A nested offset outlives the layout it was taken against. Drop the ones
-    /// whose node is gone or no longer scrolls — an absent computed overflow
-    /// reads the same as a non-scrolling one — and clamp the rest to the range
+    /// whose node is gone or no longer scrolls â€” an absent computed overflow
+    /// reads the same as a non-scrolling one â€” and clamp the rest to the range
     /// the current fragments give. The nested half of `clamp_viewport_scroll`,
     /// and the same shape as genet-livery's nested clamp.
     pub(super) fn clamp_element_scroll<D: LayoutDom<NodeId = NodeId>>(&mut self, dom: &D) {
         let (styles, fragments) = (&self.styles, &self.fragments);
-        self.element_scroll.retain(|&node, offset| {
-            let (scrolls_x, scrolls_y) = scroll_axes(styles, node);
-            if !scrolls_x && !scrolls_y {
-                return false;
+        let changes: Vec<_> = self
+            .element_scroll
+            .iter()
+            .filter_map(|(&node, &offset)| {
+                let (scrolls_x, scrolls_y) = scroll_axes(styles, node);
+                if !scrolls_x && !scrolls_y {
+                    return Some((node, None));
+                }
+                let range = element_scroll_range(dom, styles, fragments, node);
+                let clamped = (offset.0.clamp(0.0, range.0), offset.1.clamp(0.0, range.1));
+                (clamped != offset).then_some((node, Some(clamped)))
+            })
+            .collect();
+        if !changes.is_empty() {
+            let offsets = Rc::make_mut(&mut self.element_scroll);
+            for (node, value) in changes {
+                if let Some(value) = value {
+                    offsets.insert(node, value);
+                } else {
+                    offsets.remove(&node);
+                }
             }
-            let range = element_scroll_range(dom, styles, fragments, node);
-            offset.0 = offset.0.clamp(0.0, range.0);
-            offset.1 = offset.1.clamp(0.0, range.1);
-            true
-        });
+        }
     }
 }
 

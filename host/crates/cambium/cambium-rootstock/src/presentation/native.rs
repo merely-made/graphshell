@@ -426,7 +426,23 @@ where
         let previous_scale = self.input_scale() as f32;
         self.s.cursor.0 *= previous_scale / presented.layout_scale;
         self.s.cursor.1 *= previous_scale / presented.layout_scale;
-        self.s.displayed_input = Some(packet.input);
+        let previous = self.s.displayed_input.replace(packet.input);
+        if let (Some(previous), Some(runner), Some(layout)) = (
+            previous.and_then(Rc::into_inner),
+            &self.s.runner,
+            &mut self.s.layout,
+        ) {
+            let dom = runner.dom();
+            let dom = dom.borrow();
+            let view = crate::WindowDom::new(&dom, runner.mount());
+            let displayed = self.s.displayed_input.as_ref().expect("published input");
+            if displayed.matches_layout(layout) && displayed.matches_dom(&view) {
+                let phase = crate::Instant::now();
+                profile.input_plane_refresh_fragments =
+                    layout.recycle_input_planes(&view, previous);
+                profile.input_plane_refresh_us = micros(phase.elapsed());
+            }
+        }
         self.s.displayed_presentation = Some(presented);
         self.s.presentation_sequence = presented.sequence;
         self.s.last_redraw_presentation = Some(presented);

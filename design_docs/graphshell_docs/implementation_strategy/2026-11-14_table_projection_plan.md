@@ -1442,3 +1442,27 @@ Left from the headed pages (T4):
   31 to 13 compilers or linkers respectively. A further three-minute wait
   found no quiet launch window. The traces, timing receipts and build inputs
   are under `testing/graphshell/frame-cost/d81-leaf-sizing/integrated/`.
+- The native input snapshot shares unchanged DOM records and keeps light-DOM
+  child order through sibling links. With one fixture row entering and one
+  leaving, the default D81 test copied 8 records and removed 5 at each of
+  4, 8 and 12 visible rows. Three forward and three reverse shifts per size
+  matched fresh layout for hits, local coordinates, styles and text carets,
+  with zero whole style/layout copies after the cold capture. In the native
+  window test, the click at the old position reached the button while frame
+  3 was pending and frame 2 was displayed. Once frame 3 was displayed, the
+  old position hit the background and the new position hit the button.
+- The 10,000-row native trace had 79 one-row shifts. Every one copied 30 DOM
+  records, removed 27 and refreshed 27 fragments in the retired input buffer
+  after presentation. The 64 two-row shifts copied 57, removed 54 and
+  refreshed 54 fragments each. The other 277 steps did none of this work.
+  All 420 steps had zero whole style/layout copies. One-row input capture
+  measured 0.186 ms p95 and refreshing the retired buffer measured 3.680 ms
+  p95. Their per-frame sum measured 3.821 ms p95. Input capture on the
+  preceding trace measured 5.939 ms p95 under different CPU load.
+- Two untraced 10,000-row runs measured 13.632 and 17.713 ms p95 at 2 px
+  (300 steps), 19.093 and 23.745 ms at 40 px (120 steps), and 17.829 and
+  21.781 ms combined (420 steps). Both missed the 16.7 ms combined budget.
+  Ten sorts per run measured 118.157 and 164.419 ms p95 against 100 ms.
+  CPU sampled 41–68% and 72–84% at the run endpoints, with three to four
+  compilers or linkers. The final trace and both untraced receipts are under
+  `testing/graphshell/frame-cost/d81-input-snapshot/`.

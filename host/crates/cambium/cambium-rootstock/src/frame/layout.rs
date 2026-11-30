@@ -204,6 +204,8 @@ where
         } else {
             Default::default()
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        self.s.frozen_dom.record_mutations(&view, muts);
         work.leaf_geometry_node_visits = leaf_boxes.node_visits;
         let sizes: HashMap<u64, (f32, f32)> = leaf_boxes.sizes.into_iter().collect();
         self.s.leaf_keys.clear();

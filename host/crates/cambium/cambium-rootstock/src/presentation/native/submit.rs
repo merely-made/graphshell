@@ -17,6 +17,32 @@ where
     V: RootView<State>,
     T: HostTree<State>,
 {
+    pub(crate) fn prepare_input_snapshot(
+        &mut self,
+    ) -> (
+        Rc<crate::owned_layout::PresentedInput>,
+        crate::owned_layout::FrozenDomWork,
+    ) {
+        let runner = self.s.runner.as_ref().expect("prepared runner");
+        let dom = runner.dom();
+        let dom = dom.borrow();
+        let view = crate::WindowDom::new(&dom, runner.mount());
+        let layout = self.s.layout.as_ref().expect("prepared layout");
+        if !dom.has_shadow_roots()
+            && let Some(input) =
+                self.s.displayed_input.as_ref().filter(|snapshot| {
+                    snapshot.matches_dom(&view) && snapshot.matches_layout(layout)
+                })
+        {
+            return (input.clone(), Default::default());
+        }
+        let (frozen, work) = self.s.frozen_dom.capture(&view);
+        (
+            Rc::new(layout.presented_input_with_dom(&view, frozen)),
+            work,
+        )
+    }
+
     pub(super) fn submit_native(
         &mut self,
         core: Arc<genet_render_host::RenderCore>,
@@ -46,22 +72,17 @@ where
         let observers = self.prepare_presentation_observers(stamp);
         let observer_work = observer_work.finish();
         let input_work = WorkTimer::start();
-        let input =
-            {
-                let runner = self.s.runner.as_ref().expect("prepared runner");
-                let dom = runner.dom();
-                let dom = dom.borrow();
-                let view = crate::WindowDom::new(&dom, runner.mount());
-                let layout = self.s.layout.as_ref().expect("prepared layout");
-                match self.s.displayed_input.as_ref().filter(|snapshot| {
-                    snapshot.matches_dom(&view) && snapshot.matches_layout(layout)
-                }) {
-                    Some(input) => input.clone(),
-                    None => Rc::new(layout.presented_input(&view)),
-                }
-            };
+        let (input, dom_work) = self.prepare_input_snapshot();
         let input_work = input_work.finish();
         let mut profile = prepared.profile;
+        profile.input_dom_nodes_copied = dom_work.copied_nodes;
+        profile.input_dom_nodes_removed = dom_work.removed_nodes;
+        profile.input_full_plane_copies = self
+            .s
+            .layout
+            .as_ref()
+            .expect("prepared layout")
+            .take_input_full_plane_copies();
         profile.native_work.packet = Some(crate::NativeWorkPacket {
             host: stamp.host,
             generation: core.generation(),

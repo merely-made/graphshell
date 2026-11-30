@@ -87,6 +87,8 @@ where
             raster_cache: Default::default(),
             native_receiving: false,
             displayed_input: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            frozen_dom: Default::default(),
             displayed_presentation: None,
             native_completion_pending: Arc::new(AtomicBool::new(false)),
             native_dirty: false,

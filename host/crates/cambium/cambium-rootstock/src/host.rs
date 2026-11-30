@@ -495,6 +495,8 @@ where
     pub presentation_sequence: u64,
     pub(crate) native_receiving: bool,
     pub(crate) displayed_input: Option<Rc<crate::owned_layout::PresentedInput>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) frozen_dom: crate::owned_layout::FrozenDomCapture,
     pub(crate) displayed_presentation: Option<PresentedFrame>,
     pub(crate) native_completion_pending: Arc<AtomicBool>,
     pub(crate) native_dirty: bool,

@@ -13,7 +13,8 @@ use super::{
 use crate::{WindowDom, producer::ProducerRegistry};
 
 mod dom;
-use dom::FrozenDom;
+pub(crate) use dom::{FrozenDom, FrozenDomCapture, FrozenDomWork};
+use std::rc::Rc;
 #[cfg(test)]
 mod tests;
 
@@ -23,28 +24,36 @@ mod tests;
 #[derive(Clone, Debug)]
 pub(crate) struct PresentedInput {
     dom: FrozenDom,
-    styles: StylePlane<NodeId>,
-    fragments: LiveryLayout<NodeId>,
+    pub(super) styles: Rc<StylePlane<NodeId>>,
+    pub(super) fragments: Rc<LiveryLayout<NodeId>>,
     viewport_scroll: (f32, f32),
-    element_scroll: HashMap<NodeId, (f32, f32)>,
-    source_document: NodeId,
+    element_scroll: Rc<HashMap<NodeId, (f32, f32)>>,
     dom_sequence: u64,
     layout_generation: u64,
-    layout_lifetime: std::sync::Arc<()>,
+    pub(super) layout_lifetime: std::sync::Arc<()>,
 }
 
 impl OwnedLayout {
     /// Capture alongside a prepared frame, while `dom` and this layout still
     /// describe it. The host promotes this copy only after successful frame
     /// publication; preparing a newer frame does not replace the displayed copy.
+    #[cfg(test)]
     pub(crate) fn presented_input(&self, dom: &WindowDom<'_>) -> PresentedInput {
+        self.presented_input_with_dom(dom, FrozenDom::capture(dom))
+    }
+
+    pub(crate) fn presented_input_with_dom(
+        &self,
+        dom: &WindowDom<'_>,
+        frozen: FrozenDom,
+    ) -> PresentedInput {
+        let (styles, fragments) = self.capture_input_planes();
         PresentedInput {
-            dom: FrozenDom::capture(dom),
-            styles: self.styles.clone(),
-            fragments: self.fragments.clone(),
+            dom: frozen,
+            styles,
+            fragments,
             viewport_scroll: self.viewport_scroll,
             element_scroll: self.element_scroll.clone(),
-            source_document: dom.dom().document(),
             dom_sequence: dom_sequence(dom),
             layout_generation: self.generation,
             layout_lifetime: self.input_lifetime.clone(),
@@ -75,10 +84,7 @@ impl PresentedInput {
     /// in the source document invalidates this proof. Draining the mutation
     /// log alone does not invalidate it, and another document cannot match.
     pub(crate) fn matches_dom(&self, dom: &WindowDom<'_>) -> bool {
-        self.source_document == dom.dom().document()
-            && self.dom.document() == dom.document()
-            && self.dom_sequence == dom_sequence(dom)
-            && dom.is_live(dom.document())
+        self.dom.matches_dom(dom)
     }
 
     pub(crate) fn hit_at(&self, x: f32, y: f32) -> Option<NodeId> {
@@ -183,7 +189,7 @@ pub struct SemanticStamp {
     layout_lifetime: std::sync::Arc<()>,
     layout_generation: u64,
     viewport_scroll: (f32, f32),
-    element_scroll: HashMap<NodeId, (f32, f32)>,
+    element_scroll: Rc<HashMap<NodeId, (f32, f32)>>,
 }
 
 impl PartialEq for SemanticStamp {

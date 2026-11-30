@@ -117,6 +117,14 @@ pub struct RelayoutProfile {
 /// wgpu, Vello, or a platform event loop.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FrameProfile {
+    /// Frozen DOM records copied or retired while preparing this packet's input.
+    pub input_dom_nodes_copied: usize,
+    pub input_dom_nodes_removed: usize,
+    /// Whole style/layout pairs cloned for input, including fallback on write.
+    pub input_full_plane_copies: usize,
+    /// Local formatting repeated to refresh the retired input buffer.
+    pub input_plane_refresh_fragments: usize,
+    pub input_plane_refresh_us: u64,
     /// Additive, packet-bound UI/worker observations. Missing clocks stay null.
     pub native_work: crate::NativeWorkAttribution,
     pub producers: crate::ProducerFrameStats,

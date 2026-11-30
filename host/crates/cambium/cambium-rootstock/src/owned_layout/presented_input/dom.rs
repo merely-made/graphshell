@@ -6,19 +6,25 @@
 
 //! Owned layout-DOM facts. No new identities or mutable-arena borrows survive.
 
-use super::{HashMap, LayoutDom, NodeId, WindowDom};
+use super::{LayoutDom, NodeId, WindowDom};
 use layout_dom_api::{
     AttributeView, DoctypeView, FormControlState, LocalName, Namespace, NodeKind, QualName,
     QuirksMode, ShadowRootInit,
 };
+use rpds::HashTrieMap;
 
-#[derive(Clone, Debug)]
+mod cache;
+#[cfg(test)]
+mod tests;
+pub(crate) use cache::{FrozenDomCapture, FrozenDomWork};
+
+#[derive(Debug)]
 struct Node {
     parent: Option<NodeId>,
     previous: Option<NodeId>,
     next: Option<NodeId>,
-    children: Vec<NodeId>,
-    flat_children: Vec<NodeId>,
+    first_child: Option<NodeId>,
+    flat_children: Option<Vec<NodeId>>,
     kind: NodeKind,
     name: Option<QualName>,
     attributes: Vec<(QualName, String)>,
@@ -33,61 +39,104 @@ struct Node {
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct FrozenDom {
+pub(crate) struct FrozenDom {
+    stamp: DomStamp,
+    shadow_roots: Vec<NodeId>,
+    nodes: HashTrieMap<NodeId, Node>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct DomStamp {
+    source: NodeId,
     root: NodeId,
     quirks: QuirksMode,
-    shadow_roots: Vec<NodeId>,
-    nodes: HashMap<NodeId, Node>,
+    structure: u64,
+    sequence: u64,
+}
+
+impl DomStamp {
+    fn read(dom: &WindowDom<'_>) -> Self {
+        Self {
+            source: dom.dom().document(),
+            root: dom.document(),
+            quirks: dom.quirks_mode(),
+            structure: dom.dom().structure_epoch(),
+            sequence: super::dom_sequence(dom),
+        }
+    }
+
+    fn same_root(self, other: Self) -> bool {
+        self.source == other.source && self.root == other.root
+    }
+}
+
+impl Node {
+    fn capture(dom: &WindowDom<'_>, id: NodeId) -> Self {
+        Self::with_neighbors(dom, id, dom.prev_sibling(id), dom.next_sibling(id))
+    }
+
+    fn with_neighbors(
+        dom: &WindowDom<'_>,
+        id: NodeId,
+        previous: Option<NodeId>,
+        next: Option<NodeId>,
+    ) -> Self {
+        let shadow_root = dom.shadow_root(id);
+        let assigned_nodes = dom.assigned_nodes(id);
+        Self {
+            parent: dom.parent(id),
+            previous,
+            next,
+            first_child: dom.dom_children(id).next(),
+            flat_children: (shadow_root.is_some() || !assigned_nodes.is_empty())
+                .then(|| dom.flat_children(id).collect()),
+            kind: dom.kind(id),
+            name: dom.element_name(id).cloned(),
+            attributes: dom
+                .attributes(id)
+                .map(|attr| (attr.name.clone(), attr.value.to_owned()))
+                .collect(),
+            text: dom.text(id).map(str::to_owned),
+            form: dom.form_control_state(id),
+            doctype: dom.doctype_data(id).map(|data| {
+                (
+                    data.name.to_owned(),
+                    data.public_id.to_owned(),
+                    data.system_id.to_owned(),
+                )
+            }),
+            shadow_init: dom.shadow_init(id),
+            shadow_root,
+            shadow_host: dom.shadow_host(id),
+            assigned_slot: dom.assigned_slot(id),
+            assigned_nodes,
+        }
+    }
 }
 
 impl FrozenDom {
-    pub(super) fn capture(dom: &WindowDom<'_>) -> Self {
-        let mut nodes = HashMap::new();
-        let mut pending = vec![dom.document()];
+    pub(crate) fn capture(dom: &WindowDom<'_>) -> Self {
+        let mut nodes = HashTrieMap::new();
+        let mut pending = vec![(dom.document(), None, None)];
         // DOM children retain unslotted light children and inactive slot
         // fallback. Attached shadow roots add their separate node trees.
         // A flat-only traversal would lose both categories of input facts.
-        while let Some(id) = pending.pop() {
+        while let Some((id, previous, next)) = pending.pop() {
             if nodes.contains_key(&id) || !dom.is_live(id) || !dom.contains(id) {
                 continue;
             }
-            let children: Vec<_> = dom.dom_children(id).collect();
-            pending.extend(children.iter().copied());
-            pending.extend(dom.shadow_root(id));
-            nodes.insert(
-                id,
-                Node {
-                    parent: dom.parent(id),
-                    previous: dom.prev_sibling(id),
-                    next: dom.next_sibling(id),
-                    children,
-                    flat_children: dom.flat_children(id).collect(),
-                    kind: dom.kind(id),
-                    name: dom.element_name(id).cloned(),
-                    attributes: dom
-                        .attributes(id)
-                        .map(|attr| (attr.name.clone(), attr.value.to_owned()))
-                        .collect(),
-                    text: dom.text(id).map(str::to_owned),
-                    form: dom.form_control_state(id),
-                    doctype: dom.doctype_data(id).map(|data| {
-                        (
-                            data.name.to_owned(),
-                            data.public_id.to_owned(),
-                            data.system_id.to_owned(),
-                        )
-                    }),
-                    shadow_init: dom.shadow_init(id),
-                    shadow_root: dom.shadow_root(id),
-                    shadow_host: dom.shadow_host(id),
-                    assigned_slot: dom.assigned_slot(id),
-                    assigned_nodes: dom.assigned_nodes(id),
-                },
-            );
+            let node = Node::with_neighbors(dom, id, previous, next);
+            let mut children = dom.dom_children(id).peekable();
+            let mut previous = None;
+            while let Some(child) = children.next() {
+                pending.push((child, previous, children.peek().copied()));
+                previous = Some(child);
+            }
+            pending.extend(node.shadow_root.map(|root| (root, None, None)));
+            nodes.insert_mut(id, node);
         }
         Self {
-            root: dom.document(),
-            quirks: dom.quirks_mode(),
+            stamp: DomStamp::read(dom),
             shadow_roots: dom
                 .shadow_roots()
                 .into_iter()
@@ -97,8 +146,18 @@ impl FrozenDom {
         }
     }
 
+    pub(crate) fn matches_dom(&self, dom: &WindowDom<'_>) -> bool {
+        self.stamp == DomStamp::read(dom) && dom.is_live(dom.document())
+    }
+
     fn scoped(&self, id: Option<NodeId>) -> Option<NodeId> {
         id.filter(|id| self.nodes.contains_key(id))
+    }
+
+    fn children_from(&self, first: Option<NodeId>) -> impl Iterator<Item = NodeId> + '_ {
+        std::iter::successors(self.scoped(first), move |id| {
+            self.scoped(self.nodes[id].next)
+        })
     }
 }
 
@@ -106,13 +165,13 @@ impl LayoutDom for FrozenDom {
     type NodeId = NodeId;
 
     fn document(&self) -> NodeId {
-        self.root
+        self.stamp.root
     }
     fn is_live(&self, id: NodeId) -> bool {
         self.nodes.contains_key(&id)
     }
     fn quirks_mode(&self) -> QuirksMode {
-        self.quirks
+        self.stamp.quirks
     }
     fn parent(&self, id: NodeId) -> Option<NodeId> {
         self.scoped(self.nodes[&id].parent)
@@ -124,18 +183,18 @@ impl LayoutDom for FrozenDom {
         self.scoped(self.nodes[&id].next)
     }
     fn dom_children(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
-        self.nodes[&id]
-            .children
-            .iter()
-            .copied()
-            .filter(|id| self.is_live(*id))
+        self.children_from(self.nodes[&id].first_child)
     }
     fn flat_children(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
-        self.nodes[&id]
+        let node = &self.nodes[&id];
+        let first = node
             .flat_children
-            .iter()
-            .copied()
-            .filter(|id| self.is_live(*id))
+            .is_none()
+            .then_some(node.first_child)
+            .flatten();
+        let overrides = node.flat_children.as_deref().unwrap_or_default();
+        self.children_from(first)
+            .chain(overrides.iter().copied().filter(|id| self.is_live(*id)))
     }
     fn kind(&self, id: NodeId) -> NodeKind {
         self.nodes[&id].kind

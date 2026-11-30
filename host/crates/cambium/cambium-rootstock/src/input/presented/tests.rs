@@ -96,20 +96,9 @@ fn node(host: &TestHost, id: &str) -> NodeId {
     found
 }
 
-// CPU fixture publication: exercise the exact accepted-snapshot field without
-// claiming that this windowless control acquired or displayed a GPU surface.
+// CPU fixture publication exercises the exact accepted-snapshot field.
 fn publish(host: &mut TestHost) {
-    let input = {
-        let runner = host.s.runner.as_ref().unwrap();
-        let dom = runner.dom();
-        let dom = dom.borrow();
-        host.s
-            .layout
-            .as_ref()
-            .unwrap()
-            .presented_input(&crate::WindowDom::new(&dom, runner.mount()))
-    };
-    host.s.displayed_input = Some(Rc::new(input));
+    host.s.displayed_input = Some(host.prepare_input_snapshot().0);
 }
 
 fn move_target(host: &mut TestHost) {
@@ -141,8 +130,21 @@ fn native_spatial_input_waits_for_first_accepted_snapshot() {
 fn pending_layout_keeps_hit_hover_click_capture_and_wheel_in_displayed_coordinates() {
     let mut host = fixture(true);
     publish(&mut host);
+    let displayed = host.s.displayed_input.clone().unwrap();
     let target = node(&host, "target");
     move_target(&mut host);
+    let (prepared, _) = host.prepare_input_snapshot();
+    assert_eq!(
+        node(&host, "target"),
+        target,
+        "the old handler remains live"
+    );
+    assert!(Rc::ptr_eq(
+        host.s.displayed_input.as_ref().unwrap(),
+        &displayed
+    ));
+    assert_eq!(prepared.hit_at(170.0, 20.0), Some(target));
+    assert_ne!(prepared.hit_at(30.0, 20.0), Some(target));
     host.pointer_moved(30.0, 20.0);
     assert_eq!(host.hit_at_cursor(), Some(target));
     assert_eq!(host.s.last_hover, Some(target.raw()));
@@ -159,9 +161,19 @@ fn pending_layout_keeps_hit_hover_click_capture_and_wheel_in_displayed_coordinat
     );
     assert_eq!(app.wheels, vec![(30.0, 20.0)]);
     host.release();
-    publish(&mut host);
-    assert_ne!(host.hit_at(30.0, 20.0), Some(target));
-    assert_eq!(host.hit_at(170.0, 20.0), Some(target));
+
+    // Promote the same snapshot we prepared before dispatching the old click.
+    host.s.displayed_input = Some(prepared);
+    host.pointer_moved(30.0, 20.0);
+    host.click();
+    host.release();
+    let app = host.s.runner.as_ref().unwrap().state();
+    assert_eq!((app.clicks, app.background_clicks), (1, 1));
+    host.pointer_moved(170.0, 20.0);
+    host.click();
+    host.release();
+    let app = host.s.runner.as_ref().unwrap().state();
+    assert_eq!((app.clicks, app.background_clicks), (2, 1));
 }
 
 #[test]
