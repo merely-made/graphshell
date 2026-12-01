@@ -36,6 +36,7 @@ fn signer(seed: u8) -> Arc<dyn ResidentCustody> {
 async fn enrolled(
     dir: &Path,
     vault: Option<&ReservoirCustody>,
+    max_nodes: usize,
 ) -> (
     MereRoutes,
     ResidentReservoir,
@@ -69,9 +70,9 @@ async fn enrolled(
         "music",
         AppId::new("woodshed"),
         "v1",
-        Authority::graph(Arc::new(|graph| {
-            if graph.node_count() > 1 {
-                Err("test grammar allows one take".into())
+        Authority::graph(Arc::new(move |graph| {
+            if graph.node_count() > max_nodes {
+                Err(format!("test grammar node limit: {max_nodes}"))
             } else {
                 Ok(())
             }
@@ -116,9 +117,9 @@ pub(crate) async fn exercise_domains(
     let first_vault = make_vault(first_host);
     let second_vault = make_vault(second_host.clone());
     let (first, reservoir_a, record_a, catalog_a) =
-        enrolled(&dir.join("first-reservoir"), Some(&first_vault)).await;
+        enrolled(&dir.join("first-reservoir"), Some(&first_vault), 2).await;
     let (second, reservoir_b, record_b, catalog_b) =
-        enrolled(&dir.join("second-reservoir"), Some(&second_vault)).await;
+        enrolled(&dir.join("second-reservoir"), Some(&second_vault), 1).await;
     let first = first
         .with_domain_transport(Some(owner.clone()), signer(0xc2))
         .with_domain_blobs(owner_blobs);
@@ -381,27 +382,32 @@ pub(crate) async fn exercise_domains(
     call(&mut left, domain_media::MediaCall::Finish);
     let staged: MereBlobRef =
         serde_json::from_slice(&first_card_media(&mut left, domain_media::MERE_MEDIA)).unwrap();
-    let graph = snapshot(&mut left, wire::MERE_GRAPH);
+    let apply_edit = |door: &mut graphshell_host::endpoint_catalog::ResidentEndpointSession,
+                      edit: CapturedDelta| {
+        let graph = snapshot(door, wire::MERE_GRAPH);
+        door.invoke(IntentInvocation {
+            session: graph.session,
+            target: sceno::InstanceId(0),
+            observed_epoch: graph.scene.epoch,
+            observed_revision: graph.scene.revision,
+            intent: wire::APPLY_EDITS_INTENT.into(),
+            payload: chirograph::wire::encode(&wire::ApplyEditsV1::checked(
+                graph.scene.revision,
+                vec![edit],
+            ))
+            .unwrap(),
+        })
+        .unwrap()
+    };
+    let previous_revision = snapshot(&mut right, wire::MERE_GRAPH).scene.revision;
     let edit = CapturedDelta::ReplaySetNodeFacetById {
         node_id: node.to_string(),
         facet: "music.take/v1".into(),
         value_json: serde_json::to_string(&staged).unwrap(),
     };
-    let intent = IntentInvocation {
-        session: graph.session,
-        target: sceno::InstanceId(0),
-        observed_epoch: graph.scene.epoch,
-        observed_revision: graph.scene.revision,
-        intent: wire::APPLY_EDITS_INTENT.into(),
-        payload: chirograph::wire::encode(&wire::ApplyEditsV1::checked(
-            graph.scene.revision,
-            vec![edit],
-        ))
-        .unwrap(),
-    };
-    assert_eq!(left.invoke(intent).unwrap(), IntentResult::Accepted);
+    assert_eq!(apply_edit(&mut left, edit), IntentResult::Accepted);
     tokio::time::timeout(Duration::from_secs(30), async {
-        while snapshot(&mut right, wire::MERE_GRAPH).scene.revision.0 <= graph.scene.revision.0 {
+        while snapshot(&mut right, wire::MERE_GRAPH).scene.revision.0 <= previous_revision.0 {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
@@ -427,6 +433,54 @@ pub(crate) async fn exercise_domains(
         resource: chirograph::ContentHash(received.content),
     };
     assert_eq!(right.resource(resource).unwrap().bytes, second_take);
+    // Different installed limits exercise the same edit before signing and on receipt.
+    let add_node = || CapturedDelta::ReplayAddNodeWithIdIfMissing {
+        id: Uuid::from_u128(422).to_string(),
+        url: "mere:second-node".into(),
+        position: [1.0, 0.0],
+    };
+    let reason = "test grammar node limit: 1";
+    let before = snapshot(&mut right, wire::MERE_GRAPH).scene.revision;
+    assert_eq!(
+        apply_edit(&mut right, add_node()),
+        IntentResult::Rejected {
+            reason: reason.into()
+        }
+    );
+    assert_eq!(
+        snapshot(&mut right, wire::MERE_GRAPH).scene.revision,
+        before
+    );
+    assert_eq!(apply_edit(&mut left, add_node()), IntentResult::Accepted);
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            let frame = snapshot(&mut right, wire::MERE_SESSIONS);
+            for offers in frame.presentation.offers.values() {
+                let response = right
+                    .resource(chirograph::ResourceRequest {
+                        session: frame.session.clone(),
+                        resource: offers[0].resource,
+                    })
+                    .unwrap();
+                let card: chirograph::PortableCardV1 =
+                    serde_json::from_slice(&response.bytes).unwrap();
+                if card.title == reason && card.badges.iter().any(|badge| badge == "Rejected edit")
+                {
+                    return;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("receiver exposes its own rejection of the signed edit");
+    let after: wire::SessionGraphV1 =
+        serde_json::from_slice(&first_card_media(&mut right, wire::MERE_GRAPH)).unwrap();
+    let after = after.into_graph().unwrap();
+    assert_eq!(
+        serde_json::to_value((after.to_snapshot_at(0), after.facets())).unwrap(),
+        serde_json::to_value((graph.to_snapshot_at(0), graph.facets())).unwrap()
+    );
     drop((left, right));
     first.close_domains().await.unwrap();
     second.close_domains().await.unwrap();
