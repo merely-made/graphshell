@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-30: L1 to L3 and the Burn pre.3 move (D29) landed; L4 is next. Forks ruled D1 to D32.
+**Status:** 2026-11-30: L1 to L3 and the Burn pre.3 move (D29) landed; L4 is next. Forks ruled D1 to D33.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -95,7 +95,7 @@ T-PC worktree and build directory (D5 (7)) is set up here, by its first user (D2
   fetched record names the commit, the dirty count and the counts; the same Murm suite on O-PC and T-PC agree test
   for test; the cold and warm wall time and the build directory size on T-PC are in Findings; nothing on T-PC's
   installed resident (`djinn.service`) moved during the run, checked by its PID and start time before and after.
-- Needs: L2 for the mDNS tests' home. Rulings: D2; D5 (7), (8); D24; D31; D32.
+- Needs: L2 for the mDNS tests' home. Rulings: D2; D5 (7), (8); D24; D31 to D33.
 
 ### L5. The installed resident is kept current on three hosts
 Each host builds its own binary (no cross-compilation: ring's C build has no cross compiler on O-PC; macOS signing
@@ -451,6 +451,17 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   room for lane work. Outcome: *New.*
 
   Links: draws on long-runs D31 · plans long-runs L4 · summary T-PC's lane builds keep 150 GB free.
+
+- **D33. A remote run survives a dropped connection, and its record is fetched later (Mark, 2026-12-01):** as first
+  built, `house remote` ran the command inside the host's `house`, so an ssh drop (the laptop sleeping, a Wi-Fi blip)
+  killed that `house`; on Unix the build's process group then ran on unwatched (D25 left Unix as it was), and the run
+  lock went with `house`, so the next run could start beside an orphaned build. Mark chose "Detached runs + fetch":
+  the host run detaches into its own session with its supervision and lock, the connected client streams the log and
+  takes the record as before, and `house remote fetch` brings back a record after a drop. Against setting
+  `PR_SET_PDEATHSIG` so the build dies with its connection on Linux (Recommended), and against leaving it documented.
+  Outcome: refines D31.
+
+  Links: draws on long-runs D25, long-runs D31 · plans long-runs L4 · summary A remote run outlives its connection; its record is fetched later.
 
 ## Open questions
 
