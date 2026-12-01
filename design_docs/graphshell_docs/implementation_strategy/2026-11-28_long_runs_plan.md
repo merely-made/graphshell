@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-30: L1 to L3 and the Burn pre.3 move (D29) landed; L4 is next. Forks ruled D1 to D33.
+**Status:** 2026-12-01: L1 to L4 and the Burn pre.3 move (D29) landed; L5 is next. Forks ruled D1 to D33.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -474,6 +474,9 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   `mesh_host_supervised_reclaim`, `record_ingress`, `resident`); real-run paths wide on purpose (mere-cli
   `carriers.rs:80`, `:143`; moot's capsule-library example).
 
+- `house remote`'s record counts hard-linked build files twice (about 4% over `du`) and keeps each host's path
+  separator in doc-test names, so a cross-host comparison normalizes them; both are small `house` changes, unruled.
+
 ## Findings
 
 All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f/logs/`), nothing rebuilt.
@@ -549,6 +552,19 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   record` with no `CARGO_HOME` of its own, and the new daily prune ran on `~/.cargo` before checkpoint 1 approved it,
   by D19's rule, in six repositories' checkouts. The test now points `CARGO_HOME` at a directory that does not exist.
 
+- **T-PC's cost for Murm** (L4, 2026-12-01, `house remote`, 4 jobs, debug info off): first contact a full bundle of
+  1,142,295 bytes; `cargo check --workspace --all-targets` 93.2 s and 0.51 GB; `cargo test --workspace` cold for the
+  test profile 326.7 s (2 m 07 s compiling 415 crates), warm 203.4 s (4.7 s compiling, 0 crates), 2.45 GB of build
+  directory by `du` (the record's 2.56 GB counts cargo's hard links twice); `cargo test -p murm-webrtc --features
+  native` 80.2 s. The same workspace suite on O-PC took 437 s (3 m 40 s compiling, after a 142 s check), 2.6 GB. Most
+  of a warm run is the transport lib suite, about 151 s on both hosts.
+- **What an ssh drop does on T-PC** (L4): sshd does not signal a non-pty session's processes when the client drops,
+  and logind's `KillUserProcesses` is unset with linger off; an attached run dies only when it next writes to the dead
+  connection (cargo exited 101). The detached run (D33) finished and was fetched.
+- **`native_loopback` is not in Murm's workspace run**: its `required-features = ["native"]` keeps `cargo test
+  --workspace` from building it on either host, so webrtc-carrier's two wildcard tests are absent there, not ignored;
+  they run under `cargo test -p murm-webrtc --features native`.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -611,3 +627,19 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   GB (a check, then a 1,002 s compile and about 228 s of tests, in L3's 203 to 251 s), with no baseline runs; not a
   controlled comparison, since other sessions built on the machine meanwhile. Mere's upstream ledger item 15 (the
   CubeCL wasm bug the fork carried) is fixed upstream.
+- 2026-12-01: L4 landed. Eidetic 93e0a90, 9646ee2 and 4d24a32 (`house` 0.0.12: `house remote`, a git bundle of a
+  clean branch, full on first contact and incremental after, into a standing clone at `~/lanes/<repo>` with its build
+  directory at `~/lanes/build/<repo>`, run under the host's `house watch`, a `house-remote-v1` JSON record with every
+  test by name; the host run detaches into its own session holding the run lock, and `house remote fetch` collects a
+  record after a drop; D31, D33), installed on O-PC and T-PC; T-PC's standing trees set up (D24). Controls: a dirty,
+  unknown or detached branch refused before anything is sent, a held run lock and a short bundle refused, the host's
+  `git clean` and each refusal broken and restored; a client killed 12 s into a 60 s run, the host run finishing, a
+  second run refused meanwhile, `fetch --wait` returning the full record; the detach broken, the run dying with the
+  connection. Murm from an unpushed branch (02f0a8c, never pushed) on T-PC: 304 passed, 0 failed, 9 ignored, cold and
+  warm identical test for test; against O-PC's 301, 0, 12, 310 of 313 tests agree, the three that differ being the
+  `cfg(windows)`-ignored `a_default_bind_listens_on_every_interface` and the two mDNS binds, all `ok` on T-PC;
+  seed_residue's three mDNS shapes ran there; murm-webrtc with `native` 68 passed on T-PC, 66 identical to O-PC, the
+  two wildcard tests `ok`. `djinn.service` kept MainPID 9402 and its start time throughout. T-PC 350 GB free, `~/lanes`
+  3.0 GB. For Murm's owner: `native_loopback::a_sustained_transfer_crosses_the_water_marks_on_a_dedicated_thread`
+  failed once in seven runs on a busy O-PC ("the low-water mark never released the sender", `:334`), passing 5 of 5
+  alone and on T-PC.
