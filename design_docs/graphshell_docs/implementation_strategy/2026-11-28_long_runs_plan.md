@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-30: L1 to L3 landed; the Burn pre.3 move (D29) is next, then L4. Forks ruled D1 to D30.
+**Status:** 2026-11-30: L1 to L3 and the Burn pre.3 move (D29) landed; L4 is next. Forks ruled D1 to D30.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -568,3 +568,17 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   next lane's summary shows the saving in its own seconds and GB; Graphshell main is red on a fresh resolve until the
   Burn pre.3 move (D29), which is next; Mere, Knot and other repositories reaching dirs-sys need the same patch row
   when their bans hook meets windows-sys 0.101; host's cubek-matmul 0.3.1 patch row is unused (the graph has 0.4.0-pre.2).
+- 2026-11-30: the Burn pre.3 move (D29) landed. seiche 552ee68 (conatus, numen and seiche on Burn 0.23.0-pre.3 and
+  CubeCL 0.12.0-pre.3; conatus reads CubeCL's renamed `in_use_bytes`), distillery 6a77e3a (every pre.2 row to pre.3;
+  burn-remote's patch rebased three-way onto pre.3, its whole delta kept; the cubecl-macros tag rows and the
+  mark-ik/cubecl fork rows gone, since crates.io CubeCL pre.3 compiles the probe for wasm32, a compile only; the
+  remote fixture reads the renamed memory fields), Graphshell b0c9f6ed (D27's cubecl-core and cubecl-ir patches and
+  the unused cubek-matmul 0.3.1 patch removed; no source change). Each was red from a fresh resolve before and green
+  after: distillery `cargo test --workspace --all-features` 627 passed, 0 failed, 34 ignored, burn-remote's own suite
+  187, 0, 5 (its websocket tests run for the first time); seiche 474, 0, 18; `cargo test --all-features -p
+  mere-resident` 427, 0, 25. `cargo tree -d` shows no Burn, CubeCL or cubek duplicate in any of the three; the
+  parking_lot pair is on the watch lists (D30); isometer-lens's Burn 0.22.1 is not in Graphshell's graph. The lane's
+  spend, the first after L3: distillery about 2,249 s and 18 GB, seiche 756 s and 6.0 GB, Graphshell 2,204 s and 16
+  GB (a check, then a 1,002 s compile and about 228 s of tests, in L3's 203 to 251 s), with no baseline runs; not a
+  controlled comparison, since other sessions built on the machine meanwhile. Mere's upstream ledger item 15 (the
+  CubeCL wasm bug the fork carried) is fixed upstream.
