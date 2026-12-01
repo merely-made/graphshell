@@ -84,7 +84,7 @@ coop = [
     "dep:pollster",
 ]
 # The goal surface's retained pages: provider, graph facts, the door's wire
-# form and the shared fixture; the viewer stays in the app (engine split D91).
+# form and the shared fixture (engine split D91).
 goal-surface = [
     "dep:eidetic",
     "dep:portolan",
@@ -92,6 +92,32 @@ goal-surface = [
     "fleece/retained-traversal",
     "dep:kernel",
     "dep:muniment",
+    "dep:uuid",
+]
+# The shared Cambium goal-surface view and lexical traversal runner.
+goal-surface-view = [
+    "goal-surface",
+    "dep:cambium",
+    "dep:eidetic-search",
+]
+# Opt-in local model assessor for the goal surface on native hosts.
+goal-surface-model = [
+    "goal-surface-view",
+    "dep:esp",
+    "esp/goal-model",
+    "esp/bert",
+    "dep:sha2",
+]
+# Pure read-only access, field/coupling, and link/statement inspection over
+# `kernel::graph::Graph` (synthesis plan P0).
+link-inspection = [
+    "dep:cambium",
+    "dep:cartography",
+    "cartography/canvas",
+    "dep:kernel",
+    "dep:mere",
+    "dep:scenograph",
+    "dep:serde",
     "dep:uuid",
 ]
 # The board's repulsion on the host's device (physics catalog, P5c).
@@ -190,6 +216,10 @@ sporran = { workspace = true, optional = true }
 mere-overmap = { workspace = true, optional = true }
 url = { version = "2", optional = true }
 scenograph = { workspace = true, optional = true }
+cambium = { workspace = true, optional = true }
+eidetic-search = { workspace = true, optional = true }
+esp = { workspace = true, optional = true }
+sha2 = { version = "0.10", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # An invitation's network id and session (`invitation`).
@@ -215,6 +245,8 @@ transport = { workspace = true, features = ["test-identity"] }
 webrtc-carrier = { workspace = true, features = ["native"] }
 tempfile = "3"
 async-trait = "0.1"
+genet-scripted-dom.workspace = true
+layout_dom_api.workspace = true
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "time"] }
 
 # P8's arrangement probe reads the Resource-stratum quads through the engine's

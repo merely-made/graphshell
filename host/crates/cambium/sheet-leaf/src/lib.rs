@@ -17,6 +17,9 @@ use sprigging::{
 };
 use vector_sheet::{Anchor, Cap, Face, FillRule, Join, Op, Paint, Role, Seg, VectorSheet};
 
+#[cfg(feature = "surface-theme")]
+pub mod surface_theme;
+
 /// The host's colours for the sheet's roles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SheetTheme {

@@ -19,6 +19,7 @@ members = [
     "crates/cambium/cambium-rootstock",
     "crates/cambium/cambium-winit",
     "crates/cambium/cambium-winit-a11y",
+    "crates/cambium/dramatis-pane",
     "crates/cambium/mandrake",
     "crates/cambium/mere-overmap",
     "crates/cambium/mere-view",

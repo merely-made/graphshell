@@ -12,9 +12,16 @@ license = "MPL-2.0"
 repository.workspace = true
 publish = false
 
+[features]
+default = []
+# One mapping from a surface theme or derived Tabard palette to `SheetTheme`.
+surface-theme = ["dep:cartography", "dep:tabard"]
+
 [dependencies]
 sprigging.workspace = true
 vector-sheet.workspace = true
+cartography = { workspace = true, features = ["canvas"], optional = true }
+tabard = { workspace = true, optional = true }
 
 [lints]
 workspace = true

@@ -70,6 +70,8 @@ pub(crate) type PinnedView = pandect::PinnedView<kernel::graph::Graph>;
 pub(crate) type Reverted = pandect::Reverted<kernel::graph::Graph>;
 
 pub mod accessibility;
+#[cfg(feature = "link-inspection")]
+pub mod access_inspection;
 #[cfg(feature = "admission")]
 pub mod admission;
 pub mod canary;
@@ -80,6 +82,8 @@ pub mod coop;
 pub mod carrier;
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub mod endpoint_catalog;
+#[cfg(feature = "link-inspection")]
+pub mod field_inspection;
 #[cfg(feature = "clip")]
 pub mod clip;
 #[cfg(feature = "mere-host")]
@@ -93,6 +97,8 @@ pub mod goal_surface;
 pub mod invitation;
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub mod lifecycle;
+#[cfg(feature = "link-inspection")]
+pub mod link_inspection;
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub mod wire;
 /// A mounted remote scene as Pictograph's board (stack lift plan, P10).

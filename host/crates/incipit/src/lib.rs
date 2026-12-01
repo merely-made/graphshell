@@ -44,6 +44,8 @@ pub mod forme;
 #[cfg(feature = "graph")]
 pub mod navigation;
 #[cfg(feature = "graph")]
+pub mod relations;
+#[cfg(feature = "graph")]
 pub mod roster;
 #[cfg(feature = "graph")]
 pub mod trail;
