@@ -848,6 +848,34 @@ summary = "A dev build names its commit and is ordered by that commit's time."
 draws_on = ["long-runs D5"]
 plans = ["long-runs"]
 
+[decisions."long-runs D42"]
+title = "T-PC's stale receiver backup is removed only if it is the known original (Mark, 2026-12-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "A stale backup goes only when it is exactly the one expected."
+draws_on = ["long-runs D38"]
+plans = ["long-runs"]
+
+[decisions."long-runs D43"]
+title = "The Linux leg redirects all three enrolled Linux hosts (Mark, 2026-12-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "The Linux hosts move to the dispatcher together; the Macs with their leg."
+draws_on = ["long-runs D35", "long-runs D38"]
+plans = ["long-runs"]
+
+[decisions."long-runs D44"]
+title = "The lane runs the dispatcher's live checks with the fleet operator key (Mark, 2026-12-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Refused probes with the operator key are the lane's to run."
+draws_on = ["long-runs D39"]
+plans = ["long-runs"]
+
+[decisions."long-runs D45"]
+title = "Dev builds strip symbols (Mark, 2026-12-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Dev builds are stripped to stay well under the update cap."
+draws_on = ["long-runs D41"]
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"

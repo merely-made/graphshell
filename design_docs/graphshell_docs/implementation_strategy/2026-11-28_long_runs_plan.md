@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-01: L1 to L4 and the Burn pre.3 move (D29) landed; L5 is next. Forks ruled D1 to D41.
+**Status:** 2026-12-01: L1 to L4 and the Burn pre.3 move (D29) landed; L5 is next. Forks ruled D1 to D45.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D41.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D45.
 
 ## Decisions
 
@@ -542,6 +542,40 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   (9).
 
   Links: draws on long-runs D5 · plans long-runs L5 · summary A dev build names its commit and is ordered by that commit's time.
+
+- **D42. T-PC's stale receiver backup is removed only if it is the known original (Mark, 2026-12-01):**
+  `/usr/local/libexec/.luggage-ssh-update.previous` on T-PC is the receiver from the 2026-11-16 migration (296b9fc9),
+  and Dramatis's receiver-replace script refuses a host whose backup differs from the current receiver (3c43db9b).
+  "Delete it only if it's that exact file (Recommended)": the approval step deletes it only when its hash is 296b9fc9,
+  and the replace keeps 3c43db9b as the new backup. Against rotating older backups aside in the script, and against
+  Mark removing it by hand. Outcome: *New.*
+
+  Links: draws on long-runs D38 · plans long-runs L5 · summary A stale backup goes only when it is exactly the one expected.
+
+- **D43. The Linux leg redirects all three enrolled Linux hosts (Mark, 2026-12-01):** enrolled today: T-PC, Y-PC and
+  S-PC (Linux, receiver 3c43db9b on each) and Q-PC and the M4 iMac (macOS, receivers a5227500 and d19249fe); R-PC and
+  X-PC did not answer. "All three Linux hosts (Recommended)": Y-PC and S-PC take the T-PC-built dispatcher receiver
+  after T-PC passes, each with its own sudo step by Mark; the Macs move in the macOS leg, which needs a receiver
+  replace script of its own. Against T-PC alone now, and against writing the macOS replace script in this leg.
+  Outcome: applies D38.
+
+  Links: draws on long-runs D38, long-runs D35 · plans long-runs L5 · summary The Linux hosts move to the dispatcher together; the Macs with their leg.
+
+- **D44. The lane runs the dispatcher's live checks with the fleet operator key (Mark, 2026-12-01):** the checks log
+  in to T-PC with the key in O-PC's Djinn agent and install nothing: the custodian's current release refused as not
+  newer (dispatch still reaches it), an unknown product refused, and after enrollment the resident's product
+  answering. "The lane runs them (Recommended)", before and after Mark's sudo step; if the agent asks, Mark approves
+  each use. Against Mark running them. Outcome: applies D39.
+
+  Links: draws on long-runs D39 · plans long-runs L5 · summary Refused probes with the operator key are the lane's to run.
+
+- **D45. Dev builds strip symbols (Mark, 2026-12-01):** the first dev build was 129,597,880 bytes against Luggage's
+  128 MiB artifact cap (134,217,728, which also bounds the receiver's memory); the installed build, stripped, is
+  84,862,976. "Strip symbols in build-dev.sh (Recommended)": the build script strips, as the installed build was,
+  leaving about 45 MB under the cap. Against shipping 4.6 MB under the cap, and against raising the cap. Outcome:
+  refines D41.
+
+  Links: draws on long-runs D41 · plans long-runs L5 · summary Dev builds are stripped to stay well under the update cap.
 
 ## Open questions
 
