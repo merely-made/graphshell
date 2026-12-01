@@ -13,11 +13,10 @@
 //! stdout emits redacted JSON readiness/control receipts. stdin accepts `lock`,
 //! `unlock`, `status`, `lose-custodian`, and `quit`; EOF also stops the fixture.
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod fixture {
     use std::{
         io::{BufRead, BufReader, Write},
-        os::unix::fs::PermissionsExt,
         path::{Path, PathBuf},
         process::{Child, Command, Stdio},
         sync::{Arc, mpsc},
@@ -36,6 +35,8 @@ mod fixture {
     use ostiary::declaration::{AppGrant, CustodyOperation, NamePattern};
     use personae::{PersonaId, ProfileId};
     use serde_json::json;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
 
     const PASSPHRASE: &str = "synthetic private workshop fixture only";
     const PROFILE: &str = "private-workshop-fixture";
@@ -57,8 +58,10 @@ mod fixture {
         // Refuse even an empty existing directory: selecting a real user's
         // store by mistake must not turn a fixture into a migration tool.
         std::fs::create_dir(root).map_err(|e| format!("fixture requires a new directory: {e}"))?;
+        #[cfg(unix)]
         std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700))
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     fn custodian_child(root: &Path) -> Result<(), String> {
@@ -204,11 +207,17 @@ mod fixture {
         let policy =
             mere_resident::applications::validated(vec![turnstone]).map_err(|e| e.to_string())?;
         mere_resident::applications::install(&grants, policy);
+        #[cfg(unix)]
         let endpoint = root
             .join("app.sock")
             .to_str()
             .ok_or("non-UTF-8 fixture root")?
             .to_owned();
+        #[cfg(windows)]
+        let endpoint = format!(
+            r"\\.\pipe\turnstone-workshop-fixture-{}",
+            uuid::Uuid::new_v4()
+        );
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -290,11 +299,11 @@ mod fixture {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn main() -> Result<(), String> {
     fixture::main()
 }
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn main() -> Result<(), String> {
-    Err("this synthetic receiving fixture requires Unix sockets".into())
+    Err("this synthetic receiving fixture requires local sockets or named pipes".into())
 }
