@@ -244,9 +244,21 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
 
     pub async fn view(&self) -> Result<DomainView, String> {
         let _guard = self.authoring.lock().await;
-        let mut ops = self.log.operations().await?;
-        ops.extend(self.log.pending_operations().await?);
-        self.project(&ops)
+        self.view_of(&self.log).await
+    }
+
+    async fn view_of<S: Backend + Clone + Send + Sync + 'static>(
+        &self,
+        log: &DomainLog<S>,
+    ) -> Result<DomainView, String> {
+        let ops = log.operations().await?;
+        let mut view = self.project(&ops)?;
+        let parked = log.pending_operations().await?;
+        view.pending
+            .extend(parked_dependencies(&ops, &parked, &view.pending));
+        view.pending.sort_by_key(|item| item.operation);
+        view.rejected.extend(log.refused_operations().await?);
+        Ok(view)
     }
 
     pub async fn author(&self, record: GraphRecord) -> Result<RevisionId, String> {
@@ -347,6 +359,50 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         }
         Ok(id)
     }
+}
+
+// Only admitted operations have unique writer positions. Walk parked dependencies
+// by signed hash so competing claims remain visible until the log decides their slot.
+fn parked_dependencies(
+    committed: &[DomainOperation],
+    parked: &[DomainOperation],
+    blocked: &[stickleback::PendingCausalOperation],
+) -> Vec<stickleback::PendingCausalOperation> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let known: BTreeSet<_> = committed.iter().map(|op| *op.hash.as_bytes()).collect();
+    let mut depends = BTreeMap::new();
+    for item in blocked {
+        depends.insert(item.operation, item.missing.clone());
+    }
+    for op in parked {
+        let item = entry(op);
+        depends.insert(
+            item.operation,
+            item.backlink.into_iter().chain(item.parents).collect(),
+        );
+    }
+    parked
+        .iter()
+        .map(|op| {
+            let operation = *op.hash.as_bytes();
+            let mut todo = depends[&operation].clone();
+            let mut visited = BTreeSet::new();
+            let mut missing = BTreeSet::new();
+            while let Some(id) = todo.pop() {
+                if visited.insert(id) {
+                    if let Some(next) = depends.get(&id) {
+                        todo.extend(next);
+                    } else if !known.contains(&id) {
+                        missing.insert(id);
+                    }
+                }
+            }
+            stickleback::PendingCausalOperation {
+                operation,
+                missing: missing.into_iter().collect(),
+            }
+        })
+        .collect()
 }
 
 async fn accept<B: Backend + Clone + Send + Sync + 'static>(

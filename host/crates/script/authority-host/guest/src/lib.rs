@@ -11,10 +11,10 @@
 
 wit_bindgen::generate!({
     path: "../../wit",
-    world: "authority-guest",
+    world: "causal-authority-guest",
 });
 
-use exports::mere::script::domain_authority::{Claim, Guest};
+use exports::mere::script::domain_authority::{Claim, Guest as Authority};
 
 struct Fixture;
 
@@ -23,7 +23,11 @@ fn has(bytes: &[u8], needle: &str) -> bool {
     bytes.windows(needle.len()).any(|window| window == needle)
 }
 
-impl Guest for Fixture {
+impl self::Guest for Fixture {
+    fn causal_history() {}
+}
+
+impl Authority for Fixture {
     fn describe() -> Claim {
         Claim {
             domain: "fixture".into(),

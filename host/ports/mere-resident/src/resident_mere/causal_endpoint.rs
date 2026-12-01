@@ -82,6 +82,11 @@ impl CausalEndpoint {
                 hash.update(alias.as_uuid().as_bytes());
             }
         }
+        if scope == MERE_SESSIONS {
+            if let Some(attached) = self.attached {
+                hash.update(attached.as_uuid().as_bytes());
+            }
+        }
         let epoch = u64::from_le_bytes(hash.finalize().as_bytes()[..8].try_into().unwrap());
         (
             SceneEpoch(epoch),

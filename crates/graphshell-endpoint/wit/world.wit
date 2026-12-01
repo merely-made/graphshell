@@ -529,6 +529,13 @@ world authority-guest {
     export domain-authority;
 }
 
+/// Opts a reviewed authority into a fresh signed causal log. The marker is
+/// part of the pinned component. Existing authority guests keep their world.
+world causal-authority-guest {
+    include authority-guest;
+    export causal-history: func();
+}
+
 /// A projection provider (capability door C0): a component that serves
 /// projection sessions, through app-host, to any consumer.
 world projection-provider {

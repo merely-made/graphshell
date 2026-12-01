@@ -126,6 +126,7 @@ pub struct Claim {
     pub graph_format: String,
     /// Whether `admit` is a real check; when false it is never called.
     pub admission: bool,
+    pub causal_history: bool,
 }
 
 impl From<WitClaim> for Claim {
@@ -135,6 +136,7 @@ impl From<WitClaim> for Claim {
             version: claim.version,
             graph_format: claim.graph_format,
             admission: claim.admission,
+            causal_history: false,
         }
     }
 }
@@ -334,6 +336,7 @@ impl AuthorityComponent {
                 version: String::new(),
                 graph_format: String::new(),
                 admission: false,
+                causal_history: false,
             },
             budget,
             component_bytes: bytes.len(),
@@ -342,6 +345,7 @@ impl AuthorityComponent {
             .call(|guest, store| guest.mere_script_domain_authority().call_describe(store))
             .map_err(|error| LoadError::Describe(error.to_string()))?;
         loaded.claim = claim.into();
+        loaded.claim.causal_history = component.get_export_index(None, "causal-history").is_some();
         Ok(loaded)
     }
 

@@ -17,6 +17,9 @@ use ostiary::app_admission::AppId;
 use std::{path::Path, time::Duration};
 use uuid::Uuid;
 
+#[path = "domain_attachment_tests.rs"]
+mod attachment;
+
 fn signer(seed: u8) -> Arc<dyn ResidentCustody> {
     use castellan::custody::{IdentityStorage, IdentityVault, InMemoryStorage, Profile};
     let store = InMemoryStorage::new();
@@ -197,6 +200,7 @@ pub(crate) async fn exercise_domains(
         .unwrap();
     let view = b.view().await.unwrap();
     let graph = &view.revisions[&head].state.graph;
+    attachment::parked(&a, mint, head).await;
     let authored = a.view().await.unwrap();
     let original = &authored.revisions[&head].state.graph;
     assert_eq!(
@@ -481,6 +485,7 @@ pub(crate) async fn exercise_domains(
         serde_json::to_value((after.to_snapshot_at(0), after.facets())).unwrap(),
         serde_json::to_value((graph.to_snapshot_at(0), graph.facets())).unwrap()
     );
+    attachment::check(&mut right, line);
     drop((left, right));
     first.close_domains().await.unwrap();
     second.close_domains().await.unwrap();

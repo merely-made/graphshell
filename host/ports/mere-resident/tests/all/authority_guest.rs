@@ -95,6 +95,7 @@ fn review_names_what_the_owner_decides_and_grants_nothing() {
     assert_eq!(review.version, "v1");
     assert_eq!(review.graph_format, authority_host::GRAPH_SNAPSHOT_AND_FACETS);
     assert!(review.admission);
+    assert!(review.causal_history);
     assert_eq!(review.author.len(), 64);
     assert_eq!(review.component, component_hash(&component()));
     let root = tempfile::tempdir().unwrap();
@@ -136,6 +137,7 @@ fn an_approved_guest_is_registered_as_a_guest_authority_and_decides_candidates()
     let (_root, store, pin) = approved();
     assert_eq!(pin.domain, "fixture");
     let registration = only(&store);
+    assert!(pin.causal_history && registration.causal_history());
     assert_eq!(registration.domain, "fixture");
     assert_eq!(registration.owner.as_str(), "fixture-app");
     assert_eq!(registration.authority.kind(), "guest");

@@ -326,6 +326,7 @@ impl DomainRegistry {
     pub fn mere_defaults(persona: PersonaId) -> Self {
         Self::new()
             .reserve("divination")
+            .reserve("music")
             .register(personal_facts_registration(persona))
             .expect("a fresh registry takes personal-facts")
     }

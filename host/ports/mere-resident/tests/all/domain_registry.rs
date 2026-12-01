@@ -95,12 +95,12 @@ fn mere_defaults_install_personal_facts_and_reserve_divination() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_reserved_domain_without_a_registration_is_refused_with_the_typed_error() {
-    let (_root, routes, meres, _catalog) = routes_with(&["divination"], DomainRegistry::mere_defaults).await;
-    let refusal = routes.serve(named(&meres, "divination")).await.unwrap_err();
-    assert_eq!(
-        refusal,
-        "domain-not-registered: divination (registered: personal-facts)"
-    );
+    let (_root, routes, meres, _catalog) =
+        routes_with(&["divination", "music"], DomainRegistry::mere_defaults).await;
+    for domain in ["divination", "music"] {
+        let refusal = routes.serve(named(&meres, domain)).await.unwrap_err();
+        assert_eq!(refusal, format!("domain-not-registered: {domain} (registered: personal-facts)"));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

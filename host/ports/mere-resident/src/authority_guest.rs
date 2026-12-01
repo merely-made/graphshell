@@ -270,6 +270,8 @@ pub struct Pin {
     /// The owner revoked this guest: the component is gone and the domain is pending.
     #[serde(default)]
     pub revoked: bool,
+    #[serde(default)]
+    pub causal_history: bool,
 }
 
 /// How two devices' pins for one domain compare.
@@ -303,6 +305,7 @@ pub struct AuthorityReview {
     pub version: String,
     pub graph_format: String,
     pub admission: bool,
+    pub causal_history: bool,
     /// The pack author's key as hex.
     pub author: String,
     pub pack_name: String,
@@ -365,6 +368,7 @@ impl AuthorityReview {
             version: claim.version,
             graph_format: claim.graph_format,
             admission: claim.admission,
+            causal_history: claim.causal_history,
             author: pack.manifest.author.clone(),
             pack_name: pack.manifest.name.clone(),
             pack_hash: pack_hash.to_owned(),
@@ -395,6 +399,7 @@ impl AuthorityReview {
             version: self.version.clone(),
             owner: owner.as_str().to_owned(),
             revoked: false,
+            causal_history: self.causal_history,
         };
         let dir = store.domain_dir(&self.domain);
         let io = |error: std::io::Error| ReviewError::Store(error.to_string());
@@ -511,7 +516,11 @@ impl GuestStore {
             *byte = u8::from_str_radix(digits, 16)
                 .map_err(|_| ReviewError::Component("the pinned hash is not 32 bytes of hex".into()))?;
         }
-        Ok(Arc::new(GuestRuntime::load(&pin.domain, &component, &expected)?))
+        let runtime = GuestRuntime::load(&pin.domain, &component, &expected)?;
+        if runtime.claim().causal_history != pin.causal_history {
+            return Err(ReviewError::Claim("storage claim differs from the reviewed pin".into()));
+        }
+        Ok(Arc::new(runtime))
     }
 
     /// One registration per pinned domain, as `Authority::Guest`. A domain whose guest loads
@@ -533,12 +542,13 @@ impl GuestStore {
                     Ok(runtime) => GuestAuthority::installed(pinned, runtime),
                     Err(error) => GuestAuthority::absent(pinned, error.to_string()),
                 };
-                DomainRegistration::new(
+                let registration = DomainRegistration::new(
                     pin.domain.clone(),
                     AppId::new(pin.owner.as_str()),
                     intern(&pin.version),
                     Authority::Guest(authority),
-                )
+                );
+                if pin.causal_history { registration.with_causal_history() } else { registration }
             })
             .collect()
     }
