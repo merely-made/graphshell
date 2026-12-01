@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-01: L1 to L4 and the Burn pre.3 move (D29) landed; L5 is next. Forks ruled D1 to D33.
+**Status:** 2026-12-01: L1 to L4 and the Burn pre.3 move (D29) landed; L5 is next. Forks ruled D1 to D37.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12).
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D37.
 
 ## Decisions
 
@@ -462,6 +462,45 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   Outcome: refines D31.
 
   Links: draws on long-runs D25, long-runs D31 · plans long-runs L4 · summary A remote run outlives its connection; its record is fetched later.
+
+- **D34. Luggage's receiver is ported to Windows for O-PC (Mark, 2026-12-01):** a read of Eidetic and Dramatis main
+  found `luggage-ssh-update` Unix-only (a fixed Unix `PATH` and working directory `/` for the adapter,
+  `luggage/src/ssh.rs:143-151`, run as a sudo forced command) and no Windows receiver or adapter anywhere; Dramatis
+  treats O-PC as the sender only. D3 had assumed O-PC "receives through the same receiver run locally". "Port the
+  receiver to Windows (Recommended)": the receiver gains a Windows build that Mark runs locally, with the same
+  signature and version checks, and a Windows resident adapter stops the `djinn-resident` task, swaps `djinn.exe`
+  keeping the previous one, restarts it, checks the version it reports and rolls back on failure. Against a Windows
+  script with no signed manifest or publisher-key check, and against O-PC waiting for the family update plan's phase
+  D. Outcome: refines D3.
+
+  Links: draws on long-runs D3 · plans long-runs L5 · summary O-PC takes resident updates through a Windows build of Luggage's receiver.
+
+- **D35. L5 lands Linux, then Windows, then macOS (Mark, 2026-12-01):** each host carries work of its own: T-PC has
+  the receiver but is not enrolled (enrolling needs sudo, Mark's password) and its resident is a user unit
+  (`djinn.service`, `install-linux.sh:73-96`), not the root service Dramatis's adapters drive; O-PC needs the receiver
+  port (D34); macOS has no resident installer. "Linux, then Windows, then macOS (Recommended)": three landings in
+  that order, each closing its host's part of L5's done-conditions, the resident's commit report and the development
+  key arriving with the first. Against one landing once every host passes, and against Windows first. Outcome:
+  refines D5 (12).
+
+  Links: draws on long-runs D5 · plans long-runs L5 · summary L5 lands one host at a time: Linux, Windows, macOS.
+
+- **D36. Mark generates the development publisher key (Mark, 2026-12-01):** D4 signs dogfood releases with a key of
+  their own; none exists (the only Luggage key is the Djinn fleet key, its passphrase DPAPI-protected on O-PC,
+  `dramatis/support/sign-djinn-fleet-release.ps1:17-32`). "You generate it (Recommended)": the lane gives one command
+  writing the key under `%LOCALAPPDATA%\Merely\release-keys\djinn-dev` with Mark's passphrase DPAPI-protected as
+  the fleet key's is, and the lane only ever sees the public key. Against the lane generating it and holding the
+  secret. Outcome: applies D4.
+
+  Links: draws on long-runs D4 · plans long-runs L5 · summary The development signing key is Mark's to make; lanes see only its public half.
+
+- **D37. macOS dev builds are signed with Mark's Apple Development certificate at Q-PC (Mark, 2026-12-01):** Graphshell
+  has no macOS resident installer, and Dramatis's macOS adapter pins a codesign requirement (team, identifier,
+  certificate; `upgrade-macos.py:152-174`). "Apple Development cert at Q-PC (Recommended)": L5's macOS leg adds an
+  installer and an adapter pinning that certificate, and Mark unlocks Q-PC's signing login when a build is signed.
+  Against ad-hoc signing with only a manifest hash check, and against deciding when macOS comes up. Outcome: *New.*
+
+  Links: plans long-runs L5 · summary macOS dev builds carry Mark's Apple Development signature.
 
 ## Open questions
 

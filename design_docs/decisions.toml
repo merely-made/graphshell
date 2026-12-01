@@ -794,6 +794,33 @@ summary = "A remote run outlives its connection; its record is fetched later."
 draws_on = ["long-runs D25", "long-runs D31"]
 plans = ["long-runs"]
 
+[decisions."long-runs D34"]
+title = "Luggage's receiver is ported to Windows for O-PC (Mark, 2026-12-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "O-PC takes resident updates through a Windows build of Luggage's receiver."
+draws_on = ["long-runs D3"]
+plans = ["long-runs"]
+
+[decisions."long-runs D35"]
+title = "L5 lands Linux, then Windows, then macOS (Mark, 2026-12-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "L5 lands one host at a time: Linux, Windows, macOS."
+draws_on = ["long-runs D5"]
+plans = ["long-runs"]
+
+[decisions."long-runs D36"]
+title = "Mark generates the development publisher key (Mark, 2026-12-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "The development signing key is Mark's to make; lanes see only its public half."
+draws_on = ["long-runs D4"]
+plans = ["long-runs"]
+
+[decisions."long-runs D37"]
+title = "macOS dev builds are signed with Mark's Apple Development certificate at Q-PC (Mark, 2026-12-01)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "macOS dev builds carry Mark's Apple Development signature."
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
