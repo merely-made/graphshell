@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-30: L1 and L2 landed; L3 is next. Forks ruled D1 to D28.
+**Status:** 2026-11-30: L1 to L3 landed; the Burn pre.3 move (D29) is next, then L4. Forks ruled D1 to D29.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -409,6 +409,18 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D5 · plans long-runs L3 · summary Single-process integration tests share one link.
 
+- **D29. The family moves to Burn 0.23.0-pre.3 in a lane of its own, right after L3 (Mark, 2026-11-30):** Burn
+  published 0.23.0-pre.3 during L3. distillery pins `burn =0.23.0-pre.2` in eight manifests, but burn-optim pre.2
+  asks for `burn-derive ^0.23.0-pre.2`, which resolves to pre.3 (burn-einsum, burn-backend-extension and
+  burn-instrument-macros float too), and pre.3's `RecordState` derive calls `StateSource::restore_tensor`, which
+  burn-optim pre.2 lacks (E0599 in `optim/decay.rs:16` and others), so Graphshell main is red on a fresh resolve.
+  Burn pre.3 requires `cubecl =0.12.0-pre.3`. "Move to Burn pre.3 (Recommended)": distillery's rows, its
+  burn-remote patch and any other family row naming Burn go to pre.3, and Graphshell drops D27's cubecl-core and
+  cubecl-ir patches; until it lands, lanes measure on a recorded resolve. Against holding Burn at pre.2 with more
+  vendored patches, and against doing the move inside L3. Outcome: retires D27 when it lands.
+
+  Links: draws on long-runs D27 · plans long-runs L3 · summary A prerelease break is fixed by moving the family forward, not by holding it back.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -471,6 +483,30 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   three newest can be deleted while a build of that old commit still compiles from it. That build fails; a rerun
   checks the commit out again from `git/db` (shown in a fake cargo home). Accepted as a known risk.
 
+- **A clean resident build, measured** (L3, 2026-11-30, `cargo test --all-features -p mere-resident --no-run
+  --timings` from a clean build directory, 4 jobs, debug info off, under `house watch`): 1,365 units, 1,112 s wall,
+  4,123.5 s summed unit time, 17.62 GB of build directory. The top crates by unit time: mere-resident 1,544.1 s,
+  aws-lc-sys 170.4, cubecl-tile 64.1, cubecl-ir 59.3, cranelift-codegen 54.9, burn-dispatch 54.8, wasmtime-wasi 45.1,
+  cubek-matmul 42.9, windows 37.2, burn-flex 35.2. mere-resident's 83 units: 43 integration tests 872.4 s, 16 bins
+  348.6 s, 16 bin test harnesses 133.6 s, the lib harness 100.0 s, 6 examples 63.7 s, the lib 25.8 s. Its 60 test
+  executables were 3.70 GB: the lib harness 180.7 MB, 16 bin harnesses 310.6 MB, 43 integration executables 3,209.1
+  MB (0.7 to 176.9 MB, median 43.0). Per-unit times move with the machine's load (the lib harness read 100.0 s and
+  then 60.1 s with no change), so only unit counts and bytes are exact.
+- **What L3's two changes saved** (same dependency set throughout): `test = false` on the 15 test-free bins took 15
+  harnesses (16 units at 133.6 s to 1 at 14.9 s) and 0.28 GB of executables; folding 32 integration files into
+  `tests/all` took mere-resident from 68 units to 37, 1,354 s to 785 s of unit time, 395 s to 243 s wall, 45 test
+  executables (3.41 GB) to 14 (1.48 GB). A clean build went from 1,365 units, 1,112 s and 17.62 GB to 1,318 units,
+  917 s and 12.75 GB: 0.68 GB from `test = false`, about 4.19 GB from the fold, which also removes each test crate's
+  intermediate files. The suite went from 474 s to 251 s and 203 s wall, 427 passed, 0 failed, 25 ignored, its 452
+  test names and outcomes identical before and after. custody_payload stays its own target (its helper re-launches
+  its own executable by test name), with the ten D28 named.
+- **Prerelease carets float** (L3): a crate released at a prerelease that names its sibling with a caret
+  (`^0.12.0-pre.2`) takes the sibling's next prerelease on a fresh resolve, while the family's `=` row holds the rest
+  of the set back; CubeCL pre.3 and Burn pre.3 each broke Graphshell this way within hours of release (D27, D29).
+- **The real cargo home was pruned once by a test** (L3, 13:07:40): an existing `house` test ran `house resolved
+  record` with no `CARGO_HOME` of its own, and the new daily prune ran on `~/.cargo` before checkpoint 1 approved it,
+  by D19's rule, in six repositories' checkouts. The test now points `CARGO_HOME` at a directory that does not exist.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -507,3 +543,15 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   `:275`; `:39`), `src/publish_service.rs:238`, `src/share_reader_service.rs:154`. Murm's clone has no hooks
   installed (`prek install` once). C: fell to 386 GB free during the lane; D19 pruned 691 old git checkouts, and it
   ended at 834.
+- 2026-11-30: L3 landed. Eidetic 67044ec (Luggage drops `dirs`, D26) and 71e019c (`house` 0.0.11: `house watch`
+  with kill-on-close on Windows, `house checkouts prune`, the daily prune in `house resolved record`; D19, D22, D23,
+  D25), the installed `house` rebuilt from main; Graphshell 72d942aa (dirs-sys from the `mark-ik/dirs-sys-rs` fork
+  with windows-sys below 0.62, cubecl-core and cubecl-ir held to pre.2, 5de10a4e's two stopgap skips dropped; D26,
+  D27), 46b235db (`test = false` on 15 bins, D5 (6)), 9f0d1f37 (32 integration files in one harness, D28). Every
+  commit's hooks ran under `house watch` and left no second build directory. Controls: a stand-in `cargo.exe` outside
+  the watch survived a triggered stop while the watched tree and its grandchild ended; killing `house watch` alone
+  ended its tree (D25); the prune took exactly the expected copies in a fake cargo home and a deleted checkout came
+  back on the next build; six break-and-restore pairs. No baseline runs (D5 (5)). Measurements in Findings. Left: the
+  next lane's summary shows the saving in its own seconds and GB; Graphshell main is red on a fresh resolve until the
+  Burn pre.3 move (D29), which is next; Mere, Knot and other repositories reaching dirs-sys need the same patch row
+  when their bans hook meets windows-sys 0.101; host's cubek-matmul 0.3.1 patch row is unused (the graph has 0.4.0-pre.2).
