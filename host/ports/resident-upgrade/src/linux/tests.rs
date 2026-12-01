@@ -99,3 +99,24 @@ fn the_platform_refuses_a_linked_binary_and_one_outside_the_home() {
         assert!(Linux::new(&config(&binary), PathBuf::from("/bin/true")).is_err());
     }
 }
+
+/// The probe against this account's installed resident, read-only: run by
+/// name on a host where the owner runs the resident (`--ignored`).
+#[test]
+#[ignore = "reads the installed resident of the account running it"]
+fn the_installed_resident_probes_healthy() {
+    let user = String::from_utf8(Command::new("id").arg("-un").output().unwrap().stdout).unwrap();
+    let owner = Owner::lookup(user.trim()).unwrap();
+    let binary = owner.home.join(".local/share/djinn/bin/djinn");
+    let config = Config {
+        owner: owner.name.clone(),
+        unit: "djinn.service".into(),
+        binary,
+        baseline_sha256: "0".repeat(64),
+        baseline_version: "0.0.2".into(),
+    };
+    let platform = Linux::new(&config, PathBuf::from("/bin/true")).unwrap();
+    let probe = platform.probe().unwrap();
+    println!("probe: pid {} version {:?}", probe.pid, probe.version);
+    println!("installed sha256 {}", platform.installed_digest().unwrap());
+}
