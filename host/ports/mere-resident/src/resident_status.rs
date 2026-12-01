@@ -135,6 +135,10 @@ pub struct SyncStatusV1 {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentStatusV1 {
     pub schema: String,
+    /// The binary's version and commit (long-runs L5); absent from a
+    /// resident built before it reported them.
+    #[serde(default)]
+    pub build: Option<crate::build_identity::BuildV1>,
     pub pid: u32,
     pub started_ms: u64,
     /// Launched by the installer with `--installed`.

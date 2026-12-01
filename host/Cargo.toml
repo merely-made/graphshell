@@ -55,6 +55,7 @@ members = [
     "testing/cambium-embed",
     "ports/mere-cli",
     "ports/mere-resident",
+    "ports/resident-upgrade",
     "ports/moot",
     "ports/pelt/core",
 ]

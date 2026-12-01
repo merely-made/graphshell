@@ -150,6 +150,34 @@ available to other clients. An active resident or another owner's unit is
 preserved; a stopped unit's stale socket is removed only after checking its
 type, owner, inode and absence of a listener.
 
+### Updating an installed resident
+
+`djinn --version` prints the binary's version, the commit it was built from
+and whether that tree was dirty. `--resident-status` reports the same as
+`build`. A plain `cargo build` records no commit. Development releases are
+built on each host with `release/build-dev.sh`. It records the commit and
+the version `NEXT_PATCH-dev.YYYYMMDDHHMMSS`, taken from the commit's UTC
+committer time (Graphshell's long-runs plan, D41). A real release of the
+next version supersedes every development build.
+
+An enrolled host takes releases over Luggage's SSH route as the product
+`djinn-resident-dev` (long-runs L5, D38 to D40). The receiver runs the
+adapter `djinn-resident-upgrade` (`../resident-upgrade`) as root. It answers
+`running-version` from the running resident's status, or from the baseline
+digest in `/etc/djinn-resident/upgrade.json` for a resident built before it
+reported one. `install VERSION` refuses a package whose own `--version` is
+not VERSION. It keeps the installed binary, swaps in the new one, and
+restarts the user unit. It accepts the release only when the unit runs the
+new binary, its status is ready at VERSION, and the owner's agent answers.
+Any failure restores the previous binary, as does the next call after an
+interrupted swap. Every file and session step runs as the owner.
+
+`release/enroll-resident-dev-linux.sh` lists the product, once, as root. On
+O-PC, `release/new-djinn-dev-key.ps1` makes the development publisher key,
+once (D36). `release/prepare-djinn-dev-release.ps1` signs a host's build and
+its manifest with it. `release/send-djinn-dev-release.ps1` publishes and
+installs with the fleet operator key (D39).
+
 An existing Windows OS-protected vault without a passphrase uses
 `djinn --enroll-passphrase --native` for first enrollment. It asks twice in
 masked native prompts, preserves the existing root and profiles, and refuses

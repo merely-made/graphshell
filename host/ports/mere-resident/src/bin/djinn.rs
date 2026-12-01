@@ -29,6 +29,7 @@ use djinn::resident::{
 use dramatis::view::{VaultLockView, VaultProtectionView};
 #[cfg(feature = "personal-sync")]
 use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
+use mere_resident::build_identity::BuildV1;
 use mere_resident::door::app_broker::{AppEndpointCatalog, serve_app_broker_on};
 use mere_resident::door::browser_carrier::AllowedExtensions;
 use mere_resident::door::device_broker::{
@@ -166,6 +167,12 @@ impl Args {
 
 #[tokio::main(flavor = "multi_thread")]
 async fn main() {
+    let build = build_identity();
+    if std::env::args().skip(1).eq(["--version"]) {
+        // Field order as declared: version, commit, dirty.
+        println!("{}", serde_json::to_string(&build).expect("a build serializes"));
+        return;
+    }
     let args = match parse_args() {
         Ok(args) => args,
         Err(message) => {
@@ -269,7 +276,12 @@ async fn main() {
     }
     events.emit(
         "started",
-        json!({ "installed": args.installed, "version": env!("CARGO_PKG_VERSION") }),
+        json!({
+            "installed": args.installed,
+            "version": build.version,
+            "commit": build.commit,
+            "dirty": build.dirty,
+        }),
     );
     let result = run(args, events.clone()).await;
     let reason = events.stopping_reason();
@@ -291,6 +303,21 @@ async fn main() {
 }
 
 const DEFAULT_LOG_FILTER: &str = "info";
+
+/// This binary's version and commit as its build recorded them (long-runs
+/// L5, `mere_resident::build_identity`); a malformed record refuses to start.
+fn build_identity() -> BuildV1 {
+    BuildV1::recorded(
+        env!("CARGO_PKG_VERSION"),
+        option_env!("DJINN_BUILD_VERSION"),
+        option_env!("DJINN_BUILD_COMMIT"),
+        option_env!("DJINN_BUILD_DIRTY"),
+    )
+    .unwrap_or_else(|error| {
+        eprintln!("djinn: {error}");
+        std::process::exit(2);
+    })
+}
 
 #[cfg(feature = "in-process-custody")]
 fn enroll(args: &Args) -> Result<String, String> {
@@ -907,6 +934,7 @@ fn usage() -> &'static str {
      what the other device needs: --pairing-facts\n\
      seed a node at start: [--seed-node <address> <title>]\n\
      blobs at start: [--stage-blob <file>] [--fetch-blob <64-hex-hash>]\n\
+     this binary's version and commit: --version\n\
      a running resident: --resident-status | --stop-resident [--app-endpoint <endpoint>]\n\
      enrol a vault passphrase: --enroll-passphrase [--native] [--dir <vault-dir>]\n\
      unlock a running resident at the terminal: --unlock [--native] [--app-endpoint <endpoint>]\n\
@@ -919,6 +947,7 @@ fn usage() -> &'static str {
      [--agent-endpoint <standard-endpoint>] \
      [--browser-endpoint <private-endpoint>] [--data-root <dir>] \
      [--log-file <path>] [--prefer-passphrase]\n\
+     this binary's version and commit: --version\n\
      receipt only: --receipt-agent-endpoint <isolated-endpoint>"
 }
 
@@ -1093,6 +1122,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     };
     let status = ResidentStatusSource::new(ResidentStatusV1 {
         schema: STATUS_SCHEMA.into(),
+        build: Some(build_identity()),
         pid: std::process::id(),
         started_ms: now_ms(),
         installed: args.installed,

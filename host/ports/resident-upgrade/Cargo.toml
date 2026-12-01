@@ -1,0 +1,28 @@
+[package]
+rust-version = "1.97.1"
+name = "djinn-resident-upgrade"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The installed Djinn resident's upgrade adapter for Luggage's receiver: running-version and install VERSION, with a health check and rollback (Graphshell long-runs L5, D40)."
+publish = false
+
+[[bin]]
+name = "djinn-resident-upgrade"
+path = "src/main.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+sha2 = { workspace = true }
+
+[dev-dependencies]
+sha2 = { workspace = true }
+tempfile = "3"
+
+[lints]
+workspace = true

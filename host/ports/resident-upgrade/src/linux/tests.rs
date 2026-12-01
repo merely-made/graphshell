@@ -1,0 +1,101 @@
+// Copyright 2026 Mark Alan Boykin
+// SPDX-License-Identifier: MPL-2.0
+
+//! The owner's file steps on a real filesystem, with this host's own
+//! executables standing in for resident builds.
+
+use std::process::Command;
+use std::time::Duration;
+
+use super::*;
+
+fn elf() -> Vec<u8> {
+    fs::read("/usr/bin/true").unwrap()
+}
+
+fn installed() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let binary = dir.path().join("djinn");
+    fs::write(&binary, elf()).unwrap();
+    (dir, binary)
+}
+
+#[test]
+fn stage_keep_swap_and_restore_move_whole_files() {
+    let (_dir, binary) = installed();
+    let original = fs::read(&binary).unwrap();
+    let mut package = elf();
+    package.extend_from_slice(b"candidate");
+    owner::stage(&binary, &mut package.as_slice()).unwrap();
+    assert_eq!(fs::read(owner::candidate(&binary)).unwrap(), package);
+    let mode = fs::metadata(owner::candidate(&binary)).unwrap().mode();
+    assert_eq!(mode & 0o777, 0o755);
+    owner::keep(&binary).unwrap();
+    owner::swap(&binary).unwrap();
+    assert_eq!(fs::read(&binary).unwrap(), package);
+    assert!(!owner::candidate(&binary).exists());
+    owner::restore(&binary).unwrap();
+    assert_eq!(fs::read(&binary).unwrap(), original);
+    assert_eq!(fs::read(owner::previous(&binary)).unwrap(), original);
+}
+
+#[test]
+fn a_package_for_another_architecture_or_none_is_refused() {
+    let (_dir, binary) = installed();
+    let mut other = elf();
+    other[18] ^= 0xff;
+    for package in [
+        b"#!/bin/sh\necho not a binary\n".to_vec(),
+        other,
+        b"short".to_vec(),
+    ] {
+        assert!(owner::stage(&binary, &mut package.as_slice()).is_err());
+        assert!(!owner::candidate(&binary).exists());
+    }
+}
+
+#[test]
+fn discard_removes_a_staged_candidate() {
+    let (_dir, binary) = installed();
+    owner::stage(&binary, &mut elf().as_slice()).unwrap();
+    owner::discard(&binary).unwrap();
+    assert!(!owner::candidate(&binary).exists());
+    owner::discard(&binary).unwrap();
+}
+
+#[test]
+fn run_feeds_input_and_stops_at_its_limit() {
+    let mut cat = Command::new("cat");
+    cat.env_clear();
+    let output = run(cat, Some(&mut &b"fed"[..]), Duration::from_secs(10)).unwrap();
+    assert_eq!(output.stdout, b"fed");
+    let mut sleep = Command::new("sleep");
+    sleep.arg("30");
+    let started = Instant::now();
+    assert!(run(sleep, None, Duration::from_millis(200)).is_err());
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn the_platform_refuses_a_linked_binary_and_one_outside_the_home() {
+    let user = String::from_utf8(Command::new("id").arg("-un").output().unwrap().stdout).unwrap();
+    let owner = Owner::lookup(user.trim()).unwrap();
+    let dir = tempfile::tempdir_in(&owner.home).unwrap();
+    let real = dir.path().join("real");
+    fs::write(&real, elf()).unwrap();
+    let link = dir.path().join("djinn");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let config = |binary: &Path| Config {
+        owner: owner.name.clone(),
+        unit: "djinn.service".into(),
+        binary: binary.to_path_buf(),
+        baseline_sha256: "0".repeat(64),
+        baseline_version: "0.0.2".into(),
+    };
+    assert!(Linux::new(&config(&real), PathBuf::from("/bin/true")).is_ok());
+    assert!(Linux::new(&config(&link), PathBuf::from("/bin/true")).is_err());
+    let (_outside, binary) = installed();
+    if !binary.starts_with(&owner.home) {
+        assert!(Linux::new(&config(&binary), PathBuf::from("/bin/true")).is_err());
+    }
+}

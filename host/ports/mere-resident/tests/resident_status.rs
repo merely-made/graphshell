@@ -16,6 +16,7 @@ use std::time::Duration;
 use castellan::authority::PersonaeHost;
 use castellan::custody::{IdentityVault, InMemoryStorage, Profile};
 use mere_resident::door::app_broker::{AppEndpointCatalog, serve_app_broker};
+use mere_resident::build_identity::BuildV1;
 use mere_resident::door::device_broker::default_device_endpoint;
 use mere_resident::resident_events::EVENTS_SCHEMA;
 use mere_resident::resident_status::{
@@ -50,6 +51,11 @@ fn endpoint_name() -> String {
 fn fixture() -> ResidentStatusV1 {
     ResidentStatusV1 {
         schema: STATUS_SCHEMA.into(),
+        build: Some(BuildV1 {
+            version: "0.0.3-dev.20261201120000".into(),
+            commit: Some("ae7be6295f86c30911cab229b83512b9e266f637".into()),
+            dirty: Some(true),
+        }),
         pid: 4242,
         started_ms: 1_791_213_240_000,
         installed: false,
@@ -370,4 +376,35 @@ fn the_harness_reads_djinns_wire_forms() {
     assert_eq!(read.endpoints.agent_listener, "receipt");
     assert_eq!(read.sync.unwrap().ticket, "ticket");
     assert_eq!(EVENTS_SCHEMA, djinn_testkit::status::EVENTS_SCHEMA);
+}
+
+/// A resident built before it reported its build still reads, with none
+/// (long-runs L5): the update adapter reads the installed one this way.
+#[test]
+fn an_older_residents_status_reads_with_no_build() {
+    let mut old = serde_json::to_value(fixture()).unwrap();
+    old.as_object_mut().unwrap().remove("build");
+    let read: ResidentStatusV1 = serde_json::from_value(old).unwrap();
+    assert_eq!(read.build, None);
+    assert_eq!(read.pid, fixture().pid);
+}
+
+/// `djinn --version` prints what its build recorded (long-runs L5), the
+/// record this test is compiled with too.
+#[test]
+fn djinn_reports_its_build() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_djinn"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let build: BuildV1 = serde_json::from_slice(&output.stdout).unwrap();
+    let expected = BuildV1::recorded(
+        env!("CARGO_PKG_VERSION"),
+        option_env!("DJINN_BUILD_VERSION"),
+        option_env!("DJINN_BUILD_COMMIT"),
+        option_env!("DJINN_BUILD_DIRTY"),
+    )
+    .unwrap();
+    assert_eq!(build, expected);
 }

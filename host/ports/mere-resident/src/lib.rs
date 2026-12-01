@@ -31,6 +31,7 @@ pub(crate) type SyncProjection = pandect::personal_sync::SyncProjection<kernel::
 
 pub mod applications;
 pub mod authority_guest;
+pub mod build_identity;
 pub mod conditions;
 pub mod custody;
 pub mod domain_registry;

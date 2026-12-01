@@ -65,6 +65,7 @@ fn lockable(dir: &Path) -> Arc<Host> {
 fn status_fixture() -> ResidentStatusV1 {
     ResidentStatusV1 {
         schema: STATUS_SCHEMA.into(),
+        build: None,
         pid: 7,
         started_ms: 1,
         installed: false,
