@@ -40,7 +40,6 @@ use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
 use graphshell_host::lifecycle::AdmittedEndpointContext;
 use mere_overmap::wire::{APPLY_EDITS_INTENT, ApplyEditsV1};
 use kernel::graph::CapturedDelta;
-use pandect::mere_dir;
 use personae::{Ed25519Keypair, PersonaId, ProfileId};
 use sceno::InstanceId;
 use uuid::Uuid;
@@ -137,7 +136,7 @@ fn finish(mut child: Child, lines: Receiver<String>, mut seen: Vec<String>) -> V
 #[tokio::test(flavor = "multi_thread")]
 async fn two_processes_edit_one_session_through_djinn_and_hear_each_other() {
     let root = tempfile::tempdir().unwrap();
-    let reservoir = ResidentReservoir::open(root.path(), persona())
+    let reservoir = ResidentReservoir::open_fixture(root.path(), persona())
         .await
         .unwrap();
     let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
@@ -243,16 +242,23 @@ async fn two_processes_edit_one_session_through_djinn_and_hear_each_other() {
     }
 
     // The stored changes name both applications, as the door admitted them.
-    let mere = reservoir.meres().await.remove(0);
-    let sessions = mere_dir(root.path(), persona(), mere.id).join("sessions");
+    let mere = reservoir.meres().await.unwrap().remove(0);
+    drop(door);
+    server.abort();
+    let _ = server.await;
+    drop(catalog);
+    let keys = mere_resident::reservoir_custody::ReservoirCustody::fixture(persona());
+    let backend = keys.open_sessions(root.path(), mere.id).unwrap();
     let mut changes = String::new();
-    for entry in std::fs::read_dir(sessions).unwrap() {
-        changes += &std::fs::read_to_string(entry.unwrap().path().join("changes.jsonl")).unwrap();
+    for key in muniment::Backend::list(&backend, "sessions/").await.unwrap() {
+        if key.contains("/changes.jsonl/") {
+            let value = muniment::Backend::get(&backend, &key).await.unwrap().unwrap();
+            changes.push_str(std::str::from_utf8(&value).unwrap());
+        }
     }
     for app in ["turnstone", "knot-editor"] {
         assert!(changes.contains(&format!("\"via\":\"{app}\"")), "{changes}");
     }
-    server.abort();
 }
 
 fn nodes(snapshot: &ProjectionSnapshot) -> usize {

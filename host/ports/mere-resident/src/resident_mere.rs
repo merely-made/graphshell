@@ -25,7 +25,7 @@ use incipit_session::IncipitSessions;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::MereSessions;
@@ -58,11 +58,11 @@ use mere_overmap::wire::{
     SessionsActionV1, SetAttentionV1, SetViewV1, StepV1, TRASH_SESSION_INTENT,
 };
 use muniment::{DirectoryBackend, JsonSlots, RedbBackend};
+use crate::reservoir_custody::{Protected, ReservoirCustody};
 use ostiary::app_admission::{AppId, AppRequest, AppRouteId};
 use ostiary::route::ResidentEndpointRoute;
 use pandect::{
     Author, GraphSessionManifest, MereApplicationAccess, MereId, MereRecord, SessionId,
-    open_mere_archive_backend, open_mere_backend,
 };
 use personae::PersonaId;
 use sceno::{
@@ -111,6 +111,8 @@ fn now_secs() -> u64 {
 
 fn install(registration: &DomainRegistration) -> Installed {
     Installed {
+        causal_history: registration.causal_history(),
+        vault: registration.vault(),
         owner: Some(registration.owner.clone()),
         version: registration.version,
         kind: registration.authority.kind(),
@@ -138,7 +140,19 @@ struct PersonaLaunch {
     browsing_idle_gap_ms: u64,
 }
 
+mod causal_endpoint;
+mod domain_replication;
+mod domain_vaults;
+
 struct Routes {
+    domain_blobs: Option<crate::resident_blobs::ResidentBlobCustody>,
+    causal_domains: BTreeSet<String>,
+    domain_transport: Option<(
+        Arc<crate::sync::personal_sync_host::PersonalSyncHost>,
+        Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
+    )>,
+    causal_served: Mutex<BTreeMap<String, Arc<crate::sync::domain_graph::GraphReplica<Protected<RedbBackend>>>>>,
+    configured_vaults: domain_vaults::ConfiguredVaults,
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
     coop_relays: Vec<transport::p2panda_transport::RelayUrl>,
     shared_root: PathBuf,
@@ -162,13 +176,40 @@ struct Routes {
     remote: Option<graphshell_host::projection_host::SharedCatalog>,
     served: Mutex<BTreeMap<String, Arc<MereShared>>>,
     access: Mutex<BTreeMap<(MereId, AppId), MereApplicationAccess>>,
-    access_loaded: AtomicBool,
+    keys: std::sync::OnceLock<ReservoirCustody>,
+    vaults: BTreeMap<uuid::Uuid, ReservoirCustody>,
     /// How each mere's retained page text is sealed, and whether it may be
     /// written now. Unconfigured by default: nothing is written in plaintext.
     retained: crate::retained_custody::RetainedSealing,
 }
 
 impl MereRoutes {
+    /// Select fresh causal stores for registered products. Their former journals stay on disk.
+    pub fn with_causal_domains(mut self, domains: BTreeSet<String>) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure domains before serving")
+            .causal_domains = domains;
+        self
+    }
+
+    pub fn with_domain_blobs(mut self, blobs: crate::resident_blobs::ResidentBlobCustody) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure media before serving")
+            .domain_blobs = Some(blobs);
+        self
+    }
+
+    pub fn with_domain_transport(
+        mut self,
+        sync: Option<Arc<crate::sync::personal_sync_host::PersonalSyncHost>>,
+        identity: Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
+    ) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure transport before serving")
+            .domain_transport = sync.map(|sync| (sync, identity));
+        self
+    }
+
     /// Seal retained page text through `sealing` (the custodian's retained
     /// payload lane) and pause keeping while it is locked or unavailable.
     /// Composed before any route is served.
@@ -180,6 +221,24 @@ impl MereRoutes {
             .expect("compose retained sealing before serving routes")
             .retained = sealing;
         self
+    }
+
+    /// Supply the independent custody handle for a registered domain vault.
+    /// Opening a route still requires its persona and its catalog binding.
+    pub fn with_domain_vault(
+        mut self,
+        id: uuid::Uuid,
+        vault: ReservoirCustody,
+    ) -> Result<Self, String> {
+        if vault.persona != self.persona() {
+            return Err("domain vault belongs to another persona".into());
+        }
+        let routes =
+            Arc::get_mut(&mut self.inner).expect("compose domain custody before serving routes");
+        if routes.vaults.insert(id, vault).is_some() {
+            return Err("duplicate domain vault".into());
+        }
+        Ok(self)
     }
 
     /// Install a domain registry before serving routes: each registration's
@@ -259,6 +318,10 @@ impl MereRoutes {
     ) -> Self {
         Self {
             inner: Arc::new(Routes {
+                domain_blobs: None,
+                causal_domains: Default::default(),
+                domain_transport: None,
+                causal_served: Default::default(),
                 coop_custody: None,
                 coop_relays: Vec::new(),
                 shared_root,
@@ -279,7 +342,9 @@ impl MereRoutes {
                 remote: None,
                 served: Mutex::new(BTreeMap::new()),
                 access: Mutex::new(BTreeMap::new()),
-                access_loaded: AtomicBool::new(false),
+                keys: std::sync::OnceLock::new(),
+                vaults: BTreeMap::new(),
+                configured_vaults: Default::default(),
                 retained: crate::retained_custody::RetainedSealing::unconfigured(),
             }),
         }
@@ -330,8 +395,8 @@ impl MereRoutes {
             return Err("mere routes and reservoir belong to different personas".into());
         }
         let mut access = self.inner.access.lock().await;
-        let meres = reservoir.meres().await;
-        for (mere, app, decision) in reservoir.access_decisions().await {
+        let meres = reservoir.meres().await?;
+        for (mere, app, decision) in reservoir.access_decisions().await? {
             let record = meres
                 .iter()
                 .find(|record| record.id == mere)
@@ -339,7 +404,7 @@ impl MereRoutes {
             self.publish_access(&record.domain.to_string(), &app, &decision);
             access.insert((mere, app), decision);
         }
-        self.inner.access_loaded.store(true, Ordering::SeqCst);
+        self.inner.keys.get_or_init(|| reservoir.custody().clone());
         Ok(())
     }
 
@@ -368,7 +433,7 @@ impl MereRoutes {
         let mut access = self.inner.access.lock().await;
         let record = reservoir
             .meres()
-            .await
+            .await?
             .into_iter()
             .find(|record| record.id == mere)
             .ok_or("access names an unknown mere")?;
@@ -377,7 +442,7 @@ impl MereRoutes {
             .await?;
         let decision = reservoir
             .access_decisions()
-            .await
+            .await?
             .into_iter()
             .find(|(id, application, _)| *id == mere && *application == app)
             .ok_or("the committed access decision is missing")?
@@ -431,6 +496,8 @@ impl MereRoutes {
             .insert(
                 domain.into(),
                 Installed {
+                    causal_history: false,
+                vault: None,
                     owner: None,
                     version: "",
                     kind: "graph",
@@ -465,9 +532,8 @@ impl MereRoutes {
     /// Serve `mere` on `mere/<domain>`: open its store, register its route and
     /// grant it, unless it is served already.
     pub async fn serve(&self, mere: &MereRecord) -> Result<ResidentEndpointRoute, String> {
-        if !self.inner.access_loaded.load(Ordering::SeqCst) {
-            return Err("load reservoir access decisions before serving mere routes".into());
-        }
+        let keys = self.inner.keys.get()
+            .ok_or("load reservoir access decisions before serving mere routes")?;
         if mere.persona != self.inner.persona
             || mere.id != MereId::derive(mere.persona, &mere.domain)
         {
@@ -489,6 +555,27 @@ impl MereRoutes {
             }
             .to_string());
         }
+        if self.uses_causal_store(mere)? {
+            return self.serve_causal(mere, keys).await;
+        }
+        let enrollment = self.domain_vault(&domain, mere.vault)?;
+        let mut retained = self.inner.retained.clone();
+        let scoped;
+        let keys = if let Some((id, vault)) = enrollment {
+            if mere.vault != Some(id) {
+                return Err("domain vault registration differs from the stored binding".into());
+            }
+            scoped = keys.with_domain_vault(id, &vault)?;
+            retained = retained.require_vault(
+                id,
+                (vault.for_lane)(format!("mere.domain-vault/{id}/{}/retained", mere.id)),
+            );
+            &scoped
+        } else {
+            keys
+        };
+        let sessions_seal = keys.sessions(mere.id);
+        sessions_seal.gate.writable()?;
         let catalog = self
             .inner
             .catalog
@@ -504,8 +591,7 @@ impl MereRoutes {
             launch,
             browsing_idle_gap_ms,
         } = self.launch().await?;
-        let backend = open_mere_backend(&self.inner.shared_root, self.inner.persona, mere.id)
-            .map_err(|error| error.to_string())?;
+        let backend = keys.open_sessions(&self.inner.shared_root, mere.id)?;
         let shared = Arc::new(MereShared {
             domain: domain.clone(),
             coop_custody: self.inner.coop_custody.clone(),
@@ -517,13 +603,9 @@ impl MereRoutes {
             admission_validator: installed
                 .and_then(|installed| installed.admission.clone())
                 .map(|build| build(self.inner.profile_lookup.clone())),
-            archive: open_mere_archive_backend(
-                &self.inner.shared_root,
-                self.inner.persona,
-                mere.id,
-            )
-            .map_err(|e| e.to_string())?,
+            archive: keys.open_archive(&self.inner.shared_root, mere.id)?,
             backend,
+            custody: sessions_seal.gate,
             persona: self.inner.persona,
             launch,
             browsing_idle_gap_ms,
@@ -536,7 +618,7 @@ impl MereRoutes {
             mere: mere.id,
             retained: OnceCell::new(),
             retained_write: Mutex::new(()),
-            retained_sealing: self.inner.retained.clone(),
+            retained_sealing: retained,
         });
         let ambient = ResidentEndpointRoute::new(ambient_mere_route_id(&domain), MERE_NOTICE_POLL)
             .map_err(|error| error.to_string())?;
@@ -658,6 +740,7 @@ impl AccessEndpoint {
             .current()
             .permits(&request.app, &request.route)
             .map_err(|error| error.to_string())?;
+        shared.custody.writable()?;
         let handoff = local && !ambient && shared.turnstone_view_handoff && app == "turnstone";
         Ok(Self {
             endpoint: MereEndpoint::open_mode(shared, context, ambient, handoff)?,
@@ -670,6 +753,7 @@ impl AccessEndpoint {
         })
     }
     fn check(&self) -> Result<(), String> {
+        self.endpoint.shared.custody.writable()?;
         self.grants
             .current()
             .permits(&self.request.app, &self.request.route)
@@ -680,6 +764,9 @@ impl AccessEndpoint {
 
 impl ProjectionCatalog for AccessEndpoint {
     fn describe(&self) -> EndpointDescriptor {
+        if self.check().is_err() {
+            return EndpointDescriptor { label: "Mere unavailable".into(), projections: Vec::new() };
+        }
         let mut descriptor = self.endpoint.describe();
         if self.ambient {
             descriptor
@@ -842,7 +929,7 @@ mod coop;
 #[path = "resident_mere_notes.rs"]
 mod notes;
 
-type SharedHost = Arc<Mutex<MereHost<DirectoryBackend>>>;
+type SharedHost = Arc<Mutex<MereHost<Protected<DirectoryBackend>>>>;
 
 /// One mere's store, and the host of each of its sessions an application has
 /// attached to.
@@ -856,8 +943,9 @@ struct MereShared {
     domain: String,
     validator: Option<crate::GraphValidator>,
     admission_validator: Option<crate::GraphAdmissionValidator>,
-    backend: DirectoryBackend,
-    archive: RedbBackend,
+    backend: Protected<DirectoryBackend>,
+    archive: Protected<RedbBackend>,
+    custody: Arc<dyn catchment::StoreCustody>,
     persona: PersonaId,
     /// The launch every host of this mere stamps on the nodes it navigates.
     launch: u64,
@@ -897,7 +985,7 @@ impl MereShared {
         Ok(())
     }
 
-    fn sessions(&self) -> MereSessions<DirectoryBackend> {
+    fn sessions(&self) -> MereSessions<Protected<DirectoryBackend>> {
         MereSessions::new(self.backend.clone())
     }
 
@@ -915,7 +1003,7 @@ impl MereShared {
 
     /// The sessions the codicil `id` was saved from, read once. A codicil
     /// this resident cannot read names none.
-    async fn codicil_sessions(&self, store: &mut RedbBackend, id: &str) -> Vec<SessionId> {
+    async fn codicil_sessions(&self, store: &mut Protected<RedbBackend>, id: &str) -> Vec<SessionId> {
         if let Some(sessions) = self.codicil_sessions.lock().await.get(id) {
             return sessions.clone();
         }
@@ -2338,6 +2426,7 @@ mod tests {
     use mere_overmap::route as mere_route;
     use mere_view::{MereViewModel, MereViewRequest, SessionStep};
     use ostiary::app_admission::{AppHello, AppRouteId};
+    use muniment::Backend;
     use pandect::{Change, ChangeKind, mere_dir};
     use uuid::Uuid;
 
@@ -2752,12 +2841,14 @@ mod tests {
         );
 
         // The stored changes name each application, supplied by the door.
-        let mere = fixture.reservoir.meres().await.remove(0);
-        let sessions = mere_dir(fixture._root.path(), persona(21), mere.id).join("sessions");
+        let stores = fixture.routes.inner.served.lock().await;
+        let backend = &stores["divination"].backend;
         let mut changes = String::new();
-        for entry in std::fs::read_dir(sessions).unwrap() {
-            changes +=
-                &std::fs::read_to_string(entry.unwrap().path().join("changes.jsonl")).unwrap();
+        for key in backend.list("sessions/").await.unwrap() {
+            if key.contains("/changes.jsonl/") {
+                let value = backend.get(&key).await.unwrap().unwrap();
+                changes.push_str(std::str::from_utf8(&value).unwrap());
+            }
         }
         assert!(changes.contains("\"via\":\"turnstone\""), "{changes}");
         assert!(changes.contains("\"via\":\"knot-editor\""), "{changes}");
@@ -3348,7 +3439,7 @@ mod tests {
         let mere = fixture
             .reservoir
             .meres()
-            .await
+            .await.unwrap()
             .into_iter()
             .find(|mere| mere.domain.as_str() == "divination")
             .unwrap();
@@ -3539,7 +3630,7 @@ mod tests {
             proxy.resume(diverged).unwrap(),
             ResumeReply::Snapshot(_)
         ));
-        let mere = fixture.reservoir.meres().await.remove(0);
+        let mere = fixture.reservoir.meres().await.unwrap().remove(0);
         fixture
             .routes
             .set_access(
@@ -3721,7 +3812,7 @@ mod tests {
                 .iter()
                 .any(|session| session.id == original && !session.trashed)
         );
-        let mere = fixture.reservoir.meres().await.remove(0);
+        let mere = fixture.reservoir.meres().await.unwrap().remove(0);
         fixture
             .routes
             .set_access(
@@ -3939,7 +4030,7 @@ mod tests {
         let before_graph = graph(&mut endpoint);
         let before_material =
             serde_json::to_value(disclosed_graph(&mut endpoint, &before_graph)).unwrap();
-        let mere = fixture.reservoir.meres().await.remove(0);
+        let mere = fixture.reservoir.meres().await.unwrap().remove(0);
         let sessions = mere_dir(fixture._root.path(), persona(36), mere.id).join("sessions");
         let before_bytes = session_tree_bytes(&sessions);
         panel
@@ -4213,7 +4304,7 @@ mod tests {
         candidate.set_recorder(Some(Arc::new(move |d| {
             held.lock().unwrap().push(d.clone())
         })));
-        let scope = fixture.reservoir.meres().await[0]
+        let scope = fixture.reservoir.meres().await.unwrap()[0]
             .persona
             .as_uuid()
             .to_string();
@@ -4365,7 +4456,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn divination_requires_product_authority_and_refuses_unknown_domain_facets() {
         let fixture = fixture(30, "divination").await;
-        let record = fixture.reservoir.meres().await.remove(0);
+        let record = fixture.reservoir.meres().await.unwrap().remove(0);
         let missing = MereRoutes::new(
             fixture._root.path().to_path_buf(),
             record.persona,
@@ -4604,7 +4695,7 @@ mod tests {
             .into_iter()
             .find(|id| !ids.contains(id))
             .unwrap();
-        let mere = fixture.reservoir.meres().await.remove(0);
+        let mere = fixture.reservoir.meres().await.unwrap().remove(0);
         let archive_path =
             mere_dir(fixture._root.path(), persona(24), mere.id).join("archive.redb");
         assert!(archive_path.is_file());
@@ -5269,29 +5360,23 @@ mod tests {
             assert!(mere_route::intent(&own, &restored.sessions).is_none());
         }
 
-        // The model lists the mere's sessions as stored, oldest first, as
-        // `MereSessions::list` orders them. djinn holds the store open alone,
-        // so its files are read directly.
+        // Compare the projection with the authenticated session records.
         #[derive(serde::Deserialize)]
         struct StoredChange {
             entry: Change,
         }
-        let mere = fixture.reservoir.meres().await.remove(0);
-        let sessions = mere_dir(fixture._root.path(), persona(23), mere.id).join("sessions");
-        let read = |path: std::path::PathBuf| std::fs::read_to_string(path).unwrap();
-        let mut stored: Vec<(GraphSessionManifest, Vec<Change>)> = std::fs::read_dir(sessions)
-            .unwrap()
-            .map(|entry| {
-                let dir = entry.unwrap().path();
-                let manifest = serde_json::from_str(&read(dir.join("manifest.json"))).unwrap();
-                let changes = read(dir.join("changes.jsonl"))
-                    .lines()
-                    .map(|line| serde_json::from_str::<StoredChange>(line).unwrap().entry)
-                    .collect();
-                (manifest, changes)
-            })
-            .collect();
-        stored.sort_by_key(|(manifest, _)| (manifest.created_at, *manifest.session_id.as_uuid()));
+        let shared = fixture.routes.inner.served.lock().await["notes"].clone();
+        let mut stored = Vec::new();
+        for manifest in shared.sessions().list().await.unwrap() {
+            let prefix = format!("sessions/{}/changes.jsonl/", manifest.session_id.as_uuid());
+            let keys = shared.backend.scan(&prefix, &format!("{prefix}g")).await.unwrap();
+            let mut changes = Vec::new();
+            for key in keys {
+                let value = shared.backend.get(&key).await.unwrap().unwrap();
+                changes.push(serde_json::from_slice::<StoredChange>(&value).unwrap().entry);
+            }
+            stored.push((manifest, changes));
+        }
         let listed: Vec<(SessionId, String, bool)> = stored
             .iter()
             .map(|(manifest, _)| {
@@ -5341,7 +5426,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn access_is_default_for_admitted_apps_and_ambient_is_independent() {
         let fixture = fixture(24, "divination").await;
-        let mere = fixture.reservoir.meres().await.remove(0);
+        let mere = fixture.reservoir.meres().await.unwrap().remove(0);
         // Admission can precede or follow serving; no per-mere grant needed.
         fixture.grants.grant(
             AppId::new("cleromancy"),
@@ -5411,8 +5496,10 @@ mod tests {
             .update(|catalog| catalog.open(&ambient_id, &context("cleromancy")))
             .await
             .unwrap();
-        assert_eq!(ambient.describe().projections.len(), 1);
-        let read = projection(&mut ambient, 0);
+        let offers = ambient.describe().projections;
+        assert_eq!(offers.len(), 1);
+        let ambient_request = offers[0].request.clone();
+        let read = ambient.snapshot(ambient_request.clone()).unwrap();
         let explicit_offer = &before
             .presentation
             .offers_for(session_item_of(&before))
@@ -5516,7 +5603,8 @@ mod tests {
                 .is_err()
         );
         assert!(explicit.invoke(apply(&before, vec![node(32)])).is_err());
-        assert!(ambient.snapshot(read_request(&ambient)).is_err());
+        assert!(ambient.describe().projections.is_empty());
+        assert!(ambient.snapshot(ambient_request.clone()).is_err());
         assert!(
             fixture
                 .catalog
@@ -5577,7 +5665,8 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(ambient.snapshot(read_request(&ambient)).is_err());
+        assert!(ambient.describe().projections.is_empty());
+        assert!(ambient.snapshot(ambient_request).is_err());
         assert!(
             fixture
                 .grants
@@ -5585,18 +5674,15 @@ mod tests {
                 .admit(&request("cleromancy", &fixture.route))
                 .is_ok()
         );
-        let decisions = fixture.reservoir.access_decisions().await;
+        let decisions = fixture.reservoir.access_decisions().await.unwrap();
         assert_eq!(decisions.len(), 1);
         assert_eq!(decisions[0].2.author.via.as_deref(), Some("turnstone"));
     }
 
-    fn read_request(endpoint: &ResidentEndpointSession) -> ProjectionRequest {
-        endpoint.describe().projections[0].request.clone()
-    }
     #[tokio::test(flavor = "multi_thread")]
     async fn a_product_client_cannot_clear_denial_or_opt_in_ambient_through_the_reservoir() {
         let fixture = fixture(25, "divination").await;
-        let mere = fixture.reservoir.meres().await.remove(0);
+        let mere = fixture.reservoir.meres().await.unwrap().remove(0);
         let denied = AppId::new("knot-editor");
         fixture
             .routes
@@ -5610,7 +5696,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let before = fixture.reservoir.access_decisions().await;
+        let before = fixture.reservoir.access_decisions().await.unwrap();
         // Both the denied client and another admitted product may inspect
         // the reservoir, but neither receives permission-management authority.
         for actor in ["knot-editor", "turnstone"] {
@@ -5640,7 +5726,7 @@ mod tests {
                 IntentResult::Rejected { .. }
             ));
         }
-        assert_eq!(fixture.reservoir.access_decisions().await, before);
+        assert_eq!(fixture.reservoir.access_decisions().await.unwrap(), before);
         for route in [&fixture.route, &ambient_mere_route_id("divination")] {
             assert!(
                 fixture

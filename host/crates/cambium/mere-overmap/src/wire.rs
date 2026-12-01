@@ -239,6 +239,7 @@ pub const SET_VIEW_INTENT: &str = "mere.session.view";
 /// Schema of [`SetViewV1`].
 pub const SET_VIEW_SCHEMA: &str = "mere.session.view/v1";
 
+pub mod domain_media;
 mod attention;
 pub use attention::{SET_ATTENTION_INTENT, SET_ATTENTION_SCHEMA, SetAttentionV1};
 

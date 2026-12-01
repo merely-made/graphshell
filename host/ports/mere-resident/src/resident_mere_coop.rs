@@ -52,7 +52,7 @@ impl GraphAuthority for Attached {
     }
 }
 struct Activity {
-    owner: coop::SharedOwner<DirectoryBackend>,
+    owner: coop::SharedOwner<Protected<DirectoryBackend>>,
     identity: Arc<OwnerIdentity>,
     contact: coop::Card,
     ledger: Arc<std::sync::RwLock<notochord::RevocationLedger>>,
@@ -206,7 +206,9 @@ pub(super) fn register(
         let grants = grants.clone();
         let route_id = route_id.clone();
         let domain = shared.domain.clone();
+        let custody = shared.custody.clone();
         let authorize = Arc::new(move || {
+            custody.writable()?;
             let policy = grants.current();
             for route in [mere_route_id(&domain), route_id.clone()] {
                 policy

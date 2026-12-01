@@ -21,7 +21,7 @@ use mere_resident::door::app_broker::AppEndpointCatalog;
 use mere_resident::resident_mere::MereRoutes;
 use mere_resident::resident_reservoir::ResidentReservoir;
 use ostiary::app_admission::AppId;
-use pandect::{DomainId, MereRecord, ReservoirStore, open_reservoir_backend};
+use pandect::{DomainId, MereRecord, ReservoirStore};
 use personae::PersonaId;
 use uuid::Uuid;
 
@@ -44,21 +44,21 @@ async fn routes_with(
     registry: impl FnOnce(PersonaId) -> DomainRegistry,
 ) -> (tempfile::TempDir, MereRoutes, Vec<MereRecord>, AppEndpointCatalog) {
     let root = tempfile::tempdir().unwrap();
-    let mut store = ReservoirStore::open(open_reservoir_backend(root.path(), persona()).unwrap(), persona())
+    let mut store = ReservoirStore::open(mere_resident::reservoir_custody::ReservoirCustody::fixture(persona()).open_index(root.path()).await.unwrap(), persona())
         .await
         .unwrap();
     for domain in domains {
         store.ensure(DomainId::new(*domain).unwrap(), 1).await.unwrap();
     }
     drop(store);
-    let reservoir = ResidentReservoir::open(root.path(), persona()).await.unwrap();
+    let reservoir = ResidentReservoir::open_fixture(root.path(), persona()).await.unwrap();
     let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
     let grants = AppRouteGrants::new(AllowedAppRoutes::none());
     let routes = MereRoutes::new(root.path().into(), persona(), catalog.clone(), grants)
         .with_registry(&registry(persona()))
         .unwrap();
     routes.load_access(&reservoir).await.unwrap();
-    let meres = reservoir.meres().await;
+    let meres = reservoir.meres().await.unwrap();
     (root, routes, meres, catalog)
 }
 

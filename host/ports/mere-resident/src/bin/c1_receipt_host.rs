@@ -51,13 +51,12 @@ fn fixture_persona() -> PersonaId {
 /// ordinary Cleromancy can unlock the same public identity and own the same
 /// disk after the synthetic helper has stopped. No reservoir is opened and
 /// no graph, session, view or archive is fabricated here.
-fn provision_ordinary(root: &std::path::Path) -> Result<serde_json::Value, String> {
+fn provision_fixture_wallet(root: &std::path::Path) -> Result<(), String> {
     use castellan::custody::wallet::{
         ensure_wallet_state, load_identity_seed_read_only, save_identity_seed,
     };
     let persona = fixture_persona();
     let shared = root.join("shared");
-    let vault = root.join("ordinary-vault");
     let known = sporran::wallet_store::list_personas(&shared).map_err(|e| e.to_string())?;
     if known.iter().any(|id| *id != persona) {
         return Err("public fixture provisioning refuses another persona wallet".into());
@@ -77,6 +76,26 @@ fn provision_ordinary(root: &std::path::Path) -> Result<serde_json::Value, Strin
     {
         return Err("public fixture provisioning refuses another persona chain root".into());
     }
+    if previous_seed.is_none() {
+        save_identity_seed(&shared, PUBLIC_SEED).map_err(|e| e.to_string())?;
+    }
+    if ensure_wallet_state(&shared, persona, "C1 public synthetic device")
+        .map_err(|e| e.to_string())?
+        != PUBLIC_SEED
+    {
+        return Err("typed fixture wallet bootstrap returned another identity seed".into());
+    }
+    if sporran::wallet_store::resolve_persona(&shared, None).map_err(|e| e.to_string())? != persona
+    {
+        return Err("fixture wallet did not resolve the exact public persona".into());
+    }
+    Ok(())
+}
+
+fn provision_ordinary(root: &std::path::Path) -> Result<serde_json::Value, String> {
+    let persona = fixture_persona();
+    let shared = root.join("shared");
+    let vault = root.join("ordinary-vault");
     std::fs::create_dir_all(&vault).map_err(|e| e.to_string())?;
     let storage = PassphraseEncryptedStorage::open(
         vault.join(castellan::custody::bootstrap::PASSPHRASE_VAULT_FILE),
@@ -105,19 +124,7 @@ fn provision_ordinary(root: &std::path::Path) -> Result<serde_json::Value, Strin
     {
         return Err("public fixture provisioning refuses another ordinary-vault key".into());
     }
-    if previous_seed.is_none() {
-        save_identity_seed(&shared, PUBLIC_SEED).map_err(|e| e.to_string())?;
-    }
-    if ensure_wallet_state(&shared, persona, "C1 public synthetic device")
-        .map_err(|e| e.to_string())?
-        != PUBLIC_SEED
-    {
-        return Err("typed fixture wallet bootstrap returned another identity seed".into());
-    }
-    if sporran::wallet_store::resolve_persona(&shared, None).map_err(|e| e.to_string())? != persona
-    {
-        return Err("fixture wallet did not resolve the exact public persona".into());
-    }
+    provision_fixture_wallet(root)?;
     Ok(serde_json::json!({
         "schema":"cleromancy.c1-ordinary-provisioning/v1","persona":persona.as_uuid().to_string(),
         "profile":profile_id.0,"shared_root":shared,"vault_dir":vault,
@@ -512,7 +519,11 @@ async fn main() {
         VaultProtectionView::Passphrase,
     ));
     let persona = fixture_persona();
-    let reservoir = ResidentReservoir::open(&root.join("shared"), persona)
+    if args[2] == "new" {
+        provision_fixture_wallet(&root).expect("public fixture wallet");
+    }
+    let keys = mere_resident::reservoir_custody::ReservoirCustody::new(host.clone(), root.join("shared"), persona);
+    let reservoir = ResidentReservoir::open(&root.join("shared"), keys.clone())
         .await
         .unwrap();
     let apps = ["turnstone", "knot-editor", "cleromancy", "graphshell"].map(AppId::new);
@@ -536,7 +547,7 @@ async fn main() {
     .with_resident_defaults()
     .unwrap();
     routes.load_access(&reservoir).await.unwrap();
-    for mere in reservoir.meres().await {
+    for mere in reservoir.meres().await.expect("read the public fixture catalog") {
         routes.serve(&mere).await.unwrap();
     }
     catalog
@@ -594,7 +605,7 @@ async fn main() {
     drop(routes);
     drop(reservoir);
     // Prove the exclusive reservoir handle was released before reporting.
-    ResidentReservoir::open(&root.join("shared"), persona)
+    ResidentReservoir::open(&root.join("shared"), keys)
         .await
         .unwrap();
     println!("C1_RELEASED pid={}", std::process::id());

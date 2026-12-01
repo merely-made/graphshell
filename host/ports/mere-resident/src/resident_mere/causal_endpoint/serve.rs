@@ -1,0 +1,141 @@
+// Copyright 2026 Mark Alan Boykin
+// SPDX-License-Identifier: MPL-2.0
+
+use super::*;
+
+impl MereRoutes {
+    /// End and join domain reconciliation before releasing the resident's stores.
+    pub async fn close_domains(&self) -> Result<(), String> {
+        let graphs = std::mem::take(&mut *self.inner.causal_served.lock().await);
+        let mut errors = Vec::new();
+        for (domain, graph) in graphs {
+            if let Err(reason) = graph.shutdown().await {
+                errors.push(format!("{domain}: {reason}"));
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join(", "))
+        }
+    }
+
+    pub(crate) fn configures_causal_domains(&self) -> bool {
+        !self.inner.causal_domains.is_empty()
+            || self.inner.registered.values().any(|r| r.causal_history)
+    }
+
+    pub(crate) fn uses_causal_store(&self, mere: &MereRecord) -> Result<bool, String> {
+        let file = catchment::mere_dir(&self.inner.shared_root, self.persona(), mere.id)
+            .join("causal.redb");
+        Ok(self
+            .inner
+            .registered
+            .get(mere.domain.as_str())
+            .is_some_and(|r| r.causal_history)
+            || self.inner.causal_domains.contains(mere.domain.as_str())
+            || file.try_exists().map_err(|e| e.to_string())?)
+    }
+
+    pub(in crate::resident_mere) async fn serve_causal(
+        &self,
+        record: &MereRecord,
+        keys: &ReservoirCustody,
+    ) -> Result<ResidentEndpointRoute, String> {
+        let domain = record.domain.as_str();
+        let route = ResidentEndpointRoute::new(mere_route_id(domain), MERE_NOTICE_POLL)
+            .map_err(|e| e.to_string())?;
+        let mut served = self.inner.causal_served.lock().await;
+        if served.contains_key(domain) {
+            return Ok(route);
+        }
+        let (sync, signer) = self
+            .inner
+            .domain_transport
+            .as_ref()
+            .ok_or("this domain requires its configured personal sync host")?;
+        let catalog = self
+            .inner
+            .catalog
+            .upgrade()
+            .ok_or("the application catalog is closed")?;
+        let graph = Arc::new(
+            self.attach_domain(record, keys, sync.clone(), signer.clone())
+                .await?,
+        );
+        let register =
+            |catalog: &mut graphshell_host::endpoint_catalog::ResidentEndpointCatalog| {
+                let graph = graph.clone();
+                let door = route.id().to_string();
+                let grants = self.inner.grants.clone();
+                let mere = record.clone();
+                let blobs = self.inner.domain_blobs.clone();
+                catalog.register_resumable_notifying(
+                    route.id(),
+                    format!("Mere: {domain}"),
+                    move |context| {
+                        let app = context
+                            .application()
+                            .ok_or("domain route requires an admitted application")?;
+                        let request = AppRequest::new(
+                            AppId::new(app),
+                            AppRouteId::new(&door).map_err(|e| e.to_string())?,
+                        );
+                        let mut endpoint = CausalEndpoint {
+                            graph: graph.clone(),
+                            grants: grants.clone(),
+                            request,
+                            mere: mere.clone(),
+                            media: media::MediaSession::new(blobs.clone()),
+                            polled: None,
+                            attached: None,
+                            seen: BTreeMap::new(),
+                            disclosed: BTreeMap::new(),
+                            resources: Default::default(),
+                        };
+                        let mut view = endpoint.view()?;
+                        if view.revisions.is_empty()
+                            && view.pending.is_empty()
+                            && view.rejected.is_empty()
+                        {
+                            let line = SessionId(uuid::Uuid::new_v5(
+                                &endpoint.mere.id.0,
+                                b"initial-session",
+                            ));
+                            let mint = GraphRecord {
+                                line,
+                                bases: Vec::new(),
+                                event: GraphLineEvent::Mint,
+                            };
+                            if let Err(reason) = run(endpoint.graph.author(mint)) {
+                                view = endpoint.view()?;
+                                if !view.heads.contains_key(&line) {
+                                    return Err(reason);
+                                }
+                            } else {
+                                view = endpoint.view()?;
+                            }
+                        }
+                        endpoint.attached = lines(&view)
+                            .into_iter()
+                            .find(|(_, (_, head))| !view.revisions[head].state.trashed)
+                            .map(|(id, _)| id);
+                        Ok(endpoint)
+                    },
+                )
+            };
+        catalog.update(register).await.map_err(|e| e.to_string())?;
+        if let Some(remote) = &self.inner.remote {
+            let mut catalog = remote.lock().map_err(|_| "remote catalog poisoned")?;
+            register(&mut catalog).map_err(|e| e.to_string())?;
+        }
+        self.inner.grants.grant_default(route.clone());
+        for ((id, app), decision) in self.inner.access.lock().await.iter() {
+            if *id == record.id {
+                self.publish_access(domain, app, decision);
+            }
+        }
+        served.insert(domain.into(), graph);
+        Ok(route)
+    }
+}

@@ -41,6 +41,8 @@ use incipit_session::personal_sync::{
     personal_graph_identity_salt,
 };
 
+pub mod domain_media;
+
 const MAX_NODE_CARDS: usize = 128;
 // Lease names are durable ownership labels. Keep the historical spelling so
 // existing personal-graph bytes remain discoverable after the Djinn rename.
@@ -514,7 +516,15 @@ impl PersonalSyncHost {
         let hash = BlobHash::from_bytes(blob);
         let lease = BlobLease::new(self.blob_scope, PERSONAL_FETCH_LEASE, hash.as_bytes())
             .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
-        if self
+        let peer = PeerID::from_bytes(&node)
+            .map_err(|error| PersonalSyncHostError::Transport(format!("peer node id: {error}")))?;
+        if !self.is_paired(&peer).await {
+            return Err(PersonalSyncHostError::Transport(format!(
+                "{} is not a paired device of this graph",
+                short_hex(&node)
+            )));
+        }
+        if self.blob_authority.retaining_scopes(hash).contains(&self.blob_scope) && self
             .blobs
             .has(hash)
             .await
@@ -526,14 +536,6 @@ impl PersonalSyncHost {
                 .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
             self.blob_authority.retain(self.blob_scope, hash);
             return Ok(());
-        }
-        let peer = PeerID::from_bytes(&node)
-            .map_err(|error| PersonalSyncHostError::Transport(format!("peer node id: {error}")))?;
-        if !self.is_paired(&peer).await {
-            return Err(PersonalSyncHostError::Transport(format!(
-                "{} is not a paired device of this graph",
-                short_hex(&node)
-            )));
         }
         // The lease is taken with the fetch, not after it: a collecting store
         // could take untagged bytes in between (long-runs D10).
@@ -584,19 +586,12 @@ impl PersonalSyncHost {
         container: Uuid,
         bytes: Vec<u8>,
     ) -> Result<[u8; 32], PersonalSyncHostError> {
-        let lease = BlobLease::new(self.blob_scope, PERSONAL_STAGE_LEASE, container.as_bytes())
-            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
-        let hash = self
-            .blobs
-            .put_bytes_leased(bytes, &lease)
-            .await
-            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
-        self.blobs
-            .flush()
-            .await
-            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
-        self.blob_authority.retain(self.blob_scope, hash);
-        let blob = hash.to_bytes();
+        if !self.serves_blobs().await {
+            return Err(PersonalSyncHostError::Transport(
+                "blob availability is disabled".into(),
+            ));
+        }
+        let blob = self.pin_origin(container, bytes).await?;
         self.author(vec![PersonalGraphEvent::ObserveBlobAvailability {
             observation: incipit_session::personal_sync::BlobAvailabilityObservation {
                 record_id: Uuid::new_v4(),
@@ -616,6 +611,28 @@ impl PersonalSyncHost {
         Ok(blob)
     }
 
+    /// Commit the retaining lease before disclosing its hash. A domain
+    /// record carries its own origin, independent of personal transfers.
+    async fn pin_origin(
+        &self,
+        container: Uuid,
+        bytes: Vec<u8>,
+    ) -> Result<[u8; 32], PersonalSyncHostError> {
+        let lease = BlobLease::new(self.blob_scope, PERSONAL_STAGE_LEASE, container.as_bytes())
+            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
+        let hash = self
+            .blobs
+            .put_bytes_leased(bytes, &lease)
+            .await
+            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
+        self.blobs
+            .flush()
+            .await
+            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
+        self.blob_authority.retain(self.blob_scope, hash);
+        Ok(hash.to_bytes())
+    }
+
     /// Devices the graph says currently hold `blob`, newest observation first.
     ///
     /// Only entries naming a dialable node id are returned. An observation
@@ -627,14 +644,22 @@ impl PersonalSyncHost {
         blob: [u8; 32],
     ) -> Result<Vec<[u8; 32]>, PersonalSyncHostError> {
         let projection = self.replica.lock().await.projection_with(&IncipitFold).await?;
-        let mut observations = projection
+        let Some(current) = projection.available_blobs.get(&blob) else {
+            return Ok(Vec::new());
+        };
+        // The projection orders observations oldest first and resolves withdrawals
+        // for each (blob, device). Only current holders can supply the body.
+        let mut holders = Vec::new();
+        for observation in projection
             .blob_availability
             .iter()
-            .filter(|observation| observation.blob == blob && observation.available)
-            .collect::<Vec<_>>();
-        observations.sort_by_key(|observation| std::cmp::Reverse(observation.at_ms));
-        let mut holders = Vec::new();
-        for observation in observations {
+            .rev()
+            .filter(|observation| {
+                observation.blob == blob
+                    && observation.available
+                    && current.contains(&observation.device)
+            })
+        {
             let Ok(node) = parse_node_id(&observation.device) else {
                 continue;
             };
@@ -654,9 +679,10 @@ impl PersonalSyncHost {
         &self,
         blob: [u8; 32],
     ) -> Result<[u8; 32], PersonalSyncHostError> {
-        if self
+        let hash = BlobHash::from_bytes(blob);
+        if self.blob_authority.retaining_scopes(hash).contains(&self.blob_scope) && self
             .blobs
-            .has(BlobHash::from_bytes(blob))
+            .has(hash)
             .await
             .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?
         {
@@ -1776,6 +1802,27 @@ mod tests {
             "the fetched bytes must be the staged bytes"
         );
 
+        source
+            .author(vec![PersonalGraphEvent::ObserveBlobAvailability {
+                observation: incipit_session::personal_sync::BlobAvailabilityObservation {
+                    record_id: Uuid::new_v4(),
+                    container_id: container,
+                    blob,
+                    device: hex(&source.node_id()),
+                    available: false,
+                    at_ms: now_ms() + 1,
+                },
+            }])
+            .await
+            .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while !destination.blob_holders(blob).await.unwrap().is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("a withdrawn copy must disappear from a sibling's fetch candidates");
+
         source.close().await.unwrap();
         destination.close().await.unwrap();
     }
@@ -2029,15 +2076,23 @@ mod tests {
             mdns: None,
         };
 
-        let owner = PersonalSyncHost::open(&owner_identity, config("owner"))
+        let open_blobs = |dir: std::path::PathBuf| async move {
+            crate::resident_blobs::ResidentBlobCustody::open(&dir, &crate::settings::ResidentContentSettings { gc_interval_seconds: 1,..Default::default() })
+                .await
+                .unwrap()
+        };
+        let owner_blobs = open_blobs(directory.path().join("owner-content")).await;
+        let sibling_blobs = open_blobs(directory.path().join("sibling-content")).await;
+        let owner = PersonalSyncHost::open_with_blob_custody(&owner_identity, config("owner"),owner_blobs.blobs(),owner_blobs.authorizer())
             .await
             .unwrap();
         let mut sibling_config = config("sibling");
         sibling_config.peer_tickets = vec![owner.ticket().await.unwrap()];
-        let sibling = PersonalSyncHost::open(&sibling_identity, sibling_config)
+        let sibling = PersonalSyncHost::open_with_blob_custody(&sibling_identity, sibling_config, sibling_blobs.blobs(), sibling_blobs.authorizer())
             .await
             .unwrap();
         owner.pair_node(sibling.node_id()).await.unwrap();
+        sibling.pair_node(owner.node_id()).await.unwrap();
 
         // Neither can read anything yet, which is the correct starting state.
         assert!(!owner.is_keyed().await);
@@ -2082,6 +2137,16 @@ mod tests {
         }
         assert!(keyed, "the sibling became able to read sealed operations");
 
+        let owner = Arc::new(owner);
+        let sibling = Arc::new(sibling);
+        super::super::domain_graph::tests::exercise_domains(
+            directory.path(),
+            owner.clone(),
+            sibling.clone(),
+            owner_blobs.clone(),
+            sibling_blobs.clone(),
+        )
+        .await;
         // Now prove it means something: the owner seals a node, and the
         // sibling reads it. A sibling that had not been keyed would refuse
         // this operation rather than materialize it.
@@ -2137,8 +2202,15 @@ mod tests {
             "the retry completed the same revocation"
         );
 
-        owner.close().await.unwrap();
-        sibling.close().await.unwrap();
+        Arc::try_unwrap(owner).ok().unwrap().close().await.unwrap();
+        Arc::try_unwrap(sibling)
+            .ok()
+            .unwrap()
+            .close()
+            .await
+            .unwrap();
+        owner_blobs.shutdown().await.unwrap();
+        sibling_blobs.shutdown().await.unwrap();
     }
 
     /// Creating the first epoch has the same failure boundary as add/remove:
@@ -2515,6 +2587,28 @@ mod tests {
         .await
         .unwrap();
 
+        // Bytes can already exist in the shared physical store under another scope.
+        let unrelated = host
+            .blobs()
+            .put_bytes(b"another scope's bytes".to_vec())
+            .await
+            .unwrap();
+        assert!(
+            host.fetch_blob_by_availability(unrelated.to_bytes())
+                .await
+                .is_err()
+        );
+        assert!(
+            host.fetch_blob(stranger, unrelated.to_bytes())
+                .await
+                .is_err()
+        );
+        assert!(
+            !host
+                .blob_authority
+                .retaining_scopes(unrelated)
+                .contains(&host.blob_scope)
+        );
         let error = host
             .fetch_blob(stranger, [0x94; 32])
             .await

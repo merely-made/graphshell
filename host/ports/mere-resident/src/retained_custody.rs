@@ -41,6 +41,7 @@ const LOCKED: &str = "The vault is locked; page text is not being kept or read."
 #[derive(Clone)]
 pub struct RetainedSealing {
     pub(crate) sealer: SharedSealer,
+    pub(crate) vault: Option<(uuid::Uuid, SharedSealer)>,
     pub(crate) gate: Arc<dyn RetainedCustody>,
 }
 
@@ -48,6 +49,7 @@ impl RetainedSealing {
     /// No wallet is composed: nothing is written, and the person is told why.
     pub fn unconfigured() -> Self {
         Self {
+            vault: None,
             sealer: Arc::new(Refusing),
             gate: Arc::new(Refusing),
         }
@@ -63,13 +65,27 @@ impl RetainedSealing {
         persona: PersonaId,
         profile: ProfileId,
     ) -> Self {
+        Self::in_lane(host, wallet_root, persona, profile, RETAINED_LANE.to_owned(), None)
+    }
+
+    pub(crate) fn in_lane(
+        host: Arc<dyn ResidentCustody>,
+        wallet_root: PathBuf,
+        persona: PersonaId,
+        profile: ProfileId,
+        lane: String,
+        bound_master: Option<[u8; 32]>,
+    ) -> Self {
         let custody = Arc::new(CustodialRetained {
+            lane,
+            bound_master,
             host,
             wallet_root,
             persona,
             profile,
         });
         Self {
+            vault: None,
             sealer: custody.clone(),
             gate: custody,
         }
@@ -77,7 +93,11 @@ impl RetainedSealing {
 
     /// An explicit sealer and gate, for tests that supply their own.
     pub fn with(sealer: SharedSealer, gate: Arc<dyn RetainedCustody>) -> Self {
-        Self { sealer, gate }
+        Self {
+            sealer,
+            gate,
+            vault: None,
+        }
     }
 }
 
@@ -100,6 +120,8 @@ impl PayloadSealer for Refusing {
 
 /// The custodian-backed sealer and gate.
 pub struct CustodialRetained {
+    lane: String,
+    bound_master: Option<[u8; 32]>,
     host: Arc<dyn ResidentCustody>,
     wallet_root: PathBuf,
     persona: PersonaId,
@@ -108,18 +130,16 @@ pub struct CustodialRetained {
 
 impl CustodialRetained {
     fn call(&self, hash: &Hash, operation: PayloadOperation) -> eidetic::Result<PayloadResult> {
-        if self.host.is_locked() {
-            return Err(eidetic::Error::new(LOCKED));
-        }
-        let master = self.host.master_public_key().to_bytes();
-        let scope = serde_json::to_vec(&(RETAINED_LANE, &self.profile.0, &master))
+        self.writable().map_err(eidetic::Error::new)?;
+        let master = self.bound_master.unwrap_or_else(|| self.host.master_public_key().to_bytes());
+        let scope = serde_json::to_vec(&(&self.lane, &self.profile.0, &master))
             .map_err(|error| eidetic::Error::new(error.to_string()))?;
         let request = PayloadRequest {
             profile: self.profile.clone(),
             master,
             content_hash: *hash,
             operation,
-            custody_epoch: self.host.custody_epoch().ok().flatten(),
+            custody_epoch: self.host.custody_epoch().map_err(|e| eidetic::Error::new(e.to_string()))?,
         };
         request
             .validate()
@@ -130,6 +150,13 @@ impl CustodialRetained {
                 // The custodian answers "locked" for a missing sealing key as
                 // well (no wallet or staged epoch for the persona). An unlocked
                 // vault must not be reported as locked: say what is missing.
+                CustodyRefusal::Locked if self.bound_master.is_some() => {
+                    eidetic::Error::new(if self.host.is_locked() {
+                        "the persona vault is locked"
+                    } else {
+                        "the persona wallet has no released sealing key"
+                    })
+                },
                 CustodyRefusal::Locked if self.host.is_locked() => eidetic::Error::new(LOCKED),
                 CustodyRefusal::Locked => eidetic::Error::new(NO_KEY),
                 other => eidetic::Error::new(format!("retained-content custody: {other}")),
@@ -140,7 +167,11 @@ impl CustodialRetained {
 impl RetainedCustody for CustodialRetained {
     fn writable(&self) -> Result<(), String> {
         if self.host.is_locked() {
-            Err(LOCKED.into())
+            Err(if self.bound_master.is_some() { "the persona vault is locked" } else { LOCKED }.into())
+        } else if self.bound_master.is_some_and(|master| {
+            self.host.master_public_key().to_bytes() != master || self.host.current_profile_id() != self.profile
+        }) {
+            Err("the reservoir belongs to a different custody identity".into())
         } else {
             Ok(())
         }

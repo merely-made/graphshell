@@ -10,6 +10,10 @@
 //! session file or journal. The test harness reads durable bytes as evidence;
 //! the attached application uses only admitted carrier requests.
 
+#[path = "support/fixture_wallet.rs"]
+mod fixture_wallet;
+use mere_resident::reservoir_custody::ReservoirCustody;
+
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -257,6 +261,7 @@ fn durable_files_for(root: &Path, domain: &str) -> BTreeMap<PathBuf, Vec<u8>> {
 #[tokio::test(flavor = "multi_thread")]
 async fn registered_domain_validator_survives_ownership_and_refuses_complete_batches() {
     let root = tempfile::tempdir().unwrap();
+    fixture_wallet::provision(root.path(), persona());
     let unusable = root.path().join("not-a-storage-directory");
     std::fs::write(&unusable, b"attached clients cannot open stores here").unwrap();
     let forbidden_identity = || async {
@@ -388,6 +393,7 @@ async fn child_serves_the_registered_domain() {
         return;
     };
     let config = options(Path::new(&root), &address);
+    fixture_wallet::unlock(&config.shared_root);
     let calls = Arc::new(AtomicUsize::new(0));
     let registered = Arc::new(AtomicBool::new(false));
     let mut daemon = None;
@@ -404,7 +410,7 @@ async fn child_serves_the_registered_domain() {
         .await
         .unwrap()
     } else {
-        let reservoir = ResidentReservoir::open(&config.shared_root, config.persona)
+        let reservoir = ResidentReservoir::open(&config.shared_root, ReservoirCustody::new(identity(), config.shared_root.to_path_buf(), config.persona))
             .await
             .unwrap();
         let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
@@ -423,7 +429,7 @@ async fn child_serves_the_registered_domain() {
         let routes = routes.with_domain_validator(DOMAIN, validator(calls.clone()));
         registered.store(true, Ordering::SeqCst);
         routes.load_access(&reservoir).await.unwrap();
-        for mere in reservoir.meres().await {
+        for mere in reservoir.meres().await.unwrap() {
             routes.serve(&mere).await.unwrap();
         }
         catalog
@@ -490,7 +496,7 @@ async fn child_serves_the_registered_domain() {
             .await;
         drop(reservoir);
     }
-    ResidentReservoir::open(&config.shared_root, config.persona)
+    ResidentReservoir::open(&config.shared_root, ReservoirCustody::new(identity(), config.shared_root.to_path_buf(), config.persona))
         .await
         .unwrap();
     println!(

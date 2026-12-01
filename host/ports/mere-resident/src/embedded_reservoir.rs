@@ -431,6 +431,9 @@ async fn ensure(
     }
 }
 
+mod domain_transport;
+use domain_transport::DomainTransport;
+
 struct EmbeddedOwner {
     stop: Option<oneshot::Sender<()>>,
     task: Option<tokio::task::JoinHandle<Result<(), String>>>,
@@ -452,7 +455,9 @@ impl EmbeddedOwner {
             .ok_or_else(|| {
                 ReservoirAttachmentError::Embedded("invalid session lease duration".into())
             })?;
-        let reservoir = ResidentReservoir::open(&options.shared_root, options.persona)
+        let reservoir = ResidentReservoir::open(&options.shared_root, crate::reservoir_custody::ReservoirCustody::new(
+            host.clone(), options.shared_root.clone(), options.persona,
+        ))
             .await
             .map_err(ReservoirAttachmentError::Embedded)?;
         let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
@@ -463,35 +468,25 @@ impl EmbeddedOwner {
         let others = options.grants.iter().filter(|grant| grant.app != options.application).cloned();
         crate::applications::install(&grants, others.chain([own]).collect());
         grants.update(|routes| routes.serve(ResidentReservoir::route()));
-        let routes = MereRoutes::new(
-            options.shared_root.clone(),
-            options.persona,
-            catalog.clone(),
-            grants.clone(),
-        )
-        .with_profile_subject_authority(host.clone());
-        let routes = configure(routes)
-            .await
-            .map_err(ReservoirAttachmentError::Embedded)?;
-        routes
-            .load_access(&reservoir)
-            .await
-            .map_err(ReservoirAttachmentError::Embedded)?;
-        for mere in reservoir.meres().await {
-            routes
-                .serve(&mere)
+        let tasks = ResidentTasks::new();
+        let mut transport = DomainTransport::default();
+        let prepared = tasks.scope(transport.prepare(
+            options, host.clone(), &catalog, &grants, &reservoir, configure,
+        )).await;
+        if let Err(error) = prepared {
+            let _ = tasks.close_and_join().await;
+            catalog
+                .update(|catalog| *catalog = ResidentEndpointCatalog::new())
+                .await;
+            transport.close()
                 .await
                 .map_err(ReservoirAttachmentError::Embedded)?;
+            return Err(ReservoirAttachmentError::Embedded(error));
         }
-        catalog
-            .update(|catalog| reservoir.register(catalog, Some(routes)))
-            .await
-            .map_err(|error| ReservoirAttachmentError::Embedded(error.to_string()))?;
         let (stop, mut stopped) = oneshot::channel();
         let (ready, mut started) = oneshot::channel();
         let endpoint = options.endpoint.clone();
         let task = tokio::spawn(async move {
-            let tasks = ResidentTasks::new();
             let mut lock = host.lock_state();
             // The readiness probe happens in the caller after the task starts.
             let _ = ready.send(());
@@ -521,6 +516,7 @@ impl EmbeddedOwner {
                 .update(|catalog| *catalog = ResidentEndpointCatalog::new())
                 .await;
             drop(reservoir);
+            transport.close().await?;
             result
         });
         let owner = Self {

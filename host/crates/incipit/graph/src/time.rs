@@ -44,9 +44,34 @@ use serde::{Deserialize, Serialize};
 /// `web_time` re-exports `std::time` on native targets and uses `Date.now()` in
 /// browser WASM, so persisted graph timestamps never call the unsupported
 /// `std::time::SystemTime::now()` implementation.
-pub(crate) use mere::model::clock::unix_epoch_millis;
+pub(crate) fn unix_epoch_millis() -> u64 {
+    REPLAY_TIME
+        .get()
+        .unwrap_or_else(mere::model::clock::unix_epoch_millis)
+}
+
+thread_local! {
+    static REPLAY_TIME: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// Evaluate one synchronous graph operation at its authenticated author time.
+/// Explicit timestamps on replay deltas keep their values. Nested replays
+/// and unwinding both restore the caller's clock before other work runs.
+pub fn with_replay_time<T>(millis: u64, apply: impl FnOnce() -> T) -> T {
+    struct Restore(Option<u64>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            REPLAY_TIME.set(self.0);
+        }
+    }
+    let _restore = Restore(REPLAY_TIME.replace(Some(millis)));
+    apply()
+}
 
 pub(crate) fn unix_epoch_seconds() -> u64 {
+    if let Some(ms) = REPLAY_TIME.get() {
+        return ms / 1000;
+    }
     web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
         .map(|duration| duration.as_secs())
@@ -56,6 +81,9 @@ pub(crate) fn unix_epoch_seconds() -> u64 {
 /// The wall clock as a `std::time::SystemTime`, for crates that persist one
 /// and may run in a browser, where `SystemTime::now()` panics.
 pub fn wall_clock_now() -> std::time::SystemTime {
+    if let Some(ms) = REPLAY_TIME.get() {
+        return std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms);
+    }
     let since = web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
         .unwrap_or_default();

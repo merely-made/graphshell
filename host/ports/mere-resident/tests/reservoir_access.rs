@@ -20,8 +20,7 @@ use graphshell_endpoint::{ProjectionCatalog, ProjectionSource};
 use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
 use graphshell_host::lifecycle::AdmittedEndpointContext;
 use pandect::{
-    Author, DomainId, MereApplicationAccess, ReservoirStore, open_mere_backend,
-    open_reservoir_backend,
+    Author, DomainId, MereApplicationAccess, ReservoirStore,
 };
 use personae::PersonaId;
 use uuid::Uuid;
@@ -40,14 +39,14 @@ fn persona() -> PersonaId {
 #[tokio::test(flavor = "multi_thread")]
 async fn access_survives_a_fresh_resident_process() {
     let root = tempfile::tempdir().unwrap();
-    let backend = open_reservoir_backend(root.path(), persona()).unwrap();
+    let backend = mere_resident::reservoir_custody::ReservoirCustody::fixture(persona()).open_index(root.path()).await.unwrap();
     let mut store = ReservoirStore::open(backend, persona()).await.unwrap();
     for domain in ["fixture-domain", "notes"] {
         let (mere, _) = store
             .ensure(DomainId::new(domain).unwrap(), 1)
             .await
             .unwrap();
-        MereSessions::new(open_mere_backend(root.path(), persona(), mere.id).unwrap())
+        MereSessions::new(mere_resident::reservoir_custody::ReservoirCustody::fixture(persona()).open_sessions(root.path(), mere.id).unwrap())
             .mint(
                 Author::person(persona().as_uuid().to_string()).via("turnstone"),
                 None,
@@ -101,7 +100,7 @@ async fn access_survives_a_fresh_resident_process() {
     // The fresh resident did not erase the denial or turn ambient consent
     // into a reservoir-wide consent for another mere/application.
     let store = ReservoirStore::open(
-        open_reservoir_backend(root.path(), persona()).unwrap(),
+        mere_resident::reservoir_custody::ReservoirCustody::fixture(persona()).open_index(root.path()).await.unwrap(),
         persona(),
     )
     .await
@@ -120,7 +119,7 @@ async fn fresh_resident_enforces_recorded_access() {
         std::env::var(PARENT).unwrap()
     );
     let root = Path::new(&root);
-    let reservoir = ResidentReservoir::open(root, persona())
+    let reservoir = ResidentReservoir::open_fixture(root, persona())
         .await
         .unwrap();
     let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
@@ -141,7 +140,7 @@ async fn fresh_resident_enforces_recorded_access() {
     .with_resident_defaults()
     .unwrap();
     // Serve fails closed if the composition forgets to load policy.
-    let meres = reservoir.meres().await;
+    let meres = reservoir.meres().await.unwrap();
     assert!(routes.serve(&meres[0]).await.is_err());
     routes.load_access(&reservoir).await.unwrap();
     for mere in &meres {

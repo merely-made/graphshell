@@ -46,7 +46,6 @@ use mere_resident::resident_devices::{self, DeviceDirectoryEndpoint, DeviceDirec
 #[cfg(feature = "personal-sync")]
 use mere_resident::resident_distillery::ResidentDistillery;
 use mere_resident::resident_events::EventLog;
-#[cfg(feature = "personal-sync")]
 use mere_resident::resident_mere::MereRoutes;
 use mere_resident::resident_reservoir::ReservoirLane;
 use mere_resident::resident_status::{
@@ -1214,6 +1213,9 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         keeper.configure_payload_custody(profile_id.clone(), persona, data_root.clone())?;
     }
     #[cfg(feature = "personal-sync")]
+    let causal_domains = owner.reservoir.causal_domains.clone();
+    let domain_vaults = owner.reservoir.domain_vaults.clone();
+    #[cfg(feature = "personal-sync")]
     let address_handlers = owner.reservoir.handlers();
     let turnstone_view_handoff = owner.reservoir.turnstone_view_handoff;
     #[cfg(feature = "personal-sync")]
@@ -1236,10 +1238,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     match resident
         .open_reservoir(
             &pandect::shared_root::shared_root(),
-            Arc::new(dramatis_resident::custody_host::CustodyPersonas {
-                custody: Arc::clone(&personae),
-                wallet_root: pandect::shared_root::shared_root(),
-            }),
+            Arc::clone(&personae),
         )
         .await
     {
@@ -1294,6 +1293,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         });
         tracing::warn!("control: a blob-store holder left outside the task scope");
     }
+    let mut causal_routes: Option<MereRoutes> = None;
     let drained = lifetime.run(Box::pin(async {
         let product: Result<(), Box<dyn std::error::Error>> = async {
         let agent = serve_agent(&args, &custody).await?;
@@ -1337,8 +1337,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                 personae.register_lock_holder(holder);
             }
         }
-        #[cfg(not(feature = "inference"))]
-        drop(personal_sync_host);
         works = resident.take_distillery();
         // Both doors are served from the same surface handle, so an application
         // and a browser on this device see one set of cards rather than two.
@@ -1402,6 +1400,10 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                     catalog.clone(),
                     grants.clone(),
                 )
+                .with_causal_domains(causal_domains.clone())
+                .with_domain_transport(personal_sync_host.clone(), personae.clone())
+                .with_domain_blobs(resident.blobs())
+                .with_installed_domain_vaults(domain_vaults.clone())
                 .with_handlers(address_handlers.clone())
                 .with_turnstone_view_handoff(turnstone_view_handoff)
                 .with_coop_custody(personae.clone())
@@ -1423,6 +1425,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                     None => mere_resident::retained_custody::RetainedSealing::unconfigured(),
                 })
             });
+            causal_routes = routes.clone();
             if let Some(route) = catalog
                 .update(|catalog| resident.register_reservoir_route(catalog, routes.clone()))
                 .await?
@@ -1431,7 +1434,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             }
             if let (Some(routes), Some(reservoir)) = (&routes, resident.reservoir().reservoir()) {
                 routes.load_access(reservoir).await?;
-                for mere in reservoir.meres().await {
+                for mere in reservoir.meres().await? {
                     match routes.serve(&mere).await {
                         Ok(route) => tracing::info!(route = route.id(), "mere route open"),
                         Err(reason) => {
@@ -1672,7 +1675,14 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     tracing::info!(?drained.tasks, "resident task shutdown report");
     // Return borrowed works before the product's ordered close.
     resident.restore_distillery(works);
-    let report = drained.finish(|| resident.shutdown()).await;
+    let report = drained.finish(|| async move {
+        let domains = match causal_routes {
+            Some(routes) => routes.close_domains().await,
+            None => Ok(()),
+        };
+        let shutdown = resident.shutdown().await;
+        domains.and(shutdown)
+    }).await;
     let mut errors = Vec::new();
     if let Err(error) = report.outcome {
         errors.push(error.to_string());
