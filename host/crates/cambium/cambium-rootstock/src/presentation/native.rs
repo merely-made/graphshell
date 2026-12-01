@@ -438,8 +438,7 @@ where
             let displayed = self.s.displayed_input.as_ref().expect("published input");
             if displayed.matches_layout(layout) && displayed.matches_dom(&view) {
                 let phase = crate::Instant::now();
-                profile.input_plane_refresh_fragments =
-                    layout.recycle_input_planes(&view, previous);
+                profile.input_plane_batch_replayed = layout.recycle_input_planes(&view, previous);
                 profile.input_plane_refresh_us = micros(phase.elapsed());
             }
         }

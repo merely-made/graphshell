@@ -12,10 +12,25 @@ use layout_dom_api::{
 
 use crate::{NodeId, OwnedLayout, ScriptedDom, document_projection};
 
-struct CountedDom<'a> {
+pub(crate) struct CountedDom<'a> {
     dom: &'a ScriptedDom,
     parents: Cell<usize>,
     children: Cell<usize>,
+}
+
+impl<'a> CountedDom<'a> {
+    pub(crate) fn new(dom: &'a ScriptedDom) -> Self {
+        Self {
+            dom,
+            parents: Cell::default(),
+            children: Cell::default(),
+        }
+    }
+
+    /// Calls to parent and to either DOM or flat children, including repeat calls.
+    pub(crate) fn traversal_requests(&self) -> (usize, usize) {
+        (self.parents.get(), self.children.get())
+    }
 }
 
 impl LayoutDom for CountedDom<'_> {
@@ -23,6 +38,10 @@ impl LayoutDom for CountedDom<'_> {
 
     fn document(&self) -> NodeId {
         self.dom.document()
+    }
+
+    fn is_live(&self, node: NodeId) -> bool {
+        self.dom.is_live(node)
     }
 
     fn parent(&self, node: NodeId) -> Option<NodeId> {
@@ -109,11 +128,7 @@ fn semantic_geometry_traversal_scales_with_nodes_instead_of_ancestor_pairs() {
             attr(&mut dom, parent, "aria-label", "Named");
         }
         let layout = OwnedLayout::new(&dom, &[""], 320.0, 200.0, &[], &Default::default());
-        let counted = CountedDom {
-            dom: &dom,
-            parents: Cell::new(0),
-            children: Cell::new(0),
-        };
+        let counted = CountedDom::new(&dom);
         let projection = document_projection(&counted, &layout, Some(dom.opaque_id(parent)));
         assert_eq!(projection.nodes().len(), count + 1);
         let visits = counted.parents.get() + counted.children.get();

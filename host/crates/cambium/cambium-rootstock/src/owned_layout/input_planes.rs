@@ -9,7 +9,8 @@
 //! can accept the same local row splice, ready for the following scroll.
 
 use super::*;
-use std::{cell::Cell, collections::HashSet};
+use genet_livery::ScrollBatchDelta;
+use std::cell::Cell;
 
 type Planes = (Rc<StylePlane<NodeId>>, Rc<LiveryLayout<NodeId>>);
 
@@ -23,8 +24,7 @@ pub(super) struct InputPlanes {
 
 struct RowBatch {
     previous_generation: u64,
-    mutations: Vec<DomMutation<NodeId>>,
-    restyled: HashSet<NodeId>,
+    delta: ScrollBatchDelta<NodeId>,
 }
 
 impl InputPlanes {
@@ -69,17 +69,15 @@ impl OwnedLayout {
         self.input_planes.writable = None;
     }
 
-    pub(super) fn record_input_plane_batch(&mut self, mutations: &[DomMutation<NodeId>]) {
-        self.input_planes.batch = (self.input_planes.started.get()
-            && self.borrowed_work.route == genet_livery::BorrowedLayoutRoute::ScrollBatch)
-            .then(|| {
-                self.style.restyled_elements().map(|restyled| RowBatch {
-                    previous_generation: self.generation,
-                    mutations: mutations.to_vec(),
-                    restyled: restyled.clone(),
-                })
-            })
-            .flatten();
+    pub(super) fn captures_input_planes(&self) -> bool {
+        self.input_planes.started.get()
+    }
+
+    pub(super) fn record_input_plane_batch(&mut self, delta: Option<ScrollBatchDelta<NodeId>>) {
+        self.input_planes.batch = delta.map(|delta| RowBatch {
+            previous_generation: self.generation,
+            delta,
+        });
     }
 
     /// The caller has published the successor and verified its DOM and layout
@@ -88,9 +86,9 @@ impl OwnedLayout {
         &mut self,
         dom: &crate::WindowDom<'_>,
         previous: PresentedInput,
-    ) -> usize {
+    ) -> bool {
         if !std::sync::Arc::ptr_eq(&previous.layout_lifetime, &self.input_lifetime) {
-            return 0;
+            return false;
         }
         let generation = previous.layout_generation();
         if generation == self.generation {
@@ -100,41 +98,25 @@ impl OwnedLayout {
             {
                 self.input_planes.writable = Some((previous.styles, previous.fragments));
             }
-            return 0;
+            return false;
         }
         let Some(batch) = self.input_planes.batch.as_ref() else {
-            return 0;
+            return false;
         };
         if generation != batch.previous_generation || dom.has_shadow_trees() {
-            return 0;
+            return false;
         }
-        let (Ok(mut styles), Ok(mut fragments)) = (
+        let (Ok(styles), Ok(fragments)) = (
             Rc::try_unwrap(previous.styles),
             Rc::try_unwrap(previous.fragments),
         ) else {
-            return 0;
+            return false;
         };
-        let mut work = genet_livery::BorrowedLayoutWork::default();
-        let retained = fragments
-            .relayout_borrowed_dom_profiled(
-                dom,
-                &self.style_set,
-                self.style.styles(),
-                &mut styles,
-                Some(&batch.restyled),
-                self.device.viewport_sizes,
-                &batch.mutations,
-                &mut self.text,
-                &HostImageLookup {
-                    bytes: &self.images,
-                    vectors: self.vectors.as_ref(),
-                },
-                &mut work,
-            )
-            .unwrap_or(false);
-        if retained && work.route == genet_livery::BorrowedLayoutRoute::ScrollBatch {
-            self.input_planes.writable = Some((Rc::new(styles), Rc::new(fragments)));
-        }
-        work.formatted_fragments
+        let batch = self.input_planes.batch.take().expect("checked row batch");
+        let Some((styles, fragments)) = batch.delta.apply(dom, styles, fragments) else {
+            return false;
+        };
+        self.input_planes.writable = Some((Rc::new(styles), Rc::new(fragments)));
+        true
     }
 }

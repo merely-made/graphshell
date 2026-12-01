@@ -131,6 +131,116 @@ fn card_label_metadata_ignores_unrelated_structural_selectors() {
 }
 
 #[test]
+fn sidebar_label_and_wrapping_paragraph_match_fresh_layout_as_the_document_grows() {
+    const SHEET: &str = "
+        .sidebar { position:absolute; left:0; top:0; width:96px; height:32px; }
+        .label { width:96px; height:18px; overflow:hidden; white-space:nowrap; }
+        .article { position:absolute; left:110px; top:0; width:220px; }
+        .sidebar, p { font-size:14px; line-height:18px; }
+        p { display:block; margin:0; }";
+    let mut sidebar_work = None;
+    for paragraphs in [4, 8, 12] {
+        let mut dom = ScriptedDom::new();
+        let root = dom.document();
+        let sidebar = dom.create_element(name("div"));
+        dom.set_attribute(sidebar, name("class"), "sidebar");
+        let label_box = dom.create_element(name("div"));
+        dom.set_attribute(label_box, name("class"), "label");
+        let label = dom.create_text("Open");
+        dom.append_child(label_box, label);
+        dom.append_child(sidebar, label_box);
+        dom.append_child(root, sidebar);
+        let article = dom.create_element(name("div"));
+        dom.set_attribute(article, name("class"), "article");
+        dom.append_child(root, article);
+        let mut rows = Vec::new();
+        for index in 0..paragraphs {
+            let node = dom.create_element(name("p"));
+            let label = dom.create_text(&format!("Paragraph {index}"));
+            dom.append_child(node, label);
+            dom.append_child(article, node);
+            rows.push(Row { node, label });
+        }
+        dom.drain_mutations(&mut Vec::new());
+        let mut document = List {
+            dom,
+            list: article,
+            rows,
+            sheet: SHEET,
+        };
+        let mut layout = document.session();
+        let paint = |layout: &mut OwnedLayout, dom: &ScriptedDom| {
+            let size = DeviceIntSize::new(VIEWPORT.0 as i32, VIEWPORT.1 as i32);
+            layout
+                .emit_paint_list_with_leaves(dom, size, None, |_| None, |_| None)
+                .commands()
+                .to_vec()
+        };
+        let mut before = paint(&mut layout, &document.dom);
+        assert!(!before.is_empty());
+        assert_eq!(before, paint(&mut layout, &document.dom), "unchanged frame");
+        let paragraph_rects = |layout: &OwnedLayout, document: &List| {
+            document
+                .rows
+                .iter()
+                .map(|row| layout.painted_rect(&document.dom, row.node).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let original_rects = paragraph_rects(&layout, &document);
+        let first_paragraph = document.rows[0].label;
+        for (stage, text_node, replacement) in [
+            ("sidebar", label, "Shut"),
+            (
+                "wrap",
+                first_paragraph,
+                "The paragraph now needs several lines of text, and each following paragraph must move down to make room.",
+            ),
+        ] {
+            document.dom.set_text(text_node, replacement);
+            let mut mutations = Vec::new();
+            document.dom.drain_mutations(&mut mutations);
+            let counted = crate::projection_tests::CountedDom::new(&document.dom);
+            let retained = layout.rebuild(&counted, VIEWPORT.0, VIEWPORT.1, &mutations, true);
+            let (parent_requests, child_requests) = counted.traversal_requests();
+            document.assert_equivalent(&mut layout, false, stage);
+            let after = paint(&mut layout, &document.dom);
+            assert_ne!(before, after, "edited text must change paint");
+            // Equal commands at the same index in these two emitted lists.
+            // Inserting a command can shift later ones out of matching slots.
+            let equal_command_slots = before.iter().zip(&after).filter(|(a, b)| a == b).count();
+            let restyle = layout.style.last_stats();
+            let work = layout.borrowed_work;
+            eprintln!(
+                "{stage} paragraphs={paragraphs} retained={retained} route={:?} restyled={} \
+                 parent_requests={parent_requests} child_requests={child_requests} \
+                 local_formatted={} resulting_boxes={} resulting_fragments={} \
+                 paint_before={} paint_after={} equal_command_slots={equal_command_slots}",
+                work.route,
+                restyle.restyled_elements,
+                work.formatted_fragments,
+                layout.fragments.boxes().len(),
+                layout.fragments.fragments().len(),
+                before.len(),
+                after.len()
+            );
+            let rects = paragraph_rects(&layout, &document);
+            if text_node == label {
+                assert!(retained && work.formatted_fragments > 0);
+                let counts = (restyle.restyled_elements, work.formatted_fragments);
+                assert_eq!(*sidebar_work.get_or_insert(counts), counts);
+                assert_eq!(rects, original_rects, "independent document geometry");
+            } else {
+                assert!(rects[0].3 > original_rects[0].3, "first paragraph wraps");
+                for (now, old) in rects[1..].iter().zip(&original_rects[1..]) {
+                    assert!(now.1 > old.1, "later paragraph moves down");
+                }
+            }
+            before = after;
+        }
+    }
+}
+
+#[test]
 fn text_and_title_dependencies_still_invalidate_the_cascade() {
     let mut list = List::new(
         12,

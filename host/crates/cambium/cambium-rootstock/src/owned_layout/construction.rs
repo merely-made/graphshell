@@ -116,11 +116,14 @@ impl OwnedLayout {
         if retain && stable_viewport {
             self.prepare_writable_planes();
         }
+        let mut delta = None;
+        let capture_delta =
+            (self.captures_input_planes() && !dom.has_shadow_trees()).then_some(&mut delta);
         let retained = retain
             && stable_viewport
             && Rc::get_mut(&mut self.fragments)
                 .expect("writable retained fragments")
-                .relayout_borrowed_dom_profiled(
+                .relayout_borrowed_dom_profiled_with_delta(
                     dom,
                     &self.style_set,
                     self.style.styles(),
@@ -134,10 +137,11 @@ impl OwnedLayout {
                         vectors: self.vectors.as_ref(),
                     },
                     &mut self.borrowed_work,
+                    capture_delta,
                 )
                 .unwrap_or(false);
         if retained {
-            self.record_input_plane_batch(mutations);
+            self.record_input_plane_batch(delta);
             self.layout_with_text_us = elapsed_us(phase.elapsed());
             self.journal_batch(mutations);
             self.publish_geometry(dom);

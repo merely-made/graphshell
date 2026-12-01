@@ -124,6 +124,8 @@ pub struct FrameProfile {
     pub input_full_plane_copies: usize,
     /// Local formatting repeated to refresh the retired input buffer.
     pub input_plane_refresh_fragments: usize,
+    /// The retired buffer accepted the already formatted scroll batch.
+    pub input_plane_batch_replayed: bool,
     pub input_plane_refresh_us: u64,
     /// Additive, packet-bound UI/worker observations. Missing clocks stay null.
     pub native_work: crate::NativeWorkAttribution,

@@ -1504,3 +1504,37 @@ Left from the headed pages (T4):
   Its acquire and present calls together spent 0.002 ms off-CPU. The
   per-frame wall and thread-CPU measurements are under
   `testing/graphshell/frame-cost/tpc-presentation-pacing/`.
+- Genet now records the resolved style changes, box edits, positioned fragments
+  and shaped text from an admitted row splice. After successful presentation,
+  Rootstock applies them to the matching retired input buffer. The default
+  tests count formatter calls on forward and reverse splices, compare hit and
+  caret geometry with fresh layout at 4, 8 and 12 visible rows, and exercise
+  recovery after a skipped presentation. A pending frame continues to route
+  clicks through the last displayed geometry.
+- On T-PC the 10,000-row trace replayed all 79 one-row and 64 two-row
+  splices. Live layout formatted 27 and 54 fragments respectively. The
+  retired buffer formatted zero, and all 420 steps made zero full-plane
+  copies. The 277 steps without a splice skipped replay. At 40 px the
+  median combined time for model/layout and input refresh fell from 5.142
+  to 4.275 ms for one row and from 7.266 to 6.036 ms for two rows.
+  Fast frames above 16.7 ms fell from 54/120 to 4/120 in the traced runs.
+- Measured separately with tracing off, median p95s across three control
+  runs and five candidate runs on the same 60 Hz Wayland FIFO surface were:
+
+  | Scroll phase | Control (ms) | Committed geometry (ms) | Passing runs (before → after) |
+  | --- | ---: | ---: | ---: |
+  | 2 px (300 steps) | 16.695 | 16.729 | 2/3 → 1/5 |
+  | 40 px (120 steps) | 17.666 | 16.467 | 0/3 → 4/5 |
+  | Combined (420 steps) | 17.328 | 16.697 | 0/3 → 3/5 |
+
+  The candidate combined p95 ranged from 16.633 to 16.741 ms. One mailbox
+  run on the same binary measured 13.050, 16.443 and 16.038 ms respectively.
+  The independent 100 ms sort gate missed in every FIFO run. The controls,
+  per-frame counts and conditions are under
+  `testing/graphshell/frame-cost/d81-committed-geometry/`.
+- A separate fixed-width sidebar test changes one label beside 4, 8 and
+  12 paragraphs. Each edit restyled zero elements and formatted two
+  fragments. Requests for DOM children during rebuild still grew from 36
+  to 56 to 76. New paint lists repeated 6/7, 10/11 and 14/15 commands at
+  the same indices. Editing the first paragraph to wrap moved the following
+  paragraphs; both controls matched fresh geometry and paint.

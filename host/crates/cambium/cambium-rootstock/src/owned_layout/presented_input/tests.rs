@@ -132,31 +132,82 @@ fn d81_one_retained_row_shift_bounds_frozen_dom_work_as_the_window_grows() {
     }
 }
 
+const ROW_SHEET: &str = ".table-row:nth-child(odd) { background-color: #eee; }";
+
+fn row_window(window: usize) -> (ScriptedDom, NodeId, Vec<NodeId>, OwnedLayout) {
+    let mut dom = ScriptedDom::new();
+    let root = dom.document();
+    // A stable branch outside the shifting strip lets structural selector
+    // invalidation remain local, as it does with the table's header.
+    element(
+        &mut dom,
+        root,
+        "div",
+        "position:absolute;top:175px;left:0;width:240px;height:18px",
+    );
+    let strip = element(
+        &mut dom,
+        root,
+        "div",
+        "position:absolute;top:0;left:0;width:240px;height:160px",
+    );
+    let rows = (0..window)
+        .map(|index| table_row(&mut dom, strip, index, None))
+        .collect();
+    dom.drain_mutations(&mut Vec::new());
+    let layout = layout_with_sheet(&dom, ROW_SHEET);
+    (dom, strip, rows, layout)
+}
+
+fn shift_one_row(
+    layout: &mut OwnedLayout,
+    dom: &mut ScriptedDom,
+    strip: NodeId,
+    rows: &mut Vec<NodeId>,
+    previous_first: usize,
+    first: usize,
+) {
+    assert_eq!(first.abs_diff(previous_first), 1);
+    let style = format!(
+        "position:absolute;top:-{}px;left:0;width:240px;height:160px",
+        first * 12
+    );
+    dom.set_attribute(strip, name("style"), &style);
+    if first > previous_first {
+        dom.remove(rows.remove(0));
+        rows.push(table_row(dom, strip, first + rows.len(), None));
+    } else {
+        dom.remove(rows.pop().unwrap());
+        let entering = table_row(dom, strip, first, Some(rows[0]));
+        rows.insert(0, entering);
+    }
+    let mut mutations = Vec::new();
+    dom.drain_mutations(&mut mutations);
+    assert!(
+        layout.rebuild(&WindowDom::document(dom), 300.0, 200.0, &mutations, true),
+        "{} visible rows after shift {previous_first} to {first}: {:?}; {:?}",
+        rows.len(),
+        layout.borrowed_work,
+        layout.style.last_stats()
+    );
+    assert_eq!(
+        layout.borrowed_work.route,
+        genet_livery::BorrowedLayoutRoute::ScrollBatch
+    );
+    assert_eq!(
+        (
+            layout.borrowed_work.entering_roots,
+            layout.borrowed_work.leaving_roots
+        ),
+        (1, 1)
+    );
+}
+
 #[test]
 fn d81_consecutive_retained_row_shifts_recycle_input_planes() {
-    const SHEET: &str = ".table-row:nth-child(odd) { background-color: #eee; }";
+    let mut one_row_format_count = None;
     for window in [4, 8, 12] {
-        let mut dom = ScriptedDom::new();
-        let root = dom.document();
-        // A stable branch outside the shifting strip lets structural selector
-        // invalidation remain local, as it does with the table's header.
-        element(
-            &mut dom,
-            root,
-            "div",
-            "position:absolute;top:175px;left:0;width:240px;height:18px",
-        );
-        let strip = element(
-            &mut dom,
-            root,
-            "div",
-            "position:absolute;top:0;left:0;width:240px;height:160px",
-        );
-        let mut rows: Vec<_> = (0..window)
-            .map(|index| table_row(&mut dom, strip, index, None))
-            .collect();
-        dom.drain_mutations(&mut Vec::new());
-        let mut layout = layout_with_sheet(&dom, SHEET);
+        let (mut dom, strip, mut rows, mut layout) = row_window(window);
         let mut displayed = layout.presented_input(&WindowDom::document(&dom));
         assert!(layout.take_input_full_plane_copies() > 0, "cold capture");
 
@@ -165,39 +216,18 @@ fn d81_consecutive_retained_row_shifts_recycle_input_planes() {
             let old_caret = displayed.caret_position(old_hit, 8.0, 15.0);
             let old_style = displayed.styles.get(old_hit).cloned();
             assert!(old_caret.is_some(), "the displayed row has shaped text");
-            let style = format!(
-                "position:absolute;top:-{}px;left:0;width:240px;height:160px",
-                first * 12
+            shift_one_row(
+                &mut layout,
+                &mut dom,
+                strip,
+                &mut rows,
+                previous_first,
+                first,
             );
-            dom.set_attribute(strip, name("style"), &style);
-            if first > previous_first {
-                dom.remove(rows.remove(0));
-                rows.push(table_row(&mut dom, strip, first + window - 1, None));
-            } else {
-                dom.remove(rows.pop().unwrap());
-                let entering = table_row(&mut dom, strip, first, Some(rows[0]));
-                rows.insert(0, entering);
-            }
-            let mut mutations = Vec::new();
-            dom.drain_mutations(&mut mutations);
+            let formatted = layout.borrowed_work.formatted_fragments;
+            assert!(formatted > 0, "the live layout formatted the entering row");
+            assert_eq!(formatted, *one_row_format_count.get_or_insert(formatted));
             let view = WindowDom::document(&dom);
-            assert!(
-                layout.rebuild(&view, 300.0, 200.0, &mutations, true),
-                "{window} visible rows after shift {previous_first} to {first}: {:?}; {:?}",
-                layout.borrowed_work,
-                layout.style.last_stats()
-            );
-            assert_eq!(
-                layout.borrowed_work.route,
-                genet_livery::BorrowedLayoutRoute::ScrollBatch
-            );
-            assert_eq!(
-                (
-                    layout.borrowed_work.entering_roots,
-                    layout.borrowed_work.leaving_roots
-                ),
-                (1, 1)
-            );
             let prepared = layout.presented_input(&view);
 
             assert!(view.contains(old_hit) && view.contains(rows[1]));
@@ -210,7 +240,7 @@ fn d81_consecutive_retained_row_shifts_recycle_input_planes() {
                 "row parity changed"
             );
 
-            let fresh = layout_with_sheet(&dom, SHEET).presented_input(&view);
+            let fresh = layout_with_sheet(&dom, ROW_SHEET).presented_input(&view);
             for (position, &row) in rows.iter().enumerate() {
                 let y = position as f32 * 12.0 + 3.0;
                 assert_eq!(prepared.hit_at(220.0, y), Some(row));
@@ -228,8 +258,8 @@ fn d81_consecutive_retained_row_shifts_recycle_input_planes() {
             }
             let retired = std::mem::replace(&mut displayed, prepared);
             assert!(
-                layout.recycle_input_planes(&view, retired) > 0,
-                "the retired pair formats the entering row"
+                layout.recycle_input_planes(&view, retired),
+                "the retired pair applied the live layout's committed result"
             );
             assert_eq!(
                 layout.take_input_full_plane_copies(),
@@ -238,6 +268,31 @@ fn d81_consecutive_retained_row_shifts_recycle_input_planes() {
             );
         }
     }
+}
+
+#[test]
+fn skipped_presentation_rejects_stale_input_planes_then_recovers() {
+    let (mut dom, strip, mut rows, mut layout) = row_window(4);
+    let stale = layout.presented_input(&WindowDom::document(&dom));
+    assert!(layout.take_input_full_plane_copies() > 0);
+    shift_one_row(&mut layout, &mut dom, strip, &mut rows, 0, 1);
+    // The next layout supersedes the first shift before it is presented.
+    shift_one_row(&mut layout, &mut dom, strip, &mut rows, 1, 2);
+    let view = WindowDom::document(&dom);
+    let displayed = layout.presented_input(&view);
+    assert!(!layout.recycle_input_planes(&view, stale));
+    let old_hit = rows[1];
+    assert_eq!(layout.take_input_full_plane_copies(), 0);
+
+    shift_one_row(&mut layout, &mut dom, strip, &mut rows, 2, 3);
+    assert_eq!(layout.take_input_full_plane_copies(), 1);
+    let view = WindowDom::document(&dom);
+    let prepared = layout.presented_input(&view);
+    let fresh = layout_with_sheet(&dom, ROW_SHEET).presented_input(&view);
+    assert_eq!(displayed.hit_at(220.0, 18.0), Some(old_hit));
+    assert_eq!(prepared.hit_at(220.0, 18.0), Some(rows[1]));
+    assert_eq!(fresh.hit_at(220.0, 18.0), Some(rows[1]));
+    assert!(layout.recycle_input_planes(&view, displayed));
 }
 
 #[test]
