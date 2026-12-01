@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-30: L1 to L3 and the Burn pre.3 move (D29) landed; L4 is next. Forks ruled D1 to D30.
+**Status:** 2026-11-30: L1 to L3 and the Burn pre.3 move (D29) landed; L4 is next. Forks ruled D1 to D32.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -95,7 +95,7 @@ T-PC worktree and build directory (D5 (7)) is set up here, by its first user (D2
   fetched record names the commit, the dirty count and the counts; the same Murm suite on O-PC and T-PC agree test
   for test; the cold and warm wall time and the build directory size on T-PC are in Findings; nothing on T-PC's
   installed resident (`djinn.service`) moved during the run, checked by its PID and start time before and after.
-- Needs: L2 for the mDNS tests' home. Rulings: D2; D5 (7), (8); D24.
+- Needs: L2 for the mDNS tests' home. Rulings: D2; D5 (7), (8); D24; D31; D32.
 
 ### L5. The installed resident is kept current on three hosts
 Each host builds its own binary (no cross-compilation: ring's C build has no cross compiler on O-PC; macOS signing
@@ -433,6 +433,24 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   one-version rollout to revisit. Seiche's conatus moves with the family under D29.
 
   Links: draws on long-runs D26, long-runs D29 · plans long-runs L3 · summary Duplicates outside the convergence set are watched, not patched.
+
+- **D31. The remote runner is `house remote` (Mark, 2026-11-30):** the harness plan's ruling 4 names a runner
+  (bundle, separate worktree, run, fetch the record) that does not exist yet, and its rulings 2 and 5 put logic and
+  records in Rust with shell only to launch. L4's first user is Murm, which depends on nothing in Graphshell.
+  "`house remote` in Eidetic (Recommended)": a `house` subcommand bundles the branch, unpacks it into the host's
+  standing worktree, runs the command there under `house watch`, and writes a versioned JSON record (commit, dirty
+  count, test counts, wall time, build directory size) that comes back with it; any repository can use it, and it is
+  installed wherever `house` is. Against a binary in djinn-testkit, a dev-dependency library the other repositories
+  would need a wrapper to use, and against a script per lane. Outcome: applies the harness plan's rulings 2, 4 and 5.
+
+  Links: draws on long-runs D22 · plans long-runs L4 · summary Remote runs go through `house remote`, a Rust runner every repository can use.
+
+- **D32. T-PC's lane builds stop at 150 GB free (Mark, 2026-11-30):** T-PC had 351 GB free on 2026-11-30 (410 in
+  D2's probe), and one Graphshell tree is about 16 GB. "150 GB (Recommended)": `house watch` on T-PC takes
+  `--floor-gb 150`. Against 100 GB, closer to the edge of a laptop in daily use, and against 250 GB, about 100 GB of
+  room for lane work. Outcome: *New.*
+
+  Links: draws on long-runs D31 · plans long-runs L4 · summary T-PC's lane builds keep 150 GB free.
 
 ## Open questions
 
