@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-01: L1 to L4 and the Burn pre.3 move (D29) landed; L5 is next. Forks ruled D1 to D37.
+**Status:** 2026-12-01: L1 to L4 and the Burn pre.3 move (D29) landed; L5 is next. Forks ruled D1 to D41.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D37.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D41.
 
 ## Decisions
 
@@ -501,6 +501,47 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   Against ad-hoc signing with only a manifest hash check, and against deciding when macOS comes up. Outcome: *New.*
 
   Links: plans long-runs L5 · summary macOS dev builds carry Mark's Apple Development signature.
+
+- **D38. One updater account serves every product through an allowlisting dispatcher, now (Mark, 2026-12-01):** T-PC
+  is already enrolled for the custodian's route: account `djinn-updates`, an sshd `Match User` block whose
+  `ForceCommand` runs Luggage's receiver with the custodian's one policy (fleet publisher key), as Dramatis's
+  `enroll-fleet-updater.sh` sets it. `ForceCommand` applies per matching account and overrides a per-key `command=`,
+  and the receiver takes exactly one policy path, so the resident's development route could not share the account.
+  Asked "Which is standard practice for an application like this?": one account per job is the least-privilege norm
+  when an account has one task; one account whose forced command dispatches on the client's request against a fixed
+  allowlist (as git-shell, gitolite and rsync or borg endpoints do) is the norm for many products, which the family
+  update plan will have. Mark chose "Dispatcher now": Luggage's receiver serves allowlisted policies through one
+  account, and the custodian's enrollment is redone on every enrolled host to use it. Against a second service account
+  (`djinn-resident-dev`) now with the dispatcher later (Recommended), and against per-key forced commands. Outcome:
+  *New.*
+
+  Links: draws on long-runs D3, long-runs D34 · plans long-runs L5 · summary One updater account, one dispatcher, an allowlist of products.
+
+- **D39. The fleet operator key may push development builds (Mark, 2026-12-01):** "Reuse the fleet operator key
+  (Recommended)": `djinn-fleet-updates@O-PC`, already in O-PC's Djinn agent, logs in for the resident's development
+  product too; a push still needs the development publisher signature (D36) and lands only in that product's policy.
+  Against a dedicated development operator key and its passphrase step. Outcome: applies D4.
+
+  Links: draws on long-runs D4, long-runs D38 · plans long-runs L5 · summary One operator key; the publisher key decides what installs.
+
+- **D40. The resident's upgrade adapter is a Rust crate in Graphshell (Mark, 2026-12-01):** "Rust crate in Graphshell
+  (Recommended)": `host/ports/resident-upgrade`, binary `djinn-resident-upgrade`, with no resident dependencies,
+  built on each host; the Linux arm first, the Windows (D34) and macOS (D37) arms sharing its journal, rollback,
+  health check and tests. Against Python scripts per platform beside the installer, as Dramatis keeps the custodian's.
+  Outcome: applies the harness plan's rulings 2 and 5.
+
+  Links: plans long-runs L5 · summary One Rust adapter for the resident, an arm per platform.
+
+- **D41. A dev build's version and commit come from its build script, the version from the commit's time (Mark,
+  2026-12-01):** a `build.rs` reading git would rerun on every HEAD move and recompile mere-resident's library and
+  everything on it (about 785 s of unit time in L3's clean build). "Build script + commit time (Recommended)": a
+  committed build script computes the commit, whether tracked files are dirty, and `0.0.3-dev.YYYYMMDDHHMMSS` from the
+  commit's UTC committer time, and passes them as environment variables read only in the `djinn` binary, so only it
+  recompiles; a plain `cargo build` reports no commit; a real 0.0.3 supersedes every dev build. Against the
+  first-parent commit count, which numbers an earlier-cut branch lower, and against a `build.rs`. Outcome: refines D5
+  (9).
+
+  Links: draws on long-runs D5 · plans long-runs L5 · summary A dev build names its commit and is ordered by that commit's time.
 
 ## Open questions
 
