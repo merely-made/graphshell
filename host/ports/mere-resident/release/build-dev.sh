@@ -5,7 +5,9 @@
 # D41, D5 (12)): the commit, whether tracked files differ from it, and the
 # version NEXT_PATCH-dev.YYYYMMDDHHMMSS from the commit's UTC committer time
 # go to the build as DJINN_BUILD_*, which only the djinn binary reads. Extra
-# arguments go to cargo. Prints the binary's path and its own account.
+# arguments go to cargo. Symbols are stripped, as the installed resident's
+# were, which keeps it well under Luggage's 128 MiB artifact limit (D45).
+# Prints the binary's path and its own account.
 set -euo pipefail
 export LC_ALL=C
 repo=$(git -C "$(dirname -- "$0")" rev-parse --show-toplevel)
@@ -23,7 +25,8 @@ export DJINN_BUILD_VERSION="$next-dev.$stamp"
 export DJINN_BUILD_COMMIT="$commit"
 export DJINN_BUILD_DIRTY="$dirty"
 cd "$repo/host"
-cargo build --release -p mere-resident --bin djinn "$@"
+cargo build --release -p mere-resident --bin djinn \
+    --config 'profile.release.strip="symbols"' "$@"
 binary=${CARGO_TARGET_DIR:-$repo/host/target}/release/djinn
 expected=$(printf '{"version":"%s","commit":"%s","dirty":%s}' "$DJINN_BUILD_VERSION" \
     "$commit" "$([[ $dirty = 1 ]] && echo true || echo false)")
