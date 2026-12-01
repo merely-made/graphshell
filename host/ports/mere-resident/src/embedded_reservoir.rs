@@ -467,7 +467,15 @@ impl EmbeddedOwner {
         let own = crate::applications::grant_for(&options.application, &options.declaration, None);
         let others = options.grants.iter().filter(|grant| grant.app != options.application).cloned();
         crate::applications::install(&grants, others.chain([own]).collect());
-        grants.update(|routes| routes.serve(ResidentReservoir::route()));
+        grants.update(|routes| {
+            routes.serve(ResidentReservoir::route());
+            // The broker delegates custody to the same Keeper. Admission still
+            // requires both the application's declaration and the owner's grant.
+            routes.serve(ostiary::route::ResidentEndpointRoute::new(
+                castellan_client::custody::CUSTODY_ROUTE,
+                crate::resident_reservoir::RESIDENT_RESERVOIR_NOTICE_POLL,
+            ).expect("the custody route is valid"));
+        });
         let tasks = ResidentTasks::new();
         let mut transport = DomainTransport::default();
         let prepared = tasks.scope(transport.prepare(

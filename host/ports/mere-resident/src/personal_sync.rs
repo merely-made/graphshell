@@ -243,6 +243,8 @@ pub async fn start<P: IdentityProvider + ?Sized>(
     if !peer_hints.is_empty() {
         tracing::info!(hints = peer_hints.len(), "seeding stored dial hints");
     }
+    let sole_creator = sync.encrypted && peer_tickets.is_empty()
+        && paired_nodes.is_empty() && roots.len() == 1;
     let host = Arc::new(
         PersonalSyncHost::open_with_blob_custody(
             identity,
@@ -263,6 +265,12 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         )
         .await?,
     );
+    // A first device can serve an encrypted domain as soon as startup returns.
+    // The pairing watcher runs later. Devices with peers retain the normal
+    // reconciliation window to discover the existing group before creating one.
+    if sole_creator {
+        ensure_encryption(&host, &sync).await;
+    }
     // node_id is per-graph derived, so it is unlinkable across graphs and safe
     // to leave in a log that sits on disk. The master root is NOT: it is the
     // one identifier common to every graph this profile joins, so it is

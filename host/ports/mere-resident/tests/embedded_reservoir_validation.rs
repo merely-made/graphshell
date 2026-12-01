@@ -25,7 +25,7 @@ use std::time::Duration;
 
 use armillary::tasks::ResidentTasks;
 use castellan::authority::PersonaeHost;
-use castellan::custody::{IdentityVault, InMemoryStorage, Profile};
+use castellan::custody::{IdentityStorage, IdentityVault, InMemoryStorage, Profile};
 use chirograph::{
     CarrierRequestBody, CarrierResponseBody, IntentInvocation, IntentResult, ProjectionSnapshot,
 };
@@ -89,15 +89,15 @@ fn options(root: &Path, address: &str) -> ReservoirAttachmentOptions {
     }
 }
 fn identity() -> Arc<dyn dramatis_resident::custody_host::ResidentCustody> {
+    let profiles = InMemoryStorage::new();
+    let profile = Profile::new(
+        ProfileId("v35-fixture".into()),
+        "V3/V5 fixture",
+        Ed25519Keypair::from_seed([0x35; 32]),
+    );
+    profiles.save_profile(&profile).unwrap();
     Arc::new(PersonaeHost::new(
-        IdentityVault::with_profile(
-            InMemoryStorage::new(),
-            Profile::new(
-                ProfileId("v35-fixture".into()),
-                "V3/V5 fixture",
-                Ed25519Keypair::from_seed([0x35; 32]),
-            ),
-        ),
+        IdentityVault::with_profile(profiles, profile),
         None,
         VaultProtectionView::Ephemeral,
     ))
@@ -505,3 +505,6 @@ async fn child_serves_the_registered_domain() {
         calls.load(Ordering::SeqCst)
     );
 }
+
+#[path = "support/embedded_cold_start.rs"]
+mod first_device;
