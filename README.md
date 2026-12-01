@@ -52,8 +52,8 @@ Distillery's crates from distillery.git; nothing else comes from mere.git.
 | `ports/moot` | `mere-moot` |
 | `ports/pelt/core`, `ports/pelt/desktop`, `ports/tabard/workshop` | `pelt-core`, `pelt-desktop`, `tabard-workshop` |
 
-Beside the members: `support/patches/` holds the patched `light-file-dialog` and
-`cubek-matmul` that the root's `[patch.crates-io]` table points at,
+Beside the members: `support/patches/` holds the patched `light-file-dialog`
+that the root's `[patch.crates-io]` table points at,
 `support/run_resident_*.ps1` drive resident receipt runs, and
 `testing/moot-ocapn-coop` is a standalone check of `mere-moot`'s co-op sources
 with its own lock.

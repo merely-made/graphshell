@@ -18,7 +18,6 @@ relicensed, and nothing here receives a Merely copyright line.
 
 | Path | License | Upstream | Notice files |
 |---|---|---|---|
-| `host/support/patches/cubek-matmul` | MIT OR Apache-2.0 | [tracel-ai/cubek](https://github.com/tracel-ai/cubek) | `LICENSE-MIT`, `LICENSE-APACHE` in-tree; source and patch provenance in `MERE-PATCH.md` |
 | `host/support/patches/light-file-dialog` | Zlib | [wengchengjian/light-file-dialog](https://github.com/wengchengjian/light-file-dialog), 3.21.3 with local dialog fixes | License and attribution in `README.md` and `Cargo.toml`, exact import and patch provenance in `UPSTREAM.json` |
 | `host/ports/pelt/examples/resources` | MPL-2.0 | [servo/servo](https://github.com/servo/servo) (`resources/`), by way of genet | Servo's |
 

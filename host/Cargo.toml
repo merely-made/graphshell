@@ -58,8 +58,6 @@ members = [
     "ports/pelt/core",
 ]
 exclude = [
-    "support/patches/cubecl-core",
-    "support/patches/cubecl-ir",
     "support/patches/light-file-dialog",
 ]
 
@@ -547,16 +545,6 @@ muniment = { git = "https://github.com/merely-made/eidetic.git", branch = "main"
 # totp-rs master takes constant_time_eq 0.6 (PR #92, unreleased after 6.0.0), as dramatis
 # patches it, but its patch does not reach consumers. Remove when totp-rs releases it.
 totp-rs = { git = "https://github.com/constantoine/totp-rs", branch = "master" }
-# cubek-matmul 0.3.1: retain packed Q4 execution on 48-KiB workgroup devices
-# by reducing unit stage partitions after register partitions reach one.
-# Remove when upstream selection admits the same bounded packed-weight rows.
-cubek-matmul = { path = "support/patches/cubek-matmul" }
-# cubecl-core 0.12.0-pre.2 as released, its cubecl-macros row bounded below
-# pre.3: Burn 0.23.0-pre.2 holds cubecl =0.12.0-pre.2, and macros pre.3 emit
-# code cubecl-ir pre.2 lacks (long-runs D27). Remove when Burn releases a
-# version taking cubecl pre.3.
-cubecl-core = { path = "support/patches/cubecl-core" }
-cubecl-ir = { path = "support/patches/cubecl-ir" }
 # rust-ipns 0.9.0 (its latest release) takes libp2p-identity 0.2, which holds
 # the elliptic-curve 0.13 / ed25519-dalek 2 / rand 0.8 stack. Upstream main
 # already takes libp2p-identity 0.3 (9e3dcb37); the row leaves when that releases.
