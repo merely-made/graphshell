@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-11-30: L1 to L3 landed; the Burn pre.3 move (D29) is next, then L4. Forks ruled D1 to D29.
+**Status:** 2026-11-30: L1 to L3 landed; the Burn pre.3 move (D29) is next, then L4. Forks ruled D1 to D30.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -420,6 +420,19 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   vendored patches, and against doing the move inside L3. Outcome: retires D27 when it lands.
 
   Links: draws on long-runs D27 · plans long-runs L3 · summary A prerelease break is fixed by moving the family forward, not by holding it back.
+
+- **D30. The Burn move's duplicates go on the convergence watch list (Mark, 2026-11-30):** burn-autodiff
+  0.23.0-pre.3 alone takes parking_lot 0.13 (only `Mutex` and `MutexGuard`), while Burn's own cubecl-environment,
+  wgpu 30.0.2, dashmap, string_cache and acto hold 0.12 at their latest releases, so distillery's duplicate ban failed
+  on parking_lot, parking_lot_core, lock_api and redox_syscall. Graphshell's hook became `house convergence` the same
+  day (208905b9, Eidetic's convergence plan P3), which fails only a duplicate inside the convergence set; parking_lot
+  is outside it. "Distillery adopts convergence (Recommended)": distillery runs the same check (it landed as c8a459b
+  from the one-version rollout), and the duplicate is watch-listed in `duplicates.toml`, not patched or skipped.
+  Against a burn-autodiff patch held to 0.12 as D26 held dirs-sys, and against four stopgap skips. Outcome: refines
+  D26: a duplicate outside the convergence set is watched, not patched; D26's dirs-sys patch is for the
+  one-version rollout to revisit. Seiche's conatus moves with the family under D29.
+
+  Links: draws on long-runs D26, long-runs D29 · plans long-runs L3 · summary Duplicates outside the convergence set are watched, not patched.
 
 ## Open questions
 
