@@ -5,6 +5,8 @@ an application that shows other applications (a host) and an application that ca
 be shown (a guest), and above it the toolkit a host is built from. Mere is the
 engine underneath; applications such as Turnstone sit on top.
 
+<!-- Image slot: assets/screenshots/pelt-tiles.png, a current Pelt capture. Pelt lives in host/ports/pelt, and its only screenshots are in genet. -->
+
 The repository has two Cargo workspace roots, each with its own lock.
 
 ## The contract root (`crates/`)
@@ -35,22 +37,24 @@ directory to dependents' build scripts through Cargo `links` metadata
 
 The host toolkit and the resident assembly. The crates keep the subpaths they
 had in Mere. The root names the contract crates by path (`../crates/<name>`), the
-engine's five crates (`mere-kernel`, `mere-rdf`, `catchment`, `pandect`,
-`mere-facts`) from mere.git, `pictograph` and `emblem` from emblem.git, and
+engine's six crates (`mere`, `mere-ontology`, `mere-shacl`, `catchment`,
+`pandect`, `mere-facts`) from mere.git, `pictograph` and `emblem` from emblem.git, and
 Distillery's crates from distillery.git; nothing else comes from mere.git.
 
 | Path | Crates |
 |---|---|
-| `crates/cambium/` | `cambium`, `meristem`, `sprigging`, `backstep`, `workbench`, `mandrake`, `cambium-rootstock`, `cambium-desktop`, `cambium-web`, `cambium-winit`, `cambium-a11y`, `mere-view`, `mere-overmap`; `scenes/scenograph` and `scenes/scenomise` |
+| `crates/cambium/` | `cambium`, `meristem`, `sprigging`, `backstep`, `workbench`, `mandrake`, `cambium-rootstock`, `cambium-desktop`, `cambium-web`, `cambium-winit`, `cambium-a11y`, `mere-view`, `mere-overmap`, `sheet-leaf`; `scenes/scenograph` and `scenes/scenomise` |
 | `crates/canvas/cartography` | `mere-cartography`, the canvas, with the backdrop studies it ships (`backdrops/`) |
 | `crates/forme/uxtree` | `uxtree` |
-| `crates/graphshell/` | `graphshell-door`, `graphshell-host`, `graphshell-client-tests` |
-| `crates/incipit`, `crates/platen/platen` | `incipit`, `platen` |
-| `crates/script/` | `app-host`, `authority-host`, `block-host`, `block-adapter`, `document-host`: the component hosts over the WIT world; their test guests build for `wasm32-wasip2` |
-| `crates/system/` | `djinn-testkit`, `mere-fetch`, `mere-registry`, `settings-wit`, `mere-surface-api`, `tabard`, `ux-events` |
+| `crates/graphshell/` | `graphshell-door`, `graphshell-host`, `graphshell-rdf-trail`, `graphshell-client-tests` |
+| `crates/incipit`, `crates/platen/platen` | `incipit` (with `incipit-graph` and `incipit-session`), `platen` |
+| `crates/script/` | `app-host`, `authority-host`, `block-host`, `block-adapter`, `document-host`, `mod-host`: the component hosts over the WIT world; their test guests build for `wasm32-wasip2`. Also `mod-targets` and `command-packs` |
+| `crates/system/` | `djinn-testkit`, `mere-fetch` (with `mere-ipfs-reader`), `mere-registry`, `settings-wit`, `mere-surface-api`, `tabard`, `ux-events` |
 | `ports/mere-resident` | `mere-resident`, the resident assembly |
 | `ports/moot` | `mere-moot` |
+| `ports/mere-cli` | `mere-cli`, the query and serve command-line tool |
 | `ports/pelt/core`, `ports/pelt/desktop`, `ports/tabard/workshop` | `pelt-core`, `pelt-desktop`, `tabard-workshop` |
+| `testing/cambium-embed` | `cambium-embed` |
 
 Beside the members: `support/patches/` holds the patched `light-file-dialog`
 that the root's `[patch.crates-io]` table points at,
@@ -75,7 +79,7 @@ the consumer's lock records the revision.
 
 ## Building
 
-The toolchain is pinned in `rust-toolchain.toml`, with the `wasm32-unknown-unknown`
+The toolchain is `stable`, set in `rust-toolchain.toml`, with the `wasm32-unknown-unknown`
 and `wasm32-wasip2` targets.
 
 ```
@@ -89,7 +93,7 @@ bans check on `host/` with `host/deny.toml`.
 
 ## What is not here
 
-The engine (Mere's five crates) is in mere.git. Turnstone is the native
+The engine is in mere.git. Turnstone is the native
 resident graph application. Its `ports/graphshell` workspace area contains
 `graphshell-blocks`, `graphshell-dramatis-pane`, the browser companion and
 the reference fixtures. `graphshell-mcp` also lives in Turnstone. Djinn
