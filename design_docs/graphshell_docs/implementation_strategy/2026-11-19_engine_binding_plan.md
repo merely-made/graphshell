@@ -1,6 +1,6 @@
 # Engine binding plan: a host view names the Mere revision it shows
 
-**Status:** 2026-11-29: E1 to E4 are built and tested. `MereHost` holds a `PinnedView`, builds
+**Status:** 2026-12-01: E1 to E4 are built and tested. `MereHost` holds a `PinnedView`, builds
 scenes from that graph and stamps the engine's session, cursor and digest; stale intents name the
 current engine revision. E3 checks dropped, reordered and divergent deltas, resumes from the
 acknowledged identity, and falls back to a fresh keyframe. D206 withdraws retained-delta serving
@@ -11,8 +11,8 @@ kept-source binding are built. The host binding seam is in production source, an
 cover E1–E4 and P8's probes. The 2026-11-29 published-main rerun at Graphshell 8cfdeef9 passed
 the pinned-view tests (3), stale-intent test (1), full Resource-quad arrangement test (1), and all
 five envelope/schema/vector tests; exact locks and names are in
-`Code/testing/engine-split/p8_closeout/report.md`. No current product calls `show_pinned`, so
-historical-view selection remains a product integration task.
+`Code/testing/engine-split/p8_closeout/report.md`. Turnstone now selects a saved revision for a kept-source finding through
+`pinned_shacl`. User selection of a historical workspace scene through `show_pinned` remains open.
 
 **For:** Graphshell's half of the engine-to-workspace contract
 (`mere/design_docs/mere_docs/technical_architecture/2026-11-16_engine_workspace_contract.md`). The
@@ -96,9 +96,13 @@ milestone: a page's claims to a SHACL finding"), cited and not copied.
 
 The native L1 slice uses `graphshell_host::pinned_shacl`. It reads one named capture's claims and
 block evidence from a `PinnedView`, validates that capture's graph, and holds the pin with the
-report and engine revision. Before opening evidence, the caller reads its authoritative session
-head and supplies it to Graphshell's revision check. Historical reports stay readable when their
-evidence actions become stale. The scene envelope and its intent routing remain in E1 and E2.
+report and engine revision. Before opening evidence from a live report, the caller checks the
+authoritative session head. After an independent edit, the live report stays readable and its
+evidence action is refused. Turnstone's saved-revision picker verifies the stored session, cursor
+and digest, revalidates with the saved shapes, and opens the original source block read-only.
+On 2026-12-01 a fresh offline process reopened cursor 1 and its `river` block. Returning to live
+selected cursor 2. [Turnstone native receipt](https://github.com/merely-made/turnstone/blob/575558bbb0d3993ba15aa87cc7538d57a8075808/design_docs/2026-10-28_graphshell_host_plan.md#l1-a-pages-claims-to-a-shacl-finding)
+The scene envelope and its intent routing remain in E1 and E2.
 
 ## Decisions
 
