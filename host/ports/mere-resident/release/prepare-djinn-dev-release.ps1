@@ -13,6 +13,7 @@ param(
     [Parameter(Mandatory)] [string] $ReleaseDirectory,
     [ValidatePattern('^[a-z0-9][a-z0-9-]*$')] [string] $Target = 'djinn-resident-linux-x86_64',
     [ValidatePattern('^[a-z0-9][a-z0-9-]*$')] [string] $Product = 'djinn-resident-dev',
+    [ValidatePattern('^/[A-Za-z0-9._/-]+$')] [string] $Feed = "/var/lib/luggage/$Product/feed",
     [string] $Manifester = (Get-Command luggage-manifest.exe -CommandType Application).Source
 )
 
@@ -25,7 +26,7 @@ $sign = Join-Path $PSScriptRoot 'sign-djinn-dev-release.ps1'
 & $sign -Path $artifactCopy | Out-Null
 $manifest = Join-Path $ReleaseDirectory 'luggage.json'
 & $Manifester --artifact $artifactCopy --version $Version --format external --target $Target `
-    --signature "$artifactCopy.sig" --url "file:///var/lib/luggage/$Product/feed/djinn" --out $manifest
+    --signature "$artifactCopy.sig" --url "file://$Feed/djinn" --out $manifest
 if ($LASTEXITCODE -ne 0) { throw "luggage-manifest exited with $LASTEXITCODE." }
 & $sign -Path $manifest | Out-Null
 [pscustomobject]@{

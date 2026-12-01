@@ -181,7 +181,13 @@ impl Linux {
         self.owned_file(path, false)?;
         let mut file = fs::File::open(path)?;
         let mut hasher = Sha256::new();
-        io::copy(&mut file, &mut hasher)?;
+        let mut block = vec![0; 1 << 20];
+        loop {
+            match file.read(&mut block)? {
+                0 => break,
+                read => hasher.update(&block[..read]),
+            }
+        }
         Ok(hasher
             .finalize()
             .iter()
@@ -416,8 +422,9 @@ pub fn run(mut command: Command, input: Option<&mut dyn Read>, limit: Duration) 
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let mut stdout = child.stdout.take().expect("stdout is piped");
-    let mut stderr = child.stderr.take().expect("stderr is piped");
+    let (Some(mut stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
+        return Err(refuse!("the child's output was not piped"));
+    };
     let out = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         stdout.read_to_end(&mut bytes).map(|_| bytes)
@@ -427,7 +434,9 @@ pub fn run(mut command: Command, input: Option<&mut dyn Read>, limit: Duration) 
         stderr.read_to_end(&mut bytes).map(|_| bytes)
     });
     if let Some(input) = input {
-        let mut stdin = child.stdin.take().expect("stdin is piped");
+        let Some(mut stdin) = child.stdin.take() else {
+            return Err(refuse!("the child's input was not piped"));
+        };
         let copied = io::copy(&mut input.take(owner::MAX_BINARY + 1), &mut stdin);
         drop(stdin);
         if let Err(error) = copied {

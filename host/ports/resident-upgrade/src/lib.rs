@@ -18,6 +18,10 @@
 //! health-checks it; a journal left by an interrupted swap is rolled back on
 //! the next call. A [`Platform`] supplies the steps; Linux's is [`linux`].
 
+// Every fallible step returns this crate's `Error`, whose message is the
+// refusal the receiver logs; a per-function `# Errors` would repeat it.
+#![allow(clippy::missing_errors_doc)]
+
 use std::fmt;
 use std::fs;
 use std::io::{self, Read, Write};
