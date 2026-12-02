@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg (T-PC, Y-PC, S-PC) landed; L5's Windows leg (D34) is next, then macOS. Forks ruled D1 to D53.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg (T-PC, Y-PC, S-PC) landed; L5's Windows leg (D34) is next, then macOS. Forks ruled D1 to D56.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D53.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D56.
 
 ## Decisions
 
@@ -644,6 +644,32 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   Mark's. Against running only O-PC's two pushes, and against keeping D4. Outcome: refines D4.
 
   Links: draws on long-runs D4, long-runs D36 · plans long-runs L5 · summary Dev pushes are the lanes' to run; elevation and the fleet key stay Mark's.
+
+- **D54. The LAN run pairs the installed residents on a throwaway graph and undoes it (Mark, 2026-12-02):** neither
+  installed resident has sync configured (`sync: null` on O-PC and T-PC), and with none a resident starts no transport
+  or mDNS (`personal_sync.rs:152`). "Throwaway graph, then undo (Recommended)": both settings files are saved, set to a
+  graph `long-runs-l5-lan`, and the residents paired node to node as the two-instance tests do (no ticket, relay or
+  hint); each restarts, told first; the run passes when both see each other on an active direct LAN path within 90 s;
+  then the settings are restored, both restart again, and the empty graph stores go. Against staying paired, which is
+  the pairing plan's ground, and against deferring the run to it. Outcome: *New.*
+
+  Links: draws on long-runs D1 · plans long-runs L5 · summary The LAN check pairs the real residents briefly and leaves them as they were.
+
+- **D55. Both residents run one commit for the LAN run (Mark, 2026-12-02):** T-PC ran b41979d2 and O-PC 8ce8544a, 27
+  Graphshell commits apart, the sync host among them. "Push 8ce8544a to T-PC first (Recommended)": the lane builds it on
+  T-PC and pushes it under D53, its version newer than the broken release in T-PC's feed; the login is the fleet
+  operator SSH key, as D44's checks used, and the fleet publisher key is not involved. Against a run across both
+  commits, whose failure would not say which side caused it. Outcome: applies D53.
+
+  Links: draws on long-runs D53, long-runs D44 · plans long-runs L5 · summary The two residents meet at one commit.
+
+- **D56. If T-PC's firewall keeps mDNS out, Mark opens it (Mark, 2026-12-02):** T-PC's firewalld zone opens UDP and
+  TCP 1025 to 65535 but not the `mdns` service (5353); avahi answers O-PC's queries, but the resident's own socket is
+  not shown to hear O-PC. "Bring you the sudo command (Recommended)": if it does not, the lane returns with the
+  evidence and `sudo firewall-cmd --permanent --zone=FedoraWorkstation --add-service=mdns && sudo firewall-cmd
+  --reload` for Mark. Against counting a relay-only connection, which is not mDNS first contact. Outcome: *New.*
+
+  Links: draws on long-runs D54 · plans long-runs L5 · summary A missing mDNS opening on T-PC is Mark's sudo step, not a relay workaround.
 
 ## Open questions
 
