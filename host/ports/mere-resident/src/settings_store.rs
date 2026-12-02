@@ -145,12 +145,9 @@ impl LegacySettingsFields {
                     .snapshot_idle_refresh
                     .unwrap_or(defaults.snapshot_idle_refresh),
                 snapshot_byte_cap_mb: self.snapshot_byte_cap_mb,
-                // Not a legacy key: this migration reads pre-split files, and
-                // nothing wrote a cascade budget before it existed.
-                cascade_budget: defaults.cascade_budget,
-                // Phrase recall also post-dates the split settings store.
-                recall_ngram_max_order: defaults.recall_ngram_max_order,
-                recall_vector_weight: defaults.recall_vector_weight,
+                // Every later setting post-dates the pre-split files this
+                // migration reads, so it takes its default.
+                ..defaults
             }
         });
         let device = self
