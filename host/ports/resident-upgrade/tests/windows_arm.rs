@@ -3,8 +3,8 @@
 
 //! The Windows arm's whole transaction against a stand-in resident run by a
 //! real `wscript.exe` loop, as the `djinn-resident` task runs the real one;
-//! only Task Scheduler's start and end are replaced (by starting and ending
-//! that `wscript.exe`). This test executable is its own stand-in: launched
+//! Task Scheduler's start and end are replaced (by starting and ending that
+//! `wscript.exe`), `ssh-add` is this stand-in too, and the waits are shorter. This test executable is its own stand-in: launched
 //! with a resident's arguments it acts as one, reading the version it
 //! reports from a marker appended to its own file, and each copy gets a
 //! link time of its own in its headers, as separate builds have.
@@ -55,7 +55,10 @@ pub fn stand_in(args: &[String]) -> Option<ExitCode> {
         args.get(at + 1).map(PathBuf::from)
     };
     match args.first().map(String::as_str) {
-        Some("-l") => Some(if std::env::var("SSH_AUTH_SOCK").as_deref() == Ok("answering") {
+        // Windows' own `ssh-add` fails unless ProgramData is named.
+        Some("-l") => Some(if std::env::var("SSH_AUTH_SOCK").as_deref() == Ok("answering")
+            && std::env::var_os("ProgramData").is_some_and(|dir| Path::new(&dir).is_dir())
+        {
             ExitCode::SUCCESS
         } else {
             ExitCode::from(2)

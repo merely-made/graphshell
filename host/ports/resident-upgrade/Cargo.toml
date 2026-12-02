@@ -13,6 +13,10 @@ name = "djinn-resident-upgrade"
 path = "src/main.rs"
 
 [[test]]
+name = "apply_script"
+harness = false
+
+[[test]]
 name = "windows_arm"
 harness = false
 
