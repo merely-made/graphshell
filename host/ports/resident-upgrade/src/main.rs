@@ -85,11 +85,7 @@ fn run(args: &[String]) -> djinn_resident_upgrade::Result<()> {
     let config: Config = serde_json::from_slice(&windows::read_plain(&home.join(windows::CONFIG))?)?;
     let state = home.join(windows::STATE);
     windows::plain_dir(&state)?;
-    let lock = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(state.join("lock"))?;
-    lock.lock()?;
+    let _lock = windows::hold_lock(&state)?;
     let upgrade = Upgrade {
         platform: Windows::new(&config)?,
         journal: Journal::new(&state),

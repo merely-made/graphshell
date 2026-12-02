@@ -89,6 +89,19 @@ pub fn read_plain(path: &Path) -> Result<Vec<u8>> {
     Ok(fs::read(path)?)
 }
 
+/// Hold the adapter's lock in `state` until the returned file is dropped,
+/// so one transaction runs at a time. Windows locks only a file opened for
+/// reading or writing; one opened to append alone is refused.
+pub fn hold_lock(state: &Path) -> Result<fs::File> {
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(state.join("lock"))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
 /// The Windows directory's `System32`, from `SystemRoot` when it is
 /// absolute.
 pub fn system_directory() -> PathBuf {

@@ -210,6 +210,17 @@ fn stop_ends_a_deaf_resident_and_refuses_a_relaunch() {
     }
 }
 
+/// The lock is held, and a second holder is refused while it is.
+#[test]
+fn one_transaction_holds_the_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let held = hold_lock(dir.path()).unwrap();
+    let other = fs::OpenOptions::new().write(true).open(dir.path().join("lock")).unwrap();
+    assert!(other.try_lock().is_err());
+    drop(held);
+    other.try_lock().unwrap();
+}
+
 /// The adapter runs as the owner; a test run is not elevated either.
 #[test]
 fn this_process_is_not_elevated() {
