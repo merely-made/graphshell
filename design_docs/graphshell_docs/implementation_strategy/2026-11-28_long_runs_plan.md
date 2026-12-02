@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg (T-PC, Y-PC, S-PC) landed; L5's Windows leg (D34) is next, then macOS. Forks ruled D1 to D57.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D61.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D57.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D61.
 
 ## Decisions
 
@@ -682,6 +682,40 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D55, long-runs D53 · plans long-runs L5 · summary The LAN run uses a landed commit on both hosts.
 
+- **D58. T-PC is repaired forward, on a copy first (Mark, 2026-12-02):** the first development update closed T-PC's
+  reservoir and lost its Knot route (Findings). The reservoir file was last written as the old resident shut down.
+  "Fix forward, on a copy first (Recommended)": the reservoir is backed up, a one-shot redb 2 to v3 upgrade is proved on
+  a copy with the new build and then applied, and `knot-editor` is installed on T-PC; both stay unavailable there until
+  then. Nothing is pushed to Y-PC or S-PC before it. Against putting c5387a88 back from Y-PC, alone or before the fix.
+  Outcome: *New.*
+
+  Links: plans long-runs L5 · summary A store the new build cannot read is migrated on a copy before the real one.
+
+- **D59. An update must keep the services the resident had, and the last different build (Mark, 2026-12-02):** the
+  adapter's health check read the version, ready, the agent and the running file, so it passed two residents that had
+  lost services; and it keeps one previous binary, so the broken N+2 replaced O-PC's original e8609ccb with N+1.
+  Mark took both: "Compare services": the resident reports what it offers (reservoir, routes, admitted applications)
+  over `--resident-status`, and the adapter rolls back when the new one lost any; "Keep the last different build": a
+  failed install does not replace the kept binary, and the build from before the first development update is kept until
+  Mark says otherwise. Outcome: refines D40.
+
+  Links: draws on long-runs D40, long-runs D51 · plans long-runs L5 · summary Healthy means nothing the resident offered is missing.
+
+- **D60. The LAN failure is probed after the repairs (Mark, 2026-12-02):** the two residents made no contact in 90 s
+  (Findings). "After the repairs, probe O-PC (Recommended)": then a small probe on the same mDNS crate, with debug
+  logging, shows which interface it sends from; it is a new program on port 5353, so a firewall rule and perhaps a
+  prompt are expected. D56's `firewall-cmd` is not to be run: T-PC heard O-PC's mDNS. Against raising the installed
+  resident's log level, and against closing the leg without the run. Outcome: refines D54 and D56.
+
+  Links: draws on long-runs D54, long-runs D56 · plans long-runs L5 · summary The mDNS silence is found with a probe, once the residents are whole.
+
+- **D61. The LAN run's leftovers go at the next restart (Mark, 2026-12-02):** D54 did not name `content/scope-owners.json`
+  (both hosts, new, naming only the throwaway graph), nor O-PC's empty `receipts\inbox\processing` folder and 0-byte
+  `default.json.lock`. "Delete at the next restart (Recommended)": removed while the residents are stopped for the
+  repairs, each checked again to name only the throwaway graph. Against leaving them. Outcome: refines D54.
+
+  Links: draws on long-runs D54 · plans long-runs L5 · summary What the LAN run left is removed with the residents stopped.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -809,6 +843,25 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   with a certificate, at every reading on O-PC, and the `-L` hash differed at every reading, restart or none.
   Re-issued certificates are the likely cause, not a checked one; the key fingerprints are what the check compares.
 
+- **The development updates cost both residents services, and the checks passed them** (L5, 2026-12-02):
+  - T-PC, from N+1's start at 2026-12-01 23:52:12: "resident reservoir unavailable ... written by redb 2 (file format
+    v2)", since muniment refuses it and does not migrate (Eidetic b793dd1, 2026-11-13). The old resident logged the
+    reservoir and the Knot route open on 2026-11-28. `reservoir.redb` is 3,686,400 bytes, last written 23:52:12.881
+    (sha256 0886a764), between the old resident's shutdown line and the new one's first. Knot left the resident for a
+    supervised `knot-editor` on 2026-11-08 (b925dcfc); T-PC has none installed, and the resident retries about 640
+    times an hour.
+  - O-PC, after N+1 at 10:58: "turnstone is not an application this device admits" 241 times, 11:05:29 to 11:42:20, and
+    nowhere earlier in a log from 2026-10-23. Turnstone was not running when this was read, so whether 0ea0ef3e refuses
+    it too is not known. The "native messaging JSON failed" lines start on 2026-11-26 and are older.
+  - The old builds: c5387a88 is on Y-PC and S-PC, both still running it. O-PC's e8609ccb was not found in
+    `%LOCALAPPDATA%\Djinn`, nor by its size within six levels of `Code/testing`, `archive`, `worktrees`, Dramatis,
+    Graphshell and `C:/t`.
+- **The LAN run** (L5, 2026-12-02, the lane's measurements): both residents on 0ea0ef3e, graph f538696f, paired node to
+  node, no relays or hints; at 90 s O-PC's directory showed T-PC not connected, with no path, and each log's one peer
+  line said `addressed=0 connected=0`. In 45 s T-PC heard 20 mDNS packets from O-PC's Windows resolver, 117 from its own
+  resident and none of `_p2pandav1` from O-PC's. Why is not known, nor whether O-PC hears T-PC. T-PC's `djinn-devices`
+  is from 2026-11-01 and fails against this resident, so its side was never read.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -917,3 +970,13 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   refused by the allowlist, the resident's product answering. Left: no release has gone to Y-PC's or S-PC's residents
   (each needs its own dev build); T-PC's feed still holds the broken N+2 as published; the Macs keep the one-policy
   command until the macOS leg; then Windows (D34) and macOS (D37).
+- 2026-12-02: L5's Windows leg landed in code, with its LAN condition unmet and two residents short of services.
+  Eidetic f8e48aa and 4601ed5 (Luggage's receiver on Windows); Graphshell bf8f2227 to 0ea0ef3e (the adapter's Windows
+  arm, the Windows dev release scripts, and the tests D57's controls asked for). O-PC went from e8609ccb to
+  0.0.3-dev.20261202122021 (8ce8544a), a broken 0.0.3-dev.20261202133252 was rolled back, and both O-PC and T-PC then
+  took 0.0.3-dev.20261202163303 (0ea0ef3e) through their own routes. O-PC's firewall: one rule names `djinn.exe` (Mark's,
+  D5 (10)); filter counts 976 and later 988 unchanged across each update, and none drawn by `djinn.exe`. Custodians, vault
+  files and agent keys unchanged. The LAN run failed (D60) and its settings were restored byte for byte. Corrects the
+  entries above: T-PC's N+1 and O-PC's were reported good on version, readiness and files alone, and both had lost
+  services (Findings, D58, D59). Next: the repairs, then the LAN probe, then macOS (D37). Nothing goes to Y-PC or S-PC
+  until the repairs land.

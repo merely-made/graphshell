@@ -960,6 +960,33 @@ summary = "The LAN run uses a landed commit on both hosts."
 draws_on = ["long-runs D53", "long-runs D55"]
 plans = ["long-runs"]
 
+[decisions."long-runs D58"]
+title = "T-PC is repaired forward, on a copy first (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "A store the new build cannot read is migrated on a copy before the real one."
+plans = ["long-runs"]
+
+[decisions."long-runs D59"]
+title = "An update must keep the services the resident had, and the last different build (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Healthy means nothing the resident offered is missing."
+draws_on = ["long-runs D40", "long-runs D51"]
+plans = ["long-runs"]
+
+[decisions."long-runs D60"]
+title = "The LAN failure is probed after the repairs (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "The mDNS silence is found with a probe, once the residents are whole."
+draws_on = ["long-runs D54", "long-runs D56"]
+plans = ["long-runs"]
+
+[decisions."long-runs D61"]
+title = "The LAN run's leftovers go at the next restart (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "What the LAN run left is removed with the residents stopped."
+draws_on = ["long-runs D54"]
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
