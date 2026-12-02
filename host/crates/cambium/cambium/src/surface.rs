@@ -24,7 +24,7 @@ use meristem::View;
 use sprigging::LeafRegistry;
 
 use crate::{
-    DomHandle, FocusExit, GenetAppRunner, GenetCtx, GenetElement, HoverEvent, KeyEvent,
+    DetailSection, DomHandle, FocusExit, GenetAppRunner, GenetCtx, GenetElement, HoverEvent, KeyEvent,
     PointerClick, PointerEvent, WheelEvent,
 };
 
@@ -60,6 +60,16 @@ pub enum ResolvedSurfaceEvent {
     PointerUp(PointerEvent),
     Hover { target: NodeId, event: HoverEvent },
     Wheel { target: NodeId, event: WheelEvent },
+}
+
+/// What a session is showing, for a host pane that follows it (an inspector,
+/// a title). Sections render through [`detail_panel`](crate::detail_panel).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SurfaceRecord {
+    /// The product's own identifier for the record, when it has one.
+    pub id: Option<String>,
+    pub title: String,
+    pub sections: Vec<DetailSection>,
 }
 
 /// An object-safe retained product surface.
@@ -107,6 +117,14 @@ pub trait RetainedSurfaceSession {
     fn leaves(&mut self) -> Option<&mut LeafRegistry<u64>> {
         None
     }
+
+    /// The record this session currently presents to followers, read by the
+    /// host after it syncs or dispatches. The provided method returns `None`:
+    /// the session publishes nothing. Added 2026-12-01 (Turnstone synthesis
+    /// plan D4, D7); additive to v1.
+    fn published_record(&self) -> Option<SurfaceRecord> {
+        None
+    }
 }
 
 /// A generic retained-session wrapper around one concrete [`GenetAppRunner`].
@@ -130,6 +148,7 @@ where
     viewport_sync: ViewportSync,
     action_effects: ActionEffects,
     leaves: Option<LeafRegistry<u64>>,
+    record: Option<Box<dyn Fn(&State) -> Option<SurfaceRecord>>>,
 }
 
 impl<State, Logic, V, Action, ViewportSync, ActionEffects>
@@ -157,6 +176,7 @@ where
             viewport_sync,
             action_effects,
             leaves: None,
+            record: None,
         }
     }
 
@@ -164,6 +184,16 @@ where
     /// places with `custom_leaf`. See [`RetainedSurfaceSession::leaves`].
     pub fn with_leaves(mut self, leaves: LeafRegistry<u64>) -> Self {
         self.leaves = Some(leaves);
+        self
+    }
+
+    /// Publish a record read from the session's state. See
+    /// [`RetainedSurfaceSession::published_record`].
+    pub fn with_record(
+        mut self,
+        record: impl Fn(&State) -> Option<SurfaceRecord> + 'static,
+    ) -> Self {
+        self.record = Some(Box::new(record));
         self
     }
 
@@ -278,6 +308,10 @@ where
 
     fn leaves(&mut self) -> Option<&mut LeafRegistry<u64>> {
         self.leaves.as_mut()
+    }
+
+    fn published_record(&self) -> Option<SurfaceRecord> {
+        self.record.as_ref()?(self.runner.state())
     }
 }
 
@@ -469,6 +503,12 @@ impl<S: RetainedSurfaceSession> RetainedSurfaceSession for ContainedSession<S> {
                 None
             },
         }
+    }
+
+    fn published_record(&self) -> Option<SurfaceRecord> {
+        self.read("published_record", None, |session| {
+            session.published_record()
+        })
     }
 }
 

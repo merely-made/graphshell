@@ -173,6 +173,60 @@ fn erased_sessions_retain_distinct_runner_state_and_dispatch_independently() {
 /// focusable as an effect, so the host can move on; with exits off it
 /// wraps, as standalone apps expect.
 #[test]
+fn a_session_publishes_a_record_from_its_state_only_when_asked_to() {
+    fn counting(dom: &DomHandle) -> GenetAppRunner<First, fn(&First) -> FirstView, FirstView, ()>
+    {
+        GenetAppRunner::new(
+            dom.clone(),
+            first_view as fn(&First) -> FirstView,
+            First {
+                count: 0,
+                width: 0.0,
+            },
+        )
+    }
+    fn record(state: &First) -> Option<SurfaceRecord> {
+        (state.count > 0).then(|| SurfaceRecord {
+            id: Some(format!("count:{}", state.count)),
+            title: "Counter".into(),
+            sections: vec![crate::DetailSection::new(
+                "Facts",
+                vec![crate::DetailRow::new("Count", state.count.to_string())],
+            )],
+        })
+    }
+
+    let silent = RunnerSurfaceSession::new(
+        descriptor("example.silent"),
+        counting(&fresh_dom()),
+        |_state: &First| SurfaceAvailability::Available,
+        |_state: &mut First, _viewport| {},
+        |_action: ()| Vec::new(),
+    );
+    assert_eq!(silent.published_record(), None);
+
+    let mut publishing = ContainedSession::new(
+        RunnerSurfaceSession::new(
+            descriptor("example.publishing"),
+            counting(&fresh_dom()),
+            |_state: &First| SurfaceAvailability::Available,
+            |_state: &mut First, _viewport| {},
+            |_action: ()| Vec::new(),
+        )
+        .with_record(record),
+    );
+    assert_eq!(publishing.published_record(), None, "nothing focused yet");
+    let root = publishing.root();
+    publishing.dispatch(ResolvedSurfaceEvent::Click {
+        target: root,
+        event: PointerClick::at((0.0, 0.0)),
+    });
+    let published = publishing.published_record().expect("a record after the click");
+    assert_eq!(published.id.as_deref(), Some("count:1"));
+    assert_eq!(published.sections[0].rows[0].value, "1");
+}
+
+#[test]
 fn a_session_reports_focus_leaving_past_its_edge() {
     let dom = fresh_dom();
     let noop: fn(&mut (), KeyEvent) = |_, _| {};
