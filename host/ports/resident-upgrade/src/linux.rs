@@ -233,11 +233,10 @@ impl Linux {
         let mut list = self.as_owner("ssh-add");
         list.arg("-l").env("SSH_AUTH_SOCK", endpoint);
         let output = run(list, None, Duration::from_secs(10))?;
-        let empty = String::from_utf8_lossy(&output.stdout).contains("has no identities");
-        match output.status.code() {
-            Some(0) => Ok(()),
-            Some(1) if empty => Ok(()),
-            _ => Err(refuse!("the owner's agent at {endpoint} did not answer")),
+        if agent_answered(output.status.code()) {
+            Ok(())
+        } else {
+            Err(refuse!("the owner's agent at {endpoint} did not answer"))
         }
     }
 }
@@ -247,6 +246,8 @@ impl Linux {
 struct Status {
     pid: u32,
     ready: bool,
+    #[serde(default)]
+    lock: Option<String>,
     #[serde(default)]
     build: Option<Build>,
     endpoints: Endpoints,
@@ -302,6 +303,7 @@ impl Platform for Linux {
         Ok(Probe {
             pid,
             version: status.build.map(|build| build.version),
+            locked: status.lock.as_deref() == Some("locked"),
         })
     }
 
@@ -396,6 +398,13 @@ pub fn owner_command(owner: &Owner, program: impl AsRef<std::ffi::OsStr>, drop: 
         command.uid(owner.uid).gid(owner.gid);
     }
     command
+}
+
+/// Whether `ssh-add -l` reached an agent (D48): 0 lists keys, and 1 is any
+/// reply the agent gave, an empty list or a refusal (a locked vault's
+/// agent refuses); 2 and anything else mean no agent answered.
+pub fn agent_answered(code: Option<i32>) -> bool {
+    matches!(code, Some(0 | 1))
 }
 
 fn checked(output: Output, what: &str) -> Result<Output> {

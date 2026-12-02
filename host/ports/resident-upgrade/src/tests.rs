@@ -21,6 +21,7 @@ struct State {
     running: Vec<u8>,
     restarts: Vec<Vec<u8>>,
     fail_swap: bool,
+    locked: bool,
 }
 
 struct Fake(RefCell<State>);
@@ -53,6 +54,7 @@ impl Platform for Fake {
         Ok(Probe {
             pid: 100 + state.restarts.len() as u32,
             version: reported(&state.running),
+            locked: state.locked,
         })
     }
     fn stage(&self, candidate: &mut dyn Read) -> Result<String> {
@@ -268,4 +270,21 @@ fn a_malformed_version_is_refused() {
             "{version:?}"
         );
     }
+}
+
+#[test]
+fn a_locked_resident_reports_its_version_but_is_not_upgraded() {
+    let (upgrade, _dir) = upgrade(b"reports 0.0.3-dev.1");
+    upgrade.platform.0.borrow_mut().locked = true;
+    assert_eq!(upgrade.running_version().unwrap(), "0.0.3-dev.1");
+    let candidate = b"reports 0.0.3-dev.2".to_vec();
+    let error = upgrade
+        .install("0.0.3-dev.2", &mut candidate.as_slice())
+        .unwrap_err();
+    assert!(error.0.contains("unlock it in Djinn"), "{error}");
+    let state = state(&upgrade);
+    assert_eq!(state.installed, b"reports 0.0.3-dev.1");
+    assert!(state.restarts.is_empty() && state.candidate.is_none() && state.previous.is_none());
+    drop(state);
+    assert_eq!(upgrade.journal.read().unwrap(), None);
 }

@@ -142,3 +142,14 @@ fn an_owner_command_spawns_under_the_owners_ids() {
         owner.uid.to_string()
     );
 }
+
+/// An agent that replies at all answers, a refusal from a locked vault's
+/// agent included (D48); one that cannot be reached does not.
+#[test]
+fn any_agent_reply_counts_as_answering() {
+    assert!(agent_answered(Some(0)));
+    assert!(agent_answered(Some(1)));
+    for code in [Some(2), Some(127), None] {
+        assert!(!agent_answered(code), "{code:?}");
+    }
+}

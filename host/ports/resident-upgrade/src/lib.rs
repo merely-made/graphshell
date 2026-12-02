@@ -81,6 +81,9 @@ pub struct Probe {
     /// The version its status reports; `None` from a resident built before
     /// it reported one.
     pub version: Option<String>,
+    /// Its status says the vault is locked. A restart would wait at the
+    /// unlock prompt, so `install` refuses (D48); `running-version` reads.
+    pub locked: bool,
 }
 
 /// One platform's steps. Every step either completes or returns an error;
@@ -275,7 +278,13 @@ impl<P: Platform> Upgrade<P> {
             return Err(refuse!("{version:?} is not a release version"));
         }
         self.recover()?;
-        let running = self.resolve(&self.platform.probe()?)?;
+        let probe = self.platform.probe()?;
+        if probe.locked {
+            return Err(refuse!(
+                "the resident's vault is locked; unlock it in Djinn, then send the release again"
+            ));
+        }
+        let running = self.resolve(&probe)?;
         let installed = self.platform.installed_digest()?;
         let result = self.stage_checked(version, candidate, &installed);
         if let Err(error) = result {

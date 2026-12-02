@@ -165,10 +165,14 @@ An enrolled host takes releases over Luggage's SSH route as the product
 adapter `djinn-resident-upgrade` (`../resident-upgrade`) as root. It answers
 `running-version` from the running resident's status, or from the baseline
 digest in `/etc/djinn-resident/upgrade.json` for a resident built before it
-reported one. `install VERSION` refuses a package whose own `--version` is
-not VERSION. It keeps the installed binary, swaps in the new one, and
+reported one. `install VERSION` refuses while the resident's status says
+the vault is locked, since a restart would wait at the unlock prompt: unlock
+in Djinn, then send again (D48). It refuses a package whose own `--version`
+is not VERSION. It keeps the installed binary, swaps in the new one, and
 restarts the user unit. It accepts the release only when the unit runs the
 new binary, its status is ready at VERSION, and the owner's agent answers.
+Any reply from the agent counts as an answer, a locked vault's refusal
+included.
 Any failure restores the previous binary, as does the next call after an
 interrupted swap. Every file and session step runs as the owner.
 
