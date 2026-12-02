@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg on T-PC landed; Y-PC and S-PC, then Windows and macOS, are next. Forks ruled D1 to D46.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg on T-PC landed; Y-PC and S-PC, then Windows and macOS, are next. Forks ruled D1 to D48.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D46.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D48.
 
 ## Decisions
 
@@ -584,6 +584,24 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   redirecting only (Recommended), which would have left their residents as installed. Outcome: refines D43.
 
   Links: draws on long-runs D43 · plans long-runs L5 · summary Every Linux host's resident can take dev pushes.
+
+- **D47. S-PC's resident folder is made 755 by hand (Mark, 2026-12-02):** the upgrade adapter refuses a binary whose
+  directory is group- or world-writable, and S-PC's `~/.local/share/djinn/bin` is 775 (umask 0002; the group is
+  markik's own, with no other members), where T-PC and Y-PC are 755. "You chmod it to 755 (Recommended)": Mark runs
+  `chmod 755 ~/.local/share/djinn/bin` on S-PC as markik, and the adapter's check stays as it is. Against the adapter
+  accepting group-write for a private group, and against S-PC taking only the redirect now. Outcome: *New.*
+
+  Links: draws on long-runs D46 · plans long-runs L5 · summary The adapter keeps refusing a writable folder; S-PC's is fixed by hand.
+
+- **D48. The adapter refuses to install while the resident is locked (Mark, 2026-12-02):** S-PC's custodian vault is
+  locked; its agent answers a list request with a failure, which the health check read as not answering, and a
+  restarted resident would wait at the unlock prompt, so every push to a locked host would fail and roll back. "Refuse
+  while locked (Recommended)": the adapter counts an agent's failure reply as answering (only an unreachable socket
+  fails), and `install` refuses while the resident's status says locked, telling Mark to unlock first; it lands before
+  S-PC enrolls. Against Mark unlocking before every push with the check unchanged, and against S-PC taking only the
+  redirect now. Outcome: refines D40.
+
+  Links: draws on long-runs D40, long-runs D46 · plans long-runs L5 · summary A locked resident is refused up front, not swapped and rolled back.
 
 ## Open questions
 
