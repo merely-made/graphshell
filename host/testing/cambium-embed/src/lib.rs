@@ -103,6 +103,7 @@ impl Frame {
                 SceneOp::GlyphRun(v) => &mut v.transform_id,
                 SceneOp::PushLayer(v) => &mut v.transform_id,
                 SceneOp::Fragment(v) => &mut v.transform_id,
+                SceneOp::BoxShadow(v) => &mut v.transform_id,
                 SceneOp::PopLayer => continue,
             };
             *transform_id = transform_id.saturating_add(1);
