@@ -1,9 +1,10 @@
 // Copyright 2026 Mark Alan Boykin
 // SPDX-License-Identifier: MPL-2.0
 
-//! `djinn-resident-upgrade running-version | install VERSION`, run as root
-//! by Luggage's receiver with the verified binary on stdin for `install`.
-//! `owner STEP BINARY` is the adapter's own file step, run as the owner.
+//! `djinn-resident-upgrade running-version | install VERSION`, run by
+//! Luggage's receiver with the verified binary on stdin for `install`: as
+//! root on Linux, where `owner STEP BINARY` is the adapter's own file step
+//! run as the owner, and as the owner on Windows.
 
 use std::process::ExitCode;
 
@@ -64,10 +65,53 @@ fn run(args: &[String]) -> djinn_resident_upgrade::Result<()> {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+/// Windows (D34): run by the owner's own receiver, never elevated; the
+/// config and the journal are beside this executable.
+#[cfg(windows)]
+fn run(args: &[String]) -> djinn_resident_upgrade::Result<()> {
+    use djinn_resident_upgrade::windows::{self, Config, Windows};
+    use djinn_resident_upgrade::{Journal, Pace, Upgrade, refuse};
+
+    if windows::process::elevated()? {
+        return Err(refuse!(
+            "the resident upgrade adapter runs as the resident's owner, never elevated"
+        ));
+    }
+    let exe = std::env::current_exe()?;
+    let home = exe
+        .parent()
+        .ok_or(refuse!("the adapter has no directory"))?;
+    windows::plain_dir(home)?;
+    let config: Config = serde_json::from_slice(&windows::read_plain(&home.join(windows::CONFIG))?)?;
+    let state = home.join(windows::STATE);
+    windows::plain_dir(&state)?;
+    let lock = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(state.join("lock"))?;
+    lock.lock()?;
+    let upgrade = Upgrade {
+        platform: Windows::new(&config)?,
+        journal: Journal::new(&state),
+        baseline: config.baseline(),
+        pace: Pace::default(),
+    };
+    match args {
+        [command] if command == "running-version" => {
+            println!("{}", upgrade.running_version()?);
+            Ok(())
+        },
+        [command, version] if command == "install" => {
+            upgrade.install(version, &mut std::io::stdin().lock())
+        },
+        _ => Err(refuse!("{USAGE}")),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 fn run(_: &[String]) -> djinn_resident_upgrade::Result<()> {
     Err(djinn_resident_upgrade::Error(format!(
-        "{USAGE}: this platform's arm is not built yet (Linux first, long-runs D35)"
+        "{USAGE}: this platform's arm is not built yet (Linux, then Windows, then macOS, long-runs D35)"
     )))
 }
 

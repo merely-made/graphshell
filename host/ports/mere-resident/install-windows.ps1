@@ -208,6 +208,18 @@ try {
         Unregister-ScheduledTask -TaskName $PreviousTaskName -Confirm:$false
     }
 
+    # One inbound rule names the installed path (long-runs D5 (10)), made
+    # once, elevated, by the owner; updates replace djinn.exe in place and
+    # keep it. Printed, not created: this installer never elevates.
+    $firewallRule = "New-NetFirewallRule -DisplayName 'Djinn resident' -Direction Inbound " +
+        "-Action Allow -Profile Private -Program '$installedDevice'"
+    $ruled = Get-NetFirewallApplicationFilter -PolicyStore ActiveStore |
+        Where-Object { $_.Program -and $_.Program.Equals($installedDevice, [StringComparison]::OrdinalIgnoreCase) }
+    if (!$ruled) {
+        Write-Host "No firewall rule names $installedDevice. In an elevated PowerShell, once:"
+        Write-Host "  $firewallRule"
+    }
+
     [pscustomobject]@{
         schema = "mere.djinn.windows-cutover/v1"
         task = $TaskName
@@ -222,6 +234,7 @@ try {
         previous_task_retired = [bool]$RetirePreviousTask
         legacy_task_disabled = [bool]$legacyTask
         native_relay = $installedNative
+        firewall_rule = if ($ruled) { 'present' } else { $firewallRule }
     }
 } catch {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue

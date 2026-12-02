@@ -16,7 +16,8 @@
 //! service running the installed binary, its status reporting VERSION, the
 //! owner's agent answering). Any failure restores the previous binary and
 //! health-checks it; a journal left by an interrupted swap is rolled back on
-//! the next call. A [`Platform`] supplies the steps; Linux's is [`linux`].
+//! the next call. A [`Platform`] supplies the steps; Linux's is `linux`,
+//! Windows' is `windows` (D34).
 
 // Every fallible step returns this crate's `Error`, whose message is the
 // refusal the receiver logs; a per-function `# Errors` would repeat it.
@@ -30,8 +31,13 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+pub mod child;
+pub mod files;
 #[cfg(target_os = "linux")]
 pub mod linux;
+pub mod status;
+#[cfg(windows)]
+pub mod windows;
 
 pub type Result<T> = std::result::Result<T, Error>;
 

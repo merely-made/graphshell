@@ -176,6 +176,26 @@ included.
 Any failure restores the previous binary, as does the next call after an
 interrupted swap. Every file and session step runs as the owner.
 
+On Windows (D34) there is no SSH hop and no root. The owner runs Luggage's
+receiver, which runs the same adapter as the owner, never elevated. Policy,
+feed, adapter, its `upgrade.json` and its journal sit under
+`%LOCALAPPDATA%\Merely\luggage`, which only the owner and SYSTEM may open.
+A running `djinn.exe` cannot be replaced, so the swap first stops the
+resident. It ends the `djinn-resident` task, which ends the `wscript.exe`
+loop but not the resident it started. It then asks the resident to stop
+over its door, and ends it if it has not stopped within 30 s. Nothing
+launched from `djinn.exe` may run again for 7 s, past the loop's 5 s
+restart interval. `schtasks /Run` restarts the resident. The health check
+then reads its status and requires the process to have been started from
+`djinn.exe` by the loop. Its image headers in memory must match the
+installed file's. A path cannot settle that, since Windows keeps a process's
+launch path through a replaced hard link. `release/build-dev.ps1` is
+`build-dev.sh` for Windows. `release/enroll-resident-dev-windows.ps1` lists
+the product, once. `release/apply-djinn-dev-release-windows.ps1` publishes
+and installs a signed release through the local receiver.
+`install-windows.ps1` prints the one firewall rule the installed path needs
+(D5 (10)) when none names it; the owner creates it once, elevated.
+
 `release/enroll-resident-dev-linux.sh` lists the product, once, as root. On
 O-PC, `release/new-djinn-dev-key.ps1` makes the development publisher key,
 once (D36). `release/prepare-djinn-dev-release.ps1` signs a host's build and

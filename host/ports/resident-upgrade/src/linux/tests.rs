@@ -5,7 +5,7 @@
 //! executables standing in for resident builds.
 
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::*;
 
