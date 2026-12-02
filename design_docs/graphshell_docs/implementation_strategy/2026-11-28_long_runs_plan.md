@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg (T-PC, Y-PC, S-PC) landed; L5's Windows leg (D34) is next, then macOS. Forks ruled D1 to D56.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg (T-PC, Y-PC, S-PC) landed; L5's Windows leg (D34) is next, then macOS. Forks ruled D1 to D57.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D56.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D57.
 
 ## Decisions
 
@@ -671,6 +671,17 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D54 · plans long-runs L5 · summary A missing mDNS opening on T-PC is Mark's sudo step, not a relay workaround.
 
+- **D57. The Windows leg lands before the LAN run, and both residents run that main commit (Mark, 2026-12-02):** D55
+  named 8ce8544a, which no longer builds on a fresh resolve: Mere's `ApplicationSettings` gained four fields (E0063 at
+  `settings_store.rs:134` on T-PC), repaired on Graphshell main by 67a5e0d5. O-PC's feed also refuses 8ce8544a now,
+  holding the newer broken N+2. "Land first, then use main (Recommended)": the lane runs the break-and-restore
+  controls it had not run (the PE-header, relaunch and machine checks, the apply script's refusal, `ProgramData`), the
+  coordinator lands Luggage's and Graphshell's Windows work, and each host builds and takes that main commit, one
+  restart each, before the LAN run. Against a merge commit on the lane's branch, and against running across b41979d2
+  and 8ce8544a. Outcome: refines D55.
+
+  Links: draws on long-runs D55, long-runs D53 · plans long-runs L5 · summary The LAN run uses a landed commit on both hosts.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -684,6 +695,11 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
 - `house remote`'s record counts hard-linked build files twice (about 4% over `du`) and keeps each host's path
   separator in doc-test names, so a cross-host comparison normalizes them; both are small `house` changes, unruled.
+
+- `house remote` refused a commit the host's clone already held ("Refusing to create empty bundle") instead of sending
+  no bundle; the Windows lane then built on T-PC over plain SSH, outside the run lock and the record, which its brief
+  forbade and it reported. The refusal is a `house` defect, unruled.
+- `murm-overlay`'s tests and some repositories' doctests bind wide on O-PC (Findings), against D1; theirs to fix.
 
 ## Findings
 
@@ -781,6 +797,17 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
 - **What a resident update costs on T-PC** (L5): a stripped dev build is 90.7 MB (129.6 unstripped, against Luggage's
   128 MiB cap) and takes 1,103 s to build there from a warm tree; the swap and restart took under a minute; the
   broken build's failed health check and rollback left the resident down about 67 s.
+
+- **Whether O-PC's two updates raised a firewall prompt was not observed** (L5, 2026-12-02): asked, Mark said "Hard to
+  say, since there have been so many". What was measured: 976 application filters before N+1, after it and after N+2,
+  one naming `djinn.exe`; and in the firewall's log (events 2097 and 2004) from 10:55 to 11:05, rules only for
+  `murm-overlay` test executables (11:02:34, 11:03:01; the worktree `murm-overlay-flip`), with `djinn.exe` appearing
+  only at 10:43:06, when Mark made its rule. L2 found that a listener that raises the prompt draws a rule with no
+  answer, and the log was recording in that window. Over two days the log also names many `rustdoctest*\rust_out.exe`
+  doctests, so single-host tests outside L2's repositories still draw rules on O-PC.
+- **The agent's `ssh-add -L` output changes while its keys do not** (L5): `ssh-add -l` listed the same two keys, each
+  with a certificate, at every reading on O-PC, and the `-L` hash differed at every reading, restart or none.
+  Re-issued certificates are the likely cause, not a checked one; the key fingerprints are what the check compares.
 
 ## Progress
 
