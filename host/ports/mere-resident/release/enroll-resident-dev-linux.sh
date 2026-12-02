@@ -49,6 +49,8 @@ cleanup() {
     trap - EXIT
     if [ "$status" -ne 0 ]; then
         for p in "${installed[@]}"; do rm -f -- "$p"; done
+        # The adapter's running-version may have made its lock file.
+        if [[ " ${directories[*]} " = *" $state "* ]]; then rm -f -- "$state/lock"; fi
         for ((i=${#directories[@]}-1; i>=0; i--)); do rmdir -- "${directories[i]}" || true; done
     fi
     rm -rf -- "$private"
