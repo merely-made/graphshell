@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg (T-PC, Y-PC, S-PC) landed; L5's Windows leg (D34) is next, then macOS. Forks ruled D1 to D52.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg (T-PC, Y-PC, S-PC) landed; L5's Windows leg (D34) is next, then macOS. Forks ruled D1 to D53.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D52.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D53.
 
 ## Decisions
 
@@ -635,6 +635,15 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   or other reparse points. Against also walking the access lists. Outcome: refines D40.
 
   Links: draws on long-runs D40, long-runs D47 · plans long-runs L5 · summary The Windows adapter refuses redirection, not permissions.
+
+- **D53. Lanes run development pushes themselves (Mark, 2026-12-02):** D4 had Mark run every dogfood push. With
+  the route proven on T-PC (N to N+1 installed, a broken N+2 rolled back) and O-PC's install needing neither
+  elevation nor a secret, Mark asked "Why can't you run it, then? Why make me the bottleneck?" and chose "Lanes run
+  dev pushes (Recommended)": the coordinator or a lane runs the install and send commands for development-key
+  releases, saying so before each one restarts a resident; the fleet key and anything elevated or under sudo stay
+  Mark's. Against running only O-PC's two pushes, and against keeping D4. Outcome: refines D4.
+
+  Links: draws on long-runs D4, long-runs D36 · plans long-runs L5 · summary Dev pushes are the lanes' to run; elevation and the fleet key stay Mark's.
 
 ## Open questions
 
