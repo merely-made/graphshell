@@ -196,41 +196,12 @@ impl Linux {
     }
 
     /// A command run as the owner, in a clean environment that reaches the
-    /// owner's user manager and session bus.
+    /// owner's user manager and session bus; the uid changes only from root.
     fn as_owner(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
-        let runtime = self.owner.runtime();
-        let mut command = Command::new(program);
-        command
-            .env_clear()
-            .env("PATH", PATH)
-            .env("HOME", &self.owner.home)
-            .env("USER", &self.owner.name)
-            .env("LOGNAME", &self.owner.name)
-            .env("LC_ALL", "C")
-            .env("XDG_RUNTIME_DIR", &runtime)
-            .env(
-                "DBUS_SESSION_BUS_ADDRESS",
-                format!("unix:path={}/bus", runtime.display()),
-            )
-            .current_dir(&self.owner.home)
-            .stdin(Stdio::null());
-        // SAFETY: getuid only (no allocation) is called before the uid change.
+        // SAFETY: geteuid has no preconditions.
         #[allow(unsafe_code)]
-        if unsafe { libc::geteuid() } == 0 {
-            command.uid(self.owner.uid).gid(self.owner.gid);
-            // SAFETY: setgroups is async-signal-safe, as pre_exec requires.
-            #[allow(unsafe_code)]
-            unsafe {
-                command.pre_exec(|| {
-                    if libc::setgroups(0, std::ptr::null()) == 0 {
-                        Ok(())
-                    } else {
-                        Err(io::Error::last_os_error())
-                    }
-                });
-            }
-        }
-        command
+        let root = unsafe { libc::geteuid() } == 0;
+        owner_command(&self.owner, program, root)
     }
 
     fn owner_step(&self, step: &str) -> Command {
@@ -397,6 +368,34 @@ impl Platform for Linux {
     fn pause(&self, interval: Duration) {
         std::thread::sleep(interval);
     }
+}
+
+/// `program` as `owner` (with `drop`, under the owner's uid and gid), in a
+/// clean environment that reaches the owner's user manager and session bus.
+/// std sets the gid, clears supplementary groups and then sets the uid, in
+/// that order; a `pre_exec` hook runs after the uid change, where clearing
+/// groups again is refused (EPERM), so none is added.
+pub fn owner_command(owner: &Owner, program: impl AsRef<std::ffi::OsStr>, drop: bool) -> Command {
+    let runtime = owner.runtime();
+    let mut command = Command::new(program);
+    command
+        .env_clear()
+        .env("PATH", PATH)
+        .env("HOME", &owner.home)
+        .env("USER", &owner.name)
+        .env("LOGNAME", &owner.name)
+        .env("LC_ALL", "C")
+        .env("XDG_RUNTIME_DIR", &runtime)
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}/bus", runtime.display()),
+        )
+        .current_dir(&owner.home)
+        .stdin(Stdio::null());
+    if drop {
+        command.uid(owner.uid).gid(owner.gid);
+    }
+    command
 }
 
 fn checked(output: Output, what: &str) -> Result<Output> {

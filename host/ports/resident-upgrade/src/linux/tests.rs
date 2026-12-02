@@ -120,3 +120,25 @@ fn the_installed_resident_probes_healthy() {
     println!("probe: pid {} version {:?}", probe.pid, probe.version);
     println!("installed sha256 {}", platform.installed_digest().unwrap());
 }
+
+/// The owner's command spawns with the uid and gid set (here the running
+/// account's own, which needs no privilege). A hook clearing groups after
+/// std's uid change is refused with EPERM, which is how the root-run adapter
+/// first failed on T-PC.
+#[test]
+fn an_owner_command_spawns_under_the_owners_ids() {
+    let user = String::from_utf8(Command::new("id").arg("-un").output().unwrap().stdout).unwrap();
+    let owner = Owner::lookup(user.trim()).unwrap();
+    let mut id = owner_command(&owner, "id", true);
+    id.args(["-u"]);
+    let output = run(id, None, Duration::from_secs(10)).unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        owner.uid.to_string()
+    );
+}
