@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D61.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D65.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D61.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D65.
 
 ## Decisions
 
@@ -716,6 +716,41 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D54 · plans long-runs L5 · summary What the LAN run left is removed with the residents stopped.
 
+- **D62. Djinn's consent prompt is made readable on Windows, then Mark answers it (Mark, 2026-12-02):** O-PC showed
+  "Djinn · New application" with the text "INVALID MESSAGE WITH QUOTES OR BACKSLASH": `identity_ui.rs` puts the
+  application's name in double quotes and the Windows dialog replaces any message holding a quote. O-PC's settings name
+  no applications, and bea89a3b (2026-11-01) replaced the built-in defaults, Turnstone among them, with asking. "Fix the
+  prompt, then you answer (Recommended)": the name and what it asks for become readable, with a Windows test; the fix
+  reaches O-PC as a development push, whose restart drops the open box unanswered; Mark then answers for each
+  application when it asks, a yes being pinned to that program's path. Against adding Turnstone's grant by hand as well,
+  and against the settings entry alone. Outcome: *New.*
+
+  Links: draws on long-runs D53 · plans long-runs L5 · summary A grant is asked for in words Mark can read.
+
+- **D63. T-PC's empty reservoir is set aside (Mark, 2026-12-02):** D58 ruled a conversion before the repairs lane read
+  the file: one table, 0 records. "Set the empty file aside (Recommended)": it moves out of the way, the new build
+  creates a fresh v3 reservoir sealed from its first write, and the backup stays. Against converting the empty file.
+  Outcome: refines D58.
+
+  Links: draws on long-runs D58 · plans long-runs L5 · summary An empty old-format store is replaced, not converted.
+
+- **D64. Knot's supervised program serves its route with sync off (Mark, 2026-12-02):** on T-PC `knot_sync_host` would
+  exit with no sync settings, its store (6 records) is redb 2, and T-PC grants no `knot-editor` and names no provider for
+  it; the old resident served Knot with sync off. "Serve it with sync off (Recommended)": Knot changes so the program
+  serves its route with no sync configured; its store is converted, the provider entry added, and Mark grants it on
+  T-PC. Knot's repository is in scope for this. Against turning Knot off there, and against an empty sync section, which
+  would start a peer transport. Outcome: refines D58.
+
+  Links: draws on long-runs D58 · plans long-runs L5 · summary Moving Knot out of the resident keeps what it served with sync off.
+
+- **D65. A small Eidetic tool converts the old stores, O-PC's included (Mark, 2026-12-02):** "Same tool, convert O-PC's
+  too": an unpublished program beside muniment, in which redb 2.6.4 upgrades a copy and redb 4 verifies it, while
+  muniment still does not migrate; it converts T-PC's Knot store and, on O-PC, the personal-sync graph `acc74007` (25
+  records) and `receipts/blobs.redb` (5), each on a copy first with a backup kept. Against leaving O-PC's two for the
+  pairing plan (Recommended), and against no tool. Outcome: refines D58.
+
+  Links: draws on long-runs D58 · plans long-runs L5 · summary Every redb 2 store Mark still uses is converted, on a copy first.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -861,6 +896,19 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   line said `addressed=0 connected=0`. In 45 s T-PC heard 20 mDNS packets from O-PC's Windows resolver, 117 from its own
   resident and none of `_p2pandav1` from O-PC's. Why is not known, nor whether O-PC hears T-PC. T-PC's `djinn-devices`
   is from 2026-11-01 and fails against this resident, so its side was never read.
+
+- **What the repairs assessment found** (L5, 2026-12-02; the lane's readings unless marked checked):
+  - T-PC's `reservoir.redb` holds 0 records; its backup `reservoir.backup-20261202` has the same hash (checked).
+  - Redb 2 stores the new builds refuse: T-PC `vault/knot/sync.redb` (6 records); O-PC `acc74007` (25) and
+    `receipts/blobs.redb` (5) under the resident's data root; others outside it (a Roaming reservoir with 0 records, a
+    mailbox, a moot, six Signalman files). Y-PC and S-PC: none found, and no persona wallet in custody.
+  - redb's `Database::upgrade()` exists only in 2.6.x and writes v3; 4.6.0 refuses v1 and v2 (read, not run). Sealing
+    (122aa889) is in 0ea0ef3e, not in T-PC's N+1; it retires plaintext, with no unsealing code.
+  - The supervised program is `knot_sync_host`; "knot-editor" in the log is its label.
+  - Turnstone's 241 refusals on O-PC were all against 8ce8544a. 0ea0ef3e has the same settings and has not been tried.
+  - On an update where the old resident has no services report (D59), the adapter warns about configured services that
+    did not open and continues (taken under Mark's standing "accept the recommendations unless there are significant
+    forks"); refusing would also block Y-PC and S-PC.
 
 ## Progress
 

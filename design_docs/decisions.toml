@@ -987,6 +987,34 @@ summary = "What the LAN run left is removed with the residents stopped."
 draws_on = ["long-runs D54"]
 plans = ["long-runs"]
 
+[decisions."long-runs D62"]
+title = "Djinn's consent prompt is made readable on Windows, then Mark answers it (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "A grant is asked for in words Mark can read."
+draws_on = ["long-runs D53"]
+plans = ["long-runs"]
+
+[decisions."long-runs D63"]
+title = "T-PC's empty reservoir is set aside (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "An empty old-format store is replaced, not converted."
+draws_on = ["long-runs D58"]
+plans = ["long-runs"]
+
+[decisions."long-runs D64"]
+title = "Knot's supervised program serves its route with sync off (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Moving Knot out of the resident keeps what it served with sync off."
+draws_on = ["long-runs D58"]
+plans = ["long-runs"]
+
+[decisions."long-runs D65"]
+title = "A small Eidetic tool converts the old stores, O-PC's included (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Every redb 2 store Mark still uses is converted, on a copy first."
+draws_on = ["long-runs D58"]
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
