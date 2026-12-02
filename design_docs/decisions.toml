@@ -897,6 +897,34 @@ summary = "A locked resident is refused up front, not swapped and rolled back."
 draws_on = ["long-runs D40", "long-runs D46"]
 plans = ["long-runs"]
 
+[decisions."long-runs D49"]
+title = "On Windows the update machinery lives in a per-user, locked-down folder (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "O-PC's update machinery is Mark's own, locked to him and SYSTEM."
+draws_on = ["long-runs D34", "long-runs D38"]
+plans = ["long-runs"]
+
+[decisions."long-runs D50"]
+title = "A resident that will not stop within 30 s is ended (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "An update ends a resident that will not stop."
+draws_on = ["long-runs D34"]
+plans = ["long-runs"]
+
+[decisions."long-runs D51"]
+title = "The Windows health check compares the running image's headers with the installed file (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "On Windows the running image is matched by its headers, not its name."
+draws_on = ["long-runs D40"]
+plans = ["long-runs"]
+
+[decisions."long-runs D52"]
+title = "On Windows the adapter refuses links and junctions only (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "The Windows adapter refuses redirection, not permissions."
+draws_on = ["long-runs D40", "long-runs D47"]
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"

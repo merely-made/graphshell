@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg (T-PC, Y-PC, S-PC) landed; L5's Windows leg (D34) is next, then macOS. Forks ruled D1 to D48.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg (T-PC, Y-PC, S-PC) landed; L5's Windows leg (D34) is next, then macOS. Forks ruled D1 to D52.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D48.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D52.
 
 ## Decisions
 
@@ -602,6 +602,39 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   redirect now. Outcome: refines D40.
 
   Links: draws on long-runs D40, long-runs D46 · plans long-runs L5 · summary A locked resident is refused up front, not swapped and rolled back.
+
+- **D49. On Windows the update machinery lives in a per-user, locked-down folder (Mark, 2026-12-02):** on Linux the
+  policy, feed and adapter are root-owned; on O-PC the resident itself (`%LOCALAPPDATA%\Djinn\bin\djinn.exe`) is
+  writable by Mark's user, so an admin-owned policy would guard nothing the binary does not already expose. "Per-user,
+  locked-down folder (Recommended)": `%LOCALAPPDATA%\Merely\luggage\` holds the receiver, publisher, product list,
+  feed and adapter, its access limited to SYSTEM and Mark like the development key's folder, and no step needs
+  elevation. Against an admin-owned `%ProgramData%` layout with an elevated step for every receiver or adapter update,
+  and against a folder beside the resident. Outcome: refines D34.
+
+  Links: draws on long-runs D34, long-runs D38 · plans long-runs L5 · summary O-PC's update machinery is Mark's own, locked to him and SYSTEM.
+
+- **D50. A resident that will not stop within 30 s is ended (Mark, 2026-12-02):** "End it and say so (Recommended)":
+  the adapter ends it and says so on stderr, as `install-windows.ps1` already does with `Stop-Process -Force`. Against
+  refusing the update and restarting the old resident. Outcome: *New.*
+
+  Links: draws on long-runs D34 · plans long-runs L5 · summary An update ends a resident that will not stop.
+
+- **D51. The Windows health check compares the running image's headers with the installed file (Mark, 2026-12-02):** on
+  O-PC, after a running executable's hard link is replaced, both `QueryFullProcessImageName` and `GetMappedFileName`
+  still name the replaced path, so a stale process reads as the new file by name. "Path + parent + PE headers
+  (Recommended)": the process was launched from `djinn.exe` by the `wscript.exe` loop and its in-memory PE headers equal
+  the installed file's, the image base aside; a control catches a replaced file. It does not stop a forgery by the same
+  user, which is outside the threat model. Against the process's start time after the swap, which rename times do not
+  record reliably. Outcome: refines D40.
+
+  Links: draws on long-runs D40 · plans long-runs L5 · summary On Windows the running image is matched by its headers, not its name.
+
+- **D52. On Windows the adapter refuses links and junctions only (Mark, 2026-12-02):** Linux refuses a group- or
+  world-writable resident folder (D47); on Windows the adapter runs as the owner, so an access-list walk guards no
+  boundary. "Refuse links and junctions (Recommended)": the binary and its folder may not be symbolic links, junctions
+  or other reparse points. Against also walking the access lists. Outcome: refines D40.
+
+  Links: draws on long-runs D40, long-runs D47 · plans long-runs L5 · summary The Windows adapter refuses redirection, not permissions.
 
 ## Open questions
 
