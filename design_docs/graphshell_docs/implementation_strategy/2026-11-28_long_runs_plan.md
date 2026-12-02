@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D65.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D66.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D65.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D66.
 
 ## Decisions
 
@@ -751,6 +751,14 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D58 · plans long-runs L5 · summary Every redb 2 store Mark still uses is converted, on a copy first.
 
+- **D66. The No on isocosm is cleared with the prompt's fix (Mark, 2026-12-02):** O-PC's Djinn logged isocosm
+  `granted=false` at 12:37:33 and `refused_applications` holds it, so Djinn would not ask again. Mark: "I clicked no
+  because you said it didn't work correctly with the description text". "Clear it with the fix (Recommended)": when the
+  readable prompt is installed and the resident is stopped, the settings file is saved and only isocosm leaves the list;
+  Djinn asks again and Mark answers; nothing is granted. Against keeping the No. Outcome: refines D62.
+
+  Links: draws on long-runs D62 · plans long-runs L5 · summary An answer given to an unreadable prompt is asked for again.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -909,6 +917,11 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   - On an update where the old resident has no services report (D59), the adapter warns about configured services that
     did not open and continues (taken under Mark's standing "accept the recommendations unless there are significant
     forks"); refusing would also block Y-PC and S-PC.
+
+- **Two causes stopped the repairs lane at the disk floor** (L5, 2026-12-02): `house watch` counts GiB, so "500 GB" is
+  537 GB. A Codex session's `sem context` held 42.3 GiB of private memory for two hours; Mark approved ending it, and C:
+  went from 479.3 to 513.9 GiB free while the page file shrank by about 10 GiB, so the rest is unexplained. O-PC then
+  held 585 GiB of marked Cargo output; Mark approved deleting what had not been written that day.
 
 ## Progress
 
