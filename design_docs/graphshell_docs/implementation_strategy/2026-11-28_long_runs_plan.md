@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg on T-PC landed; Y-PC and S-PC, then Windows and macOS, are next. Forks ruled D1 to D48.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg (T-PC, Y-PC, S-PC) landed; L5's Windows leg (D34) is next, then macOS. Forks ruled D1 to D48.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -809,3 +809,16 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   redirect; an unlisted product refused by the allowlist after it; the broken-allowlist control in Luggage's tests.
   T-PC's protected feed now holds the broken release as published, so later pushes must be newer. Left: Y-PC and
   S-PC (D43, D46), then Windows (D34) and macOS (D37).
+- 2026-12-02: Y-PC and S-PC moved to the dispatcher and took the resident's development product (D43, D46).
+  Graphshell c9de4586 first repaired main, which a fresh resolve had broken: netrender fe9f85905 added
+  `SceneOp::BoxShadow` and `cambium-embed`'s exhaustive match stopped compiling (D20; whether BoxShadow's blur values
+  need device scaling is left to netrender's owner in the commit message); a9350b22 made the adapter count any agent
+  reply as answering and refuse to install while the resident is locked (D48; a control swapped a locked fake
+  resident with the refusal off). Mark made S-PC's resident folder 755 (D47) and ran one sudo step on each host: the
+  receiver swap to 3d9a9397, the redirect, and enrollment with the D48 adapter (69ea743c), each reading its resident as
+  0.0.2; a third replaced T-PC's adapter with the same build, keeping the old one. No resident restarted; custodians,
+  agents and vault state kept their fingerprints (S-PC's agent certificate was re-issued meanwhile, its key the same).
+  The dispatcher checks on both hosts: the custodian's current release refused as not newer, an unlisted product
+  refused by the allowlist, the resident's product answering. Left: no release has gone to Y-PC's or S-PC's residents
+  (each needs its own dev build); T-PC's feed still holds the broken N+2 as published; the Macs keep the one-policy
+  command until the macOS leg; then Windows (D34) and macOS (D37).
