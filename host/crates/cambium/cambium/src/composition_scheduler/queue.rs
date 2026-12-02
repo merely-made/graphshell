@@ -20,6 +20,18 @@ impl CompositionInputQueue {
         }))))
     }
 
+    /// Cause references kept per component and recorded per decision; the
+    /// rest are counted as omitted. See [`Producer::set_cause_limit`].
+    pub fn cause_limit(&self) -> usize {
+        self.0.borrow().producer.cause_limit()
+    }
+
+    /// Set this queue's cause limit, for a host whose flush spans more
+    /// components than the default explains.
+    pub fn set_cause_limit(&self, limit: usize) {
+        self.0.borrow().producer.set_cause_limit(limit);
+    }
+
     /// Publish a complete coherent input table. One pending record is kept per
     /// live component, with the latest vector and bounded causal references.
     pub fn publish(
@@ -67,6 +79,7 @@ impl CompositionInputQueue {
         state.pending.retain(|key, _| live.contains(key));
         state.latest_mutations.retain(|key, _| live.contains(key));
         let producer = state.producer.clone();
+        let cause_limit = producer.cause_limit();
 
         for (key, vector) in &inputs.by_component {
             let changed = previous.vector(key) != Some(vector);
@@ -94,7 +107,7 @@ impl CompositionInputQueue {
                         .ok();
                     let retained_causes = source_causes
                         .iter()
-                        .take(MAX_CAUSES)
+                        .take(cause_limit)
                         .copied()
                         .collect::<Vec<_>>();
                     state.pending.insert(
@@ -126,7 +139,7 @@ impl CompositionInputQueue {
                     if pending.causes.contains(cause) || event_causes.contains(cause) {
                         continue;
                     }
-                    if pending.causes.len() < MAX_CAUSES {
+                    if pending.causes.len() < cause_limit {
                         pending.causes.push(*cause);
                     } else {
                         pending.omitted_causes = pending.omitted_causes.saturating_add(1);

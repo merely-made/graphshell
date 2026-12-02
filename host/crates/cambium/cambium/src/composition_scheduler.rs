@@ -23,9 +23,8 @@ use crate::reactive_diagnostics::{
 };
 
 const MAX_COMPONENTS: usize = 256;
-const MAX_CAUSES: usize = 8;
 const MAX_NAME_BYTES: usize = 64;
-const MAX_PUBLISHED_CAUSES: usize = 256;
+const MAX_PUBLISHED_CAUSES: usize = crate::reactive_diagnostics::MAX_CAUSE_LIMIT;
 
 /// Upstream causal event reference. Values are numeric producer identity and
 /// sequence only; authored keys and setting values are never diagnostics.

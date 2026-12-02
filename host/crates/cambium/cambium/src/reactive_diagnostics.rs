@@ -12,13 +12,16 @@
 
 use std::sync::{
     Arc,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicU64, AtomicUsize, Ordering},
 };
 
 use serde::{Deserialize, Serialize};
 
 pub const REACTIVE_DIAGNOSTIC_SCHEMA_VERSION: u16 = 1;
-pub(crate) const MAX_CAUSE_EDGES: usize = 8;
+/// Cause edges one decision records unless its producer is set otherwise.
+pub const DEFAULT_CAUSE_LIMIT: usize = 8;
+/// The most cause edges a producer can be set to record per decision.
+pub const MAX_CAUSE_LIMIT: usize = 256;
 
 static NEXT_PRODUCER_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -230,6 +233,7 @@ struct ProducerState {
     producer_id: u64,
     next_sequence: AtomicU64,
     dropped_events: AtomicU64,
+    cause_limit: AtomicUsize,
 }
 
 /// Cloneable event producer. Clones share a checked, process-local sequence.
@@ -254,7 +258,23 @@ impl Producer {
             producer_id,
             next_sequence: AtomicU64::new(1),
             dropped_events: AtomicU64::new(0),
+            cause_limit: AtomicUsize::new(DEFAULT_CAUSE_LIMIT),
         })))
+    }
+
+    /// Cause edges one decision records before the rest are counted in a
+    /// `CausesOmitted` event.
+    pub fn cause_limit(&self) -> usize {
+        self.0.cause_limit.load(Ordering::Relaxed)
+    }
+
+    /// Set the cause limit for this producer and its clones, held between
+    /// one and [`MAX_CAUSE_LIMIT`]. A host sets it to cover the widest
+    /// decision it wants fully explained.
+    pub fn set_cause_limit(&self, limit: usize) {
+        self.0
+            .cause_limit
+            .store(limit.clamp(1, MAX_CAUSE_LIMIT), Ordering::Relaxed);
     }
 
     pub fn producer_id(&self) -> u64 {
@@ -294,7 +314,8 @@ impl Producer {
         causes: &[(CauseRelation, ProducerRef)],
     ) -> Result<ProducerRef, ProducerError> {
         let child = self.emit(kind, subject, details)?;
-        for (relation, parent) in causes.iter().take(MAX_CAUSE_EDGES) {
+        let limit = self.cause_limit();
+        for (relation, parent) in causes.iter().take(limit) {
             let reference = self.next_ref()?;
             self.emit_event(ReactiveDiagnosticEvent::CauseEdge {
                 schema_version: REACTIVE_DIAGNOSTIC_SCHEMA_VERSION,
@@ -304,7 +325,7 @@ impl Producer {
                 relation: *relation,
             });
         }
-        let omitted = causes.len().saturating_sub(MAX_CAUSE_EDGES);
+        let omitted = causes.len().saturating_sub(limit);
         if omitted > 0 {
             let reference = self.next_ref()?;
             self.emit_event(ReactiveDiagnosticEvent::CausesOmitted {
@@ -433,6 +454,29 @@ mod tests {
             )
             .expect("sequence available");
         assert_eq!(next.sequence, 11);
+
+        // A raised limit records every edge and no omitted-causes record.
+        producer.set_cause_limit(causes.len());
+        producer
+            .emit_with_causes(
+                DiagnosticKind::CompositionInputCaptured,
+                None,
+                DiagnosticDetails::default(),
+                &causes,
+            )
+            .expect("sequence available");
+        let after = producer
+            .emit(
+                DiagnosticKind::CompositionFlushCompleted,
+                None,
+                DiagnosticDetails::default(),
+            )
+            .expect("sequence available");
+        assert_eq!(after.sequence, next.sequence + 1 + causes.len() as u64 + 1);
+        producer.set_cause_limit(0);
+        assert_eq!(producer.cause_limit(), 1);
+        producer.set_cause_limit(usize::MAX);
+        assert_eq!(producer.cause_limit(), MAX_CAUSE_LIMIT);
     }
 
     #[test]
