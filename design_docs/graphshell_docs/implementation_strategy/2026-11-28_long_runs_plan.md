@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-01: L1 to L4 and the Burn pre.3 move (D29) landed; L5 is next. Forks ruled D1 to D45.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux leg on T-PC landed; Y-PC and S-PC, then Windows and macOS, are next. Forks ruled D1 to D46.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D45.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D46.
 
 ## Decisions
 
@@ -577,6 +577,14 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D41 · plans long-runs L5 · summary Dev builds are stripped to stay well under the update cap.
 
+- **D46. Y-PC and S-PC also take the resident's development product (Mark, 2026-12-02):** both run the resident as a
+  user service, and L5's done-conditions name one Linux host, which T-PC met. "Also enroll the resident": each host's
+  one sudo step swaps the receiver, redirects to the dispatcher (D43) and enrolls `djinn-resident-dev` with the
+  upgrade adapter and a baseline digest of its own installed resident, so a push can update its resident. Against
+  redirecting only (Recommended), which would have left their residents as installed. Outcome: refines D43.
+
+  Links: draws on long-runs D43 · plans long-runs L5 · summary Every Linux host's resident can take dev pushes.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -679,6 +687,15 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   --workspace` from building it on either host, so webrtc-carrier's two wildcard tests are absent there, not ignored;
   they run under `cargo test -p murm-webrtc --features native`.
 
+- **std drops privileges before `pre_exec` runs** (L5, 2026-12-01): a child given a uid and gid through `Command`
+  has `setgid`, `setgroups(0)` and `setuid` applied by std before any `pre_exec` closure
+  (`library/std/src/sys/process/unix/unix.rs:296-345`, closures at `:388`), so a closure calling `setgroups` runs as
+  the target user and fails with EPERM. Tests run as a normal user never take that path; the adapter's first root run
+  on T-PC did. std's own order already leaves no supplementary groups.
+- **What a resident update costs on T-PC** (L5): a stripped dev build is 90.7 MB (129.6 unstripped, against Luggage's
+  128 MiB cap) and takes 1,103 s to build there from a warm tree; the swap and restart took under a minute; the
+  broken build's failed health check and rollback left the resident down about 67 s.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -757,3 +774,20 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   3.0 GB. For Murm's owner: `native_loopback::a_sustained_transfer_crosses_the_water_marks_on_a_dedicated_thread`
   failed once in seven runs on a busy O-PC ("the low-water mark never released the sender", `:334`), passing 5 of 5
   alone and on T-PC.
+- 2026-12-02: L5's Linux leg landed. Eidetic 3c38baf (Luggage's receiver serves allowlisted products from a policy
+  directory, the product named in `SSH_ORIGINAL_COMMAND`, a request naming none going to the default; D38); Dramatis
+  ab27368 (fleet enrollment forces the dispatcher, and `redirect-fleet-updater.sh` moves an enrolled host, restoring
+  the old command on any failure); Graphshell b724afa2 to 5c5f755f (the resident reports version, commit and
+  dirtiness, D41; the `djinn-resident-upgrade` adapter, Linux arm, D40; dev release scripts, D36, D39; stripped dev
+  builds, D45; owner commands spawned without a `pre_exec` setgroups, Findings). Mark made the development key
+  (36A891D498978EE9) and ran two sudo steps on T-PC: the receiver swap, redirect and first enrollment, whose last step
+  failed on the setgroups EPERM and undid itself but for the adapter's lock; then the clean-up and re-enrollment with
+  the fixed adapter. Through Luggage on T-PC, Mark's pushes took the installed resident from 0.0.2 (c5387a88) to
+  0.0.3-dev.20261201094908 (b41979d2, reporting its version and commit over `--resident-status`), and a deliberately
+  broken 0.0.3-dev.20261202050229, which exits after `started`, was refused with "the previous resident was
+  restored", the resident back at N+1. The custodian (MainPID 2541), the agent and the vault files kept their
+  fingerprints at every step; the agent holds no identities, so its check shows only that it answers. The dispatcher
+  checks with the fleet operator key: the custodian's current release refused as not newer before and after the
+  redirect; an unlisted product refused by the allowlist after it; the broken-allowlist control in Luggage's tests.
+  T-PC's protected feed now holds the broken release as published, so later pushes must be newer. Left: Y-PC and
+  S-PC (D43, D46), then Windows (D34) and macOS (D37).
