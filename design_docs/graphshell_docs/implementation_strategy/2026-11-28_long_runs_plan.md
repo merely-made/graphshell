@@ -912,7 +912,8 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   pinned. The prompt now says so before the answer; whether such a request should be refused instead is unruled.
 - The refusal "is not granted the resident route" also covers a granted route that is not being served.
 - `embedded_reservoir_validation`, a single-host test of `mere-resident`, drew firewall rules on O-PC on 2026-12-02 at
-  21:23 (event 2097, from `C:/t/build/l5r-graphshell`), against D1. Unfixed.
+  21:23 (event 2097, from `C:/t/build/l5r-graphshell`), against D1, and two more on 2026-12-03 at 16:46 from the L6
+  lane's target. Unfixed.
 - Wide binds L2 listed and left: p2mere's own suite (spaces, api, groups, p2mere-net's tests and two doctests; 14
   rules on O-PC); distillery's tests outside `bind_resident` (`authority`, `mesh_host_blob_delivery`,
   `mesh_host_supervised_reclaim`, `record_ingress`, `resident`); real-run paths wide on purpose (mere-cli
@@ -1147,6 +1148,11 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   inferred, held up other sessions' cargo for about 11 minutes. Cause not established. Turnstone was tested on the
   versions recorded for its main (Graphshell 19b24fb6, Genet 95b61833), not on current family mains.
 
+- **The consumer checks did not resolve offline** (L6, 2026-12-03): for Graphshell's removals, `cargo check --offline`
+  of Turnstone 74908bce and Knot a47cb42 on locks restored from their notes, patched to the lane's worktree, was still
+  resolving at 5 minutes (294 and 316 CPU-seconds); so was an unpatched `cargo metadata --offline` of Turnstone. Cause
+  not established. In their place, a search of the four other mains found no use of any removed or renamed item.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1310,3 +1316,12 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   exited 101 on `continuous_edits_flush_before_typing_stops`, a timing test that failed in two of five runs and was not
   touched. Not run: Knot itself, `knot-editor`'s own tests, other platforms. Knot still reads the `wide` appearance key
   that `measure` replaced on 2026-09-29; it was not on the list. Next: Graphshell.
+- 2026-12-03: the Graphshell removal landed as Graphshell 5639704d, seven commits under D77: A-G2, A-G6 and C-G1 go;
+  A-G1, A-G3, A-G4 and A-G5 refuse the old form by name and leave the file. `LEGACY_CONTENT_ORIGINS` and
+  `LegacyContentOrigin` moved to `graph/resource_content.rs`. Five suites (mere-resident, incipit-session, incipit-graph,
+  cambium, tabard): 1,703 passed, 0 failed, 26 ignored (base 1,735; 39 tests removed, 7 added); each refusal, switched
+  off, failed its own test alone. Turnstone and Knot were not compiled against it (Findings); no other main names
+  anything it removed. A-G1's refusal guards `load_settings`, which nothing in the five repositories calls; A-G3's old
+  form ended before Knot first saved history, so Knot holds none. Not run: any Graphshell binary, other crates' suites,
+  other platforms. The suite's `embedded_reservoir_validation` drew two more inbound rules on O-PC at 16:46. Next: Mere
+  C-M2 and C-M3, then Dramatis C-D1 and C-D2.
