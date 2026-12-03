@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D79.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D81.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -118,7 +118,7 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   such state; Mark has ruled on any that still has a holder, or that touches custody or signed records; the rest is gone
   from all five mains with their suites passing; and a file in an old form is refused with an error that names it, never
   read as empty or rewritten.
-- Needs: L5's repairs. Rulings: D70, D74, D76 to D79.
+- Needs: L5's repairs. Rulings: D70, D74, D76 to D81.
 
 ## Decisions
 
@@ -869,6 +869,24 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   seeds and the wallet stay. Deletion cannot be undone; some may have been the only copy. Outcome: applies D70.
 
   Links: draws on long-runs D70, long-runs D71 · plans long-runs L6 · summary The known holders of the old session and snapshot forms are deleted.
+
+- **D80. Knot's old single scroll is dropped without a refusal (Mark, 2026-12-03):** Knot wrote one scroll per saved place
+  in commits from 2026-10-24 17:25 to 18:57, inside `preferences.json`, whose version did not change; a current build can
+  copy that section along unchanged. No holder was found: O-PC's Knot settings folder has no `preferences.json`, and no
+  Knot folder was found near home on T-PC, Y-PC, S-PC or Q-PC (off Windows Knot keeps settings in the folder it starts
+  from, so that search is not complete). "Let the scroll go (Recommended)": A-K1 goes; places, selection and history
+  still open and only the old scroll is dropped, without a message. Against refusing the whole place history by name,
+  and against keeping the reader. Outcome: refines D77, an exception to its refusal for this piece.
+
+  Links: draws on long-runs D77 · plans long-runs L6 · summary Knot's old scroll field is ignored rather than refused.
+
+- **D81. Knot's `collection.json` import goes, with a refusal (Mark, 2026-12-03):** the desktop wrote the file only on
+  2026-09-30, from 16:51 to 17:38, and no current Knot build was found writing it; Knot's retention plan (2026-11-02)
+  keeps it as an import source. "Go, with a refusal (Recommended)": A-K2 goes; the import button stays, and with the file
+  present it names it, imports nothing and leaves it alone. Knot's plan records the override. Against dropping the
+  button too, and against keeping the import. Outcome: applies D77; contradicts Knot's retention plan on that file.
+
+  Links: draws on long-runs D77 · plans long-runs L6 · summary The old collection file is refused by name, not imported.
 
 ## Open questions
 
