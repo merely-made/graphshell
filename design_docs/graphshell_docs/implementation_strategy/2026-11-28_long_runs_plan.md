@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then L6, the LAN probe and macOS. Forks ruled D1 to D74.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then L6, the LAN probe and macOS. Forks ruled D1 to D76.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D73.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D73; D75; D76.
 
 ### L6. Old-state code goes
 Code whose only work is to carry forward state an older build wrote leaves Graphshell, Knot, Mere, Turnstone and
@@ -118,7 +118,7 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   such state; Mark has ruled on any that still has a holder, or that touches custody or signed records; the rest is gone
   from all five mains with their suites passing; and a file in an old form is refused with an error that names it, never
   read as empty or rewritten.
-- Needs: L5's repairs. Rulings: D70, D74.
+- Needs: L5's repairs. Rulings: D70, D74, D76.
 
 ## Decisions
 
@@ -834,6 +834,19 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
 
   Links: draws on long-runs D70 · plans long-runs L6 · summary Migration and legacy code is removed across the five repositories that hold it.
 
+- **D75. O-PC's `default.json.lock` is deleted all the same (Mark, 2026-12-03):** D61 named it as a leftover of the LAN
+  run; the lane found that `muniment` creates it on every guarded settings write and keeps it on purpose. "Delete it
+  anyway": it goes while the resident is stopped, and comes back on the next such write. Against leaving it
+  (Recommended). Outcome: applies D61.
+
+  Links: draws on long-runs D61 · plans long-runs L5 · summary The settings lock file goes with the LAN run's leftovers.
+
+- **D76. The updater rolls back every lost service, dropped on purpose or not (Mark, 2026-12-03):** "Keep it strict
+  (Recommended)": no new code now; if L6 finds a route or application to remove, that release comes back to Mark with
+  the actual case. Against releases that name what they drop. Outcome: refines D73.
+
+  Links: draws on long-runs D73 · plans long-runs L5, long-runs L6 · summary A release that removes a service is ruled on when there is one.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -1046,6 +1059,13 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   - Not known: how a fresh personal-sync store behaves beside the old `.keys` folder, which is kept on O-PC. Sync is
     unset on both hosts.
 
+- **What the services report shows, and to whom** (L5, 2026-12-03, read and tested): the reservoir's state, the
+  resident's own routes and the granted applications by name, and meres as two counts, since a mere's route carries its
+  domain (counts taken over names under Mark's standing "accept the recommendations unless there are significant forks").
+  The status route is granted to the `djinn` label alone, which is not pinned: any process of the owner's account can
+  claim it, and can already read the settings file. A rollback for a lost service names it on the adapter's standard
+  error, which, from the code, reaches whoever sends the release.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1178,3 +1198,10 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   leaves them.
 - 2026-12-03: the old stores that could go without a restart are deleted (D71), step C is dropped (D72), step D is cut to
   D59's core (D73), and L6 is added (D74). Next: step D, then E, then L6, the LAN probe and the macOS leg.
+- 2026-12-03: step D landed as Graphshell 39022065 (D59, D73): `--resident-status` reports services, the adapter rolls
+  back a build that lost one when both report, and a failed install leaves the kept binary alone. All twelve controls
+  went red on each of O-PC and T-PC, and the restored runs passed; the hooks passed. At that commit: adapter 25 on O-PC and
+  24 on T-PC, mere-resident's unit tests 350 and `resident_status` 8 on both, `--test all` 69 on O-PC. O-PC's controls ran
+  before the branch moved onto e5924822. Not run: macOS, a systemd install as root on Linux, the real `djinn` with an open
+  reservoir. Both hosts' releases are built and signed at 0.0.3-dev.20261203065235, neither installed. Next: step E, with
+  Mark at each host's unlock prompt.
