@@ -872,6 +872,8 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
 
 ## Open questions
 
+- Turnstone: an unreadable or newer pane file opens on the default panes, and the next save writes over it. It did so
+  before L6; unruled. No test was found naming `scene_refused`, the state a refused saved scene leaves.
 - The Dramatis custody readers (L6: C-D3 to C-D7) are not ruled. Asked, Mark answered "Do we lose anything important,
   starting a fresh wallet?" on 2026-12-03; see the L6 finding on O-PC's wallet.
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -1116,6 +1118,17 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   need from it. C-D6 also reads Hocket's identity, Signalman's station and the `Local/personae` profile, so a fresh
   wallet alone would not clear it.
 
+- **Turnstone's old readers and what replaced them** (L6, 2026-12-03): 18 refusals name the file and the old form. With any
+  one switched off, its own test fails and the rest pass, but two switches each cover a pair of files. Read in the code,
+  not run: a current build writes none of the forms I checked (tags held on the node, scroll state in `graph.json`,
+  `Apparatus` in a version 2 pane file). O-PC's session was never opened, so its refusal is inferred.
+- **Refused overlays** (L6, 2026-12-03, the lane's reading): on restore, a refused overlay now refuses the whole saved
+  scene, through Cartography, and is no longer recorded by itself.
+- **Turnstone does not resolve fresh quickly** (L6, 2026-12-03): `cargo update` for Graphshell alone stopped at a 120 s cap
+  and for four repositories at 300 s. A first build with no lock sat in the resolver for over 460 CPU-seconds and,
+  inferred, held up other sessions' cargo for about 11 minutes. Cause not established. Turnstone was tested on the
+  versions recorded for its main (Graphshell 19b24fb6, Genet 95b61833), not on current family mains.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1269,3 +1282,8 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   after; the other seeds and the wallet are still there. Step E's remaining answers: `isocosm` was granted at 07:53 and
   `cleromancy` at 08:07, per the resident's log; Turnstone has not asked. Cleromancy is refused the reservoir route, as
   O-PC's reservoir is off by owner setting. Next: the L6 removals, Turnstone first.
+- 2026-12-03: the Turnstone removal landed as Turnstone 74908bce, 16 commits (A-T1 to A-T12, B-T1, and three old readers
+  not on the list: `ScopeBookmark`'s bare anchor, the `Steward` pane tag and two retired pane kinds, under D70 and D74). Its
+  suite exits 0: 1,613 library tests and six in `mcp_over_resident`, of which two had been failing on main since
+  Graphshell 122aa889 sealed the stored changes; they now open them with the fixture's keys. Built on Windows only, default
+  features; no headed run. `peers` and `peer-tests` were not compiled. Next: Knot.
