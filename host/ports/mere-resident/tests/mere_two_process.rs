@@ -37,12 +37,15 @@ use graphshell_door::projection::AppBrokerClient;
 use dramatis::view::VaultProtectionView;
 use graphshell_endpoint::{IntentSink, ProjectionCatalog, ProjectionSource};
 use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
-use graphshell_host::lifecycle::AdmittedEndpointContext;
+use graphshell_host::{handlers::HandlerRegistry, lifecycle::AdmittedEndpointContext};
 use mere_overmap::wire::{APPLY_EDITS_INTENT, ApplyEditsV1};
 use kernel::graph::CapturedDelta;
 use personae::{Ed25519Keypair, PersonaId, ProfileId};
 use sceno::InstanceId;
 use uuid::Uuid;
+
+#[path = "support/native_graph_history.rs"]
+mod native_graph_history;
 
 const ENDPOINT_ENV: &str = "DJINN_MERE_RECEIPT_ENDPOINT";
 const APP_ENV: &str = "DJINN_MERE_RECEIPT_APP";
@@ -133,9 +136,15 @@ fn finish(mut child: Child, lines: Receiver<String>, mut seen: Vec<String>) -> V
     seen
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn two_processes_edit_one_session_through_djinn_and_hear_each_other() {
-    let root = tempfile::tempdir().unwrap();
+struct RunningFixture {
+    root: tempfile::TempDir,
+    reservoir: ResidentReservoir,
+    catalog: AppEndpointCatalog,
+    endpoint: String,
+    server: tokio::task::JoinHandle<()>,
+}
+
+async fn start_fixture(root: tempfile::TempDir, handlers: HandlerRegistry) -> RunningFixture {
     let reservoir = ResidentReservoir::open_fixture(root.path(), persona())
         .await
         .unwrap();
@@ -159,6 +168,7 @@ async fn two_processes_edit_one_session_through_djinn_and_hear_each_other() {
         catalog.clone(),
         grants.clone(),
     )
+    .with_handlers(handlers)
     .with_resident_defaults()
     .unwrap();
     catalog
@@ -226,6 +236,15 @@ async fn two_processes_edit_one_session_through_djinn_and_hear_each_other() {
         .await
         .unwrap();
 
+    drop(door);
+    RunningFixture { root, reservoir, catalog, endpoint, server }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_processes_edit_one_session_through_djinn_and_hear_each_other() {
+    let RunningFixture { root, reservoir, catalog, endpoint, server } =
+        start_fixture(tempfile::tempdir().unwrap(), HandlerRegistry::default()).await;
+
     // The Knot editor attaches and waits for a bell; then Turnstone edits.
     let (knot, knot_lines) = spawn_child(&endpoint, "knot-editor", "wait-then-edit");
     let mut knot_seen = Vec::new();
@@ -243,7 +262,6 @@ async fn two_processes_edit_one_session_through_djinn_and_hear_each_other() {
 
     // The stored changes name both applications, as the door admitted them.
     let mere = reservoir.meres().await.unwrap().remove(0);
-    drop(door);
     server.abort();
     let _ = server.await;
     drop(catalog);
@@ -267,11 +285,15 @@ fn nodes(snapshot: &ProjectionSnapshot) -> usize {
 }
 
 async fn add_node(client: &mut AppBrokerClient, snapshot: &ProjectionSnapshot, n: u128) {
-    let edit = ApplyEditsV1::new(vec![CapturedDelta::ReplayAddNodeWithIdIfMissing {
+    apply_edits(client, snapshot, vec![CapturedDelta::ReplayAddNodeWithIdIfMissing {
         id: Uuid::from_u128(n).to_string(),
         url: format!("https://{n}.receipt.test/"),
         position: [0.0, 0.0],
-    }]);
+    }]).await;
+}
+
+async fn apply_edits(client: &mut AppBrokerClient, snapshot: &ProjectionSnapshot, edits: Vec<CapturedDelta>) {
+    let edit = ApplyEditsV1::new(edits);
     let body = client
         .request_body(CarrierRequestBody::Intent(IntentInvocation {
             session: snapshot.session.clone(),

@@ -290,7 +290,7 @@ impl MereRouteSession {
                 MereViewRequest::Activate(_) | MereViewRequest::Layout(_)
             )
         {
-            self.notice = Some("Viewing a read-only archive; this view is not saved.".into());
+            self.notice = Some("This graph is read-only. View changes are temporary.".into());
             return self.advance();
         }
         self.tasks.push_back(Task::Invoke(request));

@@ -32,6 +32,7 @@
 pub(crate) type DroppedChoice = pandect::DroppedChoice<kernel::graph::Graph>;
 pub(crate) type MergeConflict = pandect::MergeConflict<kernel::graph::Graph>;
 
+pub mod graph_history;
 pub mod wire;
 
 #[cfg(all(feature = "saved-views", not(target_arch = "wasm32")))]

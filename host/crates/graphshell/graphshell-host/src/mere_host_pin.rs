@@ -167,6 +167,88 @@ impl<B: Backend> MereHost<B> {
     }
 }
 
+/// A connection's immutable scene and the resources it disclosed.
+pub struct HistoricalGraphScene {
+    pub snapshot: ProjectionSnapshot,
+    resources: BTreeMap<ContentHash, Vec<u8>>,
+}
+
+impl HistoricalGraphScene {
+    pub fn resource(&self, request: ResourceRequest) -> Result<ResourceResponse, MereHostError> {
+        if request.session != self.snapshot.session {
+            return Err(MereHostError::WrongSession);
+        }
+        let bytes = self
+            .resources
+            .get(&request.resource)
+            .cloned()
+            .ok_or(MereHostError::MissingResource)?;
+        Ok(ResourceResponse {
+            session: request.session,
+            resource: request.resource,
+            bytes,
+        })
+    }
+}
+
+impl<B: Backend> MereHost<B> {
+    /// Freeze a scene from the owning session under a connection-local epoch.
+    /// The live scene's serving state is restored before releasing the host.
+    pub fn historical_graph_scene(
+        &mut self,
+        cursor: u64,
+        digest: Option<&str>,
+        epoch: SceneEpoch,
+    ) -> Result<HistoricalGraphScene, MereHostError> {
+        let pin = self.graph_session.pin(kernel::graph::Seq(cursor))?;
+        if digest.is_some_and(|expected| expected != pin.revision_identity().digest) {
+            return Err(MereHostError::InvalidSnapshot(
+                "The saved graph revision no longer matches the journal.".into(),
+            ));
+        }
+
+        let live_registry = std::mem::take(&mut self.served_registry);
+        let live_stamp = self.scene_engine.take();
+        let live_revision = std::mem::replace(&mut self.projection_revision, 1);
+        let live_resources = std::mem::take(&mut self.resources);
+        let live_targets = std::mem::take(&mut self.instance_targets);
+        let live_slots = std::mem::take(&mut self.instance_slots);
+        let result = self.show_pinned(pin).and_then(|live_pin| {
+            let result = self.build_snapshot(Some(epoch));
+            self.follow_live();
+            self.pin = live_pin;
+            result
+        });
+        self.served_registry = live_registry;
+        self.scene_engine = live_stamp;
+        self.projection_revision = live_revision;
+        self.instance_targets = live_targets;
+        self.instance_slots = live_slots;
+        let resources = std::mem::replace(&mut self.resources, live_resources);
+        result.map(|mut snapshot| {
+            for offer in snapshot.presentation.offers.values_mut().flatten() {
+                offer.semantics.actions.clear();
+            }
+            HistoricalGraphScene {
+                snapshot,
+                resources,
+            }
+        })
+    }
+
+    /// Serve the current scene with the epoch this connection has advertised.
+    pub fn snapshot_in_epoch(
+        &mut self,
+        request: ProjectionRequest,
+        epoch: SceneEpoch,
+    ) -> Result<ProjectionSnapshot, MereHostError> {
+        if request.session != self.session() || request.version.major != ProtocolVersion::V1.major {
+            return Err(MereHostError::WrongSession);
+        }
+        self.build_snapshot(Some(epoch))
+    }
+}
+
 #[cfg(test)]
 #[path = "mere_host_pin_tests.rs"]
 mod tests;

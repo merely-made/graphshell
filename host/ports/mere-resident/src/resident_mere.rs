@@ -881,6 +881,11 @@ impl IntentSink for AccessEndpoint {
     type Error = String;
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
         self.check()?;
+        if !self.retained_ok && history::is_history_intent(&intent) {
+            return Ok(IntentResult::Rejected {
+                reason: "Graph history requires an explicit local route.".into(),
+            });
+        }
         if !self.retained_ok && retained::is_retained_intent(&intent) {
             return Ok(IntentResult::Rejected {
                 reason: "retained page text is kept over an explicit local route only".into(),
@@ -1224,6 +1229,9 @@ fn card_projection(
     })
 }
 
+#[path = "resident_mere_history.rs"]
+mod history;
+
 /// One admitted application's view of one mere.
 struct MereEndpoint {
     shared: Arc<MereShared>,
@@ -1232,6 +1240,7 @@ struct MereEndpoint {
     host: SharedHost,
     handoff: bool,
     handoff_checked: Option<SessionId>,
+    history: history::GraphHistory,
     /// The graph epoch and revision this connection last saw or was told of.
     seen_graph: (SceneEpoch, Revision),
     /// The sessions revision this connection last saw or was told of.
@@ -1283,6 +1292,7 @@ impl MereEndpoint {
                 host,
                 handoff,
                 handoff_checked: None,
+                history: history::GraphHistory::default(),
                 seen_graph,
                 seen_notes: seen_graph,
                 notes_query: String::new(),
@@ -2268,9 +2278,16 @@ impl ProjectionSource for MereEndpoint {
             },
             MERE_NOTES => self.notes_snapshot(),
             MERE_GRAPH => {
+                if let Some(scene) = &self.history.scene {
+                    if request.version.major != ProtocolVersion::V1.major {
+                        return Err("This graph protocol version is unavailable.".into());
+                    }
+                    return Ok(scene.snapshot.clone());
+                }
                 let host = Arc::clone(&self.host);
                 let app = self.app.clone();
                 let shared = Arc::clone(&self.shared);
+                let history = &self.history;
                 let handoff = self.handoff
                     && self.handoff_checked != Some(self.attached)
                     && request.version.major == ProtocolVersion::V1.major;
@@ -2286,13 +2303,18 @@ impl ProjectionSource for MereEndpoint {
                         tracing::warn!(session = %attached.as_uuid(), %error,
                             "could not carry over the standalone view");
                     }
-                    host.through(app, |host| host.snapshot(request))
-                        .map_err(|error| error.to_string())
+                    let owner_epoch = host.projection_epoch();
+                    host.through(app, |host| {
+                        host.snapshot_in_epoch(request, history.live_epoch(owner_epoch))
+                    })
+                    .map(|snapshot| (owner_epoch, snapshot))
+                    .map_err(|error| error.to_string())
                 })?;
                 if handoff {
                     self.handoff_checked = Some(attached);
                 }
-                self.seen_graph = (snapshot.scene.epoch, snapshot.scene.revision);
+                let (owner_epoch, snapshot) = snapshot;
+                self.seen_graph = (owner_epoch, snapshot.scene.revision);
                 Ok(snapshot)
             },
             other => Err(format!("this mere serves no projection {other:?}")),
@@ -2324,6 +2346,9 @@ impl PresentationSource for MereEndpoint {
             },
             MERE_NOTES => self.notes_resource(request),
             MERE_GRAPH => {
+                if let Some(scene) = &self.history.scene {
+                    return scene.resource(request).map_err(|error| error.to_string());
+                }
                 let host = Arc::clone(&self.host);
                 run(async move {
                     let mut host = host.lock().await;
@@ -2338,6 +2363,9 @@ impl PresentationSource for MereEndpoint {
         &mut self,
         request: chirograph::RetainedPagesRequest,
     ) -> Result<Option<chirograph::RetainedPagesResponse>, Self::Error> {
+        if self.history.scene.is_some() {
+            return Err("Kept text requires a live graph view.".into());
+        }
         self.read_retained(request).map(Some)
     }
 }
@@ -2345,13 +2373,33 @@ impl PresentationSource for MereEndpoint {
 impl IntentSink for MereEndpoint {
     type Error = String;
 
-    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, Self::Error> {
+    fn invoke(&mut self, mut intent: IntentInvocation) -> Result<IntentResult, Self::Error> {
+        if history::is_history_intent(&intent) {
+            return Ok(self.invoke_history(intent));
+        }
+        if intent.session.0 == MERE_GRAPH
+            && !retained::is_retained_intent(&intent)
+            && let Err(refusal) = self.authorize_live_graph_intent(&mut intent)
+        {
+            return Ok(refusal);
+        }
+        if self.history.scene.is_some() {
+            return Ok(IntentResult::Rejected {
+                reason: "This graph revision is read-only.".into(),
+            });
+        }
         match intent.session.0.as_str() {
             MERE_SESSIONS if intent.intent == SAVE_CODICIL_INTENT => self.invoke_archive(intent),
             MERE_SESSIONS => self.invoke_sessions(intent),
             MERE_ARCHIVE => self.invoke_archive(intent),
-            MERE_GRAPH if retained::is_retained_intent(&intent) => self.invoke_retained(intent),
-            MERE_GRAPH => self.invoke_graph(intent),
+            MERE_GRAPH => {
+                let result = if retained::is_retained_intent(&intent) {
+                    self.invoke_retained(intent)?
+                } else {
+                    self.invoke_graph(intent)?
+                };
+                Ok(self.expose_live_graph_result(result))
+            },
             MERE_NOTES => self.invoke_notes(intent),
             other => Ok(IntentResult::Rejected {
                 reason: format!("this mere serves no projection {other:?}"),
@@ -2381,6 +2429,10 @@ impl ProjectionNoticeSource for MereEndpoint {
                 revision: Revision(sessions),
             }));
         }
+    use ostiary::app_admission::{AppHello, AppRouteId};
+        if self.history.scene.is_some() {
+            return Ok(None);
+        }
         let host = Arc::clone(&self.host);
         let (graph, now) = run(async move {
             let host = host.lock().await;
@@ -2393,7 +2445,7 @@ impl ProjectionNoticeSource for MereEndpoint {
             self.seen_graph = now;
             return Ok(Some(CarrierNotice {
                 session: graph,
-                epoch: now.0,
+                epoch: self.history.live_epoch(now.0),
                 revision: now.1,
             }));
         }
@@ -2597,6 +2649,198 @@ mod tests {
 
     fn nodes(snapshot: &ProjectionSnapshot) -> usize {
         snapshot.scene.active_items_in_order().len() - 1
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn graph_history_is_per_view_read_only_and_reopens_at_the_exact_revision() {
+        use mere_overmap::graph_history::{
+            FOLLOW_LIVE_INTENT, GraphRevisionSelectionV1, SHOW_GRAPH_REVISION_INTENT,
+        };
+
+        let fixture = fixture(0x7167, "graph-history").await;
+        let mut live = fixture.attach("turnstone").await;
+        let empty = graph(&mut live);
+        assert_eq!(
+            live.invoke(apply(
+                &empty,
+                vec![
+                    node(1),
+                    node(2),
+                    retitle(1, "Earlier record title"),
+                    relate(1, 2, semantic(mere::profile::core::ids::REL_HYPERLINK)),
+                ],
+            ))
+            .unwrap(),
+            IntentResult::Accepted
+        );
+        let first = graph(&mut live);
+        let revision = first.scene.engine_revision.clone().unwrap();
+        let session = SessionId(Uuid::parse_str(&revision.session).unwrap());
+        let select = |snapshot: &ProjectionSnapshot, cursor, digest| {
+            on_item(
+                snapshot,
+                SHOW_GRAPH_REVISION_INTENT,
+                chirograph::wire::encode(&GraphRevisionSelectionV1 {
+                    session,
+                    cursor,
+                    digest,
+                })
+                .unwrap(),
+            )
+        };
+        assert_eq!(
+            live.invoke(apply(&first, vec![node(3)])).unwrap(),
+            IntentResult::Accepted
+        );
+        let second = graph(&mut live);
+
+        let mut reader = fixture.attach("turnstone").await;
+        let before = graph(&mut reader);
+        assert_eq!(
+            reader
+                .invoke(select(&before, revision.cursor, None))
+                .unwrap(),
+            IntentResult::Accepted
+        );
+        let pinned = graph(&mut reader);
+        assert_eq!(nodes(&pinned), 2);
+        assert_eq!(pinned.scene.engine_revision, Some(revision.clone()));
+        assert_ne!(pinned.scene.epoch, before.scene.epoch);
+        assert!(
+            pinned
+                .presentation
+                .offers
+                .values()
+                .flatten()
+                .all(|offer| offer.semantics.actions.is_empty())
+        );
+        let record_resource = pinned
+            .presentation
+            .offers
+            .values()
+            .flatten()
+            .find(|offer| offer.semantics.label == "Earlier record title")
+            .unwrap()
+            .resource;
+        let read_record = |reader: &mut ResidentEndpointSession| {
+            let resource = reader
+                .resource(ResourceRequest {
+                    session: pinned.session.clone(),
+                    resource: record_resource,
+                })
+                .unwrap();
+            let card: PortableCardV1 = serde_json::from_slice(&resource.bytes).unwrap();
+            assert_eq!(card.title, "Earlier record title");
+            resource.bytes
+        };
+        let record_bytes = read_record(&mut reader);
+        let material = disclosed_graph(&mut reader, &pinned);
+        assert!(material.read_only);
+        assert_eq!(material.graph.nodes.len(), 2);
+        assert_eq!(material.graph.edges.len(), 1);
+        assert_eq!(graph(&mut live).scene, second.scene);
+
+        // A second connection continues to write to the same owner while pinned.
+        assert_eq!(
+            live.invoke(apply(
+                &second,
+                vec![node(4), retitle(1, "Current record title")]
+            ))
+            .unwrap(),
+            IntentResult::Accepted
+        );
+        let current = graph(&mut live);
+        assert_eq!(nodes(&current), 4);
+        assert_eq!(graph(&mut reader), pinned);
+        assert_eq!(read_record(&mut reader), record_bytes);
+        assert!(matches!(
+            reader.invoke(apply(&pinned, vec![node(5)])).unwrap(),
+            IntentResult::Stale { .. }
+        ));
+        assert_eq!(graph(&mut live).scene, current.scene);
+
+        assert_eq!(
+            reader
+                .invoke(on_item(&pinned, FOLLOW_LIVE_INTENT, Vec::new()))
+                .unwrap(),
+            IntentResult::Accepted
+        );
+        let resumed = graph(&mut reader);
+        assert_eq!(resumed.scene.engine_revision, current.scene.engine_revision);
+        assert_eq!(nodes(&resumed), 4);
+        assert_ne!(resumed.scene.epoch, before.scene.epoch);
+        assert_ne!(resumed.scene.epoch, pinned.scene.epoch);
+        assert!(matches!(
+            reader.invoke(apply(&pinned, vec![node(5)])).unwrap(),
+            IntentResult::Stale { .. }
+        ));
+        assert!(matches!(
+            reader.invoke(apply(&current, vec![node(5)])).unwrap(),
+            IntentResult::Stale { .. }
+        ));
+        assert_eq!(graph(&mut live).scene, current.scene);
+
+        assert_eq!(
+            reader.invoke(apply(&resumed, vec![node(5)])).unwrap(),
+            IntentResult::Accepted,
+        );
+        let current = graph(&mut live);
+        assert_eq!(nodes(&current), 5);
+        drop(reader);
+        drop(live);
+        let Fixture {
+            _root,
+            routes,
+            catalog,
+            reservoir,
+            grants,
+            retained_host,
+            ..
+        } = fixture;
+        drop((routes, catalog, reservoir, grants, retained_host));
+        let fixture = fixture_inner(
+            0x7167,
+            "graph-history",
+            None,
+            None,
+            HandlerRegistry::default(),
+            None,
+            Some(_root),
+        )
+        .await;
+        let mut reopened = fixture.attach("turnstone").await;
+        let start = graph(&mut reopened);
+        assert_eq!(start.scene.engine_revision, current.scene.engine_revision);
+        assert_eq!(nodes(&start), 5);
+        assert!(matches!(
+            reopened
+                .invoke(select(&start, revision.cursor, Some("wrong".into())))
+                .unwrap(),
+            IntentResult::Rejected { .. }
+        ));
+        assert!(matches!(
+            reopened.invoke(select(&start, u64::MAX, None)).unwrap(),
+            IntentResult::Rejected { .. }
+        ));
+        assert_eq!(graph(&mut reopened).scene, start.scene);
+        assert_eq!(
+            reopened
+                .invoke(select(
+                    &start,
+                    revision.cursor,
+                    Some(revision.digest.clone())
+                ))
+                .unwrap(),
+            IntentResult::Accepted
+        );
+        let restored = graph(&mut reopened);
+        assert_eq!(restored.scene.engine_revision, pinned.scene.engine_revision);
+        assert_eq!(restored.scene.tables, pinned.scene.tables);
+        assert_eq!(read_record(&mut reopened), record_bytes);
+        assert_eq!(
+            serde_json::to_value(disclosed_graph(&mut reopened, &restored).graph).unwrap(),
+            serde_json::to_value(material.graph).unwrap(),
+        );
     }
 
     /// A reviewed guest decides a route's edits exactly as a linked validator does: the

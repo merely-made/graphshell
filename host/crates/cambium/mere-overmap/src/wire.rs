@@ -59,7 +59,7 @@ pub struct SessionGraphV1 {
     #[serde(default)]
     pub attention: std::collections::BTreeMap<String, incipit::view::AttentionState>,
     pub session: SessionId,
-    /// A thaw remains immutable; the first explicit edit forks it.
+    /// The owner disclosed a read-only graph, such as history or a codicil thaw.
     pub read_only: bool,
     pub epoch: SceneEpoch,
     pub revision: Revision,

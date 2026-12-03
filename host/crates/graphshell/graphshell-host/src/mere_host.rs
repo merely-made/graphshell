@@ -263,6 +263,7 @@ mod attention;
 mod coupling;
 #[path = "mere_host_pin.rs"]
 mod pin;
+pub use pin::HistoricalGraphScene;
 #[path = "mere_host_resident_view.rs"]
 mod resident_presentation;
 #[path = "mere_host_resident.rs"]
@@ -1179,8 +1180,12 @@ impl<B: Backend> MereHost<B> {
         }
     }
 
-    fn build_snapshot(&mut self) -> Result<ProjectionSnapshot, MereHostError> {
+    fn build_snapshot(
+        &mut self,
+        epoch: Option<SceneEpoch>,
+    ) -> Result<ProjectionSnapshot, MereHostError> {
         let engine = self.stamp_scene()?;
+        let epoch = epoch.unwrap_or_else(|| self.projection_epoch());
         let layout = self.served_layout();
         // The ladder's fallback is Glyph; an item the score does not name gets
         // the same answer the ladder would have given it.
@@ -1251,8 +1256,8 @@ impl<B: Backend> MereHost<B> {
                     .collect(),
                 attention: self.attention_of_app(),
                 session: self.graph_session.id(),
-                read_only: self.graph_session.manifest().codicil_read_only,
-                epoch: self.projection_epoch(),
+                read_only: self.pin.is_some() || self.graph_session.manifest().codicil_read_only,
+                epoch,
                 revision: self.projection_revision(),
                 graph: self.scene_graph().to_snapshot_at(0),
                 facets: self.scene_graph().facets().clone(),
@@ -1493,13 +1498,9 @@ impl<B: Backend> MereHost<B> {
             )
         };
         scene.generation = self.projection_revision;
-        let mut scene = SceneSnapshot::from_dense(
-            SceneEpoch(self.projection_epoch),
-            Revision(self.projection_revision),
-            scene,
-        )
-        .map_err(|error| MereHostError::InvalidSnapshot(format!("{error:?}")))?
-        .with_engine_revision(engine);
+        let mut scene = SceneSnapshot::from_dense(epoch, Revision(self.projection_revision), scene)
+            .map_err(|error| MereHostError::InvalidSnapshot(format!("{error:?}")))?
+            .with_engine_revision(engine);
         slots::settle(&mut scene, &placed, offset, self.session_item)
             .map_err(|error| MereHostError::InvalidSnapshot(format!("{error:?}")))?;
 
@@ -1583,7 +1584,7 @@ impl<B: Backend> ProjectionSource for MereHost<B> {
         if request.session != self.session() || request.version.major != ProtocolVersion::V1.major {
             return Err(MereHostError::WrongSession);
         }
-        self.build_snapshot()
+        self.build_snapshot(None)
     }
 }
 
