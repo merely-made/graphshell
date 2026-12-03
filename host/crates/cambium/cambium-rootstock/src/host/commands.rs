@@ -113,7 +113,7 @@ where
         self.close_request = Box::new(move |ctx, request| {
             let disposition = close(ctx, request);
             if disposition == CloseDisposition::Exit && let Some(geometry) = ctx.geometry {
-                save(geometry);
+                save(ctx.window.map_or(geometry, |w| w.placement_on_exit(geometry)));
             }
             disposition
         });

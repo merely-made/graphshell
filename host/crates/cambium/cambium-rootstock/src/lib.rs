@@ -124,6 +124,12 @@ pub trait HostWindow {
     /// Ask for another frame.
     fn request_redraw(&self);
 
+    /// Placement to persist after the application accepts an exit. A native
+    /// host can recover the window manager's floating rectangle at this point.
+    fn placement_on_exit(&self, snapshot: WindowGeometry) -> WindowGeometry {
+        snapshot
+    }
+
     /// The drawable size in physical pixels.
     fn inner_size(&self) -> (u32, u32);
 

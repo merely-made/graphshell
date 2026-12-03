@@ -66,6 +66,8 @@ mod headed_tests;
 mod key_admission;
 #[cfg(not(target_arch = "wasm32"))]
 mod native_diagnostics;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod placement;
 mod redraw_turn;
 mod scene_producer;
 mod windows;
@@ -233,6 +235,11 @@ pub struct WinitWindow(pub Arc<dyn Window>);
 impl HostWindow for WinitWindow {
     fn request_redraw(&self) {
         self.0.request_redraw();
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn placement_on_exit(&self, snapshot: WindowGeometry) -> WindowGeometry {
+        placement::on_exit(self.0.as_ref()).unwrap_or(snapshot)
     }
 
     fn inner_size(&self) -> (u32, u32) {
@@ -932,11 +939,10 @@ where
             .collect::<Vec<_>>();
         let restored =
             usable_restored_geometry(self.options.initial_geometry, &monitors, size_overridden);
-        let (initial_pos, initial_size, initial_maximized) = match restored {
+        let (initial_pos, initial_size) = match restored {
             Some(geometry) => (
                 winit::dpi::LogicalPosition::new(geometry.position.0, geometry.position.1),
                 winit::dpi::LogicalSize::new(geometry.size.0, geometry.size.1),
-                geometry.maximized,
             ),
             None => event_loop
                 .primary_monitor()
@@ -953,13 +959,11 @@ where
                     Some((
                         winit::dpi::LogicalPosition::new(x, y),
                         winit::dpi::LogicalSize::new(width, height),
-                        false,
                     ))
                 })
                 .unwrap_or((
                     winit::dpi::LogicalPosition::new(40.0, 8.0),
                     winit::dpi::LogicalSize::new(want.0, want.1),
-                    false,
                 )),
         };
         let attributes = frame_window_attributes(self.options.effective_window_frame());
@@ -975,8 +979,8 @@ where
                         // `sync_a11y`.
                         .with_visible(false)
                         .with_position(initial_pos)
-                        .with_surface_size(initial_size)
-                        .with_maximized(initial_maximized),
+                        // Establish the floating frame before maximizing after reveal.
+                        .with_surface_size(initial_size),
                 )
                 .expect("create window"),
         );
