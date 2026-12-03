@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then L6, the LAN probe and macOS. Forks ruled D1 to D76.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D76.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -866,6 +866,8 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
 - On Windows, an application whose path cannot be read can still be granted, unpinned, where one whose path is read is
   pinned. The prompt now says so before the answer; whether such a request should be refused instead is unruled.
 - The refusal "is not granted the resident route" also covers a granted route that is not being served.
+- `embedded_reservoir_validation`, a single-host test of `mere-resident`, drew firewall rules on O-PC on 2026-12-02 at
+  21:23 (event 2097, from `C:/t/build/l5r-graphshell`), against D1. Unfixed.
 - Wide binds L2 listed and left: p2mere's own suite (spaces, api, groups, p2mere-net's tests and two doctests; 14
   rules on O-PC); distillery's tests outside `bind_resident` (`authority`, `mesh_host_blob_delivery`,
   `mesh_host_supervised_reclaim`, `record_ingress`, `resident`); real-run paths wide on purpose (mere-cli
@@ -1066,6 +1068,16 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   claim it, and can already read the settings file. A rollback for a lost service names it on the adapter's standard
   error, which, from the code, reaches whoever sends the release.
 
+- **An interrupted install was recovered by the next call** (L5, 2026-12-03): O-PC's first install was cut off when Mark
+  stopped the coordinator's call, after the resident was stopped and before the swap. The resident was down from 06:29 to
+  07:50. The journal, the rollback copy and the candidate were intact; the same command run again put the old build back,
+  started it, then installed the new one. It had been run in the foreground, where a stopped turn ends it; installs run
+  in the background from here.
+- **A resident restart asks for no passphrase** (L5, 2026-12-03): on T-PC and O-PC the custodian held the vault unlocked
+  across every restart in step E. The steps given to Mark said each host would ask twice, which was wrong.
+- **A grant is pinned to one path** (L5, 2026-12-03): O-PC's log at 03:05 has Djinn refusing a Turnstone that was not the
+  pinned `C:/t/cargo-targets/turnstone/debug/turnstone.exe`. A build in another folder is refused in the same way.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1205,3 +1217,11 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   before the branch moved onto e5924822. Not run: macOS, a systemd install as root on Linux, the real `djinn` with an open
   reservoir. Both hosts' releases are built and signed at 0.0.3-dev.20261203065235, neither installed. Next: step E, with
   Mark at each host's unlock prompt.
+- 2026-12-03: step E is done, but for Mark's answers at the prompt. T-PC and O-PC run 0.0.3-dev.20261203065235 (39022065),
+  each with the new adapter (T-PC's put in by Mark's sudo step). Services were not compared on T-PC, as the old resident
+  had no report; O-PC's message was not captured. T-PC: reservoir open on a fresh store, eight routes open, `turnstone`
+  and `personae-vault` granted, Knot's record and retries gone. O-PC: reservoir off by its settings, seven routes open, no
+  application granted. The settings were saved as `default.json.before-step-e` and the files D61, D71 and D75 name are
+  gone. Both list the agent keys they did before; T-PC's lists none. O-PC's firewall has 1,008 application filters, one
+  naming `djinn.exe`; 988 at the last recorded reading, with the newest rule change in the log on 2026-12-02 at 23:16,
+  before this step. Y-PC and S-PC untouched. Next: Mark's answers for Turnstone, Cleromancy and isocosm, then L6.
