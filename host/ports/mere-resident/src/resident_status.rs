@@ -9,7 +9,8 @@
 //!
 //! `resident-status-v1` is read-only: how this start unlocked, what protects
 //! the vault, the lock state (Unlocked until the vault lock exists), the
-//! endpoints it serves, the ticket it listens on, and whether it is ready.
+//! endpoints it serves, the ticket it listens on, whether it is ready, and
+//! the services it was configured for with which of them opened.
 //! `resident-control-v1` takes two intents: stop, and the resident leaves the
 //! way Ctrl-C makes it leave; and unlock (vault lock ruling 41), carrying the
 //! passphrase `djinn --unlock` read at the terminal. Only this route, never
@@ -155,6 +156,11 @@ pub struct ResidentStatusV1 {
     /// what its label rests on (capability door plan, I1).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub connections: Vec<AppConnectionV1>,
+    /// What the resident was configured for and which of it opened (long-runs
+    /// D59); absent before it is ready, and from one built before it reported
+    /// them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub services: Option<crate::resident_services::ServicesV1>,
 }
 
 /// One admitted application connection, as status reports it.
@@ -239,11 +245,12 @@ impl Drop for LedgerEntry {
 pub struct ResidentStatusSource(
     Arc<RwLock<ResidentStatusV1>>,
     crate::resident_events::EventLog,
+    Arc<std::sync::OnceLock<crate::resident_services::ServiceReport>>,
 );
 
 impl ResidentStatusSource {
     pub fn new(status: ResidentStatusV1) -> Self {
-        Self(Arc::new(RwLock::new(status)), Default::default())
+        Self(Arc::new(RwLock::new(status)), Default::default(), Arc::default())
     }
 
     /// The same lifecycle owner used by the running process. Disabled logs
@@ -253,8 +260,18 @@ impl ResidentStatusSource {
         self
     }
 
+    /// Report the services from now on, read from the grants at each read.
+    /// Set once, when every route is registered.
+    pub fn set_services(&self, report: crate::resident_services::ServiceReport) {
+        let _ = self.2.set(report);
+    }
+
     pub fn read(&self) -> ResidentStatusV1 {
-        self.0.read().expect("status is never poisoned").clone()
+        let mut status = self.0.read().expect("status is never poisoned").clone();
+        if let Some(report) = self.2.get() {
+            status.services = Some(report.current());
+        }
+        status
     }
 
     pub fn update(&self, change: impl FnOnce(&mut ResidentStatusV1)) {

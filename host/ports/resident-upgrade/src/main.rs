@@ -10,6 +10,14 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage: djinn-resident-upgrade running-version | install VERSION";
 
+/// Say what the health check did with the services, on standard error:
+/// Luggage's receiver discards `install`'s standard output.
+#[cfg(any(target_os = "linux", windows))]
+fn installed(services: djinn_resident_upgrade::ServicesCheck) -> djinn_resident_upgrade::Result<()> {
+    eprintln!("djinn-resident-upgrade: {services}");
+    Ok(())
+}
+
 #[cfg(target_os = "linux")]
 fn run(args: &[String]) -> djinn_resident_upgrade::Result<()> {
     use std::path::{Path, PathBuf};
@@ -59,7 +67,7 @@ fn run(args: &[String]) -> djinn_resident_upgrade::Result<()> {
             Ok(())
         },
         [command, version] if command == "install" => {
-            upgrade.install(version, &mut std::io::stdin().lock())
+            installed(upgrade.install(version, &mut std::io::stdin().lock())?)
         },
         _ => Err(refuse!("{USAGE}")),
     }
@@ -98,7 +106,7 @@ fn run(args: &[String]) -> djinn_resident_upgrade::Result<()> {
             Ok(())
         },
         [command, version] if command == "install" => {
-            upgrade.install(version, &mut std::io::stdin().lock())
+            installed(upgrade.install(version, &mut std::io::stdin().lock())?)
         },
         _ => Err(refuse!("{USAGE}")),
     }

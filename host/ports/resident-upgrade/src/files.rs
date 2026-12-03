@@ -30,6 +30,12 @@ pub fn previous(binary: &Path) -> PathBuf {
     workdir(binary).join(format!("previous{}", std::env::consts::EXE_SUFFIX))
 }
 
+/// The resident an install in progress would roll back to. It becomes
+/// [`previous`] only once the install is healthy.
+pub fn rollback(binary: &Path) -> PathBuf {
+    workdir(binary).join(format!("rollback{}", std::env::consts::EXE_SUFFIX))
+}
+
 /// SHA-256 of everything `input` yields, lowercase hex.
 pub fn sha256(input: &mut dyn Read) -> Result<String> {
     let mut hasher = Sha256::new();
@@ -53,16 +59,31 @@ fn parent(binary: &Path) -> Result<&Path> {
         .ok_or(refuse!("the binary has no directory"))
 }
 
-/// Keep the installed binary as the previous one (a hard link).
-pub fn keep(binary: &Path) -> Result<()> {
-    let previous = previous(binary);
-    match fs::remove_file(&previous) {
-        Ok(()) => {},
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {},
-        Err(error) => return Err(error.into()),
+fn remove(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
     }
-    fs::hard_link(binary, &previous)?;
+}
+
+/// Keep the installed binary to roll back to (a hard link).
+pub fn keep(binary: &Path) -> Result<()> {
+    let rollback = rollback(binary);
+    remove(&rollback)?;
+    fs::hard_link(binary, &rollback)?;
     sync_dir(&workdir(binary))
+}
+
+/// Make the binary kept for rollback the previous one, replacing it whole.
+pub fn promote(binary: &Path) -> Result<()> {
+    fs::rename(rollback(binary), previous(binary))?;
+    sync_dir(&workdir(binary))
+}
+
+/// Remove the binary kept for rollback, leaving the previous one.
+pub fn forget(binary: &Path) -> Result<()> {
+    remove(&rollback(binary))
 }
 
 /// Put the candidate in the binary's place.
@@ -71,11 +92,11 @@ pub fn swap(binary: &Path) -> Result<()> {
     sync_dir(parent(binary)?)
 }
 
-/// Put the previous binary back in the binary's place, keeping it.
+/// Put the binary kept for rollback back in the binary's place, keeping it.
 pub fn restore(binary: &Path) -> Result<()> {
     let restoring = workdir(binary).join("restore.tmp");
     let _ = fs::remove_file(&restoring);
-    fs::hard_link(previous(binary), &restoring)?;
+    fs::hard_link(rollback(binary), &restoring)?;
     fs::rename(&restoring, binary)?;
     sync_dir(parent(binary)?)
 }
@@ -83,11 +104,7 @@ pub fn restore(binary: &Path) -> Result<()> {
 /// Remove a staged candidate.
 pub fn discard(binary: &Path) -> Result<()> {
     for path in [candidate(binary), workdir(binary).join("candidate.tmp")] {
-        match fs::remove_file(path) {
-            Ok(()) => {},
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {},
-            Err(error) => return Err(error.into()),
-        }
+        remove(&path)?;
     }
     Ok(())
 }

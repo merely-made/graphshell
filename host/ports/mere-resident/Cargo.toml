@@ -338,6 +338,9 @@ castellan = { workspace = true, features = ["keeper", "os-presence", "test-suppo
 # The shared resident harness (djinn test harness plan): path only, unpublished,
 # so packaging drops it.
 djinn-testkit = { path = "../../crates/system/djinn-testkit" }
+# The update adapter's reader of the status, held to what djinn writes
+# (long-runs D59): path only, unpublished.
+djinn-resident-upgrade = { path = "../resident-upgrade" }
 insigne = { workspace = true, features = ["verify"] }
 # The custody isolation tests run Djinn's client against a real custodian,
 # served from a test thread over a synthetic vault.

@@ -49,6 +49,7 @@ use mere_resident::resident_distillery::ResidentDistillery;
 use mere_resident::resident_events::EventLog;
 use mere_resident::resident_mere::MereRoutes;
 use mere_resident::resident_reservoir::ReservoirLane;
+use mere_resident::resident_services::ServiceReport;
 use mere_resident::resident_status::{
     self, AgentListenerV1, RESIDENT_CONTROL_ROUTE, RESIDENT_STATUS_ROUTE,
     ResidentControlEndpoint, ResidentEndpointsV1, ResidentStatusEndpoint, ResidentStatusSource,
@@ -1142,6 +1143,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         },
         sync: None,
         connections: Vec::new(),
+        services: None,
     })
     .with_events(events.clone());
     let stop = StopSignal::default();
@@ -1376,6 +1378,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         let app_surface: Option<mere_resident::door::device_broker::DeviceSurfaceHandle> = None;
         // The catalog and grants are shared with the door, so a mere ensured
         // while it serves gets its route then (reservoir plan Â§7 item 20).
+        let mut unopened_meres = std::collections::BTreeSet::new();
         #[cfg(feature = "personal-sync")]
         let (allowed_app_routes, app_catalog, blob_door) = {
             let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
@@ -1468,7 +1471,8 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                     match routes.serve(&mere).await {
                         Ok(route) => tracing::info!(route = route.id(), "mere route open"),
                         Err(reason) => {
-                            tracing::warn!(domain = %mere.domain, %reason, "mere route unavailable")
+                            tracing::warn!(domain = %mere.domain, %reason, "mere route unavailable");
+                            unopened_meres.insert(mere.domain.to_string());
                         },
                     }
                 }
@@ -1503,6 +1507,12 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             mere_resident::applications::install(&grants, application_grants);
             (grants, AppEndpointCatalog::default(), None)
         };
+        status.set_services(ServiceReport {
+            grants: allowed_app_routes.clone(),
+            reservoir: resident.reservoir().into(),
+            applications: granted_at_start.clone(),
+            unopened_meres,
+        });
         app_catalog.set_connection_ledger(resident_status::ConnectionLedger::new(status.clone()));
         // An application nobody has granted is put to the owner (D25).
         app_catalog.set_consent(std::sync::Arc::new(mere_resident::applications::OwnerConsent::new(

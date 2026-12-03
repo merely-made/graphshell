@@ -248,6 +248,52 @@ fn ready_follows_listener_binding_and_each_door_accepts_immediately() {
     run.finish();
 }
 
+/// Ready does not mean every service opened (long-runs D59): a fresh vault
+/// holds no persona, so a resident with the reservoir on is ready without it,
+/// and `--resident-status` says which. Off by setting, it is not configured.
+#[test]
+#[ignore = "runs a real djinn resident"]
+fn a_ready_resident_reports_the_services_that_did_not_open() {
+    let run = begin(
+        "djinn-harness",
+        "a_ready_resident_reports_the_services_that_did_not_open",
+    );
+    for (name, off, reservoir) in [("on", false, "unavailable"), ("off", true, "off")] {
+        let mut r = resident(&run, name, name, PASSPHRASE);
+        if off {
+            // Sync stays off, so nothing here listens on the network.
+            let path = mere_resident::settings::settings_path(
+                &r.app_dir(),
+                &personae::ProfileId(name.into()),
+            );
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, r#"{"reservoir":{"enabled":false}}"#).unwrap();
+        }
+        r.start(&[]).unwrap();
+        let status = r.wait_ready(READY);
+        let services = status.other["services"].clone();
+        let opened = |route: &str| {
+            services["routes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|service| service["name"] == route)
+                .map(|service| service["opened"] == true)
+        };
+        run.require(
+            &format!("reservoir {name}: reported {reservoir}, the status route open"),
+            Bound::State,
+            reservoir,
+            &services,
+            services["reservoir"] == reservoir
+                && opened("reservoir") == (!off).then_some(false)
+                && opened("resident-status-v1") == Some(true),
+        );
+        r.stop(STOP);
+    }
+    run.finish();
+}
+
 /// The app door binds first. A regular file at the browser endpoint forces a
 /// deterministic second-listener bind failure, which must not report either
 /// listening or ready.

@@ -11,13 +11,15 @@
 //! equal VERSION, so `Applied` means the new binary reported its version.
 //!
 //! The transaction is the same on every platform: refuse a candidate whose
-//! own `--version` is not VERSION, keep the installed binary as the previous
-//! one, journal the swap, swap, restart, and accept only a health check (the
+//! own `--version` is not VERSION, keep the installed binary to roll back to,
+//! journal the swap, swap, restart, and accept only a health check (the
 //! service running the installed binary, its status reporting VERSION, the
-//! owner's agent answering). Any failure restores the previous binary and
-//! health-checks it; a journal left by an interrupted swap is rolled back on
-//! the next call. A [`Platform`] supplies the steps; Linux's is `linux`,
-//! Windows' is `windows` (D34).
+//! owner's agent answering, and nothing lost that the resident before it had
+//! open, when both report their services: D59, D73). Any failure restores the
+//! installed binary and health-checks it; a journal left by an interrupted
+//! swap is rolled back on the next call. Only a healthy install replaces the
+//! kept previous binary. A [`Platform`] supplies the steps; Linux's is
+//! `linux`, Windows' is `windows` (D34).
 
 // Every fallible step returns this crate's `Error`, whose message is the
 // refusal the receiver logs; a per-function `# Errors` would repeat it.
@@ -90,6 +92,32 @@ pub struct Probe {
     /// Its status says the vault is locked. A restart would wait at the
     /// unlock prompt, so `install` refuses (D48); `running-version` reads.
     pub locked: bool,
+    /// The services its status reports; `None` from a resident built before
+    /// it reported them.
+    pub services: Option<status::Services>,
+}
+
+/// What a healthy install did with the two residents' services.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServicesCheck {
+    /// Both reported, and nothing open before is missing.
+    Compared,
+    /// The resident before the install reported none.
+    NoneBefore,
+    /// The new resident reports none.
+    NoneAfter,
+}
+
+impl fmt::Display for ServicesCheck {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Compared => "services compared: nothing open before the install is missing",
+            Self::NoneBefore => {
+                "services were not compared: the resident before the install reports none"
+            },
+            Self::NoneAfter => "services were not compared: the new resident reports none",
+        })
+    }
 }
 
 /// One platform's steps. Every step either completes or returns an error;
@@ -106,11 +134,17 @@ pub trait Platform {
     fn stage(&self, candidate: &mut dyn Read) -> Result<String>;
     /// The staged candidate's own `--version`.
     fn candidate_version(&self) -> Result<String>;
-    /// Keep the installed binary as the previous one.
-    fn keep_previous(&self) -> Result<()>;
+    /// SHA-256 of the binary kept to roll back to, `None` when there is none.
+    fn rollback_digest(&self) -> Result<Option<String>>;
+    /// Keep the installed binary to roll back to.
+    fn keep_rollback(&self) -> Result<()>;
+    /// Make the binary kept for rollback the previous one, atomically.
+    fn promote(&self) -> Result<()>;
+    /// Remove the binary kept for rollback, if any.
+    fn forget_rollback(&self);
     /// Replace the installed binary with the candidate, atomically.
     fn swap(&self) -> Result<()>;
-    /// Replace the installed binary with the previous one, atomically.
+    /// Replace the installed binary with the one kept for rollback, atomically.
     fn restore(&self) -> Result<()>;
     /// Remove a staged candidate, if any.
     fn discard_candidate(&self);
@@ -230,21 +264,39 @@ impl<P: Platform> Upgrade<P> {
     }
 
     /// Wait for the restarted resident to run healthy at `expected`, the
-    /// same process across two probes.
-    fn healthy(&self, expected: &str) -> Result<()> {
+    /// same process across two probes, with every service open in `before`
+    /// open again when both report them.
+    fn healthy(
+        &self,
+        expected: &str,
+        before: Option<&status::Services>,
+    ) -> Result<ServicesCheck> {
         let mut last = refuse!("the resident was not probed");
         let mut seen = None;
         for _ in 0..self.pace.attempts {
             match self.platform.probe().and_then(|probe| {
                 let version = self.resolve(&probe)?;
-                if version == expected {
-                    Ok(probe.pid)
-                } else {
-                    Err(refuse!("the resident reports {version}, not {expected}"))
+                if version != expected {
+                    return Err(refuse!("the resident reports {version}, not {expected}"));
                 }
+                let check = match (before, &probe.services) {
+                    (None, _) => ServicesCheck::NoneBefore,
+                    (Some(_), None) => ServicesCheck::NoneAfter,
+                    (Some(before), Some(now)) => {
+                        let lost = before.lost(now);
+                        if !lost.is_empty() {
+                            return Err(refuse!(
+                                "the resident lost services: {}",
+                                lost.join(", ")
+                            ));
+                        }
+                        ServicesCheck::Compared
+                    },
+                };
+                Ok((probe.pid, check))
             }) {
-                Ok(pid) if seen == Some(pid) => return Ok(()),
-                Ok(pid) => seen = Some(pid),
+                Ok((pid, check)) if seen == Some(pid) => return Ok(check),
+                Ok((pid, _)) => seen = Some(pid),
                 Err(error) => {
                     seen = None;
                     last = error;
@@ -255,20 +307,31 @@ impl<P: Platform> Upgrade<P> {
         Err(refuse!("the resident did not become healthy: {last}"))
     }
 
-    /// Roll back a swap the journal says is in progress.
-    pub fn recover(&self) -> Result<()> {
+    /// Finish what the journal says is in progress: roll the swap back, or,
+    /// when the old binary was already made the previous one (which follows
+    /// only a healthy install), accept it. Whether it rolled back.
+    pub fn recover(&self) -> Result<bool> {
         let Some(pending) = self.journal.read()? else {
-            return Ok(());
+            return Ok(false);
         };
-        if self.platform.previous_digest()?.as_deref() != Some(pending.previous_sha256.as_str()) {
+        let old = Some(pending.previous_sha256.as_str());
+        let kept = self.platform.rollback_digest()?;
+        if kept.is_none() && self.platform.previous_digest()?.as_deref() == old {
+            self.healthy(&pending.version, None)?;
+            self.journal.clear()?;
+            return Ok(false);
+        }
+        if kept.as_deref() != old {
             return Err(refuse!(
-                "the kept previous resident failed verification; not restoring it"
+                "the resident kept for rollback failed verification; not restoring it"
             ));
         }
         self.platform.restore()?;
         self.platform.restart()?;
-        self.healthy(&pending.previous_version)?;
-        self.journal.clear()
+        self.healthy(&pending.previous_version, None)?;
+        self.journal.clear()?;
+        self.platform.forget_rollback();
+        Ok(true)
     }
 
     /// `running-version`.
@@ -279,7 +342,7 @@ impl<P: Platform> Upgrade<P> {
     }
 
     /// `install VERSION`, the verified binary in `candidate`.
-    pub fn install(&self, version: &str, candidate: &mut dyn Read) -> Result<()> {
+    pub fn install(&self, version: &str, candidate: &mut dyn Read) -> Result<ServicesCheck> {
         if !is_version(version) {
             return Err(refuse!("{version:?} is not a release version"));
         }
@@ -299,15 +362,16 @@ impl<P: Platform> Upgrade<P> {
         }
         let kept =
             self.platform
-                .keep_previous()
-                .and_then(|()| match self.platform.previous_digest()? {
-                    Some(previous) if previous == installed => Ok(()),
+                .keep_rollback()
+                .and_then(|()| match self.platform.rollback_digest()? {
+                    Some(rollback) if rollback == installed => Ok(()),
                     _ => Err(refuse!(
-                        "the kept previous resident differs from the installed one"
+                        "the resident kept for rollback differs from the installed one"
                     )),
                 });
         if let Err(error) = kept {
             self.platform.discard_candidate();
+            self.platform.forget_rollback();
             return Err(error);
         }
         self.journal.write(&Pending {
@@ -319,13 +383,15 @@ impl<P: Platform> Upgrade<P> {
             .platform
             .swap()
             .and_then(|()| self.platform.restart())
-            .and_then(|()| self.healthy(version));
+            .and_then(|()| self.healthy(version, probe.services.as_ref()))
+            .and_then(|check| self.platform.promote().map(|()| check));
         match applied {
-            Ok(()) => self.journal.clear(),
+            Ok(check) => self.journal.clear().map(|()| check),
             Err(error) => {
                 self.platform.discard_candidate();
                 match self.recover() {
-                    Ok(()) => Err(refuse!("{error}; the previous resident was restored")),
+                    Ok(true) => Err(refuse!("{error}; the previous resident was restored")),
+                    Ok(false) => Err(refuse!("{error}; the new resident is running")),
                     Err(rollback) => Err(refuse!("{error}; rollback failed: {rollback}")),
                 }
             },

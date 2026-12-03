@@ -61,6 +61,7 @@ pub mod supervisor;
 pub mod resident_site;
 #[cfg(feature = "moot-site")]
 pub mod moot_site;
+pub mod resident_services;
 pub mod resident_status;
 pub mod persona_settings_store;
 pub mod settings;

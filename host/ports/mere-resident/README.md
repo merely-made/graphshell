@@ -172,9 +172,22 @@ is not VERSION. It keeps the installed binary, swaps in the new one, and
 restarts the user unit. It accepts the release only when the unit runs the
 new binary, its status is ready at VERSION, and the owner's agent answers.
 Any reply from the agent counts as an answer, a locked vault's refusal
-included.
-Any failure restores the previous binary, as does the next call after an
-interrupted swap. Every file and session step runs as the owner.
+included. When the resident before the install and the new one both report
+`services`, everything open before must be open again; otherwise the
+adapter says on standard error that services were not compared (D59, D73).
+Any failure restores the installed binary, as does the next call after an
+interrupted swap. The kept previous binary (`.djinn-upgrade/previous`)
+changes only after a healthy install; until then the one to roll back to is
+`.djinn-upgrade/rollback`. Every file and session step runs as the owner.
+
+`services` in `--resident-status` is what the resident was configured for and
+which of it opened: the reservoir (`off`, `unavailable` or `open`), the
+resident's own routes, the applications the owner granted, and how many meres
+it holds and serves. It gives names and counts only. A mere's routes carry its
+domain, so meres are not named, and why a service did not open stays in the
+log. The status route is granted to the `djinn` label alone, over the
+owner-only door. That label is not pinned to an executable, so any process of
+the owner's account can claim it.
 
 On Windows (D34) there is no SSH hop and no root. The owner runs Luggage's
 receiver, which runs the same adapter as the owner, never elevated. Policy,

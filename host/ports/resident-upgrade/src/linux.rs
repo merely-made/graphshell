@@ -199,6 +199,14 @@ impl Linux {
             .collect())
     }
 
+    fn kept_digest(&self, path: &Path) -> Result<Option<String>> {
+        match fs::symlink_metadata(path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+            Ok(_) => self.digest(path).map(Some),
+        }
+    }
+
     /// A command run as the owner, in a clean environment that reaches the
     /// owner's user manager and session bus; the uid changes only from root.
     fn as_owner(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
@@ -251,12 +259,11 @@ impl Platform for Linux {
     }
 
     fn previous_digest(&self) -> Result<Option<String>> {
-        let path = owner::previous(&self.binary);
-        match fs::symlink_metadata(&path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error.into()),
-            Ok(_) => self.digest(&path).map(Some),
-        }
+        self.kept_digest(&owner::previous(&self.binary))
+    }
+
+    fn rollback_digest(&self) -> Result<Option<String>> {
+        self.kept_digest(&owner::rollback(&self.binary))
     }
 
     fn probe(&self) -> Result<Probe> {
@@ -286,6 +293,7 @@ impl Platform for Linux {
             pid,
             version: status.build.map(|build| build.version),
             locked: status.lock.as_deref() == Some("locked"),
+            services: status.services,
         })
     }
 
@@ -311,7 +319,7 @@ impl Platform for Linux {
         Ok(serde_json::from_slice::<Build>(&output.stdout)?.version)
     }
 
-    fn keep_previous(&self) -> Result<()> {
+    fn keep_rollback(&self) -> Result<()> {
         checked(
             run(self.owner_step("keep"), None, Duration::from_secs(30))?,
             "keep",
@@ -333,6 +341,18 @@ impl Platform for Linux {
             "restore",
         )
         .map(drop)
+    }
+
+    fn promote(&self) -> Result<()> {
+        checked(
+            run(self.owner_step("promote"), None, Duration::from_secs(30))?,
+            "promote",
+        )
+        .map(drop)
+    }
+
+    fn forget_rollback(&self) {
+        let _ = run(self.owner_step("forget"), None, Duration::from_secs(30));
     }
 
     fn discard_candidate(&self) {

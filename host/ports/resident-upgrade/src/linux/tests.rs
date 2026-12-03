@@ -36,7 +36,22 @@ fn stage_keep_swap_and_restore_move_whole_files() {
     assert!(!owner::candidate(&binary).exists());
     owner::restore(&binary).unwrap();
     assert_eq!(fs::read(&binary).unwrap(), original);
+    assert_eq!(fs::read(owner::rollback(&binary)).unwrap(), original);
+    assert!(!owner::previous(&binary).exists());
+    owner::promote(&binary).unwrap();
     assert_eq!(fs::read(owner::previous(&binary)).unwrap(), original);
+    assert!(!owner::rollback(&binary).exists());
+    // The second keep leaves the previous binary alone until it is promoted.
+    fs::remove_file(&binary).unwrap();
+    fs::write(&binary, &package).unwrap();
+    owner::keep(&binary).unwrap();
+    assert_eq!(fs::read(owner::previous(&binary)).unwrap(), original);
+    owner::forget(&binary).unwrap();
+    assert!(!owner::rollback(&binary).exists());
+    assert_eq!(fs::read(owner::previous(&binary)).unwrap(), original);
+    owner::keep(&binary).unwrap();
+    owner::promote(&binary).unwrap();
+    assert_eq!(fs::read(owner::previous(&binary)).unwrap(), package);
 }
 
 #[test]

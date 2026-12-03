@@ -74,7 +74,22 @@ fn keep_swap_and_restore_move_whole_files() {
     assert!(!files::candidate(&binary).exists());
     files::restore(&binary).unwrap();
     assert_eq!(fs::read(&binary).unwrap(), original);
+    assert_eq!(fs::read(files::rollback(&binary)).unwrap(), original);
+    assert!(!files::previous(&binary).exists());
+    files::promote(&binary).unwrap();
     assert_eq!(fs::read(files::previous(&binary)).unwrap(), original);
+    assert!(!files::rollback(&binary).exists());
+    // The second keep leaves the previous binary alone until it is promoted.
+    fs::remove_file(&binary).unwrap();
+    fs::write(&binary, &package).unwrap();
+    files::keep(&binary).unwrap();
+    assert_eq!(fs::read(files::previous(&binary)).unwrap(), original);
+    files::forget(&binary).unwrap();
+    assert!(!files::rollback(&binary).exists());
+    assert_eq!(fs::read(files::previous(&binary)).unwrap(), original);
+    files::keep(&binary).unwrap();
+    files::promote(&binary).unwrap();
+    assert_eq!(fs::read(files::previous(&binary)).unwrap(), package);
 }
 
 #[test]

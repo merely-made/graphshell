@@ -238,6 +238,14 @@ impl<S: Service> Windows<S> {
         files::sha256(&mut fs::File::open(path)?)
     }
 
+    fn kept_digest(&self, path: &Path) -> Result<Option<String>> {
+        match fs::symlink_metadata(path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+            Ok(_) => self.digest(path).map(Some),
+        }
+    }
+
     /// The resident at `pid` is the task's: launched from the binary by the
     /// launcher, and running the installed file's build.
     fn running_installed(&self, pid: u32) -> Result<()> {
@@ -360,12 +368,11 @@ impl<S: Service> Platform for Windows<S> {
     }
 
     fn previous_digest(&self) -> Result<Option<String>> {
-        let path = files::previous(&self.binary);
-        match fs::symlink_metadata(&path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error.into()),
-            Ok(_) => self.digest(&path).map(Some),
-        }
+        self.kept_digest(&files::previous(&self.binary))
+    }
+
+    fn rollback_digest(&self) -> Result<Option<String>> {
+        self.kept_digest(&files::rollback(&self.binary))
     }
 
     fn probe(&self) -> Result<Probe> {
@@ -388,6 +395,7 @@ impl<S: Service> Platform for Windows<S> {
             pid: status.pid,
             version: status.build.map(|build| build.version),
             locked: status.lock.as_deref() == Some("locked"),
+            services: status.services,
         })
     }
 
@@ -406,7 +414,7 @@ impl<S: Service> Platform for Windows<S> {
         Ok(serde_json::from_slice::<Build>(&output.stdout)?.version)
     }
 
-    fn keep_previous(&self) -> Result<()> {
+    fn keep_rollback(&self) -> Result<()> {
         files::keep(&self.binary)
     }
 
@@ -418,6 +426,14 @@ impl<S: Service> Platform for Windows<S> {
     fn restore(&self) -> Result<()> {
         self.stop()?;
         files::restore(&self.binary)
+    }
+
+    fn promote(&self) -> Result<()> {
+        files::promote(&self.binary)
+    }
+
+    fn forget_rollback(&self) {
+        let _ = files::forget(&self.binary);
     }
 
     fn discard_candidate(&self) {

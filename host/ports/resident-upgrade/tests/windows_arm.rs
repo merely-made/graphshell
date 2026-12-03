@@ -32,12 +32,15 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use djinn_resident_upgrade::windows::{self, Config, Service, Windows, process};
-use djinn_resident_upgrade::{Baseline, Journal, Pace, Pending, Platform, Result, Upgrade, files};
+use djinn_resident_upgrade::{
+    Baseline, Journal, Pace, Pending, Platform, Result, ServicesCheck, Upgrade, files,
+};
 
 const MARK: &[u8] = b"\nstand-in reports ";
 
 /// The version and flags marked on this copy: `none` for the baseline,
-/// `broken` to exit after starting.
+/// `broken` to exit after starting, `offers=a,b` for a services report with
+/// those routes open and the reservoir open when it names `reservoir`.
 fn marker() -> String {
     let bytes = fs::read(std::env::current_exe().unwrap()).unwrap();
     let at = bytes
@@ -92,8 +95,25 @@ pub fn stand_in(args: &[String]) -> Option<ExitCode> {
                 "none" => "null".to_owned(),
                 version => format!("{{\"version\":\"{version}\"}}"),
             };
+            let services = mark
+                .split_whitespace()
+                .find_map(|word| word.strip_prefix("offers="))
+                .map(|offers| {
+                    let names: Vec<&str> = offers.split(',').collect();
+                    let state = if names.contains(&"reservoir") { "open" } else { "unavailable" };
+                    let routes: Vec<String> = names
+                        .iter()
+                        .map(|name| format!("{{\"name\":\"{name}\",\"opened\":true}}"))
+                        .collect();
+                    format!(
+                        "\"services\":{{\"reservoir\":\"{state}\",\"meres\":{{\"configured\":0,\"opened\":0}},\
+                         \"routes\":[{}],\"applications\":[]}},",
+                        routes.join(",")
+                    )
+                })
+                .unwrap_or_default();
             let status = format!(
-                "{{\"pid\":{},\"ready\":true,\"lock\":\"unlocked\",\"build\":{build},\
+                "{{\"pid\":{},\"ready\":true,\"lock\":\"unlocked\",\"build\":{build},{services}\
                  \"endpoints\":{{\"agent\":\"answering\"}}}}",
                 std::process::id()
             );
@@ -220,7 +240,7 @@ fn installed() -> (tempfile::TempDir, Arm, PathBuf) {
 
 pub fn scenario() {
     let (_dir, upgrade, binary) = installed();
-    let cases: [(&str, Case); 4] = [
+    let cases: [(&str, Case); 6] = [
         ("the baseline runs and reports its version by digest", |u, _| {
             u.platform.service.start().unwrap();
             let mut version = Err(djinn_resident_upgrade::Error(String::new()));
@@ -235,7 +255,8 @@ pub fn scenario() {
         }),
         ("N to N+1 is applied and N kept", |u, binary| {
             let next = build("0.0.3-dev.1", 2_000);
-            u.install("0.0.3-dev.1", &mut next.as_slice()).unwrap();
+            let check = u.install("0.0.3-dev.1", &mut next.as_slice()).unwrap();
+            assert_eq!(check, ServicesCheck::NoneBefore);
             assert_eq!(fs::read(binary).unwrap(), next);
             assert_eq!(u.running_version().unwrap(), "0.0.3-dev.1");
             assert_eq!(u.platform.previous_digest().unwrap(), Some(u.baseline.sha256.clone()));
@@ -246,13 +267,37 @@ pub fn scenario() {
             assert!(error.0.contains("previous resident was restored"), "{error}");
             assert_eq!(u.running_version().unwrap(), "0.0.3-dev.1");
             assert_eq!(fs::read(binary).unwrap(), build("0.0.3-dev.1", 2_000));
+            // The failed install did not replace the kept baseline.
+            assert_eq!(u.platform.previous_digest().unwrap(), Some(u.baseline.sha256.clone()));
+            assert_eq!(u.platform.rollback_digest().unwrap(), None);
+        }),
+        ("a build that reports services is applied over one that does not, and said so", |u, binary| {
+            let next = build("0.0.3-dev.4 offers=reservoir,inference.ask", 2_100);
+            let check = u.install("0.0.3-dev.4", &mut next.as_slice()).unwrap();
+            assert_eq!(check, ServicesCheck::NoneBefore);
+            assert_eq!(fs::read(binary).unwrap(), next);
+        }),
+        ("a healthy build that lost the reservoir is rolled back, and one that has it is applied", |u, binary| {
+            let current = fs::read(binary).unwrap();
+            let kept = u.platform.previous_digest().unwrap();
+            let lost = build("0.0.3-dev.5 offers=inference.ask", 2_200);
+            let error = u.install("0.0.3-dev.5", &mut lost.as_slice()).unwrap_err();
+            assert!(error.0.contains("the reservoir (unavailable)"), "{error}");
+            assert!(error.0.contains("previous resident was restored"), "{error}");
+            assert_eq!(fs::read(binary).unwrap(), current);
+            assert_eq!(u.running_version().unwrap(), "0.0.3-dev.4");
+            assert_eq!(u.platform.previous_digest().unwrap(), kept);
+            let next = build("0.0.3-dev.6 offers=inference.ask,reservoir", 2_300);
+            let check = u.install("0.0.3-dev.6", &mut next.as_slice()).unwrap();
+            assert_eq!(check, ServicesCheck::Compared);
+            assert_eq!(u.platform.previous_digest().unwrap(), Some(sha256(&current)));
         }),
         ("a file replaced under the running resident fails the probe, and restored passes", |u, binary| {
             let healthy = u.platform.probe().unwrap();
             let kept = binary.with_file_name("kept.exe");
             fs::hard_link(binary, &kept).unwrap();
             let other = binary.with_file_name("other.exe");
-            fs::write(&other, build("0.0.3-dev.1", 4_000)).unwrap();
+            fs::write(&other, build("0.0.3-dev.6", 4_000)).unwrap();
             fs::rename(&other, binary).unwrap();
             let error = u.platform.probe().unwrap_err();
             assert!(error.0.contains("not running the installed binary"), "{error}");
@@ -281,23 +326,23 @@ pub fn scenario() {
 /// rolled back on the next call.
 fn interrupted(upgrade: &Arm, binary: &Path) {
     let platform = &upgrade.platform;
-    platform.keep_previous().unwrap();
+    platform.keep_rollback().unwrap();
     upgrade
         .journal
         .write(&Pending {
             previous_sha256: platform.installed_digest().unwrap(),
-            previous_version: "0.0.3-dev.1".into(),
-            version: "0.0.3-dev.3".into(),
+            previous_version: "0.0.3-dev.6".into(),
+            version: "0.0.3-dev.7".into(),
         })
         .unwrap();
     platform.stop().unwrap();
     // A new file renamed into place, as a swap does: the kept previous is
     // a hard link to the old one, which must not be written through.
     let broken = binary.with_file_name("broken.exe");
-    fs::write(&broken, build("0.0.3-dev.3 broken", 5_000)).unwrap();
+    fs::write(&broken, build("0.0.3-dev.7 broken", 5_000)).unwrap();
     fs::rename(&broken, binary).unwrap();
     platform.service.start().unwrap();
-    assert_eq!(upgrade.running_version().unwrap(), "0.0.3-dev.1");
+    assert_eq!(upgrade.running_version().unwrap(), "0.0.3-dev.6");
     assert_eq!(upgrade.journal.read().unwrap(), None);
     println!("test an interrupted swap is rolled back on the next call ... ok");
 }

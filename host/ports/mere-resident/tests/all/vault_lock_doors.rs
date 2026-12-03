@@ -81,6 +81,7 @@ fn status_fixture() -> ResidentStatusV1 {
         },
         sync: None,
         connections: Vec::new(),
+        services: None,
     }
 }
 

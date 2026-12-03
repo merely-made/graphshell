@@ -13,7 +13,10 @@ use std::path::Path;
 
 use crate::{Result, refuse, sync_dir};
 
-pub use crate::files::{MAX_BINARY, candidate, discard, keep, previous, restore, swap, workdir};
+pub use crate::files::{
+    MAX_BINARY, candidate, discard, forget, keep, previous, promote, restore, rollback, swap,
+    workdir,
+};
 
 /// Read an ELF header: class, data encoding and machine must match the
 /// installed binary's.
@@ -78,6 +81,8 @@ pub fn run(step: &str, binary: &Path) -> Result<()> {
         "swap" => swap(binary),
         "restore" => restore(binary),
         "discard" => discard(binary),
+        "promote" => promote(binary),
+        "forget" => forget(binary),
         other => Err(refuse!("unknown owner step {other:?}")),
     }
 }
