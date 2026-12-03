@@ -262,6 +262,19 @@ fn the_owner_reads_what_an_application_asks_for() {
         ]
     );
     assert_eq!(OwnerSettings::load(&settings).unwrap().refused_applications, vec![app]);
+
+    // A program the door identified is named by its path.
+    let peer = peer_facts::Peer::Windows {
+        sid: "S-1".into(),
+        pid: 7,
+        image: Some("C:\\Program Files\\Mark's\\app.exe".into()),
+    };
+    let named = AppDeclaration { routes: vec![NamePattern::exact("custody")], ..AppDeclaration::default() };
+    let (answer, seen) =
+        on_private_desktop(IDNO, || consent.decide(&AppId::new("named"), &named, Some(&peer)));
+    let text = seen.expect("the owner was asked").text;
+    assert_eq!(answer, Ok(false));
+    assert!(text.contains("Identity (Windows): C:/Program Files/Mark[U+0027]s/app.exe"), "{text}");
 }
 
 #[test]
@@ -357,6 +370,18 @@ fn a_request_too_long_to_show_is_refused_and_not_remembered() {
         on_private_desktop(IDYES, || consent.decide(&AppId::new("long"), &declaration, None));
     assert!(answer.is_err(), "{answer:?}");
     assert!(seen.is_none(), "{seen:?}");
+    assert!(!settings.exists(), "no answer was given, so none is kept");
+
+    // So is a program at a path too long to show: it is not cut.
+    let peer = peer_facts::Peer::Windows {
+        sid: "S-1".into(),
+        pid: 7,
+        image: Some(format!("C:\\{}\\app.exe", "d".repeat(3000))),
+    };
+    let named = AppDeclaration { routes: vec![NamePattern::exact("custody")], ..AppDeclaration::default() };
+    let (answer, seen) =
+        on_private_desktop(IDYES, || consent.decide(&AppId::new("far"), &named, Some(&peer)));
+    assert!(answer.is_err() && seen.is_none(), "{answer:?} {seen:?}");
     assert!(!settings.exists(), "no answer was given, so none is kept");
 }
 

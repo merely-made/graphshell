@@ -27,7 +27,7 @@ use ostiary::declaration::{
 };
 
 use dramatis_resident::identity_ui::NativeIdentityUi;
-use crate::identity_ui::shown_name;
+use crate::identity_ui::{shown, shown_name, shown_windows_path};
 use crate::resident_blob_door::BlobDoor;
 use crate::resident_devices::DEVICE_DIRECTORY_ROUTE;
 use crate::resident_status::{RESIDENT_APP, RESIDENT_CONTROL_ROUTE, RESIDENT_STATUS_ROUTE};
@@ -304,11 +304,43 @@ pub fn describe(grant: &AppGrant) -> String {
         "Seals content under",
         grant.custody.payload_scope.iter().map(|scope| shown_name(scope)).collect(),
     );
-    lines.push(match &grant.identity {
-        Some(_) => "Identity: pinned to the executable that asked.".into(),
-        None => "Identity: not pinned (development mode): any program may use this name.".into(),
-    });
+    lines.extend(identity_lines(grant.identity.as_ref()));
     lines.join("\n")
+}
+
+/// What each platform's pin names, and whether this platform has one: without
+/// it the label is taken as the application states it.
+fn identity_lines(identity: Option<&AppIdentity>) -> Vec<String> {
+    let AppIdentity { macos, windows, linux } = identity.cloned().unwrap_or_default();
+    let pinned_here = if cfg!(windows) {
+        windows.is_some()
+    } else if cfg!(target_os = "macos") {
+        macos.is_some()
+    } else {
+        linux.is_some()
+    };
+    let mut lines = Vec::new();
+    if let Some(windows) = windows {
+        lines.push(format!("Identity (Windows): {}", shown_windows_path(&windows.image)));
+    }
+    if let Some(macos) = macos {
+        lines.push(format!(
+            "Identity (macOS): signed by team {}, identifier {}",
+            shown_name(&macos.team),
+            shown_name(&macos.identifier)
+        ));
+    }
+    if let Some(linux) = linux {
+        lines.push(format!("Identity (Linux): {}", shown(&linux.executable)));
+        if !linux.args.is_empty() {
+            let args: Vec<_> = linux.args.iter().map(|arg| shown_name(arg)).collect();
+            lines.push(format!("Arguments (Linux): {}", args.join(", ")));
+        }
+    }
+    if !pinned_here {
+        lines.push("Identity: not pinned (development mode): any program may use this name.".into());
+    }
+    lines
 }
 
 #[cfg(test)]
@@ -412,19 +444,75 @@ mod tests {
         }
     }
 
-    /// The limits must leave room for what the owner is really asked. No peer
-    /// is given: the unpinned wording is the longer.
+    /// A program at `path`, as the door reads it on Windows.
+    fn at(path: &str) -> peer_facts::Peer {
+        peer_facts::Peer::Windows { sid: "S-1".into(), pid: 7, image: Some(path.into()) }
+    }
+
+    /// A 259-character Windows path, the longest without the long-path prefix.
+    fn long_path() -> String {
+        let path = format!("C:\\Users\\someone\\AppData\\Local\\Programs\\{}\\app.exe", "d".repeat(211));
+        assert_eq!(path.len(), 259);
+        path
+    }
+
+    /// The limits must leave room for what the owner is really asked, with no
+    /// identity pinned and with a long path.
     #[test]
     fn turnstone_and_isocosm_fit_in_the_dialog() {
         for (app, declaration) in [("turnstone", turnstone()), ("isocosm", isocosm())] {
             declaration.validate().unwrap();
-            let grant = grant_for(&AppId::new(app), &declaration, None);
-            let message = crate::identity_ui::application_message(app, &describe(&grant));
-            let (chars, lines) = (message.chars().count(), message.lines().count());
-            println!("{app}: {chars} characters, {lines} lines");
-            assert!(crate::identity_ui::fits(&message), "{app}: {chars} characters, {lines} lines");
-            assert!(!message.contains("[U+"), "{app}'s names are shown as they are: {message}");
+            for peer in [None, Some(at(&long_path()))] {
+                let grant = grant_for(&AppId::new(app), &declaration, peer.as_ref());
+                let message = crate::identity_ui::application_message(app, &describe(&grant));
+                let (chars, lines) = (message.chars().count(), message.lines().count());
+                println!("{app}, path {}: {chars} characters, {lines} lines", peer.is_some());
+                assert!(crate::identity_ui::fits(&message), "{app}: {chars} characters, {lines} lines");
+                assert!(!message.contains("[U+"), "{app}'s names are shown as they are: {message}");
+            }
         }
+    }
+
+    /// A path too long for the dialog makes the request one it refuses whole.
+    #[test]
+    fn a_path_too_long_to_show_does_not_fit() {
+        let grant = grant_for(&AppId::new("app"), &isocosm(), Some(&at(&format!("C:\\{}", "d".repeat(3000)))));
+        assert!(!crate::identity_ui::fits(&crate::identity_ui::application_message("app", &describe(&grant))));
+    }
+
+    #[test]
+    fn every_kind_of_pin_is_named() {
+        use ostiary::declaration::{LinuxLaunch, SignedAppIdentity};
+        let lines = |identity: AppIdentity| {
+            let mut grant = AppGrant::new(AppId::new("app"));
+            grant.identity = Some(identity);
+            describe(&grant).lines().map(str::to_owned).collect::<Vec<_>>()
+        };
+        let windows = AppIdentity {
+            windows: Some(WindowsAppIdentity { image: "C:\\Apps\\Mark's\\app.exe".into() }),
+            ..AppIdentity::default()
+        };
+        assert_eq!(lines(windows)[0], "Identity (Windows): C:/Apps/Mark[U+0027]s/app.exe");
+        let macos = AppIdentity {
+            macos: Some(SignedAppIdentity { team: "HWVZ5S7ACJ".into(), identifier: "com.x, y".into() }),
+            ..AppIdentity::default()
+        };
+        assert_eq!(
+            lines(macos)[0],
+            "Identity (macOS): signed by team HWVZ5S7ACJ, identifier com.x[U+002C][U+0020]y"
+        );
+        let linux = AppIdentity {
+            linux: Some(LinuxLaunch { executable: "/opt/a\\b/app".into(), args: vec!["--x".into(), "y z".into()] }),
+            ..AppIdentity::default()
+        };
+        let linux = lines(linux);
+        assert_eq!(linux[0], "Identity (Linux): /opt/a[U+005C]b/app");
+        assert_eq!(linux[1], "Arguments (Linux): --x, y[U+0020]z");
+        // A pin that names nothing for this platform leaves the label as stated.
+        assert_eq!(
+            lines(AppIdentity::default()),
+            ["Identity: not pinned (development mode): any program may use this name."]
+        );
     }
 
     /// Ostiary refuses whitespace in a name, not a comma or a bracket.
