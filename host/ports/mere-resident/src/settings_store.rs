@@ -21,9 +21,6 @@ use std::path::{Path, PathBuf};
 use kernel::permissions::Permission;
 use serde::{Deserialize, Serialize};
 
-use pandect::{ApplicationSettings, ShellbarEdge};
-use sporran::device_settings_store::DeviceSettings;
-
 /// Filename for the session-wide settings sidecar (sibling to `graph.json`).
 pub const SETTINGS_FILENAME: &str = "settings.json";
 
@@ -86,82 +83,21 @@ pub struct PersistedSettings {
     pub retention_keep_n: Option<usize>,
 }
 
-/// Values found in a legacy session `settings.json` that now belong to an
-/// application or device store. `None` means the old file did not mention that
-/// owner at all; a host can then preserve the new store's existing value.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct LegacySettingsMigration {
-    pub application: Option<ApplicationSettings>,
-    pub device: Option<DeviceSettings>,
-}
-
-/// The combined result of reading a session sidecar during the transition.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SettingsLoad {
-    pub settings: PersistedSettings,
-    pub legacy: LegacySettingsMigration,
-}
-
-#[derive(Default, Deserialize)]
-struct LegacySettingsFields {
-    tab_cap: Option<usize>,
-    theme_id: Option<String>,
-    theme_mode: Option<String>,
-    shellbar_edge: Option<ShellbarEdge>,
-    shellbar_hidden: Option<bool>,
-    disabled_engines: Option<Vec<String>>,
-    document_typography: Option<serde_json::Value>,
-    ui_zoom: Option<f32>,
-    startup_unlock_mode: Option<personae::StartupUnlockMode>,
-    snapshot_idle_refresh: Option<bool>,
-    snapshot_byte_cap_mb: Option<u32>,
-}
-
-impl LegacySettingsFields {
-    fn migration(self) -> LegacySettingsMigration {
-        let application_present = self.tab_cap.is_some()
-            || self.theme_id.is_some()
-            || self.theme_mode.is_some()
-            || self.shellbar_edge.is_some()
-            || self.shellbar_hidden.is_some()
-            || self.disabled_engines.is_some()
-            || self.document_typography.is_some()
-            || self.ui_zoom.is_some()
-            || self.snapshot_idle_refresh.is_some()
-            || self.snapshot_byte_cap_mb.is_some();
-        let application = application_present.then(|| {
-            let defaults = ApplicationSettings::default();
-            ApplicationSettings {
-                tab_cap: self.tab_cap.unwrap_or(defaults.tab_cap),
-                theme: self
-                    .theme_id
-                    .map(|theme_id| pandect::StoredTheme::new(theme_id, self.theme_mode)),
-                shellbar_edge: self.shellbar_edge.unwrap_or(defaults.shellbar_edge),
-                shellbar_hidden: self.shellbar_hidden.unwrap_or(defaults.shellbar_hidden),
-                disabled_engines: self.disabled_engines.unwrap_or(defaults.disabled_engines),
-                document_typography: self.document_typography,
-                ui_zoom: self.ui_zoom.unwrap_or(defaults.ui_zoom),
-                snapshot_idle_refresh: self
-                    .snapshot_idle_refresh
-                    .unwrap_or(defaults.snapshot_idle_refresh),
-                snapshot_byte_cap_mb: self.snapshot_byte_cap_mb,
-                // Every later setting post-dates the pre-split files this
-                // migration reads, so it takes its default.
-                ..defaults
-            }
-        });
-        let device = self
-            .startup_unlock_mode
-            .map(|startup_unlock_mode| DeviceSettings {
-                startup_unlock_mode,
-                mesh_lending: None,
-            });
-        LegacySettingsMigration {
-            application,
-            device,
-        }
-    }
-}
+/// Keys a session sidecar held while application and device settings lived in
+/// it (Mere, 2026-06-04 to 2026-08-06). A file with any of them is refused.
+const OLD_KEYS: [&str; 11] = [
+    "tab_cap",
+    "theme_id",
+    "theme_mode",
+    "shellbar_edge",
+    "shellbar_hidden",
+    "disabled_engines",
+    "document_typography",
+    "ui_zoom",
+    "startup_unlock_mode",
+    "snapshot_idle_refresh",
+    "snapshot_byte_cap_mb",
+];
 
 /// Build the path `<session_dir>/settings.json`. Pure — callers can use it for an
 /// existence check before loading.
@@ -178,30 +114,32 @@ pub fn save_settings(session_dir: &Path, settings: &PersistedSettings) -> io::Re
     muniment::atomic_file::write_bytes_with_backup(&target, json.as_bytes())
 }
 
-/// Read a session sidecar and expose both its current session policy and any
-/// fields that were written before the C1 ownership split.
-pub fn load_settings_with_legacy(session_dir: &Path) -> io::Result<Option<SettingsLoad>> {
+/// Read `<session_dir>/settings.json` and parse its session policy.
+/// Returns `Ok(None)` when the file doesn't exist. A file in the old form, with
+/// application or device settings inside, is refused by name and left alone.
+pub fn load_settings(session_dir: &Path) -> io::Result<Option<PersistedSettings>> {
     let path = settings_path(session_dir);
     if !path.exists() {
         return Ok(None);
     }
     let text = fs::read_to_string(&path)?;
-    let settings: PersistedSettings = serde_json::from_str(&text)
+    let value: serde_json::Value = serde_json::from_str(&text)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let legacy: LegacySettingsFields = serde_json::from_str(&text)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    Ok(Some(SettingsLoad {
-        settings,
-        legacy: legacy.migration(),
-    }))
-}
-
-/// Read `<session_dir>/settings.json` and parse its session policy.
-/// Returns `Ok(None)` when the file doesn't exist. Legacy application/device
-/// fields are intentionally ignored here; callers that own the data root can
-/// use [`load_settings_with_legacy`] to migrate them explicitly.
-pub fn load_settings(session_dir: &Path) -> io::Result<Option<PersistedSettings>> {
-    Ok(load_settings_with_legacy(session_dir)?.map(|loaded| loaded.settings))
+    if let Some(object) = value.as_object()
+        && OLD_KEYS.iter().any(|key| object.contains_key(*key))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "{} is in an old form this build does not read (application or device \
+                 settings inside the session sidecar); it is left as it is",
+                path.display()
+            ),
+        ));
+    }
+    serde_json::from_value(value)
+        .map(Some)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 /// True when the settings sidecar exists for this session.
@@ -315,26 +253,16 @@ mod tests {
     }
 
     #[test]
-    fn legacy_application_and_device_fields_are_exposed_for_migration() {
-        let dir = temp_session_dir("legacy-migration");
-        fs::write(
-            settings_path(&dir),
-            r#"{
-                "tab_cap": 7,
-                "theme_id": "theme:dark",
-                "startup_unlock_mode": "locked",
-                "crawl_depth": 4
-            }"#,
-        )
-        .unwrap();
-
-        let loaded = load_settings_with_legacy(&dir).unwrap().unwrap();
-        assert_eq!(loaded.settings.crawl_depth, Some(4));
-        assert_eq!(loaded.legacy.application.unwrap().tab_cap, 7);
-        assert_eq!(
-            loaded.legacy.device.unwrap().startup_unlock_mode,
-            personae::StartupUnlockMode::Locked
-        );
+    fn an_old_sidecar_is_refused_by_name_and_left_alone() {
+        let dir = temp_session_dir("old-form");
+        let old = r#"{ "tab_cap": 7, "startup_unlock_mode": "locked", "crawl_depth": 4 }"#;
+        fs::write(settings_path(&dir), old).unwrap();
+        let error = load_settings(&dir).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        let message = error.to_string();
+        assert!(message.contains(&settings_path(&dir).display().to_string()), "{message}");
+        assert!(message.contains("old form"), "{message}");
+        assert_eq!(fs::read_to_string(settings_path(&dir)).unwrap(), old);
         fs::remove_dir_all(&dir).ok();
     }
 
