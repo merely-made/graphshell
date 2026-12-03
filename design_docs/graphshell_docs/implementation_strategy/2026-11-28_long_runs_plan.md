@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D81.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D83.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -118,7 +118,7 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   such state; Mark has ruled on any that still has a holder, or that touches custody or signed records; the rest is gone
   from all five mains with their suites passing; and a file in an old form is refused with an error that names it, never
   read as empty or rewritten.
-- Needs: L5's repairs. Rulings: D70, D74, D76 to D81.
+- Needs: L5's repairs. Rulings: D70, D74, D76 to D83.
 
 ## Decisions
 
@@ -887,6 +887,24 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   button too, and against keeping the import. Outcome: applies D77; contradicts Knot's retention plan on that file.
 
   Links: draws on long-runs D77 · plans long-runs L6 · summary The old collection file is refused by name, not imported.
+
+- **D82. The pre-L7 text forms go everywhere (Mark, 2026-12-03):** C-M3's edge readers also decode signed
+  personal-sync events (C-M5; Q-PC holds a store) and Graphshell's journal claims (C-G2), Turnstone's codicil import
+  still writes `UNKNOWN_LEGACY_ASSERTER_IRI`, and Graphshell uses C-M3's items in production. "Drop text forms everywhere
+  (Recommended)": C-M3, C-M5 and C-G2 go together across Mere, Graphshell and Turnstone; signed events and journal entries
+  from before L7 become unreadable; Turnstone's import stops using the placeholder asserter; O-PC's Turnstone session is
+  refused in the snapshot reader. Against a strict reader for stored graphs only, and against holding C-M3. Outcome:
+  applies D78.
+
+  Links: draws on long-runs D70, long-runs D78 · plans long-runs L6 · summary Pre-L7 text predicates are dropped from stored graphs, signed events and journals alike.
+
+- **D83. The merge test's publishable branch is looked for first (Mark, 2026-12-03):** without the translation hook,
+  `source_transaction_refuses_after_another_handle_redoes_merge` fails, since its source branch was publishable only
+  through the old translation. "Search for a route first": the lane looks for a current way to make a branch publishable
+  before the test is rebuilt or cut. Against rebuilding it with the plain half only (Recommended), and against deleting
+  it. Outcome: refines D78.
+
+  Links: draws on long-runs D78 · plans long-runs L6 · summary A current route to a publishable branch is sought before the merge test changes.
 
 ## Open questions
 
