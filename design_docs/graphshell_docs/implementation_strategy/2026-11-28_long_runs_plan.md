@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D70.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then L6, the LAN probe and macOS. Forks ruled D1 to D74.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,16 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D70.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D73.
+
+### L6. Old-state code goes
+Code whose only work is to carry forward state an older build wrote leaves Graphshell, Knot, Mere, Turnstone and
+Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and macOS leg.
+- Done when: each piece found is listed with what it reads, what still calls it and which reachable host still holds
+  such state; Mark has ruled on any that still has a holder, or that touches custody or signed records; the rest is gone
+  from all five mains with their suites passing; and a file in an old form is refused with an error that names it, never
+  read as empty or rewritten.
+- Needs: L5's repairs. Rulings: D70, D74.
 
 ## Decisions
 
@@ -796,6 +805,35 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D58, long-runs D64, long-runs D65 · plans long-runs L5 · summary Old stores of prototypes with no users are not carried forward.
 
+- **D71. The old stores are deleted (Mark, 2026-12-03):** shown each file with its record count, that some may be the
+  only copy, and that nothing comes back, Mark chose all three groups: "7 stores with 0 records", "8 stores with
+  records" and "3 October djinn.exe builds". The files beside them (keys, seeds, wallets, `documents.json`) stay. T-PC's
+  reservoir and Knot store go at its next planned restart. Supersedes D63, which set the reservoir aside and kept its
+  backup. Outcome: refines D70; contradicts D63.
+
+  Links: draws on long-runs D63, long-runs D70 · plans long-runs L5 · summary Fifteen redb 2 stores and three October builds are deleted, not converted or kept.
+
+- **D72. T-PC's `knot` record goes, and D64's Knot change with it (Mark, 2026-12-03):** nothing found on T-PC uses Knot,
+  and the record is what makes the resident retry a program that is not installed. "Remove the record, drop D64
+  (Recommended)": it goes at T-PC's next planned restart, settings saved first; no Knot change, install or grant there.
+  Step C is gone. Against keeping D64. Outcome: contradicts D64.
+
+  Links: draws on long-runs D64, long-runs D70 · plans long-runs L5 · summary Knot is not kept on T-PC, where nothing uses it.
+
+- **D73. D59 keeps its core (Mark, 2026-12-03):** "Keep the core, drop the rest (Recommended)": the services report,
+  rollback when a newer build loses a service, and a failed install not replacing the kept binary stay. The comparison
+  with a resident that has no report, and keeping the build from before the first development update, go; support for a
+  resident that reports no version goes once Y-PC and S-PC are updated. Against only the kept-binary fix, and against
+  all of D59. Outcome: refines D59.
+
+  Links: draws on long-runs D59, long-runs D70 · plans long-runs L5 · summary The updater compares two reporting builds and carries no older ones.
+
+- **D74. Old-state code goes from five repositories, in this plan (Mark, 2026-12-03):** "All five repositories here":
+  Graphshell, Knot, Mere, Turnstone and Dramatis, before the LAN probe and the macOS leg (L6). Against the resident's
+  now with the rest in its own session (Recommended), and against not now. Outcome: applies D70.
+
+  Links: draws on long-runs D70 · plans long-runs L6 · summary Migration and legacy code is removed across the five repositories that hold it.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -997,6 +1035,17 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   660, Turnstone 380, Dramatis 380. Eidetic, Armillary and Murm have no file so named. Functions inside other files are
   not counted.
 
+- **The old stores, and what went** (L5, 2026-12-03; the inventory is the lane's, sizes, dates and format bytes checked
+  for all 15): no redb 2 store found is designed to hold a key, wallet or membership secret, by the code; contents were
+  not read.
+  - Deleted on O-PC, each matched by size, date and format first: under `Local`, `acc74007`, `receipts/blobs.redb` and six
+    Signalman stores; under `Roaming/mere`, a reservoir, `mailbox.redb` and the demo moot; and `djinn.exe` from three
+    `Djinn/rollback` folders. Those folders also hold vault and settings copies, which stay.
+  - Deleted on T-PC: `reservoir.backup-20261202` and the old root's `acc74007` (13 records). Left for its restart: the
+    reservoir (0) and `vault/knot/sync.redb` (6).
+  - Not known: how a fresh personal-sync store behaves beside the old `.keys` folder, which is kept on O-PC. Sync is
+    unset on both hosts.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1127,3 +1176,5 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
 - 2026-12-03: step B stopped before any code: the lane found the converter breaks the convergence set, and Mark dropped it
   (D70). No real store was touched. Next: the list of old stores and old-state code to let go, then steps C to E as that
   leaves them.
+- 2026-12-03: the old stores that could go without a restart are deleted (D71), step C is dropped (D72), step D is cut to
+  D59's core (D73), and L6 is added (D74). Next: step D, then E, then L6, the LAN probe and the macOS leg.
