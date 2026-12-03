@@ -3,8 +3,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
-use incipit_session::{IncipitSession, IncipitSessions};
 use super::*;
+use incipit_session::{IncipitSession, IncipitSessions};
 use personae::InMemoryProvider;
 #[test]
 fn one_graph_guest_attribution_revoke_and_reopen() {
@@ -21,7 +21,12 @@ fn one_graph_guest_attribution_revoke_and_reopen() {
             .await
             .unwrap();
         let invitation = owner
-            .invite(&a, Contact::create(&b, &TERMS).unwrap(), true, now_ms() + 60000)
+            .invite(
+                &a,
+                Contact::create(&b, &TERMS).unwrap(),
+                true,
+                now_ms() + 60000,
+            )
             .await
             .unwrap();
         let data = owner.owner_data();
@@ -49,6 +54,19 @@ fn one_graph_guest_attribution_revoke_and_reopen() {
         assert_eq!(
             owner.graph().unwrap().changes().last().unwrap().author.id,
             format!("personae:{}", hex(&b.master_public_key().to_bytes()))
+        );
+        let offered = owner.guest_data(invitation.guest.peer()).unwrap();
+        assert_eq!(offered.record_actions.len(), 1);
+        assert_eq!(offered.record_actions[0].record, offered.nodes[0].id);
+        assert_eq!(offered.record_actions[0].action, "rename");
+        assert_eq!(offered.record_actions[0].max_bytes, MAX_TEXT);
+        let mut legacy = serde_json::to_value(&offered).unwrap();
+        legacy.as_object_mut().unwrap().remove("record_actions");
+        assert!(
+            serde_json::from_value::<Data>(legacy)
+                .unwrap()
+                .record_actions
+                .is_empty()
         );
         owner.revoke(&a).await.unwrap();
         assert!(
@@ -78,8 +96,7 @@ pub(super) async fn fixture<B: pandect::graph_session::LegacyTransactionBackend 
 ) -> (Owner<B>, InMemoryProvider, InMemoryProvider, SessionId) {
     let a = InMemoryProvider::from_seed([11; 32]);
     let b = InMemoryProvider::from_seed([12; 32]);
-    let mut graph =
-        crate::MereSessions::new(backend.clone()).begin(Author::person("owner"), None);
+    let mut graph = crate::MereSessions::new(backend.clone()).begin(Author::person("owner"), None);
     graph.flush(SystemTime::now()).await.unwrap();
     let id = graph.id();
     (
@@ -113,7 +130,12 @@ fn exact_graph_identity_payload_and_stale_requests_are_refused_without_writes() 
     pollster::block_on(async {
         let (mut owner, a, b, id) = fixture(muniment::MemoryBackend::new()).await;
         let invitation = owner
-            .invite(&a, Contact::create(&b, &TERMS).unwrap(), true, now_ms() + 60000)
+            .invite(
+                &a,
+                Contact::create(&b, &TERMS).unwrap(),
+                true,
+                now_ms() + 60000,
+            )
             .await
             .unwrap();
         let data = owner.owner_data();
@@ -145,10 +167,16 @@ fn exact_graph_identity_payload_and_stale_requests_are_refused_without_writes() 
         // An edit as JSON, or one trailed by a byte, is refused (D231).
         let mut call = invocation(&data, session.clone(), add());
         call.payload = serde_json::to_vec(&data.edit(add())).unwrap();
-        assert!(matches!(endpoint.invoke(call).unwrap(), IntentResult::Rejected { .. }));
+        assert!(matches!(
+            endpoint.invoke(call).unwrap(),
+            IntentResult::Rejected { .. }
+        ));
         let mut call = invocation(&data, session.clone(), add());
         call.payload.push(0);
-        assert!(matches!(endpoint.invoke(call).unwrap(), IntentResult::Rejected { .. }));
+        assert!(matches!(
+            endpoint.invoke(call).unwrap(),
+            IntentResult::Rejected { .. }
+        ));
         let mut call = invocation(&data, session.clone(), add());
         let mut payload = cbor_core::Value::decode_owned(&call.payload).unwrap();
         payload.insert("author", hex(&a.master_public_key().to_bytes()));
@@ -179,10 +207,24 @@ fn exact_graph_identity_payload_and_stale_requests_are_refused_without_writes() 
 fn reader_and_revoked_guest_cannot_fetch_or_mutate() {
     pollster::block_on(async {
         let (mut owner, a, b, _) = fixture(muniment::MemoryBackend::new()).await;
+        let initial = owner.owner_data();
+        owner.edit_owner(initial.edit(add())).await.unwrap();
         let invitation = owner
-            .invite(&a, Contact::create(&b, &TERMS).unwrap(), false, now_ms() + 60000)
+            .invite(
+                &a,
+                Contact::create(&b, &TERMS).unwrap(),
+                false,
+                now_ms() + 60000,
+            )
             .await
             .unwrap();
+        assert!(
+            owner
+                .guest_data(invitation.guest.peer())
+                .unwrap()
+                .record_actions
+                .is_empty()
+        );
         let data = owner.owner_data();
         let shared = Arc::new(Mutex::new(owner));
         let session = ProjectionSession("reader".into());
@@ -212,7 +254,7 @@ fn reader_and_revoked_guest_cannot_fetch_or_mutate() {
                 .is_err()
         );
         assert!(endpoint.poll_notice().is_err());
-        assert_eq!(shared.lock().unwrap().owner_data().nodes.len(), 0);
+        assert_eq!(shared.lock().unwrap().owner_data().nodes.len(), 1);
     })
 }
 #[derive(Clone)]
@@ -269,7 +311,12 @@ fn storage_refusal_keeps_graph_authors_revision_and_revocation_then_retry() {
         };
         let (mut owner, a, b, id) = fixture(backend.clone()).await;
         let invitation = owner
-            .invite(&a, Contact::create(&b, &TERMS).unwrap(), true, now_ms() + 60000)
+            .invite(
+                &a,
+                Contact::create(&b, &TERMS).unwrap(),
+                true,
+                now_ms() + 60000,
+            )
             .await
             .unwrap();
         let data = owner.owner_data();
@@ -335,7 +382,12 @@ fn contact_and_invitation_cannot_be_retargeted() {
     pollster::block_on(async {
         let (mut owner, a, b, _) = fixture(muniment::MemoryBackend::new()).await;
         let i = owner
-            .invite(&a, Contact::create(&b, &TERMS).unwrap(), true, now_ms() + 60000)
+            .invite(
+                &a,
+                Contact::create(&b, &TERMS).unwrap(),
+                true,
+                now_ms() + 60000,
+            )
             .await
             .unwrap();
         let mut tampered = i.clone();

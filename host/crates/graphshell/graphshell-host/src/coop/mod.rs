@@ -378,11 +378,24 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
                 })
                 .collect(),
             authors: reading.authors,
+            record_actions: Vec::new(),
         }
     }
     pub fn guest_data(&self, peer: [u8; 32]) -> Result<Data, String> {
         self.guest(peer, false)?;
-        Ok(self.data())
+        let mut data = self.data();
+        if self.guest(peer, true).is_ok() {
+            data.record_actions = data
+                .nodes
+                .iter()
+                .map(|node| RecordAction {
+                    record: node.id,
+                    action: "rename".into(),
+                    max_bytes: MAX_TEXT,
+                })
+                .collect();
+        }
+        Ok(data)
     }
     pub async fn edit_owner(&mut self, edit: Edit) -> Result<(), String> {
         self.edit(self.saved.owner, edit).await
@@ -469,6 +482,15 @@ pub struct Data {
     pub authors: Vec<Author>,
     #[serde(default)]
     pub relations: Vec<Relation>,
+    /// Record actions disclosed by this owner for this admitted guest.
+    #[serde(default)]
+    pub record_actions: Vec<RecordAction>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RecordAction {
+    pub record: Uuid,
+    pub action: String,
+    pub max_bytes: usize,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

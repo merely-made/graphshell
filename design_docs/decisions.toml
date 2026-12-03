@@ -2305,6 +2305,12 @@ title = "Entering rows' boxes are spliced through two Buckram methods (Mark, 202
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"
 summary = "Rows entering a scrolled table splice their boxes into the box tree, refusing to full regeneration outside proved conditions."
 
+[decisions."table-projection D85"]
+title = "Bound document traversal on a retained label edit (Mark, 2026-12-02)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"
+summary = "A retained label edit takes the same number of DOM child requests as the adjacent article grows."
+draws_on = ["table-projection D81"]
+
 [decisions."uxtree-spine D1"]
 title = "The spine is federated (Mark, 2026-11-11)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"

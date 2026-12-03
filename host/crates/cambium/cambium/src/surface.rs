@@ -24,8 +24,8 @@ use meristem::View;
 use sprigging::LeafRegistry;
 
 use crate::{
-    DetailSection, DomHandle, FocusExit, GenetAppRunner, GenetCtx, GenetElement, HoverEvent, KeyEvent,
-    PointerClick, PointerEvent, WheelEvent,
+    DetailSection, DomHandle, FocusExit, GenetAppRunner, GenetCtx, GenetElement, HoverEvent,
+    KeyEvent, PointerClick, PointerEvent, WheelEvent,
 };
 
 /// The smallest generic effect a retained surface can request from its host.
@@ -71,6 +71,12 @@ pub struct SurfaceRecord {
     pub title: String,
     pub sections: Vec<DetailSection>,
 }
+
+mod actions;
+pub use actions::{
+    SurfaceActionChoice, SurfaceActionField, SurfaceActionInput, SurfaceActionOffer,
+    SurfaceActionSubmission, SurfaceActions,
+};
 
 /// An object-safe retained product surface.
 ///
@@ -124,6 +130,16 @@ pub trait RetainedSurfaceSession {
     /// plan D4, D7); additive to v1.
     fn published_record(&self) -> Option<SurfaceRecord> {
         None
+    }
+
+    /// Actions the current record owner offers to following panes.
+    fn published_actions(&self) -> Option<SurfaceActions> {
+        None
+    }
+
+    /// Validate and submit to the owner. Success means queued, not accepted.
+    fn submit_action(&mut self, _submission: SurfaceActionSubmission) -> Result<(), String> {
+        Err("This surface does not accept record actions.".into())
     }
 }
 
@@ -509,6 +525,25 @@ impl<S: RetainedSurfaceSession> RetainedSurfaceSession for ContainedSession<S> {
         self.read("published_record", None, |session| {
             session.published_record()
         })
+    }
+
+    fn published_actions(&self) -> Option<SurfaceActions> {
+        self.read("published_actions", None, |session| {
+            session.published_actions()
+        })
+    }
+
+    fn submit_action(&mut self, submission: SurfaceActionSubmission) -> Result<(), String> {
+        if self.failed() {
+            return Err("The surface is unavailable.".into());
+        }
+        match catch_unwind(AssertUnwindSafe(|| self.session.submit_action(submission))) {
+            Ok(result) => result,
+            Err(payload) => {
+                self.record("submit_action", payload);
+                Err("The surface is unavailable.".into())
+            },
+        }
     }
 }
 

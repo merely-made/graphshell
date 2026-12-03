@@ -270,7 +270,9 @@ pub use status_bar::{
 };
 pub use surface::{
     ContainedSession, ResolvedSurfaceEvent, RetainedSurfaceSession, RunnerSurfaceSession,
-    SessionFailure, SurfaceEffect, SurfaceRecord, SurfaceViewport,
+    SessionFailure, SurfaceActionChoice, SurfaceActionField, SurfaceActionInput,
+    SurfaceActionOffer, SurfaceActionSubmission, SurfaceActions, SurfaceEffect, SurfaceRecord,
+    SurfaceViewport,
 };
 pub use tabs::{
     TabAccentColors, TabBar, TabBarNames, TabItem, TabMark, TabStrip, TabStripPolicy, tab_bar_view,

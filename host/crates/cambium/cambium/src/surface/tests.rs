@@ -196,7 +196,7 @@ fn a_session_publishes_a_record_from_its_state_only_when_asked_to() {
         })
     }
 
-    let silent = RunnerSurfaceSession::new(
+    let mut silent = RunnerSurfaceSession::new(
         descriptor("example.silent"),
         counting(&fresh_dom()),
         |_state: &First| SurfaceAvailability::Available,
@@ -204,6 +204,10 @@ fn a_session_publishes_a_record_from_its_state_only_when_asked_to() {
         |_action: ()| Vec::new(),
     );
     assert_eq!(silent.published_record(), None);
+    assert_eq!(silent.published_actions(), None);
+    assert!(silent.submit_action(SurfaceActionSubmission {
+        target: "old".into(), action: "unknown".into(), values: Vec::new(),
+    }).is_err());
 
     let mut publishing = ContainedSession::new(
         RunnerSurfaceSession::new(
