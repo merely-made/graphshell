@@ -20,7 +20,7 @@ use crate::door::identity_endpoint::TransferDecision;
 use crate::resident_blobs::{LEGACY_PERSONAL_LEASE, LegacyBlobMigration, ResidentBlobCustody};
 use crate::resident_devices::DeviceDirectorySource;
 use crate::settings::{
-    self as owner_settings, DataRootMigration, OwnerSettings, OwnerSettingsError, SyncOverrides,
+    self as owner_settings, OwnerSettings, OwnerSettingsError, SyncOverrides,
 };
 use crate::sync::personal_sync_host::{
     PersonalSyncHost, PersonalSyncHostConfig, PersonalSyncHostError,
@@ -89,9 +89,9 @@ pub enum BlobAction {
     Fetch { blob: [u8; 32] },
 }
 
-/// Resolve the data root, moving it out of the Personae vault once if it is
-/// still there. An explicit override is the owner naming a location, so it is
-/// taken as given.
+/// Resolve the data root. One still inside the Personae vault is refused by
+/// name and left there. An explicit override is the owner naming a location,
+/// so it is taken as given.
 pub fn resolve_data_root(
     app_dir: &Path,
     vault_dir: &Path,
@@ -100,18 +100,8 @@ pub fn resolve_data_root(
     if let Some(explicit) = override_path {
         return Ok(explicit);
     }
-    let current = owner_settings::default_data_root(app_dir);
-    let legacy = owner_settings::legacy_data_root(vault_dir);
-    if let DataRootMigration::Moved { from, to } =
-        owner_settings::migrate_data_root(&legacy, &current)?
-    {
-        tracing::info!(
-            from = %from.display(),
-            to = %to.display(),
-            "moved the Graphshell data root out of the Personae vault"
-        );
-    }
-    Ok(current)
+    owner_settings::refuse_old_data_root(vault_dir)?;
+    Ok(owner_settings::default_data_root(app_dir))
 }
 
 /// What started personal sync hands the resident's doors.
@@ -1313,7 +1303,31 @@ mod tests {
     }
 
     #[test]
-    fn the_data_root_override_is_taken_as_given_and_skips_the_migration() {
+    fn a_data_root_inside_the_vault_is_refused_by_name_and_left_alone() {
+        let directory = tempfile::tempdir().unwrap();
+        let vault = directory.path().join("vault");
+        let current = owner_settings::default_data_root(directory.path());
+        assert_eq!(
+            resolve_data_root(directory.path(), &vault, None).unwrap(),
+            current
+        );
+        let old = owner_settings::legacy_data_root(&vault);
+        std::fs::create_dir_all(old.join("personal-sync")).unwrap();
+        std::fs::write(old.join("personal-sync").join("graph.redb"), b"store").unwrap();
+        let error = resolve_data_root(directory.path(), &vault, None)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(&old.display().to_string()), "{error}");
+        assert!(error.contains("old form"), "{error}");
+        assert_eq!(
+            std::fs::read(old.join("personal-sync").join("graph.redb")).unwrap(),
+            b"store"
+        );
+        assert!(!current.exists());
+    }
+
+    #[test]
+    fn the_data_root_override_is_taken_as_given_and_skips_the_refusal() {
         let directory = tempfile::tempdir().unwrap();
         let vault = directory.path().join("vault");
         std::fs::create_dir_all(owner_settings::legacy_data_root(&vault)).unwrap();

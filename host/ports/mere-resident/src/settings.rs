@@ -18,7 +18,7 @@
 //!   application directory. The Personae vault holds secrets and performs
 //!   cryptographic operations; the two do not merge storage domains, even
 //!   though the vault directory happened to be where the data root landed
-//!   first. [`migrate_data_root`] moves that history forward.
+//!   first. [`refuse_old_data_root`] refuses one still there.
 //! - **One file per Personae profile.** A work face and a burner face do not
 //!   share a paired-device roster or a set of enabled lanes, so cross-persona
 //!   linkage stays opt-in.
@@ -65,8 +65,8 @@ pub fn default_data_root(app_dir: &Path) -> PathBuf {
     app_dir.join("data")
 }
 
-/// Where the data root used to live: inside the Personae vault directory,
-/// beside `profiles/` and the wrapped auto-unlock root.
+/// Where the data root lived until 2026-07-31: inside the Personae vault
+/// directory, beside `profiles/` and the wrapped auto-unlock root.
 pub fn legacy_data_root(vault_dir: &Path) -> PathBuf {
     vault_dir.join("graphshell-data")
 }
@@ -110,8 +110,11 @@ pub enum OwnerSettingsError {
     Conflict { path: String },
     #[error("owner settings: {value:?} is not a 64-character hex key")]
     NotHex { value: String },
-    #[error("both {legacy} and {current} exist; refusing to guess which personal graph is current")]
-    AmbiguousDataRoot { legacy: String, current: String },
+    #[error(
+        "{path} is in an old form this build does not read (the data root inside \
+         the Personae vault); it is left as it is"
+    )]
+    OldDataRoot { path: String },
 }
 
 /// Everything the resident host reads at start and may write back.
@@ -1084,44 +1087,16 @@ pub fn resolve_sync(
     }
 }
 
-/// Move the data root out of the Personae vault, once.
-///
-/// Returns the path actually in force. A failed move is an error rather than a
-/// silent fresh start: the store holds the personal graph, and beginning again
-/// with an empty one would look exactly like data loss.
-pub fn migrate_data_root(
-    legacy: &Path,
-    current: &Path,
-) -> Result<DataRootMigration, OwnerSettingsError> {
-    if !legacy.exists() {
-        return Ok(DataRootMigration::NothingToDo);
-    }
-    if current.exists() {
-        return Err(OwnerSettingsError::AmbiguousDataRoot {
-            legacy: legacy.display().to_string(),
-            current: current.display().to_string(),
+/// Refuse a data root still inside the Personae vault. This build does not
+/// move it, and starting with an empty one would look exactly like data loss.
+pub fn refuse_old_data_root(vault_dir: &Path) -> Result<(), OwnerSettingsError> {
+    let old = legacy_data_root(vault_dir);
+    if old.exists() {
+        return Err(OwnerSettingsError::OldDataRoot {
+            path: old.display().to_string(),
         });
     }
-    if let Some(parent) = current.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| OwnerSettingsError::File {
-            path: parent.display().to_string(),
-            message: error.to_string(),
-        })?;
-    }
-    std::fs::rename(legacy, current).map_err(|error| OwnerSettingsError::File {
-        path: legacy.display().to_string(),
-        message: format!("move to {}: {error}", current.display()),
-    })?;
-    Ok(DataRootMigration::Moved {
-        from: legacy.to_path_buf(),
-        to: current.to_path_buf(),
-    })
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum DataRootMigration {
-    NothingToDo,
-    Moved { from: PathBuf, to: PathBuf },
+    Ok(())
 }
 
 pub fn parse_hex32(value: &str) -> Result<[u8; 32], OwnerSettingsError> {
@@ -1490,31 +1465,6 @@ mod tests {
         assert_eq!(
             settings_path(app, &ProfileId(String::new())),
             app.join("settings").join("default.json")
-        );
-    }
-
-    #[test]
-    fn the_data_root_moves_once_and_refuses_to_guess_when_both_exist() {
-        let directory = tempfile::tempdir().unwrap();
-        let legacy = directory.path().join("vault").join("graphshell-data");
-        let current = directory.path().join("Graphshell").join("data");
-        assert_eq!(
-            migrate_data_root(&legacy, &current).unwrap(),
-            DataRootMigration::NothingToDo
-        );
-
-        std::fs::create_dir_all(legacy.join("personal-sync")).unwrap();
-        std::fs::write(legacy.join("personal-sync").join("graph.redb"), b"store").unwrap();
-        let moved = migrate_data_root(&legacy, &current).unwrap();
-        assert!(matches!(moved, DataRootMigration::Moved { .. }));
-        assert!(current.join("personal-sync").join("graph.redb").exists());
-        assert!(!legacy.exists());
-
-        std::fs::create_dir_all(&legacy).unwrap();
-        assert!(
-            migrate_data_root(&legacy, &current).is_err(),
-            "two candidate stores must stop the host rather than have it pick \
-             one and appear to lose the other"
         );
     }
 
