@@ -27,6 +27,7 @@ mod keeper_endpoint;
 mod lock_agent;
 mod locked_restart;
 mod mdns_first_contact_two_instance;
+mod native_confirmation_windows;
 mod passphrase_change;
 mod pre_p4_policy_file;
 mod published_site;

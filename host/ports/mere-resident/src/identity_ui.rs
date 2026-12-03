@@ -13,6 +13,7 @@ use castellan::custody::OsPresence;
 #[cfg(not(target_os = "linux"))]
 use light_file_dialog::dialog::InputBox;
 use light_file_dialog::dialog::{Dialog, DialogBackend, OpenFileDialog};
+use light_file_dialog::{MessageBoxButton, MessageBoxType};
 use dramatis_resident::native::NativeIdentityFailure;
 use dramatis_resident::identity_ui::NativeIdentityUi;
 
@@ -20,6 +21,72 @@ const PICKER_START_ENV: &str = "GRAPHSHELL_NATIVE_PICKER_START";
 
 #[cfg(all(windows, feature = "in-process-custody"))]
 mod windows_presence;
+
+/// The longest confirmation a dialog shows whole; a longer one is refused,
+/// since its end, with the question, would be off the screen. 2,500 of the widest
+/// letters after 19 short lines just fit a 1280 by 800 desktop.
+const MAX_CONFIRMATION_CHARS: usize = 2000;
+const MAX_CONFIRMATION_LINES: usize = 20;
+
+/// `text` from outside Djinn as a confirmation shows it: on one line, with
+/// every character a dialog could drop, reorder or interpret named by its code.
+/// Quotes and backslashes are among them: dialog backends replace text holding
+/// one, or read it as an escape.
+pub(crate) fn shown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        // `escape_debug` leaves exactly the printable characters as they are.
+        // These five look like a space, and U+2800 counts as printable.
+        let blank = matches!(c, '\u{115f}' | '\u{1160}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}');
+        if blank || matches!(c, '\'' | '"' | '`' | '\\' | '[') || c.escape_debug().len() != 1 {
+            out.push_str(&format!("[U+{:04X}]", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// [`shown`] for one name in a list: the characters Djinn's own wording sets
+/// names apart with are named too, and so is punctuation outside ASCII, which
+/// can look like them: a name cannot read as two, or as a note.
+pub(crate) fn shown_name(text: &str) -> String {
+    let separates =
+        |c: char| matches!(c, ' ' | ',' | '(' | ')') || !(c.is_ascii() || c.is_alphanumeric());
+    let mut out = String::with_capacity(text.len());
+    for c in shown(text).chars() {
+        if separates(c) {
+            out.push_str(&format!("[U+{:04X}]", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The question put to the owner about a new application.
+pub(crate) fn application_message(app: &str, grant: &str) -> String {
+    format!(
+        "An application asks for access.\n\nName: {}\n\n{grant}\n\nAllow it? Djinn remembers the answer.",
+        shown_name(app)
+    )
+}
+
+/// Whether a dialog shows `message` whole.
+pub(crate) fn fits(message: &str) -> bool {
+    message.chars().count() <= MAX_CONFIRMATION_CHARS
+        && message.lines().count() <= MAX_CONFIRMATION_LINES
+}
+
+/// [`shown`] for a field of unbounded length; a cut is said.
+fn shown_field(text: &str) -> String {
+    const LONGEST: usize = 256;
+    let cut: String = text.chars().take(LONGEST).collect();
+    match text.chars().count().saturating_sub(LONGEST) {
+        0 => shown(&cut),
+        more => format!("{} [cut: {more} more characters]", shown(&cut)),
+    }
+}
 
 /// Cross-platform system-dialog implementation used by the installed host.
 ///
@@ -65,17 +132,19 @@ impl SystemNativeIdentityUi {
 
     fn confirmation(&self, title: &str, message: &str) -> Result<bool, NativeIdentityFailure> {
         self.require_graphical_backend()?;
-        let dialog = light_file_dialog::dialog::MessageBox::new(title, message)
-            .buttons(light_file_dialog::MessageBoxType::YesNo)
-            .default_button(if cfg!(windows) { 1 } else { 0 });
-        #[cfg(target_os = "linux")]
-        let answer = dialog.try_show().map_err(|error| {
-            tracing::warn!(%error, "native confirmation supplied no decision");
-            NativeIdentityFailure::UiUnavailable
-        })?;
-        #[cfg(not(target_os = "linux"))]
-        let answer = dialog.show();
-        Ok(answer == light_file_dialog::MessageBoxButton::Ok)
+        if !fits(message) {
+            tracing::warn!("a native confirmation is too long to show whole, so it was not asked");
+            return Err(NativeIdentityFailure::UiUnavailable);
+        }
+        let answer = light_file_dialog::dialog::MessageBox::new(title, message)
+            .buttons(MessageBoxType::YesNo)
+            .default_button(if cfg!(windows) { 1 } else { 0 })
+            .try_show()
+            .map_err(|error| {
+                tracing::warn!(%error, "native confirmation supplied no decision");
+                NativeIdentityFailure::UiUnavailable
+            })?;
+        Ok(answer == MessageBoxButton::Ok)
     }
 
     fn password_input(
@@ -175,50 +244,40 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
         decision: personae::signing::SigningDecision,
     ) -> Result<bool, NativeIdentityFailure> {
         use personae::signing::{RememberApproval, SigningDecision};
-        let clean = |text: &str| {
-            text.chars()
-                .filter(|c| !c.is_control())
-                .take(256)
-                .collect::<String>()
-        };
         let scope = match decision {
             SigningDecision::Approve {
                 remember: RememberApproval::Once,
             } => "Approve this request once?",
             SigningDecision::Approve {
                 remember: RememberApproval::UntilIdle,
-            } => "Approve for this key's configured idle window?",
+            } => "Approve for the idle window configured for this key?",
             SigningDecision::Deny => "Deny this signing request?",
         };
         let request = &pending.request;
         let message = format!(
             "Persona: {}\nOperation: {}\nKey: {}\nRequester: {}\nTarget: {}\nPayload digest: {}\n\n{}",
-            clean(&request.profile),
-            clean(&request.operation),
-            clean(&request.public_key_fingerprint),
-            clean(
+            shown_field(&request.profile),
+            shown_field(&request.operation),
+            shown_field(&request.public_key_fingerprint),
+            shown_field(
                 request
                     .authenticated_requester
                     .as_deref()
                     .unwrap_or("not authenticated")
             ),
-            clean(
+            shown_field(
                 request
                     .authenticated_target
                     .as_deref()
                     .unwrap_or("not authenticated")
             ),
-            clean(&request.payload_digest),
+            shown_field(&request.payload_digest),
             scope,
         );
         self.confirmation("Djinn · Signing confirmation", &message)
     }
     fn confirm_application(&self, app: &str, grant: &str) -> Result<bool, NativeIdentityFailure> {
-        let app: String = app.chars().filter(|c| !c.is_control()).take(64).collect();
-        let message = format!(
-            "An application named \"{app}\" asks for:\n\n{grant}\n\nAllow it? Djinn remembers the answer."
-        );
-        self.confirmation("Djinn · New application", &message)
+        self.confirmation("Djinn · New application", &application_message(app, grant))
     }
     fn confirm_quarantine(
         &self,
@@ -236,7 +295,9 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
             format!("{action} this quarantined item?")
         };
         let message = format!(
-            "Persona: {profile}\nReview: {title}\n\n{question}\nThis decision is made by Djinn."
+            "Persona: {}\nReview: {}\n\n{question}\nThis decision is made by Djinn.",
+            shown_field(profile),
+            shown_field(title),
         );
         self.confirmation("Djinn · Quarantine review", &message)
     }
@@ -298,6 +359,37 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
         message: &str,
     ) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
         self.password_input("Identity vault", message)
+    }
+}
+
+#[cfg(test)]
+mod shown_tests {
+    use super::{shown, shown_field, shown_name};
+
+    #[test]
+    fn printable_text_is_kept_and_everything_else_is_named() {
+        assert_eq!(shown("mere/notes custody-v1 café …"), "mere/notes custody-v1 café …");
+        assert_eq!(shown("'\"`\\["), "[U+0027][U+0022][U+0060][U+005C][U+005B]");
+        assert_eq!(shown("a\n\r\t\0b"), "a[U+000A][U+000D][U+0009][U+0000]b");
+        // Right-to-left override, zero-width space, line separator, no-break space.
+        assert_eq!(shown("\u{202e}\u{200b}\u{2028}\u{a0}"), "[U+202E][U+200B][U+2028][U+00A0]");
+    }
+
+    #[test]
+    fn a_name_cannot_hold_a_separator_or_a_blank_letter() {
+        assert_eq!(shown_name("a, b"), "a[U+002C][U+0020]b");
+        assert_eq!(shown_name("a(any"), "a[U+0028]any");
+        assert_eq!(shown_name("a\u{ff0c}b\u{201a}c"), "a[U+FF0C]b[U+201A]c");
+        assert_eq!(shown_name("mere.gemot/v1-x_y/café"), "mere.gemot/v1-x_y/café");
+        for blank in ['\u{115f}', '\u{1160}', '\u{2800}', '\u{3164}', '\u{ffa0}'] {
+            assert_eq!(shown(&blank.to_string()), format!("[U+{:04X}]", u32::from(blank)));
+        }
+    }
+
+    #[test]
+    fn a_cut_field_says_so() {
+        assert_eq!(shown_field(&"x".repeat(256)), "x".repeat(256));
+        assert!(shown_field(&"x".repeat(300)).ends_with("x [cut: 44 more characters]"));
     }
 }
 

@@ -322,6 +322,10 @@ path = "src/bin/distillery_chronicle_receipt_host.rs"
 test = false
 required-features = ["distillery-chronicle-receipt-host"]
 
+# A private desktop for `tests/all/native_confirmation_windows.rs`.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.62", features = ["Win32_Security", "Win32_System_StationsAndDesktops", "Win32_UI_Input_Ime"] }
+
 [dev-dependencies]
 # The bounded cross-source fixture imports a pinned layered checkpoint.
 esp.workspace = true

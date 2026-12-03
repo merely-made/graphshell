@@ -80,11 +80,14 @@ impl MessageBox {
         self
     }
 
-    /// Show a checked Linux graphical confirmation. Only an explicit successful
-    /// choice is an answer; cancellation/backend failure returns an error.
-    #[cfg(target_os = "linux")]
+    /// Show a checked graphical confirmation. The text is shown as given or the
+    /// call fails, and only an explicit choice is an answer.
     pub fn try_show(self) -> Result<MessageBoxButton, crate::MessageBoxError> {
-        crate::linux_confirmation::show(
+        #[cfg(not(target_os = "linux"))]
+        use crate::checked::show;
+        #[cfg(target_os = "linux")]
+        use crate::linux_confirmation::show;
+        show(
             &self.title, &self.message, self.buttons, self.icon, self.default_button,
         )
     }

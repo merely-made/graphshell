@@ -22,10 +22,12 @@ use std::sync::{Arc, Mutex};
 use djinn::door::app_admission::AppRouteGrants;
 use ostiary::app_admission::AppId;
 use ostiary::declaration::{
-    AppDeclaration, AppGrant, AppIdentity, CustodyGrant, NamePattern, WindowsAppIdentity,
+    AppDeclaration, AppGrant, AppIdentity, CustodyGrant, NamePattern, SaltPattern, SaltSource,
+    SaltUse, WindowsAppIdentity,
 };
 
 use dramatis_resident::identity_ui::NativeIdentityUi;
+use crate::identity_ui::shown_name;
 use crate::resident_blob_door::BlobDoor;
 use crate::resident_devices::DEVICE_DIRECTORY_ROUTE;
 use crate::resident_status::{RESIDENT_APP, RESIDENT_CONTROL_ROUTE, RESIDENT_STATUS_ROUTE};
@@ -255,19 +257,34 @@ impl GrantWatch {
 }
 
 /// The dialog's account of a grant: every route, call and namespace, and
-/// what the label rests on.
+/// what the label rests on. The names are the application's own, so each goes
+/// through [`shown_name`].
 pub fn describe(grant: &AppGrant) -> String {
     let names = |patterns: &[NamePattern]| {
         patterns
             .iter()
             .map(|pattern| match pattern {
-                NamePattern::Exact(name) => name.clone(),
-                NamePattern::Prefix(prefix) => format!("{prefix}…"),
+                NamePattern::Exact(name) => shown_name(name),
+                NamePattern::Prefix(prefix) => format!("{} (any ending)", shown_name(prefix)),
             })
             .collect::<Vec<_>>()
     };
-    let salts = |uses: &[ostiary::declaration::SaltUse]| {
-        uses.iter().map(|used| format!("{used:?}")).collect::<Vec<_>>()
+    let salts = |uses: &[SaltUse]| {
+        uses.iter()
+            .map(|used| {
+                let root = match used.source {
+                    SaltSource::Persona => "persona",
+                    SaltSource::Wallet => "wallet",
+                };
+                match &used.name {
+                    SaltPattern::Exact(name) => format!("{root} {}", shown_name(name)),
+                    SaltPattern::Prefix(prefix) => format!("{root} {} (any ending)", shown_name(prefix)),
+                    SaltPattern::DelegationScope(domain) => {
+                        format!("{root} {} (delegation keys)", shown_name(domain))
+                    },
+                }
+            })
+            .collect::<Vec<_>>()
     };
     let mut lines = Vec::new();
     let mut section = |title: &str, items: Vec<String>| {
@@ -283,6 +300,10 @@ pub fn describe(grant: &AppGrant) -> String {
     section("Epoch keys", names(&grant.custody.epoch));
     section("Keys released", salts(&grant.custody.salts));
     section("Keys signed with", salts(&grant.custody.acts));
+    section(
+        "Seals content under",
+        grant.custody.payload_scope.iter().map(|scope| shown_name(scope)).collect(),
+    );
     lines.push(match &grant.identity {
         Some(_) => "Identity: pinned to the executable that asked.".into(),
         None => "Identity: not pinned (development mode): any program may use this name.".into(),
@@ -329,6 +350,96 @@ mod tests {
         let unix = peer_facts::Peer::Unix { uid: 1, gid: 1, pid: Some(2) };
         assert!(grant_for(&AppId::new("app"), &declaration, Some(&unix)).identity.is_none());
         assert!(describe(&grant).contains("custody"));
+    }
+
+    /// Turnstone's declaration, copied from its `src/identity.rs:55`
+    /// (`app_declaration`) at 469b29ca, constants written out.
+    fn turnstone() -> AppDeclaration {
+        use CustodyOperation as Op;
+        let exact = |text: &str| SaltUse::persona(SaltPattern::Exact(text.into()));
+        let prefix = |text: &str| SaltUse::persona(SaltPattern::Prefix(text.into()));
+        let scope = |domain: &str| SaltUse::persona(SaltPattern::DelegationScope(domain.into()));
+        AppDeclaration {
+            routes: vec![
+                NamePattern::exact("custody"),
+                NamePattern::exact("identity"),
+                NamePattern::exact("knot"),
+                NamePattern::prefix("mere/"),
+                NamePattern::prefix("coop/"),
+                NamePattern::exact("inference.ask"),
+            ],
+            custody: CustodyUse {
+                operations: [Op::Status, Op::WatchLock, Op::Release, Op::Attest, Op::Payload].into(),
+                salts: vec![
+                    exact("graphshell/endpoint-session/coop/v1"),
+                    prefix("turnstone.place."),
+                    prefix("personae/gemini-client-identity/v1/"),
+                    exact("turnstone.clip-edition.v1"),
+                    exact("mere/knot-publish/reader/v1"),
+                    prefix("mere.gemot.membership.v1/"),
+                    prefix("mere.gemot.objects.v1/"),
+                    prefix("gemot/catalogue-advertisement/v1/"),
+                    prefix("mere.commons.writer.v1/"),
+                    prefix("mere.commons.chat.writer.v1/"),
+                    prefix("stickleback/group-key-writer/v1/"),
+                    prefix("stickleback/group-prekey-identity/v1"),
+                    scope("moot"),
+                    scope("mere.knot"),
+                    scope("mere.graphshell"),
+                ],
+                ..CustodyUse::default()
+            },
+            ..AppDeclaration::default()
+        }
+    }
+
+    /// Isocosm's largest declaration, a host that keeps records, copied from
+    /// its `crates/isocosm-genet/src/peer_custody.rs:9` at 5a554eb5.
+    fn isocosm() -> AppDeclaration {
+        use CustodyOperation as Op;
+        AppDeclaration {
+            routes: vec![NamePattern::exact("custody")],
+            custody: CustodyUse {
+                operations: [Op::Status, Op::WatchLock, Op::Release, Op::Attest, Op::Sign].into(),
+                salts: vec![
+                    SaltUse::persona(SaltPattern::Exact("isocosm/table/v1".into())),
+                    SaltUse::persona(SaltPattern::Exact("isocosm/table/records/v1".into())),
+                ],
+                acts: vec![SaltUse::persona(SaltPattern::DelegationScope("mere.graphshell".into()))],
+                ..CustodyUse::default()
+            },
+            ..AppDeclaration::default()
+        }
+    }
+
+    /// The limits must leave room for what the owner is really asked. No peer
+    /// is given: the unpinned wording is the longer.
+    #[test]
+    fn turnstone_and_isocosm_fit_in_the_dialog() {
+        for (app, declaration) in [("turnstone", turnstone()), ("isocosm", isocosm())] {
+            declaration.validate().unwrap();
+            let grant = grant_for(&AppId::new(app), &declaration, None);
+            let message = crate::identity_ui::application_message(app, &describe(&grant));
+            let (chars, lines) = (message.chars().count(), message.lines().count());
+            println!("{app}: {chars} characters, {lines} lines");
+            assert!(crate::identity_ui::fits(&message), "{app}: {chars} characters, {lines} lines");
+            assert!(!message.contains("[U+"), "{app}'s names are shown as they are: {message}");
+        }
+    }
+
+    /// Ostiary refuses whitespace in a name, not a comma or a bracket.
+    #[test]
+    fn one_name_cannot_read_as_two_or_as_a_note() {
+        let declaration = AppDeclaration {
+            routes: vec![NamePattern::exact("a,b"), NamePattern::exact("c\u{3164}(any\u{3164}ending)")],
+            ..AppDeclaration::default()
+        };
+        declaration.validate().expect("ostiary admits both names");
+        let text = describe(&grant_for(&AppId::new("app"), &declaration, None));
+        assert_eq!(
+            text.lines().next(),
+            Some("Routes: a[U+002C]b, c[U+3164][U+0028]any[U+3164]ending[U+0029]")
+        );
     }
 
     #[test]

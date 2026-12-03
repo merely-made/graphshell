@@ -765,6 +765,14 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   hashed paths piled up); L5's done-condition checks it.
 - T-PC's build times; whether T-PC is enrolled for the Luggage SSH route (S-PC is).
 - The hooked commit's own duration: only an upper bound was read (Findings).
+- **For the macOS leg:** on macOS a confirmation that fails can still be kept as the owner's No. `cambium-dialog`'s
+  AppleScript backend returns 0 both for No and for a box that failed, and `checked.rs`'s `show` reads 0 as an answer
+  there (on Windows it is `NoDecision`). For a new application that writes `refused_applications`, and Djinn does not
+  ask again until the entry is removed. Read from source, not run on a Mac. Done when a failed box on macOS is refused
+  and not remembered, with a control, and the consent, signing and quarantine text is read back from a real box there.
+- **Right-to-left names in Djinn's consent prompt:** letters outside ASCII are shown as they are, so two names in
+  right-to-left letters side by side in a list may display in swapped order. Untested on every platform, and not fixed
+  with D62's change.
 - Wide binds L2 listed and left: p2mere's own suite (spaces, api, groups, p2mere-net's tests and two doctests; 14
   rules on O-PC); distillery's tests outside `bind_resident` (`authority`, `mesh_host_blob_delivery`,
   `mesh_host_supervised_reclaim`, `record_ingress`, `resident`); real-run paths wide on purpose (mere-cli

@@ -2,36 +2,9 @@
 //! Checked graphical choices. An explicit answer needs both success and a token.
 //! Closing a window or failing to start it must not become a remembered No.
 
-use std::fmt;
 use std::process::Command;
 
-use crate::{IconType, MessageBoxButton, MessageBoxType};
-
-/// A native message box supplied no usable answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MessageBoxError {
-    /// No supported graphical backend could be started.
-    Unavailable,
-    /// The window closed, was canceled, or the backend refused its invocation.
-    NoDecision,
-    /// The backend terminated abnormally.
-    BackendFailed(Option<i32>),
-    /// Successful execution did not supply one of the requested answers.
-    InvalidResponse,
-}
-
-impl fmt::Display for MessageBoxError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unavailable => f.write_str("native confirmation backend unavailable"),
-            Self::NoDecision => f.write_str("native confirmation supplied no decision"),
-            Self::BackendFailed(code) => write!(f, "native confirmation failed ({code:?})"),
-            Self::InvalidResponse => f.write_str("native confirmation returned an invalid answer"),
-        }
-    }
-}
-
-impl std::error::Error for MessageBoxError {}
+use crate::{IconType, MessageBoxButton, MessageBoxError, MessageBoxType};
 
 #[cfg(target_os = "linux")]
 pub(crate) fn show(

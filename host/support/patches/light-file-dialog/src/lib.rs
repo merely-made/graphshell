@@ -46,8 +46,8 @@ pub mod dialog;
 
 #[cfg(any(target_os = "linux", test))]
 mod linux_confirmation;
-#[cfg(target_os = "linux")]
-pub use linux_confirmation::MessageBoxError;
+mod checked;
+pub use checked::MessageBoxError;
 
 #[cfg(windows)]
 mod windows;

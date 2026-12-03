@@ -112,7 +112,7 @@ fn run_scenario(name: &str, script: &str, desktop: &str, mode: &str) {
     assert!(
         arguments
             .iter()
-            .any(|a| String::from_utf8_lossy(a).contains("\"fixture-app\""))
+            .any(|a| String::from_utf8_lossy(a).contains("Name: fixture-app\n"))
     );
     assert!(
         !arguments
