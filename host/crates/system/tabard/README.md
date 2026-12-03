@@ -33,7 +33,8 @@ The first implementation is deliberately portable and library-only:
   modes, chrome colours, edge-style tokens, and the theme a lens carries.
 - theme::choice holds the user's theme choice (a theme id and an optional
   mode) and where it is kept: the store seam, an in-memory store, and an
-  atomic JSON file store that still reads Pelt's one-line appearance files.
+  atomic JSON file store. Pelt's one-line appearance files (2026-08-28 to
+  2026-09-24) are refused by name and left as they are (long-runs D77).
 - The smolweb module holds the smolweb document palettes, which Nematic's views
   and Mere's document lanes each defined until 2026-09-24: SmolwebTheme,
   SmolwebPalette, and the palette choice, including the per-site tint.

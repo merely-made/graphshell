@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::theme::registry::{Mode, THEME_ID_DARK, THEME_ID_DEFAULT, THEME_ID_LIGHT};
+use crate::theme::registry::{Mode, THEME_ID_DEFAULT};
 
 /// A chosen theme: its id, and the mode to derive it in (`None` is the
 /// theme's own default mode). Serialized as `theme_id` and `theme_mode`, the
@@ -43,14 +43,9 @@ impl ThemeChoice {
         }
     }
 
-    /// Read a stored choice: the JSON form, or a legacy `dark` / `light` line
-    /// from Pelt's one-line appearance file.
+    /// Read a stored choice in its JSON form.
     pub fn parse(contents: &str) -> Option<Self> {
-        match contents.trim() {
-            "dark" => Some(Self::new(THEME_ID_DARK, Some(Mode::Dark))),
-            "light" => Some(Self::new(THEME_ID_LIGHT, Some(Mode::Light))),
-            json => serde_json::from_str(json).ok(),
-        }
+        serde_json::from_str(contents.trim()).ok()
     }
 }
 
@@ -146,13 +141,16 @@ impl FileThemeChoiceStore {
     /// Load without silently replacing malformed preferences with defaults.
     /// A missing file starts at the default; invalid UTF-8, malformed choices
     /// and other read failures stay visible to the host. Reading creates no
-    /// files. Legacy Pelt light/dark lines retain their existing interpretation.
+    /// files. Pelt's old one-line file is refused by name.
     pub fn load_strict(path: impl Into<PathBuf>) -> io::Result<Self> {
         let path = path.into();
         let choice = match fs::read_to_string(&path) {
-            Ok(contents) => ThemeChoice::parse(&contents).ok_or_else(|| {
-                io::Error::new(io::ErrorKind::InvalidData, "invalid stored theme choice")
-            })?,
+            Ok(contents) => {
+                refuse_old_form(&path, &contents)?;
+                ThemeChoice::parse(&contents).ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "invalid stored theme choice")
+                })?
+            },
             Err(error) if error.kind() == io::ErrorKind::NotFound => ThemeChoice::default(),
             Err(error) => return Err(error),
         };
@@ -160,11 +158,15 @@ impl FileThemeChoiceStore {
     }
 
     /// Loads the choice at `path`. A missing or unreadable choice starts at
-    /// the default; other I/O failures stay visible to the caller.
+    /// the default; Pelt's old one-line file and other I/O failures stay
+    /// visible to the caller.
     pub fn load(path: impl Into<PathBuf>) -> io::Result<Self> {
         let path = path.into();
         let choice = match fs::read_to_string(&path) {
-            Ok(contents) => ThemeChoice::parse(&contents).unwrap_or_default(),
+            Ok(contents) => {
+                refuse_old_form(&path, &contents)?;
+                ThemeChoice::parse(&contents).unwrap_or_default()
+            },
             Err(error)
                 if matches!(
                     error.kind(),
@@ -214,6 +216,22 @@ impl ThemeChoiceStore for FileThemeChoiceStore {
 
 static TEMPORARY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
+/// Pelt's one-line `dark` / `light` file, written 2026-08-28 to 2026-09-24,
+/// is refused by name and left as it is.
+fn refuse_old_form(path: &Path, contents: &str) -> io::Result<()> {
+    if matches!(contents.trim(), "dark" | "light") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "{} is in an old form this build does not read (Pelt's one-line dark or \
+                 light choice); it is left as it is",
+                path.display()
+            ),
+        ));
+    }
+    Ok(())
+}
+
 fn temporary_path(path: &Path) -> PathBuf {
     let sequence = TEMPORARY_SEQUENCE.fetch_add(1, Ordering::Relaxed);
     path.with_extension(format!(
@@ -225,6 +243,7 @@ fn temporary_path(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::registry::{THEME_ID_DARK, THEME_ID_LIGHT};
 
     fn scratch(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
@@ -235,15 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_lines_and_json_both_read() {
-        assert_eq!(
-            ThemeChoice::parse("dark\n"),
-            Some(ThemeChoice::new(THEME_ID_DARK, Some(Mode::Dark)))
-        );
-        assert_eq!(
-            ThemeChoice::parse("light"),
-            Some(ThemeChoice::new(THEME_ID_LIGHT, Some(Mode::Light)))
-        );
+    fn json_choices_read() {
         let custom = ThemeChoice::new("user:solar", Some(Mode::Custom("solar".into())));
         let json = serde_json::to_string(&custom).unwrap();
         assert_eq!(
@@ -298,22 +309,21 @@ mod tests {
     }
 
     #[test]
-    fn an_existing_pelt_appearance_file_reads() {
+    fn an_old_pelt_appearance_file_is_refused_by_name_and_left_alone() {
         let path = scratch("pelt-appearance");
-        fs::write(&path, "light\n").unwrap();
-        let mut store = FileThemeChoiceStore::load(&path).unwrap();
-        assert_eq!(
-            store.choice(),
-            &ThemeChoice::new(THEME_ID_LIGHT, Some(Mode::Light))
-        );
-        // The next write replaces the legacy line with the JSON form.
-        store
-            .set_choice(ThemeChoice::new(THEME_ID_DARK, Some(Mode::Dark)))
-            .unwrap();
-        assert_eq!(
-            fs::read_to_string(&path).unwrap(),
-            "{\"theme_id\":\"theme:dark\",\"theme_mode\":\"dark\"}\n"
-        );
+        let loads: [fn(&Path) -> io::Result<FileThemeChoiceStore>; 2] = [
+            |path| FileThemeChoiceStore::load(path),
+            |path| FileThemeChoiceStore::load_strict(path),
+        ];
+        for load in loads {
+            fs::write(&path, "light\n").unwrap();
+            let error = load(&path).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+            let message = error.to_string();
+            assert!(message.contains(&path.display().to_string()), "{message}");
+            assert!(message.contains("old form"), "{message}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), "light\n");
+        }
         let _ = fs::remove_file(path);
     }
 
@@ -340,17 +350,11 @@ mod tests {
     }
 
     #[test]
-    fn strict_load_keeps_missing_and_legacy_choice_semantics() {
+    fn strict_load_keeps_missing_choice_semantics() {
         let path = scratch("strict-choice");
-        let store = FileThemeChoiceStore::load_strict(&path).unwrap();
+        let mut store = FileThemeChoiceStore::load_strict(&path).unwrap();
         assert_eq!(store.choice(), &ThemeChoice::default());
         assert!(!path.exists());
-        fs::write(&path, "light\n").unwrap();
-        let mut store = FileThemeChoiceStore::load_strict(&path).unwrap();
-        assert_eq!(
-            store.choice(),
-            &ThemeChoice::new(THEME_ID_LIGHT, Some(Mode::Light))
-        );
         let choice = ThemeChoice::new("theme:authored", Some(Mode::Custom("garden".into())));
         store.set_choice(choice.clone()).unwrap();
         assert_eq!(
