@@ -64,6 +64,13 @@ pub(crate) fn shown_name(text: &str) -> String {
     out
 }
 
+/// [`shown`] for a Windows path, with forward slashes: a Windows file name
+/// cannot hold one, so nothing is lost. Elsewhere a backslash is part of a name
+/// and [`shown`] codes it.
+pub(crate) fn shown_windows_path(path: &str) -> String {
+    shown(&path.replace('\\', "/"))
+}
+
 /// The question put to the owner about a new application.
 pub(crate) fn application_message(app: &str, grant: &str) -> String {
     format!(
@@ -364,7 +371,7 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
 
 #[cfg(test)]
 mod shown_tests {
-    use super::{shown, shown_field, shown_name};
+    use super::{shown, shown_field, shown_name, shown_windows_path};
 
     #[test]
     fn printable_text_is_kept_and_everything_else_is_named() {
@@ -384,6 +391,15 @@ mod shown_tests {
         for blank in ['\u{115f}', '\u{1160}', '\u{2800}', '\u{3164}', '\u{ffa0}'] {
             assert_eq!(shown(&blank.to_string()), format!("[U+{:04X}]", u32::from(blank)));
         }
+    }
+
+    #[test]
+    fn a_windows_path_is_shown_with_forward_slashes() {
+        assert_eq!(
+            shown_windows_path("C:\\Program Files\\Mark's\\app.exe"),
+            "C:/Program Files/Mark[U+0027]s/app.exe"
+        );
+        assert_eq!(shown("/opt/a\\b"), "/opt/a[U+005C]b");
     }
 
     #[test]

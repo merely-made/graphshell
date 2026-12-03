@@ -16,6 +16,14 @@ use ostiary::app_admission::AppId;
 use dramatis::view::VaultProtectionView;
 use personae::{Ed25519Keypair, PersonaId, ProfileId};
 use std::{process::Command, sync::Arc, time::Duration};
+
+#[path = "support/fixture_wallet.rs"]
+mod fixture_wallet;
+
+/// The persona whose reservoir both phases open.
+fn persona() -> PersonaId {
+    PersonaId::from_uuid(uuid::Uuid::from_u128(0x5046))
+}
 /// The app door, named by the parent-owned root so every phase reaches the same one.
 fn endpoint(root: &std::path::Path) -> String {
     let name = root.file_name().unwrap().to_string_lossy();
@@ -27,6 +35,7 @@ fn endpoint(root: &std::path::Path) -> String {
 #[test]
 fn shared_births_survive_a_fresh_owner_process() {
     let root = tempfile::tempdir().unwrap();
+    fixture_wallet::provision(&root.path().join("shared"), persona());
     for mode in ["create", "reopen"] {
         let output = Command::new(std::env::current_exe().unwrap())
             .args([
@@ -55,6 +64,7 @@ fn personal_facts_child() {
     );
     let mode = std::env::var("PERSONAL_FACTS_TEST_MODE").unwrap();
     let address = endpoint(&root);
+    fixture_wallet::unlock(&root.join("shared"));
     let identity: Arc<dyn dramatis_resident::custody_host::ResidentCustody> = Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(
             InMemoryStorage::new(),
@@ -73,7 +83,7 @@ fn personal_facts_child() {
         .build()
         .unwrap();
     runtime.block_on(async {
-  let attachment=ReservoirAttachment::open(ReservoirAttachmentOptions{endpoint:address.clone(),application:AppId::new("cleromancy"),declaration:mere_resident::resident_reservoir::mere_client_declaration(),grants:vec![mere_resident::applications::grant_for(&AppId::new("graphshell"),&mere_resident::resident_reservoir::mere_client_declaration(),None)],shared_root:root.join("shared"),persona:PersonaId::from_uuid(uuid::Uuid::from_u128(0x5046)),domain:pandect::DomainId::new("personal-facts").unwrap(),session_duration:Duration::from_secs(600)},||async{Ok(identity)}).await.unwrap();
+  let attachment=ReservoirAttachment::open(ReservoirAttachmentOptions{endpoint:address.clone(),application:AppId::new("cleromancy"),declaration:mere_resident::resident_reservoir::mere_client_declaration(),grants:vec![mere_resident::applications::grant_for(&AppId::new("graphshell"),&mere_resident::resident_reservoir::mere_client_declaration(),None)],shared_root:root.join("shared"),persona:persona(),domain:pandect::DomainId::new("personal-facts").unwrap(),session_duration:Duration::from_secs(600)},||async{Ok(identity)}).await.unwrap();
   let mut first=PersonalFactsClient::open(&address,AppId::new("cleromancy"),mere_resident::resident_reservoir::mere_client_declaration()).await.unwrap();
   let mut second=PersonalFactsClient::open(&address,AppId::new("graphshell"),mere_resident::resident_reservoir::mere_client_declaration()).await.unwrap();
   if mode=="create"{
