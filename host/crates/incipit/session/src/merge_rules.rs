@@ -16,7 +16,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use kernel::graph::legacy_content_migration::{LEGACY_CONTENT_ORIGINS, LegacyContentOrigin};
+use kernel::graph::resource_content::{LEGACY_CONTENT_ORIGINS, LegacyContentOrigin};
 use kernel::graph::resource_properties::merge_resource_properties;
 use kernel::persistence::EdgeRecord;
 use kernel::persistence::{GraphSnapshot, PersistedNode};

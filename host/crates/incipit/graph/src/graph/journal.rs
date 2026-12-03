@@ -102,9 +102,5 @@ pub fn journal_capture_hook() -> (Arc<Mutex<GraphJournal>>, DeltaRecorder) {
 #[path = "journal/tests.rs"]
 mod tests;
 
-#[path = "journal/operations.rs"]
-mod operations;
-pub use operations::LegacyJournalMigration;
-
 /// Where a replay from a baseline stands at a journal cursor (D161, D251).
 pub type ReplayPoint = mere::session::ReplayPoint<Graph>;

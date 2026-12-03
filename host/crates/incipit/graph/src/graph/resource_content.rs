@@ -17,6 +17,22 @@ use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
+/// Where a legacy surface's content came from, kept on the resource it moved
+/// to. No build writes it now; merges still carry it (`merge_rules`).
+pub const LEGACY_CONTENT_ORIGINS: &str = "semantic.legacy-content-origins/v1";
+
+/// One legacy surface record's origin, as the retired content migration kept it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LegacyContentOrigin {
+    pub kind: String,
+    pub record_id: String,
+    pub surface_id: Uuid,
+    pub original_url: String,
+    pub author: Option<super::Author>,
+    pub uncertainty: Option<String>,
+    pub original: serde_json::Value,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 enum ResourceHandlePayload {
     Semantic(super::SemanticStatement),

@@ -5,8 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Replayed edge sets meet the handle rule of `validate_active_resource_assertion_handles`
-//! before they replace what a pair holds. A legacy migration passes through states in
-//! which both strata hold a handle, so it stages the check instead of skipping it.
+//! before they replace what a pair holds.
 
 use super::Graph;
 use super::resource_content::{ContentError, PendingWrite};
@@ -14,35 +13,11 @@ use crate::persistence::{PersistedEdge, PersistedSurfaceEdge};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
-/// Set while a legacy migration stages its edge moves. A clone is a new live
-/// graph, not an escape from the scope.
-#[derive(Debug, Default)]
-pub(crate) struct StagedEdges(bool);
-
-impl Clone for StagedEdges {
-    fn clone(&self) -> Self {
-        Self::default()
-    }
-}
-
 impl Graph {
-    /// Begin the staged scope: until [`Self::settle_staged_edges`], replayed edge
-    /// sets are stored without the handle check. Only legacy migration stages.
-    pub(crate) fn stage_edges(&mut self) {
-        self.staged_edges.0 = true;
-    }
-
-    /// End the staged scope and check the whole graph once, as checked open does.
-    pub(crate) fn settle_staged_edges(&mut self) -> Result<(), ContentError> {
-        self.staged_edges.0 = false;
-        self.validate_active_resource_assertion_handles()
-    }
-
     /// Whether storing `write` leaves the graph passing checked open, judged by
     /// the write's own handles through the handle index; the whole-graph rule
     /// runs only to name the handle a colliding write claims. A collision the
-    /// write does not touch, as a staged migration may hold, is left to
-    /// [`Self::settle_staged_edges`] or checked open.
+    /// write does not touch is left to checked open.
     pub(super) fn admit_write(&self, write: PendingWrite<'_>) -> Result<(), ContentError> {
         if self.write_collides(write) {
             return self.validate_handles_after(Some(write));
@@ -63,7 +38,7 @@ impl Graph {
         else {
             return Ok(());
         };
-        if self.staged_edges.0 || !resource_rows_wellformed(from, to, edges) {
+        if !resource_rows_wellformed(from, to, edges) {
             return Ok(());
         }
         let held = self
@@ -92,9 +67,6 @@ impl Graph {
         else {
             return Ok(());
         };
-        if self.staged_edges.0 {
-            return Ok(());
-        }
         let held = self
             .inner
             .inner()

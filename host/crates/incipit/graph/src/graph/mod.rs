@@ -53,15 +53,7 @@ pub mod cross_graph;
 /// the graph (the substrate's append-only-log primitive over mere's own edit
 /// vocabulary). See `graph/journal.rs`.
 pub mod journal;
-pub mod legacy_content_migration;
 pub(crate) mod legacy_family_attribution;
-pub mod legacy_resource_migration;
-#[cfg(test)]
-mod legacy_resource_migration_copies_tests;
-#[cfg(test)]
-mod legacy_resource_migration_malformed_tests;
-#[cfg(test)]
-mod legacy_resource_migration_reason_tests;
 pub use cross_graph::ComponentCopy;
 mod assertion_write;
 pub mod pending_links;
@@ -460,8 +452,6 @@ pub struct Graph {
     pub(crate) semantic_observation_revision: u64,
     pub(crate) appearance_admission_revision: u64,
     pub(crate) known_coverage: CoverageNote,
-    /// Set only inside a legacy migration's staged scope; see `edge_admission`.
-    pub(crate) staged_edges: edge_admission::StagedEdges,
     /// Runtime index of where each statement handle is held; see `handle_index`.
     pub(crate) handle_index: handle_index::HandleIndex,
 }

@@ -1081,17 +1081,6 @@ where
     })
 }
 
-pub(crate) fn replay_graph_deltas_onto<I>(
-    graph: &mut Graph,
-    deltas: I,
-    on_refusal: OnRefusal,
-) -> Result<(), ReplayRefused>
-where
-    I: IntoIterator<Item = GraphDelta>,
-{
-    replay_outcomes_onto(graph, deltas.into_iter().map(Replay::Apply), on_refusal)
-}
-
 fn replay_quietly<R>(graph: &mut Graph, edit: impl FnOnce(&mut Graph) -> R) -> R {
     let _quiet = QuietThread::begin();
     let recorder = graph.recorder.0.take();

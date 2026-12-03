@@ -35,7 +35,6 @@ impl Graph {
             semantic_observation_revision: 0,
             appearance_admission_revision: 0,
             known_coverage: CoverageNote::default(),
-            staged_edges: Default::default(),
             handle_index: Default::default(),
         }
     }
