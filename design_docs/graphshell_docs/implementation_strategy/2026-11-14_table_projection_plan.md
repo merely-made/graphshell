@@ -938,6 +938,18 @@ Left from the headed pages (T4):
 
   *Settles D56.*
 
+- **D85. Bound document traversal on a retained label edit (Mark, 2026-12-02):**
+  "Go ahead with all three. Keep child requests flat at 4, 8, and 12 paragraphs, and
+  check scroll bounds, selection order, and paint against fresh layout when the text
+  wraps." The three traversals are Genet's box generation and text-source ordering
+  and Rootstock's calculation of document scroll bounds. The fixed-width label
+  stays beside the growing article. The wrap control must move following paragraphs
+  and preserve the selection across the edit.
+
+  Links: draws on table-projection D81 · summary A retained label edit takes the same number of DOM child requests as the adjacent article grows.
+
+  *Applies D81.*
+
 ## Findings
 
 - 2026-11-15: adding a slot to a recipe type breaks every repository that builds one as a
@@ -1538,3 +1550,18 @@ Left from the headed pages (T4):
   to 56 to 76. New paint lists repeated 6/7, 10/11 and 14/15 commands at
   the same indices. Editing the first paragraph to wrap moved the following
   paragraphs; both controls matched fresh geometry and paint.
+- D85 now holds on T-PC with Genet `95b61833631`. The test starts with the
+  long label scrolled horizontally. Shortening it clamps that scroll offset
+  to zero. With 4, 8 and 12 adjacent paragraphs the edit requests children
+  **6, 6 and 6** times, requests parents 8 times, restyles zero elements and
+  formats two fragments. Genet reuses the box tree and selection source
+  order. Rootstock reuses the document bounds when the edited root clips
+  both axes and its single border rectangle stays exactly the same.
+- Wrapping the first article paragraph takes full layout and moves its
+  siblings. Maximum vertical scroll changes from 18 to 72 px, 90 to
+  144 px and 162 to 216 px at the three sizes. Shortening it again restores
+  those limits and clamps the viewport. At every size the selection across
+  the edit agrees with fresh layout in both directions, including text,
+  source order and rectangles. The paint commands agree at the top and
+  bottom after each edit. The count covers DOM child requests during
+  rebuild. Emitting the complete paint list still visits the document.

@@ -144,7 +144,7 @@ impl OwnedLayout {
             self.record_input_plane_batch(delta);
             self.layout_with_text_us = elapsed_us(phase.elapsed());
             self.journal_batch(mutations);
-            self.publish_geometry(dom);
+            self.publish_geometry(dom, !self.borrowed_work.document_scroll_extent_unchanged);
         } else {
             let attempted_us = elapsed_us(phase.elapsed());
             self.layout_resolved(dom);
@@ -190,13 +190,17 @@ impl OwnedLayout {
         self.fragments = Rc::new(fragments);
         self.input_planes.reset();
         self.journal_full_layout();
-        self.publish_geometry(dom);
+        self.publish_geometry(dom, true);
     }
 
-    fn publish_geometry<D: LayoutDom<NodeId = NodeId>>(&mut self, dom: &D) {
-        let phase = crate::Instant::now();
-        self.content_extent = content_extent(dom, &self.styles, &self.fragments);
-        self.content_extent_us = elapsed_us(phase.elapsed());
+    fn publish_geometry<D: LayoutDom<NodeId = NodeId>>(&mut self, dom: &D, measure_extent: bool) {
+        self.content_extent_us = if measure_extent {
+            let phase = crate::Instant::now();
+            self.content_extent = content_extent(dom, &self.styles, &self.fragments);
+            elapsed_us(phase.elapsed())
+        } else {
+            0
+        };
         self.clamp_viewport_scroll();
         self.clamp_element_scroll(dom);
         self.generation = self.generation.saturating_add(1);
