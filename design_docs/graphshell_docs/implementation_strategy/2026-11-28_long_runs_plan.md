@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D68.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D69.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D68.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D69.
 
 ## Decisions
 
@@ -777,6 +777,15 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D62 · plans long-runs L5 · summary The owner sees which program is asking, not only its claimed name.
 
+- **D69. Cleromancy's Yes is asked again with the prompt's fix (Mark, 2026-12-03):** O-PC's Djinn logged cleromancy
+  `granted=true` at 00:08:26, through the old prompt. The grant holds the routes `reservoir`, `identity`, `mere/` and
+  `ambient/mere/`, no custody, and no pinned program. Mark pressed it: "Me; ask again with the fix (Recommended)". As
+  D67 ruled for Turnstone's: it stays until O-PC's update, then leaves with the resident stopped and the settings saved,
+  and Mark answers it in the readable prompt. The settings now read SHA-256 `879D1EB4...6C9D` (3,375 bytes), in place of
+  D67's; if it differs at the update, the lane stops. Against keeping the grant. Outcome: refines D67.
+
+  Links: draws on long-runs D67 · plans long-runs L5 · summary Every Yes given to the unreadable prompt is asked for again.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -793,6 +802,9 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   with D62's change.
 - `cambium-dialog`'s doctest at `lib.rs` line 62 fails: upstream's Chinese prose is read as Rust. It fails with step A's
   files put back to HEAD too.
+- On Windows, an application whose path cannot be read can still be granted, unpinned, where one whose path is read is
+  pinned. The prompt now says so before the answer; whether such a request should be refused instead is unruled.
+- The refusal "is not granted the resident route" also covers a granted route that is not being served.
 - Wide binds L2 listed and left: p2mere's own suite (spaces, api, groups, p2mere-net's tests and two doctests; 14
   rules on O-PC); distillery's tests outside `bind_resident` (`authority`, `mesh_host_blob_delivery`,
   `mesh_host_supervised_reclaim`, `record_ingress`, `resident`); real-run paths wide on purpose (mere-cli
@@ -960,6 +972,15 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   each box test runs in a child ended after 45 s. Whether a real prompt on the normal desktop can stall this way is
   untested.
 
+- **`personal_facts` was red for want of a released wallet key** (L5, 2026-12-03): shown by run. With the fixture wallet
+  its siblings use, it passes on O-PC and T-PC; with the child's unlock removed it fails with main's error. 122aa889 as
+  the commit that turned it red is still only read from the code.
+- **Cleromancy's grant on O-PC is unpinned, and its reservoir route is refused** (L5, 2026-12-03):
+  - The grant's identity is empty. By the code, that happens when Windows does not give the asking program's path; why
+    it did not here is not known. A Codex session was starting and closing Cleromancy for a window check at the time.
+  - The seven later refusals, "not granted the resident route reservoir", come from a check that also refuses a granted
+    route nothing serves, and the settings have the reservoir disabled. That this is the cause is read, not shown.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1082,3 +1103,8 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   refused. Seven controls went red on the final code. Hooks passed on the commit before its rebase; the 8 unit and 5 box
   tests passed after it. On T-PC 373 passed and `personal_facts` failed. Not installed anywhere, and not run on a Mac.
   Next: the path (D68) and `personal_facts`, then step B (D65).
+- 2026-12-03: the rest of the prompt's fix landed (D68), Graphshell 2c8aa6d9, and the `personal_facts` fix, e74331e1.
+  The prompt names each platform's pin, and a pin for another platform no longer reads as one. Six controls went red and
+  the restored runs passed. Hooks passed before the rebase onto 18db3974; after it 14 unit tests, 5 box tests and
+  `personal_facts` passed on O-PC. On 5a3a451b, before the rebase, T-PC passed 377 and O-PC's mere-resident default suite
+  passed, the known `cambium-dialog` doctest failing. Not installed anywhere, and not run on a Mac. Next: step B (D65).
