@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D66.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D68.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D66.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D68.
 
 ## Decisions
 
@@ -759,6 +759,24 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D62 · plans long-runs L5 · summary An answer given to an unreadable prompt is asked for again.
 
+- **D67. Turnstone's Yes is asked again with the prompt's fix (Mark, 2026-12-02):** O-PC's Djinn logged turnstone
+  `granted=true` at 19:45:48, through the old prompt, which was probably blank. The grant holds what Turnstone declares
+  (the lane's fixture), pinned to `C:/t/cargo-targets/turnstone/debug/turnstone.exe`. Mark pressed it: "Me; ask again
+  with the fix (Recommended)". It stays until O-PC's update; then, with the resident stopped and the settings file
+  saved, Turnstone's entry and isocosm's No both leave, and Mark answers both in the readable prompt. The settings read
+  SHA-256 `D01A179B...8298` after the Yes, in place of D66's; if it differs at the update, the lane stops. Against
+  keeping the grant. Outcome: refines D66.
+
+  Links: draws on long-runs D66, long-runs D62 · plans long-runs L5 · summary A Yes given to an unreadable prompt is asked for again too.
+
+- **D68. The consent prompt names the program's path (Mark, 2026-12-02):** the landed prompt says "pinned to the
+  executable that asked" and not which one; the name is the application's own claim, so any program asking as
+  "turnstone" would show the same box. "Show the path (Recommended)": the Identity line gains the path, written with
+  forward slashes, with a test and a control, before O-PC's update. Against leaving it to the settings file. Outcome:
+  refines D62.
+
+  Links: draws on long-runs D62 · plans long-runs L5 · summary The owner sees which program is asking, not only its claimed name.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -773,6 +791,8 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 - **Right-to-left names in Djinn's consent prompt:** letters outside ASCII are shown as they are, so two names in
   right-to-left letters side by side in a list may display in swapped order. Untested on every platform, and not fixed
   with D62's change.
+- `cambium-dialog`'s doctest at `lib.rs` line 62 fails: upstream's Chinese prose is read as Rust. It fails with step A's
+  files put back to HEAD too.
 - Wide binds L2 listed and left: p2mere's own suite (spaces, api, groups, p2mere-net's tests and two doctests; 14
   rules on O-PC); distillery's tests outside `bind_resident` (`authority`, `mesh_host_blob_delivery`,
   `mesh_host_supervised_reclaim`, `record_ingress`, `resident`); real-run paths wide on purpose (mere-cli
@@ -931,6 +951,15 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   went from 479.3 to 513.9 GiB free while the page file shrank by about 10 GiB, so the rest is unexplained. O-PC then
   held 585 GiB of marked Cargo output; Mark approved deleting what had not been written that day.
 
+- **`personal_facts` is red on main, with or without step A** (L5, 2026-12-02): "the persona wallet has no released
+  sealing key", on O-PC with fresh and recorded locks and on T-PC. 122aa889 (2026-11-30, after L1) seals the reservoir
+  and gave the sibling tests a fixture wallet (`tests/support/fixture_wallet.rs`); `personal_facts` has none. That this
+  is the cause is read from the code, not shown by a run. The lane fixes the test as its own commit.
+- **The box tests hung, and Windows' text services are why** (L5, the lane's runs): with text services on, 10 of 10
+  single-threaded box runs failed and 10 of 20 parallel ones; off, 0 of 60. The asking thread now turns them off, and
+  each box test runs in a child ended after 45 s. Whether a real prompt on the normal desktop can stall this way is
+  untested.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1049,3 +1078,7 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   entries above: T-PC's N+1 and O-PC's were reported good on version, readiness and files alone, and both had lost
   services (Findings, D58, D59). Next: the repairs, then the LAN probe, then macOS (D37). Nothing goes to Y-PC or S-PC
   until the repairs land.
+- 2026-12-02: the repairs' step A landed as Graphshell 446aa9c8 (D62): Djinn's confirmations show what they ask, or are
+  refused. Seven controls went red on the final code. Hooks passed on the commit before its rebase; the 8 unit and 5 box
+  tests passed after it. On T-PC 373 passed and `personal_facts` failed. Not installed anywhere, and not run on a Mac.
+  Next: the path (D68) and `personal_facts`, then step B (D65).
