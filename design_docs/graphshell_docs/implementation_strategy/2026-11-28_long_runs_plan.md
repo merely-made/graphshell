@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D76.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D79.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -118,7 +118,7 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   such state; Mark has ruled on any that still has a holder, or that touches custody or signed records; the rest is gone
   from all five mains with their suites passing; and a file in an old form is refused with an error that names it, never
   read as empty or rewritten.
-- Needs: L5's repairs. Rulings: D70, D74, D76.
+- Needs: L5's repairs. Rulings: D70, D74, D76 to D79.
 
 ## Decisions
 
@@ -847,8 +847,33 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
 
   Links: draws on long-runs D73 · plans long-runs L5, long-runs L6 · summary A release that removes a service is ruled on when there is one.
 
+- **D77. The uncalled old-state code goes (Mark, 2026-12-03):** "A, C-G1, C-D1, C-D2 (Recommended)": the 20 group A pieces
+  (no holder found on O-PC or the T-PC paths read), Graphshell's journal migration (C-G1) and Dramatis' grant re-issue
+  (C-D1, C-D2), which have no production caller found. The hint naming an old grant file stays, as do shapes the merge
+  rules use. Where deletion would make an old file read as empty, a refusal naming the file replaces the code. Against
+  leaving out Dramatis, and against group A alone. Outcome: applies D74.
+
+  Links: draws on long-runs D70, long-runs D74 · plans long-runs L6 · summary Group A and three uncalled C pieces are removed.
+
+- **D78. D70 overrides Mere's old-session rulings (Mark, 2026-12-03):** Mere's engine-split D252, D260 and D269 keep old
+  sessions opening, and D273 keeps the stored legacy shapes. "D70 wins; give the session up (Recommended)": the old-session
+  readers go (C-M2, C-M3, B-T1). O-PC's live Turnstone session (14 nodes, 20 edges, last saved 2026-11-17) is refused by
+  name and stays on disk until Mark rules on deleting it. Shapes current files still store or hash stay. Against testing a
+  re-save on a copy, dropping only the translation hook, and keeping the four rulings. Outcome: refines D70; contradicts
+  engine-split D252, D260 and D269, and D273 in part; Mere's own record is updated when the Mere removal lands.
+
+  Links: draws on long-runs D70, long-runs D74 · plans long-runs L6 · summary Old sessions stop opening, O-PC's live Turnstone one included.
+
+- **D79. Four old data folders are deleted (Mark, 2026-12-03):** Mark chose all four shown: O-PC's `Roaming/mere/sessions`,
+  `Local/mere` and `Roaming/graphshell` but for its identity folder, and T-PC's `~/.local/share/mere/graph.json`. The raw
+  seeds and the wallet stay. Deletion cannot be undone; some may have been the only copy. Outcome: applies D70.
+
+  Links: draws on long-runs D70, long-runs D71 · plans long-runs L6 · summary The known holders of the old session and snapshot forms are deleted.
+
 ## Open questions
 
+- The Dramatis custody readers (L6: C-D3 to C-D7) are not ruled. Asked, Mark answered "Do we lose anything important,
+  starting a fresh wallet?" on 2026-12-03; see the L6 finding on O-PC's wallet.
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
   hashed paths piled up); L5's done-condition checks it.
 - T-PC's build times; whether T-PC is enrolled for the Luggage SSH route (S-PC is).
@@ -1078,6 +1103,19 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
 - **A grant is pinned to one path** (L5, 2026-12-03): O-PC's log at 03:05 has Djinn refusing a Turnstone that was not the
   pinned `C:/t/cargo-targets/turnstone/debug/turnstone.exe`. A build in another folder is refused in the same way.
 
+- **L6's list** (2026-12-03, the lane's, read from the five mains, nothing compiled): 57 pieces, roughly 880 code lines in
+  group A, 1,120 in B and 6,970 in C, the C figure an upper bound. Kept on O-PC as
+  `Code/testing/graphshell/long-runs-l6/2026-12-03_l6_list.md`, with its corrections at the top. Not checked: R-PC, X-PC
+  and iMac-M4 (no SSH answer), the custodian folders (not readable without elevation), and T-PC's desktop state in full.
+- **O-PC's wallet folder looks unused by the resident** (L6, 2026-12-03, read, not run): `Roaming/mere/identity` was last
+  written on 2026-07-09. With a custodian, the resident's host takes the wallet path and ignores it
+  (`custody_host/remote/resident.rs`); only an in-process host reads it. The log says the SSH agent is served by the
+  custodian. Outside Dramatis, only fixtures, tests and receipt binaries were found calling the wallet functions.
+  This weakens the lane's statement that removing C-D4 or C-D6 makes Mark's live wallet unreadable: it is true of the
+  files, not shown of anything running. Not known: whether the custodian holds a copy of this wallet, and what it would
+  need from it. C-D6 also reads Hocket's identity, Signalman's station and the `Local/personae` profile, so a fresh
+  wallet alone would not clear it.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1225,3 +1263,9 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   gone. Both list the agent keys they did before; T-PC's lists none. O-PC's firewall has 1,008 application filters, one
   naming `djinn.exe`; 988 at the last recorded reading, with the newest rule change in the log on 2026-12-02 at 23:16,
   before this step. Y-PC and S-PC untouched. Next: Mark's answers for Turnstone, Cleromancy and isocosm, then L6.
+- 2026-12-03: L6's list is in, and Mark ruled D77 to D79; the custody readers are open. Deleted after matching file
+  counts: 4,579 files in `Roaming/mere/sessions` (mostly old embedded-browser profiles), 7 in `Local/mere`, 22 in
+  `Roaming/graphshell/graphs`, and T-PC's `graph.json`. The three seeds in `Roaming/graphshell/identity` hash the same
+  after; the other seeds and the wallet are still there. Step E's remaining answers: `isocosm` was granted at 07:53 and
+  `cleromancy` at 08:07, per the resident's log; Turnstone has not asked. Cleromancy is refused the reservoir route, as
+  O-PC's reservoir is off by owner setting. Next: the L6 removals, Turnstone first.

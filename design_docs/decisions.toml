@@ -1092,6 +1092,27 @@ summary = "A release that removes a service is ruled on when there is one."
 draws_on = ["long-runs D73"]
 plans = ["long-runs"]
 
+[decisions."long-runs D77"]
+title = "The uncalled old-state code goes (Mark, 2026-12-03)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Group A and three uncalled C pieces are removed."
+draws_on = ["long-runs D70", "long-runs D74"]
+plans = ["long-runs"]
+
+[decisions."long-runs D78"]
+title = "D70 overrides Mere's old-session rulings (Mark, 2026-12-03)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Old sessions stop opening, O-PC's live Turnstone one included."
+draws_on = ["long-runs D70", "long-runs D74"]
+plans = ["long-runs"]
+
+[decisions."long-runs D79"]
+title = "Four old data folders are deleted (Mark, 2026-12-03)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "The known holders of the old session and snapshot forms are deleted."
+draws_on = ["long-runs D70", "long-runs D71"]
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
