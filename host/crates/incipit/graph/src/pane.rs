@@ -90,7 +90,6 @@ pub enum TileRenderMode {
     /// Viewer uses an OS-native overlay window (e.g. Wry).
     NativeOverlay,
     /// Viewer renders directly into the active host UI.
-    #[serde(alias = "EmbeddedEgui")]
     EmbeddedHost,
     /// Viewer is unavailable or unresolved for this pane.
     #[default]
@@ -254,8 +253,5 @@ mod tests {
             let back: TileRenderMode = serde_json::from_str(&json).unwrap();
             assert_eq!(back, variant);
         }
-
-        let legacy: TileRenderMode = serde_json::from_str("\"EmbeddedEgui\"").unwrap();
-        assert_eq!(legacy, TileRenderMode::EmbeddedHost);
     }
 }
