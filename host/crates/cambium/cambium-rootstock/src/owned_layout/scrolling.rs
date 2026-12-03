@@ -11,6 +11,11 @@ impl OwnedLayout {
         &self.element_scroll
     }
 
+    pub(super) fn element_scroll_mut(&mut self) -> &mut HashMap<NodeId, (f32, f32)> {
+        self.invalidate_text_paint();
+        Rc::make_mut(&mut self.element_scroll)
+    }
+
     /// Adopt a scroll plane taken against an older layout. A carried plane
     /// arrives *after* the new session has laid out, so it is clamped here
     /// rather than waiting for the next `layout_resolved`.
@@ -19,6 +24,7 @@ impl OwnedLayout {
         dom: &D,
         scroll: HashMap<NodeId, (f32, f32)>,
     ) {
+        self.invalidate_text_paint();
         self.element_scroll = Rc::new(scroll);
         self.clamp_element_scroll(dom);
     }
@@ -59,7 +65,7 @@ impl OwnedLayout {
                     },
                 );
                 if next != current {
-                    Rc::make_mut(&mut self.element_scroll).insert(node, next);
+                    self.element_scroll_mut().insert(node, next);
                     return Some(ScrollTarget::Element(node));
                 }
             }
@@ -196,10 +202,7 @@ impl OwnedLayout {
         }
         match plane {
             Some((container, _)) => {
-                Rc::make_mut(&mut self.element_scroll)
-                    .entry(container)
-                    .or_default()
-                    .0 = next
+                self.element_scroll_mut().entry(container).or_default().0 = next
             },
             None => self.viewport_scroll.0 = next,
         }
@@ -275,10 +278,7 @@ impl OwnedLayout {
         }
         Some(match container {
             Some((container, _)) => {
-                Rc::make_mut(&mut self.element_scroll)
-                    .entry(container)
-                    .or_default()
-                    .1 = next;
+                self.element_scroll_mut().entry(container).or_default().1 = next;
                 ScrollTarget::Element(container)
             },
             None => {
@@ -341,6 +341,15 @@ impl OwnedLayout {
             })
             .collect();
         if !changes.is_empty() {
+            // A clamped offset on the repainted owner is part of its new commands.
+            // Any other changed offset invalidates the saved document paint.
+            if !self.borrowed_work.text_paint_edit.is_some_and(|edit| {
+                changes
+                    .iter()
+                    .all(|(node, _)| edit.is_owner(dom.opaque_id(*node)))
+            }) {
+                self.invalidate_text_paint();
+            }
             let offsets = Rc::make_mut(&mut self.element_scroll);
             for (node, value) in changes {
                 if let Some(value) = value {

@@ -88,6 +88,8 @@ impl OwnedLayout {
             layout_with_text_us,
             content_extent_us,
             borrowed_work: Default::default(),
+            paint_cache: Default::default(),
+            pending_paint_text: None,
             generation: 1,
             input_lifetime: std::sync::Arc::new(()),
             a11y_journal: None,
@@ -141,6 +143,12 @@ impl OwnedLayout {
                 )
                 .unwrap_or(false);
         if retained {
+            self.pending_paint_text = self.borrowed_work.text_paint_edit.and_then(|_| {
+                mutations.iter().find_map(|mutation| match mutation {
+                    DomMutation::CharacterDataChanged { node } => Some(*node),
+                    _ => None,
+                })
+            });
             self.record_input_plane_batch(delta);
             self.layout_with_text_us = elapsed_us(phase.elapsed());
             self.journal_batch(mutations);
@@ -170,6 +178,7 @@ impl OwnedLayout {
     }
 
     pub(super) fn layout_resolved<D: LayoutDom<NodeId = NodeId>>(&mut self, dom: &D) {
+        self.invalidate_text_paint();
         let (width, height) = self.viewport;
         let phase = crate::Instant::now();
         let (styles, fragments) = layout_with_text_system(
@@ -263,8 +272,11 @@ impl OwnedLayout {
     /// Draw the application's vector images at a new layout scale. Layout is
     /// unchanged: an image's box comes from its CSS, not its detail.
     pub(crate) fn set_vector_scale(&mut self, scale: f32) {
-        if let Some(vectors) = self.vectors.as_mut() {
+        if let Some(vectors) = self.vectors.as_mut()
+            && vectors.scale != scale
+        {
             vectors.scale = scale;
+            self.invalidate_text_paint();
         }
     }
 }

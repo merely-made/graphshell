@@ -117,6 +117,9 @@ pub struct OwnedLayout {
     layout_with_text_us: u64,
     content_extent_us: u64,
     pub(crate) borrowed_work: genet_livery::BorrowedLayoutWork,
+    paint_cache: genet_livery::RetainedTextPaint,
+    /// A text source from the most recent rebuild, consumed by its first paint.
+    pending_paint_text: Option<NodeId>,
     generation: u64,
     input_lifetime: std::sync::Arc<()>,
     a11y_journal: Option<A11yJournal>,

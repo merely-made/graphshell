@@ -2367,6 +2367,12 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_p
 summary = "A retained label edit takes the same number of DOM child requests as the adjacent article grows."
 draws_on = ["table-projection D81"]
 
+[decisions."table-projection D86"]
+title = "Bound paint work on a retained label edit (Mark, 2026-12-03)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"
+summary = "Painting a sidebar label edit does fixed work as the adjacent article grows."
+draws_on = ["table-projection D85"]
+
 [decisions."uxtree-spine D1"]
 title = "The spine is federated (Mark, 2026-11-11)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"

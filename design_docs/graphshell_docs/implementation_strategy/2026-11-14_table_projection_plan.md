@@ -950,7 +950,25 @@ Left from the headed pages (T4):
 
   *Applies D81.*
 
+- **D86. Bound paint work on a retained label edit (Mark, 2026-12-03):**
+  "Go after paint next. Keep paint work flat at 4, 8, and 12 paragraphs when only
+  the sidebar label changes, and check the result against fresh paint when the
+  article wraps and shrinks." Count paint traversal, emitted commands and moves
+  of existing commands on the first paint after the edit. Compare the ordered
+  commands and resources with an independent, freshly laid out document.
+
+  Links: draws on table-projection D85 · summary Painting a sidebar label edit does fixed work as the adjacent article grows.
+
+  *Applies D81.*
+
 ## Findings
+
+- 2026-12-03: Genet's `RetainedTextPaint` can publish a contiguous paint list
+  by replacing the glyph commands for a single clipped text owner. Rootstock
+  supplies the matching layout revision and invalidates the saved paint when
+  another element scrolls. The D86 control measured one paint child request
+  at each document size, down from 41, 65 and 89. The full list still crosses
+  the native envelope and scene translation boundary.
 
 - 2026-11-15: adding a slot to a recipe type breaks every repository that builds one as a
   struct literal. Distillery has one site (`crates/distillery/src/chronicle_recipe.rs:34`),
@@ -1564,4 +1582,10 @@ Left from the headed pages (T4):
   the edit agrees with fresh layout in both directions, including text,
   source order and rectangles. The paint commands agree at the top and
   bottom after each edit. The count covers DOM child requests during
-  rebuild. Emitting the complete paint list still visits the document.
+  rebuild. At D85 the paint emitter still visited the document.
+- 2026-12-03: D86 landed in Rootstock with Genet `dae52cc9837`. The default
+  sidebar regression counts nodes, emitted commands and moved commands on the
+  first paint after a label edit. It covers both stacking orders, a scrolled
+  viewport and missed paints. After an article wrap or shrink it compares all
+  commands, fonts and images with the full emitter on a fresh layout at both
+  scroll limits.

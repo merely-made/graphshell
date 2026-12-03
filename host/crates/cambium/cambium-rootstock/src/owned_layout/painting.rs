@@ -7,6 +7,11 @@
 use super::*;
 
 impl OwnedLayout {
+    pub(super) fn invalidate_text_paint(&mut self) {
+        self.pending_paint_text = None;
+        self.paint_cache.clear();
+    }
+
     pub(crate) fn emit_paint_list_with_leaves<D, F, G>(
         &mut self,
         dom: &D,
@@ -20,7 +25,31 @@ impl OwnedLayout {
         F: FnMut(u64) -> Option<Vec<paint_list_api::PaintCmd>>,
         G: FnMut(u64) -> Option<u64>,
     {
-        let text_paint = focused.map(|(node, caret, selection)| {
+        let Some((node, caret, selection)) = focused else {
+            let edit = self
+                .pending_paint_text
+                .take()
+                .and_then(|node| dom.parent(node).zip(self.borrowed_work.text_paint_edit));
+            return self.paint_cache.emit(
+                dom,
+                &self.styles,
+                &self.fragments,
+                viewport,
+                self.generation,
+                &mut self.text,
+                &self.element_scroll,
+                &HostImageLookup {
+                    bytes: &self.images,
+                    vectors: self.vectors.as_ref(),
+                },
+                self.viewport_scroll,
+                edit,
+                commands,
+                fragment,
+            );
+        };
+        self.invalidate_text_paint();
+        let text_paint = {
             let selection_color = self
                 .selection_style(dom, node)
                 .map(|(bg, _)| ColorF {
@@ -60,7 +89,7 @@ impl OwnedLayout {
                 text_rect_command(rect, caret_color)
             });
             (dom.opaque_id(node), selection, caret)
-        });
+        };
         let mut list = emit_paint_list_with_text_system_scrolled_with_images(
             dom,
             &self.styles,
@@ -82,7 +111,7 @@ impl OwnedLayout {
         // The recorded slots retain its CSS clipping, opacity and transforms;
         // raw coordinates avoid subtracting any scroll a second time.
         list.splice_text_paint_slots(|owner, phase| {
-            let (focused_owner, selection, caret) = text_paint.as_ref()?;
+            let (focused_owner, selection, caret) = &text_paint;
             if owner != *focused_owner {
                 return None;
             }
