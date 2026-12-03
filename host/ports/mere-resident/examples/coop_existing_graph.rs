@@ -124,7 +124,7 @@ async fn graph_view(
             &snapshot,
             target,
             SET_VIEW_INTENT,
-            serde_json::to_vec(&SetViewV1::new(&view, state)).unwrap(),
+            chirograph::wire::encode(&SetViewV1::new(&view, state)).unwrap(),
         )
         .await;
         snapshot = client.snapshot(request.clone()).await.unwrap();
@@ -138,7 +138,7 @@ async fn graph_view(
             &snapshot,
             target,
             SET_ATTENTION_INTENT,
-            serde_json::to_vec(&SetAttentionV1::new(&view, state)).unwrap(),
+            chirograph::wire::encode(&SetAttentionV1::new(&view, state)).unwrap(),
         )
         .await;
         snapshot = client.snapshot(request).await.unwrap();
@@ -266,7 +266,7 @@ async fn main() {
             &s,
             InstanceId(0),
             mere_resident::resident_reservoir::RESERVOIR_ENSURE_MERE_INTENT,
-            serde_json::to_vec(&mere_resident::resident_reservoir::EnsureMereV1::new(
+            chirograph::wire::encode(&mere_resident::resident_reservoir::EnsureMereV1::new(
                 domain,
             ))
             .unwrap(),
@@ -330,7 +330,7 @@ async fn main() {
                 &s,
                 session_item.0,
                 APPLY_EDITS_INTENT,
-                serde_json::to_vec(&ApplyEditsV1::new(edits)).unwrap(),
+                chirograph::wire::encode(&ApplyEditsV1::new(edits)).unwrap(),
             )
             .await;
         }
@@ -399,7 +399,7 @@ async fn main() {
             &s,
             target,
             APPLY_EDITS_INTENT,
-            serde_json::to_vec(&ApplyEditsV1::new(vec![
+            chirograph::wire::encode(&ApplyEditsV1::new(vec![
                 CapturedDelta::ReplayAddNodeWithIdIfMissing {
                     id: added.to_string(),
                     url: args[3].clone(),
