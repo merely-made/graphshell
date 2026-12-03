@@ -1305,3 +1305,8 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   suite exits 0: 1,613 library tests and six in `mcp_over_resident`, of which two had been failing on main since
   Graphshell 122aa889 sealed the stored changes; they now open them with the fixture's keys. Built on Windows only, default
   features; no headed run. `peers` and `peer-tests` were not compiled. Next: Knot.
+- 2026-12-03: the Knot removal landed as Knot a47cb42 (A-K1 under D80, A-K2 under D81, recorded in Knot's retention plan
+  as its D5). `knot-desktop`'s suite exits 0: 377 library tests, 9 in the binary, 70 integration. On the base it had
+  exited 101 on `continuous_edits_flush_before_typing_stops`, a timing test that failed in two of five runs and was not
+  touched. Not run: Knot itself, `knot-editor`'s own tests, other platforms. Knot still reads the `wide` appearance key
+  that `measure` replaced on 2026-09-29; it was not on the list. Next: Graphshell.
