@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D69.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): repairs are next, then the LAN probe, then macOS. Forks ruled D1 to D70.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -109,7 +109,7 @@ The resident reports the commit it was built from, which today it cannot (`src/b
   fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
   count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
   with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D69.
+- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D70.
 
 ## Decisions
 
@@ -786,6 +786,16 @@ The resident reports the commit it was built from, which today it cannot (`src/b
 
   Links: draws on long-runs D67 · plans long-runs L5 · summary Every Yes given to the unreadable prompt is asked for again.
 
+- **D70. No converter; the old stores are let go (Mark, 2026-12-03):** asked where a converter holding redb 2.6.4 and
+  4.6.0 could sit, since `house convergence` refuses the pair as a root member and as its own workspace, Mark answered:
+  "why do we need a converter for old stores for prototype apps that have no users? what old store are we maintaining?
+  what else are we maintaining out of inertia and fear of letting go of unnecessary redundancies? let go of them". The
+  converter is dropped, and D58's, D64's and D65's conversions with it. Which files are deleted, and what else in this
+  plan and the tree carries old state forward, comes back to Mark as a list first. Outcome: contradicts D58 and D65;
+  refines D64.
+
+  Links: draws on long-runs D58, long-runs D64, long-runs D65 · plans long-runs L5 · summary Old stores of prototypes with no users are not carried forward.
+
 ## Open questions
 
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
@@ -981,6 +991,12 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   - The seven later refusals, "not granted the resident route reservoir", come from a check that also refuses a granted
     route nothing serves, and the settings have the reservoir disabled. That this is the cause is read, not shown.
 
+- **Code that carries old state forward** (L5, 2026-12-03, a survey by file name on each repository's main, not a reading
+  of what still needs it): files named for legacy or migration work hold at least 7,600 lines, tests included: Graphshell
+  5,100 (`incipit`'s resource, content and family migrations, `mere-resident`'s `reservoir_migration`), Knot 1,100, Mere
+  660, Turnstone 380, Dramatis 380. Eidetic, Armillary and Murm have no file so named. Functions inside other files are
+  not counted.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1108,3 +1124,6 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   the restored runs passed. Hooks passed before the rebase onto 18db3974; after it 14 unit tests, 5 box tests and
   `personal_facts` passed on O-PC. On 5a3a451b, before the rebase, T-PC passed 377 and O-PC's mere-resident default suite
   passed, the known `cambium-dialog` doctest failing. Not installed anywhere, and not run on a Mac. Next: step B (D65).
+- 2026-12-03: step B stopped before any code: the lane found the converter breaks the convergence set, and Mark dropped it
+  (D70). No real store was touched. Next: the list of old stores and old-state code to let go, then steps C to E as that
+  leaves them.

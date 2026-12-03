@@ -1043,6 +1043,13 @@ summary = "Every Yes given to the unreadable prompt is asked for again."
 draws_on = ["long-runs D67"]
 plans = ["long-runs"]
 
+[decisions."long-runs D70"]
+title = "No converter; the old stores are let go (Mark, 2026-12-03)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Old stores of prototypes with no users are not carried forward."
+draws_on = ["long-runs D58", "long-runs D64", "long-runs D65"]
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
