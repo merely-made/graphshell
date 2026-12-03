@@ -10,8 +10,6 @@ use incipit_session::{
 use kernel::graph::{Graph, apply::add_node};
 use mere::model::author::Author;
 use muniment::MemoryBackend;
-#[path = "common/kernel_written.rs"]
-mod kernel_written;
 type MereSessions<B> = pandect::MereSessions<B, kernel::graph::Graph>;
 type GraphSession<B> = pandect::GraphSession<B, kernel::graph::Graph>;
 use uuid::Uuid;
@@ -937,40 +935,4 @@ fn placement_readonly_and_validator_refusals_do_not_leak_capture() {
         1,
         "no refused scratch captures"
     );
-}
-
-#[test]
-fn qualified_legacy_session_accepts_live_edit_reopen_and_undo() {
-    pollster::block_on(async {
-        // Only mere-kernel's sessions qualified a legacy session (its legacy
-        // translation was kernel-only, D269), so the session is one the kernel
-        // wrote: one node, qualified at cursor 0, frozen when Mere retired it.
-        let backend = kernel_written::store("live_legacy/session.bin").await;
-        let id = Uuid::from_u128(3300);
-        let stored = SessionId::from_uuid(kernel_written::uuid_of(
-            &kernel_written::expected("live_legacy")["session"],
-        ));
-        let sessions = MereSessions::new(backend);
-        let mut session = sessions.open(stored).await.unwrap();
-        let before = whole(session.graph());
-        let checks = record_checks(session.graph(), id, false);
-        session
-            .edit_live_now(
-                Author::person("alice"),
-                vec![ObservedCommand {
-                    command: LiveCommand::SetPinned {
-                        surface: id,
-                        pinned: true,
-                    },
-                    checks,
-                }],
-            )
-            .unwrap();
-        let exact = whole(session.graph());
-        session.flush(std::time::UNIX_EPOCH).await.unwrap();
-        let mut reopened = sessions.open(session.id()).await.unwrap();
-        assert_eq!(whole(reopened.graph()), exact);
-        reopened.undo_now(Author::person("alice")).unwrap().unwrap();
-        assert_eq!(whole(reopened.graph()), before);
-    });
 }

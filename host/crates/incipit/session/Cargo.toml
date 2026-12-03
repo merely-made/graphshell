@@ -9,7 +9,7 @@ edition = "2024"
 publish = true
 
 rust-version = "1.97.1"
-description = "The surface-reading half of Mere's sessions over incipit-graph: the addressable store and incipit's publication, legacy and codicil hooks, live edits, access, memory levels, images, the furnace, snapshot merge and the personal-sync fold. Copied from pandect (engine split D256), which keeps the generic session core."
+description = "The surface-reading half of Mere's sessions over incipit-graph: the addressable store and incipit's publication and codicil hooks, live edits, access, memory levels, images, the furnace, snapshot merge and the personal-sync fold. Copied from pandect (engine split D256), which keeps the generic session core."
 
 [features]
 # The furnace's graph passes (forgetting, consolidation), as pandect's.

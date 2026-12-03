@@ -42,7 +42,7 @@ mod graph_session;
 #[cfg(not(target_arch = "wasm32"))]
 pub use fork::fork_component_graph;
 pub use sessions::{
-    INCIPIT_CODICIL, INCIPIT_LEGACY, INCIPIT_PUBLICATION, IncipitSession, IncipitSessions,
+    INCIPIT_CODICIL, INCIPIT_PUBLICATION, IncipitSession, IncipitSessions,
 };
 
 // The copied modules name these from their crate root, as pandect's do.

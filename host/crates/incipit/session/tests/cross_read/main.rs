@@ -21,7 +21,6 @@ use incipit_session::{IncipitSession, IncipitSessions};
 use mere::model::author::Author;
 use muniment::{Backend, MemoryBackend, WriteOp};
 use pandect::graph_codicil::RedactionPolicy;
-use pandect::graph_placement::PlacementProfile;
 use pandect::{SessionError, SessionId};
 use serde::Serialize;
 use serde::de::DeserializeOwned;

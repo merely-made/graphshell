@@ -21,13 +21,12 @@
 use std::time::SystemTime;
 
 use kernel::graph::Graph;
-use kernel::persistence::GraphSnapshot;
 use mere::model::author::Author;
 use mere::model::coverage::CoverageLayer;
 use muniment::Backend;
 use pandect::graph_session::LegacyTransactionBackend;
 use pandect::{
-    GraphSession, GraphSessionManifest, LegacyHook, MereSessions, Publication, PublicationHook,
+    GraphSession, GraphSessionManifest, MereSessions, Publication, PublicationHook,
     PublishedGeneration, SESSIONS_PREFIX, SessionBackend, SessionError, SessionId,
 };
 use uuid::Uuid;
@@ -48,11 +47,6 @@ pub static INCIPIT_PUBLICATION: PublicationHook<Graph> = PublicationHook {
     prepare: incipit_prepare,
     revision: incipit_revision,
     published: incipit_published,
-};
-
-/// incipit-graph's legacy hook: a stored snapshot names its assertion schema.
-pub static INCIPIT_LEGACY: LegacyHook<Graph> = LegacyHook {
-    assertion_schema: |snapshot: &GraphSnapshot| snapshot.assertion_schema,
 };
 
 /// incipit-graph's codicil hook: the same five schema ids as the kernel's
@@ -127,12 +121,12 @@ fn check_resident_publishable<B: Backend>(
 /// that were defined only for mere-kernel's graph, over this crate's.
 #[allow(async_fn_in_trait)]
 pub trait IncipitSessions<B: Backend + Clone>: Sized {
-    /// Sessions with incipit's publication, legacy and codicil hooks, as
-    /// pandect's `MereSessions::new` installed the kernel's.
+    /// Sessions with incipit's publication and codicil hooks, as pandect's
+    /// `MereSessions::new` installed the kernel's.
     fn new(backend: B) -> Self;
 
-    /// Open a session, reading a stored legacy translation through
-    /// [`INCIPIT_LEGACY`].
+    /// Open a session. One holding a legacy translation is refused by name
+    /// and left as it is (long-runs D78).
     async fn open(&self, id: SessionId) -> Result<GraphSession<B, Graph>, SessionError>;
 
     /// Begin a new session in memory, from `baseline` or empty.
@@ -184,7 +178,6 @@ impl<B: Backend + Clone> IncipitSessions<B> for MereSessions<B, Graph> {
     fn new(backend: B) -> Self {
         MereSessions::new_with(backend)
             .with_publication(&INCIPIT_PUBLICATION)
-            .with_legacy(&INCIPIT_LEGACY)
             .with_codicil(&INCIPIT_CODICIL)
     }
 

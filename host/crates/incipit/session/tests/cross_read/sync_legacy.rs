@@ -4,7 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! A personal-sync projection, and a stored legacy translation receipt.
+//! A personal-sync projection, and a stored legacy translation receipt refused.
 
 use super::*;
 
@@ -119,58 +119,33 @@ fn a_personal_sync_projection_and_its_session_journal_read_over_incipit() {
 }
 
 /// A session holding a stored `LegacySurfaceV1` translation receipt, which
-/// only the kernel's sessions wrote, opens over incipit through
-/// [`INCIPIT_LEGACY`](incipit_session::INCIPIT_LEGACY) as the kernel read it;
-/// without the hook, or with its receipt tampered, it is refused.
+/// only the kernel's sessions wrote, is an old form (long-runs D78): it is
+/// refused naming the receipt, never opened empty, and left as it is.
 #[test]
-fn a_stored_legacy_receipt_opens_through_incipits_hook() {
+fn a_stored_legacy_receipt_is_refused_by_name() {
     pollster::block_on(async {
         let backend = store("legacy/session.bin").await;
         let kernel = expected("legacy");
         let session_id = session_id(&kernel["session"]);
         let receipt = format!("sessions/{}/legacy-translation.json", session_id.as_uuid());
-        assert!(
-            backend.get(&receipt).await.unwrap().is_some(),
-            "a stored receipt"
-        );
+        let stored = backend.get(&receipt).await.unwrap();
+        assert!(stored.is_some(), "a stored receipt");
 
-        let ours = Sessions::new(backend.clone())
-            .open(session_id)
-            .await
-            .unwrap();
-        assert_eq!(incipit_whole(ours.graph()), today_whole(&kernel["graph"]));
-        assert_eq!(json!(live_digest(&ours)), kernel["live_digest"]);
-        assert_eq!(
-            ours.placement().map(|placement| placement.baseline),
-            Some(PlacementProfile::LegacySurfaceV1)
-        );
-        assert_eq!(
-            serde_json::to_value(ours.placement()).unwrap(),
-            kernel["placement"]
-        );
-        assert_eq!(
-            json!(
-                ours.graph_at(muniment::Seq(0))
-                    .map(|graph| incipit_whole(&graph))
+        let opened = Sessions::new(backend.clone()).open(session_id).await;
+        match opened {
+            Err(SessionError::Corrupt(why)) => {
+                assert!(why.contains(&receipt), "the refusal names the receipt: {why}")
+            },
+            Err(other) => panic!("refused as {other:?}"),
+            Ok(session) => panic!(
+                "opened with {} nodes",
+                session.graph().nodes().count()
             ),
-            match &kernel["graph_at_0"] {
-                Value::Null => Value::Null,
-                graph => today_whole(graph),
-            }
+        }
+        assert_eq!(
+            backend.get(&receipt).await.unwrap(),
+            stored,
+            "the receipt is left as it is"
         );
-
-        // Control: sessions with no legacy hook refuse the receipt.
-        let bare = pandect::MereSessions::<MemoryBackend, Graph>::new_with(backend.clone())
-            .open_with(session_id)
-            .await;
-        assert!(
-            matches!(bare, Err(SessionError::Corrupt(_))),
-            "{:?}",
-            bare.err()
-        );
-        // Control: a tampered receipt is refused through incipit's hook too.
-        tamper(&backend, &receipt, "Legacy", "Legaci").await;
-        let forged = Sessions::new(backend.clone()).open(session_id).await;
-        assert!(forged.is_err(), "a tampered receipt is refused");
     });
 }
