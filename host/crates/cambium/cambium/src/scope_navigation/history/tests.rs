@@ -95,24 +95,12 @@ fn serialized_lineage_keeps_cursor_and_per_visit_bookmarks() {
 }
 
 #[test]
-fn legacy_entries_keep_duplicate_positions_and_restore_forward_cursor() {
+fn unversioned_history_is_refused_by_name() {
     let first = serde_json::to_value(visit("same place", "first")).unwrap();
-    let second = serde_json::to_value(visit("same place", "second")).unwrap();
-    let legacy = json!({ "entries": [first, second], "cursor": 0, "remembered": [] });
-    let mut nav: Navigation = serde_json::from_value(legacy).unwrap();
-
-    assert_eq!(nav.current().unwrap().anchor.as_deref(), Some("first"));
-    assert_eq!(
-        nav.destination(true).unwrap().anchor.as_deref(),
-        Some("second")
-    );
-    assert_eq!(
-        nav.visits().count(),
-        2,
-        "preserve both positions without inventing remembered places"
-    );
-    assert!(nav.step(true));
-    assert_eq!(nav.current().unwrap().anchor.as_deref(), Some("second"));
+    let old = json!({ "entries": [first], "cursor": 0, "remembered": [] });
+    let error = serde_json::from_value::<Navigation>(old).unwrap_err().to_string();
+    assert!(error.contains("old form"), "{error}");
+    assert!(error.contains("unversioned history"), "{error}");
 }
 
 #[test]

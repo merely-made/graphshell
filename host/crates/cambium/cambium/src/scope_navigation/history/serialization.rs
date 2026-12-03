@@ -6,6 +6,9 @@
 
 use super::*;
 
+const OLD_HISTORY: &str =
+    "Scope navigation is in an old form this build does not read (unversioned history)";
+
 impl<P: ScopeValue, A: ScopeValue> Serialize for ScopeNavigation<P, A> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         WireRef {
@@ -31,78 +34,41 @@ impl<'de, P: ScopeValue, A: ScopeValue> Deserialize<'de> for ScopeNavigation<P, 
         let object = value
             .as_object()
             .ok_or_else(|| D::Error::custom("Expected scope navigation object"))?;
-        // Current-format markers commit to current decoding. Corrupt new data
-        // must never be mistaken for a legacy route.
-        if ["version", "lineage", "bookmarks"]
+        // The unversioned history written from 2026-10-23 to 10-24 is refused
+        // by name; current-format markers commit to current decoding.
+        let current = ["version", "lineage", "bookmarks"]
             .iter()
-            .any(|key| object.contains_key(*key))
-        {
-            let wire: Wire<P, A> = serde_json::from_value(value).map_err(D::Error::custom)?;
-            if wire.version != WIRE_VERSION {
-                return Err(D::Error::custom("Unsupported scope navigation version"));
-            }
-            if wire.bookmarks.len() != wire.lineage.visits.len() {
-                return Err(D::Error::custom("Scope bookmark count mismatch"));
-            }
-            let mut bookmarks = vec![None; wire.lineage.visits.len()];
-            for bookmark in wire.bookmarks {
-                let Some(slot) = bookmarks.get_mut(bookmark.visit) else {
-                    return Err(D::Error::custom("Scope bookmark visit out of bounds"));
-                };
-                if slot.replace(bookmark.value).is_some() {
-                    return Err(D::Error::custom("Duplicate scope bookmark visit"));
-                }
-            }
-            let bookmarks = bookmarks
-                .into_iter()
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| D::Error::custom("Missing scope bookmark visit"))?;
-            let nav = Self {
-                lineage: canonical_snapshot(wire.lineage),
-                bookmarks,
-                remembered: wire.remembered,
+            .any(|key| object.contains_key(*key));
+        if !current && (object.contains_key("entries") || object.contains_key("cursor")) {
+            return Err(D::Error::custom(OLD_HISTORY));
+        }
+        let wire: Wire<P, A> = serde_json::from_value(value).map_err(D::Error::custom)?;
+        if wire.version != WIRE_VERSION {
+            return Err(D::Error::custom("Unsupported scope navigation version"));
+        }
+        if wire.bookmarks.len() != wire.lineage.visits.len() {
+            return Err(D::Error::custom("Scope bookmark count mismatch"));
+        }
+        let mut bookmarks = vec![None; wire.lineage.visits.len()];
+        for bookmark in wire.bookmarks {
+            let Some(slot) = bookmarks.get_mut(bookmark.visit) else {
+                return Err(D::Error::custom("Scope bookmark visit out of bounds"));
             };
-            validate_wire_state(&nav.lineage, &nav.bookmarks, &nav.remembered)
-                .map_err(D::Error::custom)?;
-            return Ok(nav);
-        }
-
-        let legacy: LegacyWire<P, A> = serde_json::from_value(value).map_err(D::Error::custom)?;
-        if legacy.entries.len() > LEGACY_MAX_ENTRIES
-            || legacy.remembered.len() > MAX_REMEMBERED
-            || (legacy.entries.is_empty() && legacy.cursor != 0)
-            || (!legacy.entries.is_empty() && legacy.cursor >= legacy.entries.len())
-        {
-            return Err(D::Error::custom("Invalid legacy scope navigation history"));
-        }
-        for visit in legacy.entries.iter().chain(&legacy.remembered) {
-            validate_scope_visit(visit).map_err(D::Error::custom)?;
-        }
-        let mut nav = Self::default();
-        for visit in legacy.entries {
-            // Legacy history retained repeated places as separate positions.
-            nav.append_visit(visit);
-        }
-        if nav.lineage.visits.is_empty() {
-            if legacy.cursor != 0 {
-                return Err(D::Error::custom("Invalid legacy scope cursor"));
-            }
-        } else {
-            let current_index = legacy.cursor;
-            let last_index = nav.bookmarks.len() - 1;
-            for _ in current_index..last_index {
-                if !nav.step(false) {
-                    return Err(D::Error::custom("Invalid legacy scope cursor"));
-                }
+            if slot.replace(bookmark.value).is_some() {
+                return Err(D::Error::custom("Duplicate scope bookmark visit"));
             }
         }
-        // Reapply old bookmark ordering and exact-place replacement semantics.
-        nav.remembered.clear();
-        // Legacy route entries were remembered as they were replayed. The old
-        // list only persists the final bounded bookmark set, so preserve it.
-        for visit in legacy.remembered {
-            nav.remember(visit);
-        }
+        let bookmarks = bookmarks
+            .into_iter()
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| D::Error::custom("Missing scope bookmark visit"))?;
+        let nav = Self {
+            lineage: canonical_snapshot(wire.lineage),
+            bookmarks,
+            remembered: wire.remembered,
+        };
+        validate_wire_state(&nav.lineage, &nav.bookmarks, &nav.remembered)
+            .map_err(D::Error::custom)?;
         Ok(nav)
     }
 }

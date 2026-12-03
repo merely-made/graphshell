@@ -18,7 +18,6 @@ const OWNER: &str = "contextual-navigation";
 const WIRE_VERSION: u8 = 1;
 const MAX_RESTORED_VISITS: usize = 100_000;
 const MAX_REMEMBERED: usize = 64;
-const LEGACY_MAX_ENTRIES: usize = 128;
 
 /// Values retained by contextual navigation and its persisted snapshot.
 pub trait ScopeValue: Clone + Debug + PartialEq + Serialize + DeserializeOwned {}
@@ -363,15 +362,6 @@ struct Wire<P: ScopeValue, A: ScopeValue> {
 struct IndexedBookmark<P: ScopeValue, A: ScopeValue> {
     visit: usize,
     value: ScopeVisit<P, A>,
-}
-
-#[derive(Deserialize)]
-#[serde(bound = "")]
-struct LegacyWire<P: ScopeValue, A: ScopeValue> {
-    entries: Vec<ScopeVisit<P, A>>,
-    cursor: usize,
-    #[serde(default)]
-    remembered: Vec<ScopeVisit<P, A>>,
 }
 
 fn validate_scope_visit<P: ScopeValue, A: ScopeValue>(
