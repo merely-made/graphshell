@@ -61,11 +61,8 @@ impl Graph {
                 }
                 node.title = pnode.title.clone();
                 node.tags = pnode.tags.iter().cloned().collect();
-                // References only. Legacy inline bytes are externalized by the
-                // host before conversion (`pandect::image_store::
-                // migrate_legacy_images`), because hashing and blob storage
-                // are the store's job, not the kernel's. A snapshot that still
-                // carries them here has skipped that pass — see
+                // References only. A snapshot that still carries legacy
+                // inline bytes is the host's to refuse first; see
                 // `GraphSnapshot::legacy_image_count`.
                 node.images = pnode.images.clone();
                 node.media_type = pnode.mime_hint.clone();

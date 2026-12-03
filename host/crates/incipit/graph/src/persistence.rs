@@ -172,12 +172,12 @@ pub struct PersistedNode {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub images: BTreeMap<ImageRole, ImageRef>,
 
-    // --- Legacy inline imagery: deserialize-only migration shadows ---------
+    // --- Legacy inline imagery: deserialize-only shadows -------------------
     //
-    // Snapshots written before phase 2 carry raw PNG/RGBA bytes here. They
-    // load, get externalized into the blob store, and are never written back:
-    // `skip_serializing` means a re-saved snapshot emits references only. Once
-    // no snapshot in the wild carries them these can go.
+    // Snapshots written before phase 2 (2026-07-26) carry raw PNG/RGBA bytes
+    // here. Nothing moves them to the blob store any more; they are kept so a
+    // host can see them and refuse the snapshot (`legacy_image_count`), and
+    // `skip_serializing` means they are never written back.
     #[serde(default, skip_serializing, rename = "thumbnail_png")]
     pub legacy_thumbnail_png: Option<Vec<u8>>,
     #[serde(default, skip_serializing, rename = "thumbnail_width")]
@@ -292,9 +292,8 @@ impl GraphSnapshot {
     /// How many nodes still carry pre-phase-2 inline image bytes.
     ///
     /// Conversion into a `Graph` keeps references only, so a non-zero count
-    /// here means the host has not run its externalization pass yet and those
-    /// pixels are about to be dropped. Assert it is zero after migrating; a
-    /// silent loss is the failure mode this exists to make loud.
+    /// here means those pixels are about to be dropped. A host refuses such a
+    /// snapshot rather than lose them silently.
     pub fn legacy_image_count(&self) -> usize {
         self.nodes
             .iter()
