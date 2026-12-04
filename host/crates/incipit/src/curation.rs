@@ -20,8 +20,8 @@ use serde::{Deserialize, Serialize};
 pub mod fold;
 
 pub use fold::{
-    FOLD_RECORD_VERSION, FoldBoundaryPolicy, FoldDirection, FoldId, FoldRecord, FoldRecordError,
-    FoldRecordV1, FoldRule, FoldStandIn,
+    FOLD_BEFORE_STAND_INS, FOLD_RECORD_VERSION, FoldBoundaryPolicy, FoldDirection, FoldId,
+    FoldRecord, FoldRecordError, FoldRule, FoldStandIn,
 };
 
 /// Canonical subgraph specification (referenced by Linked bindings).

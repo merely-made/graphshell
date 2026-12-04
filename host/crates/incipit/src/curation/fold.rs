@@ -12,10 +12,10 @@
 //! edge. A host serving a scene lowers this record into `sceno::Fold`, which
 //! has the same stand-in, rule and label.
 //!
-//! The wire is versioned. [`FOLD_RECORD_VERSION`] 1 was forme's UUID record
-//! with no stand-in, rule or label; it still loads, migrated by
-//! [`FoldRecordV1::migrate`] to a summary stand-in with neither. Any other
-//! unknown version is refused rather than read with new semantics.
+//! The wire is versioned. Version 1 was forme's UUID record with no stand-in,
+//! rule or label; it is refused by name ([`FOLD_BEFORE_STAND_INS`], long-runs
+//! D88). Any other unknown version is refused rather than read with new
+//! semantics.
 
 use std::fmt;
 
@@ -23,6 +23,9 @@ use serde::{Deserialize, Serialize};
 
 /// The record's current wire version.
 pub const FOLD_RECORD_VERSION: u16 = 2;
+
+/// Version 1's form: forme's record with no stand-in, rule or label.
+pub const FOLD_BEFORE_STAND_INS: &str = "a fold record before stand-ins";
 
 /// Stable identity of one fold, distinct from every source member. Opaque:
 /// the host mints it (pictograph uses a UUID string).
@@ -108,33 +111,6 @@ pub struct FoldRecord {
     pub boundary_policy: FoldBoundaryPolicy,
 }
 
-/// The version 1 record, as forme wrote it (UUIDs read as strings).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FoldRecordV1 {
-    pub version: u16,
-    pub id: FoldId,
-    pub source_scope: String,
-    pub members: Vec<String>,
-    pub boundary_policy: FoldBoundaryPolicy,
-}
-
-impl FoldRecordV1 {
-    /// The version 2 record a version 1 one means (Ruling 164): the same id,
-    /// scope and members, a summary stand-in, no rule and no label.
-    pub fn migrate(self) -> FoldRecord {
-        FoldRecord {
-            version: FOLD_RECORD_VERSION,
-            id: self.id,
-            source_scope: self.source_scope,
-            members: self.members,
-            stand_in: FoldStandIn::Summary { label: None },
-            rule: None,
-            label: None,
-            boundary_policy: self.boundary_policy,
-        }
-    }
-}
-
 /// Why a fold record was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FoldRecordError {
@@ -143,8 +119,8 @@ pub enum FoldRecordError {
     },
     /// A version 2 record names no stand-in.
     MissingStandIn,
-    /// A version 1 record carries a field version 1 never had.
-    NotVersionOne,
+    /// A record in an old form, refused by name (long-runs D77, D88).
+    OldForm(&'static str),
     TooFewMembers {
         count: usize,
     },
@@ -162,10 +138,11 @@ impl fmt::Display for FoldRecordError {
                 write!(f, "fold record version {found} is not supported")
             },
             Self::MissingStandIn => write!(f, "a version 2 fold record names no stand-in"),
-            Self::NotVersionOne => write!(
-                f,
-                "a version 1 fold record carries a stand-in, rule or label"
-            ),
+            // Mere's `model::old_form` wording, so a reader that knows the
+            // file names it.
+            Self::OldForm(form) => {
+                write!(f, "in an old form this build does not read ({form})")
+            },
             Self::TooFewMembers { count } => {
                 write!(f, "a fold needs at least two members, found {count}")
             },
@@ -315,19 +292,7 @@ impl TryFrom<FoldRecordWire> for FoldRecord {
 
     fn try_from(wire: FoldRecordWire) -> Result<Self, Self::Error> {
         let record = match wire.version {
-            1 => {
-                if wire.stand_in.is_some() || wire.rule.is_some() || wire.label.is_some() {
-                    return Err(FoldRecordError::NotVersionOne);
-                }
-                FoldRecordV1 {
-                    version: 1,
-                    id: wire.id,
-                    source_scope: wire.source_scope,
-                    members: wire.members,
-                    boundary_policy: wire.boundary_policy,
-                }
-                .migrate()
-            },
+            1 => return Err(FoldRecordError::OldForm(FOLD_BEFORE_STAND_INS)),
             FOLD_RECORD_VERSION => Self {
                 version: FOLD_RECORD_VERSION,
                 id: wire.id,
@@ -438,33 +403,25 @@ mod tests {
         assert_eq!(serde_json::from_str::<FoldRecord>(&wire).unwrap(), fold);
     }
 
-    /// Ruling 164: a saved version 1 record loads as a summary with no rule
-    /// and no label, keeping its id and members, and writes back as version 2.
+    /// Long-runs D88 (B-G3): a saved version 1 record, once migrated to a
+    /// summary on load (Ruling 164), is refused by name; its version 2 twin
+    /// is the control.
     #[test]
-    fn a_saved_version_one_record_migrates_on_load() {
-        let v1 = format!(
-            r#"{{"version":1,"id":"{}","source_scope":"session:alpha/graph:current","members":["{A}","{C}"],"boundary_policy":"BundleByRelationFamily"}}"#,
+    fn a_saved_version_one_record_is_refused_by_name() {
+        let fields = format!(
+            r#""id":"{}","source_scope":"session:alpha/graph:current","members":["{A}","{C}"],"boundary_policy":"BundleByRelationFamily""#,
             id()
         );
-        let fold: FoldRecord = serde_json::from_str(&v1).expect("v1 loads");
-        assert_eq!(
-            fold,
-            FoldRecord {
-                version: 2,
-                id: id(),
-                source_scope: "session:alpha/graph:current".into(),
-                members: vec![A.into(), C.into()],
-                stand_in: FoldStandIn::Summary { label: None },
-                rule: None,
-                label: None,
-                boundary_policy: FoldBoundaryPolicy::BundleByRelationFamily,
-            }
+        let v2 = format!(r#"{{"version":2,{fields},"stand_in":{{"Summary":{{}}}}}}"#);
+        assert!(serde_json::from_str::<FoldRecord>(&v2).is_ok());
+        let v1 = format!(r#"{{"version":1,{fields}}}"#);
+        let error = serde_json::from_str::<FoldRecord>(&v1).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!(
+                "in an old form this build does not read ({FOLD_BEFORE_STAND_INS})"
+            )),
+            "{error}"
         );
-        assert!(fold.validate().is_ok());
-        let written = serde_json::to_string(&fold).unwrap();
-        assert!(written.starts_with(r#"{"version":2,"#), "{written}");
-        let explicit: FoldRecordV1 = serde_json::from_str(&v1).unwrap();
-        assert_eq!(explicit.migrate(), fold);
     }
 
     #[test]
@@ -482,12 +439,12 @@ mod tests {
             r#"{{"version":1,{base},"stand_in":{{"Summary":{{}}}}}}"#
         ))
         .unwrap_err();
-        assert!(error.to_string().contains("version 1"), "{error}");
+        assert!(error.to_string().contains(FOLD_BEFORE_STAND_INS), "{error}");
     }
 
     #[test]
-    fn invalid_saved_members_are_refused_before_and_after_migration() {
-        for version in [1, 2] {
+    fn invalid_saved_members_are_refused() {
+        for version in [2] {
             for members in [vec![A], vec![B, A], vec![A, A]] {
                 let mut wire = serde_json::json!({
                     "version": version, "id": "saved-fold", "source_scope": "s",

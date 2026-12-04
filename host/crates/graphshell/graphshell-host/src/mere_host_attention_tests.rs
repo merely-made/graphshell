@@ -432,3 +432,52 @@ fn view_handoff_refuses_a_competing_layout_without_writing_focus() {
         );
     });
 }
+
+/// Long-runs D88 (B-G3): a stored view holding an old form (a hidden relation
+/// by ordinal tag) refuses the session by its view key at open, observe and
+/// open-session, where it once read as no view; the same session with a
+/// current view is the control.
+#[test]
+fn a_view_in_an_old_form_refuses_the_session_by_its_view_key() {
+    pollster::block_on(async {
+        let backend = MemoryBackend::new();
+        let (mut host, id) = written(&backend).await;
+        drop(open(backend.clone(), id).await);
+        let tagged = serde_json::json!({ "hidden_relations": [{
+            "from_id": uuid::Uuid::from_u128(1),
+            "to_id": uuid::Uuid::from_u128(2),
+            "relation_tag": 3,
+        }] });
+        host.graph_session_mut()
+            .set_view(
+                pandect::Author::person("old-view").via("graphshell"),
+                ViewKey::new("graphshell", "reading").unwrap(),
+                ViewState::new(VIEW_INTENT_SCHEMA, tagged),
+            )
+            .await
+            .unwrap();
+        drop(host);
+        let errors = [
+            MereHost::open(backend.clone(), persona(), fixture_handlers(), context())
+                .await
+                .err(),
+            MereHost::observe(backend.clone(), persona(), fixture_handlers(), context())
+                .await
+                .err(),
+            MereHost::open_session(backend.clone(), id, persona(), fixture_handlers(), context())
+                .await
+                .err(),
+        ];
+        for error in errors {
+            let error = error.expect("the session is refused").to_string();
+            assert!(
+                error.contains(&format!(
+                    "view graphshell/reading is in an old form this build does not read ({}); \
+                     it is left as it is",
+                    incipit::view::RELATION_ORDINAL_TAG
+                )),
+                "{error}"
+            );
+        }
+    });
+}

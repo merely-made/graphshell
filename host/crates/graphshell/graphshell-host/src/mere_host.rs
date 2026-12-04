@@ -15,7 +15,7 @@ use crate::handlers::{
 };
 use crate::session_item;
 use crate::{GraphSession, MereSessions, Pending, Reverted};
-use attention::decode_view;
+use attention::{decode_view, refuse_old_views};
 use chirograph::{
     BoundsRelationship, CachePolicy, CardValueV1, ContentHash, EndpointDescriptor,
     IntentInvocation, IntentResult, PortableCardV1, PresentationBinding, PresentationCapability,
@@ -444,6 +444,7 @@ impl<B: Backend + Clone> MereHost<B> {
                 None => (sessions.begin(author, None), 0, false),
             },
         };
+        refuse_old_views(&graph_session)?;
         let epoch = Self::advance_epoch(&slots, fallback).await?;
         let mut host = Self::assemble(
             backend,
@@ -476,6 +477,7 @@ impl<B: Backend + Clone> MereHost<B> {
                 false,
             ),
         };
+        refuse_old_views(&graph_session)?;
         let epoch = slots.load::<u64>(EPOCH_SLOT).await?.unwrap_or(0);
         let mut host = Self::assemble(
             backend,
@@ -521,6 +523,7 @@ impl<B: Backend + Clone> MereHost<B> {
         validator: Option<crate::GraphValidator>,
     ) -> Result<Self, MereHostError> {
         let mut graph_session = MereSessions::new(backend.clone()).open(id).await?;
+        refuse_old_views(&graph_session)?;
         if let Some(validator) = validator {
             graph_session = graph_session.with_validator(validator)?;
         }

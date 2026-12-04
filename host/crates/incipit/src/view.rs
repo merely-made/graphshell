@@ -47,6 +47,9 @@ pub const VIEW_INTENT_DIR: &str = "views";
 /// stays in the device-local [`AttentionState`].
 pub const VIEW_INTENT_SCHEMA: &str = "mere.view-intent/v2";
 
+/// A hidden relation named by the engine's ordinal tag, as written before L7.
+pub const RELATION_ORDINAL_TAG: &str = "a hidden relation by ordinal tag, before L7";
+
 /// The schema view states carried before C7, when a view also held camera,
 /// focus and mirror mode. Pandect reads entries written before the schema
 /// tag as this one. A value of it decodes as a [`ViewIntent`]: the attention
@@ -57,9 +60,9 @@ pub const VIEW_INTENT_SCHEMA_V1: &str = "mere.view-intent/v1";
 /// and the hidden relation's IRI (declared-lens D19): its predicate's, or for
 /// traversal and open predicates its family's, so a Hyperlink line and a
 /// Cites line on the same node pair persist independently. A record written
-/// before L7 holds the engine's ordinal `relation_tag` instead; it reads as
-/// the IRI it named, and the next save writes the IRI. The IRI is stored by
-/// its UUIDv5, and as text too off the core pack (D28), as
+/// before L7 holds the engine's ordinal `relation_tag` instead; it is refused
+/// by name ([`RELATION_ORDINAL_TAG`], long-runs D88). The IRI is stored by its
+/// UUIDv5, and as text too off the core pack (D28), as
 /// `{"uuid": .., "iri": ..}`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub struct HiddenRelationRecord {
@@ -96,7 +99,7 @@ impl<'de> Deserialize<'de> for HiddenRelationRecord {
         let fields = Fields::deserialize(deserializer)?;
         let relation = match (fields.relation, fields.relation_tag) {
             (Some(relation), _) => relation,
-            (None, Some(tag)) => legacy_tag::iri(tag),
+            (None, Some(_)) => return Err(mere::model::old_form::refuse(RELATION_ORDINAL_TAG)),
             (None, None) => return Err(serde::de::Error::missing_field("relation")),
         };
         Ok(Self::new(fields.from_id, fields.to_id, relation))
@@ -129,7 +132,7 @@ pub struct ViewIntent {
     /// The view's folds (mer3ly site plan, Rulings 163 to 165): several,
     /// never sharing a member. Their members remain source graph members; a
     /// record only tells a projection to draw them as one stand-in. A saved
-    /// version 1 record migrates as it loads (Ruling 164).
+    /// version 1 record is refused by name (long-runs D88).
     #[serde(default)]
     pub folds: Vec<FoldRecord>,
     /// Fold records this host could not apply (another scope, a newer
@@ -211,7 +214,8 @@ pub fn save_view_intent(
 
 /// Read `<session_dir>/views/<frame_id>/<pane_id>.json` and parse it
 /// as `ViewIntent`. Returns `Ok(None)` when the file doesn't exist
-/// (fresh pane — the host falls back to `ViewIntent::default()`).
+/// (fresh pane — the host falls back to `ViewIntent::default()`). A file
+/// in an old form is refused by name and left as it is.
 pub fn load_view_intent(
     session_dir: &Path,
     frame_id_str: &str,
@@ -222,8 +226,20 @@ pub fn load_view_intent(
         return Ok(None);
     }
     let text = fs::read_to_string(&path)?;
-    let intent: ViewIntent =
-        serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    let intent: ViewIntent = serde_json::from_str(&text).map_err(|error| {
+        let text = error.to_string();
+        match mere::model::old_form::form_in(&text) {
+            Some(form) => io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!(
+                    "{} is {}; it is left as it is",
+                    path.display(),
+                    mere::model::old_form::message(form)
+                ),
+            ),
+            None => io::Error::new(io::ErrorKind::InvalidData, error),
+        }
+    })?;
     Ok(Some(intent))
 }
 
@@ -234,7 +250,6 @@ pub fn view_intent_exists(session_dir: &Path, frame_id_str: &str, pane_id: u64) 
 }
 
 mod attention;
-mod legacy_tag;
 pub use attention::{AttentionState, CameraSnapshot};
 
 #[cfg(test)]
