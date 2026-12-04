@@ -8,10 +8,11 @@
 //! Endpoint hints follow proof of current graph authority in both directions.
 
 use crate::sync::personal_sync_host::PersonalSyncHost;
+use murm_sync::IrohOverlay;
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Duration};
 use tokio::io::AsyncWriteExt;
-use transport::{Alpn, P2pandaTransport, PeerID, Transport};
+use transport::{Alpn, PeerID, Transport};
 
 const ALPN: &str = "mere/personal-inference-mesh/v1";
 const LIMIT: u32 = 16 * 1024;
@@ -94,7 +95,7 @@ impl Packet {
 
 struct Bridge {
     host: Arc<PersonalSyncHost>,
-    transport: Arc<P2pandaTransport>,
+    transport: Arc<IrohOverlay>,
     proof: insigne::DerivedKeyAttestation,
     signer: personae::Ed25519Keypair,
 }
@@ -137,7 +138,7 @@ impl Bridge {
         self.transport
             .add_topics(
                 remote,
-                &[transport::sync_overlay_topic(super::compute_space(
+                &[murm_sync::sync_overlay_topic(super::compute_space(
                     self.host.graph(),
                 ))],
             )
@@ -146,7 +147,7 @@ impl Bridge {
     }
     async fn serve(
         &self,
-        accepted: transport::AcceptedSession<transport::P2pandaStream>,
+        accepted: transport::AcceptedSession<transport::IrohStream>,
     ) -> Result<(), String> {
         if !accepted.is_transport_authenticated() || accepted.protocol != Alpn::new(ALPN) {
             return Err("compute discovery carrier missing".into());
@@ -181,13 +182,13 @@ impl Bridge {
     }
 }
 
-async fn read(stream: &mut transport::P2pandaStream) -> Result<Packet, String> {
+async fn read(stream: &mut transport::IrohStream) -> Result<Packet, String> {
     let bytes = notochord::read_frame(stream, LIMIT)
         .await
         .map_err(|e| e.to_string())?;
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
 }
-async fn write(stream: &mut transport::P2pandaStream, packet: &Packet) -> Result<(), String> {
+async fn write(stream: &mut transport::IrohStream, packet: &Packet) -> Result<(), String> {
     let bytes = serde_json::to_vec(packet).map_err(|e| e.to_string())?;
     notochord::write_frame(stream, &bytes, LIMIT)
         .await
@@ -203,7 +204,7 @@ pub(crate) struct StageNetwork {
 impl StageNetwork {
     pub(crate) async fn open(
         host: Arc<PersonalSyncHost>,
-        transport: Arc<P2pandaTransport>,
+        transport: Arc<IrohOverlay>,
         proof: insigne::DerivedKeyAttestation,
         signer: personae::Ed25519Keypair,
         settings: &distillery::inference_protocol::AutomaticStageSettings,
@@ -214,7 +215,6 @@ impl StageNetwork {
         let timeout = Duration::from_millis(settings.discovery_timeout_ms);
         host.stage_transport()
             .register_bounded_alpn(Alpn::new(ALPN), 4, timeout)
-            .await
             .map_err(|e| e.to_string())?;
         let bridge = Arc::new(Bridge {
             host: host.clone(),

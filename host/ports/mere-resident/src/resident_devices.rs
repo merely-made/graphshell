@@ -39,7 +39,7 @@ use sceno::{
 };
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use serde::{Deserialize, Serialize};
-use transport::p2panda_transport::KnownPeer;
+use murm_sync::KnownPeer;
 use transport::{PeerAddr, PeerPath};
 
 use crate::settings::{self as owner_settings, OwnerSettings, PairedDevice};

@@ -57,7 +57,7 @@ identity.workspace = true
 murm-sync.workspace = true
 transport = { workspace = true, features = ["test-identity"] }
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "time"] }
-p2panda-core = { package = "p2mere-core", version = "0.12.1" }
+p2panda-core = { package = "p2mere-core", version = ">=0.13.0" }
 
 [lints]
 workspace = true

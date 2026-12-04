@@ -41,7 +41,7 @@
 //!
 //! ## What this lane deliberately does not adopt
 //!
-//! It builds its own [`transport::P2pandaTransport`] and its own job-byte
+//! It builds its own [`transport::IrohTransport`] and its own job-byte
 //! store, exactly as [`InstalledAuthority::bind_resident`] already does. It
 //! does **not** borrow Djinn's shared [`crate::resident_blobs`] custody. Mesh
 //! job payloads are governed by a mesh retention policy with its own checkpoint
@@ -246,7 +246,7 @@ impl ResidentDistillery {
                 limits.worker_layer_bytes,
             ));
         }
-        let transport = self.resident.transport().clone();
+        let transport = self.resident.transport().carrier().clone();
         let blobs = self.resident.storage().blobs();
         self.resident
             .authority_mut()

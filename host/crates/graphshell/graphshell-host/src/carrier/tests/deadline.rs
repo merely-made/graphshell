@@ -57,7 +57,7 @@ async fn finishing_a_written_refusal_uses_the_remaining_handshake_time() {
         tokio::io::join(read, writer),
         projection_alpn(),
         Some(peer),
-        IngressContext::p2panda(),
+        IngressContext::iroh(),
     );
     let ledger = RevocationLedger::default();
     let serve = admit_accepted_session(accepted, &policy, &ledger, NOW_MS, 0);
@@ -104,7 +104,7 @@ async fn a_deadline_before_the_reply_is_a_handshake_timeout() {
     let mut policy = policy();
     policy.limits.deadline_ms = 100;
     let (client, server) = tokio::io::duplex(4096);
-    let accepted = AcceptedSession::new(server, projection_alpn(), None, IngressContext::p2panda());
+    let accepted = AcceptedSession::new(server, projection_alpn(), None, IngressContext::iroh());
     let ledger = RevocationLedger::default();
     let serve = admit_accepted_session(accepted, &policy, &ledger, NOW_MS, 0);
     let start = Instant::now();

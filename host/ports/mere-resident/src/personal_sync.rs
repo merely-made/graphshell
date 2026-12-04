@@ -186,11 +186,10 @@ pub async fn start<P: IdentityProvider + ?Sized>(
     // A malformed relay url is refused rather than dropped: silently starting
     // LAN-only when the owner asked for a relay would look like the relay was
     // configured and simply not helping.
-    let relays =
-        transport::P2pandaHostPolicy::parse_relay_urls(sync.relay_urls.iter().map(String::as_str))
-            .map_err(|error| {
-                DeviceSyncError::Host(PersonalSyncHostError::Transport(error.to_string()))
-            })?;
+    let relays = murm_sync::overlay::HostPolicy::parse_relay_urls(
+        sync.relay_urls.iter().map(String::as_str),
+    )
+    .map_err(|error| DeviceSyncError::Host(PersonalSyncHostError::Transport(error.to_string())))?;
     if !relays.is_empty() {
         tracing::info!(relays = relays.len(), "personal sync will register relays");
     }
@@ -248,7 +247,7 @@ pub async fn start<P: IdentityProvider + ?Sized>(
                 paired_nodes: paired_nodes.clone(),
                 relay_urls: relays,
                 bind: transport::BindIps::WILDCARD,
-                mdns: Some(transport::p2panda_transport::MdnsDiscoveryMode::Active),
+                mdns: Some(murm_sync::overlay::MdnsDiscoveryMode::Active),
             },
             blob_custody.blobs(),
             blob_custody.authorizer(),

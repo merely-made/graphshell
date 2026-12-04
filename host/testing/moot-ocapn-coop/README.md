@@ -17,7 +17,7 @@ current membership and typed grant checks, service revocation/expiry, read-only
 membership, exact-head stale requests, host-versus-submitter attribution,
 independent replica intake of the normal outbound operation, immutable session
 context, bounded callbacks, disconnect cleanup and queue backpressure.
-A native test uses actual `P2pandaTransport::builder_for` endpoints with scoped
+A native test uses actual `IrohTransport::builder_for` endpoints with scoped
 keys distinct from the stable application roots, native secure admission, and
 then the real CapTP adapter view/proposal path. The fixture owns these endpoints;
 the adapter creates none.

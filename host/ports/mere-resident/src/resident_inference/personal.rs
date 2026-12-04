@@ -204,7 +204,7 @@ pub async fn join(
         .ok_or("personal graph gossip is unavailable")?;
     journal.join(endpoint, gossip).await?;
     if let Err(error) = host
-        .register_sibling_topic(transport::sync_overlay_topic(inference_space(host.graph())))
+        .register_sibling_topic(murm_sync::sync_overlay_topic(inference_space(host.graph())))
         .await
     {
         journal.shutdown().await?;

@@ -24,7 +24,7 @@ async fn one_listener_serves_two_live_clients_alongside_a_refusal() {
     let limits = policy.limits.clamped();
     let server_peer = server.local_peer_id();
 
-    let dial = async |client: &P2pandaTransport, identity: &InMemoryProvider, delegation| {
+    let dial = async |client: &IrohTransport, identity: &InMemoryProvider, delegation| {
         dial_projection_session_bound(
             client,
             server_peer,

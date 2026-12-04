@@ -696,7 +696,7 @@ pub struct SyncSettings {
     pub encrypted: bool,
     /// iroh relay urls to register.
     ///
-    /// Empty means this device is LAN-only: p2panda registers no relay by
+    /// Empty means this device is LAN-only: the carrier registers no relay by
     /// default, and without one a peer is reachable only at a directly
     /// routable address the other side already knows, which mDNS supplies on a
     /// shared link and nothing supplies off one.
@@ -824,10 +824,8 @@ impl OwnerSettings {
         crate::applications::validated(grants)
     }
 
-    pub fn coop_relays(
-        &self,
-    ) -> Result<Vec<transport::p2panda_transport::RelayUrl>, transport::TransportError> {
-        transport::P2pandaHostPolicy::parse_relay_urls(
+    pub fn coop_relays(&self) -> Result<Vec<transport::RelayUrl>, transport::TransportError> {
+        murm_sync::overlay::HostPolicy::parse_relay_urls(
             self.coop_relay_urls.iter().map(String::as_str),
         )
     }

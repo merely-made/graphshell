@@ -55,7 +55,7 @@ mod lane {
         .await
         .unwrap();
         // The config's loopback bind reaches the endpoint (long-runs L2).
-        let sockets = wallet.transport.as_ref().unwrap().bound_sockets();
+        let sockets = wallet.transport.as_ref().unwrap().carrier().bound_sockets();
         assert!(
             !sockets.is_empty() && sockets.iter().all(|s| s.ip().is_loopback()),
             "a loopback carriage host holds {sockets:?}"

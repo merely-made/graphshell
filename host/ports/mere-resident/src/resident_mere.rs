@@ -154,7 +154,7 @@ struct Routes {
     causal_served: Mutex<BTreeMap<String, Arc<crate::sync::domain_graph::GraphReplica<Protected<RedbBackend>>>>>,
     configured_vaults: domain_vaults::ConfiguredVaults,
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
-    coop_relays: Vec<transport::p2panda_transport::RelayUrl>,
+    coop_relays: Vec<transport::RelayUrl>,
     shared_root: PathBuf,
     persona: PersonaId,
     /// This process's launch of `persona` and its browsing idle gap, read
@@ -381,7 +381,7 @@ impl MereRoutes {
     }
 
     /// Owner-selected reachability for co-op, composed before any routes open.
-    pub fn with_coop_relays(mut self, relays: Vec<transport::p2panda_transport::RelayUrl>) -> Self {
+    pub fn with_coop_relays(mut self, relays: Vec<transport::RelayUrl>) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("compose co-op relays before serving")
             .coop_relays = relays;
@@ -944,7 +944,7 @@ struct MereShared {
     turnstone_view_handoff: bool,
     /// Device attention is stored by root graph, which sessions may share.
     attention_write: Mutex<()>,
-    coop_relays: Vec<transport::p2panda_transport::RelayUrl>,
+    coop_relays: Vec<transport::RelayUrl>,
     domain: String,
     validator: Option<crate::GraphValidator>,
     admission_validator: Option<crate::GraphAdmissionValidator>,

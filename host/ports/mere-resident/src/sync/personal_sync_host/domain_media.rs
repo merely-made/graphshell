@@ -322,7 +322,7 @@ impl DomainMedia<'_> {
                 continue;
             }
             match scratch
-                .fetch_from(self.sync.network.transport(), peer, hash)
+                .fetch_from(self.sync.network.carrier().as_ref(), peer, hash)
                 .await
             {
                 Ok(()) => {

@@ -13,17 +13,17 @@ use chirograph::{
     ActionFormChoiceV1, ActionFormFieldV1, ActionFormV1, CardValueV1, PortableCardV1,
 };
 use muniment::RedbBackend;
+use murm_sync::overlay::{HostPolicy, MdnsDiscoveryMode};
+use murm_sync::{IrohOverlay, JoinedSpace, KnownPeer, OverlayHost, SyncStatus, sync_overlay_topic};
 use personae::IdentityProvider;
 use std::sync::Arc;
 use stickleback::{GroupPrekeyBundle, GroupRecipientId, JoinError};
-use murm_sync::{JoinedSpace, SyncStatus};
 
 use stickleback::DataKeyring;
 use tokio::sync::{Mutex, RwLock};
-use transport::p2panda_transport::{KnownPeer, MdnsDiscoveryMode, RelayUrl};
 use transport::{
-    BindIps, BlobHash, BlobLease, BlobReadAuthorizer, BlobScope, BlobStore, P2pandaHostPolicy,
-    P2pandaOverlayHost, P2pandaTransport, PeerID, sync_overlay_topic,
+    BindIps, BlobHash, BlobLease, BlobReadAuthorizer, BlobScope, BlobStore, IrohTransport, PeerID,
+    RelayUrl,
 };
 use uuid::Uuid;
 
@@ -120,7 +120,7 @@ pub struct PersonalSyncHost {
     // already being admitted, rather than publishing half of a policy change.
     replica: Arc<Mutex<PersonalGraphReplica<RedbBackend>>>,
     joined: JoinedSpace<PersonalGraphExt>,
-    network: P2pandaOverlayHost,
+    network: OverlayHost,
     /// Bytes this device serves to its paired siblings, and the bytes it has
     /// fetched from them.
     ///
@@ -280,18 +280,21 @@ impl PersonalSyncHost {
         // g5_peer's H10 receipts dialled a known id in a retry loop instead, so
         // they never exercised this path.
         //
-        // `.blobs` serves the iroh-blobs ALPN off this same endpoint, so a
-        // sibling reaches bytes through the pairing it already has. Without it
-        // the lane replicated `ObserveBlobAvailability` records saying which
+        // `.scoped_blobs` serves the iroh-blobs ALPN off this same endpoint, so
+        // a sibling reaches bytes through the pairing it already has. Without
+        // it the lane replicated `ObserveBlobAvailability` records saying which
         // device held which blob, and offered no way to ask for one.
-        let builder = P2pandaTransport::builder_for(&transport_key)
-            .gossip()
-            .scoped_blobs(&blobs, blob_scope, blob_authority.clone());
+        let carrier = IrohTransport::builder_for(&transport_key).scoped_blobs(
+            &blobs,
+            blob_scope,
+            blob_authority.clone(),
+        );
         let overlay = sync_overlay_topic(config.graph);
-        let network = P2pandaOverlayHost::bind(
-            builder,
+        let network = OverlayHost::bind(
+            carrier,
+            IrohOverlay::builder().gossip(),
             overlay,
-            &P2pandaHostPolicy {
+            &HostPolicy {
                 mdns: config.mdns.clone(),
                 relay_urls: config.relay_urls.clone(),
                 bind: config.bind,
@@ -336,7 +339,7 @@ impl PersonalSyncHost {
         let intake_keys = Arc::clone(&keys);
         let graph = config.graph;
         let (endpoint, gossip) = network
-            .transport()
+            .overlay()
             .sync_parts()
             .ok_or_else(|| PersonalSyncHostError::Transport("gossip is unavailable".into()))?;
         let joined = JoinedSpace::join::<_, u64, _, _>(
@@ -438,20 +441,15 @@ impl PersonalSyncHost {
     /// Borrow the existing graph carrier for the resident's attested compute
     /// discovery protocol. Discovery still checks current graph readers.
     #[cfg(feature = "inference-stages")]
-    pub(crate) fn stage_transport(&self) -> &P2pandaTransport {
-        self.network.transport()
+    pub(crate) fn stage_transport(&self) -> &IrohTransport {
+        self.network.carrier()
     }
 
     /// The endpoint and gossip handles a sibling lane joins with, as owned
     /// clones. What lets carriage ride this same bound endpoint instead of
     /// opening a second one per device.
-    pub fn sync_parts(
-        &self,
-    ) -> Option<(
-        transport::p2panda_transport::Endpoint,
-        transport::p2panda_transport::Gossip,
-    )> {
-        self.network.transport().sync_parts()
+    pub fn sync_parts(&self) -> Option<(murm_sync::CarrierHandle, murm_sync::Gossip)> {
+        self.network.overlay().sync_parts()
     }
 
     /// Tag a peer with additional overlay topics, keeping its existing tags.
@@ -466,7 +464,7 @@ impl PersonalSyncHost {
         let peer = PeerID::from_bytes(&node)
             .map_err(|error| PersonalSyncHostError::Transport(format!("peer node id: {error}")))?;
         self.network
-            .transport()
+            .overlay()
             .add_topics(peer, topics)
             .await
             .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))
@@ -540,7 +538,12 @@ impl PersonalSyncHost {
         // The lease is taken with the fetch, not after it: a collecting store
         // could take untagged bytes in between (long-runs D10).
         self.blobs
-            .fetch_from_named(self.network.transport(), peer, hash, lease.as_bytes())
+            .fetch_from_named(
+                self.network.carrier().as_ref(),
+                peer,
+                hash,
+                lease.as_bytes(),
+            )
             .await
             .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
         self.blobs
@@ -769,7 +772,7 @@ impl PersonalSyncHost {
         let topics = self.sibling_topics.lock().await;
         for topic in topics.iter() {
             self.network
-                .transport()
+                .overlay()
                 .remove_topic(peer, *topic)
                 .await
                 .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
@@ -1540,7 +1543,7 @@ mod tests {
 
         let host = PersonalSyncHost::open(&identity, config()).await.unwrap();
         // The config's loopback bind reaches the endpoint (long-runs L2).
-        let sockets = host.network.transport().bound_sockets();
+        let sockets = host.network.carrier().bound_sockets();
         assert!(
             !sockets.is_empty() && sockets.iter().all(|s| s.ip().is_loopback()),
             "a loopback sync host holds {sockets:?}"
@@ -2015,11 +2018,7 @@ mod tests {
         host.register_sibling_topic(topic).await.unwrap();
         host.pair_node(peer).await.unwrap();
         assert_eq!(
-            host.network
-                .transport()
-                .peers_for_topic(topic)
-                .await
-                .unwrap()[0]
+            host.network.overlay().peers_for_topic(topic).await.unwrap()[0]
                 .peer
                 .to_bytes(),
             peer
@@ -2032,7 +2031,7 @@ mod tests {
         host.unpair_node(peer).await.unwrap();
         assert!(
             host.network
-                .transport()
+                .overlay()
                 .peers_for_topic(topic)
                 .await
                 .unwrap()

@@ -97,7 +97,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         let (endpoint, gossip) = transport
             .sync_parts()
             .ok_or("domain sync requires gossip")?;
-        let overlay = transport::sync_overlay_topic(log.topic);
+        let overlay = murm_sync::sync_overlay_topic(log.topic);
         let receiver_host = Arc::downgrade(&transport);
         let seals = transport.seals();
         let roster = transport.roster().await;

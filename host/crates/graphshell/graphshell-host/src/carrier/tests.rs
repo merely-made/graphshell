@@ -12,9 +12,7 @@ use personae::IdentityProvider;
 use personae::InMemoryProvider;
 use tokio::io::AsyncReadExt;
 use transport::memory::MemoryTransport;
-use transport::{
-    IngressContext, P2pandaTransport, PeerID, initiator_binding, initiator_link_binding,
-};
+use transport::{IngressContext, IrohTransport, PeerID, initiator_binding, initiator_link_binding};
 
 const NETWORK: NetworkId = NetworkId([3; 32]);
 const ROOT_AUTHORITY: [u8; 32] = [7; 32];
@@ -209,7 +207,7 @@ async fn an_admitted_action_this_service_does_not_serve_is_refused() {
 /// The WebRTC lane has no bilateral `Transport` to accept from, so it
 /// builds its own [`AcceptedSession`] and enters at
 /// [`admit_accepted_session`]. Two facts make it the honest shape rather
-/// than a p2panda fixture wearing a different label: the carrier
+/// than an iroh fixture wearing a different label: the carrier
 /// authenticates nobody, so `peer` is `None`, and the subject is instead
 /// bound to the link the two ends derived from the host challenge. That is
 /// the same binding Reticulum uses, which is the point — WebRTC needs no
@@ -288,8 +286,8 @@ async fn a_webrtc_session_is_admitted_with_no_authenticated_peer() {
     assert_eq!(session.principal.action.action, CONNECT_ACTION);
 }
 
-async fn loopback_endpoint(identity: &InMemoryProvider) -> P2pandaTransport {
-    P2pandaTransport::builder_from_seed_ref(&identity.master_keypair().to_seed())
+async fn loopback_endpoint(identity: &InMemoryProvider) -> IrohTransport {
+    IrohTransport::builder_from_seed_ref(&identity.master_keypair().to_seed())
         .loopback()
         .alpns(vec![projection_alpn()])
         .bind()
@@ -297,7 +295,7 @@ async fn loopback_endpoint(identity: &InMemoryProvider) -> P2pandaTransport {
         .expect("bind loopback projection endpoint")
 }
 
-async fn register_peers(server: &P2pandaTransport, client: &P2pandaTransport) {
+async fn register_peers(server: &IrohTransport, client: &IrohTransport) {
     let limit = std::time::Duration::from_secs(10);
     let server_addr = tokio::time::timeout(limit, server.endpoint_addr())
         .await
@@ -311,10 +309,10 @@ async fn register_peers(server: &P2pandaTransport, client: &P2pandaTransport) {
     server.add_peer(client_addr).await.expect("register client");
 }
 
-async fn p2panda_pair(
+async fn iroh_pair(
     server_seed: u8,
     identity: &InMemoryProvider,
-) -> (P2pandaTransport, P2pandaTransport, PeerID, PeerID) {
+) -> (IrohTransport, IrohTransport, PeerID, PeerID) {
     let server = loopback_endpoint(&InMemoryProvider::from_seed([server_seed; 32])).await;
     let client = loopback_endpoint(identity).await;
     register_peers(&server, &client).await;
@@ -325,15 +323,15 @@ async fn p2panda_pair(
 
 /// The literal G5d receipt. The first carrier tests exercised the generic
 /// accept path through `MemoryTransport`; this one proves the same path
-/// against p2panda-net's authenticated Iroh connection and carries
+/// against the iroh carrier's authenticated connection and carries
 /// application bytes only after admission.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn p2panda_admits_the_authenticated_viewer_before_application_bytes() {
+async fn iroh_admits_the_authenticated_viewer_before_application_bytes() {
     const APPLICATION_BYTES: &[u8] = b"graphshell-session-open-may-start";
 
     let viewer = viewer();
     let subject = viewer.master_public_key().to_bytes();
-    let (server, client, server_peer, client_peer) = p2panda_pair(21, &viewer).await;
+    let (server, client, server_peer, client_peer) = iroh_pair(21, &viewer).await;
     let (server_finished_tx, server_finished_rx) = tokio::sync::oneshot::channel();
     assert_eq!(
         client_peer.to_bytes(),
@@ -395,7 +393,7 @@ async fn p2panda_admits_the_authenticated_viewer_before_application_bytes() {
     assert_eq!(
         session.facts.authenticated_initiator,
         Some(client_peer.to_bytes()),
-        "the admitted session retains the peer p2panda authenticated"
+        "the admitted session retains the peer iroh authenticated"
     );
     let retained = crate::lifecycle::SessionAuthority::retain_admitted(&session);
     assert_eq!(
@@ -425,10 +423,10 @@ async fn p2panda_admits_the_authenticated_viewer_before_application_bytes() {
 /// authority cannot open Graphshell and not one projection byte follows
 /// the denial.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn p2panda_murm_grant_is_refused_before_projection_bytes() {
+async fn iroh_murm_grant_is_refused_before_projection_bytes() {
     let viewer = InMemoryProvider::from_seed([22; 32]);
     let subject = viewer.master_public_key().to_bytes();
-    let (server, client, server_peer, client_peer) = p2panda_pair(23, &viewer).await;
+    let (server, client, server_peer, client_peer) = iroh_pair(23, &viewer).await;
 
     let client_task = tokio::spawn(async move {
         let alpn = projection_alpn();
