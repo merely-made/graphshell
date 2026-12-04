@@ -365,7 +365,6 @@ castellan-client = { workspace = true, features = ["client"] }
 pollster = "1"
 mere-view.workspace = true
 p2panda-core = { package = "p2mere-core", version = ">=0.13.0" }
-iroh = "1.0.3"
 stickleback.workspace = true
 safetensors = "0.8"
 scenotime.workspace = true
