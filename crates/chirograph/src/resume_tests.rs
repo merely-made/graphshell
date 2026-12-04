@@ -124,6 +124,48 @@ fn a_resume_gets_the_verified_suffix_current_or_a_keyframe() {
 }
 
 #[test]
+fn a_conflicting_build_preserves_the_acknowledged_keyframe_and_suffix() {
+    let mut retention = DeltaRetention::default();
+    let first = built(1, 40, 0.0);
+    let held = built(2, 40, 1.0);
+    assert_eq!(retention.advance(first.clone()), Advance::Restarted);
+    assert_eq!(retention.advance(held.clone()), Advance::Retained);
+    let old_base = request(1, Some(engine(1)));
+    let at_head = request(2, Some(engine(2)));
+    let suffix = retention.resume(&old_base);
+    assert!(matches!(suffix, Some(ResumeReply::Diffs(ref diffs)) if diffs.len() == 1));
+    let bytes = retention.bytes();
+
+    let mut policy = held.clone();
+    policy.cache_policy.expires_at_ms = Some(42);
+    let mut manifest = held.clone();
+    manifest.presentation.bindings[0].key = PresentationKey("other".into());
+    let mut rebased = held.clone();
+    rebased.scene.engine_revision = Some(engine(8));
+    let mut version = held.clone();
+    version.version.minor += 1;
+    for conflict in [policy.clone(), manifest, rebased, version, built(2, 40, 2.0), first] {
+        assert_eq!(retention.advance(conflict), Advance::RevisionConflict);
+        assert_eq!(retention.keyframe(), Some(&held));
+        assert_eq!(retention.bytes(), bytes);
+        assert_eq!(retention.resume(&old_base), suffix);
+        assert!(matches!(retention.resume(&at_head), Some(ResumeReply::Current(_))));
+    }
+    assert_eq!(retention.advance(held), Advance::Unchanged);
+
+    // The producer retries the policy change at a fresh projection position.
+    // A client at the old notice gets the new keyframe, then converges.
+    policy.scene.revision = Revision(3);
+    assert_eq!(retention.advance(policy.clone()), Advance::Restarted);
+    assert_eq!(retention.resume(&at_head), Some(ResumeReply::Snapshot(Box::new(policy.clone()))));
+    assert_eq!(retention.advance(policy), Advance::Unchanged);
+    assert!(matches!(
+        retention.resume(&request(3, Some(engine(2)))),
+        Some(ResumeReply::Current(_))
+    ));
+}
+
+#[test]
 fn the_count_bound_keeps_the_last_deltas() {
     // Counted by number alone, so only the count bound applies.
     let mut retention = DeltaRetention::new(

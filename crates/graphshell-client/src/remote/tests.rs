@@ -1025,3 +1025,45 @@ fn a_query_the_endpoint_refuses_fails_the_session_visibly() {
     assert!(!remote.query_read().unwrap().done);
     assert!(remote.status().contains("not enabled"), "{}", remote.status());
 }
+
+#[test]
+fn a_query_page_for_another_session_stops_before_its_rows_are_published() {
+    let mut remote = RemoteSession::querying(profile(), "q");
+    remote.joined();
+    let discover = remote.take_outgoing().pop().unwrap();
+    remote.on_item(&query_answer(&discover, "q", &[]));
+    let item = remote.take_outgoing().pop().unwrap();
+    let bytes = query_answer(&item, "q", &[vec![Some("one".into())]]);
+    let mut output: CarrierOutput = chirograph::wire::decode(&bytes).unwrap();
+    let CarrierOutput::Response(response) = &mut output else {
+        panic!("expected a reply")
+    };
+    let Ok(CarrierResponseBody::Query(page)) = &mut response.body else {
+        panic!("expected a page")
+    };
+    page.session = chirograph::ProjectionSession("another".into());
+    remote.on_item(&chirograph::wire::encode(&output).unwrap());
+    let read = remote.query_read().unwrap();
+    assert!(read.rows.is_empty());
+    assert!(!read.done);
+    assert!(remote.take_outgoing().is_empty());
+    assert!(remote.status().contains("another session"));
+}
+
+#[test]
+fn a_reconnected_query_starts_with_an_empty_prefix() {
+    let mut remote = RemoteSession::querying(profile(), "q");
+    remote.joined();
+    for rows in [[vec![Some("first".into())]], [vec![Some("new".into())]]] {
+        for _ in 0..4 {
+            for item in remote.take_outgoing() {
+                remote.on_item(&query_answer(&item, "q", &rows));
+            }
+        }
+        let read = remote.query_read().unwrap();
+        assert!(read.done, "{}", remote.status());
+        assert_eq!(read.rows.as_slice(), &rows);
+        remote.channel_closed();
+        remote.joined();
+    }
+}

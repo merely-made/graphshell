@@ -1754,6 +1754,11 @@ area = "The stack"
 summary = "Each viewer's pane kind is mod:<id>, titled as its project is, and follows the project list frame by frame."
 plans = ["mod-projects"]
 
+[decisions."platform-qualification D1"]
+title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"
+summary = "Contextual navigation retains and reopens every visit and branch."
+
 [decisions."primitive-representations D1"]
 title = "The brief's scope (Mark, 2026-11-13)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_primitive_representations_plan.md"

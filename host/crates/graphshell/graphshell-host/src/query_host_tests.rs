@@ -3,7 +3,7 @@ use crate::invitation::{Contact, Invitation};
 use crate::network_carrier::{CarrierRuntime, NetworkCarrier, dial_projection_session};
 use chirograph::{
     CapabilityProfile, Carrier, CarrierRequestBody, CarrierResponseBody, ProjectionSession,
-    ProtocolVersion, SessionOpen,
+    ProtocolVersion, QueryRow, SessionOpen,
 };
 use personae::InMemoryProvider;
 use std::sync::atomic::{AtomicU64, Ordering};

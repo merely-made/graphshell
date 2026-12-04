@@ -21,7 +21,7 @@
 //! ones — because frames give the door's bytes-in/bytes-out functions their
 //! message boundaries for free. Only after admission does
 //! [`stream_over_frames`] start,
-//! and the byte stream it presents carries the ordinary NDJSON session that
+//! and the byte stream it presents carries the ordinary CBOR Sequence session that
 //! [`crate::session_loop::serve_admitted_session`] already speaks. The pump
 //! starting *after* the admission reply is what keeps the plan's rule — a
 //! refused stream never reaches Graphshell — structural rather than
@@ -40,7 +40,7 @@
 //!   |<------------- Grant { delegation } -----|
 //!   |-- hello bytes (binary frame) ---------->|   Notochord admission
 //!   |<---------- reply bytes (binary frame) --|   accept, or deny and close
-//!   |            ... NDJSON session ...       |
+//!   |            ... CBOR Sequence ...        |
 //! ```
 //!
 //! Position defines interpretation: the frame after `Grant` is hello bytes,

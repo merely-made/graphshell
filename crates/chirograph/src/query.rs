@@ -54,6 +54,36 @@ impl QueryRequest {
         })
     }
 
+    /// Check the reply before handing its rows to a reader.
+    pub fn validate_page(&self, page: &QueryResponse) -> Result<(), &'static str> {
+        if page.session != self.session {
+            return Err("the query page belongs to another session");
+        }
+        if page.offset != self.offset {
+            return Err("the query page starts at another row");
+        }
+        if self.result.is_some_and(|expected| expected != page.result) {
+            return Err("the result changed since the earlier pages");
+        }
+        let end = page.offset.checked_add(page.rows.len() as u64);
+        if end.is_none_or(|end| end > page.total_rows) {
+            return Err("the query page exceeds the result's row count");
+        }
+        if page.rows.is_empty() && (page.offset != 0 || page.total_rows != 0) {
+            return Err("the query page made no progress");
+        }
+        let mut remaining = self.page_bytes() as usize;
+        for row in &page.rows {
+            if row.len() != page.variables.len() {
+                return Err("the query row width differs from its variables");
+            }
+            remaining = remaining
+                .checked_sub(row_bytes(row))
+                .ok_or("the query page exceeds its byte limit")?;
+        }
+        Ok(())
+    }
+
     /// What an invitation's scope names to allow this query (D7).
     pub fn digest(&self) -> ContentHash {
         ContentHash::of(self.query.as_bytes())
@@ -113,11 +143,45 @@ impl fmt::Display for QueryPageError {
 
 impl std::error::Error for QueryPageError {}
 
+/// An immutable query result whose pages share one content address.
+pub struct PreparedQueryResult {
+    variables: Vec<String>,
+    rows: Vec<QueryRow>,
+    address: ContentHash,
+}
+
+impl PreparedQueryResult {
+    pub fn new(variables: Vec<String>, rows: Vec<QueryRow>) -> Self {
+        let address = QueryResponse::address(&variables, &rows);
+        Self { variables, rows, address }
+    }
+
+    pub fn page(&self, request: &QueryRequest) -> Result<QueryResponse, QueryPageError> {
+        QueryResponse::page_at(request, self.variables.clone(), &self.rows, self.address)
+    }
+}
+
+fn row_bytes(row: &QueryRow) -> usize {
+    serde_json::to_vec(row).expect("strings always encode").len() + 1
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static WHOLE_ENCODINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn result_address(variables: &[String], rows: impl Serialize) -> ContentHash {
+    #[cfg(test)]
+    WHOLE_ENCODINGS.set(WHOLE_ENCODINGS.get() + 1);
+    let mut hash = blake3::Hasher::new();
+    serde_json::to_writer(&mut hash, &(variables, rows)).expect("strings always encode");
+    ContentHash(*hash.finalize().as_bytes())
+}
+
 impl QueryResponse {
     /// The address of a whole result: BLAKE3 over its JSON encoding.
     pub fn address(variables: &[String], rows: &[QueryRow]) -> ContentHash {
-        let encoded = serde_json::to_vec(&(variables, rows)).expect("strings always encode");
-        ContentHash::of(&encoded)
+        result_address(variables, rows)
     }
 
     /// Cut the page `request` asks for out of the whole result.
@@ -132,6 +196,15 @@ impl QueryResponse {
         rows: &[QueryRow],
     ) -> Result<Self, QueryPageError> {
         let result = Self::address(&variables, rows);
+        Self::page_at(request, variables, rows, result)
+    }
+
+    fn page_at(
+        request: &QueryRequest,
+        variables: Vec<String>,
+        rows: &[QueryRow],
+        result: ContentHash,
+    ) -> Result<Self, QueryPageError> {
         if request.result.is_some_and(|earlier| earlier != result) {
             return Err(QueryPageError::ResultChanged);
         }
@@ -147,7 +220,7 @@ impl QueryResponse {
         let mut used = 0usize;
         let mut taken = Vec::new();
         for (index, row) in rows[start..].iter().enumerate() {
-            let bytes = serde_json::to_vec(row).expect("strings always encode").len() + 1;
+            let bytes = row_bytes(row);
             if used + bytes > page as usize {
                 if taken.is_empty() {
                     return Err(QueryPageError::RowExceedsPage {
@@ -171,9 +244,41 @@ impl QueryResponse {
         })
     }
 
+    /// Append a request-validated page to its read. The first page fixes the
+    /// columns and total. On the last page, check the assembled content
+    /// address before publishing its rows. A refused page leaves the read intact.
+    pub fn append_to(
+        self,
+        variables: &mut Vec<String>,
+        rows: &mut Vec<QueryRow>,
+        total: &mut Option<u64>,
+    ) -> Result<(), &'static str> {
+        if self.offset != rows.len() as u64 {
+            return Err("the query page does not follow the accumulated rows");
+        }
+        if total.is_some_and(|expected| expected != self.total_rows || *variables != self.variables) {
+            return Err("the query result changed its row count or variables");
+        }
+        if self.next_offset().is_none() {
+            let complete: Vec<_> = rows.iter().chain(&self.rows).collect();
+            if result_address(&self.variables, &complete) != self.result {
+                return Err("the assembled rows do not match the query result address");
+            }
+        }
+        if total.is_none() {
+            *variables = self.variables;
+            *total = Some(self.total_rows);
+        }
+        rows.extend(self.rows);
+        Ok(())
+    }
+
     /// Where the next page starts, or `None` after the last.
     pub fn next_offset(&self) -> Option<u64> {
-        let end = self.offset + self.rows.len() as u64;
+        if self.rows.is_empty() {
+            return None;
+        }
+        let end = self.offset.checked_add(self.rows.len() as u64)?;
         (end < self.total_rows).then_some(end)
     }
 }

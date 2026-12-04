@@ -28,9 +28,10 @@ dependencies; `grep -c 'merely-made/mere' Cargo.lock` prints 0.
 | `tinct` | Perceptual (OKLCH) seed-to-palette derivation and a contrast-gated syntax palette |
 | `vector-sheet` | The versioned vector sheet a guest block returns for its host to paint |
 
-The WIT world is `crates/graphshell-endpoint/wit/world.wit` (package
-`mere:script@0.1.0`). It is the only copy; `graphshell-endpoint` publishes its
-directory to dependents' build scripts through Cargo `links` metadata
+The production WIT worlds share `crates/graphshell-endpoint/wit/world.wit` (package
+`mere:script@0.1.0`). The standalone document-script P0 fixture keeps its historical
+world under `host/testing/document-script-p0/wit/`. `graphshell-endpoint` publishes
+the production directory to dependent build scripts through Cargo `links` metadata
 (`DEP_GRAPHSHELL_ENDPOINT_WIT`).
 
 ## The host root (`host/`)
@@ -43,7 +44,7 @@ Distillery's crates from distillery.git; nothing else comes from mere.git.
 
 | Path | Crates |
 |---|---|
-| `crates/cambium/` | `cambium`, `meristem`, `sprigging`, `backstep`, `workbench`, `mandrake`, `cambium-rootstock`, `cambium-desktop`, `cambium-web`, `cambium-winit`, `cambium-a11y`, `mere-view`, `mere-overmap`, `sheet-leaf`; `scenes/scenograph` and `scenes/scenomise` |
+| `crates/cambium/` | `cambium`, `meristem`, `sprigging`, `backstep`, `workbench`, `mandrake`, `cambium-rootstock`, `cambium-desktop`, `cambium-web`, `cambium-winit`, `cambium-a11y`, `mere-view`, `mere-overmap`, `sheet-leaf`, `graphshell-dramatis-pane`; `scenes/scenograph` and `scenes/scenomise` |
 | `crates/canvas/cartography` | `mere-cartography`, the canvas, with the backdrop studies it ships (`backdrops/`) |
 | `crates/forme/uxtree` | `uxtree` |
 | `crates/graphshell/` | `graphshell-door`, `graphshell-host`, `graphshell-rdf-trail`, `graphshell-client-tests` |
@@ -95,7 +96,7 @@ bans check on `host/` with `host/deny.toml`.
 
 The engine is in mere.git. Turnstone is the native
 resident graph application. Its `ports/graphshell` workspace area contains
-`graphshell-blocks`, `graphshell-dramatis-pane`, the browser companion and
+`graphshell-blocks`, the browser companion and
 the reference fixtures. `graphshell-mcp` also lives in Turnstone. Djinn
 provides the companion's `graphshell_native_host` relay.
 `pictograph` is in emblem, and `athanor` (`mere-athanor`) is in Distillery.

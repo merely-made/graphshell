@@ -49,12 +49,12 @@ fn back_then_visit_keeps_the_old_branch_and_moves_the_current_cursor() {
 fn capture_updates_only_the_current_view_bookmark() {
     let mut nav = Navigation::default();
     nav.visit(visit("route at member 2", "first anchor"));
-    let before = nav.lineage.visits[0].context.clone();
+    let before = nav.snapshot().visits[0].context.clone();
 
     nav.capture(visit("route at member 3", "updated anchor"));
 
-    assert_eq!(nav.lineage.visits.len(), 1);
-    assert_eq!(nav.lineage.visits[0].context, before);
+    assert_eq!(nav.snapshot().visits.len(), 1);
+    assert_eq!(nav.snapshot().visits[0].context, before);
     assert_eq!(nav.current().unwrap().place, "route at member 3");
     assert_eq!(
         nav.current().unwrap().anchor.as_deref(),
@@ -175,7 +175,7 @@ fn try_map_preserves_branches_cursor_and_mapped_bookmarks() {
     nav.visit(visit("b", "b anchor"));
     assert!(nav.step(false));
     nav.visit(visit("c", "c anchor"));
-    assert_eq!(nav.lineage.visits.len(), 3);
+    assert_eq!(nav.snapshot().visits.len(), 3);
 
     let mut mapped: ScopeNavigation<String, u8> = nav
         .try_map(|visit| {
@@ -187,8 +187,8 @@ fn try_map_preserves_branches_cursor_and_mapped_bookmarks() {
         })
         .unwrap();
 
-    assert_eq!(mapped.lineage.visits.len(), nav.lineage.visits.len());
-    for (mapped_visit, old_visit) in mapped.lineage.visits.iter().zip(&nav.lineage.visits) {
+    assert_eq!(mapped.snapshot().visits.len(), nav.snapshot().visits.len());
+    for (mapped_visit, old_visit) in mapped.snapshot().visits.iter().zip(&nav.snapshot().visits) {
         assert_eq!(mapped_visit.entry, old_visit.entry);
         assert_eq!(mapped_visit.parent, old_visit.parent);
         assert_eq!(mapped_visit.children, old_visit.children);
@@ -260,7 +260,7 @@ fn live_bookmark_mapping_preserves_exact_immutable_encounters_and_branches() {
         .unwrap();
 
     assert_eq!(nav, before);
-    assert_eq!(mapped.lineage, before.lineage);
+    assert_eq!(mapped.snapshot(), before.snapshot());
     assert!(mapped.visits().all(|visit| {
         visit
             .anchor
@@ -272,7 +272,7 @@ fn live_bookmark_mapping_preserves_exact_immutable_encounters_and_branches() {
         Some("c anchor:closed")
     );
     assert_eq!(
-        mapped.lineage.visits[1].context.anchor.as_deref(),
+        mapped.snapshot().visits[1].context.anchor.as_deref(),
         Some("b anchor")
     );
     let restored: Navigation =
@@ -281,7 +281,7 @@ fn live_bookmark_mapping_preserves_exact_immutable_encounters_and_branches() {
     assert!(mapped.step(false));
     assert_eq!(mapped.current().unwrap().place, "a");
     assert_eq!(mapped.destination(true).unwrap().place, "c");
-    assert_eq!(mapped.lineage.visits[0].children.len(), 2);
+    assert_eq!(mapped.snapshot().visits[0].children.len(), 2);
 }
 
 #[test]
@@ -301,4 +301,53 @@ fn failed_live_bookmark_mapping_leaves_original_state_intact() {
     });
     assert_eq!(result.unwrap_err(), "view is unavailable");
     assert_eq!(nav, before);
+}
+
+#[test]
+fn a_saved_v1_history_above_one_hundred_thousand_keeps_every_branch() {
+    const OLD_LIMIT: usize = 100_000;
+    let place = |place: u8, anchor: usize| ScopeVisit {
+        place,
+        camera: None,
+        anchor: Some(anchor),
+    };
+    // Write the previous v1 shape directly so this also covers existing saves.
+    let old = {
+        let mut memory = Lineage::<u8, usize>::new();
+        let owner = memory.ensure_owner(OWNER.to_owned(), None);
+        let entries = [0, 1].map(|key| {
+            memory.resolve_or_create_entry(key, (), 0, EntryPrivacy::LocalOnly)
+        });
+        let mut bookmarks = Vec::new();
+        for ordinal in 0..=OLD_LIMIT {
+            let index = ordinal % entries.len();
+            let encounter = place(index as u8, ordinal);
+            memory.visit_entry(owner, entries[index], encounter.clone(), TransitionKind::Unknown, 0).unwrap();
+            bookmarks.push(encounter);
+        }
+        serde_json::to_vec(&WireRef {
+            version: 1,
+            lineage: &canonical_snapshot(memory.to_snapshot()),
+            bookmarks: bookmarks.iter().enumerate()
+                .map(|(visit, value)| IndexedBookmarkRef { visit, value }).collect(),
+            remembered: &[],
+        }).unwrap()
+    };
+    let mut nav: ScopeNavigation<u8, usize> = serde_json::from_slice(&old).unwrap();
+    drop(old);
+    assert_eq!(nav.current().unwrap().anchor, Some(OLD_LIMIT));
+    assert!(nav.step(false));
+    nav.visit(place(2, OLD_LIMIT + 1));
+    assert!(nav.step(false));
+    assert_eq!(nav.destination(true).unwrap().anchor, Some(OLD_LIMIT + 1));
+
+    let saved = serde_json::to_vec(&nav).unwrap();
+    drop(nav);
+    let mut reopened: ScopeNavigation<u8, usize> = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(reopened.current().unwrap().anchor, Some(OLD_LIMIT - 1));
+    assert_eq!(reopened.bookmarks.len(), OLD_LIMIT + 2);
+    assert_eq!(reopened.bookmarks[OLD_LIMIT].anchor, Some(OLD_LIMIT));
+    assert_eq!(reopened.snapshot().visits[OLD_LIMIT - 1].children, [OLD_LIMIT, OLD_LIMIT + 1]);
+    assert!(reopened.step(true));
+    assert_eq!(reopened.current().unwrap().anchor, Some(OLD_LIMIT + 1));
 }

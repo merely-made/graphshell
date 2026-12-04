@@ -180,3 +180,94 @@ fn the_query_wire_form_is_pinned() {
 fn pinned(diagnostic: &str) -> Vec<u8> {
     diagnostic.parse::<cbor_core::Value>().unwrap().encode()
 }
+
+#[test]
+fn reader_checks_the_request_progress_and_shape() {
+    let complete = rows(3, 10);
+    let mut request = QueryRequest::first(session(), "q");
+    let valid = QueryResponse::page(&request, vars(), &complete).unwrap();
+    assert_eq!(request.validate_page(&valid), Ok(()));
+    let empty = QueryResponse::page(&request, vars(), &[]).unwrap();
+    assert_eq!(request.validate_page(&empty), Ok(()));
+
+    let mut bad = valid.clone();
+    bad.session = ProjectionSession("elsewhere".into());
+    assert!(request.validate_page(&bad).is_err());
+    bad = valid.clone();
+    bad.offset = 1;
+    assert!(request.validate_page(&bad).is_err());
+    bad = valid.clone();
+    bad.rows.clear();
+    assert!(request.validate_page(&bad).is_err());
+    bad = valid.clone();
+    bad.total_rows -= 1;
+    assert!(request.validate_page(&bad).is_err());
+    bad = valid.clone();
+    bad.rows[0].pop();
+    assert!(request.validate_page(&bad).is_err());
+
+    request.max_bytes = 1;
+    assert!(request.validate_page(&valid).is_err());
+    request.max_bytes = 0;
+    request.result = Some(ContentHash([7; 32]));
+    assert!(request.validate_page(&valid).is_err());
+    request.result = None;
+    request.offset = u64::MAX;
+    bad = valid.clone();
+    bad.offset = u64::MAX;
+    bad.total_rows = u64::MAX;
+    assert!(request.validate_page(&bad).is_err());
+    assert!(bad.next_offset().is_none());
+}
+
+#[test]
+fn the_result_address_is_computed_once_for_all_prepared_pages() {
+    let all = rows(8, 12);
+    let expected = QueryResponse::address(&vars(), &all);
+    let before = WHOLE_ENCODINGS.get();
+    let prepared = PreparedQueryResult::new(vars(), all.clone());
+    let mut request = QueryRequest::first(session(), "q");
+    request.max_bytes = row_bytes(&all[0]) as u32;
+    let mut seen = Vec::new();
+    loop {
+        let page = prepared.page(&request).unwrap();
+        assert_eq!(page.result, expected);
+        assert_eq!(page.rows.len(), 1);
+        let next = request.next(&page);
+        seen.extend(page.rows);
+        match next {
+            Some(continuation) => request = continuation,
+            None => break,
+        }
+    }
+    assert_eq!(seen, all);
+    assert_eq!(WHOLE_ENCODINGS.get() - before, 1);
+}
+
+#[test]
+fn assembly_keeps_the_accepted_prefix_when_a_continuation_is_refused() {
+    let all = rows(2, 8);
+    let prepared = PreparedQueryResult::new(vars(), all.clone());
+    let mut request = QueryRequest::first(session(), "q");
+    request.max_bytes = row_bytes(&all[0]) as u32;
+    let first = prepared.page(&request).unwrap();
+    let next = request.next(&first).unwrap();
+    let (mut names, mut prefix, mut total) = (Vec::new(), Vec::new(), None);
+    first.append_to(&mut names, &mut prefix, &mut total).unwrap();
+    let last = prepared.page(&next).unwrap();
+    let mut wrong_names = last.clone();
+    wrong_names.variables.swap(0, 1);
+    let mut wrong_total = last.clone();
+    wrong_total.total_rows += 1;
+    let mut wrong_content = last.clone();
+    wrong_content.rows[0][0] = Some("different binding".into());
+    for page in [wrong_names, wrong_total, wrong_content] {
+        assert!(next.validate_page(&page).is_ok());
+        assert!(page.append_to(&mut names, &mut prefix, &mut total).is_err());
+        assert_eq!(names, vars());
+        assert_eq!(prefix, all[..1]);
+        assert_eq!(total, Some(2));
+    }
+    last.append_to(&mut names, &mut prefix, &mut total).unwrap();
+    assert_eq!(prefix, all);
+}

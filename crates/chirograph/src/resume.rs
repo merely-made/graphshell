@@ -122,6 +122,10 @@ pub enum Advance {
     /// The build became the held scene and nothing before it is retained:
     /// the first build, another epoch or session, or a change no delta says.
     Restarted,
+    /// The producer supplied an older revision in this epoch, or changed the
+    /// projection at the held revision. The keyframe and suffix remain intact.
+    /// Publish changed content at a fresh projection revision or in a new epoch.
+    RevisionConflict,
 }
 
 #[derive(Clone, Debug)]
@@ -189,29 +193,34 @@ impl DeltaRetention {
     }
 
     /// Take a freshly built snapshot: retain the delta from the held scene
-    /// to it, or restart from it when no delta says the change.
+    /// to it, or restart from it when no delta says the change. Within the
+    /// same session and epoch, every published change needs a later revision.
     pub fn advance(&mut self, built: ProjectionSnapshot) -> Advance {
         let Some(held) = self.held.as_mut() else {
             return self.restart(built);
         };
-        if built.version != held.version
-            || built.session != held.session
-            || built.cache_policy != held.cache_policy
-            || built.scene.epoch != held.scene.epoch
-        {
+        if built.session != held.session || built.scene.epoch != held.scene.epoch {
+            return self.restart(built);
+        }
+        let same_header = built.version == held.version && built.cache_policy == held.cache_policy;
+        if built.scene.revision <= held.scene.revision {
+            // A revision notice carries only the projection position. Replacing
+            // its contents here would leave clients acknowledging the old build.
+            return if built.scene.revision == held.scene.revision
+                && same_header
+                && built.scene.engine_revision == held.scene.engine_revision
+                && held.presentation.changes_to(&built.presentation).is_empty()
+                && held.scene.operations_to(&built.scene).is_some_and(|ops| ops.is_empty())
+            {
+                Advance::Unchanged
+            } else {
+                Advance::RevisionConflict
+            };
+        }
+        if !same_header {
             return self.restart(built);
         }
         let presentation = held.presentation.changes_to(&built.presentation);
-        if built.scene.revision == held.scene.revision
-            && built.scene.engine_revision == held.scene.engine_revision
-            && presentation.is_empty()
-            && held
-                .scene
-                .operations_to(&built.scene)
-                .is_some_and(|ops| ops.is_empty())
-        {
-            return Advance::Unchanged;
-        }
         let Some(scene) = held.scene.diff_to(&built.scene) else {
             return self.restart(built);
         };

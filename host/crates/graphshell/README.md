@@ -1,4 +1,4 @@
-# Graphshell, Mere's side
+# Graphshell host crates
 
 The Graphshell protocol layer lives in
 [merely-made/graphshell](https://github.com/merely-made/graphshell) (cycle breaks
@@ -11,9 +11,9 @@ in Mere. This directory holds what stays above it.
 | Crate | Contents |
 |---|---|
 | `graphshell-door` | The application side of Djinn's first-party door, split out of `graphshell-endpoint` on 2026-11-06: `projection` (`AppBrokerClient`, `AppRouteCarrier`; feature `projection-door`), `resident_mere_proxy` (an endpoint that forwards over the door; `projection-door`), `projection_offer` (the portable provider messages; `projection-offer`), `projection_provider` (the native provider runner; `projection-provider`) and `profile` (`GraphshellIdentity`, `env_profile`; `profile`). Native only; empty by default. Depends on `graphshell-endpoint` and Ostiary, Castellan, Dramatis, Personae and Insigne |
-| `graphshell-client-tests` | Consumer tests of `graphshell-client` that need Mere (`scenomise`, `scenograph`, `incipit`, `uxtree`) or Genet: the frozen realization's coastal-map, matrix, DOM, probe and AccessKit tests, the facet test and the shelfmark test. Unpublished |
-| `graphshell-host` | The serving half: `admission` (the action triple, the hello builders, the sans-I/O admission and its action check), `carrier` (accept, `admit_accepted_session`, `admit_stream`), `line` (the codec over Tokio streams), `lifecycle` (`SessionAuthority`, `AdmittedEndpointContext`, `BindAdmittedSession`), `session_loop`, `session_notices`, `endpoint_catalog` (`ResidentEndpointCatalog`), `projection_host` (`ResidentProjectionHost`), `network_carrier` (dialling), `policy_projection`, `canary`, `resume` and `live_endpoint` (fixture endpoints), `view` and `sessions` (the projection receipt views and session switcher), and the WebRTC door (`webrtc_door`, `webrtc_join`, `webrtc_session`) |
-| [`graphshell-mcp`](graphshell-mcp) | A stdio MCP server over one admitted route: projections as resources, advertised intents through one invoke tool. Library over any `Carrier`; the `mere-mcp` binary (feature `door`) dials djinn's application door as a named app, holds no key and mints no grant |
+| `graphshell-client-tests` | Consumer tests of `graphshell-client` that use the host toolkit (`scenomise`, `scenograph`, `incipit`, `uxtree`) or Genet: the frozen realization's coastal-map, matrix, DOM, probe and AccessKit tests, the facet test and the shelfmark test. Unpublished |
+| `graphshell-host` | The serving half: `admission` (the action triple, the hello builders, the sans-I/O admission and its action check), `carrier` (accept, `admit_accepted_session`, `admit_stream`), `wire` (the CBOR Sequence codec over Tokio streams), `lifecycle` (`SessionAuthority`, `AdmittedEndpointContext`, `BindAdmittedSession`), `session_loop`, `session_notices`, `endpoint_catalog` (`ResidentEndpointCatalog`), `projection_host` (`ResidentProjectionHost`), `network_carrier` (dialling), `policy_projection`, `canary`, `resume` and `live_endpoint` (fixture endpoints), `view` and `sessions` (the projection receipt views and session switcher), and the WebRTC door (`webrtc_door`, `webrtc_join`, `webrtc_session`) |
+| `graphshell-rdf-trail` | RDF exchange for browsing trails, visit history and frame membership |
 
 The carriers were the separate `graphshell-stdio`, `graphshell-local` and
 `graphshell-network` crates until 2026-09-24. The door modules were the
@@ -43,12 +43,10 @@ worker thread.
 
 ## Layers
 
-Every carrier ends at the same seam: an admitted byte stream, or a line
-channel where the platform gives no stream, plus the ingress facts admission
-read (transport agnosticism note, ruling T1). Above it the wire is NDJSON on
-every carrier (T2): `chirograph::line` is the codec, which the stdio and
-network carriers and `SessionDriver` use directly, and `graphshell_host::line`
-runs it over Tokio streams. Admission has one entry,
+Each carrier supplies an admitted byte stream or a message channel and the ingress facts
+used at admission (transport agnosticism T1). Each request or response is one canonical CBOR
+item (engine split D210). The stdio and network carriers and `SessionDriver` share
+`chirograph::wire`. The host's Tokio reader uses `graphshell_client::pump::read_item`. Admission has one entry,
 `graphshell_host::carrier::admit_stream`; a transport's accepted session
 reaches it through `admit_accepted_session`, an in-process door states its
 own facts, and a carrier that hands over the hello as bytes uses the sans-I/O
@@ -60,5 +58,5 @@ The servers Djinn runs (the application door's broker, the browser door's
 host and its native-messaging envelope, the device broker, the local session,
 the identity endpoint, `ResidentIdentity` and the sync hosts) are Djinn's
 `door` and `sync` modules since the stack lift plan's P5.
-[`ports/graphshell`](../../ports/graphshell), the reference application,
-composes these crates, and they do not depend on it.
+Turnstone owns the reference application (`turnstone/ports/graphshell`) and the
+MCP server (`turnstone/crates/graphshell/graphshell-mcp`). Both consume these crates.

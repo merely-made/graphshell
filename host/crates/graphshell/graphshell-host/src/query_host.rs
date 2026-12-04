@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use chirograph::{
     ContentHash, EndpointDescriptor, IntentInvocation, IntentResult, MAX_QUERY_TEXT_BYTES,
-    ProjectionRequest, ProjectionSnapshot, QueryRequest, QueryResponse, QueryRow,
+    PreparedQueryResult, ProjectionRequest, ProjectionSnapshot, QueryRequest, QueryResponse,
     ResourceRequest, ResourceResponse,
 };
 use insigne::delegation::SignedDelegationCertificate;
@@ -110,7 +110,7 @@ pub struct QueryEndpoint {
     granted: ContentHash,
     dataset: Arc<IndexedDataset>,
     /// The granted query's result, computed once: the dataset does not move.
-    result: Option<(Vec<String>, Vec<QueryRow>)>,
+    result: Option<PreparedQueryResult>,
 }
 
 impl QueryEndpoint {
@@ -166,10 +166,13 @@ impl ResidentEndpoint for QueryEndpoint {
         if self.result.is_none() {
             let rows =
                 mere::query::sparql_on(&self.dataset, &request.query, View::Live, Default::default())?;
-            self.result = Some((rows.variables, rows.rows));
+            self.result = Some(PreparedQueryResult::new(rows.variables, rows.rows));
         }
-        let (variables, rows) = self.result.as_ref().expect("computed above");
-        QueryResponse::page(&request, variables.clone(), rows).map_err(|error| error.to_string())
+        self.result
+            .as_ref()
+            .expect("computed above")
+            .page(&request)
+            .map_err(|error| error.to_string())
     }
 }
 

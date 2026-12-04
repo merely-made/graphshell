@@ -216,12 +216,18 @@ lands everything together (D3).
 - Done when: a round-trip test over the in-memory carrier returns rows, a refusal
   test passes, and the wire form is pinned by a vector.
 
+A reader accepts a page against the outstanding request before appending rows. The session,
+offset and result address must match, and a nonfinal page must advance the offset. The column
+order and total row count belong to the whole result. These checks apply to both the CLI and
+the event-driven reader.
+
 ### Q2. graphshell-host answers a query under a grant
 
 - A resident host with a mere dataset answers `Query` through
   `mere::query::sparql_on`, and the invitation's insigne scope decides whether the
   query is allowed: the scope path is the query's digest (D7). The invitation is
-  issued to the reader's contact (D8).
+  issued to the reader's contact (D8). Each endpoint retains the computed result and its
+  content address together so that a later page only encodes the rows it carries.
 - Done when: a granted query returns rows, an ungranted or expired one is refused,
   and a revoked invitation is refused, each with its own test.
 

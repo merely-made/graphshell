@@ -191,8 +191,12 @@ The scene envelope and its intent routing remain in E1 and E2.
   now resumes from what it acknowledged.
 - 2026-11-24, E3: a shorter build leaves tombstones in the held scene, and a later build that
   fills one cannot be a diff (tombstones are not reused within an epoch), so retention restarts
-  there and serves that build as the keyframe. A build at an unchanged revision and engine revision
-  with changed content restarts it too; a client at that revision is still answered `Current`.
+  there and serves that build as the keyframe.
+- 2026-12-03: within a session and epoch, a retained projection revision identifies one published
+  scene, presentation and cache policy. A changed build at the held revision, or an older build,
+  returns `Advance::RevisionConflict` and preserves the acknowledged keyframe and replay suffix.
+  The producer publishes its change at a fresh revision or epoch. A client at the replacement
+  revision can then receive `Current`. D206 still governs the resident's fresh-keyframe path.
 - 2026-11-24, E3: one clone per suffix leaves one `validate` per delta, linear in the scene.
   Staging five of those deltas took 57 ms at 10k nodes against 141 ms cloning each, and 0.92 s
   against 1.45 s at 100k, where applying the keyframe took 0.73 s; the client's whole suffix,

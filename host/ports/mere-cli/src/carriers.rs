@@ -200,6 +200,8 @@ where
     }
     let mut request = QueryRequest::first(ProjectionSession("reader".into()), query);
     let mut rows = Vec::new();
+    let mut variables = Vec::new();
+    let mut total = None;
     loop {
         let body = CarrierRequestBody::Query(request.clone());
         let page = match carrier.request(body) {
@@ -208,8 +210,11 @@ where
             Err(chirograph::CarrierError::Refused(message)) => bail!("peer: {message}"),
             Err(error) => bail!("peer: {error:?}"),
         };
-        rows.extend(page.rows.iter().cloned());
-        match request.next(&page) {
+        request.validate_page(&page).map_err(anyhow::Error::msg)?;
+        let next = request.next(&page);
+        page.append_to(&mut variables, &mut rows, &mut total)
+            .map_err(anyhow::Error::msg)?;
+        match next {
             Some(next) => request = next,
             None => break,
         }

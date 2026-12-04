@@ -240,6 +240,7 @@ pub struct RemoteSession {
     outbox: VecDeque<Vec<u8>>,
     events: Vec<String>,
     query: Option<QueryRead>,
+    query_total: Option<u64>,
 }
 
 impl RemoteSession {
@@ -261,6 +262,7 @@ impl RemoteSession {
             outbox: VecDeque::new(),
             events: Vec::new(),
             query: None,
+            query_total: None,
         }
     }
 
@@ -694,7 +696,11 @@ impl RemoteSession {
                         _ => Err("not mounted".to_string()),
                     };
                     self.begin(RemoteOp::Resume, progress);
-                } else if let Some(read) = &self.query {
+                } else if let Some(read) = &mut self.query {
+                    read.rows.clear();
+                    read.variables.clear();
+                    read.done = false;
+                    self.query_total = None;
                     let request = chirograph::QueryRequest::first(
                         ProjectionSession("query".into()),
                         read.query.clone(),
@@ -710,21 +716,27 @@ impl RemoteSession {
                 }
             },
             (Some(RemoteOp::Query), Outcome::QueryPage(page)) => {
-                let next = self.query.as_mut().and_then(|read| {
-                    read.variables = page.variables.clone();
-                    read.rows.extend(page.rows.iter().cloned());
-                    let request = chirograph::QueryRequest::first(
-                        page.session.clone(),
-                        read.query.clone(),
-                    );
-                    let next = request.next(&page);
-                    read.done = next.is_none();
-                    next
-                });
+                let Some(read) = &mut self.query else {
+                    self.fail("a query page arrived without a read");
+                    return;
+                };
+                // SessionCore has validated the page against the request in flight.
+                let request = chirograph::QueryRequest::first(
+                    page.session.clone(),
+                    read.query.clone(),
+                );
+                let next = request.next(&page);
+                if let Err(reason) =
+                    page.append_to(&mut read.variables, &mut read.rows, &mut self.query_total)
+                {
+                    self.fail(reason);
+                    return;
+                }
+                read.done = next.is_none();
                 match next {
                     Some(request) => self.ask(request),
                     None => {
-                        let rows = self.query.as_ref().map_or(0, |read| read.rows.len());
+                        let rows = read.rows.len();
                         self.status = format!("answered · {rows} row(s)");
                     },
                 }

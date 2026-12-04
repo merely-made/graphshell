@@ -573,7 +573,7 @@ pub use retained::{
 mod query;
 
 pub use query::{
-    MAX_QUERY_PAGE_BYTES, MAX_QUERY_TEXT_BYTES, QueryPageError, QueryRequest, QueryResponse,
+    MAX_QUERY_PAGE_BYTES, MAX_QUERY_TEXT_BYTES, PreparedQueryResult, QueryPageError, QueryRequest, QueryResponse,
     QueryRow,
 };
 

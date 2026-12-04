@@ -8,7 +8,7 @@
 //!
 //! What a host needs to serve projections to an admitted peer, without the
 //! `graphshell` port: Graphshell's admission (the action triple and its
-//! check), the accept path over any [`transport`] stream, the NDJSON line
+//! check), the accept path over any [`transport`] stream, the CBOR Sequence
 //! codec, the admitted session loop with its authority re-read and its
 //! pushed notices, the resident endpoint catalog that names routes, the
 //! projection host that runs accept loops over a catalog, and the WebRTC
@@ -22,7 +22,7 @@
 //! through [`carrier::admit_stream`], and a message channel that hands over
 //! the hello as bytes through [`admission::admit_session`]. All four end in
 //! the one action check, [`admission::serves_action`]. Inside every stream
-//! the wire is NDJSON (T2), read and written by [`line`].
+//! [`wire`] reads and writes canonical CBOR Sequence items (engine split D210).
 //!
 //! The application side is elsewhere: the door an application dials is
 //! `graphshell_door`, and the client state and session drivers are
@@ -36,7 +36,7 @@
 //! | none | [`resume`], [`live_endpoint`] and [`canary`] (fixture endpoints), [`view`] (the projection receipt views) and [`sessions`] (the session switcher's receipt; its endpoint spawning needs `native`) |
 //! | `admission` | [`admission`] |
 //! | `webrtc-join` (default) | [`webrtc_door`], [`webrtc_join`] |
-//! | `native` | [`carrier`], [`invitation`], [`line`], [`lifecycle`], [`session_loop`], [`session_notices`], [`endpoint_catalog`], [`projection_host`], [`network_carrier`], [`policy_projection`], and the host halves of [`webrtc_door`] |
+//! | `native` | [`carrier`], [`invitation`], [`wire`], [`lifecycle`], [`session_loop`], [`session_notices`], [`endpoint_catalog`], [`projection_host`], [`network_carrier`], [`policy_projection`], and the host halves of [`webrtc_door`] |
 //! | `coop` | [`coop`] (the owner, the guest, `control` and `network`; on top of `native` and `custody-client`) |
 //! | `webrtc-session` | `webrtc_session` and [`projection_host`]'s WebRTC door |
 //! | `mere-host` | [`mere_host`], [`coupling_edit`], [`handlers`], [`session_item`], [`resident_host`] (the mere endpoint closure, engine split D68) |

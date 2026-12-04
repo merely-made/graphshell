@@ -265,7 +265,7 @@ impl SessionCore {
 
     // ── Starting an operation ───────────────────────────────────────────────
 
-    /// Mount one discovered projection.
+    /// Mount the session named by one discovered offer. A mismatched reply leaves every mount intact.
     pub fn mount(&mut self, offer_index: usize) -> Result<Progress<Outcome>, String> {
         let request = self
             .descriptor
@@ -651,12 +651,6 @@ impl SessionCore {
             },
             Pending::Resnapshot { session, request } => match body {
                 CarrierResponseBody::Snapshot(snapshot) => {
-                    if snapshot.session != session {
-                        return Err(format!(
-                            "endpoint resnapshot changed session {} to {}",
-                            session.0, snapshot.session.0
-                        ));
-                    }
                     let terminal_status = self
                         .client
                         .mounted(&session)
@@ -728,10 +722,10 @@ impl SessionCore {
                 other => Err(unexpected("intent result", &other)),
             },
             Pending::Query { request } => match body {
-                CarrierResponseBody::Query(page) if page.offset == request.offset => {
+                CarrierResponseBody::Query(page) => {
+                    request.validate_page(&page)?;
                     Ok(Progress::Done(Outcome::QueryPage(page)))
                 },
-                CarrierResponseBody::Query(_) => Err("the query page starts at another row".into()),
                 other => Err(unexpected("query page", &other)),
             },
             Pending::Resume { notice, attempts } => match body {
@@ -835,6 +829,12 @@ impl SessionCore {
         snapshot: chirograph::ProjectionSnapshot,
         request: ProjectionRequest,
     ) -> Result<ProjectionSession, String> {
+        if snapshot.session != request.session {
+            return Err(format!(
+                "endpoint snapshot changed session {} to {}",
+                request.session.0, snapshot.session.0
+            ));
+        }
         let session = snapshot.session.clone();
         self.client
             .apply_snapshot(snapshot)
@@ -1052,6 +1052,33 @@ mod tests {
             )))
             .unwrap();
         (core, session, card, media)
+    }
+
+    #[test]
+    fn mount_keeps_both_sessions_intact_when_the_reply_names_another_offer() {
+        let (mut core, mounted, _, _) = media_core();
+        let original = core.client.mounted(&mounted).unwrap().clone();
+        let selected = ProjectionSession("fixture:two".into());
+        core.descriptor.projections.push(ProjectionOffer {
+            label: "two".into(),
+            request: request_for(&selected),
+        });
+        let mut scene = original.scene.clone();
+        scene.revision = Revision(2);
+        let wrong = chirograph::ProjectionSnapshot {
+            version: ProtocolVersion::V1,
+            session: mounted.clone(),
+            scene,
+            presentation: original.presentation.clone(),
+            cache_policy: original.cache_policy.clone(),
+        };
+        let _ = core.mount(1).unwrap();
+        assert!(core.on_response(CarrierResponseBody::Snapshot(Box::new(wrong))).is_err());
+        assert_eq!(core.client.mounted(&mounted), Some(&original));
+        assert!(core.client.mounted(&selected).is_none());
+        assert_eq!(core.requests[&mounted], request_for(&mounted));
+        assert!(!core.requests.contains_key(&selected));
+        assert!(core.mount(1).is_ok());
     }
 
     /// D20: a carrier's lapse marks the scene as its status says; revoked

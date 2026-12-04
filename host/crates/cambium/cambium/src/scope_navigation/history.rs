@@ -8,15 +8,15 @@
 
 use super::{ScopeCamera, ScopeVisit};
 use hodograph::{
-    BindingSnapshot, EntryPrivacy, EntrySnapshot, OwnerSnapshot, Stemma, StemmaSnapshot,
+    BindingSnapshot, EntryPrivacy, EntrySnapshot, OwnerId, OwnerSnapshot, Stemma, StemmaSnapshot,
     TransitionKind, VisitId, VisitSnapshot,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
+use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 
 const OWNER: &str = "contextual-navigation";
 const WIRE_VERSION: u8 = 1;
-const MAX_RESTORED_VISITS: usize = 100_000;
 const MAX_REMEMBERED: usize = 64;
 
 /// Values retained by contextual navigation and its persisted snapshot.
@@ -32,10 +32,16 @@ type Snapshot<P, A> = StemmaSnapshot<u64, (), String, ScopeVisit<P, A>>;
 /// A Stemma visit is never rewritten by `capture`; its corresponding bookmark
 /// can be refreshed as the camera or reading anchor changes. Navigating after
 /// Back adds a branch and retains the older forward branch.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct ScopeNavigation<P: ScopeValue, A: ScopeValue> {
-    lineage: Snapshot<P, A>,
-    /// Ordinal-aligned with `lineage.visits`; these are mutable view bookmarks,
+    lineage: Lineage<P, A>,
+    owner: OwnerId,
+    /// Live visit IDs index the same bookmark ordinals written in a v1 snapshot.
+    ordinals: HashMap<VisitId, usize>,
+    /// One immutable encounter per entry, in first-visit order. Places require
+    /// only PartialEq; revisiting two places searches two representatives.
+    entry_visits: Vec<VisitId>,
+    /// Ordinal-aligned with the serialized visits; these are mutable view bookmarks,
     /// not a second history list.
     bookmarks: Vec<ScopeVisit<P, A>>,
     remembered: Vec<ScopeVisit<P, A>>,
@@ -44,19 +50,30 @@ pub struct ScopeNavigation<P: ScopeValue, A: ScopeValue> {
 impl<P: ScopeValue, A: ScopeValue> Default for ScopeNavigation<P, A> {
     fn default() -> Self {
         let mut memory = Lineage::<P, A>::new();
-        memory.ensure_owner(OWNER.to_owned(), None);
+        let owner = memory.ensure_owner(OWNER.to_owned(), None);
         Self {
-            lineage: canonical_snapshot(memory.to_snapshot()),
+            lineage: memory,
+            owner,
+            ordinals: HashMap::new(),
+            entry_visits: Vec::new(),
             bookmarks: Vec::new(),
             remembered: Vec::new(),
         }
     }
 }
 
+impl<P: ScopeValue, A: ScopeValue> PartialEq for ScopeNavigation<P, A> {
+    fn eq(&self, other: &Self) -> bool {
+        self.bookmarks == other.bookmarks
+            && self.remembered == other.remembered
+            && self.snapshot() == other.snapshot()
+    }
+}
+
 impl<P: ScopeValue, A: ScopeValue> ScopeNavigation<P, A> {
     /// The bookmark for the owner's current visit.
     pub fn current(&self) -> Option<&ScopeVisit<P, A>> {
-        self.bookmarks.get(self.lineage.owners.first()?.current?)
+        self.bookmarks.get(self.current_ordinal()?)
     }
 
     /// All retained visit bookmarks, including visits on inactive branches,
@@ -67,17 +84,14 @@ impl<P: ScopeValue, A: ScopeValue> ScopeNavigation<P, A> {
 
     /// The owner's parent or selected forward child, if one exists.
     pub fn destination(&self, forward: bool) -> Option<&ScopeVisit<P, A>> {
-        let current = self.lineage.owners.first()?.current?;
-        let visit = self.lineage.visits.get(current)?;
+        let current = self.lineage.current_visit_of_owner(self.owner)?;
+        let visit = self.lineage.visit(current)?;
         let target = if forward {
-            visit
-                .bindings
-                .first()
-                .and_then(|binding| binding.forward_child)?
+            visit.bindings.get(&self.owner)?.forward_child?
         } else {
             visit.parent?
         };
-        self.bookmarks.get(target)
+        self.bookmarks.get(*self.ordinals.get(&target)?)
     }
 
     /// Retain the latest view bookmark for this exact place, up to 64 places.
@@ -123,23 +137,12 @@ impl<P: ScopeValue, A: ScopeValue> ScopeNavigation<P, A> {
     /// Move the Stemma cursor only after the host successfully restores the
     /// destination returned by [`Self::destination`].
     pub fn step(&mut self, forward: bool) -> bool {
-        if self.destination(forward).is_none() {
-            return false;
-        }
-        let mut memory = self.hydrate();
-        let Some(owner) = memory.owner_id_by_identity(&OWNER.to_owned()) else {
-            return false;
-        };
         let moved = if forward {
-            memory.forward(owner, 1, 0)
+            self.lineage.forward(self.owner, 1, 0)
         } else {
-            memory.back(owner, 1, 0)
+            self.lineage.back(self.owner, 1, 0)
         };
-        if !matches!(moved, Ok(Some(_))) {
-            return false;
-        }
-        self.lineage = canonical_snapshot(memory.to_snapshot());
-        true
+        matches!(moved, Ok(Some(_)))
     }
 
     /// Validate route contents against host identity and anchor rules.
@@ -148,12 +151,12 @@ impl<P: ScopeValue, A: ScopeValue> ScopeNavigation<P, A> {
         valid_place: impl Fn(&P) -> bool,
         valid_anchor: impl Fn(&A) -> bool,
     ) -> Result<(), String> {
-        validate_wire_state(&self.lineage, &self.bookmarks, &self.remembered)?;
+        validate_wire_state(&self.snapshot(), &self.bookmarks, &self.remembered)?;
         if self
             .bookmarks
             .iter()
             .chain(&self.remembered)
-            .chain(self.lineage.visits.iter().map(|visit| &visit.context))
+            .chain(self.lineage.visits().map(|(_, visit)| &visit.context))
             .any(|visit| {
                 !valid_place(&visit.place)
                     || visit
@@ -188,12 +191,7 @@ impl<P: ScopeValue, A: ScopeValue> ScopeNavigation<P, A> {
             .iter()
             .map(&mut map)
             .collect::<Result<Vec<_>, _>>()?;
-        validate_wire_state(&self.lineage, &bookmarks, &remembered)?;
-        Ok(Self {
-            lineage: self.lineage.clone(),
-            bookmarks,
-            remembered,
-        })
+        Self::from_parts(self.snapshot(), bookmarks, remembered)
     }
 
     /// Map every retained visit and bookmark while keeping the Stemma's exact
@@ -203,9 +201,9 @@ impl<P: ScopeValue, A: ScopeValue> ScopeNavigation<P, A> {
         &self,
         mut map: impl FnMut(&ScopeVisit<P, A>) -> Result<ScopeVisit<Q, B>, String>,
     ) -> Result<ScopeNavigation<Q, B>, String> {
+        let source = self.snapshot();
         let lineage = StemmaSnapshot {
-            entries: self
-                .lineage
+            entries: source
                 .entries
                 .iter()
                 .map(|entry| EntrySnapshot {
@@ -217,8 +215,7 @@ impl<P: ScopeValue, A: ScopeValue> ScopeNavigation<P, A> {
                     privacy: entry.privacy,
                 })
                 .collect(),
-            visits: self
-                .lineage
+            visits: source
                 .visits
                 .iter()
                 .map(|visit| {
@@ -241,8 +238,7 @@ impl<P: ScopeValue, A: ScopeValue> ScopeNavigation<P, A> {
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?,
-            owners: self
-                .lineage
+            owners: source
                 .owners
                 .iter()
                 .map(|owner| OwnerSnapshot {
@@ -265,61 +261,66 @@ impl<P: ScopeValue, A: ScopeValue> ScopeNavigation<P, A> {
             .iter()
             .map(&mut map)
             .collect::<Result<Vec<_>, _>>()?;
-        let lineage = canonical_snapshot(lineage);
-        validate_wire_state(&lineage, &bookmarks, &remembered)?;
-        Ok(ScopeNavigation {
+        ScopeNavigation::from_parts(lineage, bookmarks, remembered)
+    }
+
+    fn snapshot(&self) -> Snapshot<P, A> {
+        canonical_snapshot(self.lineage.to_snapshot())
+    }
+
+    fn from_parts(
+        snapshot: Snapshot<P, A>,
+        bookmarks: Vec<ScopeVisit<P, A>>,
+        remembered: Vec<ScopeVisit<P, A>>,
+    ) -> Result<Self, String> {
+        validate_wire_state(&snapshot, &bookmarks, &remembered)?;
+        let lineage = Lineage::from_snapshot(snapshot);
+        let owner = lineage
+            .owner_id_by_identity(&OWNER.to_owned())
+            .expect("validated contextual-navigation owner");
+        let mut ordinals = HashMap::with_capacity(bookmarks.len());
+        let mut entries = HashSet::with_capacity(lineage.entry_count());
+        let mut entry_visits = Vec::with_capacity(lineage.entry_count());
+        for (ordinal, (id, visit)) in lineage.visits().enumerate() {
+            ordinals.insert(id, ordinal);
+            if entries.insert(visit.entry) {
+                entry_visits.push(id);
+            }
+        }
+        Ok(Self {
             lineage,
+            owner,
+            ordinals,
+            entry_visits,
             bookmarks,
             remembered,
         })
     }
 
     fn current_ordinal(&self) -> Option<usize> {
-        let ordinal = self.lineage.owners.first()?.current?;
-        self.bookmarks.get(ordinal)?;
-        Some(ordinal)
+        let id = self.lineage.current_visit_of_owner(self.owner)?;
+        self.ordinals.get(&id).copied()
     }
 
     fn append_visit(&mut self, visit: ScopeVisit<P, A>) {
-        let mut memory = self.hydrate();
-        let owner = memory.ensure_owner(OWNER.to_owned(), None);
-        // Reuse the Stemma entry for this place if any retained visit names it.
-        // This avoids adding a Hash requirement to the generic place type.
-        let existing_entry = memory
-            .visits()
-            .find_map(|(_, old)| (old.context.place == visit.place).then_some(old.entry));
-        let entry = existing_entry.unwrap_or_else(|| {
-            let key = memory.entry_count() as u64;
-            memory.resolve_or_create_entry(key, (), 0, EntryPrivacy::LocalOnly)
+        let existing = self.entry_visits.iter().find_map(|id| {
+            let old = self.lineage.visit(*id)?;
+            (old.context.place == visit.place).then_some(old.entry)
         });
-        let Ok(visit_id) =
-            memory.visit_entry(owner, entry, visit.clone(), TransitionKind::Unknown, 0)
-        else {
-            return;
-        };
-        let Some(ordinal) = visit_ordinal(&memory, visit_id) else {
-            return;
-        };
-        if ordinal != self.bookmarks.len() {
-            return;
+        let entry = existing.unwrap_or_else(|| {
+            let key = self.lineage.entry_count() as u64;
+            self.lineage.resolve_or_create_entry(key, (), 0, EntryPrivacy::LocalOnly)
+        });
+        let id = self.lineage
+            .visit_entry(self.owner, entry, visit.clone(), TransitionKind::Unknown, 0)
+            .expect("owner and entry belong to this lineage");
+        if existing.is_none() {
+            self.entry_visits.push(id);
         }
+        self.ordinals.insert(id, self.bookmarks.len());
         self.bookmarks.push(visit.clone());
         self.remember(visit);
-        self.lineage = canonical_snapshot(memory.to_snapshot());
     }
-
-    fn hydrate(&self) -> Lineage<P, A> {
-        // All snapshots reaching this private path are created here or have
-        // already passed `validate_wire_state` during Deserialize.
-        Lineage::from_snapshot(self.lineage.clone())
-    }
-}
-
-fn visit_ordinal<P: ScopeValue, A: ScopeValue>(
-    memory: &Lineage<P, A>,
-    wanted: VisitId,
-) -> Option<usize> {
-    memory.visits().position(|(visit_id, _)| visit_id == wanted)
 }
 
 fn canonical_snapshot<P: ScopeValue, A: ScopeValue>(
@@ -381,7 +382,7 @@ fn validate_wire_state<P: ScopeValue, A: ScopeValue>(
     let fail = |reason: &str| Err(format!("Invalid scope navigation snapshot: {reason}"));
     let entries = snapshot.entries.len();
     let visits = snapshot.visits.len();
-    if visits > MAX_RESTORED_VISITS || entries > visits || remembered.len() > MAX_REMEMBERED {
+    if entries > visits || remembered.len() > MAX_REMEMBERED {
         return fail("retained item limit exceeded");
     }
     if bookmarks.len() != visits {

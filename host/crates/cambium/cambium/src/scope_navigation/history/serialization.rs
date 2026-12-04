@@ -13,7 +13,7 @@ impl<P: ScopeValue, A: ScopeValue> Serialize for ScopeNavigation<P, A> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         WireRef {
             version: WIRE_VERSION,
-            lineage: &self.lineage,
+            lineage: &self.snapshot(),
             bookmarks: self
                 .bookmarks
                 .iter()
@@ -62,13 +62,6 @@ impl<'de, P: ScopeValue, A: ScopeValue> Deserialize<'de> for ScopeNavigation<P, 
             .into_iter()
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| D::Error::custom("Missing scope bookmark visit"))?;
-        let nav = Self {
-            lineage: canonical_snapshot(wire.lineage),
-            bookmarks,
-            remembered: wire.remembered,
-        };
-        validate_wire_state(&nav.lineage, &nav.bookmarks, &nav.remembered)
-            .map_err(D::Error::custom)?;
-        Ok(nav)
+        Self::from_parts(wire.lineage, bookmarks, wire.remembered).map_err(D::Error::custom)
     }
 }

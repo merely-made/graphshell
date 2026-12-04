@@ -18,6 +18,15 @@ line in Findings.
 
 Sources are cited by short name with line numbers into the archived copies.
 
+## Decisions
+
+- **D1. Contextual navigation keeps every visit and branch (Mark, 2026-12-03):** “Preserve every visit and branch, including histories already saved above 100,000.
+  Treat the old count limit as retired.” This refines the restoration rule in
+  `mere/design_docs/archive_docs/2026-10-28/2026-10-23_contextual_navigation_plan.md`.
+  A saved v1 history keeps its cursor, forward branches and visit bookmarks. The separate
+  list of recently remembered places retains up to 64 entries. Outcome: *Refines.*
+  Links: summary Contextual navigation retains and reopens every visit and branch.
+
 ## Phases
 
 ### N1. Native presentation on the platforms no source qualified
