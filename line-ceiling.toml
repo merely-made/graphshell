@@ -371,10 +371,6 @@ path = "host/ports/pelt/core/tests/workspace.rs"
 reason = "Workspace. Existing source-size debt; a responsibility split must preserve Probe, FakeEngine, FakeSession and existing module visibility."
 
 [[exception]]
-path = "host/testing/moot-ocapn-coop/src/tests.rs"
-reason = "Src tests. Existing source-size debt; a responsibility split must preserve Queue, Fixture, RuntimePair and existing module visibility."
-
-[[exception]]
 path = "host/crates/cambium/cambium/src/frisket/tests.rs"
 reason = "Predates enforcement (2026-11-11): over the ceiling in Mere without an exception when the toolkit moved. A split along its responsibilities is listed as work after slice 4."
 

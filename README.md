@@ -59,9 +59,7 @@ Distillery's crates from distillery.git; nothing else comes from mere.git.
 
 Beside the members: `support/patches/` holds the patched `light-file-dialog`
 that the root's `[patch.crates-io]` table points at,
-`support/run_resident_*.ps1` drive resident receipt runs, and
-`testing/moot-ocapn-coop` is a standalone check of `mere-moot`'s co-op sources
-with its own lock.
+and `support/run_resident_*.ps1` drive resident receipt runs.
 
 For other repositories' tests, `block-host` exposes its fixture guest under its
 `test-support` feature (`block_host::test_support::fixture_guest_wasm()`), and
