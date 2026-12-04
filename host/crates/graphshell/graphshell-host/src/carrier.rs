@@ -74,7 +74,9 @@ use notochord::{
     RevocationLedger, ServiceAccess, ServiceRule, SessionFacts, SessionHello, TrustedRoot,
     read_frame, write_frame,
 };
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::time::{Instant, timeout_at};
 use transport::{AcceptedSession, Alpn, Transport, TransportError};
 
 pub use crate::admission::ActionCheck;
@@ -209,8 +211,7 @@ pub async fn accept_projection_session_with<T: Transport>(
 /// admission `accept_projection_session` runs after its own accept: N1's
 /// facts, then [`crate::admission::admit_session_with`].
 ///
-/// Same refusal semantics as `accept_projection_session`: a refusal is
-/// finished, never dropped, and a refused stream never reaches the caller.
+/// A refused stream stays here while its reply finishes within the host's handshake deadline.
 pub async fn admit_accepted_session<S>(
     accepted: AcceptedSession<S>,
     policy: &LocalNetworkPolicy,
@@ -235,9 +236,9 @@ where
 /// [`AcceptedSession::into_session`] gives (use [`admit_accepted_session`]).
 /// Nothing here trusts a fact the hello carries.
 ///
-/// A refusal is finished, never dropped, and a refused stream never reaches
-/// the caller: on `Ok(Ok(session))` the stream cleared admission and carries
-/// an action this service serves.
+/// The host's handshake deadline covers reading the hello, writing the reply,
+/// and finishing a refusal. Once the refusal is written, its decision stands
+/// even if the peer leaves before acknowledging the last bytes.
 pub async fn admit_stream<S>(
     stream: S,
     facts: &SessionFacts,
@@ -275,23 +276,24 @@ where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     let limits = policy.limits.clamped();
-    let hello = read_frame(&mut stream, limits.max_hello_bytes)
+    let deadline = Instant::now() + Duration::from_millis(u64::from(limits.deadline_ms));
+    let exchange = async {
+        let hello = read_frame(&mut stream, limits.max_hello_bytes).await?;
+        let (reply, outcome) = admit_session_with(
+            policy,
+            ledger,
+            &hello,
+            facts,
+            now_ms,
+            active_sessions,
+            serves,
+        );
+        write_frame(&mut stream, &reply, limits.max_reply_bytes).await?;
+        Ok::<_, IoHandshakeError>((hello, outcome))
+    };
+    let (hello, outcome) = timeout_at(deadline, exchange)
         .await
-        .map_err(IoHandshakeError::from)?;
-    // Decided before anything is written: the owner's rule and the host's
-    // vocabulary give the one answer the reply carries.
-    let (reply, outcome) = admit_session_with(
-        policy,
-        ledger,
-        &hello,
-        facts,
-        now_ms,
-        active_sessions,
-        serves,
-    );
-    write_frame(&mut stream, &reply, limits.max_reply_bytes)
-        .await
-        .map_err(IoHandshakeError::from)?;
+        .map_err(|elapsed| IoHandshakeError::Transport(elapsed.into()))??;
 
     match outcome {
         Ok(principal) => {
@@ -309,11 +311,9 @@ where
             }))
         },
         Err(reason) => {
-            // Finish rather than drop. Both arms happen to drain on drop
-            // today, through two Drop impls nobody chose; saying it
-            // explicitly is the difference between a guarantee and an
-            // accident.
-            let _ = stream.shutdown().await;
+            // QUIC shutdown waits for a final acknowledgment. A departing peer
+            // can withhold it even after reading the complete refusal.
+            let _ = timeout_at(deadline, stream.shutdown()).await;
             Ok(Err(ProjectionRefusal::NotAdmitted(reason)))
         },
     }
