@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D83.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D87.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -118,7 +118,7 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   such state; Mark has ruled on any that still has a holder, or that touches custody or signed records; the rest is gone
   from all five mains with their suites passing; and a file in an old form is refused with an error that names it, never
   read as empty or rewritten.
-- Needs: L5's repairs. Rulings: D70, D74, D76 to D83.
+- Needs: L5's repairs. Rulings: D70, D74, D76 to D87.
 
 ## Decisions
 
@@ -905,6 +905,36 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   it. Outcome: refines D78.
 
   Links: draws on long-runs D78 · plans long-runs L6 · summary A current route to a publishable branch is sought before the merge test changes.
+
+- **D84. The merge test keeps its plain half (Mark, 2026-12-03):** the search D83 asked for found no current way to make
+  a branch publishable: only root sessions get a placement, and merge refuses those. "Rebuild, keep the plain half
+  (Recommended)": `source_transaction_refuses_after_another_handle_redoes_merge` is rebuilt on fresh sessions and keeps
+  the `transact_deltas` refusal; the published half goes. Against deleting it. Outcome: refines D83.
+
+  Links: draws on long-runs D83 · plans long-runs L6 · summary The merge test drops its published half, which no branch can reach today.
+
+- **D85. An assertion with no asserter is an old form (Mark, 2026-12-03):** the placeholder asserter D82 drops is
+  stamped on load by Mere, Graphshell and Turnstone, not only by the import; every current writer sets a real asserter.
+  "Refuse it as an old form (Recommended)": a stored graph, journal entry or imported codicil holding one is refused by
+  name; `UNKNOWN_LEGACY_ASSERTER_IRI` and `normalize_legacy_asserter` go, and a row already naming that IRI reads as an
+  ordinary asserter. Against leaving it unset, and against keeping a renamed stamp. Outcome: refines D82.
+
+  Links: draws on long-runs D82 · plans long-runs L6 · summary Asserter-less assertions are refused rather than stamped.
+
+- **D86. Minted legacy assertion IDs read as ordinary IDs (Mark, 2026-12-03):** records re-saved in the current form
+  still carry `urn:mere:legacy-assertion:v1:` IDs that `legacy_family_attribution.rs` repairs on replay. "Read as
+  ordinary IDs (Recommended)": the repair and that file go, such records keep their stored asserter, and the legacy
+  replay minting for old selector deltas goes with the text forms; undo attribution (engine-split D251) stays. Against
+  refusing them, and against keeping the repair. Outcome: refines D82.
+
+  Links: draws on long-runs D82, long-runs D85 · plans long-runs L6 · summary Legacy-minted assertion IDs lose their repair and read as they are stored.
+
+- **D87. C-M5 loses its text forms only (Mark, 2026-12-03):** "Text forms only (Recommended)": the pre-L7 predicate text
+  and the unreachable `assertion_version: None` path go; plaintext operations, still written without a keyring, and
+  operations from before the header carried parents or attestation still read. Against refusing those old headers too.
+  Outcome: refines D82.
+
+  Links: draws on long-runs D82 · plans long-runs L6 · summary Signed events lose only their pre-L7 text readers.
 
 ## Open questions
 
