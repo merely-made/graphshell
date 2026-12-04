@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D88.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D89.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -118,7 +118,7 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   such state; Mark has ruled on any that still has a holder, or that touches custody or signed records; the rest is gone
   from all five mains with their suites passing; and a file in an old form is refused with an error that names it, never
   read as empty or rewritten.
-- Needs: L5's repairs. Rulings: D70, D74, D76 to D88.
+- Needs: L5's repairs. Rulings: D70, D74, D76 to D89.
 
 ## Decisions
 
@@ -948,8 +948,22 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
 
   Links: draws on long-runs D70, long-runs D74 · plans long-runs L6 · summary Remaining L6 forks take the recommended answer; host updates, deletions, elevation and grants stay with Mark.
 
+- **D89. O-PC's Turnstone session and five raw seeds are deleted (Mark, 2026-12-03):** shown the `sessions` folder
+  (35 files, 0.3 MB), `current_session`, the three Graphshell identity seeds of 2026-03-10 and Mere's node and comms
+  seeds (32 bytes each), and that nothing comes back, Mark answered "Yes, delete the session and seeds". Each was
+  matched by size first; the folders left empty went too. Turnstone's cookies, `chrome-layout.json`,
+  `gemini_identities.json` and `Local/turnstone` stay, as do S-PC's October leftovers, which were shown and not chosen.
+  Supersedes D79's keeping of the seeds. Outcome: applies D78; contradicts D79 in part.
+
+  Links: draws on long-runs D78, long-runs D79 · plans long-runs L6 · summary The refused Turnstone session and the unread raw seeds are gone from O-PC.
+
 ## Open questions
 
+- Five hand-run Turnstone scenarios (`p4_tree_grouping`, `_wrong_partition`, `p4_tree_role_groups`, `p4_tree_schedule`,
+  `_wrong_stage`) type pre-L7 codicils and are refused since D82; nothing regenerates them. The container-fork
+  facet-carry check (engine-split D134) lost its old-store premise and was not rebuilt.
+- The four `embedded_reservoir_validation` rules on O-PC need an administrator to remove (D88); `murm-overlay`'s tests
+  in another session's worktree drew two more rules at 21:33 on 2026-12-03.
 - Turnstone: an unreadable or newer pane file opens on the default panes, and the next save writes over it. It did so
   before L6; unruled. No test was found naming `scene_refused`, the state a refused saved scene leaves.
 - The Dramatis custody readers (L6: C-D3 to C-D7) are not ruled. Asked, Mark answered "Do we lose anything important,
@@ -1213,6 +1227,17 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   resolving at 5 minutes (294 and 316 CPU-seconds); so was an unpatched `cargo metadata --offline` of Turnstone. Cause
   not established. In their place, a search of the four other mains found no use of any removed or renamed item.
 
+- **Locks moved by hand instead of a fresh resolve** (L6, 2026-12-03): Turnstone's lock was pointed at Graphshell
+  cefabf62 and Genet dae52cc9, and Graphshell's at Mere 1a6c44004, by replacing the recorded revision, after checking
+  that no manifest those packages read had changed in between. Turnstone needed Genet's newer text-paint API from
+  Graphshell main. Each built without a resolve.
+- **O-PC runs 0.0.3-dev.20261203131838 (29865c8d)** (L6, 2026-12-03, measured): installed at 09:52, not recorded here
+  before; its resident and adapter code are 39022065's. Earlier entries saying O-PC runs 39022065 are corrected.
+- **Y-PC and S-PC can take T-PC's release** (L6, 2026-12-03, the lane's reading): `C:/t/l5r/release-tpc` (39022065)
+  names no host and needs at most GLIBC 2.39; both run c5387a88 with adapter 69ea743c, both unlocked, both hold
+  `"knot": null`, neither has Knot or old stores. Taken under D88 over per-host builds. The new adapter dfe00291 is
+  staged in each home folder for Mark's sudo step.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1385,3 +1410,10 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   form ended before Knot first saved history, so Knot holds none. Not run: any Graphshell binary, other crates' suites,
   other platforms. The suite's `embedded_reservoir_validation` drew two more inbound rules on O-PC at 16:46. Next: Mere
   C-M2 and C-M3, then Dramatis C-D1 and C-D2.
+- 2026-12-03: the old-session and pre-L7 removals landed (D78, D82 to D87): Graphshell 3bb52198 and cefabf62, then
+  Turnstone 0b75a956, Mere 1543ed4b8 to 1a6c44004 (its engine-split D252, D260, D269 and D273 carry the override), and
+  Graphshell 05d5e95e. Old translated sessions, pre-L7 stores, journals, codicils and signed events, and assertions with
+  no asserter are refused by name; each refusal was switched off and failed its own test. Turnstone root lib 1,613 and
+  port lib 282 passed (its `codicil_grouping` receipt regenerated); Graphshell incipit-session, incipit-graph and
+  mere-cartography 720 passed against Mere main; Mere 272 passed. D88's standing answer covers the rest of L6, D89's
+  deletions are done, and Y-PC and S-PC wait on Mark's adapter step. Next: the remaining L6 pieces under D88.
