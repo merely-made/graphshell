@@ -295,6 +295,17 @@ mod linux_impl {
             self.window = Some(window);
         }
 
+        fn about_to_wait(&mut self, event_loop: &dyn winit::event_loop::ActiveEventLoop) {
+            if let winit::event_loop::ControlFlow::WaitUntil(deadline) = event_loop.control_flow()
+                && std::time::Instant::now() >= deadline
+            {
+                event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
+                if let Some(window) = self.window.as_ref() {
+                    window.request_redraw();
+                }
+            }
+        }
+
         fn window_event(
             &mut self,
             event_loop: &dyn winit::event_loop::ActiveEventLoop,
@@ -313,6 +324,9 @@ mod linux_impl {
                     }
                 },
                 winit::event::WindowEvent::RedrawRequested => {
+                    if matches!(event_loop.control_flow(), winit::event_loop::ControlFlow::WaitUntil(_)) {
+                        return;
+                    }
                     let Some(state) = self.state.as_mut() else {
                         return;
                     };
@@ -359,11 +373,17 @@ mod linux_impl {
                     );
 
                     let outcome = pc.take_presentation_outcome();
-                    if !matches!(outcome, Some(paint::PresentationOutcome::DisplayHandoff)) {
-                        return self.fail(
-                            event_loop,
-                            format!("Wayland display handoff failed: {outcome:?}"),
-                        );
+                    match outcome {
+                        Some(paint::PresentationOutcome::DisplayHandoff) => {}
+                        Some(paint::PresentationOutcome::Pending { .. }) => {
+                            // Give winit a turn to read wl_buffer.release. Pace retries
+                            // if both buffers remain in use on subsequent turns.
+                            event_loop.set_control_flow(winit::event_loop::ControlFlow::wait_duration(
+                                std::time::Duration::from_millis(16),
+                            ));
+                            return;
+                        }
+                        other => return self.fail(event_loop, format!("Wayland display handoff failed: {other:?}")),
                     }
 
                     self.frames_presented += 1;

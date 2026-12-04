@@ -1001,6 +1001,12 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   forbade and it reported. The refusal is a `house` defect, unruled.
 - `murm-overlay`'s tests and some repositories' doctests bind wide on O-PC (Findings), against D1; theirs to fix.
 
+- Old readers the L6 lanes found off the list and left (D88 covers listing, not removal): sporran
+  `wallet_store::load_device_grant` and `save_device_grant`, vault `SealedSearchRecord::Unidentified`, ContextAnchor's
+  `source_present` and `view` defaults, tabard's `dark` without `theme_choice`, Knot desktop's collapse-defaults
+  migration, and the Graphshell resident's legacy blob migration.
+- Knot's `relation_intake` fails three tests on Windows on a file lock, on main before L6 and after.
+
 ## Findings
 
 All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f/logs/`), nothing rebuilt.
@@ -1238,6 +1244,15 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   `"knot": null`, neither has Knot or old stores. Taken under D88 over per-host builds. The new adapter dfe00291 is
   staged in each home folder for Mark's sudo step.
 
+- **Knot's kept forms under D88** (L6, 2026-12-04): `preview_present` stays, as it carries the anchors D80 kept
+  (written 2026-10-24, after 36bdcae), and A-K1's test reads it. C-K3 gets no refusal of its own: stored operations from
+  the retired writer still fold, and new ones meet the admission refusal already there. The relation and predicate serde
+  defaults read today's omission of empty fields, not an older form, and stay.
+- **A lane stopped at the disk floor** (L6, 2026-12-04): C: fell to 509 GiB at 01:30 under other sessions' release
+  builds and `house watch` killed a Knot commit inside its hooks. prek had set the unstaged work aside and, killed, did
+  not put it back; the lane reapplied it from prek's patch. Nothing was lost. The coordinator finished the commits at
+  the 500 floor, removing landed lane targets when C: reached 493 GiB.
+
 ## Progress
 
 - 2026-11-28: planned from a read-only pass (Findings); its forks were ruled (D1 to D5). Nothing is built.
@@ -1417,3 +1432,9 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   port lib 282 passed (its `codicil_grouping` receipt regenerated); Graphshell incipit-session, incipit-graph and
   mere-cartography 720 passed against Mere main; Mere 272 passed. D88's standing answer covers the rest of L6, D89's
   deletions are done, and Y-PC and S-PC wait on Mark's adapter step. Next: the remaining L6 pieces under D88.
+- 2026-12-04: the Turnstone, Knot and Dramatis pieces landed under D88: Dramatis d8c8938 (C-D1, C-D2; rebased over
+  custody D10, 571 passed across sporran, castellan and djinn-custodian), Turnstone 9890e522 (its call to Mere's
+  `adopt_legacy_identity` becomes a refusal; C-T1; root lib 1,608 passed, the one failure passing alone), Knot f8ee00e
+  (B-K1, B-K2, the `wide` key, C-K1 to C-K5; knot-editor and knot-sync 208 passed, 3 failing on main as before;
+  knot-desktop 458 passed). Each refusal was switched off and failed its own test. Graphshell's `--evidence-root`
+  pass-through is now refused at run time. Next: the Graphshell and Mere pieces, B-G5 and C-M1 included.

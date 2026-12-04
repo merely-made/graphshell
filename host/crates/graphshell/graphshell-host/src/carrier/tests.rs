@@ -1,5 +1,6 @@
 use personae::delegation::Issue;
-use std::sync::OnceLock;
+mod deadline;
+mod parallel;
 
 use super::*;
 use crate::admission::{CONNECT_ACTION, GRAPHSHELL_DOMAIN, connect_action, open_session};
@@ -16,11 +17,6 @@ use transport::{IngressContext, IrohTransport, PeerID, initiator_binding, initia
 const NETWORK: NetworkId = NetworkId([3; 32]);
 const ROOT_AUTHORITY: [u8; 32] = [7; 32];
 const NOW_MS: u64 = 50;
-
-fn iroh_receipt_lock() -> &'static tokio::sync::Mutex<()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-}
 
 fn owner() -> InMemoryProvider {
     InMemoryProvider::from_seed([1; 32])
@@ -290,41 +286,38 @@ async fn a_webrtc_session_is_admitted_with_no_authenticated_peer() {
     assert_eq!(session.principal.action.action, CONNECT_ACTION);
 }
 
-async fn iroh_pair() -> (IrohTransport, IrohTransport, PeerID, PeerID) {
-    let client = IrohTransport::builder_from_seed_ref(&viewer().master_keypair().to_seed())
+async fn loopback_endpoint(identity: &InMemoryProvider) -> IrohTransport {
+    IrohTransport::builder_from_seed_ref(&identity.master_keypair().to_seed())
         .loopback()
         .alpns(vec![projection_alpn()])
         .bind()
         .await
-        .expect("bind projection client");
-    let server = IrohTransport::builder_from_seed_ref(&owner().master_keypair().to_seed())
-        .loopback()
-        .alpns(vec![projection_alpn()])
-        .bind()
+        .expect("bind loopback projection endpoint")
+}
+
+async fn register_peers(server: &IrohTransport, client: &IrohTransport) {
+    let limit = std::time::Duration::from_secs(10);
+    let server_addr = tokio::time::timeout(limit, server.endpoint_addr())
         .await
-        .expect("bind projection server");
-    let client_peer = client.local_peer_id();
+        .expect("server endpoint address timeout")
+        .expect("server endpoint address");
+    let client_addr = tokio::time::timeout(limit, client.endpoint_addr())
+        .await
+        .expect("client endpoint address timeout")
+        .expect("client endpoint address");
+    client.add_peer(server_addr).await.expect("register server");
+    server.add_peer(client_addr).await.expect("register client");
+}
+
+async fn iroh_pair(
+    server_seed: u8,
+    identity: &InMemoryProvider,
+) -> (IrohTransport, IrohTransport, PeerID, PeerID) {
+    let server = loopback_endpoint(&InMemoryProvider::from_seed([server_seed; 32])).await;
+    let client = loopback_endpoint(identity).await;
+    register_peers(&server, &client).await;
     let server_peer = server.local_peer_id();
-
-    let client_addr =
-        tokio::time::timeout(std::time::Duration::from_secs(10), client.endpoint_addr())
-            .await
-            .expect("client endpoint address timeout")
-            .expect("client endpoint address");
-    let server_addr =
-        tokio::time::timeout(std::time::Duration::from_secs(10), server.endpoint_addr())
-            .await
-            .expect("server endpoint address timeout")
-            .expect("server endpoint address");
-    client
-        .add_peer(server_addr)
-        .await
-        .expect("client registers server");
-    server
-        .add_peer(client_addr)
-        .await
-        .expect("server registers client");
-
+    let client_peer = client.local_peer_id();
     (server, client, server_peer, client_peer)
 }
 
@@ -334,12 +327,11 @@ async fn iroh_pair() -> (IrohTransport, IrohTransport, PeerID, PeerID) {
 /// application bytes only after admission.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn iroh_admits_the_authenticated_viewer_before_application_bytes() {
-    let _receipt_guard = iroh_receipt_lock().lock().await;
     const APPLICATION_BYTES: &[u8] = b"graphshell-session-open-may-start";
 
     let viewer = viewer();
     let subject = viewer.master_public_key().to_bytes();
-    let (server, client, server_peer, client_peer) = iroh_pair().await;
+    let (server, client, server_peer, client_peer) = iroh_pair(21, &viewer).await;
     let (server_finished_tx, server_finished_rx) = tokio::sync::oneshot::channel();
     assert_eq!(
         client_peer.to_bytes(),
@@ -432,10 +424,9 @@ async fn iroh_admits_the_authenticated_viewer_before_application_bytes() {
 /// the denial.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn iroh_murm_grant_is_refused_before_projection_bytes() {
-    let _receipt_guard = iroh_receipt_lock().lock().await;
-    let viewer = viewer();
+    let viewer = InMemoryProvider::from_seed([22; 32]);
     let subject = viewer.master_public_key().to_bytes();
-    let (server, client, server_peer, client_peer) = iroh_pair().await;
+    let (server, client, server_peer, client_peer) = iroh_pair(23, &viewer).await;
 
     let client_task = tokio::spawn(async move {
         let alpn = projection_alpn();
@@ -479,6 +470,12 @@ async fn iroh_murm_grant_is_refused_before_projection_bytes() {
         .await
         .expect("refused stream close timeout")
         .expect("read refused stream");
+        drop(stream);
+        // The CLI closes its endpoint explicitly so QUIC can finish the session.
+        client
+            .close()
+            .await
+            .expect("close the reader endpoint gracefully");
         application
     });
 

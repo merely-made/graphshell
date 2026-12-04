@@ -52,6 +52,11 @@ reaches it through `admit_accepted_session`, an in-process door states its
 own facts, and a carrier that hands over the hello as bytes uses the sans-I/O
 `admission::admit_session`. All of them end in `admission::serves_action`.
 
+Once a stream reaches admission, the owner's `HandshakeLimits::deadline_ms` covers
+reading the hello, writing the decision and finishing a refused stream. If the peer
+disconnects after reading its refusal, the host keeps that decision and waits for
+the final acknowledgment only for the time still available.
+
 ## Not in these crates
 
 The servers Djinn runs (the application door's broker, the browser door's

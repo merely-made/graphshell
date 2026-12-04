@@ -247,7 +247,7 @@ tempfile = "3"
 async-trait = "0.1"
 genet-scripted-dom.workspace = true
 layout_dom_api.workspace = true
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "test-util", "time"] }
 
 # P8's arrangement probe reads the Resource-stratum quads through the engine's
 # projection (engine split D147).
