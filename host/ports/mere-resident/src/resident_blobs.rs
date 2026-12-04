@@ -8,8 +8,9 @@
 //!
 //! Personal graph transfers and an application's evidence have distinct domain
 //! leases and serving authority, but they borrow one iroh store from the
-//! process owner. Old per-lane stores are copied and verified here; they are
-//! never deleted. A lane names its own legacy lease namespace and passes it in
+//! process owner. An old per-lane store that was never copied in is refused
+//! by name and left as it is (long-runs D88); one copied before carries a
+//! marker. A lane names its own legacy lease namespace and passes it in
 //! (cycle breaks D14 (f)): this file names no application.
 
 use std::collections::BTreeMap;
@@ -18,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use transport::{BlobHash, BlobLease, BlobReadAuthorizer, BlobScope, BlobStore};
+use transport::{BlobReadAuthorizer, BlobScope, BlobStore};
 
 use crate::settings::{ResidentContentSettings, hex32, parse_hex32};
 
@@ -26,30 +27,11 @@ use crate::settings::{ResidentContentSettings, hex32, parse_hex32};
 pub const PERSONAL_STAGE_LEASE: &str = "graphshell.transfer";
 /// Lease namespace for personal-graph bytes fetched from a sibling.
 pub const PERSONAL_FETCH_LEASE: &str = "graphshell.fetch";
-/// Namespace used while importing the old per-graph blob store.
+/// Namespace the old per-graph blob store's bytes were copied in under.
 pub const LEGACY_PERSONAL_LEASE: &str = "legacy.personal";
 
-/// Result of considering one legacy store.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LegacyBlobMigration {
-    /// The old root does not exist. No completion marker was written.
-    SourceAbsent,
-    /// The source is the shared root already, so there is nothing to import.
-    AlreadyShared,
-    /// A prior verified import remains complete.
-    AlreadyComplete { blobs: usize },
-    /// This run copied and verified all retained source blobs.
-    Copied { blobs: usize },
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-struct MigrationMarker {
-    schema: String,
-    source: String,
-    scope: String,
-    namespace: String,
-    hashes: Vec<String>,
-}
+/// The form of a per-lane blob store never copied into resident custody.
+pub const STORE_BEFORE_CUSTODY: &str = "a per-lane blob store before resident custody";
 
 /// The owner a scope has when the resident itself uses it. A door
 /// application can never claim such a scope.
@@ -231,133 +213,27 @@ impl ResidentBlobCustody {
         Ok(hashes.len())
     }
 
-    /// Copy all tagged bytes from an old lane store under verified legacy
-    /// leases. The source remains untouched, and the marker lands only after
-    /// every destination hash and lease has been verified and flushed.
-    pub async fn migrate_legacy_store(
+    /// Refuse `source`, an old lane store, by name when it was never copied
+    /// in: no marker for it under `scope` and `namespace`. An absent source,
+    /// the shared root itself, or a copied one passes; nothing is written.
+    pub fn refuse_uncopied_store(
         &self,
         source: &Path,
         scope: BlobScope,
         namespace: &str,
-    ) -> Result<LegacyBlobMigration, String> {
-        if !source.exists() {
-            return Ok(LegacyBlobMigration::SourceAbsent);
-        }
-        if same_path(source, &self.root)? {
-            return Ok(LegacyBlobMigration::AlreadyShared);
-        }
-        std::fs::create_dir_all(&self.migration_root)
-            .map_err(|error| format!("could not create blob migration directory: {error}"))?;
-        let source_name = normalized_path(source)?;
-        let marker_path = self.marker_path(&source_name, scope, namespace);
-        if marker_path.exists() {
-            let marker = load_marker(&marker_path)?;
-            self.verify_marker(&marker, &source_name, scope, namespace)
-                .await?;
-            return Ok(LegacyBlobMigration::AlreadyComplete {
-                blobs: marker.hashes.len(),
-            });
-        }
-
-        let legacy = BlobStore::open(source)
-            .await
-            .map_err(|error| format!("could not open legacy blob store: {error}"))?;
-        let hashes = legacy
-            .retained_hashes()
-            .await
-            .map_err(|error| format!("could not list legacy blob store: {error}"))?;
-        let mut copied = Vec::with_capacity(hashes.len());
-        for hash in hashes {
-            let bytes = legacy.get_bytes(hash).await.map_err(|error| {
-                format!(
-                    "could not read legacy blob {}: {error}",
-                    hex32(hash.as_bytes())
-                )
-            })?;
-            let lease = BlobLease::new(scope, namespace, hash.as_bytes())
-                .map_err(|error| format!("could not name imported blob lease: {error}"))?;
-            let installed = self
-                .blobs
-                .put_bytes_leased(bytes, &lease)
-                .await
-                .map_err(|error| format!("could not import legacy blob: {error}"))?;
-            if installed != hash {
-                return Err(format!(
-                    "legacy blob {} changed digest while importing",
-                    hex32(hash.as_bytes())
-                ));
-            }
-            copied.push(hash);
-        }
-        self.blobs
-            .flush()
-            .await
-            .map_err(|error| format!("could not flush imported blobs: {error}"))?;
-        legacy
-            .shutdown()
-            .await
-            .map_err(|error| format!("could not close legacy blob store: {error}"))?;
-
-        let marker = MigrationMarker {
-            schema: "mere.graphshell/blob-migration/v1".into(),
-            source: source_name,
-            scope: hex32(&scope.to_bytes()),
-            namespace: namespace.into(),
-            hashes: copied.iter().map(|hash| hex32(hash.as_bytes())).collect(),
-        };
-        save_marker(&marker_path, &marker)?;
-        self.bind_scope(scope).await?;
-        Ok(LegacyBlobMigration::Copied {
-            blobs: copied.len(),
-        })
-    }
-
-    async fn verify_marker(
-        &self,
-        marker: &MigrationMarker,
-        source: &str,
-        scope: BlobScope,
-        namespace: &str,
     ) -> Result<(), String> {
-        if marker.schema != "mere.graphshell/blob-migration/v1"
-            || marker.source != source
-            || marker.scope != hex32(&scope.to_bytes())
-            || marker.namespace != namespace
-        {
-            return Err(
-                "resident blob migration marker does not match its source and scope".into(),
-            );
+        if !source.exists() || same_path(source, &self.root)? {
+            return Ok(());
         }
-        for value in &marker.hashes {
-            let hash = BlobHash::from_bytes(
-                parse_hex32(value).map_err(|error| format!("migration marker hash: {error}"))?,
-            );
-            let lease = BlobLease::new(scope, namespace, hash.as_bytes())
-                .map_err(|error| format!("could not name imported blob lease: {error}"))?;
-            if self
-                .blobs
-                .lease_hash(&lease)
-                .await
-                .map_err(|error| format!("could not verify imported blob lease: {error}"))?
-                != Some(hash)
-            {
-                return Err(format!(
-                    "resident blob migration marker claims a missing lease for {value}"
-                ));
-            }
-            let bytes = self
-                .blobs
-                .get_bytes(hash)
-                .await
-                .map_err(|error| format!("could not verify imported blob {value}: {error}"))?;
-            if blake3::hash(&bytes).as_bytes() != hash.as_bytes() {
-                return Err(format!(
-                    "resident blob migration marker claims corrupt blob {value}"
-                ));
-            }
-            self.readers.retain(scope, hash);
+        let marker = self.marker_path(&normalized_path(source)?, scope, namespace);
+        if marker.exists() {
+            return Ok(());
         }
-        Ok(())
+        Err(format!(
+            "{} is in an old form this build does not read ({STORE_BEFORE_CUSTODY}); \
+             it is left as it is",
+            source.display()
+        ))
     }
 
     fn marker_path(&self, source: &str, scope: BlobScope, namespace: &str) -> PathBuf {
@@ -418,131 +294,71 @@ fn same_path(left: &Path, right: &Path) -> Result<bool, String> {
     Ok(normalized_path(left)?.eq_ignore_ascii_case(&normalized_path(right)?))
 }
 
-fn load_marker(path: &Path) -> Result<MigrationMarker, String> {
-    let bytes = std::fs::read(path)
-        .map_err(|error| format!("could not read blob migration marker: {error}"))?;
-    serde_json::from_slice(&bytes)
-        .map_err(|error| format!("could not decode blob migration marker: {error}"))
-}
-
-fn save_marker(path: &Path, marker: &MigrationMarker) -> Result<(), String> {
-    let mut bytes = serde_json::to_vec_pretty(marker)
-        .map_err(|error| format!("could not encode blob migration marker: {error}"))?;
-    bytes.push(b'\n');
-    let temporary = path.with_extension("json.tmp");
-    std::fs::write(&temporary, bytes)
-        .map_err(|error| format!("could not write blob migration marker: {error}"))?;
-    std::fs::rename(&temporary, path)
-        .map_err(|error| format!("could not install blob migration marker: {error}"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    async fn custody(data: &Path) -> ResidentBlobCustody {
+        ResidentBlobCustody::open(data, &ResidentContentSettings::default())
+            .await
+            .unwrap()
+    }
+
+    /// Long-runs D88 (B-G5): a lane store never copied in, once copied on
+    /// open, is refused by name and left as it is; a marked one, an absent
+    /// one and the shared root pass.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn migration_is_verified_restart_safe_and_idempotent() {
+    async fn an_uncopied_lane_store_is_refused_by_name() {
         let temp = tempfile::tempdir().unwrap();
         let legacy_root = temp.path().join("old.blobs");
         let legacy = BlobStore::open(&legacy_root).await.unwrap();
-        let first = legacy
+        legacy
             .put_bytes_named(b"first legacy blob".to_vec(), b"old/first")
             .await
             .unwrap();
-        let second = legacy
-            .put_bytes_named(b"second legacy blob".to_vec(), b"old/second")
-            .await
-            .unwrap();
         legacy.shutdown().await.unwrap();
-        let mut expected = vec![first, second];
-        expected.sort_unstable();
-
         let scope = BlobScope::new([0x81; 32]);
-        let custody = ResidentBlobCustody::open(
-            &temp.path().join("data"),
-            &ResidentContentSettings {
-                gc_interval_seconds: 60,
-                ..ResidentContentSettings::default()
-            },
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            custody
-                .migrate_legacy_store(&legacy_root, scope, LEGACY_PERSONAL_LEASE)
-                .await
-                .unwrap(),
-            LegacyBlobMigration::Copied { blobs: 2 }
-        );
-        assert_eq!(
-            custody.blobs().leased_hashes(scope).await.unwrap(),
-            expected
-        );
+        let custody = custody(&temp.path().join("data")).await;
 
-        // Losing only the final marker models interruption after verified copy.
-        // The source remains, so the next run repeats idempotently and marks it.
+        let error = custody
+            .refuse_uncopied_store(&legacy_root, scope, LEGACY_PERSONAL_LEASE)
+            .unwrap_err();
+        assert_eq!(
+            error,
+            format!(
+                "{} is in an old form this build does not read ({STORE_BEFORE_CUSTODY}); \
+                 it is left as it is",
+                legacy_root.display()
+            )
+        );
+        assert!(custody.blobs().leased_hashes(scope).await.unwrap().is_empty());
+        assert!(!custody.migration_root.exists(), "nothing is written");
+
         let marker = custody.marker_path(
             &normalized_path(&legacy_root).unwrap(),
             scope,
             LEGACY_PERSONAL_LEASE,
         );
-        std::fs::remove_file(marker).unwrap();
-        assert_eq!(
+        std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        std::fs::write(&marker, b"{}").unwrap();
+        custody
+            .refuse_uncopied_store(&legacy_root, scope, LEGACY_PERSONAL_LEASE)
+            .unwrap();
+        let other = BlobScope::new([0x82; 32]);
+        assert!(
             custody
-                .migrate_legacy_store(&legacy_root, scope, LEGACY_PERSONAL_LEASE)
-                .await
-                .unwrap(),
-            LegacyBlobMigration::Copied { blobs: 2 }
+                .refuse_uncopied_store(&legacy_root, other, LEGACY_PERSONAL_LEASE)
+                .is_err(),
+            "a marker is per scope"
         );
-        assert_eq!(
-            custody
-                .migrate_legacy_store(&legacy_root, scope, LEGACY_PERSONAL_LEASE)
-                .await
-                .unwrap(),
-            LegacyBlobMigration::AlreadyComplete { blobs: 2 }
-        );
+        custody
+            .refuse_uncopied_store(&temp.path().join("missing"), scope, "legacy.evidence")
+            .unwrap();
+        let root = custody.root().to_path_buf();
+        custody
+            .refuse_uncopied_store(&root, scope, LEGACY_PERSONAL_LEASE)
+            .unwrap();
         drop(custody.blobs());
-        custody.shutdown().await.unwrap();
-
-        let reopened = ResidentBlobCustody::open(
-            &temp.path().join("data"),
-            &ResidentContentSettings {
-                gc_interval_seconds: 60,
-                ..ResidentContentSettings::default()
-            },
-        )
-        .await
-        .unwrap();
-        assert_eq!(reopened.bind_scope(scope).await.unwrap(), 2);
-        assert_eq!(
-            reopened.blobs().leased_hashes(scope).await.unwrap(),
-            expected
-        );
-        drop(reopened.blobs());
-        reopened.shutdown().await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn absent_source_does_not_claim_completion() {
-        let temp = tempfile::tempdir().unwrap();
-        let custody = ResidentBlobCustody::open(
-            &temp.path().join("data"),
-            &ResidentContentSettings::default(),
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            custody
-                .migrate_legacy_store(
-                    &temp.path().join("missing"),
-                    BlobScope::new([0x91; 32]),
-                    "legacy.evidence",
-                )
-                .await
-                .unwrap(),
-            LegacyBlobMigration::SourceAbsent
-        );
-        assert!(!custody.migration_root.exists());
         custody.shutdown().await.unwrap();
     }
 }

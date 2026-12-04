@@ -457,53 +457,20 @@ async fn a_bad_upload_never_reaches_the_store() {
         .is_empty());
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn legacy_migration_behaves_as_the_in_process_call_does() {
-    let temp = tempfile::tempdir().unwrap();
-    let legacy_root = temp.path().join("old.blobs");
-    let legacy = transport::BlobStore::open(&legacy_root).await.unwrap();
-    legacy.put_bytes_named(b"first".to_vec(), b"old/first").await.unwrap();
-    legacy.put_bytes_named(b"second".to_vec(), b"old/second").await.unwrap();
-    legacy.shutdown().await.unwrap();
-
-    let door = BlobDoor::new(custody(&temp.path().join("data")).await);
-    let mut app = open(&door, "knot-editor").unwrap();
-    bind(&mut *app, SCOPE, 1).unwrap();
-    let migrate = |namespace: &str, source: String| BlobOp::MigrateLegacy {
-        scope: hex32(&SCOPE),
-        namespace: namespace.into(),
-        source,
-    };
-    let source = legacy_root.display().to_string();
-    assert_eq!(
-        invoke(&mut *app, 2, migrate("legacy.knot", source.clone())).unwrap(),
-        BlobOutcome::Migration {
-            state: MigrationState::Copied,
-            blobs: 2
-        }
-    );
-    assert_eq!(
-        door.custody.blobs().leased_hashes(BlobScope::new(SCOPE)).await.unwrap().len(),
-        2
-    );
-    assert_eq!(
-        invoke(&mut *app, 3, migrate("legacy.knot", source.clone())).unwrap(),
-        BlobOutcome::Migration {
-            state: MigrationState::AlreadyComplete,
-            blobs: 2
-        }
-    );
-    let absent = temp.path().join("missing").display().to_string();
-    assert_eq!(
-        invoke(&mut *app, 4, migrate("legacy.knot", absent)).unwrap(),
-        BlobOutcome::Migration {
-            state: MigrationState::SourceAbsent,
-            blobs: 0
-        }
-    );
-    // The door's narrowings: a legacy namespace, an absolute path.
-    assert!(invoke(&mut *app, 5, migrate("knot.evidence", source)).is_err());
-    assert!(invoke(&mut *app, 6, migrate("legacy.knot", "relative/old.blobs".into())).is_err());
+/// Long-runs D88 (B-G5): the door's copy of an old lane store is gone; a call
+/// naming it is refused at decode, by its name. A current op is the control.
+#[test]
+fn the_legacy_migration_op_is_refused_by_name() {
+    let old = serde_json::json!({
+        "op": "migrate-legacy",
+        "scope": hex32(&SCOPE),
+        "namespace": "legacy.knot",
+        "source": "/old.blobs",
+    });
+    let error = serde_json::from_value::<BlobOp>(old).unwrap_err().to_string();
+    assert!(error.contains("unknown variant `migrate-legacy`"), "{error}");
+    let current = serde_json::json!({ "op": "bao-close", "resource": hex32(&[0; 32]) });
+    assert!(serde_json::from_value::<BlobOp>(current).is_ok());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

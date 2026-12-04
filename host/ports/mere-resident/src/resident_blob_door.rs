@@ -34,7 +34,7 @@ use chirograph::{
 use graphshell_door::blob_door::{
     BLOB_CALL_INTENT, BLOB_CUSTODY_ROUTE, BlobLedger, BlobOp, BlobOutcome, BlobRequest,
     CallOutcome, LEDGER_OUTCOMES, MAX_BAO_CURSORS, MAX_PART_BYTES,
-    MAX_UPLOAD_BYTES, MigrationState, ScopeLedger, hex32, parse_hex, parse_hex32,
+    MAX_UPLOAD_BYTES, ScopeLedger, hex32, parse_hex, parse_hex32,
 };
 use graphshell_host::endpoint_catalog::{
     ResidentEndpoint, ResidentEndpointCatalog, ResidentEndpointCatalogError,
@@ -48,7 +48,7 @@ use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use transport::blob_source::{BaoReader, BlobSource, StoreBlobSource, intervals_to_chunk_ranges};
 use transport::{BlobHash, BlobLease, BlobScope};
 
-use crate::resident_blobs::{LegacyBlobMigration, ResidentBlobCustody};
+use crate::resident_blobs::ResidentBlobCustody;
 
 const SESSION: &str = "mere.blob-custody/v1";
 const RESOURCE_LABEL: &str = "mere.blob-custody/v1";
@@ -459,39 +459,6 @@ impl BlobEndpoint {
                 let key = parse_hex32(&resource).map_err(|error| format!("resource: {error}"))?;
                 Ok(BlobOutcome::Bool {
                     value: self.streams.remove(&key).is_some(),
-                })
-            },
-            BlobOp::MigrateLegacy {
-                scope,
-                namespace,
-                source,
-            } => {
-                let scope = self.owned(&scope)?;
-                if !namespace.starts_with("legacy.") {
-                    return Err("a legacy migration's namespace must begin \"legacy.\"".into());
-                }
-                let source = std::path::PathBuf::from(source);
-                if !source.is_absolute() {
-                    return Err("a legacy store is named by an absolute path".into());
-                }
-                let migrated = run(custody.migrate_legacy_store(&source, scope, &namespace))?;
-                Ok(match migrated {
-                    LegacyBlobMigration::SourceAbsent => BlobOutcome::Migration {
-                        state: MigrationState::SourceAbsent,
-                        blobs: 0,
-                    },
-                    LegacyBlobMigration::AlreadyShared => BlobOutcome::Migration {
-                        state: MigrationState::AlreadyShared,
-                        blobs: 0,
-                    },
-                    LegacyBlobMigration::AlreadyComplete { blobs } => BlobOutcome::Migration {
-                        state: MigrationState::AlreadyComplete,
-                        blobs: blobs as u64,
-                    },
-                    LegacyBlobMigration::Copied { blobs } => BlobOutcome::Migration {
-                        state: MigrationState::Copied,
-                        blobs: blobs as u64,
-                    },
                 })
             },
         }

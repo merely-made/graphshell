@@ -151,14 +151,6 @@ pub enum BlobOp {
     },
     /// Drop a verified-read cursor. Answers [`BlobOutcome::Bool`].
     BaoClose { resource: String },
-    /// Copy an old per-lane blob store, read-only, under verified leases
-    /// named `namespace` (which must begin `legacy.`). Answers
-    /// [`BlobOutcome::Migration`].
-    MigrateLegacy {
-        scope: String,
-        namespace: String,
-        source: String,
-    },
 }
 
 /// What a call returned.
@@ -170,21 +162,9 @@ pub enum BlobOutcome {
     Hash { hash: String },
     MaybeHash { hash: Option<String> },
     Bool { value: bool },
-    Migration { state: MigrationState, blobs: u64 },
     /// A verified read is open: read `total_len` bytes at `resource` in order.
     Bao { resource: String, total_len: u64 },
     Refused { reason: String },
-}
-
-/// The result of considering one legacy store (the in-process
-/// `LegacyBlobMigration`, by name).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum MigrationState {
-    SourceAbsent,
-    AlreadyShared,
-    AlreadyComplete,
-    Copied,
 }
 
 /// One answered call.
@@ -575,25 +555,6 @@ impl BlobDoorClient {
             hash: hex32(&hash),
         })
         .await
-    }
-
-    pub async fn migrate_legacy(
-        &mut self,
-        scope: [u8; 32],
-        namespace: &str,
-        source: &str,
-    ) -> Result<(MigrationState, u64), BlobDoorError> {
-        match self
-            .call(BlobOp::MigrateLegacy {
-                scope: hex32(&scope),
-                namespace: namespace.into(),
-                source: source.into(),
-            })
-            .await?
-        {
-            BlobOutcome::Migration { state, blobs } => Ok((state, blobs)),
-            other => Err(unexpected("a migration", &other)),
-        }
     }
 
     /// Open a verified read of `ranges` of `hash` for `peer` in `scope`.

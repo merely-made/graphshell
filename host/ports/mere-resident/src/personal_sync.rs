@@ -17,7 +17,7 @@ use personae::{IdentityProvider, ProfileId};
 
 use crate::door::device_broker::{DeviceSurface, DeviceSurfaceHandle};
 use crate::door::identity_endpoint::TransferDecision;
-use crate::resident_blobs::{LEGACY_PERSONAL_LEASE, LegacyBlobMigration, ResidentBlobCustody};
+use crate::resident_blobs::{LEGACY_PERSONAL_LEASE, ResidentBlobCustody};
 use crate::resident_devices::DeviceDirectorySource;
 use crate::settings::{
     self as owner_settings, OwnerSettings, OwnerSettingsError, SyncOverrides,
@@ -155,24 +155,14 @@ pub async fn start<P: IdentityProvider + ?Sized>(
     blob_custody
         .reserve_scope(blob_scope)
         .map_err(|error| DeviceSyncError::Host(PersonalSyncHostError::Transport(error)))?;
-    let legacy_blob_root = store_path.with_extension("blobs");
-    match blob_custody
-        .migrate_legacy_store(&legacy_blob_root, blob_scope, LEGACY_PERSONAL_LEASE)
-        .await
-        .map_err(|error| DeviceSyncError::Host(PersonalSyncHostError::Transport(error)))?
-    {
-        LegacyBlobMigration::Copied { blobs } => tracing::info!(
-            source = %legacy_blob_root.display(),
-            blobs,
-            "imported the personal graph's old blob store into resident custody"
-        ),
-        LegacyBlobMigration::AlreadyComplete { blobs } => tracing::debug!(
-            source = %legacy_blob_root.display(),
-            blobs,
-            "personal graph blob migration remains verified"
-        ),
-        LegacyBlobMigration::SourceAbsent | LegacyBlobMigration::AlreadyShared => {},
-    }
+    // The graph's old per-lane store: refused by name unless it was copied in.
+    blob_custody
+        .refuse_uncopied_store(
+            &store_path.with_extension("blobs"),
+            blob_scope,
+            LEGACY_PERSONAL_LEASE,
+        )
+        .map_err(|error| DeviceSyncError::Host(PersonalSyncHostError::Transport(error)))?;
     blob_custody
         .bind_scope(blob_scope)
         .await

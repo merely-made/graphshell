@@ -19,7 +19,7 @@ use mere_resident::door::resident_identity::ResidentIdentity;
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use ostiary::app_admission::AppId;
 use ostiary::declaration::{AppDeclaration, NamePattern};
-use graphshell_door::blob_door::{BLOB_CUSTODY_ROUTE, BlobDoorClient, BlobDoorError, MigrationState};
+use graphshell_door::blob_door::{BLOB_CUSTODY_ROUTE, BlobDoorClient, BlobDoorError};
 use dramatis::view::{
     AgentListenerView, CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView,
     VaultView,
@@ -116,8 +116,8 @@ async fn connect(endpoint: &str, app: &str) -> Result<BlobDoorClient, BlobDoorEr
 }
 
 /// A granted application holds scoped leases on the resident's blob store over
-/// the real door: put in parts, lease, read back, serve authority, migrate a
-/// legacy store, and be cut off by revocation. An ungranted application never
+/// the real door: put in parts, lease, read back, serve authority, and be cut
+/// off by revocation. An ungranted application never
 /// reaches the route and a second granted one cannot take the first's scope.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_granted_application_holds_scoped_leases_over_the_door() {
@@ -155,21 +155,6 @@ async fn a_granted_application_holds_scoped_leases_over_the_door() {
 
     let mut app = connect(&endpoint, "blob-fixture").await.unwrap();
     assert_eq!(app.bind_scope(SCOPE).await.unwrap(), 0);
-
-    // A legacy store, migrated under the application's scope.
-    let legacy_root = temp.path().join("old.blobs");
-    let legacy = transport::BlobStore::open(&legacy_root).await.unwrap();
-    legacy.put_bytes_named(b"old evidence".to_vec(), b"old/a").await.unwrap();
-    legacy.shutdown().await.unwrap();
-    let source = legacy_root.display().to_string();
-    assert_eq!(
-        app.migrate_legacy(SCOPE, "legacy.fixture", &source).await.unwrap(),
-        (MigrationState::Copied, 1)
-    );
-    assert_eq!(
-        app.migrate_legacy(SCOPE, "legacy.fixture", &source).await.unwrap(),
-        (MigrationState::AlreadyComplete, 1)
-    );
 
     // A put across several parts, a read through resource chunks, a lease.
     let bytes: Vec<u8> = (0..200_000u32).map(|n| (n % 253) as u8).collect();
