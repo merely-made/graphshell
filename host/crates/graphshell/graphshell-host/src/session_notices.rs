@@ -211,7 +211,7 @@ mod tests {
                 subject: viewer().master_public_key().to_bytes(),
                 delegations: vec![grant()],
             },
-            facts: SessionFacts::new(b"mere/graphshell/v1", CarrierKind::P2panda),
+            facts: SessionFacts::new(b"mere/graphshell/v1", CarrierKind::Iroh),
             limits: Default::default(),
         }
     }

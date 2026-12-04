@@ -389,7 +389,7 @@ async fn iroh_admits_the_authenticated_viewer_before_application_bytes() {
     .expect("projection accept path")
     .expect("projection session admitted");
     assert_eq!(session.principal.subject, subject);
-    assert_eq!(session.facts.transport, CarrierKind::P2panda);
+    assert_eq!(session.facts.transport, CarrierKind::Iroh);
     assert_eq!(
         session.facts.authenticated_initiator,
         Some(client_peer.to_bytes()),

@@ -364,7 +364,7 @@ mod tests {
 
     /// What the responder observed for that same connection.
     fn facts() -> SessionFacts {
-        SessionFacts::new(PROJECTION_PROTOCOL, CarrierKind::P2panda)
+        SessionFacts::new(PROJECTION_PROTOCOL, CarrierKind::Iroh)
     }
 
     fn hello_from<P: IdentityProvider>(
@@ -541,7 +541,7 @@ mod tests {
         );
 
         let elsewhere =
-            SessionFacts::authenticated(PROJECTION_PROTOCOL, CarrierKind::P2panda, [42; 32]);
+            SessionFacts::authenticated(PROJECTION_PROTOCOL, CarrierKind::Iroh, [42; 32]);
         let (_, outcome) = admit_session(
             &policy(),
             &RevocationLedger::default(),
