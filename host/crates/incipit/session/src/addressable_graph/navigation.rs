@@ -78,11 +78,10 @@ async fn row<B: Backend, T: serde::de::DeserializeOwned>(
     let digest = hashes
         .get(idx)
         .ok_or_else(|| fail("navigation index out of bounds"))?;
-    let data = store
-        .required(&store.key(&format!("navigation/{kind}/{digest}")))
-        .await?;
+    let key = store.key(&format!("navigation/{kind}/{digest}"));
+    let data = store.required(&key).await?;
     *bytes += data.len();
-    checked(&data, digest)
+    checked(&data, digest).map_err(|error| named(&key, error))
 }
 pub(super) async fn load<B: Backend>(
     store: &AddressableGraphStore<B>,

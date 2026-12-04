@@ -140,7 +140,12 @@ mod tests {
     fn semantic_edges_project_experience_edges_do_not() {
         // A semantic edge carries a predicate IRI and joins the RDF-projecting ring.
         let mut cites = EdgePayload::new();
-        cites.assert_relation(crate::workspace::iri(mere::profile::core::ids::REL_CITES));
+        cites.assert_relation_with_context(
+            crate::workspace::iri(mere::profile::core::ids::REL_CITES),
+            None,
+            Some("urn:test:asserter".into()),
+            None,
+        );
         assert_eq!(
             Predicated::predicate(&cites),
             Some(mere::profile::core::iri(

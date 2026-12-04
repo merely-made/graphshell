@@ -60,8 +60,8 @@ pub enum CapturedDelta {
         position: [f32; 2],
     },
     /// A non-semantic surface relation by IRI. Entries written before L7
-    /// name it as `assertion`, by family and sub-kind, and read as the IRI
-    /// they meant (declared-lens D17).
+    /// name it as `assertion`, by family and sub-kind: the alias routes them
+    /// to the claim's reader, which refuses them by name (long-runs D82).
     ReplayAssertRelationByIds {
         from_id: String,
         to_id: String,
@@ -298,10 +298,13 @@ pub enum CapturedDelta {
 }
 
 impl CapturedDelta {
-    /// What this captured record replays as: the graph-kernel delta it folds
-    /// back into, an explicit skip (pre-phase-2 inline imagery, which has no
-    /// live equivalent), or a malformed record. The one place these are told apart.
-    pub fn replay(&self) -> Replay {
+    /// What this captured record replays as, with `author` the asserter of
+    /// the relations it asserts (its journal entry's author): the
+    /// graph-kernel delta it folds back into, an explicit skip (pre-phase-2
+    /// inline imagery, which has no live equivalent), or a malformed record.
+    /// The one place these are told apart.
+    pub fn replay_as(&self, author: &super::Author) -> Replay {
+        let asserter_iri = author.asserter_iri();
         Replay::Apply(match self {
             Self::ReplayAddNodeWithIdIfMissing { id, url, position } => {
                 GraphDelta::ReplayAddNodeWithIdIfMissing {
@@ -318,7 +321,7 @@ impl CapturedDelta {
                 from_id: parse_uuid(from_id),
                 to_id: parse_uuid(to_id),
                 relation: relation.clone(),
-                asserter_iri: mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI.into(),
+                asserter_iri: asserter_iri.clone(),
             },
             Self::ReplayRemoveNodeById { node_id } => GraphDelta::ReplayRemoveNodeById {
                 node_id: parse_uuid(node_id),
@@ -529,7 +532,7 @@ impl CapturedDelta {
                 from_id: parse_uuid(from_id),
                 to_id: parse_uuid(to_id),
                 predicate: predicate.clone(),
-                asserter_iri: mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI.into(),
+                asserter_iri: asserter_iri.clone(),
             },
             Self::ReplayAssertSemanticPredicateByIds {
                 from_id,
@@ -539,7 +542,7 @@ impl CapturedDelta {
                 from_id: parse_uuid(from_id),
                 to_id: parse_uuid(to_id),
                 predicate: predicate.clone(),
-                asserter_iri: mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI.into(),
+                asserter_iri: asserter_iri.clone(),
             },
             Self::ReplayAppendFrameLayoutHintById { node_id, hint } => {
                 GraphDelta::ReplayAppendFrameLayoutHintById {
@@ -648,20 +651,6 @@ impl CapturedDelta {
                 }
             },
         })
-    }
-    /// Replay old assertion records with their journal's attribution envelope.
-    /// Exact captures need the baseline-aware journal methods to recover minting authors.
-    pub fn replay_as(&self, author: &super::Author) -> Replay {
-        let mut replay = self.replay();
-        if let Replay::Apply(
-            GraphDelta::ReplayAssertRelationByIds { asserter_iri, .. }
-            | GraphDelta::ReplayAssertSemanticPredicateByIds { asserter_iri, .. }
-            | GraphDelta::ReplaySetEdgeSemanticPredicateByIds { asserter_iri, .. },
-        ) = &mut replay
-        {
-            *asserter_iri = author.asserter_iri();
-        }
-        replay
     }
 }
 
@@ -861,9 +850,11 @@ where
     // A refused or malformed entry is dropped and replay goes on; scratch
     // replays over merge candidates accept that. Where the entries are the authority, use the
     // checked twin.
+    // The graph's own write author asserts what the entries assert.
+    let author = graph.write_author().clone();
     let _ = replay_outcomes_onto(
         graph,
-        deltas.into_iter().map(|delta| delta.replay()),
+        deltas.into_iter().map(|delta| delta.replay_as(&author)),
         OnRefusal::Drop,
     );
 }
@@ -878,15 +869,16 @@ pub fn replay_captured_deltas_onto_checked<I>(
 where
     I: IntoIterator<Item = CapturedDelta>,
 {
+    let author = graph.write_author().clone();
     replay_outcomes_onto(
         graph,
-        deltas.into_iter().map(|delta| delta.replay()),
+        deltas.into_iter().map(|delta| delta.replay_as(&author)),
         OnRefusal::Stop,
     )
 }
 
-/// Quiet replay with an author for old assertion records lacking stored attribution.
-/// Exact statement captures retain their original attributed source.
+/// Quiet replay with `author` asserting what the entries assert. Exact
+/// statement captures retain their original attributed source.
 pub fn replay_captured_deltas_as_onto<I>(graph: &mut Graph, author: &super::Author, deltas: I)
 where
     I: IntoIterator<Item = CapturedDelta>,
@@ -901,17 +893,11 @@ where
 /// Attribution outlives a handle's removal so an undo keeps its original source:
 /// what a kernel replay carries from entry to entry (engine split D251).
 #[derive(Clone)]
-pub struct ReplayAttribution(
-    BTreeMap<String, String>,
-    super::legacy_family_attribution::LegacyFamilyAttribution,
-);
+pub struct ReplayAttribution(BTreeMap<String, String>);
 
 impl ReplayAttribution {
     pub(crate) fn from_baseline(graph: &Graph) -> Self {
-        let mut attribution = Self(
-            BTreeMap::new(),
-            super::legacy_family_attribution::LegacyFamilyAttribution::from_baseline(graph),
-        );
+        let mut attribution = Self(BTreeMap::new());
         attribution.observe_graph(graph);
         attribution
     }
@@ -925,18 +911,11 @@ impl ReplayAttribution {
             .chain(graph.resources.inner().edge_weights().map(|edge| &**edge))
         {
             for statement in edge.assertions() {
-                if statement.statement_id.starts_with(
-                    super::legacy_family_attribution::LEGACY_FAMILY_ASSERTION_ID_PREFIX,
-                ) {
-                    continue;
+                if let Some(source) = &statement.provenance_iri {
+                    self.0
+                        .entry(statement.statement_id.clone())
+                        .or_insert_with(|| source.clone());
                 }
-                self.0
-                    .entry(statement.statement_id.clone())
-                    .or_insert_with(|| {
-                        statement.provenance_iri.clone().unwrap_or_else(|| {
-                            mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI.into()
-                        })
-                    });
             }
         }
     }
@@ -953,7 +932,6 @@ impl ReplayAttribution {
             graph.clear_handle_index();
             graph.bump_revision();
         }
-        self.1.repair_checkpoint(graph);
     }
 
     fn repair_edges<N: portolan::Identified>(
@@ -971,21 +949,10 @@ impl ReplayAttribution {
     }
 
     fn repair_payload(&self, payload: &mut super::EdgePayload) -> bool {
-        let unknown = mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI;
         let mut changed = false;
         for statement in &mut payload.assertions.statements {
-            if statement
-                .statement_id
-                .starts_with(super::legacy_family_attribution::LEGACY_FAMILY_ASSERTION_ID_PREFIX)
-            {
-                continue;
-            }
-            if statement
-                .provenance_iri
-                .as_deref()
-                .is_none_or(|source| source == unknown)
+            if statement.provenance_iri.is_none()
                 && let Some(source) = self.0.get(&statement.statement_id)
-                && statement.provenance_iri.as_deref() != Some(source.as_str())
             {
                 statement.provenance_iri = Some(source.clone());
                 changed = true;
@@ -1009,14 +976,6 @@ impl ReplayAttribution {
         {
             for edge in rows {
                 for statement in edge.retained_assertions_mut() {
-                    if statement.statement_id.starts_with(
-                        super::legacy_family_attribution::LEGACY_FAMILY_ASSERTION_ID_PREFIX,
-                    ) {
-                        // This structural ID's original actor is tracked by
-                        // pair + kind across old replay events. A snapshot
-                        // writer is not its source.
-                        continue;
-                    }
                     let original =
                         self.0
                             .entry(statement.statement_id.clone())
@@ -1061,7 +1020,7 @@ where
                 },
                 Replay::Malformed(_) => continue,
             };
-            let legacy_assertion = matches!(
+            let claim = matches!(
                 delta,
                 GraphDelta::ReplayAssertRelationByIds { .. }
                     | GraphDelta::ReplayAssertSemanticPredicateByIds { .. }
@@ -1072,8 +1031,7 @@ where
             {
                 return Err(ReplayRefused { position, reason });
             }
-            attribution.1.observe_delta(graph, entry);
-            if legacy_assertion {
+            if claim {
                 attribution.observe_graph(graph);
             }
         }
@@ -1414,7 +1372,10 @@ mod tests {
         let restored = by_name(&delta);
         assert_eq!(restored, delta, "an old journal entry still reads");
         assert!(
-            matches!(restored.replay(), Replay::Skip),
+            matches!(
+                restored.replay_as(&mere::model::Author::user()),
+                Replay::Skip
+            ),
             "it has no live delta: the pixels are dropped, not restored"
         );
     }
@@ -2943,13 +2904,15 @@ mod resource_capture_tests {
             },
         ];
         for delta in &writes {
-            apply_graph_delta(&mut graph, delta.replay().into_write().unwrap());
+            let delta = delta.replay_as(graph.write_author()).into_write().unwrap();
+            apply_graph_delta(&mut graph, delta);
         }
         let recorded = seen.lock().unwrap().clone();
         assert_eq!(recorded.len(), 4);
         let revision = graph.revision();
         for delta in &recorded {
-            apply_graph_delta(&mut graph, delta.replay().into_write().unwrap());
+            let delta = delta.replay_as(graph.write_author()).into_write().unwrap();
+            apply_graph_delta(&mut graph, delta);
         }
         assert_eq!(
             seen.lock().unwrap().len(),

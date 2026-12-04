@@ -470,7 +470,10 @@ mod tests {
             "the incoming relation joins the live one"
         );
         assert!(
-            edits.iter().all(|edit| edit.replay().into_write().is_ok()),
+            edits.iter().all(|edit| edit
+                .replay_as(&crate::graph::Author::user())
+                .into_write()
+                .is_ok()),
             "every edit has a replay form, so a session can journal it"
         );
     }

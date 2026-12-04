@@ -187,14 +187,7 @@ impl Graph {
         }
         let payloads: Vec<_> = edges
             .iter()
-            .enumerate()
-            .map(|(ordinal, edge)| {
-                super::snapshot::payload_from_persisted_at(
-                    edge,
-                    super::GraphStratum::Resource,
-                    ordinal,
-                )
-            })
+            .map(super::snapshot::payload_from_persisted)
             .collect();
         let delta = self.resources.replace_edges(from, to, payloads)?;
         self.bump_revision();

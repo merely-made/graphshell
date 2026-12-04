@@ -11,8 +11,9 @@ use mere::profile::core::ids;
 use uuid::Uuid;
 
 /// Captured deltas as engines before L7 wrote them, the assertion by family
-/// and sub-kind name with the retired decay slot (JSON); the binary forms are
-/// the same deltas written in today's shape (declared-lens D17).
+/// and sub-kind name with the retired decay slot (JSON), refused by name
+/// (long-runs D82); the binary forms are the same deltas written in today's
+/// shape.
 const LEGACY_JSON: &[u8] = include_bytes!("fixtures/captured-with-decay.json");
 const LEGACY_POSTCARD: &[u8] = include_bytes!("fixtures/captured-with-decay.postcard");
 const LEGACY_RKYV: &[u8] = include_bytes!("fixtures/captured-with-decay.rkyv");
@@ -47,9 +48,25 @@ fn assert_cleaned_fixture(deltas: &[CapturedDelta]) {
     ));
 }
 
+fn current_deltas() -> Vec<CapturedDelta> {
+    postcard::from_bytes(LEGACY_POSTCARD).expect("postcard")
+}
+
 #[test]
-fn baseline_json_postcard_and_rkyv_captured_deltas_decode_without_decay() {
-    let json: Vec<CapturedDelta> = serde_json::from_slice(LEGACY_JSON).expect("legacy JSON");
+fn pre_l7_json_deltas_are_refused_by_name() {
+    let error = serde_json::from_slice::<Vec<CapturedDelta>>(LEGACY_JSON)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains(
+            "in an old form this build does not read (relations named by family and sub-kind)"
+        ),
+        "{error}"
+    );
+}
+
+#[test]
+fn postcard_and_rkyv_captured_deltas_decode_without_decay() {
     let postcard: Vec<CapturedDelta> = postcard::from_bytes(LEGACY_POSTCARD).expect("postcard");
     let mut aligned = rkyv::util::AlignedVec::<16>::new();
     aligned.extend_from_slice(LEGACY_RKYV);
@@ -57,24 +74,22 @@ fn baseline_json_postcard_and_rkyv_captured_deltas_decode_without_decay() {
         rkyv::from_bytes::<Vec<CapturedDelta>, rkyv::rancor::Error>(&aligned)
             .expect("rkyv archive");
 
-    assert_cleaned_fixture(&json);
     assert_cleaned_fixture(&postcard);
     assert_cleaned_fixture(&archived);
-    assert_eq!(postcard, json);
-    assert_eq!(archived, json);
+    assert_eq!(archived, postcard);
 
-    let rewritten = postcard::to_allocvec(&json).expect("rewrite positional journal");
+    let rewritten = postcard::to_allocvec(&postcard).expect("rewrite positional journal");
     assert_eq!(rewritten, LEGACY_POSTCARD);
-    let rewritten = rkyv::to_bytes::<rkyv::rancor::Error>(&json).expect("rewrite archive");
+    let rewritten = rkyv::to_bytes::<rkyv::rancor::Error>(&postcard).expect("rewrite archive");
     assert_eq!(
         rkyv::from_bytes::<Vec<CapturedDelta>, rkyv::rancor::Error>(&rewritten).unwrap(),
-        json
+        postcard
     );
 }
 
 #[test]
-fn legacy_json_assertion_replays_and_new_captured_json_omits_decay() {
-    let legacy: Vec<CapturedDelta> = serde_json::from_slice(LEGACY_JSON).expect("legacy JSON");
+fn captured_assertions_replay_and_new_captured_json_omits_decay() {
+    let legacy = current_deltas();
     let from_id = Uuid::from_u128(1);
     let to_id = Uuid::from_u128(2);
     let mut graph = Graph::new();
@@ -124,17 +139,4 @@ fn legacy_json_assertion_replays_and_new_captured_json_omits_decay() {
             serde_json::from_value(serde_json::to_value(delta).unwrap()).unwrap();
         assert_eq!(&again, delta);
     }
-}
-
-/// Writes the positional fixture from the JSON one; run once when the
-/// record shape moves.
-#[test]
-#[ignore = "writes the fixture"]
-fn write_captured_postcard_fixture() {
-    let json: Vec<CapturedDelta> = serde_json::from_slice(LEGACY_JSON).unwrap();
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/src/graph/capture/fixtures/captured-with-decay.postcard"
-    );
-    std::fs::write(path, postcard::to_allocvec(&json).unwrap()).unwrap();
 }

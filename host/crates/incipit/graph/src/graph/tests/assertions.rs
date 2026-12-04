@@ -4,10 +4,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Independent assertion identities and legacy attribution.
+//! Independent assertion identities.
 
 use super::super::*;
-use mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI;
 
 fn claim(asserter: &str, time: u64) -> SemanticStatementSpec {
     SemanticStatementSpec {
@@ -125,56 +124,4 @@ fn legacy_insert_api_deduplicates_by_asserter_too() {
     assert_eq!(data.statements[0].statement_id, first_id);
     assert_eq!(data.statements[0].asserted_at_ms, Some(300));
     assert_eq!(data.statements[1], second);
-}
-
-#[test]
-fn legacy_attribution_preserves_known_provenance_ids_and_times() {
-    let mut unknown = SemanticStatement {
-        statement_id: "urn:mere:statement:legacy".to_string(),
-        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).to_string(),
-        label: Some("historic claim".to_string()),
-        graph_scope: GraphScope::Source,
-        provenance_iri: None,
-        asserted_at_ms: Some(77),
-        first_asserted_ms: Some(77),
-        withdrawn: None,
-        basis: Default::default(),
-    };
-    let mut expected = unknown.clone();
-    expected.provenance_iri = Some(UNKNOWN_LEGACY_ASSERTER_IRI.to_string());
-    assert!(unknown.normalize_legacy_asserter());
-    assert_eq!(unknown, expected);
-    assert!(
-        !unknown.normalize_legacy_asserter(),
-        "normalization is idempotent"
-    );
-
-    let mut known = SemanticStatement {
-        provenance_iri: Some("https://people.test/alice".to_string()),
-        ..expected
-    };
-    let known_before = known.clone();
-    assert!(!known.normalize_legacy_asserter());
-    assert_eq!(
-        known, known_before,
-        "known attribution is the positive control"
-    );
-
-    let mut data = SemanticData::default();
-    assert!(data.push_persisted_statement(unknown.clone()));
-    let asserted = data.assert_statement(SemanticStatementSpec {
-        predicate: unknown.predicate,
-        graph_scope: unknown.graph_scope,
-        provenance_iri: known.provenance_iri,
-        asserted_at_ms: Some(88),
-        label: None,
-        basis: Default::default(),
-    });
-    assert_ne!(asserted.statement_id, unknown.statement_id);
-    assert_eq!(
-        data.statements.len(),
-        2,
-        "a known asserter keeps its own record"
-    );
-    assert_eq!(data.statements[0].asserted_at_ms, Some(77));
 }

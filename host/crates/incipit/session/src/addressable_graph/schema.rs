@@ -174,6 +174,17 @@ pub(super) fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, StoreE
 pub(super) fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, StoreError> {
     serde_json::from_slice(bytes).map_err(|e| fail(e.to_string()))
 }
+/// A record at `key` that did not decode: refused by name when it is in an
+/// old form (long-runs D77, D82).
+pub(super) fn named(key: &str, error: StoreError) -> StoreError {
+    match &error {
+        StoreError::Codec(text) => match kernel::old_form::form_in(text) {
+            Some(form) => fail(kernel::old_form::refusal(key, form)),
+            None => error,
+        },
+        _ => error,
+    }
+}
 pub(super) fn hash(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
 }
@@ -262,12 +273,12 @@ impl<B: Backend> AddressableGraphStore<B> {
     }
     /// The record `row` names, decoded as its catalog's `version` wrote it.
     pub(super) async fn node(&self, row: &IndexRow, version: u8) -> Result<StoredNode, StoreError> {
-        let bytes = self
-            .required(&self.record_key(row.address, &row.hash))
-            .await?;
+        let key = self.record_key(row.address, &row.hash);
+        let bytes = self.required(&key).await?;
         match version {
             1 => checked::<StoredNodeV1>(&bytes, &row.hash).map(StoredNode::from),
             _ => checked(&bytes, &row.hash),
         }
+        .map_err(|error| named(&key, error))
     }
 }

@@ -340,7 +340,7 @@ fn frozen_wire_accepts_known_default_metadata_but_retained_owner_cannot_drop_it(
         .find(|f| f.facet == frozen_selection::FROZEN_SELECTION)
         .unwrap();
     let mut value: serde_json::Value = serde_json::from_str(&facet.value_json).unwrap();
-    value["statements"][0]["assertions"][0]["recognized_sub_kind"] = serde_json::Value::Null;
+    value["statements"][0]["assertions"][0]["withdrawn"] = serde_json::Value::Null;
     facet.value_json = value.to_string();
     let mut receiver = Graph::new();
     assert!(
@@ -351,7 +351,7 @@ fn frozen_wire_accepts_known_default_metadata_but_retained_owner_cannot_drop_it(
     value["statements"][0]["assertions"][0]
         .as_object_mut()
         .unwrap()
-        .remove("recognized_sub_kind");
+        .remove("withdrawn");
     record
         .facets
         .iter_mut()

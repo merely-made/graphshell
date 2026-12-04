@@ -514,7 +514,12 @@ fn summary_free_read_keeps_traversal_members_without_copying_event_history() {
         ),
     ] {
         let mut exact = mere::model::EdgePayload::new();
-        assert!(exact.assert_relation(&assertion.predicate));
+        assert!(exact.assert_relation_with_context(
+            &assertion.predicate,
+            None,
+            Some("urn:test:asserter".into()),
+            None
+        ));
         assert_eq!(exact.assertions().len(), 1);
         let (members, summaries) = legacy_data(RelationRef::Resource(&exact), true);
         assert!(members.is_empty());

@@ -37,7 +37,12 @@ fn checked_snapshot_recorded_loader_preserves_same_host_resource_containment_and
         mere::profile::core::ids::REL_CONTAINMENT_DOMAIN,
         mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
     ] {
-        resource_relation.assert_relation(mere::profile::core::iri(sub_kind));
+        resource_relation.assert_relation_with_context(
+            mere::profile::core::iri(sub_kind),
+            None,
+            Some("urn:test:asserter".into()),
+            None,
+        );
     }
     assert!(graph.set_resource_edges_between(
         child_resource.id(),

@@ -5,17 +5,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! A surface edge as a snapshot and a journal store it (declared-lens D22):
-//! the engine's persisted edge, the pair's traversal events, and the
-//! arrangement sidecar engines before L7 wrote, read and never written (D17).
-//! JSON writes the pair, the records and any traversal, flat as before; a
-//! positional format keeps every field in place.
+//! the engine's persisted edge, the pair's traversal events, and the slot of
+//! the arrangement sidecar engines before L7 wrote. JSON writes the pair, the
+//! records and any traversal, flat as before; a positional format keeps every
+//! field in place. A row holding any sidecar's names is an old form, refused
+//! by name (long-runs D82).
 
 use std::ops::{Deref, DerefMut};
 
-use mere::model::relation::legacy;
 use mere::model::{
-    EdgePayload, GraphStratum, PersistedEdge, PersistedSemanticEdgeData,
-    PersistedSemanticStatement, PersistedSubKinds, edge_decode, edge_encode,
+    PersistedEdge, PersistedSemanticEdgeData, PersistedSemanticStatement, PersistedSubKinds,
+    edge_decode, edge_encode,
 };
 use rkyv::{Archive, Deserialize, Serialize};
 
@@ -27,8 +27,8 @@ use crate::workspace;
 pub struct PersistedSurfaceEdge {
     pub edge: PersistedEdge,
     pub traversal: Option<TraversalData>,
-    /// Legacy arrangement sidecar by sub-kind name: read when the edge has no
-    /// records, never written.
+    /// Legacy arrangement sidecar's slot: never written, refused when it
+    /// holds names.
     pub arrangement: Option<PersistedSubKinds>,
 }
 
@@ -171,11 +171,11 @@ impl serde::Serialize for PersistedSurfaceEdge {
 }
 
 impl<'de> serde::Deserialize<'de> for PersistedSurfaceEdge {
-    /// Reads every shape engines wrote; `families` and the other enum-named
-    /// fields before L7 are not read (D17).
+    /// Reads the current shape. A row holding the sidecars engines wrote
+    /// before L7 is refused by name (long-runs D82).
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let w = Wire::deserialize(deserializer)?;
-        Ok(Self {
+        let edge = Self {
             edge: PersistedEdge {
                 from_node_id: w.from_node_id,
                 to_node_id: w.to_node_id,
@@ -187,80 +187,28 @@ impl<'de> serde::Deserialize<'de> for PersistedSurfaceEdge {
             },
             traversal: w.traversal,
             arrangement: w.arrangement,
-        })
+        };
+        if edge.has_legacy_assertion_data() {
+            return Err(crate::old_form::refuse(crate::old_form::FAMILY_NAMES));
+        }
+        Ok(edge)
     }
 }
 
 /// A surface edge from its persisted form, classified by the workspace vocabulary.
-pub fn surface_edge_from_persisted_at(
-    pedge: &PersistedSurfaceEdge,
-    stratum: GraphStratum,
-    ordinal: usize,
-) -> SurfaceEdge {
-    let mut edge = SurfaceEdge::new();
-    restore_surface_edge_at(&mut edge, pedge, stratum, ordinal);
-    edge
-}
-
-/// [`surface_edge_from_persisted_at`] at the first ordinal of the surface.
 pub fn surface_edge_from_persisted(pedge: &PersistedSurfaceEdge) -> SurfaceEdge {
-    surface_edge_from_persisted_at(pedge, GraphStratum::Surface, 0)
+    let mut edge = SurfaceEdge::new();
+    restore_surface_edge(&mut edge, pedge);
+    edge
 }
 
 /// Merge a persisted edge into `edge`; report structural insertions.
 pub fn restore_surface_edge(edge: &mut SurfaceEdge, pedge: &PersistedSurfaceEdge) -> usize {
-    restore_surface_edge_at(edge, pedge, GraphStratum::Surface, 0)
-}
-
-pub fn restore_surface_edge_at(
-    edge: &mut SurfaceEdge,
-    pedge: &PersistedSurfaceEdge,
-    stratum: GraphStratum,
-    ordinal: usize,
-) -> usize {
     edge.payload.set_vocabulary(workspace::vocabulary());
-    let mut changes = edge_decode::restore_payload_at(&mut edge.payload, pedge, stratum, ordinal);
-    if pedge.assertions.is_none() {
-        changes += restore_legacy_arrangement(&mut edge.payload, pedge, stratum, ordinal);
-    }
+    let changes = edge_decode::restore_persisted_payload(&mut edge.payload, pedge);
     if let Some(traversal) = &pedge.traversal {
         edge.traversal = Some(traversal.clone());
     }
-    changes
-}
-
-/// The arrangement sidecar's names as workspace predicates, under the
-/// one-time legacy ids the engine gives its own sidecars. A name that is not
-/// a workspace term (a retired arrangement kind) is dropped.
-fn restore_legacy_arrangement(
-    payload: &mut EdgePayload,
-    pedge: &PersistedSurfaceEdge,
-    stratum: GraphStratum,
-    ordinal: usize,
-) -> usize {
-    let Some(sidecar) = &pedge.arrangement else {
-        return 0;
-    };
-    let mut changes = 0;
-    for name in &sidecar.sub_kinds {
-        let predicate = legacy::predicate_iri("Arrangement", name);
-        if !workspace::is_workspace_term(&predicate) || !payload.assert_relation(&predicate) {
-            continue;
-        }
-        changes += 1;
-        let id = edge_decode::legacy_assertion_id(pedge, stratum, ordinal, &predicate);
-        if let Some(record) = payload
-            .assertions
-            .statements
-            .iter_mut()
-            .rev()
-            .find(|s| s.predicate == predicate)
-        {
-            record.statement_id = id;
-            record.normalize_legacy_asserter();
-        }
-    }
-    payload.assertions.rebuild_compat();
     changes
 }
 

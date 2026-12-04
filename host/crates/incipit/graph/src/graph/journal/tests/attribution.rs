@@ -7,7 +7,7 @@
 use super::*;
 
 #[test]
-fn legacy_journal_assertions_use_each_entry_author_on_full_and_prefix_replay() {
+fn journal_assertions_use_each_entry_author_on_full_and_prefix_replay() {
     let mut journal = GraphJournal::new();
     journal.record(add(1, "https://a.test/"));
     journal.record(add(2, "https://b.test/"));
@@ -70,17 +70,14 @@ fn legacy_journal_assertions_use_each_entry_author_on_full_and_prefix_replay() {
     assert_eq!(attributions(&prefix), full_attributions);
     let unattributed =
         replay_captured_deltas(journal.entries().iter().map(|entry| entry.delta.clone()));
-    let legacy_attributions = attributions(&unattributed);
+    let unattributed = attributions(&unattributed);
+    let own = Graph::new().write_author().asserter_iri();
     assert_eq!(
-        legacy_attributions.len(),
+        unattributed.len(),
         2,
-        "without envelopes attribution remains unknown"
+        "without envelopes the graph's own author asserts"
     );
-    assert!(
-        legacy_attributions
-            .iter()
-            .all(|(_, iri)| iri == mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI)
-    );
+    assert!(unattributed.iter().all(|(_, iri)| iri == &own));
 }
 
 #[test]
@@ -132,7 +129,7 @@ fn exact_statement_capture_preserves_source_over_journal_recorder() {
 }
 
 #[test]
-fn legacy_exact_capture_attribution_matches_checkpoint_replay() {
+fn exact_capture_attribution_matches_checkpoint_replay() {
     use crate::graph::SemanticStatementSpec;
 
     let recorder = Author::engine("legacy-extractor", "1");
@@ -157,28 +154,6 @@ fn legacy_exact_capture_attribution_matches_checkpoint_replay() {
         let old_statement = &mut old_edges[0].retained_assertions_mut()[0];
         old_statement.statement_id = "legacy-exact-handle".into();
         old_statement.provenance_iri = source.map(str::to_owned);
-        if source.is_none() {
-            let exact = CapturedDelta::ReplaySetEdgesByIds {
-                from_id: Uuid::from_u128(1).to_string(),
-                to_id: Uuid::from_u128(2).to_string(),
-                edges: old_edges.clone(),
-            };
-            let mut baseline = template.clone();
-            super::super::super::capture::replay_captured_deltas_onto(
-                &mut baseline,
-                [exact.clone()],
-            );
-            let mut baseline_journal = GraphJournal::new();
-            baseline_journal.record_as(recorder.clone(), exact);
-            baseline_journal.replay_from(Seq(0), &mut baseline).unwrap();
-            assert_eq!(
-                baseline.persisted_edges_between(from, to)[0].retained_assertions()[0]
-                    .provenance_iri
-                    .as_deref(),
-                Some(mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI),
-                "an unattributed baseline handle stays unknown"
-            );
-        }
         let mut journal = GraphJournal::new();
         journal.record(add(1, "https://a.test/"));
         journal.record(add(2, "https://b.test/"));
@@ -234,98 +209,8 @@ fn legacy_exact_capture_attribution_matches_checkpoint_replay() {
 }
 
 #[test]
-fn legacy_checkpoint_empty_tail_recovers_proven_minting_attribution() {
-    use crate::graph::{SemanticStatementSpec, edge_data::UNKNOWN_LEGACY_ASSERTER_IRI};
-
-    let mut template =
-        replay_captured_deltas([add(1, "https://a.test/"), add(2, "https://b.test/")]);
-    let from = template.get_node_key_by_id(Uuid::from_u128(1)).unwrap();
-    let to = template.get_node_key_by_id(Uuid::from_u128(2)).unwrap();
-    template.assert_surface_semantic_statement(
-        from,
-        to,
-        SemanticStatementSpec {
-            predicate: mere::profile::core::iri(mere::profile::core::ids::REL_CITES).into(),
-            provenance_iri: Some("https://template.test/".into()),
-            asserted_at_ms: Some(100),
-            ..Default::default()
-        },
-    );
-    let mut edges = template.persisted_edges_between(from, to);
-    let mut unknown = edges[0].retained_assertions()[0].clone();
-    unknown.statement_id = "baseline-unknown".into();
-    unknown.provenance_iri = None;
-    let mut known = unknown.clone();
-    known.statement_id = "baseline-source".into();
-    known.provenance_iri = Some("https://source.test/page".into());
-    known.asserted_at_ms = Some(101);
-    *edges[0].assertions.as_mut().unwrap() = vec![unknown.clone(), known];
-    let capture = |edges| CapturedDelta::ReplaySetEdgesByIds {
-        from_id: Uuid::from_u128(1).to_string(),
-        to_id: Uuid::from_u128(2).to_string(),
-        edges,
-    };
-    let mut baseline = template;
-    super::super::super::capture::replay_captured_deltas_onto(
-        &mut baseline,
-        [capture(edges.clone())],
-    );
-    let mut minted = unknown;
-    minted.statement_id = "minted-handle".into();
-    minted.asserted_at_ms = Some(200);
-    edges[0].assertions.as_mut().unwrap().push(minted);
-    let minter = Author::engine("first-extractor", "1");
-    let mut journal = GraphJournal::new();
-    journal.record_as(minter.clone(), capture(edges));
-    let mut checkpoint = baseline.clone();
-    super::super::super::capture::replay_captured_deltas_onto(
-        &mut checkpoint,
-        journal.entries().iter().map(|entry| entry.delta.clone()),
-    );
-    let old = checkpoint.persisted_edges_between(from, to);
-    let old_statements = &old[0].retained_assertions();
-    assert_eq!(old_statements.len(), 3);
-    assert_eq!(
-        old_statements[0].provenance_iri.as_deref(),
-        Some(UNKNOWN_LEGACY_ASSERTER_IRI)
-    );
-    assert_eq!(
-        old_statements[1].provenance_iri.as_deref(),
-        Some("https://source.test/page")
-    );
-    assert_eq!(
-        old_statements[2].provenance_iri.as_deref(),
-        Some(UNKNOWN_LEGACY_ASSERTER_IRI)
-    );
-    checkpoint = Graph::from_snapshot(&checkpoint.to_snapshot());
-    let before_revision = checkpoint.revision();
-    let captured = Arc::new(Mutex::new(Vec::new()));
-    let sink = captured.clone();
-    checkpoint.set_recorder(Some(Arc::new(move |delta| {
-        sink.lock().unwrap().push(delta.clone());
-    })));
-    journal
-        .replay_from_with_baseline(Seq(1), &mut checkpoint, &baseline)
-        .unwrap();
-    let repaired = checkpoint.persisted_edges_between(from, to);
-    let statements = &repaired[0].retained_assertions();
-    assert_eq!(statements[2].provenance_iri, Some(minter.asserter_iri()));
-    assert_eq!(statements[2].statement_id, "minted-handle");
-    assert_eq!(statements[2].asserted_at_ms, Some(200));
-    assert_eq!(statements[0], old_statements[0]);
-    assert_eq!(statements[1], old_statements[1]);
-    assert!(checkpoint.revision() > before_revision);
-    assert!(captured.lock().unwrap().is_empty());
-    let full = journal
-        .snapshot_at_from(&baseline, Seq(1))
-        .unwrap()
-        .unwrap();
-    assert_eq!(repaired, full.persisted_edges_between(from, to));
-}
-
-#[test]
 fn exact_capture_attribution_survives_later_authors_and_absent_checkpoint_handles() {
-    use crate::graph::{SemanticStatementSpec, edge_data::UNKNOWN_LEGACY_ASSERTER_IRI};
+    use crate::graph::SemanticStatementSpec;
 
     let mut template =
         replay_captured_deltas([add(1, "https://a.test/"), add(2, "https://b.test/")]);
@@ -342,13 +227,13 @@ fn exact_capture_attribution_survives_later_authors_and_absent_checkpoint_handle
         },
     );
     let mut edges = template.persisted_edges_between(from, to);
-    let mut unknown = edges[0].retained_assertions()[0].clone();
-    unknown.statement_id = "baseline-unknown".into();
-    unknown.provenance_iri = None;
-    let mut known = unknown.clone();
+    let mut held = edges[0].retained_assertions()[0].clone();
+    held.statement_id = "baseline-held".into();
+    held.provenance_iri = Some("https://baseline.test/".into());
+    let mut known = held.clone();
     known.statement_id = "baseline-source".into();
     known.provenance_iri = Some("https://source.test/page".into());
-    *edges[0].assertions.as_mut().unwrap() = vec![unknown.clone(), known.clone()];
+    *edges[0].assertions.as_mut().unwrap() = vec![held.clone(), known.clone()];
     let capture = |edges| CapturedDelta::ReplaySetEdgesByIds {
         from_id: Uuid::from_u128(1).to_string(),
         to_id: Uuid::from_u128(2).to_string(),
@@ -363,8 +248,9 @@ fn exact_capture_attribution_survives_later_authors_and_absent_checkpoint_handle
     let minter = Author::engine("first-extractor", "1");
     let updater = Author::script("later-update", "1");
     let undoer = Author::rule("undo", "1");
-    let mut minted = unknown.clone();
+    let mut minted = held.clone();
     minted.statement_id = "minted-handle".into();
+    minted.provenance_iri = None;
     minted.asserted_at_ms = Some(200);
     edges[0].assertions.as_mut().unwrap().push(minted);
     let mut journal = GraphJournal::new();
@@ -385,11 +271,11 @@ fn exact_capture_attribution_survives_later_authors_and_absent_checkpoint_handle
     let expected = full.persisted_edges_between(from, to);
     let statements = &expected[0].retained_assertions();
     assert_eq!(statements.len(), 3);
-    assert_eq!(statements[0].statement_id, "baseline-unknown");
+    assert_eq!(statements[0].statement_id, "baseline-held");
     assert_eq!(statements[0].asserted_at_ms, Some(100));
     assert_eq!(
         statements[0].provenance_iri.as_deref(),
-        Some(UNKNOWN_LEGACY_ASSERTER_IRI)
+        Some("https://baseline.test/")
     );
     assert_eq!(statements[1].statement_id, "baseline-source");
     assert_eq!(
@@ -423,11 +309,11 @@ fn exact_capture_attribution_survives_later_authors_and_absent_checkpoint_handle
     );
     let mut without_baseline = Graph::from_snapshot(&withdrawn.to_snapshot());
     journal.replay_from(Seq(3), &mut without_baseline).unwrap();
+    // Without the baseline the carry never saw the minter, so the handle
+    // keeps no asserter; no current writer captures one without.
     let conservative = without_baseline.persisted_edges_between(from, to);
     assert_eq!(
-        conservative[0].retained_assertions()[2]
-            .provenance_iri
-            .as_deref(),
-        Some(UNKNOWN_LEGACY_ASSERTER_IRI)
+        conservative[0].retained_assertions()[2].provenance_iri,
+        None
     );
 }

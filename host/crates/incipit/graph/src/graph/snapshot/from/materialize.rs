@@ -143,37 +143,15 @@ impl Graph {
             // (SetNodeUrl changes the address without a visit).
         }
 
-        let mut surface_pair_ordinals = BTreeMap::new();
         for pedge in &snapshot.edges {
-            let from_id = Uuid::parse_str(&pedge.from_node_id).ok();
-            let to_id = Uuid::parse_str(&pedge.to_node_id).ok();
-            let from_key = from_id.and_then(|id| graph.get_node_key_by_id(id));
-            let to_key = to_id.and_then(|id| graph.get_node_key_by_id(id));
-            if let (Some(from), Some(to), Some(from_id), Some(to_id)) =
-                (from_key, to_key, from_id, to_id)
-            {
-                // Legacy assertion identities are scoped to their ordered
-                // endpoint pair and bucket position. Replay uses this same
-                // pair-local ordinal in `set_edges_between`; an unrelated
-                // earlier pair must not change the synthesized identity.
-                let ordinal = surface_pair_ordinals.entry((from_id, to_id)).or_insert(0);
-                let pair_ordinal = *ordinal;
-                *ordinal += 1;
-                let mut payload = crate::persistence_surface_edge::surface_edge_from_persisted_at(
-                    pedge,
-                    GraphStratum::Surface,
-                    pair_ordinal,
-                );
-                if legacy_derived_containment
-                    && snapshot.assertion_schema == 0
-                    && pedge.assertions.is_none()
-                {
-                    mark_legacy_containment_sidecars_as_derived(&mut payload.payload, pedge);
-                }
-                for statement in &mut payload.assertions.statements {
-                    statement.normalize_legacy_asserter();
-                }
-                if !payload.is_empty() || pedge.semantic.is_some() || pedge.traversal.is_some() {
+            let key = |id: &str| {
+                Uuid::parse_str(id)
+                    .ok()
+                    .and_then(|id| graph.get_node_key_by_id(id))
+            };
+            if let (Some(from), Some(to)) = (key(&pedge.from_node_id), key(&pedge.to_node_id)) {
+                let payload = crate::persistence_surface_edge::surface_edge_from_persisted(pedge);
+                if !payload.is_empty() || pedge.traversal.is_some() {
                     graph.connect_surface(from, to, payload);
                     graph.bump_revision();
                 }
@@ -192,15 +170,10 @@ impl Graph {
             ) else {
                 continue;
             };
-            let mut edge = edge.clone();
-            if let Some(semantic) = &mut edge.semantic {
-                for statement in &mut semantic.statements {
-                    statement
-                        .provenance_iri
-                        .get_or_insert_with(|| edge_data::UNKNOWN_LEGACY_ASSERTER_IRI.to_owned());
-                }
-            }
-            resource_pairs.entry((from, to)).or_default().push(edge);
+            resource_pairs
+                .entry((from, to))
+                .or_default()
+                .push(edge.clone());
         }
         for ((from, to), edges) in resource_pairs {
             graph.set_resource_edges_between(from, to, &edges);

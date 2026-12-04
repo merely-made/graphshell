@@ -44,11 +44,11 @@ pub(super) async fn load<B: Backend>(
         if !full && !addresses.contains(&GraphAddress::Resource(*id)) {
             continue;
         }
-        let data = store
-            .required(&store.key(&format!("pending/{id}/{digest}")))
-            .await?;
+        let key = store.key(&format!("pending/{id}/{digest}"));
+        let data = store.required(&key).await?;
         bytes += data.len();
-        let links: Vec<(usize, PendingLink)> = checked(&data, digest)?;
+        let links: Vec<(usize, PendingLink)> =
+            checked(&data, digest).map_err(|error| named(&key, error))?;
         for (ordinal, link) in links {
             if link.source_resource != *id || entries.insert(ordinal, link).is_some() {
                 return Err(fail("invalid pending observation ownership/order"));

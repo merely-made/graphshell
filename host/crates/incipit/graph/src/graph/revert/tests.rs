@@ -79,7 +79,8 @@ fn recorded(graph: &mut Graph, edit: impl FnOnce(&mut Graph)) -> Vec<CapturedDel
 
 pub(in crate::graph) fn apply_all(graph: &mut Graph, edits: &[CapturedDelta]) {
     for edit in edits {
-        let _ = apply_graph_delta(graph, edit.replay().into_write().expect("replayable"));
+        let delta = edit.replay_as(graph.write_author()).into_write();
+        let _ = apply_graph_delta(graph, delta.expect("replayable"));
     }
 }
 

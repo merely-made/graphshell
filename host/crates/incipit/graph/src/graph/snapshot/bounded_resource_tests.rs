@@ -18,7 +18,6 @@ fn fixture() -> (Graph, Uuid, Uuid, Vec<EdgePayload>) {
     let mut payload = complete_payload().payload;
     for statement in &mut payload.assertions.statements {
         statement.statement_id = format!("live-{}", statement.statement_id);
-        statement.normalize_legacy_asserter();
     }
     payload.assertions.statements[0].withdrawn = Some(AssertionWithdrawal {
         at_ms: Some(99),

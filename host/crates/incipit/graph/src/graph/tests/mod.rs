@@ -13,7 +13,6 @@ pub mod assertion_replay;
 pub mod assertion_writers;
 pub mod assertions;
 pub mod filter;
-pub mod legacy_assertions;
 pub mod literal_assertions;
 pub mod nodes_and_edges;
 pub mod production_routing;

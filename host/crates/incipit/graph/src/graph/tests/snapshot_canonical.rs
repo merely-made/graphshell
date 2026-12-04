@@ -21,7 +21,7 @@ fn claim(handle: &str) -> PersistedSemanticStatement {
         predicate: "urn:canonical:p".into(),
         label: None,
         graph_scope: GraphScope::User,
-        provenance_iri: None,
+        provenance_iri: Some("urn:canonical:asserter".into()),
         asserted_at_ms: None,
         first_asserted_ms: None,
         withdrawn: None,

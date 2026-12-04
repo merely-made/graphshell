@@ -77,7 +77,7 @@ fn relation_graph() -> (Graph, String, String) {
 }
 
 #[test]
-fn v3_json_codicil_upgrades_legacy_sidecar_once_and_v4_reopen_keeps_id_and_unknown_time() {
+fn a_v3_json_codicil_with_family_sidecars_is_refused_by_name() {
     pollster::block_on(async {
         let (graph, from, to) = relation_graph();
         let mut store = muniment::MemoryBackend::default();
@@ -110,64 +110,18 @@ fn v3_json_codicil_upgrades_legacy_sidecar_once_and_v4_reopen_keeps_id_and_unkno
             .unwrap();
         assert_eq!(old_manifest.schema, v3_profiled_graph_snapshot_schema_ref());
 
-        let reopened = open_codicil_as_session(&mut store, old_id)
-            .await
-            .unwrap()
-            .expect("v3 JSON codicil opens");
-        let canonical = reopened.to_snapshot();
-        let persisted = canonical
-            .edges
-            .iter()
-            .find(|edge| edge.from_node_id == from && edge.to_node_id == to)
-            .expect("canonical directed edge");
-        let assertions = persisted
-            .assertions
-            .as_ref()
-            .expect("v4 snapshot writes canonical assertions");
-        assert_eq!(assertions.len(), 1);
-        let statement = &assertions[0];
-        assert_eq!(
-            statement.predicate,
-            kernel::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER)
+        // Its relation names a family and sub-kind, as engines wrote before
+        // L7: refused by name, not upgraded (long-runs D82).
+        let error = match open_codicil_as_session(&mut store, old_id).await {
+            Err(error) => format!("{error:?}"),
+            Ok(_) => panic!("a pre-L7 codicil is refused"),
+        };
+        assert!(
+            error.contains(
+                "in an old form this build does not read (relations named by family and sub-kind)"
+            ),
+            "{error}"
         );
-        assert_eq!(statement.first_asserted_ms, None);
-        assert_eq!(statement.asserted_at_ms, None);
-        assert_eq!(statement.withdrawn, None);
-        assert!(persisted.containment.is_none());
-        let statement_id = statement.statement_id.clone();
-
-        let canonical_id = save_graph_codicil(
-            &mut store,
-            &reopened,
-            RedactionPolicy::include_all(),
-            Timestamp(2),
-        )
-        .await
-        .unwrap();
-        let manifest = eidetic::manifest::load_manifest(&mut store, canonical_id)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(manifest.schema, graph_snapshot_schema_ref());
-        let listed = list_graph_codicils(&mut store).await.unwrap();
-        assert!(listed.iter().any(|manifest| manifest.id == old_id));
-        assert!(listed.iter().any(|manifest| manifest.id == canonical_id));
-
-        let reopened_again = open_codicil_as_session(&mut store, canonical_id)
-            .await
-            .unwrap()
-            .expect("v4 codicil reopens");
-        let canonical_again = reopened_again.to_snapshot();
-        let statement_again = canonical_again
-            .edges
-            .iter()
-            .find(|edge| edge.from_node_id == from && edge.to_node_id == to)
-            .and_then(|edge| edge.assertions.as_ref())
-            .and_then(|assertions| assertions.first())
-            .expect("one canonical assertion survives reopen");
-        assert_eq!(statement_again.statement_id, statement_id);
-        assert_eq!(statement_again.first_asserted_ms, None);
-        assert_eq!(statement_again.asserted_at_ms, None);
     });
 }
 

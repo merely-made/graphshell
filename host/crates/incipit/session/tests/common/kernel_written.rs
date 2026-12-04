@@ -10,10 +10,8 @@
 //! 0.0.3: each `.bin` is one store's every key and value, the values
 //! verbatim, as postcard behind [`STORE_FIXTURE`]; each `expected.json` holds
 //! what the kernel read back from them, or the ids a test opens. The one-off
-//! generators are `Code/testing/engine-split/lane4_fixture_gen.rs`, run in
-//! this crate's `cross_read` test at Mere `2c1199652`, and
-//! `lane4_fixture_gen_merge.rs` (`merge_source`), run at Mere `675fd8111`,
-//! whose kernel and sessions are `2c1199652`'s.
+//! generator is `Code/testing/engine-split/lane4_fixture_gen.rs`, run in
+//! this crate's `cross_read` test at Mere `2c1199652`.
 
 #![allow(dead_code)]
 

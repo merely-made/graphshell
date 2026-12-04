@@ -85,22 +85,20 @@ fn assert_names_the_facet(refused: &ReplayRefused, position: usize) {
 
 #[test]
 fn a_malformed_facet_record_replays_as_malformed_naming_node_facet_and_error() {
-    let Replay::Malformed(bad) = malformed(1).replay() else {
+    let Replay::Malformed(bad) = malformed(1).replay_as(&Author::user()) else {
         panic!("expected Malformed");
     };
     assert_eq!((bad.node_id, bad.facet), (id(1), FACET.to_string()));
     assert!(!bad.error.is_empty());
     assert!(matches!(
-        malformed(1).replay_as(&Author::user()),
-        Replay::Malformed(_)
+        add(1).replay_as(&Author::user()),
+        Replay::Apply(_)
     ));
-    assert!(matches!(add(1).replay(), Replay::Apply(_)));
 }
 
 #[test]
 fn obsolete_thumbnail_and_favicon_records_replay_as_an_explicit_skip() {
     for record in [thumbnail(1), favicon(1)] {
-        assert!(matches!(record.replay(), Replay::Skip));
         assert!(matches!(record.replay_as(&Author::user()), Replay::Skip));
     }
 }
@@ -108,14 +106,17 @@ fn obsolete_thumbnail_and_favicon_records_replay_as_an_explicit_skip() {
 #[test]
 fn a_live_write_refuses_both_a_skip_and_a_malformed_record() {
     assert_eq!(
-        thumbnail(1).replay().into_write().unwrap_err(),
+        thumbnail(1)
+            .replay_as(&Author::user())
+            .into_write()
+            .unwrap_err(),
         Unwritable::Skipped
     );
     assert!(matches!(
-        malformed(1).replay().into_write(),
+        malformed(1).replay_as(&Author::user()).into_write(),
         Err(Unwritable::Malformed(_))
     ));
-    assert!(add(1).replay().into_write().is_ok());
+    assert!(add(1).replay_as(&Author::user()).into_write().is_ok());
 }
 
 #[test]

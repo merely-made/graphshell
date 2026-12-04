@@ -7,7 +7,6 @@
 use super::super::*;
 use crate::graph::apply::{GraphDelta, apply_graph_delta};
 use crate::graph::capture::{CapturedDelta, replay_captured_deltas_onto};
-use crate::persistence::PersistedSemanticEdgeData;
 use std::sync::{Arc, Mutex};
 
 fn resource_statements(graph: &Graph, from: NodeKey, to: NodeKey) -> &[SemanticStatement] {
@@ -50,9 +49,12 @@ fn exact_surface_pair_replay_keeps_parallel_traversals_and_complete_payloads() {
             )],
             ..Default::default()
         });
-        payload.assert_relation(crate::workspace::iri(
-            mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER,
-        ));
+        payload.assert_relation_with_context(
+            crate::workspace::iri(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER),
+            None,
+            Some("urn:test:recorder".into()),
+            None,
+        );
         graph.connect_surface(from, to, payload);
     }
     let edges = graph.persisted_edges_between(from, to);
@@ -279,140 +281,6 @@ fn predicate_replacement_mints_an_id_and_preserves_the_other_asserter_on_replay(
         Some("https://people.test/alice")
     );
     assert_eq!(replaced.asserted_at_ms, Some(30));
-}
-
-#[test]
-fn exact_replay_normalizes_legacy_buckets_and_aggregate_predicates() {
-    let mut source = Graph::new();
-    let from = source.add_node("https://a.test/".into(), Default::default());
-    let to = source.add_node("https://b.test/".into(), Default::default());
-    let empty = source.clone();
-    for (id, asserter, time) in [
-        ("unknown-one", "https://people.test/one", 10),
-        ("unknown-two", "https://people.test/two", 20),
-        ("known", "https://people.test/known", 30),
-    ] {
-        source.assert_surface_persisted_semantic_statement(
-            from,
-            to,
-            SemanticStatement {
-                statement_id: id.into(),
-                predicate: "https://vocab.test/rel".into(),
-                label: None,
-                graph_scope: crate::types::GraphScope::User,
-                provenance_iri: Some(asserter.into()),
-                asserted_at_ms: Some(time),
-                first_asserted_ms: Some(time),
-                withdrawn: None,
-                basis: Default::default(),
-            },
-        );
-    }
-    let mut edges = source.persisted_edges_between(from, to);
-    // This captured edge is deliberately the old sidecar DTO form. Replay has
-    // no enclosing GraphSnapshot schema field, so `assertions: None` selects
-    // the legacy semantic decoder directly.
-    let statements = edges[0].assertions.take().unwrap();
-    edges[0].semantic = Some(PersistedSemanticEdgeData {
-        statements,
-        ..Default::default()
-    });
-    let statements = &mut edges[0].semantic.as_mut().unwrap().statements;
-    statements[0].provenance_iri = None;
-    statements[1].provenance_iri = None;
-    let capture = CapturedDelta::ReplaySetEdgesByIds {
-        from_id: source.get_node(from).unwrap().id.to_string(),
-        to_id: source.get_node(to).unwrap().id.to_string(),
-        edges: edges.clone(),
-    };
-    let mut replayed = empty.clone();
-    replay_captured_deltas_onto(&mut replayed, [capture]);
-    let statements = replayed
-        .get_edge(replayed.find_edge_key(from, to).unwrap())
-        .unwrap()
-        .semantic_statements();
-    assert_eq!(
-        statements.len(),
-        3,
-        "unknown attribution must not merge exact handles"
-    );
-    for (index, id, time) in [
-        (0, "unknown-one", 10),
-        (1, "unknown-two", 20),
-        (2, "known", 30),
-    ] {
-        assert_eq!(statements[index].statement_id, id);
-        assert_eq!(statements[index].asserted_at_ms, Some(time));
-    }
-    let unknown = mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI;
-    assert_eq!(statements[0].provenance_iri.as_deref(), Some(unknown));
-    assert_eq!(statements[1].provenance_iri.as_deref(), Some(unknown));
-    assert_eq!(
-        statements[2].provenance_iri.as_deref(),
-        Some("https://people.test/known")
-    );
-
-    let parallel_edges = edges[0]
-        .semantic
-        .as_ref()
-        .unwrap()
-        .statements
-        .iter()
-        .map(|statement| {
-            let mut edge = edges[0].clone();
-            edge.semantic.as_mut().unwrap().statements = vec![statement.clone()];
-            edge
-        })
-        .collect();
-    let mut parallel = empty.clone();
-    replay_captured_deltas_onto(
-        &mut parallel,
-        [CapturedDelta::ReplaySetEdgesByIds {
-            from_id: source.get_node(from).unwrap().id.to_string(),
-            to_id: source.get_node(to).unwrap().id.to_string(),
-            edges: parallel_edges,
-        }],
-    );
-    let restored: Vec<_> = parallel
-        .edges_between_undirected(from, to)
-        .flat_map(|(_, edge)| edge.semantic_statements())
-        .collect();
-    assert_eq!(restored.len(), 3);
-    assert_eq!(
-        restored
-            .iter()
-            .filter(|s| s.provenance_iri.as_deref() == Some(unknown))
-            .count(),
-        2
-    );
-    assert_eq!(
-        restored
-            .iter()
-            .filter(|s| s.provenance_iri.as_deref() == Some("https://people.test/known"))
-            .count(),
-        1
-    );
-
-    let semantic = edges[0].semantic.as_mut().unwrap();
-    semantic.statements.clear();
-    semantic.sub_kinds.clear();
-    semantic.predicate = Some("https://vocab.test/aggregate".into());
-    let mut aggregate_replayed = empty;
-    replay_captured_deltas_onto(
-        &mut aggregate_replayed,
-        [CapturedDelta::ReplaySetEdgesByIds {
-            from_id: source.get_node(from).unwrap().id.to_string(),
-            to_id: source.get_node(to).unwrap().id.to_string(),
-            edges,
-        }],
-    );
-    let statements = aggregate_replayed
-        .get_edge(aggregate_replayed.find_edge_key(from, to).unwrap())
-        .unwrap()
-        .semantic_statements();
-    assert_eq!(statements.len(), 1);
-    assert_eq!(statements[0].predicate, "https://vocab.test/aggregate");
-    assert_eq!(statements[0].provenance_iri.as_deref(), Some(unknown));
 }
 
 #[test]

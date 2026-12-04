@@ -20,6 +20,7 @@ pub mod accessibility;
 pub mod address;
 pub mod geometry;
 pub mod graph;
+pub mod old_form;
 pub mod paint;
 pub mod pane;
 /// Settings/permissions scope hierarchy + the narrowing rule (R0 invariant).

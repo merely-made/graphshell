@@ -7,11 +7,11 @@
 use euclid::default::Point2D;
 use uuid::Uuid;
 
-use super::{ResourceSnapshotError, payload_from_persisted, persisted_edge_for_ids};
+use super::{ResourceSnapshotError, persisted_edge_for_ids};
 use crate::graph::*;
 use crate::persistence::{
     GraphSnapshot, PersistedEdge, PersistedResourceFacet, PersistedResourceRecord,
-    PersistedSemanticEdgeData, PersistedShownResource,
+    PersistedShownResource,
 };
 use crate::persistence_surface_edge::{
     persisted_surface_edge, restore_surface_edge, surface_edge_from_persisted,
@@ -20,6 +20,8 @@ use crate::types::GraphScope;
 use crate::workspace::test_terms::{local, predicates};
 use crate::workspace::{self, ids as ws};
 use mere::profile::core::ids as core;
+
+const RAW_ASSERTER: &str = "https://raw.test/";
 
 pub(super) fn complete_payload() -> SurfaceEdge {
     let mut payload = SurfaceEdge::new();
@@ -44,7 +46,7 @@ pub(super) fn complete_payload() -> SurfaceEdge {
         predicate: "https://vocabulary.test/ns#refutes".into(),
         label: Some("raw label".into()),
         graph_scope: GraphScope::Source,
-        provenance_iri: None,
+        provenance_iri: Some(RAW_ASSERTER.into()),
         asserted_at_ms: Some(33),
         first_asserted_ms: Some(33),
         withdrawn: None,
@@ -57,7 +59,7 @@ pub(super) fn complete_payload() -> SurfaceEdge {
         core::FAMILY_PROVENANCE,
     ] {
         for predicate in predicates(family) {
-            payload.assert_relation(predicate);
+            payload.assert_relation_with_context(predicate, None, Some(RAW_ASSERTER.into()), None);
         }
     }
     for trigger in [
@@ -137,7 +139,8 @@ fn shared_payload_conversion_preserves_every_sidecar_and_separate_assertions() {
         decoded
             .semantic_statements()
             .iter()
-            .any(|claim| claim.statement_id == "raw-claim" && claim.provenance_iri.is_none())
+            .any(|claim| claim.statement_id == "raw-claim"
+                && claim.provenance_iri.as_deref() == Some(RAW_ASSERTER))
     );
     assert!(
         surface_edge_from_persisted(&surface_for_ids(from, to, &SurfaceEdge::new())).is_empty()
@@ -149,7 +152,7 @@ fn shared_payload_conversion_preserves_every_sidecar_and_separate_assertions() {
 }
 
 #[test]
-fn surface_restore_retains_revision_bumps_and_normalization_boundary() {
+fn surface_restore_retains_revision_bumps_and_asserters() {
     let mut graph = Graph::new();
     let from = graph.add_node("https://a.test/".into(), Point2D::new(0.0, 0.0));
     let to = graph.add_node("https://b.test/".into(), Point2D::new(0.0, 0.0));
@@ -173,7 +176,7 @@ fn surface_restore_retains_revision_bumps_and_normalization_boundary() {
         .unwrap()
         .semantic_statements();
     assert!(claims.iter().any(|claim| claim.statement_id == "raw-claim"
-        && claim.provenance_iri.as_deref() == Some(edge_data::UNKNOWN_LEGACY_ASSERTER_IRI)));
+        && claim.provenance_iri.as_deref() == Some(RAW_ASSERTER)));
     assert!(
         claims
             .iter()
@@ -201,15 +204,15 @@ pub(super) fn resource_snapshot_fixture() -> (GraphSnapshot, Uuid, Uuid, Uuid) {
     assert_ne!(from, portolan::resource_id(&first.canonical_iri));
     assert!(graph.set_resource_record(from, Some(first)));
     assert!(graph.set_resource_record(to, Some(second)));
-    let mut payload = complete_payload().payload;
-    for claim in &mut payload.assertions.statements {
-        claim.normalize_legacy_asserter();
-    }
+    let payload = complete_payload().payload;
     let first_edge = persisted_edge_for_ids(from, to, &payload);
     let mut other = EdgePayload::new();
-    other.assert_relation(crate::workspace::iri(
-        mere::profile::core::ids::REL_PROVENANCE_EXTRACTED_FROM,
-    ));
+    other.assert_relation_with_context(
+        crate::workspace::iri(mere::profile::core::ids::REL_PROVENANCE_EXTRACTED_FROM),
+        None,
+        Some(RAW_ASSERTER.into()),
+        None,
+    );
     let second_edge = persisted_edge_for_ids(from, to, &other);
     assert!(graph.set_resource_edges_between(from, to, &[first_edge, second_edge]));
     assert!(graph.set_shown_resource(surface_id, Some(from)));
@@ -311,63 +314,6 @@ fn legacy_json_keeps_surfaces_and_has_no_resource_auto_population() {
     assert_eq!(graph.resources.node_count(), 0);
     assert_eq!(graph.resources.edge_count(), 0);
     assert!(graph.shown_resources.is_empty());
-}
-
-#[test]
-fn resource_snapshot_normalizes_only_missing_legacy_attribution() {
-    let (mut snapshot, _, from, to) = resource_snapshot_fixture();
-    // Exercise the schema-0 semantic sidecar decoder explicitly. Canonical
-    // snapshots carry all-family assertion records and do not use this field.
-    snapshot.assertion_schema = 0;
-    for edge in &mut snapshot.resource_edges {
-        let statements: Vec<_> = edge
-            .assertions
-            .take()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|statement| {
-                predicates(core::FAMILY_SEMANTIC).contains(&statement.predicate.as_str())
-                    || statement.predicate == "https://vocabulary.test/ns#refutes"
-            })
-            .collect();
-        if statements.is_empty() {
-            continue;
-        }
-        edge.semantic = Some(PersistedSemanticEdgeData {
-            // Every core semantic predicate, by the name engines wrote.
-            sub_kinds: predicates(core::FAMILY_SEMANTIC)
-                .into_iter()
-                .map(|predicate| local(predicate).replace('-', ""))
-                .collect(),
-            statements,
-            ..Default::default()
-        });
-    }
-    let raw = snapshot
-        .resource_edges
-        .iter_mut()
-        .filter_map(|edge| edge.semantic.as_mut())
-        .flat_map(|semantic| semantic.statements.iter_mut())
-        .find(|statement| statement.statement_id == "raw-claim")
-        .unwrap();
-    raw.provenance_iri = None;
-    let graph = Graph::from_snapshot(&snapshot);
-    let claims = graph
-        .persisted_resource_edges_between(from, to)
-        .into_iter()
-        .flat_map(|edge| edge.retained_assertions().to_vec())
-        .collect::<Vec<_>>();
-    assert!(claims.iter().any(|claim| claim.statement_id == "raw-claim"
-        && claim.provenance_iri.as_deref() == Some(edge_data::UNKNOWN_LEGACY_ASSERTER_IRI)));
-    assert!(
-        claims
-            .iter()
-            .any(|claim| claim.provenance_iri.as_deref() == Some("https://alice.test/"))
-    );
-    assert_eq!(
-        claims.len(),
-        predicates(core::FAMILY_SEMANTIC).len() * 2 + 1
-    );
 }
 
 fn checked_rejection(snapshot: &GraphSnapshot) -> ResourceSnapshotError {

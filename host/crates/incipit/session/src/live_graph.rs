@@ -44,8 +44,9 @@ pub enum LiveCommand {
         surface: Uuid,
         mime_hint: Option<String>,
     },
-    /// A relation by predicate IRI; a command written before L7 names it as
-    /// `assertion`, by family and sub-kind (declared-lens D17).
+    /// A relation by predicate IRI. A command written before L7 names it as
+    /// `assertion`, by family and sub-kind: the alias routes it to the claim's
+    /// reader, which refuses it by name (long-runs D82).
     AssertRelation {
         from: Uuid,
         to: Uuid,

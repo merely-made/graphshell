@@ -53,7 +53,6 @@ pub mod cross_graph;
 /// the graph (the substrate's append-only-log primitive over mere's own edit
 /// vocabulary). See `graph/journal.rs`.
 pub mod journal;
-pub(crate) mod legacy_family_attribution;
 pub use cross_graph::ComponentCopy;
 mod assertion_write;
 pub mod pending_links;
@@ -74,12 +73,8 @@ mod frozen_link_tests;
 mod frozen_selection_tests;
 mod residency;
 pub(crate) use coverage::{CoverageLayer, CoverageLimit, CoverageNote};
-mod edge_admission;
-/// Moved to `mere::model` (engine split P5 L3); the kernel names it here.
-pub(crate) mod edge_data {
-    pub(crate) use mere::model::edge_data::UNKNOWN_LEGACY_ASSERTER_IRI;
-}
 pub mod browsing_session;
+mod edge_admission;
 pub mod facet_projection;
 pub mod filter;
 /// Test-fixture escape hatch over the `pub(crate)` mutators (write-path

@@ -92,26 +92,6 @@ impl NavigationTrigger {
         Self::InPageSearchJump,
         Self::ImportedHistory,
     ];
-
-    /// The trigger a name stored before D34 meant: its variant name.
-    /// Conversion only (D21).
-    fn from_old_name(name: &str) -> Option<Self> {
-        Some(match name {
-            "Unknown" => Self::Unknown,
-            "LinkClick" => Self::LinkClick,
-            "Back" => Self::Back,
-            "Forward" => Self::Forward,
-            "AddressBarEntry" => Self::AddressBarEntry,
-            "PanePromotion" => Self::PanePromotion,
-            "Programmatic" => Self::Programmatic,
-            "Redirect" => Self::Redirect,
-            "ReopenSession" => Self::ReopenSession,
-            "JumpAnchor" => Self::JumpAnchor,
-            "InPageSearchJump" => Self::InPageSearchJump,
-            "ImportedHistory" => Self::ImportedHistory,
-            _ => return None,
-        })
-    }
 }
 
 impl serde::Serialize for NavigationTrigger {
@@ -123,9 +103,16 @@ impl serde::Serialize for NavigationTrigger {
 impl<'de> serde::Deserialize<'de> for NavigationTrigger {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let stored = <std::borrow::Cow<'de, str> as serde::Deserialize>::deserialize(deserializer)?;
-        Self::from_iri(&stored)
-            .or_else(|| Self::from_old_name(&stored))
-            .ok_or_else(|| serde::de::Error::custom(format!("unknown navigation trigger {stored}")))
+        if let Some(trigger) = Self::from_iri(&stored) {
+            return Ok(trigger);
+        }
+        // A variant name, as stored before D34, is no IRI: an old form.
+        if !stored.contains(':') {
+            return Err(crate::old_form::refuse(crate::old_form::TRIGGER_NAME));
+        }
+        Err(serde::de::Error::custom(format!(
+            "unknown navigation trigger {stored}"
+        )))
     }
 }
 
@@ -252,11 +239,11 @@ impl TraversalData {
 mod tests {
     use super::*;
 
-    /// D34: a trigger is written as its class IRI, positional too, and one
-    /// stored by variant name before then still reads; anything else is
-    /// refused.
+    /// D34: a trigger is written as its class IRI, positional too; one
+    /// stored by variant name before then is refused by name (long-runs
+    /// D82), and anything else is refused.
     #[test]
-    fn a_trigger_writes_its_class_iri_and_an_old_name_reads() {
+    fn a_trigger_writes_its_class_iri_and_an_old_name_is_refused() {
         for trigger in NavigationTrigger::ALL {
             let wire = serde_json::to_value(trigger).unwrap();
             assert_eq!(wire, serde_json::json!(trigger.iri()));
@@ -277,8 +264,11 @@ mod tests {
         }
         let link = NavigationTrigger::LinkClick;
         assert_eq!(link.iri(), "https://mere.computer/ns/trigger#link-click");
-        let old: NavigationTrigger = serde_json::from_str("\"LinkClick\"").unwrap();
-        assert_eq!(old, link);
+        let old = serde_json::from_str::<NavigationTrigger>("\"LinkClick\"").unwrap_err();
+        assert!(
+            old.to_string().contains(crate::old_form::TRIGGER_NAME),
+            "{old}"
+        );
         assert!(serde_json::from_str::<NavigationTrigger>("\"Teleport\"").is_err());
         let stranger = "\"https://mere.computer/ns/trigger#teleport\"";
         assert!(serde_json::from_str::<NavigationTrigger>(stranger).is_err());

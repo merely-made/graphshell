@@ -417,19 +417,9 @@ impl Graph {
         }
         // Pair iteration visits the newest edge first, so insert in reverse
         // order to preserve the exact capture's row order.
-        for (ordinal, edge) in edges.iter().enumerate().rev() {
-            let mut payload = crate::persistence_surface_edge::surface_edge_from_persisted_at(
-                edge,
-                super::GraphStratum::Surface,
-                ordinal,
-            );
-            {
-                let semantic = &mut payload.assertions;
-                for statement in &mut semantic.statements {
-                    statement.normalize_legacy_asserter();
-                }
-            }
-            if !payload.is_empty() || edge.semantic.is_some() || edge.traversal.is_some() {
+        for edge in edges.iter().rev() {
+            let payload = crate::persistence_surface_edge::surface_edge_from_persisted(edge);
+            if !payload.is_empty() || edge.traversal.is_some() {
                 self.connect_surface(from, to, payload);
             }
         }
