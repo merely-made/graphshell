@@ -54,7 +54,7 @@ pub mod resident_projection;
 pub mod resident_reservoir;
 pub mod retained_custody;
 pub mod reservoir_custody;
-mod reservoir_migration;
+mod reservoir_open;
 // Session worker declarations and their runner, from pandect (engine split D43).
 pub mod session_workers;
 pub mod supervisor;
