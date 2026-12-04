@@ -7,8 +7,8 @@
 //! Catalog version 3 (engine split D177): readers match the writer through
 //! trees of several levels, the store holds exactly what the head names, a
 //! damaged index chunk fails the reader, collection's decision reads only
-//! the chunks the new catalog lacks, version 2 stores are rewritten, and the
-//! generation does not depend on edit history.
+//! the chunks the new catalog lacks, and the generation does not depend on
+//! edit history.
 use super::super::collect::named_keys;
 use super::super::tree::{CHUNK_TARGET, TARGET};
 use super::tests::linked;
@@ -32,10 +32,10 @@ fn with_target(target: u64) {
     TARGET.with(|t| t.set(target));
 }
 
-/// Publish `graph` as `version` writes it, collecting as a publication does.
-async fn publish(backend: &MemoryBackend, graph: &Graph, version: u8) -> String {
+/// Publish `graph`, collecting as a publication does.
+async fn publish(backend: &MemoryBackend, graph: &Graph) -> String {
     let store = store(backend);
-    let prepared = store.prepare_with(graph, indexed_links, version).unwrap();
+    let prepared = store.prepare_with(graph, indexed_links).unwrap();
     let generation = prepared.generation().to_owned();
     store.commit_staged(store.stage(prepared)).await.unwrap();
     generation
@@ -152,7 +152,7 @@ fn trees_of_several_levels_read_back_and_hold_exactly_the_heads_keys() {
                 if step > 0 {
                     edit(&mut graph, step);
                 }
-                publish(&backend, &graph, VERSION).await;
+                publish(&backend, &graph).await;
                 reads_back(&backend, &graph).await;
                 assert_eq!(
                     stored(&backend).await,
@@ -183,7 +183,7 @@ fn a_changed_or_missing_index_chunk_fails_the_reader() {
         with_target(2);
         let graph = linked(40);
         let backend = MemoryBackend::new();
-        publish(&backend, &graph, VERSION).await;
+        publish(&backend, &graph).await;
         let (_, catalog, _) = store(&backend).catalog().await.unwrap();
         let rows = &catalog.trees.rows;
         assert!(rows.root().depth >= 2);
@@ -252,7 +252,7 @@ fn the_decision_reads_only_the_chunks_the_new_catalog_lacks() {
         with_target(2);
         let mut graph = linked(60);
         let backend = MemoryBackend::new();
-        publish(&backend, &graph, VERSION).await;
+        publish(&backend, &graph).await;
         for step in [0, 2, 3] {
             edit(&mut graph, step);
             let store = store(&backend);
@@ -295,30 +295,6 @@ fn the_decision_reads_only_the_chunks_the_new_catalog_lacks() {
 }
 
 #[test]
-fn a_version_2_store_opens_and_is_rewritten_as_version_3() {
-    pollster::block_on(async {
-        with_target(4);
-        let mut graph = linked(30);
-        let backend = MemoryBackend::new();
-        let old = publish(&backend, &graph, 2).await;
-        let (_, catalog, _) = store(&backend).catalog().await.unwrap();
-        assert_eq!(catalog.version, 2);
-        reads_back(&backend, &graph).await;
-        edit(&mut graph, 0);
-        let new = publish(&backend, &graph, VERSION).await;
-        let (_, catalog, _) = store(&backend).catalog().await.unwrap();
-        assert_eq!(catalog.version, 3);
-        assert!(catalog.trees.rows.root().depth >= 1);
-        let keys = stored(&backend).await;
-        assert!(!keys.contains(&store(&backend).key(&format!("catalog/{old}"))));
-        assert!(keys.contains(&store(&backend).key(&format!("catalog/{new}"))));
-        assert_eq!(keys, named(&backend).await);
-        reads_back(&backend, &graph).await;
-        with_target(CHUNK_TARGET);
-    });
-}
-
-#[test]
 fn the_generation_does_not_depend_on_edit_history() {
     pollster::block_on(async {
         with_target(2);
@@ -329,10 +305,10 @@ fn the_generation_does_not_depend_on_edit_history() {
         // neither is made here.)
         let (mut first, mut second) = (base.clone(), base.clone());
         let one = MemoryBackend::new();
-        publish(&one, &first, VERSION).await;
+        publish(&one, &first).await;
         for step in [0, 1, 4, 5] {
             edit(&mut first, step);
-            publish(&one, &first, VERSION).await;
+            publish(&one, &first).await;
         }
         for step in [5, 4, 1, 0] {
             edit(&mut second, step);
@@ -343,12 +319,12 @@ fn the_generation_does_not_depend_on_edit_history() {
             "the two orders give one graph"
         );
         let two = MemoryBackend::new();
-        let generation = publish(&two, &second, VERSION).await;
+        let generation = publish(&two, &second).await;
         assert_eq!(store(&one).catalog().await.unwrap().0, generation);
         assert_eq!(stored(&one).await, stored(&two).await);
         // Control: a different graph is another generation.
         edit(&mut second, 2);
-        assert_ne!(publish(&two, &second, VERSION).await, generation);
+        assert_ne!(publish(&two, &second).await, generation);
         with_target(CHUNK_TARGET);
     });
 }

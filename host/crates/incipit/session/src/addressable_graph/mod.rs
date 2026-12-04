@@ -18,9 +18,7 @@
 //! an edit rewrites only the records whose own content or edges changed. A
 //! reader merges each edge's two copies by pair, refuses copies that disagree
 //! or an edge between resident items that only one of their records lists
-//! (D176), and rebuilds `to_snapshot_at`'s order from content. Version 1 records,
-//! which carried the positions, still load with them ignored; the next
-//! publication rewrites them, and collection deletes the old ones.
+//! (D176), and rebuilds `to_snapshot_at`'s order from content.
 //!
 //! The catalog's lists (its rows, navigation's entries, visits and owners,
 //! and the pending owners) are stored as content-defined trees of chunks
@@ -29,7 +27,8 @@
 //! ends where an item's key says it does, so a graph gives the same root
 //! however it was reached, and a publication puts only the chunks on the
 //! paths from its changed items to the tops. Versions 1 and 2, which stored
-//! the catalog whole, still read; the next publication rewrites them.
+//! the catalog whole, are refused by name and left as they are (long-runs
+//! D88).
 //!
 //! Collection (engine split D173) keeps it. On a
 //! [single-owner](muniment::Backend::single_owner)

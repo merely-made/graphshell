@@ -5,9 +5,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Records list their edges without the snapshot index; the reader merges each
-//! edge's two copies by pair and rebuilds `to_snapshot_at`'s columns; version 1
-//! stores still load and the next publication rewrites them (engine split
-//! D175).
+//! edge's two copies by pair and rebuilds `to_snapshot_at`'s columns (engine
+//! split D175); a catalog stored whole is refused by name (long-runs D88).
 use super::tests::linked;
 use super::*;
 use kernel::graph::apply::{self, GraphDelta, apply_graph_delta};
@@ -21,11 +20,10 @@ fn store(backend: &MemoryBackend) -> AddressableGraphStore<MemoryBackend> {
     AddressableGraphStore::new(backend.clone(), GRAPH)
 }
 
-/// Publish `graph` in the shape `version` writes, collecting as a publication
-/// does.
-async fn publish(backend: &MemoryBackend, graph: &Graph, version: u8) -> String {
+/// Publish `graph`, collecting as a publication does.
+async fn publish(backend: &MemoryBackend, graph: &Graph) -> String {
     let store = store(backend);
-    let prepared = store.prepare_with(graph, indexed_links, version).unwrap();
+    let prepared = store.prepare_with(graph, indexed_links).unwrap();
     let generation = prepared.generation.clone();
     store.commit_staged(store.stage(prepared)).await.unwrap();
     generation
@@ -144,18 +142,19 @@ fn readers_rebuild_the_writers_columns_from_version_2_records() {
                 .any(|e| e.from_node_id == e.to_node_id)
         );
         let backend = MemoryBackend::new();
-        publish(&backend, &graph, VERSION).await;
+        publish(&backend, &graph).await;
         let (_, catalog, _) = store(&backend).catalog().await.unwrap();
         assert_eq!(catalog.version, VERSION);
-        // Version 2 records carry no index: none decodes in version 1's shape
-        // unless it has no edges.
+        // Records carry no index: no edge is stored as a position pair.
         for row in &catalog.entries {
             let bytes = (backend.get(&store(&backend).record_key(row.address, &row.hash)))
                 .await
                 .unwrap()
                 .unwrap();
-            let old = decode::<StoredNodeV1>(&bytes).map(StoredNode::from);
-            assert!(old.is_err() || old.unwrap().edges().is_empty());
+            let record: serde_json::Value = decode(&bytes).unwrap();
+            let (_, fields) = record.as_object().unwrap().iter().next().unwrap();
+            let edges = fields["edges"].as_array().unwrap();
+            assert!(edges.iter().all(serde_json::Value::is_object), "{record}");
         }
 
         // A fresh full reader.
@@ -191,72 +190,51 @@ fn readers_rebuild_the_writers_columns_from_version_2_records() {
     });
 }
 
-/// The key the one sweep leaves.
-fn swept() -> String {
-    format!("graphs/{GRAPH}/resident/v1/swept")
-}
-
+/// Long-runs D88 (C-G5): a head naming a catalog stored whole (versions 1
+/// and 2), once read and rewritten, is refused by name and left as it is; the
+/// version 3 publication it replaced is the control.
 #[test]
-fn version_1_stores_read_the_same_and_the_next_publication_rewrites_them() {
+fn a_catalog_stored_whole_is_refused_by_name_and_left_as_it_is() {
     pollster::block_on(async {
         let (graph, _) = fixture();
-        let source = graph.to_snapshot_at(0);
         let backend = MemoryBackend::new();
-        publish(&backend, &graph, 1).await;
-        let (_, old, _) = store(&backend).catalog().await.unwrap();
-        assert_eq!(old.version, 1);
-
-        // A fresh full reader opens version 1 records to the same graph.
-        let view = store(&backend)
-            .open(ResidencyRoots::default())
-            .await
-            .unwrap();
-        same_columns(&materialized(&view).await, &source);
-        let read = view.graph().to_snapshot_at(0);
-        assert!(
-            encode(&read).unwrap() == encode(&source).unwrap(),
-            "the same graph"
-        );
-        assert_eq!(view.graph().facets(), graph.facets());
-
-        // The next publication leaves only what its head names, every record
-        // in version 2's shape.
-        let mut next = graph.clone();
-        let key = next.get_node_key_by_id(Uuid::from_u128(7)).unwrap();
-        apply_graph_delta(
-            &mut next,
-            GraphDelta::SetNodeTitle {
-                key,
-                title: "next".into(),
-            },
-        );
-        let prepared = store(&backend).prepare_recorded_graph(&next).unwrap();
-        let mut want: BTreeSet<String> = (prepared.ops().iter())
-            .map(|op| match op {
-                muniment::WriteOp::Put { key, .. } => key.clone(),
-                muniment::WriteOp::Delete { key } => panic!("prepared delete {key}"),
-            })
-            .collect();
-        want.insert(swept());
-        let generation = publish(&backend, &next, VERSION).await;
-        let held: BTreeSet<String> = (backend.list(&store(&backend).key("")).await.unwrap())
-            .into_iter()
-            .collect();
-        assert_eq!(held, want);
-        let (head, new, _) = store(&backend).catalog().await.unwrap();
-        assert_eq!((head.as_str(), new.version), (generation.as_str(), VERSION));
-        let edged = old
-            .entries
-            .iter()
-            .filter(|row| new.row(row.address).unwrap().hash != row.hash)
-            .count();
-        // Every record with an edge was rewritten (plus the retitled one).
-        assert!(edged > source.nodes.len(), "{edged} records rewritten");
-        let view = store(&backend)
-            .open(ResidencyRoots::default())
-            .await
-            .unwrap();
-        same_columns(&materialized(&view).await, &next.to_snapshot_at(0));
+        publish(&backend, &graph).await;
+        assert!(store(&backend).open(ResidencyRoots::default()).await.is_ok());
+        for version in [1, 2] {
+            let mut whole = store(&backend)
+                .prepare_recorded_graph(&graph)
+                .unwrap()
+                .catalog;
+            whole.version = version;
+            let bytes = encode(&whole).unwrap();
+            let generation = hash(&bytes);
+            let key = store(&backend).key(&format!("catalog/{generation}"));
+            backend
+                .apply(&[
+                    muniment::WriteOp::Put {
+                        key: key.clone(),
+                        value: bytes.clone(),
+                    },
+                    muniment::WriteOp::Put {
+                        key: store(&backend).key("head"),
+                        value: encode(&generation).unwrap(),
+                    },
+                ])
+                .await
+                .unwrap();
+            let refusal =
+                kernel::old_form::refusal(&format!("catalog/{generation}"), CATALOG_STORED_WHOLE);
+            let error = store(&backend).catalog().await.err().unwrap().to_string();
+            assert!(error.contains(&refusal), "{error}");
+            let error = store(&backend)
+                .open(ResidencyRoots::default())
+                .await
+                .err()
+                .unwrap()
+                .to_string();
+            assert!(error.contains(&refusal), "{error}");
+            assert_eq!(backend.get(&key).await.unwrap(), Some(bytes));
+        }
     });
 }
 
@@ -297,16 +275,11 @@ fn state(graph: &mut Graph, from: Uuid, to: Uuid, predicate: &str) {
         .unwrap();
 }
 
-/// The record keys `after`'s publication writes over `before`'s: through the
-/// publishing writer, or version 1's when `version` is 1.
-fn rewritten(before: &Graph, after: &Graph, version: u8) -> BTreeSet<String> {
+/// The record keys `after`'s publication writes over `before`'s.
+fn rewritten(before: &Graph, after: &Graph) -> BTreeSet<String> {
     let store = store(&MemoryBackend::new());
     let keys = |graph| -> BTreeSet<String> {
-        let prepared = match version {
-            1 => store.prepare_with(graph, indexed_links, 1),
-            _ => store.prepare_recorded_graph(graph),
-        }
-        .unwrap();
+        let prepared = store.prepare_recorded_graph(graph).unwrap();
         (prepared.ops.into_iter())
             .filter_map(|op| match op {
                 muniment::WriteOp::Put { key, .. } if key.contains("/nodes/") => Some(key),
@@ -322,8 +295,8 @@ fn rewritten(before: &Graph, after: &Graph, version: u8) -> BTreeSet<String> {
 fn an_insert_between_existing_nodes_writes_only_its_two_records() {
     let before = chain(40);
     let snapshot = before.to_snapshot_at(0);
-    // A new pair from the Resource that sorts first, so version 1's index
-    // shifts for nearly every edge after it.
+    // A new pair from the Resource that sorts first, so a snapshot index
+    // would shift for nearly every edge after it.
     let mut ids: Vec<Uuid> = (snapshot.resources.iter())
         .map(|r| mere::model::resource::ResourceNode::for_term(&r.canonical_iri).id())
         .collect();
@@ -337,10 +310,7 @@ fn an_insert_between_existing_nodes_writes_only_its_two_records() {
         .unwrap();
     let mut after = before.clone();
     state(&mut after, ids[0], to, "urn:test:inserted");
-    let plain = rewritten(&before, &after, VERSION);
-    let indexed = rewritten(&before, &after, 1);
-    // The instrument: version 1's writer rewrites far more than the pair.
-    assert!(indexed.len() >= 20, "version 1 rewrote {}", indexed.len());
+    let plain = rewritten(&before, &after);
     let endpoints = BTreeSet::from([ids[0], to]);
     let changed: BTreeSet<Uuid> = (plain.iter())
         .map(|key| Uuid::parse_str(key.rsplit('/').nth(1).unwrap()).unwrap())
@@ -348,14 +318,7 @@ fn an_insert_between_existing_nodes_writes_only_its_two_records() {
     assert_eq!(
         (plain.len(), changed),
         (2, endpoints),
-        "version 2 rewrote {plain:?}; version 1 rewrote {} of {}",
-        indexed.len(),
-        snapshot.nodes.len() + snapshot.resources.len()
-    );
-    println!(
-        "insert at 40: version 2 rewrote {}, version 1 rewrote {} of {} records",
-        plain.len(),
-        indexed.len(),
+        "rewrote {plain:?} of {} records",
         snapshot.nodes.len() + snapshot.resources.len()
     );
 }
@@ -377,7 +340,7 @@ fn copies_of_an_edge_that_disagree_are_refused() {
     pollster::block_on(async {
         let (graph, pair) = fixture();
         let backend = MemoryBackend::new();
-        publish(&backend, &graph, VERSION).await;
+        publish(&backend, &graph).await;
         let view = store(&backend)
             .open(ResidencyRoots::default())
             .await
@@ -425,7 +388,7 @@ fn an_edge_one_resident_endpoint_omits_is_refused() {
     pollster::block_on(async {
         let (graph, pair) = fixture();
         let backend = MemoryBackend::new();
-        publish(&backend, &graph, VERSION).await;
+        publish(&backend, &graph).await;
         let view = store(&backend)
             .open(ResidencyRoots::default())
             .await

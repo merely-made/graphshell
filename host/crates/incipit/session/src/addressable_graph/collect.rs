@@ -78,10 +78,7 @@ fn named_by_head(
     let bytes = reader
         .get(&format!("{prefix}catalog/{generation}"))
         .ok()??;
-    let root = match parse_catalog(&bytes, &generation).ok()? {
-        Stored::Whole(old) => return Some(named_keys(prefix, &generation, &old)),
-        Stored::Root(root) => root,
-    };
+    let root = parse_catalog(&bytes, &generation).ok()?;
     let mut held = HashSet::from([format!("{prefix}catalog/{generation}")]);
     let chunk = |digest: &str| format!("{prefix}chunks/{digest}");
     let [rows, entries, visits, owners, pending] = list_keys(prefix, new);

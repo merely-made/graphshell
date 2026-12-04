@@ -53,14 +53,14 @@ fn scanned_links(snapshot: &GraphSnapshot) -> NodeLinks<'_> {
     }
 }
 impl<'a> NodeLinks<'a> {
-    fn surface_edges(&self, id: &str) -> Vec<(usize, PersistedSurfaceEdge)> {
+    fn surface_edges(&self, id: &str) -> Vec<PersistedSurfaceEdge> {
         match &self.lookup {
             Lookup::Maps { edges, .. } => listed(&self.snapshot.edges, edges, id),
             #[cfg(test)]
             Lookup::Scan => scanned(&self.snapshot.edges, id),
         }
     }
-    fn resource_edges(&self, id: &str) -> Vec<(usize, PersistedEdge)> {
+    fn resource_edges(&self, id: &str) -> Vec<PersistedEdge> {
         match &self.lookup {
             Lookup::Maps { resource_edges, .. } => {
                 listed(&self.snapshot.resource_edges, resource_edges, id)
@@ -92,19 +92,18 @@ fn by_endpoint<E: EdgeRecord>(edges: &[E]) -> HashMap<&str, Vec<usize>> {
     }
     map
 }
-fn listed<E: Clone>(edges: &[E], index: &HashMap<&str, Vec<usize>>, id: &str) -> Vec<(usize, E)> {
+fn listed<E: Clone>(edges: &[E], index: &HashMap<&str, Vec<usize>>, id: &str) -> Vec<E> {
     index
         .get(id)
-        .map(|at| at.iter().map(|&i| (i, edges[i].clone())).collect())
+        .map(|at| at.iter().map(|&i| edges[i].clone()).collect())
         .unwrap_or_default()
 }
 #[cfg(test)]
-fn scanned<E: EdgeRecord + Clone>(edges: &[E], id: &str) -> Vec<(usize, E)> {
+fn scanned<E: EdgeRecord + Clone>(edges: &[E], id: &str) -> Vec<E> {
     edges
         .iter()
-        .enumerate()
-        .filter(|(_, e)| e.edge().from_node_id == id || e.edge().to_node_id == id)
-        .map(|(i, e)| (i, e.clone()))
+        .filter(|e| e.edge().from_node_id == id || e.edge().to_node_id == id)
+        .cloned()
         .collect()
 }
 /// Refuse a residency-limited view, which cannot become complete truth.
@@ -172,15 +171,14 @@ impl<B: Backend> AddressableGraphStore<B> {
         &self,
         graph: &Graph,
     ) -> Result<PreparedGraphPublication, StoreError> {
-        self.prepare_with(graph, indexed_links, VERSION)
+        self.prepare_with(graph, indexed_links)
     }
-    /// `version` is [`VERSION`] outside tests; tests also write version 1
-    /// stores, to read them back.
+    /// The publication of `graph`, its links found by `links` (tests also
+    /// scan, to pin that both write the same bytes).
     fn prepare_with(
         &self,
         graph: &Graph,
         links: for<'a> fn(&'a GraphSnapshot) -> NodeLinks<'a>,
-        version: u8,
     ) -> Result<PreparedGraphPublication, StoreError> {
         refuse_residency_limited(graph)?;
         #[cfg(test)]
@@ -192,7 +190,7 @@ impl<B: Backend> AddressableGraphStore<B> {
             .install_facets(graph.facets().clone())
             .map_err(|e| fail(e.to_string()))?;
         let mut catalog = Catalog {
-            version,
+            version: VERSION,
             globals: snapshot.clone(),
             entries: vec![],
             navigation: NavigationIndex {
@@ -249,7 +247,7 @@ impl<B: Backend> AddressableGraphStore<B> {
                 &mut catalog,
                 &mut ops,
                 row,
-                StoredNodeV1::Surface {
+                StoredNode::Surface {
                     node: node.clone(),
                     facets,
                     edges,
@@ -272,7 +270,7 @@ impl<B: Backend> AddressableGraphStore<B> {
                     pinned: false,
                     declaration,
                 },
-                StoredNodeV1::Resource {
+                StoredNode::Resource {
                     record: record.clone(),
                     edges,
                 },
@@ -290,12 +288,7 @@ impl<B: Backend> AddressableGraphStore<B> {
             &mut catalog.navigation,
             &mut ops,
         )?;
-        // Versions 1 and 2 store the catalog whole; tests still write them.
-        let bytes = if version >= 3 {
-            super::tree::store_catalog(self, &mut catalog, &mut ops)?
-        } else {
-            encode(&catalog)?
-        };
+        let bytes = super::tree::store_catalog(self, &mut catalog, &mut ops)?;
         let generation = hash(&bytes);
         ops.push(WriteOp::Put {
             key: self.key(&format!("catalog/{generation}")),
@@ -311,24 +304,17 @@ impl<B: Backend> AddressableGraphStore<B> {
             catalog,
         })
     }
-    /// Store `node`, built with each edge's snapshot position, which version 2
-    /// drops (engine split D175): a record changes only when its own content
-    /// or its edges do, not when an edge elsewhere moves the column.
+    /// Store `node`, its edges without their snapshot positions (engine split
+    /// D175): a record changes only when its own content or its edges do, not
+    /// when an edge elsewhere moves the column.
     fn append_node(
         &self,
         catalog: &mut Catalog,
         ops: &mut Vec<WriteOp>,
         mut row: IndexRow,
-        node: StoredNodeV1,
+        node: StoredNode,
     ) -> Result<(), StoreError> {
-        #[cfg(test)]
-        let bytes = if catalog.version == 1 {
-            encode(&node)?
-        } else {
-            encode(&StoredNode::from(node))?
-        };
-        #[cfg(not(test))]
-        let bytes = encode(&StoredNode::from(node))?;
+        let bytes = encode(&node)?;
         row.hash = hash(&bytes);
         ops.push(WriteOp::Put {
             key: self.record_key(row.address, &row.hash),

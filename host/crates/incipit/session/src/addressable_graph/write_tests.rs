@@ -82,7 +82,7 @@ fn indexed_links_publish_the_bytes_the_scans_did() {
         "{counts:?}"
     );
     let store = AddressableGraphStore::new(MemoryBackend::new(), Uuid::from_u128(0xd171));
-    let scanned = store.prepare_with(&graph, scanned_links, VERSION).unwrap();
+    let scanned = store.prepare_with(&graph, scanned_links).unwrap();
     let indexed = store.prepare_recorded_graph(&graph).unwrap();
     assert_eq!(indexed.generation, scanned.generation);
     assert!(indexed.ops == scanned.ops, "byte-identical writes");
@@ -106,7 +106,7 @@ fn indexed_links_publish_the_bytes_the_scans_did() {
     assert_eq!(
         moved.generation,
         store
-            .prepare_with(&changed, scanned_links, VERSION)
+            .prepare_with(&changed, scanned_links)
             .unwrap()
             .generation
     );
@@ -167,10 +167,8 @@ fn row_index_answers_as_the_scans_did() {
 
         // Control: a repeated address is refused.
         let mut twice = catalog.clone();
-        twice.version = 2;
         twice.entries.push(catalog.entries[0].clone());
-        let bytes = encode(&twice).unwrap();
-        let refused = parse_catalog(&bytes, &hash(&bytes)).err().unwrap();
+        let refused = finish(twice).err().unwrap();
         assert!(refused.to_string().contains("duplicate catalog address"));
     });
 }
