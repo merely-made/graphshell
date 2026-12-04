@@ -1169,6 +1169,13 @@ summary = "Signed events lose only their pre-L7 text readers."
 draws_on = ["long-runs D82"]
 plans = ["long-runs"]
 
+[decisions."long-runs D88"]
+title = "The rest of L6 takes the recommendations (Mark, 2026-12-03)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "Remaining L6 forks take the recommended answer; host updates, deletions, elevation and grants stay with Mark."
+draws_on = ["long-runs D70", "long-runs D74"]
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"

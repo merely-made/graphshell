@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D87.
+**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D88.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -118,7 +118,7 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   such state; Mark has ruled on any that still has a holder, or that touches custody or signed records; the rest is gone
   from all five mains with their suites passing; and a file in an old form is refused with an error that names it, never
   read as empty or rewritten.
-- Needs: L5's repairs. Rulings: D70, D74, D76 to D87.
+- Needs: L5's repairs. Rulings: D70, D74, D76 to D88.
 
 ## Decisions
 
@@ -935,6 +935,18 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   Outcome: refines D82.
 
   Links: draws on long-runs D82 · plans long-runs L6 · summary Signed events lose only their pre-L7 text readers.
+
+- **D88. The rest of L6 takes the recommendations (Mark, 2026-12-03):** shown what that settles, Mark answered "Yes,
+  take the recommendations": each further L6 fork takes the recommended answer and is recorded here as taken under
+  this ruling, unless new evidence shows its premise false. Settled by it: B-G1 to B-G5, B-K1, B-K2, B-M1, B-M2, C-M1
+  with `adopt_legacy_identity`, C-G3, C-G4, C-M4, C-T1, C-K1, C-K3 to C-K5, Knot's `wide` key and `preview_present` are
+  refused by name and removed; C-G5 is reshaped; C-G6 and C-M6 stay; the custody readers C-D3 to C-D7 are kept and
+  listed as kept when L6 closes; C-K2 goes and T-PC's `documents.json` stays on disk; the four
+  `embedded_reservoir_validation` firewall rules on O-PC are removed. Not covered, and still Mark's: updating Y-PC and
+  S-PC (B-G6, B-G7 and D73's parts wait on it), deleting O-PC's old folders, its Turnstone session or raw seed files,
+  anything elevated, and grants. Outcome: applies D70, D74.
+
+  Links: draws on long-runs D70, long-runs D74 · plans long-runs L6 · summary Remaining L6 forks take the recommended answer; host updates, deletions, elevation and grants stay with Mark.
 
 ## Open questions
 
