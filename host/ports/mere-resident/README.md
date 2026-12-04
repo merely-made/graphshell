@@ -154,31 +154,15 @@ type, owner, inode and absence of a listener.
 
 `djinn --version` prints the binary's version, the commit it was built from
 and whether that tree was dirty. `--resident-status` reports the same as
-`build`. A plain `cargo build` records no commit. Development releases are
-built on each host with `release/build-dev.sh`. It records the commit and
-the version `NEXT_PATCH-dev.YYYYMMDDHHMMSS`, taken from the commit's UTC
-committer time (Graphshell's long-runs plan, D41). A real release of the
-next version supersedes every development build.
+`build`. A plain `cargo build` records no commit.
 
-An enrolled host takes releases over Luggage's SSH route as the product
-`djinn-resident-dev` (long-runs L5, D38 to D40). The receiver runs the
-adapter `djinn-resident-upgrade` (`../resident-upgrade`) as root. It answers
-`running-version` from the running resident's status, or from the baseline
-digest in `/etc/djinn-resident/upgrade.json` for a resident built before it
-reported one. `install VERSION` refuses while the resident's status says
-the vault is locked, since a restart would wait at the unlock prompt: unlock
-in Djinn, then send again (D48). It refuses a package whose own `--version`
-is not VERSION. It keeps the installed binary, swaps in the new one, and
-restarts the user unit. It accepts the release only when the unit runs the
-new binary, its status is ready at VERSION, and the owner's agent answers.
-Any reply from the agent counts as an answer, a locked vault's refusal
-included. When the resident before the install and the new one both report
-`services`, everything open before must be open again; otherwise the
-adapter says on standard error that services were not compared (D59, D73).
-Any failure restores the installed binary, as does the next call after an
-interrupted swap. The kept previous binary (`.djinn-upgrade/previous`)
-changes only after a healthy install; until then the one to roll back to is
-`.djinn-upgrade/rollback`. Every file and session step runs as the owner.
+Djinn has no update mechanism of its own. The pushed route (Luggage's SSH
+receiver, the `djinn-resident-upgrade` adapter, the release scripts and the
+updater accounts) was withdrawn on 2026-12-04 and its code deleted
+(Graphshell's long-runs plan, D90). Updates will follow an established tool
+used as intended, with at most a thin adapter; which one is not chosen.
+Until then a host's resident is replaced by building it there and
+installing it again.
 
 `services` in `--resident-status` is what the resident was configured for and
 which of it opened: the reservoir (`off`, `unavailable` or `open`), the
@@ -189,31 +173,8 @@ log. The status route is granted to the `djinn` label alone, over the
 owner-only door. That label is not pinned to an executable, so any process of
 the owner's account can claim it.
 
-On Windows (D34) there is no SSH hop and no root. The owner runs Luggage's
-receiver, which runs the same adapter as the owner, never elevated. Policy,
-feed, adapter, its `upgrade.json` and its journal sit under
-`%LOCALAPPDATA%\Merely\luggage`, which only the owner and SYSTEM may open.
-A running `djinn.exe` cannot be replaced, so the swap first stops the
-resident. It ends the `djinn-resident` task, which ends the `wscript.exe`
-loop but not the resident it started. It then asks the resident to stop
-over its door, and ends it if it has not stopped within 30 s. Nothing
-launched from `djinn.exe` may run again for 7 s, past the loop's 5 s
-restart interval. `schtasks /Run` restarts the resident. The health check
-then reads its status and requires the process to have been started from
-`djinn.exe` by the loop. Its image headers in memory must match the
-installed file's. A path cannot settle that, since Windows keeps a process's
-launch path through a replaced hard link. `release/build-dev.ps1` is
-`build-dev.sh` for Windows. `release/enroll-resident-dev-windows.ps1` lists
-the product, once. `release/apply-djinn-dev-release-windows.ps1` publishes
-and installs a signed release through the local receiver.
 `install-windows.ps1` prints the one firewall rule the installed path needs
 (D5 (10)) when none names it; the owner creates it once, elevated.
-
-`release/enroll-resident-dev-linux.sh` lists the product, once, as root. On
-O-PC, `release/new-djinn-dev-key.ps1` makes the development publisher key,
-once (D36). `release/prepare-djinn-dev-release.ps1` signs a host's build and
-its manifest with it. `release/send-djinn-dev-release.ps1` publishes and
-installs with the fleet operator key (D39).
 
 An existing Windows OS-protected vault without a passphrase uses
 `djinn --enroll-passphrase --native` for first enrollment. It asks twice in

@@ -8,7 +8,7 @@ device host as the desktop composition root. A4 is partly built (`ReleaseRefV1` 
 gate, A1 to A4, B to G, the release gates, the physical two-device and remaining headed receipts, the command-palette
 frame-time item, and the resident's real sign-out or reboot recovery.
 
-**Cross-reference, 2026-11-28:** [`2026-11-28_long_runs_plan.md`](2026-11-28_long_runs_plan.md) keeps the installed resident current over Luggage's operator-pushed SSH
+**Withdrawn in part, 2026-12-04:** [`2026-11-28_long_runs_plan.md`](2026-11-28_long_runs_plan.md) D90 rules out an update system of our own: "we are not doing this weird bespoke approach. We are going to rely upon established standards as intended for these simple tasks, not overengineer replacement implementations." Luggage is deleted from Eidetic and from this workspace. Every part of this plan that builds on Luggage, a Djinn-run update service, its policy grammar or staged offers (the entry gate's update half, phases A to D, the release gates that test them) is history and is not built. The device resident's remaining acceptance receipts stand.
 route ahead of phase D (long-runs L5, D3, D4); this plan's self-update stays later.
 
 **For:** one product-neutral desktop resident for the Merely family that carries device services while no application is

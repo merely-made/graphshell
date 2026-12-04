@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-02: L1 to L4, the Burn pre.3 move (D29) and L5's Linux and Windows code landed; T-PC and O-PC lost services to the updates (D58, D59) and the LAN run failed (D60): the repairs are in on both (2026-12-03), but for Mark's answers at O-PC's prompt; L6 is next, then the LAN probe and macOS. Forks ruled D1 to D89.
+**Status:** 2026-12-04: L1 to L4 and the Burn pre.3 move (D29) landed. L5's update route is withdrawn (D90): the upgrade crate, its release scripts and the Luggage dependency are deleted from Graphshell, and its rulings are history. L6 is next. Forks ruled D1 to D90.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -18,7 +18,7 @@ realistic way (which would be dogfooding the update process and should be done a
 - Djinn updating itself through the platform launcher, the policy grammar and staged offers:
   `2026-10-28_family_update_resident_plan.md` phases A to D. L5 below does not wait for them (D3);
 - a resident on every machine, pairing and the fleet roster: `2026-10-28_device_pairing_plan.md` D2;
-- the custodian's installers, its Luggage SSH update route and macOS signing:
+- the custodian's installers and macOS signing (its Luggage SSH update route is withdrawn with this one, D90):
   `dramatis/design_docs/2026-11-05_fleet_custody_rollout_plan.md` and `dramatis/crates/djinn-custodian/README.md`;
 - removing the 1,650 stale firewall rules: `Code/testing/firewall/remove_stale_build_rules.ps1`, Mark's to run elevated;
 - Knot's and Turnstone's 22 wide-bind call sites: a note to each once Murm's main carries the setting (D5 (11)).
@@ -97,19 +97,16 @@ T-PC worktree and build directory (D5 (7)) is set up here, by its first user (D2
   installed resident (`djinn.service`) moved during the run, checked by its PID and start time before and after.
 - Needs: L2 for the mDNS tests' home. Rulings: D2; D5 (7), (8); D24; D31 to D33.
 
-### L5. The installed resident is kept current on three hosts
-Each host builds its own binary (no cross-compilation: ring's C build has no cross compiler on O-PC; macOS signing
-sits at Q-PC's signing login). The resident gains what the custodian already has: an upgrade adapter per platform
-answering `running-version` and `install VERSION`, with its health check and rollback, driven by Luggage's receiver.
-The resident reports the commit it was built from, which today it cannot (`src/bin/djinn.rs:273` reports only
-`CARGO_PKG_VERSION`; pairing D2 lists the Windows binary's source commit as not established).
-- Done when: on O-PC, on the macOS host and on the Linux host, the installed resident goes from build N to N+1
-  through the update route, reports N+1's version and commit over `--resident-status`, and a deliberately broken
-  N+2 is rolled back to N+1 (the control); the owner's SSH agent and vault stay as they were on each host, checked by
-  fingerprint before and after; on O-PC one firewall rule exists for `%LOCALAPPDATA%\Djinn\bin\djinn.exe`, the rule
-  count is unchanged across both updates, and a two-host LAN run (mDNS first contact, O-PC to the Linux host) passes
-  with the installed binaries and no prompt.
-- Needs: L2 (the LAN tests' home); L4 (the Linux build host). Rulings: D3, D4; D5 (9), (10), (12); D34 to D73; D75; D76.
+### L5. The installed resident is kept current on three hosts (withdrawn, D90)
+Withdrawn 2026-12-04. What was built for it (the `djinn-resident-upgrade` crate, the release scripts under
+`host/ports/mere-resident/release/`, the Luggage dependency) is deleted at df4c9427 and stays in history under the
+tag `save-2026-12-04`. The goal stands: an installed resident at a fixed path on each host, kept current. How it is
+kept current is not designed here. It follows an established tool used as intended, with at most a thin adapter
+of ours, and gets its own assessment (Open questions).
+- Still wanted from the old done-condition and not tied to the route: the resident reports its version and commit
+  over `--resident-status` (built, D41); one firewall rule for the installed path on O-PC; a two-host LAN run with
+  the installed binaries and no prompt (D54 to D57, D60).
+- Rulings: D90. D3, D4, D34 to D40, D42 to D53, D59, D73 and D76 are history.
 
 ### L6. Old-state code goes
 Code whose only work is to carry forward state an older build wrote leaves Graphshell, Knot, Mere, Turnstone and
@@ -957,6 +954,27 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
 
   Links: draws on long-runs D78, long-runs D79 · plans long-runs L6 · summary The refused Turnstone session and the unread raw seeds are gone from O-PC.
 
+- **D90. No update system of our own; established standards, used as intended (Mark, 2026-12-04):** L5 had grown an
+  operator-pushed route: a signed feed, an SSH receiver under a hidden updater account with a forced command, an
+  allowlisting dispatcher, a Windows port of the receiver and a per-product upgrade adapter (about 3,400 lines in
+  `host/ports/resident-upgrade`, about 3,700 in Eidetic's Luggage). Mark: "we are not doing this weird bespoke
+  approach. We are going to rely upon established standards as intended for these simple tasks, not overengineer
+  replacement implementations. Plenty of other things to do, just trying to follow the standards, such that we don't
+  need to make work out of nothing". Earlier the same day: "I don't think anybody should be making hidden accounts",
+  "It's like trying to build a postal service to deliver a package", "we do need basically an adapter, and that's
+  what these crates should be", and "I am one guy. I don't need to make a fucking fleet enterprise management
+  layer". A crate of ours in this territory is a thin adapter over an existing tool; a generic layer of our own is
+  justified only where it spans several open protocols, as Murm does. Deleted at df4c9427, after the tag
+  `save-2026-12-04`: `host/ports/resident-upgrade`, `host/ports/mere-resident/release/`, the workspace's Luggage
+  dependency and the status test that read the adapter. No account, key or SSH configuration is made for updates.
+  Not ruled here: which tool carries an update. Named by Mark as places to look, none chosen: Reticulum's `rngit`
+  and `rnsh`, and how MeshChatX, iroh, I2P, Yggdrasil and Tor projects update. Not done by this ruling: removing the
+  updater accounts, receivers and policies already installed on fleet hosts. Outcome: contradicts D3, D4, D34, D38,
+  D39, D40, D49 and D53, and retires the rulings that only shaped that route (D35 to D37, D42 to D48, D50 to D52,
+  D59, D73, D76).
+
+  Links: contradicts long-runs D3, long-runs D4, long-runs D34, long-runs D38, long-runs D39, long-runs D40, long-runs D49, long-runs D53 · plans long-runs L5 · summary No update system of our own: established tools used as intended, thin adapters at most, no accounts made for updates.
+
 ## Open questions
 
 - Five hand-run Turnstone scenarios (`p4_tree_grouping`, `_wrong_partition`, `p4_tree_role_groups`, `p4_tree_schedule`,
@@ -970,7 +988,12 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   starting a fresh wallet?" on 2026-12-03; see the L6 finding on O-PC's wallet.
 - Does replacing `djinn.exe` in place keep its firewall rule? Expected, since rules key on path (1,206 rules for
   hashed paths piled up); L5's done-condition checks it.
-- T-PC's build times; whether T-PC is enrolled for the Luggage SSH route (S-PC is).
+- T-PC's build times.
+- How an installed resident is kept current (D90): which established tool, used as intended, and what thin adapter
+  it needs. Unassessed. Updates over Reticulum on the local mesh, pulled from a git source, are what Mark asked
+  for; `rngit` on Windows and its fit with the Rust Reticulum stack are unverified.
+- The updater accounts (`djinn-updates`, `_djinnupdates`), receivers, sudoers and sshd drop-ins and product policies
+  already on T-PC, Y-PC, S-PC and O-PC: still installed, Mark's word needed before they are removed.
 - The hooked commit's own duration: only an upper bound was read (Findings).
 - **For the macOS leg:** on macOS a confirmation that fails can still be kept as the owner's No. `cambium-dialog`'s
   AppleScript backend returns 0 both for No and for a box that failed, and `checked.rs`'s `show` reads 0 as an answer
@@ -1438,3 +1461,6 @@ All 2026-11-28, read from source and from lane 2's logs (session scratchpad `l7f
   (B-K1, B-K2, the `wide` key, C-K1 to C-K5; knot-editor and knot-sync 208 passed, 3 failing on main as before;
   knot-desktop 458 passed). Each refusal was switched off and failed its own test. Graphshell's `--evidence-root`
   pass-through is now refused at run time. Next: the Graphshell and Mere pieces, B-G5 and C-M1 included.
+- 2026-12-04: L5's update route withdrawn (D90). Graphshell df4c9427 deletes `host/ports/resident-upgrade`,
+  `host/ports/mere-resident/release/` and the Luggage dependency; nothing was compiled for it beyond the commit
+  hooks. The tag `save-2026-12-04` (ef0e387a) holds the tree before.

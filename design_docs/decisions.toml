@@ -1183,6 +1183,13 @@ summary = "The refused Turnstone session and the unread raw seeds are gone from 
 draws_on = ["long-runs D78", "long-runs D79"]
 plans = ["long-runs"]
 
+[decisions."long-runs D90"]
+title = "No update system of our own; established standards, used as intended (Mark, 2026-12-04)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "No update system of our own: established tools used as intended, thin adapters at most, no accounts made for updates."
+contradicts = ["long-runs D3", "long-runs D4", "long-runs D34", "long-runs D38", "long-runs D39", "long-runs D40", "long-runs D49", "long-runs D53"]
+plans = ["long-runs"]
+
 [decisions."mere-cli D1"]
 title = "the tool lives in Graphshell's host workspace, rebuilt on the stack"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
