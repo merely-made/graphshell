@@ -11,9 +11,7 @@
 //! A component fork carries every facet of the donor container to its own
 //! container, naming no namespace (engine split D134). The donor store in
 //! `tests/fixtures/pre_p4_container_facets_store` was written by the code
-//! before the change: its container holds scene.*, arrangement.regions and
-//! arrangement.mosaic facets, the last two naming nodes outside the
-//! component that is forked.
+//! before the change and before L7, so it is refused by name (long-runs D82).
 
 use std::fs;
 use std::path::Path;
@@ -22,7 +20,7 @@ use incipit_session::IncipitSessions;
 use kernel::graph::{CapturedDelta, Graph};
 use mere::model::author::Author;
 use muniment::{DirectoryBackend, MemoryBackend};
-use pandect::{FacetId, SessionId};
+use pandect::{SessionError, SessionId};
 use uuid::Uuid;
 
 type MereSessions<B> = pandect::MereSessions<B, Graph>;
@@ -56,8 +54,10 @@ fn add(n: u128) -> CapturedDelta {
     }
 }
 
+/// The store predates L7: its baseline names predicates by IRI text, so the
+/// donor is refused by name and left as it is (long-runs D77, D82).
 #[test]
-fn a_store_written_before_the_change_forks_its_container_facets_whole() {
+fn a_store_written_before_the_change_is_refused_by_name() {
     let dir = tempfile::tempdir().unwrap();
     let fixture =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pre_p4_container_facets_store");
@@ -65,59 +65,15 @@ fn a_store_written_before_the_change_forks_its_container_facets_whole() {
 
     pollster::block_on(async {
         let mere = MereSessions::new(DirectoryBackend::open(dir.path()).unwrap());
-        let donor = mere.open(SessionId::from_uuid(id(0x5E55))).await.unwrap();
-        let donor_container = *donor.manifest().root_graph_id.as_uuid();
-        assert_eq!(donor_container, id(0xC0));
-        let donor_facet = |name: &str| {
-            donor
-                .graph()
-                .facets()
-                .get(&donor_container, &FacetId::new(name))
-                .cloned()
-                .unwrap_or_else(|| panic!("the fixture container holds {name}"))
+        let Err(SessionError::Corrupt(refused)) = mere.open(SessionId::from_uuid(id(0x5E55))).await
+        else {
+            panic!("a pre-L7 store is refused");
         };
-
-        let fork = mere.fork_component(&donor, id(1), author()).await.unwrap();
-        // Reopen: the fork was written, and is read back from the store.
-        let fork_session = mere.open(fork.session_id).await.unwrap();
-        let fork_container = *fork_session.manifest().root_graph_id.as_uuid();
-        assert_ne!(fork_container, donor_container);
-        let graph = fork_session.graph();
-        let facets = graph.facets();
-
-        for name in [
-            "scene.size_by_degree",
-            "scene.size_by_importance",
-            "scene.importance_metric",
-            "scene.physics_damping",
-            "arrangement.regions",
-            "arrangement.mosaic",
-        ] {
-            assert_eq!(
-                facets.get(&fork_container, &FacetId::new(name)),
-                Some(&donor_facet(name)),
-                "{name} reaches the fork container verbatim"
-            );
-        }
         assert_eq!(
-            facets.get(&fork_container, &FacetId::new("scene.physics_damping")),
-            Some(&serde_json::json!(6.25))
+            refused,
+            "sessions/00000000-0000-0000-0000-000000005e55/baseline.json is in an old form this \
+             build does not read (a predicate named by IRI text alone); it is left as it is"
         );
-        assert!(
-            facets.facets_of(&donor_container).is_none(),
-            "the fork keys them by its own container, not the donor one"
-        );
-
-        // The regions and mosaic name nodes 3 and 99, outside the component:
-        // the fork holds neither, so they do not appear, and the fork still
-        // projects.
-        assert_eq!(graph.node_count(), 2);
-        for outside in [id(3), id(99)] {
-            assert!(graph.get_node_key_by_id(outside).is_none());
-            assert!(facets.facets_of(&outside).is_none());
-        }
-        let rebuilt = Graph::try_from_snapshot(&graph.to_snapshot()).expect("the fork projects");
-        assert_eq!(rebuilt.node_count(), 2);
     });
 }
 
