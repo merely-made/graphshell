@@ -94,8 +94,8 @@ pub enum PersistedAddress {
 }
 
 impl Default for PersistedAddress {
-    /// Fallback used when deserializing old snapshots that lack the `address` field.
-    /// The load path detects the empty URL and uses the legacy `url` field instead.
+    /// Fallback when a snapshot lacks the `address` field. Checked load
+    /// refuses a node whose address is only in `url`.
     fn default() -> Self {
         PersistedAddress::Custom(String::new())
     }
@@ -175,9 +175,8 @@ pub struct PersistedNode {
     // --- Legacy inline imagery: deserialize-only shadows -------------------
     //
     // Snapshots written before phase 2 (2026-07-26) carry raw PNG/RGBA bytes
-    // here. Nothing moves them to the blob store any more; they are kept so a
-    // host can see them and refuse the snapshot (`legacy_image_count`), and
-    // `skip_serializing` means they are never written back.
+    // here. They are kept so checked load can see them and refuse the
+    // snapshot by name (`legacy_image_count`); never written back.
     #[serde(default, skip_serializing, rename = "thumbnail_png")]
     pub legacy_thumbnail_png: Option<Vec<u8>>,
     #[serde(default, skip_serializing, rename = "thumbnail_width")]
@@ -278,8 +277,8 @@ pub struct GraphSnapshot {
     pub resource_edges: Vec<PersistedEdge>,
     #[serde(default)]
     pub shown_resources: Vec<PersistedShownResource>,
-    /// Assertion-column format: `0` is the legacy sidecar layout and `1` is
-    /// the canonical all-family assertion-record layout.
+    /// Assertion-column format: `1` is the canonical all-family
+    /// assertion-record layout. `0`, the sidecar layout, is refused by name.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub assertion_schema: u32,
 }
@@ -291,9 +290,8 @@ fn is_zero_u32(value: &u32) -> bool {
 impl GraphSnapshot {
     /// How many nodes still carry pre-phase-2 inline image bytes.
     ///
-    /// Conversion into a `Graph` keeps references only, so a non-zero count
-    /// here means those pixels are about to be dropped. A host refuses such a
-    /// snapshot rather than lose them silently.
+    /// Checked load refuses a snapshot with a non-zero count by name rather
+    /// than drop the pixels.
     pub fn legacy_image_count(&self) -> usize {
         self.nodes
             .iter()
@@ -303,9 +301,8 @@ impl GraphSnapshot {
 
     /// How many nodes still carry optional metadata in the pre-facet columns.
     ///
-    /// A non-zero count asks the host to persist the imported facet store and
-    /// re-save the graph immediately. Canonical snapshots keep these columns
-    /// empty; the values survive only in `facets.json`.
+    /// Canonical snapshots keep these columns empty; the values live in
+    /// `facets.json`. Checked load refuses a non-zero count by name.
     pub fn legacy_node_facet_count(&self) -> usize {
         self.nodes
             .iter()

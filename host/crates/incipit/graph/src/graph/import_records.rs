@@ -14,14 +14,12 @@
 //! The table owns memberships and their suppression. The per-node facet
 //! is a projection that omits suppressed memberships, so nothing here
 //! rebuilds the table from it. `set_node_import_provenance` edits that
-//! node's memberships in the table; a snapshot that predates the table
-//! derives it from the legacy persisted column
-//! (`import_records_from_legacy_provenance`).
+//! node's memberships in the table.
 //!
 //! Extracted from `graph/mod.rs` per the 2026-05-11 kernel
 //! decomposition pass.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use uuid::Uuid;
 
@@ -272,34 +270,4 @@ fn assign_node_memberships(
             }),
         }
     }
-}
-
-/// Import records for a snapshot that predates the table: only the legacy
-/// per-node `import_provenance` column names the sources.
-pub(crate) fn import_records_from_legacy_provenance<'a>(
-    nodes: impl IntoIterator<Item = (Uuid, &'a [NodeImportProvenance])>,
-    imported_at_secs: u64,
-) -> Vec<ImportRecord> {
-    let mut grouped = BTreeMap::<(String, String), Vec<ImportRecordMembership>>::new();
-    for (node_id, provenance) in nodes {
-        for source in provenance {
-            grouped
-                .entry((source.source_id.clone(), source.source_label.clone()))
-                .or_default()
-                .push(ImportRecordMembership {
-                    node_id: node_id.to_string(),
-                    suppressed: false,
-                });
-        }
-    }
-    grouped
-        .into_iter()
-        .map(|((source_id, source_label), memberships)| ImportRecord {
-            record_id: format!("import-record:{source_id}"),
-            source_id,
-            source_label,
-            imported_at_secs,
-            memberships,
-        })
-        .collect()
 }

@@ -233,7 +233,6 @@ fn checked_resource_load_rejects_invalid_endpoints_and_unhandled_semantic_data()
         ResourceSnapshotError::MissingResource { .. }
     ));
     let mut aggregate = base.clone();
-    aggregate.assertion_schema = 0;
     let edge = &mut aggregate.resource_edges[0];
     edge.assertions = None;
     edge.semantic = Some(PersistedSemanticEdgeData {
@@ -242,7 +241,7 @@ fn checked_resource_load_rejects_invalid_endpoints_and_unhandled_semantic_data()
     });
     assert!(matches!(
         checked_rejection(&aggregate),
-        ResourceSnapshotError::LegacySemanticAggregate { .. }
+        ResourceSnapshotError::MissingCanonicalAssertions { .. }
     ));
     for handle in ["", "  ", "opaque\nhandle"] {
         let mut opaque = base.clone();
@@ -304,18 +303,12 @@ fn checked_resource_load_rejects_reused_handles_and_conflicting_shown_resources(
         checked_rejection(&orphan_surface),
         ResourceSnapshotError::MissingSurface { .. }
     ));
-    // Schema 0 retains the historical permissive orphan handling.
+    // Schema 0, once the permissive orphan load, is refused by name.
     orphan_surface.assertion_schema = 0;
-    let restored = Graph::try_from_snapshot(&orphan_surface).unwrap();
-    assert_eq!(
-        restored.persisted_resource_edges_between(from, to),
-        base.resource_edges
-    );
-    assert_eq!(restored.edge_count(), 0);
-    assert_eq!(
-        orphan_surface.edges[0].assertions,
-        active_surface.edges[0].assertions
-    );
+    assert!(matches!(
+        checked_rejection(&orphan_surface),
+        ResourceSnapshotError::OldForm(crate::old_form::SNAPSHOT_BEFORE_ASSERTION_SCHEMA)
+    ));
     let mut uppercase_surface = active_surface.clone();
     uppercase_surface.edges[0].from_node_id = surface.to_string().to_uppercase();
     assert!(matches!(

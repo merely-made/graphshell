@@ -13,6 +13,15 @@ pub(crate) const FAMILY_NAMES: &str = "relations named by family and sub-kind";
 /// A navigation trigger by its variant name, as stored before declared-lens D34.
 pub(crate) const TRIGGER_NAME: &str = "a navigation trigger named before D34";
 
+/// A graph snapshot written before the assertion schema (schema 0).
+pub const SNAPSHOT_BEFORE_ASSERTION_SCHEMA: &str = "a snapshot before the assertion schema";
+/// Node metadata in the pre-facet snapshot columns.
+pub const NODE_METADATA_COLUMNS: &str = "node metadata columns";
+/// Inline image bytes on a snapshot node, before content-addressed images.
+pub const IMAGES_INSIDE_THE_GRAPH: &str = "images inside the graph";
+/// A node whose address is only in the `url` field, before typed addresses.
+pub const ADDRESS_IN_URL_ALONE: &str = "a node address in the url field alone";
+
 /// The phrase a refusal carries ahead of the form in brackets.
 const PHRASE: &str = "in an old form this build does not read (";
 

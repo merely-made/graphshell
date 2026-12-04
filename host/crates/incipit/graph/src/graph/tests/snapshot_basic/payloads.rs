@@ -122,123 +122,39 @@ fn node_properties_survive_snapshot_roundtrip() {
     assert_eq!(properties[0].asserted_at_ms, Some(1_720_000_000_123));
 }
 
+/// Long-runs D88 (B-G1): metadata in the pre-facet columns, once imported
+/// into facets on load, is refused by name; each column alone is enough.
 #[test]
-fn legacy_node_metadata_columns_migrate_once_into_facets() {
-    use std::time::UNIX_EPOCH;
-
-    use crate::types::{
-        ClassificationProvenance, ClassificationScheme, ClassificationStatus, FrameLayoutHint,
-        NodeClassification, NodeDerivation, NodeImportProvenance, NodeProperty, SplitOrientation,
-    };
+fn legacy_node_metadata_columns_are_refused_by_name() {
+    use crate::graph::snapshot::ResourceSnapshotError;
+    use crate::old_form::NODE_METADATA_COLUMNS;
+    use crate::types::NodeImportProvenance;
 
     let mut graph = Graph::new();
-    let key = graph.add_node("https://legacy.test".to_string(), Point2D::new(0.0, 0.0));
-    let node_id = graph.get_node(key).unwrap().id;
-    let mut snapshot = graph.to_snapshot();
-    let legacy = snapshot.nodes.first_mut().unwrap();
-    legacy.tag_presentation.ordered_tags = vec!["research".into()];
-    legacy.import_provenance = vec![NodeImportProvenance {
-        source_id: "bookmarks".into(),
-        source_label: "Bookmarks".into(),
-    }];
-    legacy.is_pinned = true;
-    legacy.classifications = vec![NodeClassification {
-        scheme: ClassificationScheme::ContentKind,
-        value: "article".into(),
-        label: Some("Article".into()),
-        confidence: 1.0,
-        provenance: ClassificationProvenance::Imported,
-        status: ClassificationStatus::Imported,
-        primary: true,
-    }];
-    legacy.frame_layout_hints = vec![FrameLayoutHint::SplitHalf {
-        first: "left".into(),
-        second: "right".into(),
-        orientation: SplitOrientation::Vertical,
-    }];
-    legacy.frame_split_offer_suppressed = true;
-    legacy.properties = vec![NodeProperty::new(
-        "https://schema.org/datePublished".into(),
-        "2026-07-27".into(),
-    )];
-    legacy.derivations = vec![NodeDerivation {
-        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_PROVENANCE_COPIED_FROM)
-            .into(),
-        source_node: "source-node".into(),
-        source_graph: Some("source-graph".into()),
-    }];
-    legacy.session_state.as_mut().unwrap().last_visited_ms = Some(42);
-    legacy.last_session_visited = 7;
-    let expected_import_provenance = legacy.import_provenance.clone();
-    let expected_classifications = legacy.classifications.clone();
-    let expected_frame_layout_hints = legacy.frame_layout_hints.clone();
-    let expected_properties = legacy.properties.clone();
-    let expected_derivations = legacy.derivations.clone();
-
-    let restored = Graph::from_snapshot(&snapshot);
-    let restored_key = restored.get_node_key_by_id(node_id).unwrap();
-
-    assert_eq!(restored.node_is_pinned(restored_key), Some(true));
-    assert_eq!(
-        restored
-            .node_tag_presentation(restored_key)
-            .unwrap()
-            .ordered_tags,
-        vec!["research"]
-    );
-    assert_eq!(
-        restored.node_import_provenance(restored_key).unwrap(),
-        expected_import_provenance
-    );
-    assert_eq!(
-        restored.node_classifications(restored_key).unwrap(),
-        expected_classifications
-    );
-    assert_eq!(
-        restored.frame_layout_hints(restored_key).unwrap(),
-        expected_frame_layout_hints
-    );
-    assert_eq!(
-        restored.frame_split_offer_suppressed(restored_key),
-        Some(true)
-    );
-    assert_eq!(
-        restored.node_properties(restored_key).unwrap(),
-        expected_properties
-    );
-    assert_eq!(
-        restored.node_derivations(restored_key).unwrap(),
-        expected_derivations
-    );
-    assert_eq!(
-        restored
-            .node_last_visited(restored_key)
-            .unwrap()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis(),
-        42
-    );
-    assert_eq!(restored.node_last_session_visited(restored_key), Some(7));
-
-    let canonical = restored.to_snapshot();
-    let migrated = canonical.nodes.first().unwrap();
-    assert!(!migrated.is_pinned);
-    assert_eq!(migrated.tag_presentation, Default::default());
-    assert!(migrated.import_provenance.is_empty());
-    assert!(migrated.classifications.is_empty());
-    assert!(migrated.frame_layout_hints.is_empty());
-    assert!(!migrated.frame_split_offer_suppressed);
-    assert!(migrated.properties.is_empty());
-    assert!(migrated.derivations.is_empty());
-    assert_eq!(migrated.last_session_visited, 0);
-    assert_eq!(
-        migrated
-            .session_state
-            .as_ref()
-            .and_then(|state| state.last_visited_ms),
-        None
-    );
+    graph.add_node("https://legacy.test".to_string(), Point2D::new(0.0, 0.0));
+    let current = graph.to_snapshot();
+    assert!(Graph::try_from_snapshot(&current).is_ok());
+    let columns: [fn(&mut crate::persistence::PersistedNode); 6] = [
+        |node| node.tag_presentation.ordered_tags = vec!["research".into()],
+        |node| {
+            node.import_provenance = vec![NodeImportProvenance {
+                source_id: "bookmarks".into(),
+                source_label: "Bookmarks".into(),
+            }]
+        },
+        |node| node.is_pinned = true,
+        |node| node.frame_split_offer_suppressed = true,
+        |node| node.session_state.as_mut().unwrap().last_visited_ms = Some(42),
+        |node| node.last_session_visited = 7,
+    ];
+    for column in columns {
+        let mut snapshot = current.clone();
+        column(snapshot.nodes.first_mut().unwrap());
+        assert_eq!(
+            Graph::try_from_snapshot(&snapshot).err(),
+            Some(ResourceSnapshotError::OldForm(NODE_METADATA_COLUMNS))
+        );
+    }
 }
 
 #[test]

@@ -39,62 +39,32 @@ fn check_assertion_handles(snapshot: &GraphSnapshot) -> Result<()> {
 }
 
 /// Validate the source as stored, then lift only its edge columns through the
-/// kernel's recorded-snapshot reader. That reader assigns deterministic IDs to
-/// legacy sidecars without deriving new relations from the surfaces' current
-/// URLs. Keeping the original snapshot as the base preserves every non-edge
-/// column while making the assertion schema uniform for composition.
+/// kernel's recorded-snapshot reader, which derives no new relations from the
+/// surfaces' current URLs. Keeping the original snapshot as the base preserves
+/// every non-edge column. A snapshot in an old form is refused by name.
 fn canonical_assertion_columns(snapshot: &GraphSnapshot) -> Result<GraphSnapshot> {
     check_assertion_handles(snapshot)?;
     let graph = Graph::try_from_recorded_snapshot(snapshot)
         .map_err(|error| Error::new(format!("invalid composition source: {error}")))?;
     let canonical = graph.to_snapshot();
-    let surfaces: HashSet<_> = snapshot
-        .nodes
-        .iter()
-        .filter_map(|node| uuid::Uuid::parse_str(&node.node_id).ok())
-        .collect();
-    // The graph reader intentionally skips orphaned Surface DTOs and empty
-    // buckets. Compose historically retains those raw rows; they do not own
-    // active handles when orphaned, but dropping them here would silently
-    // rewrite the source's compatibility data.
+    // The graph reader skips empty buckets. Compose retains those raw rows;
+    // they own no active handles, but dropping them here would silently
+    // rewrite the source.
     let retained_raw_surface_rows: Vec<_> = snapshot
         .edges
         .iter()
         .filter(|edge| {
-            let valid_surface_pair = [&edge.from_node_id, &edge.to_node_id]
-                .into_iter()
-                .all(|id| {
-                    uuid::Uuid::parse_str(id)
-                        .ok()
-                        .is_some_and(|id| surfaces.contains(&id))
-                });
-            let legacy_orphan = snapshot.assertion_schema == 0 && !valid_surface_pair;
-            let empty_bucket = edge.retained_assertions().is_empty()
+            edge.retained_assertions().is_empty()
                 && !edge.has_legacy_assertion_data()
-                && edge.traversal.is_none();
-            legacy_orphan || empty_bucket
+                && edge.traversal.is_none()
         })
         .cloned()
         .collect();
-    let keeps_legacy_orphans = snapshot.assertion_schema == 0
-        && retained_raw_surface_rows.iter().any(|edge| {
-            [&edge.from_node_id, &edge.to_node_id]
-                .into_iter()
-                .any(|id| {
-                    !uuid::Uuid::parse_str(id)
-                        .ok()
-                        .is_some_and(|id| surfaces.contains(&id))
-                })
-        });
     let mut normalized = snapshot.clone();
     normalized.edges = canonical.edges;
     normalized.edges.extend(retained_raw_surface_rows);
     normalized.resource_edges = canonical.resource_edges;
-    normalized.assertion_schema = if keeps_legacy_orphans {
-        0
-    } else {
-        canonical.assertion_schema
-    };
+    normalized.assertion_schema = canonical.assertion_schema;
     check_assertion_handles(&normalized)?;
     Graph::try_from_recorded_snapshot(&normalized)
         .map_err(|error| Error::new(format!("invalid normalized composition source: {error}")))?;
@@ -209,10 +179,6 @@ pub(crate) fn merge_snapshots_with_remap(
     let incoming_edge_signatures: HashSet<_> = b.edges.iter().map(edge_signature).collect();
     let mut report = MergeReport::default();
     let mut merged = a.clone();
-    // A retained schema-0 orphan is opaque compatibility data. Keep the
-    // merged envelope permissive so those exact rows survive the final load;
-    // all active canonical handles are still checked independently below.
-    merged.assertion_schema = a.assertion_schema.min(b.assertion_schema);
 
     // A URL identifies content, while each surface keeps its own stable id.
     let mut id_to_index: HashMap<String, usize> = merged
@@ -315,7 +281,7 @@ pub(crate) fn merge_snapshots_with_remap(
     // Compose can collect two assertion rows with disjoint handles on separate
     // records for the same owner. Canonicalize the active columns once so the
     // returned snapshot is already a fixed point for the next composition.
-    // This helper also carries schema-0 orphans and empty Surface buckets.
+    // This helper also carries empty Surface buckets.
     merged = canonical_assertion_columns(&merged)?;
     report.added_edges = merged
         .edges

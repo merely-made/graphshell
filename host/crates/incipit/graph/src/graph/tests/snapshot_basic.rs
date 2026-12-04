@@ -249,7 +249,7 @@ fn test_snapshot_edge_with_missing_url_is_dropped() {
     use crate::persistence::{GraphSnapshot, PersistedAddress, PersistedEdge, PersistedNode};
 
     let snapshot = GraphSnapshot {
-        assertion_schema: 0,
+        assertion_schema: 1,
         nodes: vec![PersistedNode {
             node_id: Uuid::new_v4().to_string(),
             url: "https://a.com".to_string(),
@@ -284,13 +284,7 @@ fn test_snapshot_edge_with_missing_url_is_dropped() {
                 assertions: None,
                 from_node_id: Uuid::new_v4().to_string(),
                 to_node_id: Uuid::new_v4().to_string(),
-                semantic: Some(PersistedSemanticEdgeData {
-                    sub_kinds: vec!["Hyperlink".to_owned()],
-                    label: None,
-                    agent_decay_progress: None,
-                    predicate: None,
-                    statements: vec![],
-                }),
+                semantic: None,
                 containment: None,
                 imported: None,
                 provenance: None,
@@ -319,7 +313,7 @@ fn test_snapshot_duplicate_urls_last_wins() {
     use crate::persistence::{GraphSnapshot, PersistedAddress, PersistedNode};
 
     let snapshot = GraphSnapshot {
-        assertion_schema: 0,
+        assertion_schema: 1,
         nodes: vec![
             PersistedNode {
                 node_id: Uuid::new_v4().to_string(),
@@ -405,7 +399,8 @@ fn test_snapshot_duplicate_urls_last_wins() {
 fn test_snapshot_without_field_layer_loads_empty() {
     // A pre-field-layer snapshot (JSON missing `fields`/`couplings`) must still
     // load, with an empty field layer — the additive `#[serde(default)]` migration.
-    let json = r#"{"nodes":[],"edges":[],"import_records":[],"timestamp_secs":0}"#;
+    let json =
+        r#"{"nodes":[],"edges":[],"import_records":[],"timestamp_secs":0,"assertion_schema":1}"#;
     let snapshot: crate::persistence::GraphSnapshot = serde_json::from_str(json).unwrap();
     assert!(snapshot.fields.is_empty());
     assert!(snapshot.couplings.is_empty());

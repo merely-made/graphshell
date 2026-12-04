@@ -37,16 +37,8 @@ impl Graph {
             let Ok(node_id) = Uuid::parse_str(&pnode.node_id) else {
                 continue;
             };
-            // Prefer the typed address field (Stage C.2+); fall back to the legacy
-            // `url` string field for snapshots written before Stage C.2.
-            let node_url = {
-                let from_address = pnode.address.as_url_str();
-                if from_address.is_empty() {
-                    pnode.url.clone()
-                } else {
-                    from_address.to_string()
-                }
-            };
+            // Checked load has refused an address held only in `url`.
+            let node_url = pnode.address.as_url_str().to_string();
             // Positions are no longer graph truth; they live in the cartography
             // sidecar (the Cartography projection's geometry). Seed at the origin and
             // let the sidecar override on load. (Position gut.)
@@ -61,9 +53,7 @@ impl Graph {
                 }
                 node.title = pnode.title.clone();
                 node.tags = pnode.tags.iter().cloned().collect();
-                // References only. A snapshot that still carries legacy
-                // inline bytes is the host's to refuse first; see
-                // `GraphSnapshot::legacy_image_count`.
+                // References only: checked load has refused inline bytes.
                 node.images = pnode.images.clone();
                 node.media_type = pnode.mime_hint.clone();
                 // address was already set by add_node_with_id from pnode.url; no re-derivation needed.
@@ -76,67 +66,6 @@ impl Graph {
                 if node.content.is_some() {
                     node.body = None;
                 }
-            }
-            // One-time legacy-column import. Canonical saves put these records
-            // in `facets.json`; the old graph fields are written empty.
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::PRESENTATION_TAGS,
-                &pnode.tag_presentation,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::PROVENANCE_IMPORT,
-                &pnode.import_provenance,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::SEMANTIC_CLASSIFICATIONS,
-                &pnode.classifications,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::SEMANTIC_PROPERTIES,
-                &pnode.properties,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::PROVENANCE_DERIVATIONS,
-                &pnode.derivations,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::ARRANGEMENT_PIN,
-                &pnode.is_pinned,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::ARRANGEMENT_FRAME_LAYOUT,
-                &pnode.frame_layout_hints,
-            );
-            graph.set_node_facet(
-                key,
-                super::super::super::node_facets::ARRANGEMENT_SPLIT_OFFER_SUPPRESSED,
-                &pnode.frame_split_offer_suppressed,
-            );
-            let last_visited_ms = pnode
-                .session_state
-                .as_ref()
-                .and_then(|session| session.last_visited_ms);
-            if let Some(last_visited_ms) = last_visited_ms {
-                graph.set_node_facet(
-                    key,
-                    super::super::super::node_facets::VISIT_HISTORY,
-                    &super::super::super::node_facets::VisitHistoryFacet {
-                        last_visited_ms: Some(last_visited_ms),
-                        last_session_visited: pnode.last_session_visited,
-                    },
-                );
-            } else if pnode.last_session_visited != 0 {
-                // Old snapshots could carry a session ordinal without an
-                // explicit visit timestamp. Preserve the creation-time visit
-                // installed by `add_node_with_id` while importing that ordinal.
-                graph.set_node_last_session_visited(key, pnode.last_session_visited);
             }
             // The saved node address is the owner of the current address. The
             // navigation cursor is only a history position and never rewrites it
@@ -264,19 +193,7 @@ impl Graph {
             ));
         }
 
-        graph.import_records = if snapshot.import_records.is_empty() {
-            // Predates the table: the legacy per-node column is the only source.
-            import_records_from_legacy_provenance(
-                snapshot.nodes.iter().filter_map(|pnode| {
-                    let node_id = Uuid::parse_str(&pnode.node_id).ok()?;
-                    Some((node_id, pnode.import_provenance.as_slice()))
-                }),
-                snapshot.timestamp_secs,
-            )
-        } else {
-            snapshot.import_records.clone()
-        }
-        .into();
+        graph.import_records = snapshot.import_records.clone().into();
         normalize_import_records(&mut graph.import_records);
         graph.sync_node_import_provenance_from_records();
 

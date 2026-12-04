@@ -332,8 +332,10 @@ fn save_then_open_round_trips_the_graph() {
     });
 }
 
+/// Long-runs D88 (B-G1): a version 1 codicil's inline metadata columns are
+/// no longer imported; opening it is refused by name.
 #[test]
-fn legacy_v1_codicil_loads_and_imports_its_inline_metadata() {
+fn legacy_v1_codicil_with_inline_metadata_is_refused_by_name() {
     pollster::block_on(async {
         let mut store = InMemoryStore::default();
         let mut snapshot = sample_graph().to_snapshot();
@@ -351,12 +353,15 @@ fn legacy_v1_codicil_loads_and_imports_its_inline_metadata() {
         .await
         .unwrap();
 
-        let opened = open_codicil_as_session(&mut store, id)
+        let error = open_codicil_as_session(&mut store, id)
             .await
-            .unwrap()
-            .unwrap();
-        let (a, _) = opened.get_node_by_url("https://a.example").unwrap();
-        assert_eq!(opened.node_is_pinned(a), Some(true));
+            .err()
+            .expect("an old form is refused")
+            .to_string();
+        assert!(
+            error.contains("in an old form this build does not read (node metadata columns)"),
+            "{error}"
+        );
     });
 }
 
