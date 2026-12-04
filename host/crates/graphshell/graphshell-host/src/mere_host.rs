@@ -28,12 +28,11 @@ use graphshell_endpoint::{IntentSink, PresentationSource, ProjectionCatalog, Pro
 pub use incipit::view::ViewIntent as SessionViewIntent;
 use incipit::view::{VIEW_INTENT_SCHEMA, ViewIntent};
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
-use kernel::graph::{CapturedDelta, Graph, NodeFacetStore, NodeKey, RelationKey};
-use kernel::persistence::GraphSnapshot;
+use kernel::graph::{CapturedDelta, Graph, NodeKey, RelationKey};
 use kernel::time::wall_clock_now;
 use mere::model::author::Author;
 use muniment::{Backend, JsonSlots, StoreError};
-use pandect::graph_placement::{PlacementProfile, materialize_snapshot_with};
+use pandect::graph_placement::PlacementProfile;
 use pandect::graph_session::{CommitExtra, LegacyTransactionBackend};
 use pandect::{SessionError, SessionId, ViewKey, ViewState};
 use portolan::{FacetError, FacetId};
@@ -44,7 +43,6 @@ use sceno::{
 use scenograph::SourceBinding;
 use scenograph::link::{LinkSource, LinkSourceRevision};
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use incipit_session::access::{
@@ -64,9 +62,12 @@ const SERVED_VIEWPORT: (u32, u32) = (1280, 720);
 /// viewer scales it; see the projection grammar adoption plan, A3.
 const SERVED_ZOOM: f32 = 1.0;
 
-/// The one document Graphshell stored before sessions. It is read once into
-/// the first session's baseline and never deleted (reservoir plan §7 item 25).
+/// The one document Graphshell stored before sessions. A store holding it and
+/// no session is refused by name and left as it is (long-runs D88, B-G4); it
+/// was once read into the first session's baseline (reservoir plan §7 item 25).
 pub const HOST_SLOT: &str = "graphshell/mere-host/v1";
+/// The form of a store from before sessions: [`HOST_SLOT`] alone.
+pub const HOST_BEFORE_SESSIONS: &str = "one host slot, before sessions";
 /// The projection epoch, advanced at every open so that an intent observed
 /// before a restart reads as stale.
 pub const EPOCH_SLOT: &str = "graphshell/projection-epoch/v1";
@@ -190,14 +191,16 @@ impl From<FacetError> for MereHostError {
     }
 }
 
-/// What [`HOST_SLOT`] held, as far as reading it once needs.
-#[derive(Clone, Serialize, Deserialize)]
-struct PersistedMereHost {
-    graph: GraphSnapshot,
-    facets: NodeFacetStore,
-    projection_epoch: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    placement: Option<PlacementProfile>,
+/// Refuse a store from before sessions: one holding [`HOST_SLOT`]. Called
+/// only while no session exists; the slot is never read or changed.
+async fn refuse_host_slot<B: Backend>(backend: &B) -> Result<(), MereHostError> {
+    match backend.get(HOST_SLOT).await? {
+        Some(_) => Err(MereHostError::InvalidSnapshot(kernel::old_form::refusal(
+            HOST_SLOT,
+            HOST_BEFORE_SESSIONS,
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// The H1 local host: Mere owns truth, Muniment owns bytes, and Graphshell
@@ -373,11 +376,10 @@ impl<B: Backend + Clone> MereHost<B> {
         }
     }
 
-    /// Advance the store's projection epoch from what it holds, or from
-    /// `fallback` when it holds none.
-    async fn advance_epoch(slots: &JsonSlots<B>, fallback: u64) -> Result<u64, MereHostError> {
+    /// Advance the store's projection epoch from what it holds, or from zero.
+    async fn advance_epoch(slots: &JsonSlots<B>) -> Result<u64, MereHostError> {
         let stored: Option<u64> = slots.load(EPOCH_SLOT).await?;
-        let epoch = stored.unwrap_or(fallback).wrapping_add(1);
+        let epoch = stored.unwrap_or(0).wrapping_add(1);
         slots.save(EPOCH_SLOT, &epoch).await?;
         Ok(epoch)
     }
@@ -402,10 +404,9 @@ impl<B: Backend + Clone> MereHost<B> {
         )
     }
 
-    /// Reopen the live session changed last (§7 item 24). A store from before
-    /// sessions has its old slot read once into a new session's baseline and
-    /// left where it is (§7 item 25). A store with no live session begins an
-    /// empty one; the old slot is read only while no session exists at all.
+    /// Reopen the live session changed last (§7 item 24). A store with no
+    /// live session begins an empty one. A store from before sessions, its
+    /// old slot and no session at all, is refused by name (long-runs D88).
     pub async fn open(
         backend: B,
         selected_persona: SelectedPersonaRef,
@@ -415,37 +416,17 @@ impl<B: Backend + Clone> MereHost<B> {
         let sessions = MereSessions::new(backend.clone());
         let slots = JsonSlots::new(backend.clone());
         let author = author_of(&selected_persona, GRAPHSHELL);
-        let (graph_session, fallback, reopened) = match sessions.latest_live().await? {
-            Some(latest) => (sessions.open(latest.session_id).await?, 0, true),
-            None if !sessions.list().await?.is_empty() => (sessions.begin(author, None), 0, false),
-            None => match slots.load::<PersistedMereHost>(HOST_SLOT).await? {
-                Some(saved) => {
-                    // The old host's own load, so the first baseline is the
-                    // graph it would have opened.
-                    let mut graph =
-                        materialize_snapshot_with::<Graph>(&saved.graph, saved.placement).map_err(
-                            |error| MereHostError::InvalidSnapshot(format!("{HOST_SLOT}: {error}")),
-                        )?;
-                    graph.overlay_facets(saved.facets).map_err(|error| {
-                        MereHostError::InvalidSnapshot(format!("{HOST_SLOT}: {error}"))
-                    })?;
-                    let mut migrated = match saved.placement {
-                        Some(PlacementProfile::RecordedStrataV1) => {
-                            sessions.begin_recorded(author, Some(graph))
-                        },
-                        _ => sessions.begin(author, Some(graph)),
-                    };
-                    // A session nobody else holds has nothing to recheck.
-                    let pending = migrated.pending(wall_clock_now())?;
-                    backend.apply(pending.ops()).await?;
-                    migrated.stored(pending);
-                    (migrated, saved.projection_epoch, true)
-                },
-                None => (sessions.begin(author, None), 0, false),
+        let (graph_session, reopened) = match sessions.latest_live().await? {
+            Some(latest) => (sessions.open(latest.session_id).await?, true),
+            None => {
+                if sessions.list().await?.is_empty() {
+                    refuse_host_slot(&backend).await?;
+                }
+                (sessions.begin(author, None), false)
             },
         };
         refuse_old_views(&graph_session)?;
-        let epoch = Self::advance_epoch(&slots, fallback).await?;
+        let epoch = Self::advance_epoch(&slots).await?;
         let mut host = Self::assemble(
             backend,
             graph_session,
@@ -460,8 +441,9 @@ impl<B: Backend + Clone> MereHost<B> {
     }
 
     /// Observe the live session changed last, writing nothing: no epoch is
-    /// advanced and no old slot migrated. Another view holds the writer. A
-    /// store with no live session yet shows an empty one, never stored here.
+    /// advanced. Another view holds the writer. A store with no live session
+    /// yet shows an empty one, never stored here; one from before sessions is
+    /// refused by name, as [`open`](Self::open) refuses it.
     pub async fn observe(
         backend: B,
         selected_persona: SelectedPersonaRef,
@@ -472,10 +454,15 @@ impl<B: Backend + Clone> MereHost<B> {
         let slots = JsonSlots::new(backend.clone());
         let (graph_session, reopened) = match sessions.latest_live().await? {
             Some(latest) => (sessions.open(latest.session_id).await?, true),
-            None => (
-                sessions.begin(author_of(&selected_persona, GRAPHSHELL), None),
-                false,
-            ),
+            None => {
+                if sessions.list().await?.is_empty() {
+                    refuse_host_slot(&backend).await?;
+                }
+                (
+                    sessions.begin(author_of(&selected_persona, GRAPHSHELL), None),
+                    false,
+                )
+            },
         };
         refuse_old_views(&graph_session)?;
         let epoch = slots.load::<u64>(EPOCH_SLOT).await?.unwrap_or(0);
@@ -527,7 +514,7 @@ impl<B: Backend + Clone> MereHost<B> {
         if let Some(validator) = validator {
             graph_session = graph_session.with_validator(validator)?;
         }
-        let epoch = Self::advance_epoch(&JsonSlots::new(backend.clone()), 0).await?;
+        let epoch = Self::advance_epoch(&JsonSlots::new(backend.clone())).await?;
         let mut host = Self::assemble(
             backend,
             graph_session,
@@ -1870,7 +1857,7 @@ mod tests {
     }
 
     #[test]
-    fn old_host_slot_rejects_surface_resource_handle_collision_before_session_writes() {
+    fn a_surface_resource_handle_collision_is_rejected_before_session_writes() {
         pollster::block_on(async {
             let mut original = placement_test_graph();
             let surface_id = uuid::Uuid::from_u128(1);
@@ -1882,7 +1869,6 @@ mod tests {
             assert!(original.append_node_properties(key, vec![resource_property.clone()]));
             for placement in [None, Some(PlacementProfile::RecordedStrataV1)] {
                 for collision in [false, true] {
-                    let backend = MemoryBackend::new();
                     let mut facets = original.facets().clone();
                     let mut property = resource_property.clone();
                     if !collision {
@@ -1937,47 +1923,6 @@ mod tests {
                         );
                         assert_eq!(host.graph().facets(), &facets);
                     }
-                    JsonSlots::new(backend.clone())
-                        .save(
-                            HOST_SLOT,
-                            &PersistedMereHost {
-                                graph: original.to_snapshot(),
-                                facets,
-                                projection_epoch: 7,
-                                placement,
-                            },
-                        )
-                        .await
-                        .unwrap();
-                    let before = backend.get(HOST_SLOT).await.unwrap();
-                    let opened = MereHost::open(
-                        backend.clone(),
-                        selected_persona(),
-                        fixture_handlers(),
-                        access_context(),
-                    )
-                    .await;
-                    assert_eq!(opened.is_err(), collision);
-                    assert_eq!(backend.get(HOST_SLOT).await.unwrap(), before);
-                    if collision {
-                        assert!(backend.get(EPOCH_SLOT).await.unwrap().is_none());
-                        assert!(MereSessions::new(backend).list().await.unwrap().is_empty());
-                    } else {
-                        let graph = opened.unwrap();
-                        assert_eq!(
-                            graph
-                                .graph()
-                                .resource_properties(original.shown_resource_id(key).unwrap()),
-                            vec![resource_property.clone()]
-                        );
-                        assert_eq!(
-                            graph.graph().facets().get(
-                                &surface_id,
-                                &portolan::FacetId::new("extension.origin-note")
-                            ),
-                            Some(&serde_json::json!({"statement_id":"resource-literal-handle"}))
-                        );
-                    }
                 }
             }
         });
@@ -1989,17 +1934,15 @@ mod tests {
             let original = placement_test_graph();
             for placement in [None, Some(PlacementProfile::RecordedStrataV1)] {
                 let backend = MemoryBackend::new();
-                let saved = PersistedMereHost {
-                    graph: original.to_snapshot(),
-                    facets: original.facets().clone(),
-                    projection_epoch: 7,
-                    placement,
-                };
-                JsonSlots::new(backend.clone())
-                    .save(HOST_SLOT, &saved)
-                    .await
+                let mut host = MereHost::empty(
+                    backend.clone(),
+                    selected_persona(),
+                    fixture_handlers(),
+                    access_context(),
+                );
+                host.begin_profiled_session(original.clone(), placement)
                     .unwrap();
-                let host = opened(&backend).await;
+                host.persist(1).await.unwrap();
                 assert_eq!(host.snapshot_placement(), placement);
                 assert!(host.graph().to_snapshot().edges.iter().any(|edge| {
                     edge.retained_assertions()
@@ -2007,41 +1950,16 @@ mod tests {
                         .any(|claim| claim.statement_id == "held-profile-handle")
                 }));
                 if placement.is_some() {
-                    assert_eq!(host.graph().to_snapshot().edges, saved.graph.edges);
+                    assert_eq!(host.graph().to_snapshot().edges, original.to_snapshot().edges);
                     assert_eq!(
                         host.graph().to_snapshot().resource_edges,
-                        saved.graph.resource_edges
+                        original.to_snapshot().resource_edges
                     );
                     let reopened = opened(&backend).await;
                     assert_eq!(reopened.snapshot_placement(), placement);
                     assert_eq!(encoded(reopened.graph()), encoded(host.graph()));
                 }
             }
-            let backend = MemoryBackend::new();
-            let saved = PersistedMereHost {
-                graph: original.to_snapshot(),
-                facets: original.facets().clone(),
-                projection_epoch: 7,
-                placement: Some(PlacementProfile::LegacySurfaceV1),
-            };
-            JsonSlots::new(backend.clone())
-                .save(HOST_SLOT, &saved)
-                .await
-                .unwrap();
-            let before = backend.get(HOST_SLOT).await.unwrap();
-            assert!(matches!(
-                MereHost::open(
-                    backend.clone(),
-                    selected_persona(),
-                    fixture_handlers(),
-                    access_context()
-                )
-                .await,
-                Err(MereHostError::InvalidSnapshot(_))
-            ));
-            assert_eq!(backend.get(HOST_SLOT).await.unwrap(), before);
-            assert!(backend.get(EPOCH_SLOT).await.unwrap().is_none());
-            assert!(MereSessions::new(backend).list().await.unwrap().is_empty());
 
             let mut host = MereHost::empty(
                 MemoryBackend::new(),
@@ -2352,57 +2270,65 @@ mod tests {
         )
     }
 
+    /// Long-runs D88 (B-G4): a store holding only the old one-slot document,
+    /// once read into a first session, is refused by name at open and observe,
+    /// left as it is, with no session or epoch written. The control: once a
+    /// session exists, trashed or not, the slot is never looked at.
     #[test]
-    fn a_store_from_before_sessions_is_read_once_and_left_in_place() {
+    fn a_store_from_before_sessions_is_refused_by_name_and_left_in_place() {
         pollster::block_on(async {
             let backend = MemoryBackend::new();
-            let old =
-                MereHost::fixture(MemoryBackend::new(), selected_persona(), fixture_handlers())
-                    .expect("fixture");
-            let document = PersistedMereHost {
-                graph: old.graph().to_snapshot(),
-                facets: old.graph().facets().clone(),
-                projection_epoch: 7,
-                placement: None,
-            };
+            let old = placement_test_graph();
+            let document = serde_json::json!({
+                "graph": old.to_snapshot(),
+                "facets": old.facets(),
+                "projection_epoch": 7,
+            });
             let slots = JsonSlots::new(backend.clone());
             slots.save(HOST_SLOT, &document).await.expect("old slot");
             let slot_bytes = backend.get(HOST_SLOT).await.unwrap();
-
-            let migrated = opened(&backend).await;
-            assert!(migrated.was_reopened());
-            let mut expected = Graph::from_snapshot(&document.graph);
-            expected.overlay_facets(document.facets.clone()).unwrap();
-            assert_eq!(
-                encoded(migrated.graph()),
-                encoded(&expected),
-                "the first baseline is the graph the old host would have opened"
+            let refusal = format!(
+                "{HOST_SLOT} is in an old form this build does not read \
+                 ({HOST_BEFORE_SESSIONS}); it is left as it is"
             );
-            assert_eq!(
-                migrated.projection_epoch, 8,
-                "the epoch continues from the slot"
-            );
-            let sessions = MereSessions::new(backend.clone());
-            assert_eq!(sessions.list().await.unwrap().len(), 1, "stored at once");
-            assert_eq!(
-                backend.get(HOST_SLOT).await.unwrap(),
-                slot_bytes,
-                "the old slot stays where it is"
-            );
-
-            // Once a session exists the slot is never read again: rewriting it
-            // changes nothing the next open sees.
-            let mut rewritten = document.clone();
-            rewritten.graph = Graph::new().to_snapshot();
-            rewritten.facets = NodeFacetStore::new();
-            slots
-                .save(HOST_SLOT, &rewritten)
+            let errors = [
+                MereHost::open(
+                    backend.clone(),
+                    selected_persona(),
+                    fixture_handlers(),
+                    access_context(),
+                )
                 .await
-                .expect("rewrite slot");
+                .err(),
+                MereHost::observe(
+                    backend.clone(),
+                    selected_persona(),
+                    fixture_handlers(),
+                    access_context(),
+                )
+                .await
+                .err(),
+            ];
+            for error in errors {
+                let error = error.expect("refused").to_string();
+                assert!(error.contains(&refusal), "{error}");
+            }
+            assert_eq!(backend.get(HOST_SLOT).await.unwrap(), slot_bytes);
+            assert!(backend.get(EPOCH_SLOT).await.unwrap().is_none());
+            let sessions = MereSessions::new(backend.clone());
+            assert!(sessions.list().await.unwrap().is_empty());
+
+            // Once a session exists the slot is never looked at: the session
+            // holds another graph, and that is the one that opens.
+            let mut host =
+                MereHost::fixture(backend.clone(), selected_persona(), fixture_handlers())
+                    .expect("fixture");
+            host.persist(1).await.unwrap();
             let mut reopened = opened(&backend).await;
-            assert_eq!(encoded(reopened.graph()), encoded(migrated.graph()));
+            assert!(reopened.was_reopened());
+            assert_eq!(encoded(reopened.graph()), encoded(host.graph()));
+            assert_ne!(reopened.graph().node_count(), old.node_count());
             assert_eq!(sessions.list().await.unwrap().len(), 1);
-            assert_eq!(reopened.projection_epoch, 9, "every open is a new epoch");
 
             // Nor with every session in the trash: the next open begins empty.
             let at = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
@@ -2414,64 +2340,7 @@ mod tests {
             let after_trash = opened(&backend).await;
             assert_eq!(after_trash.graph().node_count(), 0);
             assert!(!after_trash.was_reopened());
-        });
-    }
-
-    #[test]
-    fn invalid_resource_in_old_host_slot_does_not_start_a_partial_session() {
-        pollster::block_on(async {
-            let backend = MemoryBackend::new();
-            let old =
-                MereHost::fixture(MemoryBackend::new(), selected_persona(), fixture_handlers())
-                    .unwrap();
-            let mut document = PersistedMereHost {
-                graph: old.graph().to_snapshot(),
-                facets: old.graph().facets().clone(),
-                projection_epoch: 7,
-                placement: None,
-            };
-            document
-                .graph
-                .resources
-                .push(mere::model::PersistedResourceRecord {
-                    canonical_iri: "https://invalid.test/resource".into(),
-                    facets: vec![mere::model::PersistedResourceFacet {
-                        facet: "test.data".into(),
-                        value_json: "invalid JSON".into(),
-                    }],
-                });
-            let slots = JsonSlots::new(backend.clone());
-            slots.save(HOST_SLOT, &document).await.unwrap();
-            let bytes = backend.get(HOST_SLOT).await.unwrap();
-            let result = MereHost::open(
-                backend.clone(),
-                selected_persona(),
-                fixture_handlers(),
-                access_context(),
-            )
-            .await;
-            assert!(matches!(result, Err(MereHostError::InvalidSnapshot(_))));
-            assert!(
-                MereSessions::new(backend.clone())
-                    .list()
-                    .await
-                    .unwrap()
-                    .is_empty()
-            );
-            assert_eq!(
-                backend.get(HOST_SLOT).await.unwrap(),
-                bytes,
-                "invalid source is retained"
-            );
-            document.graph.resources.pop();
-            slots.save(HOST_SLOT, &document).await.unwrap();
-            let restored = opened(&backend).await;
-            assert_eq!(
-                restored.graph().node_count(),
-                old.graph().node_count(),
-                "valid old slot remains readable"
-            );
-            assert_eq!(MereSessions::new(backend).list().await.unwrap().len(), 1);
+            assert_eq!(backend.get(HOST_SLOT).await.unwrap(), slot_bytes);
         });
     }
 
