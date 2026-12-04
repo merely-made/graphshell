@@ -121,7 +121,7 @@ pub struct InviteTerms {
     pub expires_at_ms: u64,
     /// How many sessions one invitation may open. One is the interesting case.
     pub max_uses: u32,
-    /// The Luggage release the browser is being pointed at. A claim, bound by
+    /// The release the browser is being pointed at. A claim, bound by
     /// the host signature so signaling cannot substitute another — never a
     /// grant of executable trust, which stays a separate loader decision.
     pub release: ReleaseRefV1,

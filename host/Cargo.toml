@@ -55,7 +55,6 @@ members = [
     "testing/cambium-embed",
     "ports/mere-cli",
     "ports/mere-resident",
-    "ports/resident-upgrade",
     "ports/moot",
     "ports/pelt/core",
 ]
@@ -190,19 +189,6 @@ pandect = { version = "0.2.0", git = "https://github.com/merely-made/mere.git", 
 mere-ontology = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
 mere = { version = "0.1.0", default-features = false, git = "https://github.com/merely-made/mere.git", branch = "main" }
 mere-shacl = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
-# Self-update over signed manifests (the cargo-packager-updater fork; ruled
-# 2026-07-24: name luggage, home mere). Apps consume it via git dep like the
-# rest of the family; mere itself will when its own packaging lands.
-#
-# `default-features = false` here is the release-identity core only. Cargo
-# forbids a member turning a workspace dependency's defaults *off*, so the
-# workspace declaration has to be the minimal common denominator and each
-# member opts up. A member that wants the update pipeline writes
-# `luggage = { workspace = true, features = ["native"] }`; forgetting to is a
-# compile error naming the missing item, never a silently crippled updater.
-# The crate's own `default = ["native"]` still serves consumers outside this
-# workspace, which is who it is for.
-luggage = { default-features = false, git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 registry = { package = "mere-registry", path = "crates/system/registry", default-features = false }
 
 # The engine-management family moved to genet 2026-07-10, came back on
