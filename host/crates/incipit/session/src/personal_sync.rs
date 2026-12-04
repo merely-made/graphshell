@@ -137,7 +137,14 @@ impl PersonalFold<Graph> for IncipitFold {
                 }
             },
             PersonalGraphEvent::RetractRelation { from, to, selector } => {
-                if retract_legacy(graph, *from, *to, selector.clone(), asserter_iri) {
+                if names_semantic(selector) {
+                    return Err(PersonalGraphWireError::OldForm {
+                        operation: format!("relation/{from}/{to}"),
+                        form: SEMANTIC_RETRACTION_BY_SELECTOR.into(),
+                    }
+                    .into());
+                }
+                if withdraw_by_selector(graph, *from, *to, selector, asserter_iri) {
                     return Ok(());
                 }
                 apply_graph_delta(
@@ -254,14 +261,34 @@ fn assert_statement(
     Ok(())
 }
 
-fn retract_legacy(
+/// A semantic retraction named by selector rather than assertion id, as
+/// written before pandect required the id (long-runs D88, C-G3).
+pub const SEMANTIC_RETRACTION_BY_SELECTOR: &str =
+    "a semantic retraction by selector, before assertion ids";
+
+/// Whether `selector` names the semantic family or a core semantic predicate,
+/// as pandect's `names_semantic` does at append.
+fn names_semantic(selector: &RelationSelector) -> bool {
+    use mere::profile::core::{self as core_pack, ids};
+    match selector {
+        RelationSelector::Family(family) => family == core_pack::iri(ids::FAMILY_SEMANTIC),
+        RelationSelector::Predicate(predicate) => {
+            core_pack::terms().family(predicate) == Some(ids::FAMILY_SEMANTIC)
+        },
+    }
+}
+
+/// Withdraw the asserter's own held claims a non-semantic, non-traversal
+/// selector names (an arrangement, say), leaving every other asserter's.
+/// False for a traversal selector, which the replay delta retracts.
+fn withdraw_by_selector(
     graph: &mut Graph,
     from: Uuid,
     to: Uuid,
-    selector: RelationSelector,
+    selector: &RelationSelector,
     asserter: &str,
 ) -> bool {
-    if kernel::graph::SurfaceEdge::is_traversal(&selector) {
+    if kernel::graph::SurfaceEdge::is_traversal(selector) {
         return false;
     }
     if let Some((from, to)) = graph

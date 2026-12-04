@@ -4,9 +4,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! pandect's legacy retraction test (Mere 675fd8111, `personal_sync.rs`) over
-//! incipit-graph: it calls the fold's `retract_legacy`, which is this
-//! module's (engine split D272). Its fixture is `tests/personal_sync.rs`'s.
+//! pandect's retraction-by-selector test (Mere 675fd8111, `personal_sync.rs`)
+//! over incipit-graph, through the fold (engine split D272): a semantic one is
+//! refused by name (long-runs D88, C-G3), a non-semantic one withdraws only
+//! the asserter's claims. Its fixture is `tests/personal_sync.rs`'s.
 
 use super::*;
 use identity::{IdentityProvider, InMemoryProvider};
@@ -115,10 +116,51 @@ fn selection() -> SyncSelection {
         .with_blob_availability(true)
 }
 
+fn retract(selector: mere::model::RelationSelector) -> PersonalGraphEvent {
+    PersonalGraphEvent::RetractRelation {
+        from: A,
+        to: B,
+        selector,
+    }
+}
+
+/// Long-runs D88 (C-G3): a semantic retraction by selector, once withdrawn
+/// by the fold, is refused by name and withdraws nothing.
 #[tokio::test]
-async fn p1_sync_legacy_retraction_keeps_exact_claims_in_both_stores() {
+async fn p1_sync_a_semantic_retraction_by_selector_is_refused_by_name() {
+    use mere::model::RelationSelector;
+    use mere::profile::core::{self as core_pack, ids};
+
+    let (replica, alice, _) = assertion_fixture().await;
+    let mut projection = replica.projection_with(&IncipitFold).await.unwrap();
+    let before = assertion_statements(&projection);
+    assert!(!before.is_empty());
+    for selector in [
+        RelationSelector::predicate(core_pack::iri(ids::REL_CITES)),
+        RelationSelector::family(ids::FAMILY_SEMANTIC),
+    ] {
+        let error = IncipitFold
+            .apply(&mut projection.graph, &alice, "fallback", &retract(selector))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains(&format!(
+                "in an old form this build does not read ({SEMANTIC_RETRACTION_BY_SELECTOR})"
+            )),
+            "{error}"
+        );
+    }
+    assert_eq!(assertion_statements(&projection), before, "nothing withdrawn");
+}
+
+/// A non-semantic retraction by selector withdraws only the asserter's own
+/// held claims, keeping every peer's with its full metadata.
+#[tokio::test]
+async fn p1_sync_a_selector_retraction_keeps_exact_claims_in_both_stores() {
+    use kernel::workspace::{self, ids as ws};
     use mere::model::{PersistedEdge, PersistedSemanticStatement};
 
+    let frame_member = workspace::iri(ws::REL_ARRANGEMENT_FRAME_MEMBER);
     let (replica, alice, bob) = assertion_fixture().await;
     let mut projection = replica.projection_with(&IncipitFold).await.unwrap();
     let statements = [
@@ -128,7 +170,7 @@ async fn p1_sync_legacy_retraction_keeps_exact_claims_in_both_stores() {
     .into_iter()
     .map(|(asserter, id, at)| PersistedSemanticStatement {
         statement_id: id.into(),
-        predicate: mere::profile::core::iri(mere::profile::core::ids::REL_SUPPORTS).into(),
+        predicate: frame_member.into(),
         label: Some("held Surface claim".into()),
         basis: AssertionBasis {
             note: Some("held Surface claim".into()),
@@ -183,41 +225,28 @@ async fn p1_sync_legacy_retraction_keeps_exact_claims_in_both_stores() {
             "raw exact capture retains its recorded time",
         );
     }
-    assert!(retract_legacy(
-        &mut projection.graph,
-        A,
-        B,
-        mere::model::RelationSelector::predicate(mere::profile::core::iri(
-            mere::profile::core::ids::REL_CITES
-        )),
-        &alice,
-    ));
+    IncipitFold
+        .apply(
+            &mut projection.graph,
+            &alice,
+            "fallback",
+            &retract(mere::model::RelationSelector::predicate(frame_member)),
+        )
+        .unwrap();
     assert_eq!(
         assertion_statements(&projection),
         before
             .iter()
             .filter(|s| !(s.provenance_iri.as_deref() == Some(alice.as_str())
-                && s.predicate == mere::profile::core::iri(mere::profile::core::ids::REL_CITES)))
+                && s.predicate == frame_member))
             .cloned()
             .collect::<Vec<_>>(),
-        "Resource withdrawal leaves exact raw Surface records and the peer claim",
+        "the asserter's claim is withdrawn; the peer's and the semantic ones stay",
     );
-    assert!(retract_legacy(
-        &mut projection.graph,
-        A,
-        B,
-        mere::model::RelationSelector::family(mere::profile::core::ids::FAMILY_SEMANTIC),
-        &alice,
-    ));
-    let remaining = assertion_statements(&projection);
-    assert_eq!(
-        remaining,
-        before
+    assert!(
+        assertion_statements(&projection)
             .iter()
-            .filter(|s| s.provenance_iri.as_deref() == Some(bob.as_str()))
-            .cloned()
-            .collect::<Vec<_>>(),
-        "both peer handles retain their full original metadata",
+            .any(|s| s.provenance_iri.as_deref() == Some(bob.as_str()) && s.predicate == frame_member)
     );
     assert_eq!(projection.graph.edge_count(), 1);
     assert_eq!(projection.graph.resource_relations().count(), 1);
