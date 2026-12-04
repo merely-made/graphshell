@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use stickleback::{DropExportProfile, DropLimits, DropRecord, read_plain_drop, write_plain_drop};
-use transport::{BlobHash, BlobLease, BlobReadAuthorizer, BlobScope, BlobStore, P2pandaTransport};
+use transport::{BlobHash, BlobLease, BlobReadAuthorizer, BlobScope, BlobStore, IrohTransport};
 
 type AnyError = Box<dyn Error + Send + Sync>;
 const MOOT: [u8; 32] = [0x71; 32];
@@ -351,7 +351,7 @@ async fn publish(root: &Path, component_path: &Path) -> Result<(), AnyError> {
     let full_auth = BlobReadAuthorizer::new();
     full_auth.retain(full_scope, full_hash);
     full_auth.allow_reader(full_scope, host().master_public_key().to_bytes());
-    let full_transport = P2pandaTransport::builder(alice.master_keypair())
+    let full_transport = IrohTransport::builder(alice.master_keypair())
         .scoped_blobs(&full_store, full_scope, full_auth)
         .bind()
         .await?;
@@ -361,7 +361,7 @@ async fn publish(root: &Path, component_path: &Path) -> Result<(), AnyError> {
     let index_auth = BlobReadAuthorizer::new();
     index_auth.retain(index_scope, index_hash);
     index_auth.allow_reader(index_scope, index_member().master_public_key().to_bytes());
-    let index_transport = P2pandaTransport::builder(owner.master_keypair())
+    let index_transport = IrohTransport::builder(owner.master_keypair())
         .scoped_blobs(&index_store, index_scope, index_auth)
         .bind()
         .await?;
@@ -418,7 +418,7 @@ async fn retain(root: &Path, index_only: bool) -> Result<(), AnyError> {
     let owner = if index_only { index_member() } else { host() };
     let receiving = moot(&root.join(name).join("moot")).await?;
     let store = BlobStore::open(root.join(name).join("ingress")).await?;
-    let transport = P2pandaTransport::builder(owner.master_keypair())
+    let transport = IrohTransport::builder(owner.master_keypair())
         .bind()
         .await?;
     let ticket = if index_only {

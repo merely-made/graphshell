@@ -751,7 +751,7 @@ async fn existing_native_endpoints_admit_root_authority_then_run_the_real_gemot_
     use murm_ocapn::{Bootstrap, PeerLocator, SessionAuthority, SessionConfig, Value, attach};
     use murm_ocapn::native::{Credentials, NativeService};
     use transport::security::SetupLimits;
-    use transport::{P2pandaTransport, Transport};
+    use transport::{IrohTransport, Transport};
     tokio::time::timeout(std::time::Duration::from_secs(20), async {
         let f = Fixture::new().await;
         let server_identity = host();
@@ -763,13 +763,13 @@ async fn existing_native_endpoints_admit_root_authority_then_run_the_real_gemot_
             .derived_keypair(b"test/gemot-existing-endpoint")
             .unwrap();
         let service = NativeService::gemot(2, SetupLimits::default());
-        let server = P2pandaTransport::builder_for(&server_key)
+        let server = IrohTransport::builder_for(&server_key)
             .loopback()
             .alpns(vec![])
             .bind()
             .await
             .unwrap();
-        let client = P2pandaTransport::builder_for(&client_key)
+        let client = IrohTransport::builder_for(&client_key)
             .loopback()
             .alpns(vec![])
             .bind()

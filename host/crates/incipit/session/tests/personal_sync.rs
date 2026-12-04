@@ -16,7 +16,7 @@ use incipit_session::personal_sync::*;
 use kernel::graph::Graph;
 use mere::model::author::Author;
 use muniment::{MemoryBackend, RedbBackend};
-use murm_sync::JoinedSpace;
+use murm_sync::{IrohOverlay, JoinedSpace, sync_overlay_topic};
 use p2panda_core::SigningKey;
 use pandect::CartographyGeometry;
 use pandect::SavedSceneV2;
@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 use stickleback::{DataKeyring, ProcessError};
-use transport::{P2pandaTransport, PeerID, sync_overlay_topic};
+use transport::{IrohTransport, PeerID};
 use uuid::Uuid;
 
 const GRAPH: [u8; 32] = [0x77; 32];
@@ -383,16 +383,26 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
     .await
     .unwrap();
 
-    let alice_transport = P2pandaTransport::builder(alice_identity.master_keypair())
-        .loopback()
+    let alice_transport = IrohOverlay::builder()
         .gossip()
-        .bind()
+        .mount(Arc::new(
+            IrohTransport::builder(alice_identity.master_keypair())
+                .loopback()
+                .bind()
+                .await
+                .unwrap(),
+        ))
         .await
         .unwrap();
-    let bob_transport = P2pandaTransport::builder(bob_identity.master_keypair())
-        .loopback()
+    let bob_transport = IrohOverlay::builder()
         .gossip()
-        .bind()
+        .mount(Arc::new(
+            IrohTransport::builder(bob_identity.master_keypair())
+                .loopback()
+                .bind()
+                .await
+                .unwrap(),
+        ))
         .await
         .unwrap();
     alice_transport

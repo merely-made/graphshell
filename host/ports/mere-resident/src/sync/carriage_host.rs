@@ -27,14 +27,14 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use muniment::RedbBackend;
+use murm_sync::overlay::MdnsDiscoveryMode;
+use murm_sync::{IrohOverlay, JoinedSpace, sync_overlay_topic};
 use p2panda_core::{Body, Hash, Header, Operation, SigningKey, Topic, VerifyingKey};
 use sporran::BlindedSlotId;
 use personae::{Ed25519Keypair, IdentityProvider};
 use stickleback::{MunimentStore, OperationProcessor, lane_id};
-use murm_sync::JoinedSpace;
 use tokio::sync::RwLock;
-use transport::p2panda_transport::MdnsDiscoveryMode;
-use transport::{BindIps, P2pandaTransport, PeerID, Transport, sync_overlay_topic};
+use transport::{BindIps, IrohTransport, PeerID, Transport};
 
 use super::carriage::{
     CarriageAdmissionPolicy, CarriageCeilings, CarriageExt, CarriagePurgeProposal, HeldLease,
@@ -72,7 +72,7 @@ pub struct CarriageHost {
     joined: JoinedSpace<CarriageExt>,
     /// Owned in standalone mode; `None` when attached to the personal sync
     /// host's endpoint, which then outlives and closes the transport.
-    transport: Option<P2pandaTransport>,
+    transport: Option<IrohOverlay>,
     node_id: [u8; 32],
     writer: SigningKey,
     trusted_roots: Vec<[u8; 32]>,
@@ -172,14 +172,17 @@ impl CarriageHost {
 
         let transport_key = identity.derived_keypair(&carriage_identity_salt(config.graph))?;
         let writer = SigningKey::from_bytes(&transport_key.to_seed());
-        let mut builder = P2pandaTransport::builder_for(&transport_key)
-            .gossip()
-            .bind_ips(config.bind);
+        let carrier = IrohTransport::builder_for(&transport_key)
+            .bind_ips(config.bind)
+            .bind()
+            .await
+            .map_err(|error| CarriageHostError::Transport(error.to_string()))?;
+        let mut builder = IrohOverlay::builder().gossip();
         if let Some(mode) = config.mdns.clone() {
             builder = builder.mdns(mode);
         }
         let transport = builder
-            .bind()
+            .mount(Arc::new(carrier))
             .await
             .map_err(|error| CarriageHostError::Transport(error.to_string()))?;
 
@@ -316,8 +319,8 @@ impl CarriageHost {
     async fn join_lane(
         graph: [u8; 32],
         store: MunimentStore<RedbBackend, CarriageExt>,
-        endpoint: transport::p2panda_transport::Endpoint,
-        gossip: transport::p2panda_transport::Gossip,
+        endpoint: murm_sync::CarrierHandle,
+        gossip: murm_sync::Gossip,
         trusted_roots: Vec<[u8; 32]>,
         ceilings: CarriageCeilings,
         held: Arc<RwLock<HashMap<BlindedSlotId, HeldLease>>>,

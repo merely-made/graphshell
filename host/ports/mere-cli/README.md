@@ -16,7 +16,7 @@ A default build only queries local files. Each carrier is a cargo feature:
 
 | Feature | Carrier |
 |---|---|
-| `iroh` | iroh, through p2panda |
+| `iroh` | iroh, through Murm's iroh carrier |
 | `i2p` | I2P, through a local SAM router; each stream carries a Noise session |
 | `reticulum` | Reticulum over TCP. Links retinue, whose Reticulum License bars use in building model-training datasets. |
 | `webrtc` | A browser reader, through graphshell-host's WebRTC door |

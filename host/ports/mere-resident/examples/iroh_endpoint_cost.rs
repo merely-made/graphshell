@@ -14,16 +14,15 @@ use std::time::Instant;
 
 use incipit_session::personal_sync::{SyncRoster, SyncSelection};
 use mere_resident::sync::personal_sync_host::{PersonalSyncHost, PersonalSyncHostConfig};
+use murm_sync::overlay::HostPolicy;
+use murm_sync::{IrohOverlay, OverlayHost, sync_overlay_topic};
 use personae::{IdentityProvider, InMemoryProvider, UnassociatedKeypair};
-use transport::{
-    BlobReadAuthorizer, BlobScope, BlobStore, P2pandaHostPolicy, P2pandaOverlayHost,
-    P2pandaTransport, PeerID, sync_overlay_topic,
-};
+use transport::{BlobReadAuthorizer, BlobScope, BlobStore, IrohTransport, PeerID};
 
 type ProbeResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 enum Endpoint {
-    Carrier(P2pandaOverlayHost),
+    Carrier(OverlayHost),
     Sync(Box<PersonalSyncHost>),
 }
 
@@ -50,7 +49,7 @@ async fn main() -> ProbeResult<()> {
     if !matches!(mode.as_str(), "carrier" | "carrier-no-mdns" | "sync") {
         return Err("usage: iroh_endpoint_cost [carrier|carrier-no-mdns|sync]".into());
     }
-    let mut policy = P2pandaHostPolicy::default();
+    let mut policy = HostPolicy::default();
     if mode == "carrier-no-mdns" {
         policy.mdns = None;
     }
@@ -74,13 +73,19 @@ async fn main() -> ProbeResult<()> {
             graph[..8].copy_from_slice(&(index as u64).to_le_bytes());
             let endpoint = if mode != "sync" {
                 let key = UnassociatedKeypair::generate();
-                let builder = P2pandaTransport::builder_for(&key).gossip().scoped_blobs(
+                let carrier = IrohTransport::builder_for(&key).scoped_blobs(
                     &blobs,
                     BlobScope::new(graph),
                     authority.clone(),
                 );
                 Endpoint::Carrier(
-                    P2pandaOverlayHost::bind(builder, sync_overlay_topic(graph), &policy).await?,
+                    OverlayHost::bind(
+                        carrier,
+                        IrohOverlay::builder().gossip(),
+                        sync_overlay_topic(graph),
+                        &policy,
+                    )
+                    .await?,
                 )
             } else {
                 let config = PersonalSyncHostConfig {

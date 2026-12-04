@@ -9,7 +9,7 @@
 //! Implements `eidetic::BlobFetcher` for `BlobSource::Iroh { ticket }` by
 //! parsing the ticket as `"<node-id-hex>/<blob-hash-hex>"`, fetching the
 //! blob from the named peer through [`transport`]'s `BlobStore` /
-//! `P2pandaTransport`, and returning the bytes.
+//! `IrohTransport`, and returning the bytes.
 //!
 //! Returns `Ok(None)` for any other source kind so
 //! [`eidetic::manifest::resolve_blob`] can fall through.
@@ -32,22 +32,22 @@
 use async_trait::async_trait;
 use eidetic::{BlobFetcher, BlobSource, Error, Result};
 use std::sync::Arc;
-use transport::{BlobHash, BlobStore, P2pandaTransport, PeerID};
+use transport::{BlobHash, BlobStore, IrohTransport, PeerID};
 
 /// Iroh-only [`BlobFetcher`].
 ///
-/// Holds shared references to a [`BlobStore`] and [`P2pandaTransport`] —
+/// Holds shared references to a [`BlobStore`] and [`IrohTransport`] —
 /// typically the host's already-running iroh stack. Construction does
 /// not start a new iroh node; the references must already be alive.
 pub struct IrohFetcher {
     blobs: Arc<BlobStore>,
-    transport: Arc<P2pandaTransport>,
+    transport: Arc<IrohTransport>,
 }
 
 impl IrohFetcher {
     /// Construct from shared references to an existing [`BlobStore`] and
-    /// [`P2pandaTransport`].
-    pub fn new(blobs: Arc<BlobStore>, transport: Arc<P2pandaTransport>) -> Self {
+    /// [`IrohTransport`].
+    pub fn new(blobs: Arc<BlobStore>, transport: Arc<IrohTransport>) -> Self {
         Self { blobs, transport }
     }
 
@@ -192,12 +192,12 @@ mod tests {
         let bob_blobs = Arc::new(BlobStore::new());
 
         let alice_transport = Arc::new(
-            P2pandaTransport::builder(&alice_kp).blobs(&alice_blobs).loopback().bind()
+            IrohTransport::builder(&alice_kp).blobs(&alice_blobs).loopback().bind()
                 .await
                 .expect("alice bind"),
         );
         let bob_transport = Arc::new(
-            P2pandaTransport::builder(&bob_kp).blobs(&bob_blobs).loopback().bind()
+            IrohTransport::builder(&bob_kp).blobs(&bob_blobs).loopback().bind()
                 .await
                 .expect("bob bind"),
         );
@@ -236,7 +236,7 @@ mod tests {
         let kp = provider.master_keypair().clone();
         let blobs = Arc::new(BlobStore::new());
         let transport = Arc::new(
-            P2pandaTransport::builder(&kp).blobs(&blobs).loopback().bind()
+            IrohTransport::builder(&kp).blobs(&blobs).loopback().bind()
                 .await
                 .unwrap(),
         );

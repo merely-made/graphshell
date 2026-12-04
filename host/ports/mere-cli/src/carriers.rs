@@ -77,7 +77,7 @@ pub async fn serve(
     match via {
         #[cfg(feature = "iroh")]
         Via::Iroh => {
-            let t = transport::P2pandaTransport::builder_for(&key)
+            let t = transport::IrohTransport::builder_for(&key)
                 .alpns(vec![alpn])
                 .bind()
                 .await?;
@@ -140,7 +140,7 @@ pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, sam: O
     match invite.via {
         #[cfg(feature = "iroh")]
         Via::Iroh => {
-            let t = transport::P2pandaTransport::builder_for(&key).bind().await?;
+            let t = transport::IrohTransport::builder_for(&key).bind().await?;
             let peer = t.add_peer_ticket(&invite.card.ticket).await?;
             ensure!(peer == owner, "the card's ticket names another peer");
             let rows = dial_and_read(&t, owner, identity, invite, query).await;

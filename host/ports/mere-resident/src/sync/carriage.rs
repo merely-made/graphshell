@@ -53,7 +53,7 @@ pub const CARRIAGE_ABSOLUTE_CEILING_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 /// The carriage topic shadowing one personal graph's topic.
 ///
 /// Derived under its own BLAKE3 context, so it collides with neither the graph
-/// topic nor p2panda's gossip-overlay derivation of it. Any graph peer can
+/// topic nor Murm's gossip-overlay derivation of it. Any graph peer can
 /// compute it, which is the point: subscribing to it announces only that a
 /// device on this graph also carries key material, and graph peers already
 /// know the device is on the graph. No persona is named at the transport.

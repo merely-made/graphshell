@@ -15,7 +15,7 @@ use crate::{
 };
 use notochord::{NetworkId, ProfileRef, TrustedRoot};
 use std::{path::Path, time::Duration};
-use transport::{BindIps, P2pandaTransport, Transport};
+use transport::{BindIps, IrohTransport, Transport};
 
 pub fn profile() -> ProfileRef {
     ProfileRef {
@@ -33,7 +33,7 @@ pub fn identity() -> Result<Arc<CustodyIdentity>, String> {
         .map_err(|e| format!("identity pending: {e}"))
 }
 /// Bind a real run's carrier: every interface, no relay.
-pub async fn bind(identity: &dyn IdentityProvider) -> Result<Arc<P2pandaTransport>, String> {
+pub async fn bind(identity: &dyn IdentityProvider) -> Result<Arc<IrohTransport>, String> {
     bind_with_relays(identity, &[], BindIps::WILDCARD).await
 }
 
@@ -43,13 +43,13 @@ pub async fn bind(identity: &dyn IdentityProvider) -> Result<Arc<P2pandaTranspor
 /// [`BindIps::LOOPBACK`] for a single-host test (long-runs D1).
 pub async fn bind_with_relays(
     identity: &dyn IdentityProvider,
-    relays: &[transport::p2panda_transport::RelayUrl],
+    relays: &[transport::RelayUrl],
     bind: BindIps,
-) -> Result<Arc<P2pandaTransport>, String> {
+) -> Result<Arc<IrohTransport>, String> {
     let key = identity
         .derived_keypair(TRANSPORT_SALT)
         .map_err(|e| e.to_string())?;
-    let mut builder = P2pandaTransport::builder_for(&key)
+    let mut builder = IrohTransport::builder_for(&key)
         .alpns(vec![projection_alpn()])
         .bind_ips(bind);
     for relay in relays {
@@ -85,7 +85,7 @@ pub async fn bind_with_relays(
 pub async fn card(
     identity: &dyn IdentityProvider,
     graph: SessionId,
-    transport: &P2pandaTransport,
+    transport: &IrohTransport,
 ) -> Result<Card, String> {
     Ok(Card {
         version: 1,
@@ -158,13 +158,13 @@ pub fn host<B: pandect::graph_session::LegacyTransactionBackend + Clone + Send +
 
 pub struct Guest {
     pub invitation: Invitation,
-    pump: graphshell_client::pump::ItemPump<<P2pandaTransport as Transport>::Stream>,
+    pump: graphshell_client::pump::ItemPump<<IrohTransport as Transport>::Stream>,
     runtime: tokio::runtime::Handle,
     next_id: u64,
     dirty: bool,
     request: ProjectionRequest,
     pub data: Option<Data>,
-    _transport: Arc<P2pandaTransport>,
+    _transport: Arc<IrohTransport>,
 }
 impl Guest {
     /// Current transport observations, including which route carries traffic.

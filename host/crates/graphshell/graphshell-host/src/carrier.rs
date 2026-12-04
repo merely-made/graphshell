@@ -30,7 +30,7 @@
 //! buffered writes when a *stream* is dropped, but by two unrelated
 //! mechanisms sharing one escape hatch:
 //!
-//! - p2panda: quinn's `Drop for SendStream` finishes the stream, except when
+//! - iroh: quinn's `Drop for SendStream` finishes the stream, except when
 //!   the connection is already errored, which is exactly what dropping the
 //!   endpoint underneath it produces;
 //! - Reticulum: the outbound relay reads its duplex to EOF, unless the

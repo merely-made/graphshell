@@ -239,7 +239,7 @@ async fn a_granted_application_holds_scoped_leases_over_the_door() {
 async fn an_application_without_the_store_serves_verified_streams_through_the_door() {
     use graphshell_door::blob_door::ChunkInterval;
     use graphshell_door::blob_door_source::DoorBlobSource;
-    use transport::{BlobHash, BlobScope, P2pandaTransport, PeerID, Transport as _};
+    use transport::{BlobHash, BlobScope, IrohTransport, PeerID, Transport as _};
 
     let temp = tempfile::tempdir().unwrap();
     let custody = ResidentBlobCustody::open(
@@ -294,21 +294,21 @@ async fn an_application_without_the_store_serves_verified_streams_through_the_do
         .unwrap();
     let small = app.put(SCOPE, "fixture.evidence", b"small", b"a small blob").await.unwrap();
 
-    let provider = P2pandaTransport::builder_from_seed_ref(&[0xA5; 32])
+    let provider = IrohTransport::builder_from_seed_ref(&[0xA5; 32])
         .loopback()
         .scoped_source(source.clone(), scope)
         .bind()
         .await
         .unwrap();
     let bob_blobs = transport::BlobStore::new();
-    let bob = P2pandaTransport::builder_from_seed_ref(&[0xB5; 32])
+    let bob = IrohTransport::builder_from_seed_ref(&[0xB5; 32])
         .loopback()
         .blobs(&bob_blobs)
         .bind()
         .await
         .unwrap();
     let mallory_blobs = transport::BlobStore::new();
-    let mallory = P2pandaTransport::builder_from_seed_ref(&[0xC5; 32])
+    let mallory = IrohTransport::builder_from_seed_ref(&[0xC5; 32])
         .loopback()
         .blobs(&mallory_blobs)
         .bind()
