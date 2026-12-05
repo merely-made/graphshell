@@ -20,7 +20,7 @@ use mere_resident::build_identity::BuildV1;
 use mere_resident::door::device_broker::default_device_endpoint;
 use mere_resident::resident_events::EVENTS_SCHEMA;
 use mere_resident::resident_status::{
-    self, AgentListenerV1, LockStateV1, RESIDENT_APP, RESIDENT_CONTROL_ROUTE,
+    self, LockStateV1, RESIDENT_APP, RESIDENT_CONTROL_ROUTE,
     RESIDENT_STATUS_ROUTE, ResidentControlEndpoint, ResidentEndpointsV1, ResidentStatusEndpoint,
     ResidentStatusSource, ResidentStatusV1, STATUS_SCHEMA, StartupUnlockV1, StopSignal,
     SyncStatusV1, default_endpoints_taken,
@@ -64,8 +64,6 @@ fn fixture() -> ResidentStatusV1 {
         protection: VaultProtectionView::Passphrase.into(),
         lock: LockStateV1::Unlocked,
         endpoints: ResidentEndpointsV1 {
-            agent: "agent".into(),
-            agent_listener: AgentListenerV1::Receipt,
             browser: "browser".into(),
             app: "app".into(),
         },
@@ -348,14 +346,14 @@ async fn only_djinn_reads_the_status_and_stops_the_resident() {
 fn a_non_installed_start_names_every_default_endpoint() {
     let (browser, app) = (default_device_endpoint(), default_app_endpoint());
     let at_defaults =
-        |installed| default_endpoints_taken(installed, true, (&browser, &browser), (&app, &app));
-    assert_eq!(at_defaults(false).len(), 3, "{:?}", at_defaults(false));
+        |installed| default_endpoints_taken(installed, (&browser, &browser), (&app, &app));
+    assert_eq!(at_defaults(false).len(), 2, "{:?}", at_defaults(false));
     assert!(at_defaults(true).is_empty());
     assert!(
-        default_endpoints_taken(false, false, ("mine-b", &browser), ("mine-a", &app)).is_empty()
+        default_endpoints_taken(false, ("mine-b", &browser), ("mine-a", &app)).is_empty()
     );
     let shouted = browser.to_uppercase();
-    let one = default_endpoints_taken(false, false, (&shouted, &browser), ("mine-a", &app));
+    let one = default_endpoints_taken(false, (&shouted, &browser), ("mine-a", &app));
     assert_eq!(
         one.len(),
         usize::from(cfg!(windows)),
@@ -390,7 +388,6 @@ fn the_harness_reads_djinns_wire_forms() {
         ),
         ("passphrase", "unlocked", "passphrase")
     );
-    assert_eq!(read.endpoints.agent_listener, "receipt");
     assert_eq!(read.sync.unwrap().ticket, "ticket");
     assert_eq!(EVENTS_SCHEMA, djinn_testkit::status::EVENTS_SCHEMA);
 }

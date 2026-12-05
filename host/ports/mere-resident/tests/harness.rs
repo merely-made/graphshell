@@ -46,7 +46,7 @@ fn the_guard_refuses_every_wall_crossing_before_spawning() {
         .to_string();
     let mut cases: Vec<(String, djinn_testkit::Resident)> = Vec::new();
     for (index, standard) in standard_endpoints().into_iter().enumerate() {
-        for door in ["agent", "browser", "app"] {
+        for door in ["browser", "app"] {
             let name = format!("std{index}{door}");
             cases.push((
                 format!("{door} door on {standard}"),
@@ -108,7 +108,6 @@ fn one_resident_is_killed_stopped_and_restarted_on_the_same_roots() {
     r.start(&[]).unwrap();
     let first = r.wait_ready(READY);
     let endpoints = json!({
-        "agent": r.endpoint("agent"),
         "browser": r.endpoint("browser"),
         "app": r.endpoint("app"),
     });
@@ -117,24 +116,20 @@ fn one_resident_is_killed_stopped_and_restarted_on_the_same_roots() {
         Bound::State,
         json!({
             "pid": r.pid(), "installed": false, "unlock": "passphrase",
-            "protection": "passphrase", "lock": "unlocked", "listener": "receipt",
+            "protection": "passphrase", "lock": "unlocked",
             "endpoints": endpoints,
         }),
         json!({
             "pid": first.pid, "installed": first.installed, "unlock": first.startup_unlock,
             "protection": first.protection, "lock": first.lock,
-            "listener": first.endpoints.agent_listener,
             "endpoints": {
-                "agent": first.endpoints.agent, "browser": first.endpoints.browser,
-                "app": first.endpoints.app,
+                "browser": first.endpoints.browser, "app": first.endpoints.app,
             },
         }),
         Some(first.pid) == r.pid()
             && !first.installed
             && first.startup_unlock == "passphrase"
             && first.lock == "unlocked"
-            && first.endpoints.agent_listener == "receipt"
-            && first.endpoints.agent == r.endpoint("agent")
             && first.endpoints.app == r.endpoint("app"),
     );
     let node = first.sync.clone().expect("sync is configured").node_id;
@@ -230,7 +225,7 @@ fn ready_follows_listener_binding_and_each_door_accepts_immediately() {
             r.events().into_iter().find(|event| event.event == "ready")
         })
         .0;
-    let endpoints = ["agent", "browser", "app"].map(|door| (door, r.endpoint(door)));
+    let endpoints = ["browser", "app"].map(|door| (door, r.endpoint(door)));
     for (door, endpoint) in endpoints {
         let connected = std::os::unix::net::UnixStream::connect(&endpoint).is_ok();
         run.require(

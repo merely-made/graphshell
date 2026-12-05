@@ -24,7 +24,7 @@ use dramatis_resident::native::{NativeIdentityAction, NativeIdentityFailure, Nat
 use mere_resident::door::local_session::{DoorIdentity, door_salts};
 use dramatis_resident::identity_ui::{NativeIdentityUi, apply_native_identity_action};
 use mere_resident::resident_status::{
-    self, AgentListenerV1, ControlUnlock, LockStateV1, NativeUnlocker,
+    self, ControlUnlock, LockStateV1, NativeUnlocker,
     RESIDENT_CONTROL_ROUTE, RESIDENT_STATUS_ROUTE, ResidentControlEndpoint, ResidentEndpointsV1,
     ResidentStatusEndpoint, ResidentStatusSource, ResidentStatusV1, STATUS_SCHEMA, StartupUnlockV1,
     StopSignal, Unlocker,
@@ -74,8 +74,6 @@ fn status_fixture() -> ResidentStatusV1 {
         protection: VaultProtectionView::OsProtected.into(),
         lock: LockStateV1::Unlocked,
         endpoints: ResidentEndpointsV1 {
-            agent: "agent".into(),
-            agent_listener: AgentListenerV1::Receipt,
             browser: "browser".into(),
             app: "app".into(),
         },

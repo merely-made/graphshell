@@ -84,10 +84,10 @@ consumer gates. The snapshot-handoff client is Knot's `knot_site`.
 
 ```text
 cargo run -p mere-resident --bin djinn -- --dir <personae-vault> --data-root <data-root> \
-  --receipt-agent-endpoint <endpoint> --browser-endpoint <endpoint> --app-endpoint <endpoint>
+  --browser-endpoint <endpoint> --app-endpoint <endpoint>
 ```
 
-The standard SSH agent endpoint and the default browser and app endpoints
+The default browser and app endpoints
 belong to the installed resident, which the installer launches with
 `--installed`. Any other run refuses them and names its own.
 

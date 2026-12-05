@@ -64,10 +64,9 @@ pub const PASSED_THROUGH: &[&str] = &[
 pub const PASSED_THROUGH: &[&str] = &["PATH", "LANG", "LC_ALL", "USER", "LOGNAME", "TZ"];
 
 /// Flags only the installed resident is launched with.
-const FORBIDDEN_FLAGS: &[&str] = &["--installed", "--agent-endpoint"];
+const FORBIDDEN_FLAGS: &[&str] = &["--installed"];
 /// Endpoint flags a resident must carry, each redirected.
 pub const ENDPOINT_FLAGS: &[&str] = &[
-    "--receipt-agent-endpoint",
     "--browser-endpoint",
     "--app-endpoint",
 ];
@@ -265,8 +264,6 @@ mod tests {
         vec![
             "--dir".into(),
             dir.join("a/vault").display().to_string(),
-            "--receipt-agent-endpoint".into(),
-            endpoint(dir, "agent"),
             "--browser-endpoint".into(),
             endpoint(dir, "browser"),
             "--app-endpoint".into(),
@@ -359,7 +356,7 @@ mod tests {
                     .is_err()
             );
         }
-        for flag in ["--installed", "--agent-endpoint"] {
+        for flag in ["--installed"] {
             let mut args = resident_args(&dir);
             args.push(flag.into());
             assert!(

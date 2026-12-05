@@ -81,7 +81,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=$install_root/djinn --installed --agent-endpoint %t/djinn/agent.sock --browser-endpoint %t/djinn/browser.sock
+ExecStart=$install_root/djinn --installed --browser-endpoint %t/djinn/browser.sock
 RuntimeDirectory=djinn
 RuntimeDirectoryMode=0700
 Restart=on-failure

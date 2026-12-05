@@ -38,7 +38,7 @@ pub enum Unlock {
 }
 
 /// The doors a resident serves.
-pub const DOORS: [&str; 3] = ["agent", "browser", "app"];
+pub const DOORS: [&str; 2] = ["browser", "app"];
 
 struct Live {
     child: Child,
@@ -312,12 +312,7 @@ impl Resident {
     fn resident_args(&self, extra: &[&str]) -> Vec<String> {
         let mut args = self.management_args(&[]);
         for door in DOORS {
-            let flag = if door == "agent" {
-                "--receipt-agent-endpoint".to_string()
-            } else {
-                format!("--{door}-endpoint")
-            };
-            args.extend([flag, self.endpoint(door)]);
+            args.extend([format!("--{door}-endpoint"), self.endpoint(door)]);
         }
         args.extend([
             "--log-file".to_string(),

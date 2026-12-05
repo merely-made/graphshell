@@ -57,36 +57,23 @@ fn a_resident_with_a_custodian_opens_no_vault_and_follows_its_lock() {
             grants,
             consent: "deny",
             mechanism: None,
-            agent: true,
+            agent: false,
         },
     )
     .unwrap();
     let client_file = fixture.client_file.display().to_string();
-    let agent = fixture.agent.clone().unwrap().display().to_string();
 
-    // The custodian serves the SSH agent; the resident binds none.
-    let mut r = r.endpoint_override("agent", &agent);
+    let mut r = r;
     r.start(&["--custodian", &client_file]).unwrap();
     let ready = r.wait_ready(READY);
     let vault_files = std::fs::read_dir(r.vault_dir()).map(|d| d.count()).unwrap_or(0);
     run.require(
         "the resident starts from custody and opens no vault of its own",
         Bound::State,
-        json!({ "lock": "unlocked", "protection": "passphrase", "vault_files": 0, "agent": agent }),
-        json!({ "lock": ready.lock, "protection": ready.protection, "vault_files": vault_files, "agent": ready.endpoints.agent }),
-        ready.lock == "unlocked" && ready.protection == "passphrase" && vault_files == 0 && ready.endpoints.agent == agent,
+        json!({ "lock": "unlocked", "protection": "passphrase", "vault_files": 0 }),
+        json!({ "lock": ready.lock, "protection": ready.protection, "vault_files": vault_files }),
+        ready.lock == "unlocked" && ready.protection == "passphrase" && vault_files == 0,
     );
-    let listed = r
-        .ssh_client(std::path::Path::new("/usr/bin/ssh-add"), &["-L"], b"")
-        .expect("ssh-add runs against the custodian's agent");
-    run.require(
-        "the custodian's agent answers the owner's SSH client",
-        Bound::State,
-        json!({ "answered": true }),
-        json!({ "answered": String::from_utf8_lossy(&listed.stdout).contains("no identities") || String::from_utf8_lossy(&listed.stderr).contains("no identities") }),
-        String::from_utf8_lossy(&listed.stdout).contains("no identities") || String::from_utf8_lossy(&listed.stderr).contains("no identities"),
-    );
-
     fixture.service.lock_now();
     let locked = wait_lock(&r, "locked");
     run.require(

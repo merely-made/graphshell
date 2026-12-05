@@ -52,7 +52,7 @@ pub const RESIDENT_STATUS_ROUTE: &str = "resident-status-v1";
 pub const RESIDENT_CONTROL_ROUTE: &str = "resident-control-v1";
 /// The one caller both routes are granted to: djinn's own CLI.
 pub const RESIDENT_APP: &str = DEVICE_DIRECTORY_APP;
-pub const STATUS_SCHEMA: &str = "djinn.resident-status/v1";
+pub const STATUS_SCHEMA: &str = "djinn.resident-status/v2";
 pub const STOP_INTENT: &str = "djinn.resident/stop-v1";
 /// Unlock by passphrase; the payload is the passphrase's raw bytes.
 pub const UNLOCK_INTENT: &str = "djinn.resident/unlock-v1";
@@ -112,18 +112,8 @@ impl From<VaultLockView> for LockStateV1 {
     }
 }
 
-/// Which listener holds the agent endpoint.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentListenerV1 {
-    Standard,
-    Receipt,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentEndpointsV1 {
-    pub agent: String,
-    pub agent_listener: AgentListenerV1,
     pub browser: String,
     pub app: String,
 }
@@ -315,7 +305,6 @@ impl StopSignal {
 /// resident may hold (harness plan ruling 8). Empty when `installed`.
 pub fn default_endpoints_taken(
     installed: bool,
-    standard_agent: bool,
     (browser, default_browser): (&str, &str),
     (app, default_app): (&str, &str),
 ) -> Vec<&'static str> {
@@ -330,9 +319,6 @@ pub fn default_endpoints_taken(
         }
     };
     let mut taken = Vec::new();
-    if standard_agent {
-        taken.push("the standard SSH agent endpoint");
-    }
     if same(browser, default_browser) {
         taken.push("the default browser endpoint");
     }
@@ -488,7 +474,6 @@ impl ProjectionSource for ResidentStatusEndpoint {
                 value("ready", status.ready.to_string()),
                 value("lock", format!("{:?}", status.lock)),
                 value("unlocked by", format!("{:?}", status.startup_unlock)),
-                value("agent", status.endpoints.agent.clone()),
             ],
             badges: Vec::new(),
             media,

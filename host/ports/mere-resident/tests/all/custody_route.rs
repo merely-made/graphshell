@@ -238,16 +238,6 @@ async fn an_app_reads_and_releases_through_djinn_and_nothing_else_leaves() {
     assert!(matches!(cli.call(CustodyCall::VaultCommand {
         profile: ProfileId("default".into()), command: "list".into(), args: vec![],
     }).await.unwrap(), CustodyAnswer::VaultOutput { text } if text.contains("1 slot")));
-    use ssh_agent_lib::agent::Session;
-    assert_eq!(
-        host.agent_session()
-            .request_identities()
-            .await
-            .unwrap()
-            .len(),
-        2,
-        "the live agent sees the imported key and its certificate without restarting"
-    );
 
     assert!(matches!(cli.call(CustodyCall::VaultCommand {
         profile: ProfileId("default".into()), command: "enroll-host".into(),
