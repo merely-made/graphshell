@@ -68,3 +68,6 @@ pub fn validate_graph_material(
     }
     Ok(())
 }
+
+/// Private desktop owner-window protocol and its open-only focus hint.
+pub mod owner_window;

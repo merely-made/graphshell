@@ -131,6 +131,16 @@ retain their own cleanup requirements.
 
 ## Installation and SSH
 
+Desktop builds ship `mere-panel` beside `djinn`. Build both from `host/`:
+`cargo build --release -p mere-resident --bin djinn -p mere-panel --bin mere-panel`.
+The Linux and Windows installers pick up the sibling executable when present.
+`djinn --show-mere-panel @local` opens the panel with **Browse meres** available.
+Use `domain@mere-uuid`, optionally followed by `/session-uuid`, for a
+resident-backed pane. A domain with an unverified ID can be shown as a hint
+but cannot select an access list.
+The calling process receives only the result of requesting a window. Access
+records are refreshed over private inherited pipes to the resident's child.
+
 On Linux, `install-linux.sh` takes prebuilt Djinn and `personae-vault`
 binaries. It installs a systemd user unit, enabled at login, without building
 on the target or replacing its existing `ssh-agent`. The optional last two

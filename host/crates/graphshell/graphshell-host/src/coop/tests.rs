@@ -17,6 +17,9 @@ fn one_graph_guest_attribution_revoke_and_reopen() {
             sessions.begin(Author::person(hex(&a.master_public_key().to_bytes())), None);
         graph.flush(SystemTime::now()).await.unwrap();
         let id = graph.id();
+        let root = a.master_public_key().to_bytes();
+        assert!(read_guest_access(backend.clone(), id, root, now_ms()).await.unwrap().is_none());
+        assert!(JsonSlots::new(backend.clone()).load::<Saved>(&slot(id)).await.unwrap().is_none());
         let mut owner = Owner::open(backend.clone(), id, a.master_public_key().to_bytes())
             .await
             .unwrap();
@@ -29,6 +32,12 @@ fn one_graph_guest_attribution_revoke_and_reopen() {
             )
             .await
             .unwrap();
+        assert_eq!(
+            read_guest_access(backend.clone(), id, root, now_ms()).await.unwrap(),
+            Some(GraphGuestAccess { identity: invitation.guest.root(), can_edit: true })
+        );
+        assert!(read_guest_access(backend.clone(), id, root, u64::MAX).await.unwrap().is_none());
+        assert!(read_guest_access(backend.clone(), id, [0; 32], now_ms()).await.is_err());
         let data = owner.owner_data();
         let operation = Operation::Add {
             id: Uuid::new_v4(),
@@ -75,6 +84,7 @@ fn one_graph_guest_attribution_revoke_and_reopen() {
                 .unwrap_err()
                 .contains("revoked")
         );
+        assert!(read_guest_access(backend.clone(), id, root, now_ms()).await.unwrap().is_none());
         let saved_revision = owner.revision();
         drop(owner);
         let owner = Owner::open(backend, id, a.master_public_key().to_bytes())

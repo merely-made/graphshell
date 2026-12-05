@@ -12,6 +12,8 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Cambium family (`cambium_docs/`)
 
+- [Mere in desktop title bars](cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md) records the focused-pane, local browsing and owner-only access rulings.
+
 - [Cambium native hosts: incremental relayout adoption plan](cambium_docs/implementation_strategy/2026-10-17_incremental_relayout_adoption_plan.md): (no row in Mere's index; title from the document.)
 - [cambium_presentation_plan](cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md) — **reconciled 2026-10-29**: browser tenants, UA widgets, whole-pane/portable-tile movement and host qualification, operator presence; delegates component composition to the composition plan.
 - [cambium_composition_plan](cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md) — **P0–P5 implemented; P6's machine-checkable part met on macOS, 2026-11-20, with the native IME step moved to presentation PT1 and the API review's tier 3 deferred**: canonical retained-component model, lifecycle, guarded settings binding, persistence, selective updates and causal producer contracts; flat instance table in Turnstone's settings pane, P0–P6.

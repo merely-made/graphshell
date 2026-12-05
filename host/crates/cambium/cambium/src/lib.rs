@@ -269,7 +269,7 @@ pub use status_bar::{
     StatusView, status_bar,
 };
 pub use surface::{
-    ContainedSession, ResolvedSurfaceEvent, RetainedSurfaceSession, RunnerSurfaceSession,
+    ContainedSession, MereFocus, ResolvedSurfaceEvent, RetainedSurfaceSession, RunnerSurfaceSession,
     SessionFailure, SurfaceActionChoice, SurfaceActionField, SurfaceActionInput,
     SurfaceActionOffer, SurfaceActionSubmission, SurfaceActions, SurfaceEffect, SurfaceRecord,
     SurfaceViewport,

@@ -56,6 +56,7 @@ pub mod gloss;
 #[cfg(feature = "gloss")]
 pub mod glossary;
 
+pub mod access_panel;
 mod folds;
 pub use folds::fold_node_key;
 mod layout;

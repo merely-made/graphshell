@@ -133,16 +133,19 @@ pub fn fill(
         .next()
         .and_then(|(_, source)| Uuid::parse_str(&source.id).ok())
         .map(SessionId);
+    model.mere_id = None;
     model.sessions.clear();
     model.can_mint = false;
     for (instance, source) in items(sessions, SESSIONS_SOURCE) {
         let Some(offer) = offer(sessions, instance) else {
             continue;
         };
-        let title = cards
+        let card = cards
             .get(&offer.resource)
-            .and_then(|bytes| serde_json::from_slice::<PortableCardV1>(bytes).ok())
-            .map(|card| card.title)
+            .and_then(|bytes| serde_json::from_slice::<PortableCardV1>(bytes).ok());
+        let title = card
+            .as_ref()
+            .map(|card| card.title.clone())
             .unwrap_or_else(|| offer.semantics.label.clone());
         let offers = |intent: &str| {
             offer
@@ -151,8 +154,14 @@ pub fn fill(
                 .iter()
                 .any(|action| action.intent.0 == intent)
         };
-        // A session's card is keyed by the session's id; the mere's is not.
-        let Ok(id) = Uuid::parse_str(&source.id).map(SessionId) else {
+        let catalog_id = card.as_ref().and_then(|c| {
+            c.values.iter().find(|v| v.label == crate::wire::MERE_ID_LABEL)
+        });
+        // Causal catalogs may use their domain as a key, even a UUID-shaped
+        // domain. The catalog card identifies the mere, not a graph session.
+        let session = Uuid::parse_str(&source.id).ok().map(SessionId);
+        let Some(id) = session.filter(|_| catalog_id.is_none()) else {
+            model.mere_id = catalog_id.and_then(|v| Uuid::parse_str(&v.value).ok());
             model.title = title;
             model.can_mint = offers(MINT_SESSION_INTENT);
             continue;

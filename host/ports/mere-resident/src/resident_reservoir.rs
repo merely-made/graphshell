@@ -213,6 +213,12 @@ impl ResidentReservoir {
         self.shared.persona
     }
 
+    /// The desktop owner window must not keep a stopped reservoir alive.
+    pub fn weak_reader(&self) -> impl Fn() -> Option<Self> + Send + Sync + use<> {
+        let shared = Arc::downgrade(&self.shared);
+        move || shared.upgrade().map(|shared| Self { shared })
+    }
+
     /// Every mere, in domain order.
     pub async fn meres(&self) -> Result<Vec<MereRecord>, String> {
         Ok(self.shared.store().await?.meres().cloned().collect())

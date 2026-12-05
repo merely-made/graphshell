@@ -193,8 +193,15 @@ async fn only_djinn_reads_the_status_and_stops_the_resident() {
         .unwrap();
     resident_status::grant(&grants, route);
     mere_resident::applications::install(&grants, vec![mere_resident::applications::resident_grant()]);
+    let (opened, mut panel_requests) = tokio::sync::mpsc::unbounded_channel();
     let route = catalog
-        .update(|catalog| ResidentControlEndpoint::register(stop.clone(), catalog))
+        .update(|catalog| ResidentControlEndpoint::register_with_panel(
+            stop.clone(),
+            Default::default(),
+            None,
+            Some(Arc::new(move |focus| opened.send(focus).map_err(|_| "window closed".into()))),
+            catalog,
+        ))
         .await
         .unwrap();
     resident_status::grant(&grants, route);
@@ -259,6 +266,15 @@ async fn only_djinn_reads_the_status_and_stops_the_resident() {
         String::from_utf8_lossy(&output.stderr)
     );
     let from_cli: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let panel = tokio::process::Command::new(env!("CARGO_BIN_EXE_djinn"))
+        .args(["--show-mere-panel", "notes@00000000-0000-0000-0000-000000000007",
+               "--app-endpoint", &endpoint])
+        .output().await.unwrap();
+    assert!(panel.status.success(), "{}", String::from_utf8_lossy(&panel.stderr));
+    assert_eq!(String::from_utf8(panel.stdout).unwrap().trim(), "Mere window requested");
+    let focus = panel_requests.try_recv().unwrap();
+    assert_eq!(focus.domain.unwrap().as_str(), "notes");
+    assert_eq!(focus.mere_id.unwrap().to_string(), "00000000-0000-0000-0000-000000000007");
     assert_eq!(
         from_cli["observations"]["records"][0]["payload"]["phase"],
         "ready"

@@ -18,6 +18,7 @@ param(
     [string]$LegacyTaskName = "graphshell-device-host",
     [string]$PreviousTaskName = "personae-agent",
     [string]$DataRoot,
+    [string]$MerePanelBinary,
     [string]$SshProbeTarget,
     [switch]$RetirePreviousTask,
     [switch]$ConfirmLogonProof
@@ -79,6 +80,12 @@ function Find-DeviceHost([string]$ExecutablePath, [int]$ExceptPid = 0) {
 }
 
 $deviceSource = Resolve-Binary $DjinnBinary "Djinn resident"
+# Headless installations may omit the desktop companion.
+if (-not $MerePanelBinary) {
+    $sibling = Join-Path (Split-Path -Parent $deviceSource) "mere-panel.exe"
+    if (Test-Path -LiteralPath $sibling -PathType Leaf) { $MerePanelBinary = $sibling }
+}
+if ($MerePanelBinary) { $panelSource = Resolve-Binary $MerePanelBinary "Mere window" }
 $nativeSource = Resolve-Binary $NativeHostBinary "native relay"
 New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
 $installedDevice = Join-Path $InstallRoot "djinn.exe"
@@ -105,6 +112,9 @@ if (Test-Path -LiteralPath $installedDevice) {
 
 Copy-Item -LiteralPath $deviceSource -Destination $installedDevice -Force
 Copy-Item -LiteralPath $nativeSource -Destination $installedNative -Force
+if ($MerePanelBinary) {
+    Copy-Item -LiteralPath $panelSource -Destination (Join-Path $InstallRoot "mere-panel.exe") -Force
+}
 
 # --installed: this launch alone may bind the standard agent pipe and the
 # default browser and app pipes; any other djinn refuses them.

@@ -79,6 +79,10 @@ fn slot(graph: SessionId) -> String {
     format!("graphshell/coop/v1/{}", graph.as_uuid())
 }
 
+mod access;
+pub use access::{GraphGuestAccess, read_guest_access};
+use access::read_saved;
+
 /// Only this object writes the selected session. Its lock also serializes an
 /// edit against a revocation, including the durable acknowledgement of each.
 /// A live application host supplies its existing graph under its own lock.
@@ -131,40 +135,14 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         authority: Option<Arc<dyn GraphAuthority>>,
     ) -> Result<Self, String> {
         let slots = JsonSlots::new(backend.clone());
-        let mut saved = slots
-            .load::<Saved>(&slot(graph))
-            .await
-            .map_err(|e| e.to_string())?
-            .unwrap_or(Saved {
-                version: 1,
-                owner,
-                graph,
-                epoch: 0,
-                invitation: None,
-                revocation: None,
-            });
-        if saved.version != 1 || saved.owner != owner || saved.graph != graph {
-            return Err("co-op owner or graph does not match this store".into());
-        }
-        if let Some(invite) = &saved.invitation {
-            invite.check(&TERMS)?;
-            if invite.owner.root() != owner || invite.session != *graph.as_uuid() {
-                return Err("stored invitation belongs to another graph".into());
-            }
-        }
-        if let Some(r) = &saved.revocation {
-            let invitation = saved
-                .invitation
-                .as_ref()
-                .ok_or("revocation without invitation")?;
-            if r.revocation.issuer != owner
-                || r.revocation.certificate != invitation.grant.certificate.id()
-            {
-                return Err("stored revocation names another invitation".into());
-            }
-            r.check()
-                .map_err(|e| format!("invalid stored revocation: {e:?}"))?;
-        }
+        let mut saved = read_saved(&slots, graph, owner).await?.unwrap_or(Saved {
+            version: 1,
+            owner,
+            graph,
+            epoch: 0,
+            invitation: None,
+            revocation: None,
+        });
         saved.epoch = saved.epoch.checked_add(1).ok_or("co-op epoch exhausted")?;
         slots
             .save(&slot(graph), &saved)
@@ -628,7 +606,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ProjectionSour
                 requires: PresentationCapability::PortableCard,
                 semantics: PresentationSemantics {
                     label: format!(
-                        "Shared graph {} · {} objects",
+                        "Shared graph {} Â· {} objects",
                         data.graph.as_uuid(),
                         data.nodes.len()
                     ),

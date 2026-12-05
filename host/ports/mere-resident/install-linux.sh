@@ -67,6 +67,9 @@ done
 }
 mkdir -p "$install_root" "$unit_dir" "$HOME/.local/bin"
 install -m 755 "$source_djinn" "$install_root/djinn"
+if [[ -x ${source_djinn%/*}/mere-panel ]]; then
+    install -m 755 "${source_djinn%/*}/mere-panel" "$install_root/mere-panel"
+fi
 install -m 755 "$source_client" "$install_root/personae-vault"
 ln -sfn "$install_root/djinn" "$HOME/.local/bin/djinn"
 ln -sfn "$install_root/personae-vault" "$HOME/.local/bin/personae-vault"

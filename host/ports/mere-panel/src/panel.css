@@ -1,0 +1,8 @@
+body, .cambium-window { margin: 0; font-family: system-ui, sans-serif; color: #23352f; background: #f4f4ea; }
+.cambium-title-bar { background: #223d35; color: #f4f4ea; }
+main { color: #23352f; background-color: #f4f4ea; padding: 14px 22px; }
+h2 { font-size: 23px; margin: 4px 0 12px; }
+h3 { font-size: 15px; margin: 14px 0 4px; }
+p, ul { margin: 4px 0 12px; }
+li { overflow-wrap: anywhere; }
+main button { display: inline-block; margin: 6px 8px 2px 0; padding: 6px 10px; background: #e2e9de; color: #193c30; border: 1px solid #778d80; }

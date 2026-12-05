@@ -9,6 +9,8 @@ use incipit::SessionId;
 /// Everything the view shows, filled by the host.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MereViewModel {
+    /// Persona-bound ID from the resident catalog; local models leave this empty.
+    pub mere_id: Option<uuid::Uuid>,
     /// The mere's name, which labels the view's region.
     pub title: String,
     pub status: ViewStatus,

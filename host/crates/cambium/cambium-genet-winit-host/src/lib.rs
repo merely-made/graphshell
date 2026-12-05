@@ -58,6 +58,8 @@ use genet_scripted_dom::ScriptedDom;
 use std::{cell::RefCell, rc::Rc};
 
 mod caption_controls;
+mod mere_button;
+pub use mere_button::{mere_button, mere_button_action, open_mere_panel};
 mod decorations;
 mod files;
 mod harness;

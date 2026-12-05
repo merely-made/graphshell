@@ -1,0 +1,167 @@
+// Copyright 2026 Mark Alan Boykin
+// SPDX-License-Identifier: MPL-2.0
+
+use cambium::{TitleBarSlot, button, el};
+use cambium_genet_winit_host::{
+    HostHooks, HostOptions, Init, WindowCommands, desktop_window, inert_hooks,
+};
+use mere_overmap::owner_window::{Focus, Frame, Page, Request};
+use mere_view::access_panel::{AccessList, FocusedMere, PanelAction, access_panel};
+use std::io::{BufRead, Write};
+use std::sync::mpsc;
+
+struct State {
+    frame: Option<Frame>,
+    notice: Option<String>,
+    commands: WindowCommands,
+}
+
+type View = TitleBarSlot<State>;
+type Logic = fn(&State) -> View;
+
+impl State {
+    fn request(&mut self, req: Request) {
+        let mut stdout = std::io::stdout().lock();
+        if writeln!(
+            stdout,
+            "{}",
+            serde_json::to_string(&req).expect("window request")
+        )
+        .and_then(|_| stdout.flush())
+        .is_err()
+        {
+            self.frame = None;
+            self.notice = Some("Djinn is unavailable.".into());
+        } else {
+            self.notice = None;
+        }
+    }
+}
+
+fn access(rows: &Option<Vec<String>>) -> AccessList {
+    rows.clone()
+        .map_or(AccessList::Unavailable, AccessList::Available)
+}
+
+fn view(state: &State) -> View {
+    let body: View = match &state.frame {
+        Some(Frame::Focus {
+            focus,
+            apps,
+            people,
+            available,
+        }) => {
+            let mere = focus.domain.as_ref().map(|domain| FocusedMere {
+                domain: domain.to_string(),
+                apps: access(apps),
+                graph: people
+                    .as_ref()
+                    .map(|(name, rows)| (name.clone(), access(rows))),
+                available: *available,
+            });
+            let focus = focus.clone();
+            access_panel(mere.as_ref(), move |s: &mut State, action| match action {
+                PanelAction::Browse => s.request(Request::Read(Page::Browse)),
+                PanelAction::OpenFullView => {
+                    s.request(Request::OpenFull(focus.clone()));
+                },
+            })
+        },
+        Some(Frame::Browse(rows)) => {
+            let mut items: Vec<View> = vec![Box::new(el("h2", "Your meres"))];
+            match rows {
+                Some(rows) if !rows.is_empty() => {
+                    for row in rows {
+                        let focus = Focus {
+                            domain: Some(row.domain.clone()),
+                            mere_id: Some(row.id),
+                            graph: None,
+                        };
+                        items.push(Box::new(button(
+                            row.domain.to_string(),
+                            move |s: &mut State, _| {
+                                s.request(Request::Read(Page::Focus(focus.clone())));
+                            },
+                        )));
+                    }
+                },
+                Some(_) => items.push(Box::new(el("p", "This reservoir has no meres."))),
+                None => items.push(Box::new(el("p", "Reservoir unavailable."))),
+            }
+            Box::new(el("section", items))
+        },
+        _ => Box::new(el("p", "Waiting for Djinn...")),
+    };
+    let notice = state.notice.clone().unwrap_or_default();
+    desktop_window(
+        "M",
+        "Mere",
+        &state.commands,
+        Box::new(el("main", (body, el("p", notice).attr("role", "status")))),
+    )
+}
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    let mut hooks: HostHooks<State, Logic, View> = inert_hooks();
+    hooks.after_wake = Box::new(move |ctx| {
+        while let Ok(frame) = rx.try_recv() {
+            ctx.runner.update(|s| match frame {
+                Some(Frame::Reveal) => {
+                    s.frame = None;
+                    s.notice = None;
+                    s.commands.show();
+                },
+                Some(Frame::Notice(text)) => s.notice = Some(text),
+                Some(frame) => {
+                    s.frame = Some(frame);
+                    s.notice = None;
+                },
+                None => {
+                    s.frame = None;
+                    s.commands.close();
+                },
+            });
+        }
+    });
+    let options = HostOptions {
+        title: "Mere | Djinn".into(),
+        initial_logical_size: (500., 408.),
+        window_frame: cambium_genet_winit_host::platform_window_frame(),
+        ..Default::default()
+    };
+    let result = cambium_genet_winit_host::run(
+        options,
+        move |_, commands, wake| {
+            let wake = wake.clone();
+            std::thread::spawn(move || {
+                for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+                    let Ok(frame) = serde_json::from_str::<Frame>(&line) else {
+                        break;
+                    };
+                    if tx.send(Some(frame)).is_err() {
+                        return;
+                    }
+                    wake.wake();
+                }
+                let _ = tx.send(None);
+                wake.wake();
+            });
+            Init {
+                state: State {
+                    frame: None,
+                    notice: None,
+                    commands: commands.clone(),
+                },
+                logic: view as Logic,
+                sheet: format!("{}\n{}", cambium::TITLE_BAR_CSS, include_str!("panel.css")),
+                fonts: Vec::new(),
+                images: Vec::new(),
+            }
+        },
+        hooks,
+    );
+    if result.is_err() {
+        std::process::exit(1);
+    }
+}

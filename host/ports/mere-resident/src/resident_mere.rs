@@ -929,6 +929,8 @@ impl ResumableProjectionSource for AccessEndpoint {
     }
 }
 
+pub mod owner_panel;
+
 #[path = "resident_mere_coop.rs"]
 mod coop;
 #[path = "resident_mere_notes.rs"]

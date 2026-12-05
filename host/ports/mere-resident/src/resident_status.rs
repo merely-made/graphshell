@@ -65,6 +65,8 @@ pub const LAUNCH_INTENT: &str = "djinn.resident/launch-v1";
 
 /// Launches a granted application by label; the reason on refusal.
 pub type Launcher = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+pub const OPEN_PANEL_INTENT: &str = "djinn.resident/open-mere-panel-v1";
+pub type PanelOpener = Arc<dyn Fn(mere_overmap::owner_window::Focus) -> Result<(), String> + Send + Sync>;
 const STATUS_SESSION: &str = "djinn.resident-status/v1";
 const CONTROL_SESSION: &str = "djinn.resident-control/v1";
 
@@ -545,6 +547,7 @@ pub struct ResidentControlEndpoint {
     stop: StopSignal,
     unlock: ControlUnlock,
     launch: Option<Launcher>,
+    panel: Option<PanelOpener>,
     stop_asked: bool,
 }
 
@@ -554,6 +557,7 @@ impl ResidentControlEndpoint {
             stop,
             unlock: ControlUnlock::default(),
             launch: None,
+            panel: None,
             stop_asked: false,
         }
     }
@@ -582,11 +586,19 @@ impl ResidentControlEndpoint {
         launch: Option<Launcher>,
         catalog: &mut ResidentEndpointCatalog,
     ) -> Result<ResidentEndpointRoute, ResidentEndpointCatalogError> {
+        Self::register_with_panel(stop, unlock, launch, None, catalog)
+    }
+
+    pub fn register_with_panel(
+        stop: StopSignal, unlock: ControlUnlock, launch: Option<Launcher>,
+        panel: Option<PanelOpener>, catalog: &mut ResidentEndpointCatalog,
+    ) -> Result<ResidentEndpointRoute, ResidentEndpointCatalogError> {
         catalog.register(RESIDENT_CONTROL_ROUTE, "Resident control", move |_| {
             Ok(Self {
                 stop: stop.clone(),
                 unlock: unlock.clone(),
                 launch: launch.clone(),
+                panel: panel.clone(),
                 stop_asked: false,
             })
         })?;
@@ -666,6 +678,10 @@ impl IntentSink for ResidentControlEndpoint {
                 },
                 None => refused("a native unlock"),
             }),
+            OPEN_PANEL_INTENT => Ok(match (self.panel.as_ref(), parse_panel_focus(&payload)) {
+                (Some(open), Some(focus)) => answer(open(focus)),
+                _ => refused("a Mere window"),
+            }),
             LAUNCH_INTENT => Ok(match (&self.launch, std::str::from_utf8(&payload)) {
                 (Some(launch), Ok(app)) => answer(launch(app)),
                 (Some(_), Err(_)) => IntentResult::Rejected {
@@ -675,11 +691,22 @@ impl IntentSink for ResidentControlEndpoint {
             }),
             _ => Ok(IntentResult::Rejected {
                 reason: format!(
-                    "resident control takes {STOP_INTENT}, {UNLOCK_INTENT}, {UNLOCK_NATIVE_INTENT} or {LAUNCH_INTENT}"
+                    "resident control takes {STOP_INTENT}, {UNLOCK_INTENT}, {UNLOCK_NATIVE_INTENT}, {OPEN_PANEL_INTENT} or {LAUNCH_INTENT}"
                 ),
             }),
         }
     }
+}
+
+fn parse_panel_focus(bytes: &[u8]) -> Option<mere_overmap::owner_window::Focus> {
+    if bytes.len() > 512 { return None; }
+    let focus: mere_overmap::owner_window::Focus = serde_json::from_slice(bytes).ok()?;
+    (focus.domain.is_some() || (focus.graph.is_none() && focus.mere_id.is_none())).then_some(focus)
+}
+
+pub async fn request_panel(client: &mut AppBrokerClient, focus: &mere_overmap::owner_window::Focus) -> Result<(), AppClientError> {
+    let bytes = serde_json::to_vec(focus).expect("a focus is JSON data");
+    control_intent(client, OPEN_PANEL_INTENT, bytes, "the Mere window").await
 }
 
 fn answer(result: Result<(), String>) -> IntentResult {
@@ -884,6 +911,29 @@ mod tests {
         assert_eq!(*asked.lock().unwrap(), ["knot-editor", "turnstone"]);
     }
 
+    #[test]
+    fn panel_intent_only_accepts_a_focus_and_returns_an_ack() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let mut control = ResidentControlEndpoint::new(StopSignal::default());
+        let hits = count.clone();
+        control.panel = Some(Arc::new(move |focus| {
+            assert_eq!(focus.domain.unwrap().as_str(), "notes");
+            hits.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }));
+        let mut invoke = |payload: &[u8]| control.invoke(IntentInvocation {
+            session: ProjectionSession(CONTROL_SESSION.into()), target: InstanceId(0),
+            observed_epoch: SceneEpoch(1), observed_revision: Revision(1),
+            intent: OPEN_PANEL_INTENT.into(), payload: payload.to_vec(),
+        }).unwrap();
+        for invalid in [br#"{"domain":"notes","roster":["me"]}"#.as_slice(),
+                        br#"{"domain":"../notes"}"#, br#"{"graph":"00000000-0000-0000-0000-000000000001"}"#] {
+            assert!(matches!(invoke(invalid), IntentResult::Rejected { .. }));
+        }
+        assert_eq!(invoke(br#"{"domain":"notes"}"#), IntentResult::Accepted);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
     /// Ruling 47: `unlock-native-v1` carries nothing. A payload, a
     /// passphrase sent where none belongs, is refused before the resident's
     /// prompt runs; the empty one runs it.
@@ -895,6 +945,7 @@ mod tests {
             stop_asked: false,
             stop: StopSignal::default(),
             launch: None,
+            panel: None,
             unlock: ControlUnlock {
                 passphrase: None,
                 native: Some(Arc::new(move || {

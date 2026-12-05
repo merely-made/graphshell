@@ -78,12 +78,26 @@ pub use actions::{
     SurfaceActionSubmission, SurfaceActions,
 };
 
+/// The catalog identity the pane actually read, and its attached graph when known.
+/// A domain alone is not proof of the same mere after a change of persona.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MereFocus {
+    pub domain: String,
+    pub mere_id: Option<String>,
+    pub graph: Option<String>,
+}
+
 /// An object-safe retained product surface.
 ///
 /// The concrete `GenetAppRunner` state, view, and action types remain inside
 /// the session. Hosts retain this object and render its DOM through their own
 /// layout path.
 pub trait RetainedSurfaceSession {
+    /// A hint for the owner's Mere window, never an authority or a roster.
+    fn mere_focus(&self) -> Option<MereFocus> {
+        None
+    }
+
     fn descriptor(&self) -> &SurfaceDescriptor;
     fn availability(&self) -> SurfaceAvailability;
     fn dom(&self) -> DomHandle;
@@ -525,6 +539,10 @@ impl<S: RetainedSurfaceSession> RetainedSurfaceSession for ContainedSession<S> {
         self.read("published_record", None, |session| {
             session.published_record()
         })
+    }
+
+    fn mere_focus(&self) -> Option<MereFocus> {
+        self.read("mere_focus", None, |session| session.mere_focus())
     }
 
     fn published_actions(&self) -> Option<SurfaceActions> {
