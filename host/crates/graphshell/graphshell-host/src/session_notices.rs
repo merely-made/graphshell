@@ -312,23 +312,12 @@ mod tests {
     where
         T: Send + 'static,
     {
-        with_served_every(Duration::from_millis(10), pending, client)
-    }
-
-    fn with_served_every<T>(
-        poll_interval: Duration,
-        pending: Vec<CarrierNotice>,
-        client: impl FnOnce(&mut NetworkCarrier<DuplexStream>) -> T + Send + 'static,
-    ) -> (T, SessionSummary)
-    where
-        T: Send + 'static,
-    {
         let runtime = Runtime::new().unwrap();
         let (near, far) = tokio::io::duplex(64 * 1024);
         let endpoint = RingingEndpoint {
             pending: pending.into_iter().map(Some).collect(),
         };
-        let served = runtime.spawn(serve(far, endpoint, poll_interval));
+        let served = runtime.spawn(serve(far, endpoint, Duration::from_millis(10)));
 
         let mut carrier =
             NetworkCarrier::over(near, CarrierRuntime::borrowed(runtime.handle().clone()));
@@ -368,63 +357,55 @@ mod tests {
         assert_eq!(summary.end, SessionEnd::Closed);
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn the_endpoint_is_asked_even_while_no_request_is_in_flight() {
+    // Called with Tokio time paused. Read the actual wire frames from a silent
+    // peer, so advancing even one extra poll interval is observable.
+    async fn assert_idle_notices(
+        pending: VecDeque<Option<CarrierNotice>>,
+        expected: &[CarrierNotice],
+        wakes: u32,
+    ) {
         let interval = Duration::from_millis(10);
         let (peer, server) = tokio::io::duplex(1024);
-        // The initial poll and first idle poll find nothing. Only the second
-        // idle wake can deliver the revision to a peer that sends no requests.
-        let endpoint = RingingEndpoint {
-            pending: [None, None, Some(notice(2))].into(),
-        };
         let listen = async move {
             let mut reader = crate::wire::ItemReader::new(peer);
             let started = tokio::time::Instant::now();
-            let frame = tokio::time::timeout(interval * 3, reader.next::<CarrierOutput>())
-                .await
-                .expect("no notice after two idle intervals")
-                .expect("read notice")
-                .expect("peer closed before the notice")
-                .expect("decode notice");
-            assert_eq!(frame, CarrierOutput::Notice(notice(2)));
-            assert_eq!(started.elapsed(), interval * 2);
+            for notice in expected {
+                let frame = reader
+                    .next::<CarrierOutput>()
+                    .await
+                    .expect("read notice")
+                    .expect("peer closed before the notice")
+                    .expect("decode notice");
+                assert_eq!(frame, CarrierOutput::Notice(notice.clone()));
+            }
+            assert_eq!(started.elapsed(), interval * wakes);
         };
-        let (summary, ()) = tokio::join!(serve(server, endpoint, interval), listen);
+        let endpoint = RingingEndpoint { pending };
+        let (summary, received) = tokio::join!(
+            serve(server, endpoint, interval),
+            tokio::time::timeout(interval * (wakes + 1), listen),
+        );
+        received.expect("notices missing at the expected idle wake");
         assert_eq!(summary.answered, 0);
         assert_eq!(summary.end, SessionEnd::Disconnected);
     }
 
-    #[test]
-    fn every_pending_notice_is_flushed_in_one_wake_rather_than_one_per_interval() {
-        // An endpoint that moved several revisions while the peer was quiet
-        // has all of them waiting. Draining one per wake would let a busy
-        // source outrun its own bell.
-        //
-        // The interval is long precisely so the two behaviours cannot be
-        // confused: a loop that emitted one notice per wake would deliver the
-        // third a full two intervals late, while a loop that drains delivers
-        // all three before it ever waits. `take_notice` is not used here, since it
-        // reports what the carrier has already read, never what is still on
-        // the wire, so only repeated waits can show what the server sent.
-        let started = std::time::Instant::now();
-        let (heard, _) = with_served_every(
-            Duration::from_secs(5),
-            vec![notice(2), notice(3), notice(4)],
-            |carrier| {
-                let mut seen = Vec::new();
-                for _ in 0..3 {
-                    seen.push(carrier.wait_for_notice().unwrap());
-                }
-                carrier.request(CarrierRequestBody::Close).unwrap();
-                seen
-            },
-        );
-        assert_eq!(heard, vec![notice(2), notice(3), notice(4)]);
-        assert!(
-            started.elapsed() < Duration::from_secs(2),
-            "all three arrived on one wake, well inside a single interval: {:?}",
-            started.elapsed()
-        );
+    #[tokio::test(start_paused = true)]
+    async fn the_endpoint_is_asked_even_while_no_request_is_in_flight() {
+        // The initial poll and first idle poll find nothing.
+        assert_idle_notices([None, None, Some(notice(2))].into(), &[notice(2)], 2).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn every_pending_notice_is_flushed_in_one_wake_rather_than_one_per_interval() {
+        // An empty initial poll forces an idle wake. All three revisions must
+        // reach the wire on that wake, in order, before time advances again.
+        assert_idle_notices(
+            [None, Some(notice(2)), Some(notice(3)), Some(notice(4))].into(),
+            &[notice(2), notice(3), notice(4)],
+            1,
+        )
+        .await;
     }
 
     #[test]

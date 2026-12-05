@@ -24,59 +24,46 @@ async fn one_listener_serves_two_live_clients_alongside_a_refusal() {
     let limits = policy.limits.clamped();
     let server_peer = server.local_peer_id();
 
-    let dial = async |client: &IrohTransport, identity: &InMemoryProvider, delegation| {
-        dial_projection_session_bound(
-            client,
-            server_peer,
-            |binding| {
-                open_session(
-                    identity,
-                    NETWORK,
-                    profile_ref(),
-                    TrafficClass::Interactive,
-                    [5; 32],
-                    binding,
-                    vec![delegation],
-                )
-                .map_err(|error| error.to_string())
-            },
-            &limits,
-        )
-        .await
-        .expect("dial")
-    };
-    let accept_all = async {
-        let ledger = RevocationLedger::default();
-        let mut sessions = Vec::new();
-        let mut refusals = 0;
-        for _ in 0..3 {
-            match accept_projection_session(
-                &server,
-                &policy,
-                &ledger,
-                NOW_MS,
-                sessions.len() as u32,
+    // These are progress watchdogs, not one end-to-end latency target. All
+    // three clients dial together, but the listener admits one at a time.
+    const STEP: Duration = Duration::from_secs(10);
+    // A peer can arrive near the end of a wait and still has its full
+    // configured handshake budget, including the ACK on a refusal.
+    let accept_budget = STEP + Duration::from_millis(u64::from(limits.deadline_ms));
+    let clients = tokio::spawn(async move {
+        let dial = async |client: &IrohTransport, identity: &InMemoryProvider, delegation| {
+            dial_projection_session_bound(
+                client,
+                server_peer,
+                |binding| {
+                    open_session(
+                        identity,
+                        NETWORK,
+                        profile_ref(),
+                        TrafficClass::Interactive,
+                        [5; 32],
+                        binding,
+                        vec![delegation],
+                    )
+                    .map_err(|error| error.to_string())
+                },
+                &limits,
             )
             .await
-            .expect("accept")
-            {
-                Ok(session) => sessions.push(session),
-                Err(ProjectionRefusal::NotAdmitted(DenyReason::ActionNotCovered)) => refusals += 1,
-                Err(reason) => panic!("unexpected refusal: {reason:?}"),
-            }
-        }
-        assert_eq!(refusals, 1);
-        // Both sessions are live before either peer receives application bytes.
-        for session in &mut sessions {
-            session
-                .stream
-                .write_all(&session.principal.subject)
+            .expect("dial")
+        };
+        let admitted = async |client: &IrohTransport, identity: &InMemoryProvider| {
+            let subject = identity.master_public_key().to_bytes();
+            let mut stream = dial(client, identity, grant(subject, CONNECT_ACTION))
                 .await
-                .expect("send peer identity");
-        }
-        sessions
-    };
-    timeout(Duration::from_secs(10), async {
+                .expect("admit client");
+            let mut received = [0; 32];
+            stream
+                .read_exact(&mut received)
+                .await
+                .expect("read peer identity");
+            assert_eq!(received, subject);
+        };
         let refused = async {
             let outside = grant_for(
                 c.master_public_key().to_bytes(),
@@ -90,34 +77,45 @@ async fn one_listener_serves_two_live_clients_alongside_a_refusal() {
             ));
             third.close().await.expect("close refused endpoint");
         };
-        let (sessions, stream_a, stream_b, ()) = tokio::join!(
-            accept_all,
-            dial(
-                &first,
-                &a,
-                grant(a.master_public_key().to_bytes(), CONNECT_ACTION)
-            ),
-            dial(
-                &second,
-                &b,
-                grant(b.master_public_key().to_bytes(), CONNECT_ACTION)
-            ),
-            refused,
-        );
-        let mut stream_a = stream_a.expect("admit first client");
-        let mut stream_b = stream_b.expect("admit second client");
-        let mut received_a = [0; 32];
-        let mut received_b = [0; 32];
-        stream_a.read_exact(&mut received_a).await.unwrap();
-        stream_b.read_exact(&mut received_b).await.unwrap();
-        assert_eq!(received_a, a.master_public_key().to_bytes());
-        assert_eq!(received_b, b.master_public_key().to_bytes());
-        drop(sessions);
+        tokio::join!(admitted(&first, &a), admitted(&second, &b), refused);
+        (first, second)
+    });
+
+    let ledger = RevocationLedger::default();
+    let mut sessions = Vec::new();
+    let mut refusals = 0;
+    for index in 1..=3 {
+        let accept =
+            accept_projection_session(&server, &policy, &ledger, NOW_MS, sessions.len() as u32);
+        match timeout(accept_budget, accept)
+            .await
+            .unwrap_or_else(|_| panic!("listener did not decide on peer {index} of 3"))
+            .expect("accept")
+        {
+            Ok(session) => sessions.push(session),
+            Err(ProjectionRefusal::NotAdmitted(DenyReason::ActionNotCovered)) => refusals += 1,
+            Err(reason) => panic!("unexpected refusal: {reason:?}"),
+        }
+    }
+    assert_eq!(refusals, 1);
+    // Both sessions are live before either peer receives application bytes.
+    for session in &mut sessions {
+        timeout(STEP, session.stream.write_all(&session.principal.subject))
+            .await
+            .expect("listener stalled sending peer identity")
+            .expect("send peer identity");
+    }
+    let (first, second) = timeout(STEP, clients)
+        .await
+        .expect("clients did not finish after both identities were sent")
+        .expect("client task");
+    drop(sessions);
+    timeout(STEP, async {
+        let (a, b, host) = tokio::join!(first.close(), second.close(), server.close());
+        a.unwrap();
+        b.unwrap();
+        host.unwrap();
     })
     .await
-    .expect("two simultaneous projection sessions");
-    let (a, b, host) = tokio::join!(first.close(), second.close(), server.close());
-    a.unwrap();
-    b.unwrap();
-    host.unwrap();
+    .expect("endpoint shutdown stalled");
 }
