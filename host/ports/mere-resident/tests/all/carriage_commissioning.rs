@@ -11,18 +11,38 @@
 //! resident loads them and hands them to the carriage host, and the story
 //! that exercises both lives where castellan may be linked.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use castellan::authority::PersonaeHost;
+use castellan::custody::{IdentityStorage, IdentityVault, InMemoryStorage, Profile};
 use mere_resident::door::browser_host::now_ms;
-use mere_resident::sync::carriage_host::{CarriageHost, CarriageHostConfig};
+use mere_resident::sync::carriage_host::{CarriageHost, CarriageHostConfig, CustodyLeaseKey};
 use mere_resident::sync::carriage::CarriageCeilings;
-use personae::Ed25519Keypair;
+use personae::carry::PersonaChainRoot;
+use personae::{Ed25519Keypair, ProfileId};
 
 /// The wrapping keys pairing retained, as the resident loads them.
 fn wrapping_keys(carry_root: &std::path::Path) -> sporran::RemoteAuthWrappingKeyBridge {
     castellan::custody::wallet::load_remote_auth_wrapping_key_bridge(carry_root)
         .unwrap()
         .unwrap_or_default()
+}
+
+/// Custody over a fixture profile whose master is `seed`, holding the wallet
+/// at `wallet`, and that profile's chain root (persona document D21, D23).
+fn custody(seed: [u8; 32], wallet: &Path) -> (Arc<PersonaeHost<InMemoryStorage>>, PersonaChainRoot) {
+    let master = Ed25519Keypair::from_seed(seed);
+    let owner = PersonaChainRoot(master.public_key().to_bytes());
+    let profile = Profile::new(ProfileId("default".into()), "Default", master);
+    let storage = InMemoryStorage::new();
+    storage.save_profile(&profile).unwrap();
+    let host = PersonaeHost::new(
+        IdentityVault::with_profile(storage, profile),
+        Some(wallet.to_path_buf()),
+        dramatis::view::VaultProtectionView::Ephemeral,
+    );
+    (Arc::new(host), owner)
 }
 
 /// The commissioning story end to end, through the real machinery at every
@@ -32,13 +52,11 @@ fn wrapping_keys(carry_root: &std::path::Path) -> sporran::RemoteAuthWrappingKey
 mod commissioning {
     use super::*;
     use castellan::custody::wallet::{
-        ensure_wallet_state, issue_remote_auth_device_grant_from_pairing, load_identity_seed,
+        ensure_wallet_state, issue_remote_auth_device_grant_from_pairing,
     };
-    use pandect::{PersonaId};
     use sporran::{CarriagePolicy, DeviceExposure, DevicePublicKey, KeyEpochId, PairedRemoteAuthGrantSpec, PrivateEpochPlaintext, blinded_slot_id, decode_epoch_record, load_device_grant_set, load_device_roster, save_device_roster, unwrap_private_epoch_material};
     use personae::carry::DeviceId;
     use personae::InMemoryProvider;
-    use personae::carry::derive_persona_chain_root;
     use uuid::Uuid;
 
     const GRAPH: [u8; 32] = [0x91; 32];
@@ -47,9 +65,10 @@ mod commissioning {
     async fn a_paired_leased_device_recovers_its_epoch_through_a_peer() {
         let directory = tempfile::tempdir().unwrap();
         let carry_root = directory.path().join("wallet-root");
-        let persona = PersonaId::new();
+        let (host, owner) = custody([0x96; 32], &carry_root);
+        let persona = owner.persona_id();
         castellan::custody::os_kek::install_memory_os_kek(&carry_root);
-        ensure_wallet_state(&carry_root, persona, "Graphshell workstation").unwrap();
+        ensure_wallet_state(&carry_root, owner, "Graphshell workstation").unwrap();
 
         // Pair a device carrying one private epoch. The pairing path is the
         // one that retains a wrapping key, which is what makes the slot
@@ -77,6 +96,7 @@ mod commissioning {
                     epoch_secret: b"commissioned-epoch-secret".to_vec(),
                 }],
             },
+            &*host,
         )
         .unwrap();
 
@@ -94,10 +114,8 @@ mod commissioning {
         };
         save_device_roster(&carry_root, &roster).unwrap();
 
-        // Verifiers hold one trusted root per persona: its chain root.
-        let master_seed = load_identity_seed(&carry_root).unwrap().unwrap();
-        let chain_root = derive_persona_chain_root(master_seed, persona).unwrap();
-        let trusted = vec![chain_root.0];
+        // Verifiers hold one trusted root per persona: its lease key.
+        let trusted = vec![CustodyLeaseKey { custody: &*host, persona }.public_key().unwrap()];
 
         let wallet_device = InMemoryProvider::from_seed([0x94; 32]);
         let replica_device = InMemoryProvider::from_seed([0x95; 32]);
@@ -132,7 +150,7 @@ mod commissioning {
         let report = wallet_host
             .publish_grant_carriage(
                 &carry_root,
-                &InMemoryProvider::from_seed(master_seed),
+                &*host,
                 &wrapping_keys(&carry_root),
             )
             .await
@@ -176,14 +194,12 @@ mod commissioning {
 mod retraction {
     use super::*;
     use castellan::custody::wallet::{
-        ensure_wallet_state, issue_remote_auth_device_grant_from_pairing, load_identity_seed,
+        ensure_wallet_state, issue_remote_auth_device_grant_from_pairing,
         revoke_remote_auth_device,
     };
-    use pandect::{PersonaId};
     use sporran::{CarriagePolicy, DeviceExposure, DevicePublicKey, KeyEpochId, PairedRemoteAuthGrantSpec, PrivateEpochPlaintext, blinded_slot_id, decode_epoch_record, load_device_grant_set, load_device_roster, save_device_roster};
     use personae::carry::DeviceId;
     use personae::InMemoryProvider;
-    use personae::carry::derive_persona_chain_root;
     use uuid::Uuid;
 
     const GRAPH: [u8; 32] = [0xA1; 32];
@@ -192,9 +208,10 @@ mod retraction {
     async fn revoking_a_device_destroys_its_carriage_on_a_peer_before_expiry() {
         let directory = tempfile::tempdir().unwrap();
         let carry_root = directory.path().join("wallet-root");
-        let persona = PersonaId::new();
+        let (host, owner) = custody([0xA6; 32], &carry_root);
+        let persona = owner.persona_id();
         castellan::custody::os_kek::install_memory_os_kek(&carry_root);
-        ensure_wallet_state(&carry_root, persona, "Graphshell workstation").unwrap();
+        ensure_wallet_state(&carry_root, owner, "Graphshell workstation").unwrap();
 
         let device_id = DeviceId::new();
         let now = now_ms();
@@ -219,6 +236,7 @@ mod retraction {
                     epoch_secret: b"soon-to-be-retracted".to_vec(),
                 }],
             },
+            &*host,
         )
         .unwrap();
         let mut roster = load_device_roster(&carry_root).unwrap().unwrap();
@@ -235,8 +253,7 @@ mod retraction {
         };
         save_device_roster(&carry_root, &roster).unwrap();
 
-        let master_seed = load_identity_seed(&carry_root).unwrap().unwrap();
-        let trusted = vec![derive_persona_chain_root(master_seed, persona).unwrap().0];
+        let trusted = vec![CustodyLeaseKey { custody: &*host, persona }.public_key().unwrap()];
         let host_config = |path: PathBuf, tickets: Vec<String>| CarriageHostConfig {
             graph: GRAPH,
             store_path: path,
@@ -271,7 +288,7 @@ mod retraction {
         let report = wallet_host
             .publish_grant_carriage(
                 &carry_root,
-                &InMemoryProvider::from_seed(master_seed),
+                &*host,
                 &wrapping_keys(&carry_root),
             )
             .await
@@ -290,9 +307,9 @@ mod retraction {
 
         // The real revocation, wrapping-key deletion and all. Then the fast
         // path, addressable only because the index was written at publish.
-        revoke_remote_auth_device(&carry_root, device_id).unwrap();
+        revoke_remote_auth_device(&carry_root, device_id, &*host).unwrap();
         let retract = wallet_host
-            .retract_device_carriage(device_id, &InMemoryProvider::from_seed(master_seed))
+            .retract_device_carriage(device_id, &*host)
             .await
             .unwrap();
         assert_eq!(retract.retracted, vec![slot.0]);
@@ -316,7 +333,7 @@ mod retraction {
 
         // Retraction is once: the index is consumed with it.
         let again = wallet_host
-            .retract_device_carriage(device_id, &InMemoryProvider::from_seed(master_seed))
+            .retract_device_carriage(device_id, &*host)
             .await
             .unwrap();
         assert!(again.retracted.is_empty());

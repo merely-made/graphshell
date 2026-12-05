@@ -105,6 +105,7 @@ pub fn grant_for(app: &AppId, declaration: &AppDeclaration, peer: Option<&peer_f
             salts: custody.salts.clone(),
             acts: custody.acts.clone(),
             payload_scope: custody.payload_scope.clone(),
+            device_labels: custody.device_labels.clone(),
         },
         identity: pin(peer),
         // Marking an agent is the owner's own act (D27), not part of a yes.
@@ -366,6 +367,7 @@ mod tests {
                 salts: vec![SaltUse::persona(SaltPattern::Prefix("app/".into()))],
                 acts: Vec::new(),
                 payload_scope: None,
+                device_labels: Vec::new(),
             },
             ..AppDeclaration::default()
         };

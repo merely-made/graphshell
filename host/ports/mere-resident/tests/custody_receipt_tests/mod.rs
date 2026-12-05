@@ -69,7 +69,7 @@ fn real_receipt_process_reopens_wallet_and_fences_stale_epoch() {
     first.stop();
     let state = root.path().join("custodian");
     let vault = std::fs::read(state.join("vault/vault.json")).unwrap();
-    let wallet = files(&state.join("data"));
+    let wallet = files(&state.join("wallet"));
     let (second, fresh) = Host::start(root.path());
     let fresh_status = fresh.connected_status().clone();
     let fresh_epoch = fresh_status.custody_epoch.clone().unwrap();
@@ -88,7 +88,7 @@ fn real_receipt_process_reopens_wallet_and_fences_stale_epoch() {
     drop(fresh);
     second.stop();
     assert_eq!(std::fs::read(state.join("vault/vault.json")).unwrap(), vault);
-    assert_eq!(files(&state.join("data")), wallet, "reopen must not reseed or change wallet files");
+    assert_eq!(files(&state.join("wallet")), wallet, "reopen must not reseed or change wallet files");
 }
 
 #[path = "../custodian_fixture/mod.rs"]
@@ -100,9 +100,10 @@ fn profile_roundtrip_fences_a_stale_payload_write() {
     use dramatis_resident::custody_host::ResidentCustody;
     use dramatis::intents::SwitchProfileIntentV1;
     let host = TestCustodian::start("profile fence fixture", &[("work", [0x31; 32]), ("home", [0x32; 32])], manage_grants());
-    let persona = PersonaId::new();
-    castellan::custody::os_kek::install_memory_os_kek(&host.data_root);
-    castellan::custody::wallet::ensure_wallet_state(&host.data_root, persona, "profile fence fixture").unwrap();
+    let owner = PersonaChainRoot(Ed25519Keypair::from_seed([0x31; 32]).public_key().to_bytes());
+    let persona = owner.persona_id();
+    castellan::custody::os_kek::install_memory_os_kek(&host.wallet);
+    castellan::custody::wallet::ensure_wallet_state(&host.wallet, owner, "profile fence fixture").unwrap();
     let remote = host.remote();
     remote.unlock_with_passphrase(b"profile fence fixture").unwrap();
     let old = remote.custody_epoch().unwrap().unwrap();
@@ -125,8 +126,8 @@ fn incomplete_wallet_is_refused_without_reseeding() {
     let (host, identity) = Host::start(root.path());
     drop(identity);
     host.stop();
-    let data = root.path().join("custodian/data");
-    let persona = PersonaId::from_uuid(uuid::Uuid::from_u128(0xe1de_2026_1019));
+    let data = root.path().join("custodian/wallet");
+    let persona = PersonaChainRoot(Ed25519Keypair::from_seed([0x51; 32]).public_key().to_bytes()).persona_id();
     let missing = sporran::wallet_store::persona_wallet_path(&data, persona);
     let saved = std::fs::read(&missing).unwrap();
     std::fs::remove_file(&missing).unwrap();

@@ -42,8 +42,13 @@ const MARKER: &[u8] = b"cleromancy-c1 public synthetic fixture/v1\n";
 const PUBLIC_PASSPHRASE: &[u8] = b"C1 public synthetic identity only";
 const PUBLIC_SEED: [u8; 32] = [0xc1; 32];
 
+/// The fixture profile's master public key, which the persona is (D21, D23).
+fn fixture_chain_root() -> personae::carry::PersonaChainRoot {
+    personae::carry::PersonaChainRoot(Ed25519Keypair::from_seed(PUBLIC_SEED).public_key().to_bytes())
+}
+
 fn fixture_persona() -> PersonaId {
-    PersonaId::from_uuid(Uuid::from_u128(0xc1_2026_1013))
+    fixture_chain_root().persona_id()
 }
 
 /// Explicit fixture provisioning, separate from owner startup and read-only
@@ -68,8 +73,7 @@ fn provision_fixture_wallet(root: &std::path::Path) -> Result<(), String> {
     if previous_seed.is_none() && sporran::wallet_store::identity_seed_path(&shared).exists() {
         return Err("public fixture provisioning refuses an unreadable existing seed".into());
     }
-    let chain = sporran::wallet_store::derive_persona_chain_root(PUBLIC_SEED, persona)
-        .map_err(|e| e.to_string())?;
+    let chain = fixture_chain_root();
     if sporran::wallet_store::load_persona_wallet(&shared, persona)
         .map_err(|e| e.to_string())?
         .is_some_and(|wallet| wallet.chain_root != chain)
@@ -79,7 +83,7 @@ fn provision_fixture_wallet(root: &std::path::Path) -> Result<(), String> {
     if previous_seed.is_none() {
         save_identity_seed(&shared, PUBLIC_SEED).map_err(|e| e.to_string())?;
     }
-    if ensure_wallet_state(&shared, persona, "C1 public synthetic device")
+    if ensure_wallet_state(&shared, chain, "C1 public synthetic device")
         .map_err(|e| e.to_string())?
         != PUBLIC_SEED
     {

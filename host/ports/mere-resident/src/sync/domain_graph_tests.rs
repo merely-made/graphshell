@@ -46,7 +46,7 @@ async fn enrolled(
     MereRecord,
     AppEndpointCatalog,
 ) {
-    let person = crate::resident_mere::fixture::persona(0x5336_77);
+    let person = crate::resident_mere::fixture::retained_persona();
     let keys = ReservoirCustody::fixture(person);
     let vault_id = vault.and_then(ReservoirCustody::vault_id);
     let mut index =
@@ -114,7 +114,7 @@ pub(crate) async fn exercise_domains(
         ReservoirCustody::new(
             host,
             credentials.join("retained-custody"),
-            crate::resident_mere::fixture::persona(0x5336_77),
+            crate::resident_mere::fixture::retained_persona(),
         )
     };
     let first_vault = make_vault(first_host);

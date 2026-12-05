@@ -110,23 +110,35 @@ fn lease_message(
     message
 }
 
+/// The salt a persona's lease key derives under, from its profile master
+/// (persona document D30). The master certifies; this key signs leases.
+pub const LEASE_KEY_SALT: &[u8] = b"mere.graphshell/carriage-lease-key/v1";
+
+/// One key that signs leases: custody holding it, or a keypair in hand.
+pub trait LeaseKey: Send + Sync {
+    /// The Ed25519 signature over `message`, or why there is none.
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String>;
+}
+
+impl LeaseKey for Ed25519Keypair {
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(Ed25519Keypair::sign(self, message).to_bytes().to_vec())
+    }
+}
+
 /// Sign a lease as its issuing authority.
 ///
-/// The keypair is the persona's chain-root keypair, the same authority whose
-/// public key the verifying side holds as a `TrustedRoot` (one per persona,
-/// the M5 consequence).
+/// The key is the persona's lease key, whose public half the verifying side
+/// holds as a trusted root (one per persona, the M5 consequence).
 pub fn sign_lease(
-    issuer: &Ed25519Keypair,
+    issuer: &(impl LeaseKey + ?Sized),
     graph: [u8; 32],
     slot: BlindedSlotId,
     issue: u64,
     expires_at_ms: u64,
     payload: Hash,
-) -> Vec<u8> {
-    issuer
-        .sign(&lease_message(graph, slot, issue, expires_at_ms, payload))
-        .to_bytes()
-        .to_vec()
+) -> Result<Vec<u8>, String> {
+    issuer.sign(&lease_message(graph, slot, issue, expires_at_ms, payload))
 }
 
 /// Verify a lease against a set of trusted issuer roots.

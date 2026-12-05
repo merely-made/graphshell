@@ -52,8 +52,13 @@ const ROLE: &str = "DJINN_V5_TEST_ROLE";
 const NODES: &str = "DJINN_V5_TEST_NODES";
 const PATIENCE: Duration = Duration::from_secs(30);
 
+/// The fixture profile's master: the persona is computed from it.
+fn owner() -> personae::carry::PersonaChainRoot {
+    personae::carry::PersonaChainRoot(Ed25519Keypair::from_seed([0x56; 32]).public_key().to_bytes())
+}
+
 fn persona() -> PersonaId {
-    PersonaId::from_uuid(Uuid::from_u128(0x5635_7265))
+    owner().persona_id()
 }
 
 fn endpoint() -> String {
@@ -214,7 +219,7 @@ async fn edit(client: &mut AppBrokerClient, id: u128) {
 #[tokio::test(flavor = "multi_thread")]
 async fn standalone_and_client_processes_share_one_owner_and_reopen() {
     let root = tempfile::tempdir().unwrap();
-    fixture_wallet::provision(root.path(), persona());
+    fixture_wallet::provision(root.path(), owner());
     let address = endpoint();
     let mut standalone = Process::spawn(root.path(), &address, "owner", 1);
     let owned = standalone.receive("RECEIPT OWNED");
@@ -298,7 +303,7 @@ async fn standalone_and_client_processes_share_one_owner_and_reopen() {
 #[tokio::test(flavor = "multi_thread")]
 async fn two_starting_processes_cannot_both_own_the_reservoir() {
     let root = tempfile::tempdir().unwrap();
-    fixture_wallet::provision(root.path(), persona());
+    fixture_wallet::provision(root.path(), owner());
     let mut first = Process::spawn(root.path(), &endpoint(), "race", 0);
     let mut second = Process::spawn(root.path(), &endpoint(), "race", 0);
     first.receive("READY");
@@ -366,7 +371,7 @@ async fn locked_identity_never_opens_a_reservoir_and_lock_stops_an_embedded_owne
         b"isolated v5 fixture",
     ))
     .unwrap();
-    fixture_wallet::provision(&config.shared_root, persona());
+    fixture_wallet::provision(&config.shared_root, owner());
     let attached = ReservoirAttachment::open(config.clone(), || async { Ok(host.clone() as Arc<dyn dramatis_resident::custody_host::ResidentCustody>) })
         .await
         .unwrap();

@@ -1022,7 +1022,6 @@ async fn start_custody(
     let given = given_passphrase(args)?;
     let vault_dir = args.vault_dir.clone();
     let profile = args.profile.clone();
-    let data_root = args.data_root.clone();
     let native_ui = args.native_identity_ui();
     let events = events.clone();
     // A dialog or a terminal read blocks; it gets a thread of its own.
@@ -1036,7 +1035,6 @@ async fn start_custody(
         startup_vault::open_custody(
             &vault_dir,
             profile.as_ref(),
-            data_root,
             passphrase_given,
             prompt.as_mut(),
             &mut waiting,
@@ -1075,7 +1073,6 @@ fn cli_custody(args: &Args) -> Result<startup_vault::OpenedCustody, String> {
     startup_vault::open_custody(
         &args.vault_dir,
         args.profile.as_ref(),
-        args.data_root.clone(),
         passphrase_given,
         prompt.as_mut(),
         &mut |_: &str, _: serde_json::Value| {},
@@ -1172,13 +1169,9 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     .with_events(events.clone());
     let stop = StopSignal::default();
     // What Graphshell's doors and the custody route serve (dramatis repo
-    // plan, D15): custody, its native surface and its wallet root.
-    let keeper = Keeper::new(Arc::clone(&personae)).with_ui(Arc::new(args.native_identity_ui()));
-    // Only an in-process host reads a wallet root itself. A custodian holds
-    // the wallet in its own state directory, so Djinn names none.
-    #[cfg(feature = "in-process-custody")]
-    let keeper = keeper.with_wallet_root(args.data_root.clone());
-    let keeper = Arc::new(keeper);
+    // plan, D15): custody and its native surface. The wallet sits beside
+    // the vault (persona document D24), so Djinn names none.
+    let keeper = Arc::new(Keeper::new(Arc::clone(&personae)).with_ui(Arc::new(args.native_identity_ui())));
     // The status follows the lock (ruling 31's watch channel; harness H4).
     // The doors' kept keys are captured now, while unlocked, so the doors
     // stay open through any later lock (rulings 40, 46). A resident that
@@ -1266,7 +1259,10 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     let retained_persona = owner.content.retained_persona;
     #[cfg(feature = "personal-sync")]
     if let Some(persona) = owner.content.retained_persona {
-        keeper.configure_payload_custody(profile_id.clone(), persona, data_root.clone())?;
+        // An in-process host holds its wallet beside its vault (persona document
+        // D24); a custodian holds its own and reads no path from here.
+        let wallet = personae.wallet_dir().unwrap_or_else(|| data_root.clone());
+        keeper.configure_payload_custody(profile_id.clone(), persona, wallet)?;
     }
     #[cfg(feature = "personal-sync")]
     let causal_domains = owner.reservoir.causal_domains.clone();

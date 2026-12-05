@@ -43,7 +43,7 @@ fn signed_ext(issue: u64, expires_at_ms: u64) -> CarriageExt {
         issue,
         expires_at_ms,
         prune_flag: PruneFlag::new(true),
-        issuer_signature: sign_lease(&issuer(), GRAPH, slot(), issue, expires_at_ms, payload),
+        issuer_signature: sign_lease(&issuer(), GRAPH, slot(), issue, expires_at_ms, payload).unwrap(),
     }
 }
 
@@ -111,7 +111,7 @@ fn the_refusal_ladder_names_each_failure() {
             let stranger = Ed25519Keypair::from_seed([0x99; 32]);
             let mut ext = signed_ext(2, NOW_MS + 60_000);
             ext.issuer_signature =
-                sign_lease(&stranger, GRAPH, slot(), 2, NOW_MS + 60_000, payload);
+                sign_lease(&stranger, GRAPH, slot(), 2, NOW_MS + 60_000, payload).unwrap();
             operation(ext)
         }),
         (

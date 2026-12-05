@@ -10,6 +10,7 @@
 //! the store field) stay reachable without widening their visibility.
 
 use super::*;
+use personae::Ed25519Keypair;
 
 mod lane {
     use super::*;

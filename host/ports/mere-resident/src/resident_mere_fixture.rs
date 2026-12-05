@@ -37,6 +37,19 @@ pub fn context(app: &str) -> AdmittedEndpointContext {
 pub(crate) type RetainedHost = castellan::authority::PersonaeHost<castellan::custody::SealedProfileStorage>;
 pub(crate) const VAULT_PASSPHRASE: &[u8] = b"isolated retained-content fixture";
 
+const RETAINED_MASTER: [u8; 32] = [0x52; 32];
+
+fn retained_chain_root() -> personae::carry::PersonaChainRoot {
+    let master = personae::Ed25519Keypair::from_seed(RETAINED_MASTER);
+    personae::carry::PersonaChainRoot(master.public_key().to_bytes())
+}
+
+/// The persona of [`retained_custody`]'s wallet: its profile's master key
+/// (persona document D21, D23).
+pub(crate) fn retained_persona() -> PersonaId {
+    retained_chain_root().persona_id()
+}
+
 /// A real custodian host with a wallet and a staged epoch under `root`,
 /// reopened if it is already there, and the sealing that uses it.
 pub(crate) fn retained_custody(
@@ -44,18 +57,19 @@ pub(crate) fn retained_custody(
 ) -> (Arc<RetainedHost>, crate::retained_custody::RetainedSealing) {
     use castellan::custody::{IdentityStorage, IdentityVault, Profile, SealedProfileStorage};
     let dir = root.join("retained-custody");
-    let wallet = PersonaId::from_uuid(Uuid::from_u128(0x5336_77));
     let profile = Profile::new(
         personae::ProfileId("retained".into()),
         "Retained fixture",
-        personae::Ed25519Keypair::from_seed([0x52; 32]),
+        personae::Ed25519Keypair::from_seed(RETAINED_MASTER),
     );
+    let chain_root = retained_chain_root();
+    let wallet = chain_root.persona_id();
     let fresh = !dir.exists();
     let storage = SealedProfileStorage::open_with_key(dir.join("vault"), [0x63; 32]);
     if fresh {
         // A reopen is in this process, so the store installed here serves it.
         castellan::custody::os_kek::install_memory_os_kek(&dir);
-        castellan::custody::wallet::ensure_wallet_state(&dir, wallet, "Retained fixture")
+        castellan::custody::wallet::ensure_wallet_state(&dir, chain_root, "Retained fixture")
             .unwrap();
         storage.enroll_passphrase(VAULT_PASSPHRASE).unwrap();
         storage.save_profile(&profile).unwrap();

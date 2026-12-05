@@ -20,9 +20,14 @@ use std::{process::Command, sync::Arc, time::Duration};
 #[path = "support/fixture_wallet.rs"]
 mod fixture_wallet;
 
+/// The fixture profile's master.
+fn owner() -> personae::carry::PersonaChainRoot {
+    personae::carry::PersonaChainRoot(Ed25519Keypair::from_seed([0x38; 32]).public_key().to_bytes())
+}
+
 /// The persona whose reservoir both phases open.
 fn persona() -> PersonaId {
-    PersonaId::from_uuid(uuid::Uuid::from_u128(0x5046))
+    owner().persona_id()
 }
 /// The app door, named by the parent-owned root so every phase reaches the same one.
 fn endpoint(root: &std::path::Path) -> String {
@@ -35,7 +40,7 @@ fn endpoint(root: &std::path::Path) -> String {
 #[test]
 fn shared_births_survive_a_fresh_owner_process() {
     let root = tempfile::tempdir().unwrap();
-    fixture_wallet::provision(&root.path().join("shared"), persona());
+    fixture_wallet::provision(&root.path().join("shared"), owner());
     for mode in ["create", "reopen"] {
         let output = Command::new(std::env::current_exe().unwrap())
             .args([

@@ -33,15 +33,20 @@ mod fixture {
     use mere_resident::door::app_broker::{AppEndpointCatalog, serve_app_broker_on};
     use ostiary::app_admission::AppId;
     use ostiary::declaration::{AppGrant, CustodyOperation, NamePattern};
-    use personae::{PersonaId, ProfileId};
+    use personae::ProfileId;
     use serde_json::json;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     const PASSPHRASE: &str = "synthetic private workshop fixture only";
     const PROFILE: &str = "private-workshop-fixture";
-    const PERSONA: u128 = 0xa1eb_1c00_2026_1029_0000_0000_0000_0001;
+    const SEED: [u8; 32] = [0x91; 32];
     const READY_TIMEOUT: Duration = Duration::from_secs(20);
+
+    /// The fixture profile's master: the persona is computed from it.
+    fn owner() -> personae::carry::PersonaChainRoot {
+        personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed(SEED).public_key().to_bytes())
+    }
 
     fn emit(value: serde_json::Value) -> Result<(), String> {
         let stdout = std::io::stdout();
@@ -70,7 +75,7 @@ mod fixture {
             root,
             djinn_custodian::fixture::Spec {
                 passphrase: PASSPHRASE,
-                profiles: &[(PROFILE, "Synthetic workshop", [0x91; 32])],
+                profiles: &[(PROFILE, "Synthetic workshop", SEED)],
                 grants: json!([
                     {"operation":"status"}, {"operation":"lock"}, {"operation":"unlock"},
                     {"operation":"snapshot"}, {"operation":"manage","consent":"none"},
@@ -83,10 +88,10 @@ mod fixture {
             },
         )?;
         // Only this process opens the wallet, so an in-memory store serves it.
-        castellan::custody::os_kek::install_memory_os_kek(&custodian.data_root);
+        castellan::custody::os_kek::install_memory_os_kek(&custodian.wallet);
         castellan::custody::wallet::ensure_wallet_state(
-            &custodian.data_root,
-            PersonaId::from_uuid(uuid::Uuid::from_u128(PERSONA)),
+            &custodian.wallet,
+            owner(),
             "Synthetic private workshop",
         )
         .map_err(|e| e.to_string())?;
@@ -189,8 +194,8 @@ mod fixture {
         let keeper = Arc::new(Keeper::new(remote.clone()));
         keeper.configure_payload_custody(
             ProfileId(PROFILE.into()),
-            PersonaId::from_uuid(uuid::Uuid::from_u128(PERSONA)),
-            child_root.join("data"),
+            owner().persona_id(),
+            personae::wallet_dir(&child_root.join("vault")),
         )?;
         let grants = AppRouteGrants::new(AllowedAppRoutes::none());
         mere_resident::custody::grant(&grants).map_err(|e| e.to_string())?;

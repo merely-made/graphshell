@@ -9,15 +9,15 @@ use std::path::Path;
 use castellan::custody::wallet::{
     WalletUnlock, add_wallet_passphrase_slot, ensure_wallet_state, unlock_wallet_with_passphrase,
 };
-use personae::PersonaId;
+use personae::carry::PersonaChainRoot;
 
 const PASSPHRASE: &str = "public reservoir receipt wallet";
 
 /// The parent owns this temporary wallet. Each child can release the same
 /// epoch using its passphrase without relying on a desktop keyring.
-pub fn provision(root: &Path, persona: PersonaId) {
+pub fn provision(root: &Path, owner: PersonaChainRoot) {
     castellan::custody::os_kek::install_memory_os_kek(root);
-    ensure_wallet_state(root, persona, "Reservoir receipt").unwrap();
+    ensure_wallet_state(root, owner, "Reservoir receipt").unwrap();
     add_wallet_passphrase_slot(root, &WalletUnlock::Os, PASSPHRASE).unwrap();
 }
 

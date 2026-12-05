@@ -71,10 +71,11 @@ fn main() -> Result<(), String> {
     )?;
     // A fresh synthetic wallet belongs to this fixture's custodian. The
     // resident releases it through the normal passphrase-backed custody path.
-    let persona = personae::PersonaId::new();
-    castellan::custody::wallet::create_wallet_padlock_with_passphrase(&fixture.data_root, passphrase)
+    let owner = personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed(seed).public_key().to_bytes());
+    let persona = owner.persona_id();
+    castellan::custody::wallet::create_wallet_padlock_with_passphrase(&fixture.wallet, passphrase)
         .map_err(|error| error.to_string())?;
-    castellan::custody::wallet::ensure_wallet_state(&fixture.data_root, persona, "Co-op fixture")
+    castellan::custody::wallet::ensure_wallet_state(&fixture.wallet, owner, "Co-op fixture")
         .map_err(|error| error.to_string())?;
     let ready = serde_json::json!({
         "ready": true, "pid": std::process::id(), "profile": profile,

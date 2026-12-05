@@ -37,11 +37,42 @@ use muniment::JsonSlots;
 use pandect::{PersonaId};
 use sporran::{WrappedEpochRecord, encode_epoch_record};
 use personae::carry::DeviceId;
-use personae::IdentityProvider;
-use personae::carry::persona_wallet_salt;
+use castellan_client::custody::KeySource;
+use dramatis_resident::custody_host::ResidentCustody;
 use serde::{Deserialize, Serialize};
 
 use super::{CarriageCeilings, CarriageHost, CarriageHostError, HeldLease, now_ms};
+use crate::sync::carriage::{LEASE_KEY_SALT, LeaseKey};
+
+/// `persona`'s lease key, signed with inside custody and never released
+/// (persona document D30). Custody answers for its open profile's persona.
+pub struct CustodyLeaseKey<'a> {
+    pub custody: &'a dyn ResidentCustody,
+    pub persona: PersonaId,
+}
+
+impl CustodyLeaseKey<'_> {
+    /// The public half: what a verifier holds as this persona's trusted root.
+    pub fn public_key(&self) -> Result<[u8; 32], String> {
+        self.signed(&[]).map(|(key, _)| key)
+    }
+
+    fn signed(&self, message: &[u8]) -> Result<([u8; 32], Vec<u8>), String> {
+        let master = self.custody.master_public_key().to_bytes();
+        if PersonaId::for_master(&master) != self.persona {
+            return Err(format!("custody's open profile is not persona {}", self.persona.as_uuid()));
+        }
+        self.custody
+            .sign(KeySource::Persona, None, LEASE_KEY_SALT, message)
+            .map_err(|refusal| refusal.to_string())
+    }
+}
+
+impl LeaseKey for CustodyLeaseKey<'_> {
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String> {
+        self.signed(message).map(|(_, signature)| signature)
+    }
+}
 
 /// How long a retraction shell stays admissible. Short on purpose: its whole
 /// job is done the moment the prune lands, and the shell itself carries
@@ -53,7 +84,7 @@ pub const RETRACTION_TTL_MS: u64 = 10 * 60 * 1000;
 pub struct RetractionTarget {
     /// The blinded slot, exactly as published.
     pub slot: [u8; 32],
-    /// The persona whose chain root signs the retraction.
+    /// The persona whose lease key signs the retraction.
     pub persona: PersonaId,
     /// The certificate the slot serves, for the empty record's binding.
     pub certificate: [u8; 32],
@@ -90,10 +121,9 @@ fn retraction_index_key(device: DeviceId) -> String {
 impl CarriageHost {
     /// Publish every slot this wallet's roster says should ride this lane.
     ///
-    /// `wallet` signs as each persona's chain root and `bridge` holds the
-    /// wrapping keys pairing retained. Both are custody: the resident (djinn)
-    /// loads them from castellan and hands them in, since Graphshell opens no
-    /// wallet (dramatis repo plan, D5).
+    /// `custody` signs with each persona's lease key and `bridge` holds the
+    /// wrapping keys pairing retained. Both are custody's: Graphshell opens
+    /// no wallet (dramatis repo plan, D5).
     ///
     /// The issue-path integration: after grants are issued or refreshed
     /// through `pandect`, the wallet host calls this to put each leased
@@ -111,10 +141,9 @@ impl CarriageHost {
     pub async fn publish_grant_carriage(
         &self,
         data_root: &std::path::Path,
-        wallet: &dyn IdentityProvider,
+        custody: &dyn ResidentCustody,
         bridge: &sporran::RemoteAuthWrappingKeyBridge,
     ) -> Result<CarriagePublishReport, CarriageHostError> {
-        let provider = wallet;
         let roster = sporran::load_device_roster(data_root)
             .map_err(|error| CarriageHostError::Transport(error.to_string()))?
             .unwrap_or_else(sporran::DeviceRoster::new);
@@ -174,11 +203,7 @@ impl CarriageHost {
                     .get(&slot)
                     .map(|lease| lease.issue + 1)
                     .unwrap_or(1);
-                // The persona's chain-root keypair: the same authority whose
-                // public key verifiers hold as this persona's TrustedRoot.
-                let issuer = provider
-                    .derive_keypair(&personae::carry::persona_wallet_salt(*persona))
-                    .map_err(CarriageHostError::Identity)?;
+                let issuer = CustodyLeaseKey { custody, persona: *persona };
                 self.publish_slot(
                     &issuer,
                     slot,
@@ -238,7 +263,7 @@ impl CarriageHost {
     /// rather than at expiry.
     ///
     /// Call after the wallet revokes the device (djinn, through castellan);
-    /// `wallet` signs as each persona's chain root. The index makes the
+    /// `custody` signs with each persona's lease key. The index makes the
     /// ordering safe, since it was written when the wrapping key still
     /// existed. Each indexed slot is superseded by an empty record under a
     /// short lease, which the grammar's own prune turns into destruction:
@@ -248,12 +273,11 @@ impl CarriageHost {
     pub async fn retract_device_carriage(
         &self,
         device: DeviceId,
-        wallet: &dyn IdentityProvider,
+        custody: &dyn ResidentCustody,
     ) -> Result<CarriageRetractReport, CarriageHostError> {
         let index = self.retraction_index();
         let key = retraction_index_key(device);
         let targets: Vec<RetractionTarget> = index.load(&key).await?.unwrap_or_default();
-        let provider = wallet;
 
         let mut report = CarriageRetractReport::default();
         for target in &targets {
@@ -272,9 +296,7 @@ impl CarriageHost {
                 WrappedEpochRecord::new(insigne::delegation::DelegationId(target.certificate));
             let bytes = encode_epoch_record(&shell)
                 .map_err(|error| CarriageHostError::Refused(error.to_string()))?;
-            let issuer = provider
-                .derive_keypair(&persona_wallet_salt(target.persona))
-                .map_err(CarriageHostError::Identity)?;
+            let issuer = CustodyLeaseKey { custody, persona: target.persona };
             self.publish_slot(
                 &issuer,
                 slot,

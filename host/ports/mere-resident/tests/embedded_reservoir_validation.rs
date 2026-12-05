@@ -67,8 +67,13 @@ impl dramatis_resident::startup_vault::Prompt for NoLocalPrompt {
     }
 }
 
+/// The fixture profile's master: the persona is computed from it.
+fn owner() -> personae::carry::PersonaChainRoot {
+    personae::carry::PersonaChainRoot(Ed25519Keypair::from_seed([0x35; 32]).public_key().to_bytes())
+}
+
 fn persona() -> PersonaId {
-    PersonaId::from_uuid(Uuid::from_u128(0x5633_5635))
+    owner().persona_id()
 }
 fn endpoint() -> String {
     #[cfg(windows)]
@@ -261,7 +266,7 @@ fn durable_files_for(root: &Path, domain: &str) -> BTreeMap<PathBuf, Vec<u8>> {
 #[tokio::test(flavor = "multi_thread")]
 async fn registered_domain_validator_survives_ownership_and_refuses_complete_batches() {
     let root = tempfile::tempdir().unwrap();
-    fixture_wallet::provision(root.path(), persona());
+    fixture_wallet::provision(root.path(), owner());
     let unusable = root.path().join("not-a-storage-directory");
     std::fs::write(&unusable, b"attached clients cannot open stores here").unwrap();
     let forbidden_identity = || async {

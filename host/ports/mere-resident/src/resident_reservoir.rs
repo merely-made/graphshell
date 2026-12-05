@@ -652,7 +652,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let (host, _) = retained_custody(tmp.path());
         let root = tmp.path().join("retained-custody");
-        let persona = persona(0x5336_77);
+        let persona = crate::resident_mere::fixture::retained_persona();
         let keys = ReservoirCustody::new(host.clone(), root.clone(), persona);
         let reservoir = ResidentReservoir::open(&root, keys.clone()).await.unwrap();
         let mut catalog = ResidentEndpointCatalog::new();
@@ -697,7 +697,7 @@ mod tests {
         use djinn::door::app_admission::AppRouteGrants;
 
         let temp = tempfile::tempdir().unwrap();
-        let person = persona(0x5336_77);
+        let person = crate::resident_mere::fixture::retained_persona();
         let (host, _) = retained_custody(temp.path());
         let vault =
             ReservoirCustody::new(host.clone(), temp.path().join("retained-custody"), person);

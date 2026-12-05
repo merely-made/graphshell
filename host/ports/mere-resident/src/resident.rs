@@ -349,12 +349,15 @@ impl DjinnResident {
         shared_root: &Path,
         host: Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
     ) -> &ReservoirLane {
+        // An in-process host holds its wallet beside its vault (persona document
+        // D24); a custodian holds its own and reads no path from here.
+        let wallet = host.wallet_dir().unwrap_or_else(|| shared_root.to_owned());
         let personas = Arc::new(dramatis_resident::custody_host::CustodyPersonas {
             custody: host.clone(),
-            wallet_root: shared_root.to_owned(),
+            wallet_root: wallet.clone(),
         });
         self.reservoir = ReservoirLane::open(shared_root, &self.reservoir_settings, personas, |persona| {
-            crate::reservoir_custody::ReservoirCustody::new(host, shared_root.to_owned(), persona)
+            crate::reservoir_custody::ReservoirCustody::new(host, wallet, persona)
         }).await;
         &self.reservoir
     }

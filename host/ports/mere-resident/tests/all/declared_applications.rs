@@ -30,6 +30,7 @@ use dramatis::view::VaultProtectionView;
 use mere_resident::door::app_broker::{AppEndpointCatalog, serve_app_broker};
 use mere_resident::door::projection_offers::ProviderPermission;
 use dramatis_resident::keeper::Keeper;
+use personae::carry::PersonaChainRoot;
 use personae::{Ed25519Keypair, IdentityProvider, PersonaId, ProfileId};
 
 const DEVICE: &str = "declared-applications-fixture";
@@ -44,21 +45,28 @@ fn endpoint_name() -> String {
         .to_string();
 }
 
-fn persona() -> PersonaId {
-    PersonaId::from_uuid(uuid::Uuid::from_u128(0xdec1_2026_1030))
+const MASTER_SEED: [u8; 32] = [0x5d; 32];
+
+/// The fixture profile's master: the persona is computed from it.
+fn owner() -> PersonaChainRoot {
+    PersonaChainRoot(Ed25519Keypair::from_seed(MASTER_SEED).public_key().to_bytes())
 }
 
-fn resident_host() -> Arc<PersonaeHost<InMemoryStorage>> {
+fn persona() -> PersonaId {
+    owner().persona_id()
+}
+
+fn resident_host(wallet: &Path) -> Arc<PersonaeHost<InMemoryStorage>> {
     let profile = Profile::new(
         ProfileId("default".into()),
         "Default",
-        Ed25519Keypair::from_seed([0x5d; 32]),
+        Ed25519Keypair::from_seed(MASTER_SEED),
     );
     let storage = InMemoryStorage::new();
     storage.save_profile(&profile).unwrap();
     Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(storage, profile),
-        None,
+        Some(wallet.to_path_buf()),
         VaultProtectionView::Ephemeral,
     ))
 }
@@ -77,7 +85,7 @@ async fn serve(wallet: &Path, extra: Vec<AppGrant>, catalog: AppEndpointCatalog)
         mere_resident::applications::validated(policy).unwrap(),
     );
     let endpoint = endpoint_name();
-    let keeper = Arc::new(Keeper::new(resident_host()).with_wallet_root(Some(wallet.to_path_buf())));
+    let keeper = Arc::new(Keeper::new(resident_host(wallet)));
     let serving = endpoint.clone();
     tokio::spawn(async move {
         let _ = serve_app_broker(&serving, keeper, grants, 60_000, None, catalog).await;
@@ -181,7 +189,7 @@ fn vault_offering(route: AppRouteId, label: impl Into<String>) -> AppDeclaration
 async fn a_vault_application_receives_its_declared_custody_within_the_default_grant() {
     let wallet = tempfile::tempdir().unwrap();
     castellan::custody::os_kek::install_memory_os_kek(wallet.path());
-    castellan::custody::wallet::ensure_wallet_state(wallet.path(), persona(), DEVICE).unwrap();
+    castellan::custody::wallet::ensure_wallet_state(wallet.path(), owner(), DEVICE).unwrap();
     let endpoint = serve(wallet.path(), Vec::new(), AppEndpointCatalog::default()).await;
     let declared = vault_declaration();
 
@@ -236,7 +244,7 @@ async fn a_vault_application_receives_its_declared_custody_within_the_default_gr
 async fn a_declared_request_beyond_the_owner_grant_is_refused_as_not_granted() {
     let wallet = tempfile::tempdir().unwrap();
     castellan::custody::os_kek::install_memory_os_kek(wallet.path());
-    castellan::custody::wallet::ensure_wallet_state(wallet.path(), persona(), DEVICE).unwrap();
+    castellan::custody::wallet::ensure_wallet_state(wallet.path(), owner(), DEVICE).unwrap();
     let mut narrow = AppGrant::new(AppId::new("fixture-app"));
     narrow.routes = vec![NamePattern::exact("custody")];
     narrow.custody.operations = [CustodyOperation::Status, CustodyOperation::ReleaseEpochKeys].into();

@@ -1777,7 +1777,11 @@ async fn serve_trained_model_for_headed_turnstone() {
                 std::fs::read_to_string(root.join("fixture-marker")).unwrap(),
                 "retained-embedding-20261020\n"
             );
-            let persona = pandect::PersonaId::from_uuid(uuid::Uuid::from_u128(0xe1de_2026_1020));
+            // The persona is the keeper's profile master (`keeper_host`).
+            let owner = personae::carry::PersonaChainRoot(
+                personae::Ed25519Keypair::from_seed([0x5e; 32]).public_key().to_bytes(),
+            );
+            let persona = owner.persona_id();
             // Each cold process opens the wallet again, so its root sits under
             // a passphrase padlock, not an in-memory store (custody D5, D9).
             const PADLOCK: &str = "public synthetic retained recall wallet padlock (test only)";
@@ -1787,7 +1791,7 @@ async fn serve_trained_model_for_headed_turnstone() {
             }
             castellan::custody::wallet::ensure_wallet_state(
                 &root,
-                persona,
+                owner,
                 "Retained recall fixture",
             )
             .unwrap();

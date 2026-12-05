@@ -201,7 +201,6 @@ impl ReservoirAttachment {
                 let opened = dramatis_resident::startup_vault::open_custody(
                     &options.vault_dir,
                     options.profile.as_ref(),
-                    None,
                     false,
                     prompt,
                     &mut quiet,
@@ -215,7 +214,7 @@ impl ReservoirAttachment {
                 let persona = dramatis_resident::custody_host::resolve_persona(
                     Arc::new(dramatis_resident::custody_host::CustodyPersonas {
                         custody: host.clone(),
-                        wallet_root: options.shared_root.clone(),
+                        wallet_root: host.wallet_dir().unwrap_or_else(|| options.shared_root.clone()),
                     }),
                     options.persona,
                 )
@@ -456,7 +455,7 @@ impl EmbeddedOwner {
                 ReservoirAttachmentError::Embedded("invalid session lease duration".into())
             })?;
         let reservoir = ResidentReservoir::open(&options.shared_root, crate::reservoir_custody::ReservoirCustody::new(
-            host.clone(), options.shared_root.clone(), options.persona,
+            host.clone(), host.wallet_dir().unwrap_or_else(|| options.shared_root.clone()), options.persona,
         ))
             .await
             .map_err(ReservoirAttachmentError::Embedded)?;

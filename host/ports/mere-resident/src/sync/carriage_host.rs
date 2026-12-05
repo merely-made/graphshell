@@ -31,14 +31,14 @@ use murm_sync::overlay::MdnsDiscoveryMode;
 use murm_sync::{IrohOverlay, JoinedSpace, sync_overlay_topic};
 use p2panda_core::{Body, Hash, Header, Operation, SigningKey, Topic, VerifyingKey};
 use sporran::BlindedSlotId;
-use personae::{Ed25519Keypair, IdentityProvider};
+use personae::IdentityProvider;
 use stickleback::{MunimentStore, OperationProcessor, lane_id};
 use tokio::sync::RwLock;
 use transport::{BindIps, IrohTransport, PeerID, Transport};
 
 use super::carriage::{
     CarriageAdmissionPolicy, CarriageCeilings, CarriageExt, CarriagePurgeProposal, HeldLease,
-    carriage_log, carriage_topic, propose_carriage_purge, sign_lease,
+    LeaseKey, carriage_log, carriage_topic, propose_carriage_purge, sign_lease,
 };
 
 use p2panda_store::topics::TopicStore;
@@ -385,7 +385,7 @@ impl CarriageHost {
     /// rather than silently dropped by every peer.
     pub async fn publish_slot(
         &self,
-        issuer: &Ed25519Keypair,
+        issuer: &(impl LeaseKey + ?Sized),
         slot: BlindedSlotId,
         issue: u64,
         expires_at_ms: u64,
@@ -406,7 +406,8 @@ impl CarriageHost {
                 issue,
                 expires_at_ms,
                 body.hash(),
-            ),
+            )
+            .map_err(CarriageHostError::Refused)?,
         };
         let verifying_key = self.writer.verifying_key();
         let log_id = carriage_log(slot);
@@ -570,7 +571,8 @@ impl CarriageHost {
 #[path = "carriage_host_commissioning.rs"]
 mod commissioning;
 pub use commissioning::{
-    CarriagePublishReport, CarriageRetractReport, RETRACTION_TTL_MS, RetractionTarget,
+    CarriagePublishReport, CarriageRetractReport, CustodyLeaseKey, RETRACTION_TTL_MS,
+    RetractionTarget,
 };
 
 #[cfg(test)]

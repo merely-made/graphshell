@@ -331,7 +331,7 @@ async fn an_unlocked_vault_without_a_sealing_key_does_not_read_as_locked() {
     let sealing = crate::retained_custody::RetainedSealing::custodial(
         host.clone(),
         empty_wallet.path().to_path_buf(),
-        PersonaId::from_uuid(Uuid::from_u128(0x5336_77)),
+        crate::resident_mere::fixture::retained_persona(),
         personae::ProfileId("retained".into()),
     );
     let fixture = fixture_inner(
@@ -426,7 +426,7 @@ async fn values_are_sealed_at_rest_and_another_lane_cannot_open_them() {
     let hash: eidetic::Hash = serde_json::from_value(envelope["hash"].clone()).unwrap();
     let marker: eidetic::SealedBlobRef = serde_json::from_value(envelope["seal"].clone()).unwrap();
     let ciphertext: Vec<u8> = serde_json::from_value(envelope["ciphertext"].clone()).unwrap();
-    let wallet = PersonaId::from_uuid(Uuid::from_u128(0x5336_77));
+    let wallet = crate::resident_mere::fixture::retained_persona();
     let master = host.master_public_key().to_bytes();
     let ask = |lane: &str| {
         let request = PayloadRequest {
