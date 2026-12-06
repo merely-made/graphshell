@@ -3,6 +3,7 @@
 
 use mere_overmap::owner_window::{CatalogEntry, Focus, Frame, Page, Request, SearchHit};
 use mere_resident::resident_mere::MereRoutes;
+use mere_resident::resident_mere::owner_route::OwnerRoute;
 use mere_resident::resident_reservoir::ResidentReservoir;
 use mere_resident::resident_status::PanelOpener;
 use std::process::Stdio;
@@ -63,6 +64,9 @@ pub(super) fn opener(
             let mut lease = None::<remote_reads::Lease>;
             let mut lookup = remote_reads::Task::<remote_reads::Matches>::default();
             let mut graph_read = remote_reads::Task::<Frame>::default();
+            // The open owner route: its generation and the focus it shows.
+            let mut route = None::<OpenRoute>;
+            let mut generation = 0u64;
             loop {
                 let mut notice = None;
                 let mut completed_graph = None;
@@ -80,6 +84,7 @@ pub(super) fn opener(
                         completed_graph = result.ok();
                     }
                     result = focus_rx.changed() => {
+                        route = None;
                         lease = None;
                         lookup.cancel();
                         graph_read.cancel();
@@ -95,6 +100,7 @@ pub(super) fn opener(
                         let Ok(Some(line)) = line else { break; };
                         match serde_json::from_str::<Request>(&line) {
                             Ok(Request::Read(next)) => {
+                                route = None;
                                 lease = None;
                                 lookup.cancel();
                                 graph_read.cancel();
@@ -134,6 +140,16 @@ pub(super) fn opener(
                             Ok(Request::OpenRecord { focus, record }) => {
                                 notice = open_turnstone(&page, &focus, Some(record), reader(), routes.as_ref(), &launch)
                                     .await.err().map(Frame::Notice);
+                            }
+                            Ok(Request::Route { generation: asked, item }) => {
+                                if let Some(open) = &mut route
+                                    && open.generation == asked
+                                {
+                                    notice = Some(match open.owner.answer(&item) {
+                                        Ok(item) => Frame::RouteItem { generation: asked, item },
+                                        Err(error) => Frame::Notice(error),
+                                    });
+                                }
                             }
                             Err(_) => break,
                         }
@@ -202,12 +218,39 @@ pub(super) fn opener(
                             focus: focus.clone(),
                         })
                     }
+                } else if let Page::Graph(focus) = &page {
+                    let mut items = Vec::new();
+                    let frame = owner_route(
+                        focus,
+                        &mut route,
+                        &mut generation,
+                        &mut items,
+                        reader(),
+                        routes.as_ref(),
+                    )
+                    .await;
+                    // Send the opening before the items that follow it.
+                    if previous.as_ref() != Some(&frame) {
+                        if !send(&mut output, &frame).await {
+                            break;
+                        }
+                        previous = Some(frame.clone());
+                    }
+                    let mut sent = true;
+                    for item in items {
+                        sent = sent && send(&mut output, &item).await;
+                    }
+                    if !sent {
+                        break;
+                    }
+                    frame
                 } else {
                     snapshot(&page, reader(), routes.as_ref()).await
                 };
-                if let Frame::Graph {
+                if let Frame::Route {
                     focus,
-                    reading: Ok(_),
+                    descriptor: Ok(_),
+                    ..
                 } = &frame
                 {
                     page = Page::Graph(focus.clone());
@@ -224,7 +267,7 @@ pub(super) fn opener(
                 }
                 if !matches!(
                     frame,
-                    Frame::Graph { reading: Ok(_), .. } | Frame::RemoteGraph { reading: Ok(_), .. }
+                    Frame::Route { descriptor: Ok(_), .. } | Frame::RemoteGraph { reading: Ok(_), .. }
                 ) {
                     search = None;
                     last_matches = None;
@@ -372,20 +415,6 @@ async fn snapshot(
         Some(reservoir) => reservoir.meres().await.ok(),
         None => None,
     };
-    if let Page::Graph(focus) = page {
-        let record = records
-            .as_ref()
-            .and_then(|rows| rows.iter().find(|r| matches_focus(focus, r)));
-        let reading = match (record, routes) {
-            (Some(record), Some(routes)) => routes.owner_saved_graph(record, focus.graph).await,
-            _ => Err("This mere is locked or unavailable.".into()),
-        };
-        let mut focus = focus.clone();
-        if let Ok(saved) = &reading {
-            focus.graph = saved.selected;
-        }
-        return Frame::Graph { focus, reading };
-    }
     let Page::Focus(focus) = page else {
         return Frame::Browse(records.map(|rows| {
             rows.into_iter()
@@ -443,5 +472,90 @@ async fn snapshot(
         apps,
         people,
         available,
+    }
+}
+
+/// An owner route open on the pipe.
+struct OpenRoute {
+    generation: u64,
+    focus: Focus,
+    descriptor: Vec<u8>,
+    owner: OwnerRoute,
+}
+
+/// The owner route `focus` asks for: kept while it shows that focus, opened
+/// afresh otherwise. Its pending notices join `items`. A route that stops
+/// reading is dropped, and its failure is the frame until one opens again.
+async fn owner_route(
+    focus: &Focus,
+    route: &mut Option<OpenRoute>,
+    generation: &mut u64,
+    items: &mut Vec<Frame>,
+    reservoir: Option<ResidentReservoir>,
+    routes: Option<&MereRoutes>,
+) -> Frame {
+    if let Some(open) = route
+        && open.focus == *focus
+    {
+        match open.owner.notices() {
+            Ok(notices) => {
+                items.extend(notices.into_iter().map(|item| Frame::RouteItem {
+                    generation: open.generation,
+                    item,
+                }));
+                return Frame::Route {
+                    focus: open.focus.clone(),
+                    generation: open.generation,
+                    descriptor: Ok(open.descriptor.clone()),
+                };
+            },
+            Err(error) => {
+                *route = None;
+                return Frame::Route {
+                    focus: focus.clone(),
+                    generation: 0,
+                    descriptor: Err(error),
+                };
+            },
+        }
+    }
+    *route = None;
+    let records = match reservoir {
+        Some(reservoir) => reservoir.meres().await.ok(),
+        None => None,
+    };
+    let record = records
+        .as_ref()
+        .and_then(|rows| rows.iter().find(|r| matches_focus(focus, r)));
+    let opened = match (record, routes) {
+        (Some(record), Some(routes)) => routes.owner_route(record, focus.graph).await,
+        _ => Err("This mere is locked or unavailable.".into()),
+    };
+    let owner = match opened.and_then(|owner| owner.descriptor().map(|bytes| (owner, bytes))) {
+        Ok(owner) => owner,
+        Err(error) => {
+            return Frame::Route {
+                focus: focus.clone(),
+                generation: 0,
+                descriptor: Err(error),
+            };
+        },
+    };
+    let (owner, descriptor) = owner;
+    *generation += 1;
+    let shown = Focus {
+        graph: Some(owner.attached()),
+        ..focus.clone()
+    };
+    *route = Some(OpenRoute {
+        generation: *generation,
+        focus: shown.clone(),
+        descriptor: descriptor.clone(),
+        owner,
+    });
+    Frame::Route {
+        focus: shown,
+        generation: *generation,
+        descriptor: Ok(descriptor),
     }
 }

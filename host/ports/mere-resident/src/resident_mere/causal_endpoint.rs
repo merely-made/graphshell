@@ -31,10 +31,12 @@ pub(super) fn lines(view: &DomainView) -> BTreeMap<SessionId, (SessionId, Revisi
     lines
 }
 
-struct CausalEndpoint {
+pub(super) struct CausalEndpoint {
     graph: Arc<Replica>,
     media: media::MediaSession,
-    grants: AppRouteGrants,
+    /// The live owner policy an admitted application reads under; none for
+    /// the owner's own window, which custody alone gates.
+    grants: Option<AppRouteGrants>,
     request: AppRequest,
     mere: MereRecord,
     attached: Option<SessionId>,
@@ -46,11 +48,54 @@ struct CausalEndpoint {
 
 impl CausalEndpoint {
     fn check(&self) -> Result<(), String> {
-        self.grants
-            .current()
-            .permits(&self.request.app, &self.request.route)
-            .map_err(|e| e.to_string())?;
+        if let Some(grants) = &self.grants {
+            grants
+                .current()
+                .permits(&self.request.app, &self.request.route)
+                .map_err(|e| e.to_string())?;
+        }
         self.graph.check_access()
+    }
+
+    /// The owner window's reading of `graph`, attached to `selection` or the
+    /// first live line. Never mints a line.
+    pub(super) fn owner(
+        graph: Arc<Replica>,
+        mere: MereRecord,
+        blobs: Option<crate::resident_blobs::ResidentBlobCustody>,
+        selection: Option<SessionId>,
+    ) -> Result<Self, String> {
+        let mut endpoint = Self {
+            graph,
+            grants: None,
+            request: AppRequest::new(
+                AppId::new(mere_overmap::owner_window::OWNER_APPLICATION),
+                AppRouteId::new(&mere_route_id(mere.domain.as_str())).map_err(|e| e.to_string())?,
+            ),
+            mere,
+            media: media::MediaSession::new(blobs),
+            polled: None,
+            attached: None,
+            seen: BTreeMap::new(),
+            disclosed: BTreeMap::new(),
+            resources: Default::default(),
+        };
+        let view = endpoint.view()?;
+        let live: Vec<SessionId> = lines(&view)
+            .into_iter()
+            .filter(|(_, (_, head))| !view.revisions[head].state.trashed)
+            .map(|(id, _)| id)
+            .collect();
+        endpoint.attached = Some(match selection {
+            Some(id) if live.contains(&id) => id,
+            Some(_) => return Err("This saved session is no longer available.".into()),
+            None => *live.first().ok_or("This mere has no saved sessions.")?,
+        });
+        Ok(endpoint)
+    }
+
+    pub(super) fn attached(&self) -> Option<SessionId> {
+        self.attached
     }
 
     fn view(&self) -> Result<DomainView, String> {
