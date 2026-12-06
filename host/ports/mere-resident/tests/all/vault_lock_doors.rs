@@ -233,6 +233,7 @@ async fn while_locked_the_status_route_reads_and_the_control_route_unlocks() {
         ControlUnlock {
             passphrase: Some(passphrase_unlocker(&host)),
             native: None,
+            lock: None,
         },
     )
     .await;
@@ -272,6 +273,44 @@ async fn while_locked_the_status_route_reads_and_the_control_route_unlocks() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_lock_intent_locks_the_vault_and_the_doors_refuse_afterwards() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = lockable(dir.path());
+    let locker: mere_resident::control_lock::Locker = {
+        let host = Arc::clone(&host);
+        Arc::new(move || host.lock_vault().map_err(|e| e.to_string()))
+    };
+    let (endpoint, _) = serve(
+        Arc::clone(&host),
+        ControlUnlock {
+            passphrase: Some(passphrase_unlocker(&host)),
+            native: None,
+            lock: Some(locker),
+        },
+    )
+    .await;
+    assert!(!host.is_locked());
+    host.derive_keypair(b"knot").expect("open before the lock");
+
+    // The status route never takes it.
+    let mut status = open(&endpoint, RESIDENT_STATUS_ROUTE).await.unwrap();
+    assert!(mere_resident::control_lock::request_lock(&mut status).await.is_err());
+    let _ = status.close().await;
+    assert!(!host.is_locked());
+
+    let mut control = open(&endpoint, RESIDENT_CONTROL_ROUTE).await.unwrap();
+    mere_resident::control_lock::request_lock(&mut control).await.unwrap();
+    let _ = control.close().await;
+    assert!(host.is_locked());
+    assert!(matches!(host.derive_keypair(b"knot"), Err(IdentityError::Locked)));
+    // The door's kept keys (captured at serve) open nothing else.
+    let kept = dramatis_resident::keeper::Keeper::new(host.clone())
+        .door_keys()
+        .expect("serving captured the door keys while unlocked");
+    assert!(matches!(kept.derive_keypair(b"knot"), Err(IdentityError::Locked)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_native_unlock_command_carries_nothing_and_runs_the_residents_prompt() {
     let dir = tempfile::tempdir().unwrap();
     let host = lockable(dir.path());
@@ -295,6 +334,7 @@ async fn the_native_unlock_command_carries_nothing_and_runs_the_residents_prompt
         ControlUnlock {
             passphrase: None,
             native: Some(native),
+            lock: None,
         },
     )
     .await;

@@ -158,11 +158,10 @@ systemctl --user start --no-block djinn.service
 The native desktop dialog creates or unlocks the vault. Passphrases are not
 stored in the unit, environment, or installer. Start from the desktop user's
 session so the systemd user manager has its display and session bus environment.
-The dedicated agent is `$XDG_RUNTIME_DIR/djinn/agent.sock`; name that socket in
-each peer's SSH `IdentityAgent` setting. The desktop's existing agent remains
-available to other clients. An active resident or another owner's unit is
-preserved; a stopped unit's stale socket is removed only after checking its
-type, owner, inode and absence of a listener.
+Djinn serves no SSH agent; fleet login stays with the desktop's own agent.
+An active resident or another owner's unit is preserved; a stopped unit's
+stale app socket is removed only after checking its type, owner, inode and
+absence of a listener.
 
 ### Updating an installed resident
 

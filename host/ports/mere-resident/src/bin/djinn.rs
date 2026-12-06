@@ -103,6 +103,8 @@ struct Args {
     enroll_passphrase: bool,
     /// Unlock a running resident with a passphrase typed at the terminal.
     unlock: bool,
+    /// Lock a running resident's vault, and exit.
+    lock: bool,
     /// With `--unlock`: have the resident show its own prompt instead.
     native: bool,
     /// Prefer an enrolled passphrase over OS presence in native unlock prompts.
@@ -196,6 +198,7 @@ async fn main() {
         || args.resident_diagnostics
         || args.stop_resident
         || args.unlock
+        || args.lock
         || args.mere_panel.is_some() || args.launch.is_some()
     {
         match resident_client(&args).await {
@@ -361,7 +364,7 @@ fn refuse_default_endpoints(args: &Args) -> Result<(), String> {
 /// Unlock rides the control route only: the status route never carries a
 /// passphrase (vault lock ruling 41).
 async fn resident_client(args: &Args) -> Result<String, String> {
-    let route = if args.stop_resident || args.unlock || args.mere_panel.is_some() || args.launch.is_some() {
+    let route = if args.stop_resident || args.unlock || args.lock || args.mere_panel.is_some() || args.launch.is_some() {
         RESIDENT_CONTROL_ROUTE
     } else {
         RESIDENT_STATUS_ROUTE
@@ -378,6 +381,12 @@ async fn resident_client(args: &Args) -> Result<String, String> {
     let mut client = resident_status::open_resident_route(&args.app_endpoint, route)
         .await
         .map_err(|error| error.to_string())?;
+    if args.lock {
+        let locked = mere_resident::control_lock::request_lock(&mut client).await;
+        let _ = client.close().await;
+        locked.map_err(|error| error.to_string())?;
+        return Ok("locked".into());
+    }
     if args.unlock && args.native {
         let unlocked = resident_status::request_native_unlock(&mut client).await;
         let _ = client.close().await;
@@ -521,6 +530,7 @@ fn parse_args() -> Result<Args, String> {
     let mut control_unjoined_holder = false;
     let mut enroll_passphrase = false;
     let mut unlock = false;
+    let mut lock = false;
     let mut native = false;
     let mut prefer_passphrase = false;
     #[cfg(feature = "passphrase-fd")]
@@ -616,6 +626,7 @@ fn parse_args() -> Result<Args, String> {
             "--control-unjoined-holder" => control_unjoined_holder = true,
             "--enroll-passphrase" => enroll_passphrase = true,
             "--unlock" => unlock = true,
+            "--lock" => lock = true,
             "--native" => native = true,
             "--prefer-passphrase" => prefer_passphrase = true,
             #[cfg(feature = "passphrase-fd")]
@@ -755,6 +766,7 @@ fn parse_args() -> Result<Args, String> {
         control_unjoined_holder,
         enroll_passphrase,
         unlock,
+        lock,
         native,
         prefer_passphrase,
         #[cfg(feature = "passphrase-fd")]
@@ -924,7 +936,8 @@ fn usage() -> &'static str {
      this binary's version and commit: --version\n\
      a running resident: --resident-status | --stop-resident | --show-mere-panel <@local|domain[@mere-id][/graph-id]> [--app-endpoint <endpoint>]\n\
      enrol a vault passphrase: --enroll-passphrase [--native] [--dir <vault-dir>]\n\
-     unlock a running resident at the terminal: --unlock [--native] [--app-endpoint <endpoint>]"
+     unlock a running resident at the terminal: --unlock [--native] [--app-endpoint <endpoint>]
+\n     lock a running resident: --lock [--app-endpoint <endpoint>]"
 }
 
 #[cfg(not(feature = "personal-sync"))]
@@ -1117,6 +1130,10 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     let control_unlock = resident_status::ControlUnlock {
         passphrase: Some(unlocker.clone()),
         native: Some(native_unlocker),
+        lock: Some({
+            let personae = Arc::clone(&personae);
+            Arc::new(move || tokio::task::block_in_place(|| personae.lock_vault()))
+        }),
     };
     let mut lock_state = personae.lock_state();
     let initial_lock = *lock_state.borrow_and_update();

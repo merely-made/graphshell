@@ -28,11 +28,11 @@ if systemctl --user is-active --quiet djinn.service; then
     echo 'Djinn is active. Stop it deliberately before replacing its binaries.' >&2; exit 2
 fi
 runtime=${XDG_RUNTIME_DIR:?Run from the desktop user session}
-if [[ -e $runtime/graphshell-app.sock || -e $runtime/djinn/agent.sock ]]; then
+if [[ -e $runtime/graphshell-app.sock ]]; then
     [[ -e $unit ]] || { echo 'A resident socket already exists with no owned unit.' >&2; exit 2; }
     # The resident currently leaves its app socket pathname after shutdown.
     # Remove only a same-user socket from this installed unit, with no listener.
-    python3 - "$runtime/graphshell-app.sock" "$runtime/djinn/agent.sock" <<'PY'
+    python3 - "$runtime/graphshell-app.sock" <<'PY'
 import errno, os, socket, stat, sys
 for path in sys.argv[1:]:
     try:
@@ -102,5 +102,4 @@ systemctl --user daemon-reload
 systemctl --user enable djinn.service
 echo "Installed $unit. Start with: systemctl --user start --no-block djinn.service"
 echo 'Djinn asks for the vault passphrase in its native dialog. It stores no passphrase here.'
-echo "Dedicated SSH agent: $runtime/djinn/agent.sock"
 echo 'Existing ssh-agent services and session environment are preserved.'

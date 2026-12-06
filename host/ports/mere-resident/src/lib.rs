@@ -33,6 +33,7 @@ pub mod applications;
 pub mod authority_guest;
 pub mod build_identity;
 pub mod conditions;
+pub mod control_lock;
 pub mod custody;
 pub mod domain_registry;
 pub mod door;

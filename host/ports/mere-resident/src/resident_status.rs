@@ -46,6 +46,7 @@ use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
+use crate::control_lock::LOCK_INTENT;
 use crate::resident_devices::DEVICE_DIRECTORY_APP;
 
 pub const RESIDENT_STATUS_ROUTE: &str = "resident-status-v1";
@@ -284,6 +285,8 @@ pub struct ControlUnlock {
     pub passphrase: Option<Unlocker>,
     /// `djinn --unlock --native`: the resident's own prompt.
     pub native: Option<NativeUnlocker>,
+    /// `djinn --lock`.
+    pub lock: Option<crate::control_lock::Locker>,
 }
 
 /// The stop the control route raises and the run loop waits on.
@@ -663,6 +666,11 @@ impl IntentSink for ResidentControlEndpoint {
                 },
                 None => refused("a native unlock"),
             }),
+            LOCK_INTENT => Ok(match &self.unlock.lock {
+                Some(lock) if payload.is_empty() => answer(lock()),
+                Some(_) => IntentResult::Rejected { reason: "the lock carries nothing".into() },
+                None => refused("a lock"),
+            }),
             OPEN_PANEL_INTENT => Ok(match (self.panel.as_ref(), parse_panel_focus(&payload)) {
                 (Some(open), Some(focus)) => answer(open(focus)),
                 _ => refused("a Mere window"),
@@ -676,7 +684,7 @@ impl IntentSink for ResidentControlEndpoint {
             }),
             _ => Ok(IntentResult::Rejected {
                 reason: format!(
-                    "resident control takes {STOP_INTENT}, {UNLOCK_INTENT}, {UNLOCK_NATIVE_INTENT}, {OPEN_PANEL_INTENT} or {LAUNCH_INTENT}"
+                    "resident control takes {STOP_INTENT}, {UNLOCK_INTENT}, {UNLOCK_NATIVE_INTENT}, {LOCK_INTENT}, {OPEN_PANEL_INTENT} or {LAUNCH_INTENT}"
                 ),
             }),
         }
@@ -789,7 +797,7 @@ pub async fn request_native_unlock(client: &mut AppBrokerClient) -> Result<(), A
     .await
 }
 
-async fn control_intent(
+pub(crate) async fn control_intent(
     client: &mut AppBrokerClient,
     intent: &str,
     payload: Vec<u8>,
@@ -937,6 +945,7 @@ mod tests {
                     counted.fetch_add(1, Ordering::SeqCst);
                     Ok(())
                 })),
+                lock: None,
             },
         };
         let refused = control
