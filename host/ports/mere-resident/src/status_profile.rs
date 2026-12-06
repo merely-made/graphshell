@@ -41,6 +41,11 @@ impl From<ProfileMismatch> for ProfileMismatchV1 {
     }
 }
 
+/// The mismatch the custodian reports now, if any.
+pub fn read_mismatch(host: &dyn ResidentCustody) -> Option<ProfileMismatchV1> {
+    host.snapshot().ok().and_then(|s| s.vault.profile_mismatch).map(ProfileMismatchV1::from)
+}
+
 /// Set the status's lock and mismatch from `host` and keep them current:
 /// the mismatch is read at each lock change and, while one is held, until
 /// it clears. Returns the host's lock receiver for the caller's own watch.
@@ -53,10 +58,7 @@ pub fn follow(host: &Arc<dyn ResidentCustody>, status: &ResidentStatusSource) ->
     tokio::spawn(async move {
         loop {
             let reader = Arc::clone(&host);
-            let found = tokio::task::spawn_blocking(move || reader.snapshot().ok().and_then(|s| s.vault.profile_mismatch))
-                .await
-                .unwrap_or(None)
-                .map(ProfileMismatchV1::from);
+            let found = tokio::task::spawn_blocking(move || read_mismatch(reader.as_ref())).await.unwrap_or(None);
             let held = found.is_some();
             status.update(|status| status.profile_mismatch = found);
             let next = if held {

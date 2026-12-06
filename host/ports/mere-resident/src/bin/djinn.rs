@@ -1560,10 +1560,11 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                                 let _ = mere_resident::door::local_session::DoorIdentity::door_keys(
                                     keeper.as_ref(),
                                 );
-                                mere_resident::ssh_certificate::on_unlock(&status, owner_settings::default_app_dir());
+                                mere_resident::ssh_certificate::on_unlock(&status, &personae, owner_settings::default_app_dir());
                             }
                             match now {
                                 VaultLockView::Locked => {
+                                    mere_resident::ssh_certificate::on_lock(&status);
                                     supervise_active = false;
                                     match resident.stop_supervised().await {
                                         Ok(false) => {},

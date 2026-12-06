@@ -54,7 +54,9 @@ pub fn load_settings(path: &Path) -> Result<CertificateSettings, String> {
 }
 
 fn home() -> Option<PathBuf> {
-    ["HOME", "USERPROFILE"].iter().find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty())).map(PathBuf::from)
+    // Windows OpenSSH looks under %USERPROFILE%\.ssh.
+    let names: [&str; 2] = if cfg!(windows) { ["USERPROFILE", "HOME"] } else { ["HOME", "USERPROFILE"] };
+    names.iter().find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty())).map(PathBuf::from)
 }
 
 impl CertificateSettings {
@@ -77,7 +79,8 @@ impl CertificateSettings {
         match self.valid_minutes {
             None => Ok(MAX_MINUTES * 60),
             Some(0) => Err("valid_minutes must be above zero".into()),
-            Some(minutes) => Ok(minutes.min(MAX_MINUTES) * 60),
+            Some(minutes) if minutes > MAX_MINUTES => Err(format!("valid_minutes {minutes} is above the {MAX_MINUTES} the custodian signs")),
+            Some(minutes) => Ok(minutes * 60),
         }
     }
 }
@@ -172,20 +175,42 @@ pub fn issue_text(client: &Client, settings_file: &Path) -> String {
     }
 }
 
+/// What the status says when a profile mismatch keeps identity pending: no
+/// mint (the raw wire client would bypass Dramatis's guard).
+fn pending_text(mismatch: &crate::status_profile::ProfileMismatchV1) -> String {
+    format!("no certificate written: identity is pending (vault holds {}, wanted {})", mismatch.held, mismatch.wanted)
+}
+
+/// A written line, once the vault locks: it no longer reads as current.
+pub fn locked_text(text: &str) -> String {
+    match text.strip_prefix("wrote ") {
+        Some(rest) => format!("last wrote {rest} (vault locked since)"),
+        None => text.to_string(),
+    }
+}
+
+/// The lock: mark what the status says about the certificate as past.
+pub fn on_lock(status: &ResidentStatusSource) {
+    status.update(|status| status.ssh_certificate = status.ssh_certificate.as_deref().map(locked_text));
+}
+
 /// An unlock the resident observed: mint on a thread and put the result in
-/// the status. The resident's own session is the principal the unlock
-/// consented for. Must run inside the tokio runtime.
-pub fn on_unlock(status: &ResidentStatusSource, app_dir: PathBuf) {
-    let status = status.clone();
+/// the status, unless a profile mismatch keeps identity pending. The
+/// resident's own session is the principal the unlock consented for. Must
+/// run inside the tokio runtime.
+pub fn on_unlock(status: &ResidentStatusSource, host: &std::sync::Arc<dyn dramatis_resident::custody_host::ResidentCustody>, app_dir: PathBuf) {
+    let (status, host) = (status.clone(), std::sync::Arc::clone(host));
     tokio::task::spawn_blocking(move || {
-        let text = match dramatis_resident::custodian::InstalledCustodian::load() {
+        let text = if let Some(mismatch) = crate::status_profile::read_mismatch(host.as_ref()) {
+            pending_text(&mismatch)
+        } else { match dramatis_resident::custodian::InstalledCustodian::load() {
             Ok(Some(installed)) => match crate::custodian_unlock::open_client(&installed) {
                 Ok(client) => issue_text(&client, &settings_path(&app_dir)),
                 Err(why) => format!("no certificate written: {why}"),
             },
             Ok(None) => "no certificate written: no custodian is set up".into(),
             Err(why) => format!("no certificate written: {why}"),
-        };
+        } };
         status.update(|status| status.ssh_certificate = Some(text));
     });
 }
@@ -221,8 +246,24 @@ mod tests {
         let at = |minutes| CertificateSettings { valid_minutes: minutes, ..Default::default() }.valid_secs();
         assert_eq!(at(None).unwrap(), 12 * 3600);
         assert_eq!(at(Some(30)).unwrap(), 1800);
-        assert_eq!(at(Some(10_000)).unwrap(), 12 * 3600);
+        assert_eq!(at(Some(720)).unwrap(), 12 * 3600);
+        assert!(at(Some(721)).unwrap_err().contains("above the 720"));
         assert!(at(Some(0)).is_err());
+    }
+
+    #[test]
+    fn a_mismatch_leaves_identity_pending_in_words() {
+        let found = crate::status_profile::ProfileMismatchV1 { held: "a".into(), wanted: "b".into(), resolve: String::new() };
+        let text = pending_text(&found);
+        assert!(text.starts_with("no certificate written") && text.contains("vault holds a, wanted b"), "{text}");
+    }
+
+    #[test]
+    fn a_written_line_reads_as_past_once_locked() {
+        let once = locked_text("wrote /h/id-cert.pub (ops; 30 min)");
+        assert_eq!(once, "last wrote /h/id-cert.pub (ops; 30 min) (vault locked since)");
+        assert_eq!(locked_text(&once), once);
+        assert_eq!(locked_text("no certificate written: x"), "no certificate written: x");
     }
 
     #[test]

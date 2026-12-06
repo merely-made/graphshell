@@ -31,7 +31,7 @@ pub fn open_client(installed: &InstalledCustodian) -> Result<Client, String> {
 /// Unlock the custodian with `passphrase`, then write the certificate file
 /// as settings say. The text says what happened.
 pub fn unlock_direct(passphrase: &[u8], settings: &Path) -> Result<String, String> {
-    crate::custodian_launch::ensure_started()?;
+    let session_note = crate::custodian_launch::ensure_started()?;
     let installed = InstalledCustodian::load()?
         .ok_or_else(|| format!("no custodian is set up (expected {}); run `djinn-custodian setup`", dramatis_resident::custodian::installed_path().display()))?;
     let client = open_client(&installed)?;
@@ -40,5 +40,6 @@ pub fn unlock_direct(passphrase: &[u8], settings: &Path) -> Result<String, Strin
         Outcome::Refused { code } if code.ends_with("already-unlocked") => "the custodian was already unlocked",
         other => return Err(format!("the custodian did not unlock ({})", other.code().unwrap_or("no reason given"))),
     };
-    Ok(format!("{note}; {}", crate::ssh_certificate::issue_text(&client, settings)))
+    let ends = session_note.map(|n| format!("; {n}")).unwrap_or_default();
+    Ok(format!("{note}; {}{ends}", crate::ssh_certificate::issue_text(&client, settings)))
 }

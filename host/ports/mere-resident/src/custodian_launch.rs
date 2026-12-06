@@ -69,6 +69,7 @@ fn setup(binary: &Path) -> Result<(), String> {
     let done = Command::new(binary)
         .arg("setup")
         .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
         .output()
         .map_err(|e| format!("{}: {e}", binary.display()))?;
     if done.status.success() {
@@ -77,34 +78,48 @@ fn setup(binary: &Path) -> Result<(), String> {
     Err(format!("`djinn-custodian setup` failed: {}", String::from_utf8_lossy(&done.stderr).trim()))
 }
 
-fn spawn_detached(binary: &Path, log: &Path) -> Result<std::process::Child, String> {
-    let log = std::fs::OpenOptions::new().create(true).append(true).open(log).map_err(|e| format!("{}: {e}", log.display()))?;
+/// Start it detached in `root`. A note comes back when it could not be made
+/// to outlive this session.
+fn spawn_detached(binary: &Path, log: &Path, root: &Path) -> Result<(std::process::Child, Option<String>), String> {
+    // Truncated at each launch: the log holds only the current run's output.
+    let log = std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
     let mut command = Command::new(binary);
-    command.stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log);
+    command.current_dir(root).stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
-        command.creation_flags(0x0000_0008 | 0x0000_0200 | 0x0800_0000);
+        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW, and
+        // CREATE_BREAKAWAY_FROM_JOB (refused where the job forbids it).
+        let flags = 0x0000_0008 | 0x0000_0200 | 0x0800_0000;
+        match command.creation_flags(flags | 0x0100_0000).spawn() {
+            Ok(child) => return Ok((child, None)),
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                let child = command.creation_flags(flags).spawn().map_err(|e| format!("{}: {e}", binary.display()))?;
+                return Ok((child, Some("the custodian ends with this session (the job forbids breakaway)".into())));
+            }
+            Err(e) => return Err(format!("{}: {e}", binary.display())),
+        }
     }
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        // Its own process group: a hangup to Djinn's terminal does not reach it.
-        command.process_group(0);
+        // Its own session: a hangup to Djinn's terminal does not reach it.
+        // SAFETY: setsid is async-signal-safe.
+        unsafe { command.pre_exec(|| if libc::setsid() == -1 { Err(std::io::Error::last_os_error()) } else { Ok(()) }) };
+        command.spawn().map(|child| (child, None)).map_err(|e| format!("{}: {e}", binary.display()))
     }
-    command.spawn().map_err(|e| format!("{}: {e}", binary.display()))
 }
 
 /// Make sure a custodian answers: nothing to do when one does, else find
-/// the binary, run `setup` if it has not run, and start it detached.
-pub fn ensure_started() -> Result<(), String> {
+/// the binary, run `setup` if it has not run, and start it detached. A
+/// note comes back when it was started but will not outlive this session.
+pub fn ensure_started() -> Result<Option<String>, String> {
     if !wanted() {
-        return Ok(());
+        return Ok(None);
     }
     let root = custody_wire::place::root().ok_or("the owner's profile directory is not known")?;
     if reachable(&root) {
-        return Ok(());
+        return Ok(None);
     }
     let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
     let binary = find_binary(beside.as_deref(), Some(&root))?;
@@ -116,11 +131,11 @@ pub fn ensure_started() -> Result<(), String> {
         setup(&binary)?;
     }
     let log = custody_wire::place::log_file(&root);
-    let mut child = spawn_detached(&binary, &log)?;
+    let (mut child, note) = spawn_detached(&binary, &log, &root)?;
     let deadline = Instant::now() + READY;
     while Instant::now() < deadline {
         if reachable(&root) {
-            return Ok(());
+            return Ok(note);
         }
         if let Ok(Some(status)) = child.try_wait() {
             return Err(format!("djinn-custodian exited ({status}); see {}", log.display()));
@@ -142,13 +157,15 @@ pub fn open_custody(
     sleep: &mut dyn FnMut(Duration),
 ) -> Result<OpenedCustody, String> {
     let started = ensure_started();
-    if let Err(why) = &started {
-        waiting.emit("custodian-not-started", serde_json::json!({ "reason": why }));
+    match &started {
+        Err(why) => waiting.emit("custodian-not-started", serde_json::json!({ "reason": why })),
+        Ok(Some(note)) => waiting.emit("custodian-ends-with-session", serde_json::json!({ "reason": note })),
+        Ok(None) => {}
     }
     dramatis_resident::startup_vault::open_custody(vault_dir, profile, passphrase_given, prompt, waiting, sleep)
         .map_err(|e| match started {
             Err(why) => format!("{e}; the custodian was not started: {why}"),
-            Ok(()) => e,
+            Ok(_) => e,
         })
 }
 
