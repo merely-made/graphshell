@@ -216,9 +216,29 @@ fingerprints locally before pinning the host at the peer.
 Windows' native identity unlock uses desktop Windows Hello with a visible
 parent window owned by Djinn. Its UI thread keeps that window responsive
 while Castellan verifies presence; the parent closes when verification ends.
-There is no SSH agent to unlock: after a lock, use the resident's native
-unlock action, or `djinn --unlock` at a terminal, and `djinn --lock` locks
-from one. Fleet login uses the desktop's own agent with a certificate file.
+There is no SSH agent to unlock. After a lock, use the resident's native
+unlock action, or `djinn --unlock` at a terminal; `djinn --lock` locks from one.
+`--unlock` asks the resident when one answers, and otherwise finds or starts
+the custodian and sends it the unlock directly (the resident follows the lock
+fact); `--unlock --native` asks the resident only. The passphrase is read
+without echo.
+
+Djinn starts `djinn-custodian` on demand, detached, so it outlives the
+resident and Djinn's restarts. The binary is looked for beside Djinn's own
+executable, then at the custodian's place under the owner's profile (macOS:
+the signed bundle there only); there is no PATH search. With no configuration
+yet, Djinn runs `djinn-custodian setup` first. A resident started while the
+custodian is locked and nothing can ask waits with identity pending.
+
+On each unlock (the terminal's, the resident's, or one the resident observes)
+Djinn has the custodian mint an SSH user certificate for the operator's public
+key and writes it beside the key (`id_ed25519.pub` gives `id_ed25519-cert.pub`),
+for `CertificateFile` in `ssh_config`. Only the `.pub` file is read. The terms
+are every principal the open persona's face carries and the 12 h maximum.
+`ssh-certificate.toml` in Djinn's app directory (beside `lock.toml`) may name
+another `key`, narrow `principals`, or shorten `valid_minutes`. A missing key
+skips the mint, and `--resident-status` reports `ssh_certificate` in words.
+Fleet login otherwise uses the desktop's own agent.
 
 These scripts establish SSH execution and custody. The Iroh SSH proxy,
 cross-device CA approval, and fleet pairing ceremony remain work in the

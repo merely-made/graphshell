@@ -13,6 +13,9 @@
 #[cfg(feature = "personal-sync")]
 #[path = "djinn/owner_window.rs"]
 mod owner_window;
+#[path = "djinn/usage.rs"]
+mod usage;
+use usage::usage;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -177,7 +180,7 @@ async fn main() {
     };
     #[cfg(feature = "passphrase-fd")]
     if let Some(path) = &args.custodian {
-        dramatis_resident::custodian::InstalledCustodian::use_fixture(path.clone());
+        mere_resident::custodian_launch::use_fixture(path.clone());
     }
     // Enrolment edits the vault directory and reports; it hosts nothing.
     if args.enroll_passphrase {
@@ -378,9 +381,15 @@ async fn resident_client(args: &Args) -> Result<String, String> {
         false => None,
     };
     let route = AppRouteId::new(route).map_err(|error| error.to_string())?;
-    let mut client = resident_status::open_resident_route(&args.app_endpoint, route)
-        .await
-        .map_err(|error| error.to_string())?;
+    let mut client = match resident_status::open_resident_route(&args.app_endpoint, route).await {
+        Ok(client) => client,
+        // No resident answers: unlock the custodian itself (custody D20).
+        Err(_) if passphrase.is_some() => {
+            let settings = mere_resident::ssh_certificate::settings_path(&owner_settings::default_app_dir());
+            return mere_resident::custodian_unlock::unlock_direct(passphrase.as_deref().map_or(&[], |p| p.as_bytes()), &settings);
+        },
+        Err(error) => return Err(error.to_string()),
+    };
     if args.lock {
         let locked = mere_resident::control_lock::request_lock(&mut client).await;
         let _ = client.close().await;
@@ -916,37 +925,6 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-#[cfg(feature = "personal-sync")]
-fn usage() -> &'static str {
-    "usage: djinn [--dir <vault-dir>] [--profile <name>] \
-     [--browser-endpoint <private-endpoint>] [--data-root <dir>] \
-     [--log-file <path>] [--log-filter <directives>] [--events-file <path>] [--diagnostics-config <path>] [--resident-diagnostics] \
-     [--installed] [--prefer-passphrase]\n\
-     personal sync: [--sync-graph <name>] [--sync-store <path>] \
-     [--sync-root <64-hex-public-root>] [--sync-peer-node <64-hex-node-id>] \
-     [--sync-peer <ticket>] [--sync-relay <url>] \
-     [--sync-facet <id>] [--sync-access] [--sync-scenes] \
-     [--sync-handlers] [--sync-blobs]\n\
-     pair and exit: --pair-node <64-hex-node-id> \
-     [--pair-root <64-hex-master-root>] [--pair-label <name>]\n\
-     unpair and exit: --unpair-node <64-hex-node-id>\n\
-     what the other device needs: --pairing-facts\n\
-     seed a node at start: [--seed-node <address> <title>]\n\
-     blobs at start: [--stage-blob <file>] [--fetch-blob <64-hex-hash>]\n\
-     this binary's version and commit: --version\n\
-     a running resident: --resident-status | --stop-resident | --show-mere-panel <@local|domain[@mere-id][/graph-id]> [--app-endpoint <endpoint>]\n\
-     enrol a vault passphrase: --enroll-passphrase [--native] [--dir <vault-dir>]\n\
-     unlock a running resident at the terminal: --unlock [--native] [--app-endpoint <endpoint>]
-\n     lock a running resident: --lock [--app-endpoint <endpoint>]"
-}
-
-#[cfg(not(feature = "personal-sync"))]
-fn usage() -> &'static str {
-    "usage: djinn [--dir <vault-dir>] [--profile <name>] \
-     [--browser-endpoint <private-endpoint>] [--data-root <dir>] \
-     [--log-file <path>] [--prefer-passphrase]\n\
-     this binary's version and commit: --version"
-}
 
 fn init_logging(path: Option<&Path>, filter: &str) -> Result<(), std::io::Error> {
     let filter = tracing_subscriber::EnvFilter::try_new(filter).map_err(std::io::Error::other)?;
@@ -989,7 +967,7 @@ async fn start_custody(
             Some(passphrase) => Box::new(startup_vault::Given::new(passphrase)),
             None => Box::new(startup_vault::NativeOrTerminal { native: native_ui }),
         };
-        startup_vault::open_custody(
+        mere_resident::custodian_launch::open_custody(
             &vault_dir,
             profile.as_ref(),
             passphrase_given,
@@ -1027,7 +1005,7 @@ fn cli_custody(args: &Args) -> Result<startup_vault::OpenedCustody, String> {
             native: dramatis_resident::identity_ui::UnavailableNativeIdentityUi,
         }),
     };
-    startup_vault::open_custody(
+    mere_resident::custodian_launch::open_custody(
         &args.vault_dir,
         args.profile.as_ref(),
         passphrase_given,
@@ -1070,6 +1048,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         connections: Vec::new(),
         services: None,
         profile_mismatch: None,
+        ssh_certificate: None,
     })
     .with_events(events.clone());
     let stop = StopSignal::default();
@@ -1581,6 +1560,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                                 let _ = mere_resident::door::local_session::DoorIdentity::door_keys(
                                     keeper.as_ref(),
                                 );
+                                mere_resident::ssh_certificate::on_unlock(&status, owner_settings::default_app_dir());
                             }
                             match now {
                                 VaultLockView::Locked => {

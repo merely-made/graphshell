@@ -158,6 +158,9 @@ pub struct ResidentStatusV1 {
     /// for: identity stays pending until the profile intent switches it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_mismatch: Option<crate::status_profile::ProfileMismatchV1>,
+    /// What the last unlock's certificate mint did, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_certificate: Option<String>,
 }
 
 mod connections;

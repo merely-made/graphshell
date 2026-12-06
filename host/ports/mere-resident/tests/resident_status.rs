@@ -74,6 +74,7 @@ fn fixture() -> ResidentStatusV1 {
         connections: Vec::new(),
         services: None,
         profile_mismatch: None,
+        ssh_certificate: None,
     }
 }
 
