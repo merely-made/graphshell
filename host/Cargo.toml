@@ -84,6 +84,8 @@ peer-facts = { version = ">=0.0.1", git = "https://github.com/merely-made/armill
 cue-netrender = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
 webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
 wgpu-cue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
+# The retained scene rasterizer moved from cue-netrender to Genet.
+genet-cue = { git = "https://github.com/merely-made/genet.git", branch = "main" }
 # ─── Workspace-internal path deps ────────────────────────────────────────────
 # Every workspace member listed here; consumers do `dep.workspace = true`
 # so only the root Cargo.toml knows where each crate lives. Package names
@@ -532,6 +534,9 @@ muniment = { git = "https://github.com/merely-made/eidetic.git", branch = "main"
 # cue-netrender takes netrender from crates.io; one source keeps one set of types.
 netrender = { git = "https://github.com/merely-made/netrender.git", branch = "main" }
 netrender_device = { git = "https://github.com/merely-made/netrender.git", branch = "main" }
+# genet-cue takes webcue and wgpu-cue from crates.io; one source keeps one set of types.
+webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
+wgpu-cue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
 # rust-ipns 0.9.0 (its latest release) takes libp2p-identity 0.2, which holds
 # the elliptic-curve 0.13 / ed25519-dalek 2 / rand 0.8 stack. Upstream main
 # already takes libp2p-identity 0.3 (9e3dcb37); the row leaves when that releases.
