@@ -18,6 +18,8 @@
 pub mod local;
 #[cfg(all(feature = "network", any(unix, windows), not(target_arch = "wasm32")))]
 pub mod network;
+#[cfg(feature = "relay")]
+pub mod relay;
 #[cfg(feature = "stdio")]
 pub mod stdio;
 #[cfg(feature = "wit")]

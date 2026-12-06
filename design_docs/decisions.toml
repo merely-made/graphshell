@@ -550,6 +550,14 @@ area = "The stack"
 summary = "No Canonical ABI layer is built for wasmi or Wasmer; our guests stay components on Wasmtime."
 plans = ["guest-runtime"]
 
+[decisions."hosting-relay D1"]
+title = "Where the mount reference lives"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-06_hosting_relay_plan.md"
+
+[decisions."hosting-relay D2"]
+title = "How a relay learns the chain"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-06_hosting_relay_plan.md"
+
 [decisions."key-lane D1"]
 title = "Prekeys travel on the lane (Mark, 2026-11-06)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-06_key_lane_plan.md"

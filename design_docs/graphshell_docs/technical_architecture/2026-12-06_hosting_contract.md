@@ -12,15 +12,20 @@ endpoints, carriers or nesting, this one wins and the other is corrected.
   `PresentationSource`, `IntentSink`, with `ResumableProjectionSource` and
   `ProjectionNoticeSource` beside them). The application keeps its truth; the
   endpoint discloses scenes, never source data.
-- **Host.** Anything that opens a session on an endpoint and shows what it gets:
-  `graphshell-client` holds the state, a Cambium view renders it, and the host
-  sends intents back.
+- **Host.** A role, as guest is: whatever opens a session on an endpoint, acts
+  on what it gets and sends intents back. In the resident and the applications
+  that is `graphshell-client`'s state with a Cambium view; in a relay it is a
+  `CarrierEndpoint`, which shows nothing and offers the session onward.
 - **Guest.** An endpoint as seen by the host that mounts it. Guest is a role,
   not a kind of program: the same endpoint is a guest to every host that mounts
   it.
 - **Carrier.** What moves one session between a host and an endpoint: stdio,
   local, network, the WIT channel, the app door, WebRTC. A carrier admits a peer
   (who) and frames bytes. It adds no meaning.
+- **Route.** The name under which a carrier's accepting side serves an
+  endpoint, such as `mere/<domain>`
+  ([remote mere route admission](2026-10-15_remote_mere_route_admission.md)).
+  A route is neither an address nor a principal.
 - **Session.** One admitted, negotiated conversation: `Open` negotiates version
   and capabilities after the carrier admitted the peer; then the verbs in
   `chirograph::CarrierRequestBody` (`Discover`, `Snapshot`, `Resource`,
@@ -42,10 +47,18 @@ endpoints, carriers or nesting, this one wins and the other is corrected.
 4. **Notices carry no data.** A notice says a projection advanced. The host
    resumes from its own last acknowledgement.
 5. **Failures stay typed.** `CarrierError` keeps refused, disconnected and lapsed
-   apart. No layer flattens them to a string.
+   apart, and no layer should flatten them to a string. Two places do today:
+   the WIT carrier turns `malformed` and `too-large` into
+   `Refused(format!("{f:?}"))` (`graphshell-endpoint/src/wit/carrier.rs`), and
+   `dispatch_common` writes every endpoint error as a message that the next
+   host reads as a refusal.
+
+Rules 1 to 5 describe the code. The next is a target the code does not yet
+meet (section 4):
+
 6. **Hosting is recursive.** A host may also be an endpoint. When it is, it
-   re-offers what it mounts under its own authority, and the rules below hold
-   at every level.
+   re-offers what it mounts under its own authority, and rules 1 to 5 hold at
+   every level.
 
 ## 3. What recursion requires
 
@@ -60,12 +73,19 @@ A host that re-offers a guest is a **relay**. A relay must:
   proxy.
 - **R3. Attenuate authority.** The inner grant is at most the outer one. A relay
   passes host-asserted context (session, subject, application) and never passes
-  delegation credentials, as the app offers plan already rules.
+  delegation credentials
+  ([app projection offers](../implementation_strategy/2026-10-30_app_projection_offers.md),
+  Architecture, approved by Mark with no decision key).
 - **R4. Pass notices up.** An inner notice becomes an outer notice. A relay never
   turns push into polling.
-- **R5. Keep failures typed** across levels (rule 5), and say which level failed.
+- **R5. Keep failures typed** across levels (rule 5). A relay may say that a
+  failure came from beyond it, never from which hop, so the outer host learns
+  nothing of the chain it was not granted (R3).
 - **R6. Bound the chain.** A relay refuses a mount whose chain already contains
-  it, and refuses past a maximum depth the person can set.
+  it, and refuses past a maximum depth the person can set. The chain travels
+  with the mount reference (R1) as the ordered routes it passed through, and a
+  relay recognizes itself by its own route. It does not travel in
+  `SessionOpen`, so rule 2 stands. Pending Mark's ruling: hosting relay D2.
 - **R7. Match on every carrier.** A wasm guest can be a relay too: some WIT world
   both imports and exports `projection-session`, and that interface covers every
   session verb.
@@ -75,10 +95,10 @@ A host that re-offers a guest is a **relay**. A relay must:
 | Rule | State on `main` |
 |---|---|
 | R1 | Missing. `sceno::Representation::LivePane` is a presentation rung with no reference to what fills it; cartography gives it a focus frame. `LiveViewReferenceV1` exists but nothing places one in a scene. |
-| R2 | Missing. `graphshell-door`'s `ResidentMereProxy` forwards one fixed route by hand (transport note, recommendation 6, open). |
+| R2 | Partly. `graphshell_endpoint::relay::CarrierEndpoint` turns any carrier into an endpoint (2026-12-06). `graphshell-door`'s `ResidentMereProxy` still forwards one fixed route by hand. |
 | R3 | Partly. The app offers path passes host-asserted viewer context only. Nothing checks attenuation across a second level, because there is no second level. |
-| R4 | Partly. Push exists on admitted carriers. The WIT interface has `take-notice` and `wait-notice`, both polls. |
-| R5 | Met within one level (`CarrierError`). No level marker. |
+| R4 | Partly. Push exists on admitted carriers. Over WIT, `take-notice` is a poll and `wait-notice` parks one call per session until a notice comes. |
+| R5 | Not met. The WIT carrier flattens `malformed` and `too-large` into a refusal string, and `dispatch_common` flattens every endpoint error for the next level (rule 5). `relay::RelayError` keeps the kind inside a relay. |
 | R6 | Missing. |
 | R7 | Missing. `projection-provider` only exports `projection-session`; no world imports it, though `WitCarrier` can already run over a component's imports. The WIT session lacks `Query` and `RetainedPages`. |
 
@@ -112,5 +132,5 @@ These documents describe parts of the contract. Each defers to this note:
 - [Mod projects plan](../implementation_strategy/2026-11-25_mod_projects_plan.md)
 - [App composition brief](../../cambium_docs/research/2026-10-06_app_composition_brief.md)
 
-The work for R1, R2, R4, R6 and R7 is planned in
+The work for R1 to R7 is planned in
 [the hosting relay plan](../implementation_strategy/2026-12-06_hosting_relay_plan.md).
