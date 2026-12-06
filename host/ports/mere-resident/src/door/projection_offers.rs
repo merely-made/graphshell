@@ -5,18 +5,18 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Owner policy and short-lived application projection registrations.
+use castellan_client::custody::CUSTODY_ROUTE;
 use chirograph::{
     CarrierNotice, CarrierRequest, CarrierRequestBody, CarrierResponseBody, EndpointDescriptor,
     IntentInvocation, IntentResult, ProjectionRequest, ProjectionSnapshot, ResourceChunkRequest,
     ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest,
 };
-use ostiary::app_admission::{APP_IDENTITY_ROUTE, AppId, AppRouteId};
-use castellan_client::custody::CUSTODY_ROUTE;
 use graphshell_door::projection_offer::{
     PROJECTION_PROVIDER_ROUTE, ViewerContext, Work, WorkOperation, WorkOutcome,
 };
 use graphshell_host::endpoint_catalog::ResidentEndpoint;
 use graphshell_host::lifecycle::AdmittedEndpointContext;
+use ostiary::app_admission::{APP_IDENTITY_ROUTE, AppId, AppRouteId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -287,19 +287,31 @@ impl ProviderEndpoint {
         })
     }
     fn request(&self, body: CarrierRequestBody) -> Result<CarrierResponseBody, String> {
+        self.request_typed(body).map_err(|failure| failure.message)
+    }
+
+    /// As [`Self::request`], keeping the provider's failure kind.
+    fn request_typed(
+        &self,
+        body: CarrierRequestBody,
+    ) -> Result<CarrierResponseBody, chirograph::CarrierFailure> {
         let id = 1;
-        match self.lease.work(
-            &self.context.session,
-            WorkOperation::Request {
-                request: CarrierRequest { id, body },
-            },
-        )? {
-            WorkOutcome::Response { response } if response.id == id => {
-                response.body.map_err(|e| e.message)
-            },
+        match self
+            .lease
+            .work(
+                &self.context.session,
+                WorkOperation::Request {
+                    request: CarrierRequest { id, body },
+                },
+            )
+            .map_err(chirograph::CarrierFailure::refused)?
+        {
+            WorkOutcome::Response { response } if response.id == id => response.body,
             _ => {
                 self.lease.withdraw();
-                Err("invalid projection provider response".into())
+                Err(chirograph::CarrierFailure::refused(
+                    "invalid projection provider response",
+                ))
             },
         }
     }
@@ -381,12 +393,14 @@ impl ResidentEndpoint for ProviderEndpoint {
             },
         }
     }
-    fn resume(&mut self, r: ResumeRequest) -> Result<ResumeReply, String> {
-        match self.request(CarrierRequestBody::Resume(r))? {
+    fn resume(&mut self, r: ResumeRequest) -> Result<ResumeReply, chirograph::CarrierFailure> {
+        match self.request_typed(CarrierRequestBody::Resume(r))? {
             CarrierResponseBody::Resume(v) => Ok(v),
             _ => {
                 self.lease.withdraw();
-                Err("invalid resume response".into())
+                Err(chirograph::CarrierFailure::refused(
+                    "invalid resume response",
+                ))
             },
         }
     }

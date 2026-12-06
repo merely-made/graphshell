@@ -162,6 +162,51 @@ mod gate {
         }
     }
 
+    /// What the host is told about a relayed session: the guest's endpoint,
+    /// under both the door's terms and the guest's. The relay passes frames
+    /// through unchanged, so the two sides must speak one version; the status
+    /// is the door's unless the door is live, then the guest's; the session
+    /// ends at the earlier bound.
+    fn joined(door: SessionOpened, guest: SessionOpened) -> Result<SessionOpened, String> {
+        if door.version != guest.version {
+            return Err(format!(
+                "relay cannot join versions: door {:?}, guest {:?}",
+                door.version, guest.version
+            ));
+        }
+        Ok(SessionOpened {
+            version: door.version,
+            status: if door.status == SessionStatus::Live {
+                guest.status
+            } else {
+                door.status
+            },
+            expires_at_ms: earlier(door.expires_at_ms, guest.expires_at_ms),
+            descriptor: guest.descriptor,
+        })
+    }
+
+    #[test]
+    fn the_door_status_wins_unless_it_is_live() {
+        let guest = SessionOpened {
+            version: chirograph::ProtocolVersion::V1,
+            descriptor: chirograph::EndpointDescriptor {
+                label: "guest".into(),
+                projections: Vec::new(),
+            },
+            status: SessionStatus::Stale,
+            expires_at_ms: Some(9),
+        };
+        let mut door = guest.clone();
+        door.status = SessionStatus::Live;
+        door.expires_at_ms = Some(5);
+        let both = joined(door.clone(), guest.clone()).unwrap();
+        assert_eq!(both.status, SessionStatus::Stale);
+        assert_eq!(both.expires_at_ms, Some(5));
+        door.status = SessionStatus::Revoked;
+        assert_eq!(joined(door, guest).unwrap().status, SessionStatus::Revoked);
+    }
+
     #[test]
     fn the_session_ends_at_the_earlier_bound() {
         assert_eq!(earlier(Some(5), Some(9)), Some(5));
@@ -178,11 +223,13 @@ mod gate {
         ) -> Result<(ProjectionSession, SessionOpened), Failure> {
             let (id, admitted) = self.door.open(open.clone())?;
             match self.relay.0.borrow_mut().open_as(id.clone(), open) {
-                Ok(mut opened) => {
-                    // The session ends at whichever bound comes first: the
-                    // door's grant or the guest's own.
-                    opened.expires_at_ms = earlier(admitted.expires_at_ms, opened.expires_at_ms);
-                    Ok((id, opened))
+                Ok(opened) => match joined(admitted, opened) {
+                    Ok(opened) => Ok((id, opened)),
+                    Err(message) => {
+                        self.relay.0.borrow_mut().close(&id);
+                        self.door.closed(&id);
+                        Err(Failure::Refused(message))
+                    },
                 },
                 Err(error) => {
                     self.door.closed(&id);
