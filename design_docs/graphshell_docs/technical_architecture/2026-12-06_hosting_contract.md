@@ -1,0 +1,116 @@
+# The hosting contract
+
+**Status (2026-12-06):** governing note. Written from the code on `main` at
+`b9c9f840`. Where another document disagrees with this one about hosts, guests,
+endpoints, carriers or nesting, this one wins and the other is corrected.
+
+## 1. Terms
+
+- **Endpoint.** An application's adapter beside its own truth. It offers
+  projections, serves their resources and takes intents. In code: the traits in
+  `graphshell-endpoint` (`ProjectionCatalog`, `ProjectionSource`,
+  `PresentationSource`, `IntentSink`, with `ResumableProjectionSource` and
+  `ProjectionNoticeSource` beside them). The application keeps its truth; the
+  endpoint discloses scenes, never source data.
+- **Host.** Anything that opens a session on an endpoint and shows what it gets:
+  `graphshell-client` holds the state, a Cambium view renders it, and the host
+  sends intents back.
+- **Guest.** An endpoint as seen by the host that mounts it. Guest is a role,
+  not a kind of program: the same endpoint is a guest to every host that mounts
+  it.
+- **Carrier.** What moves one session between a host and an endpoint: stdio,
+  local, network, the WIT channel, the app door, WebRTC. A carrier admits a peer
+  (who) and frames bytes. It adds no meaning.
+- **Session.** One admitted, negotiated conversation: `Open` negotiates version
+  and capabilities after the carrier admitted the peer; then the verbs in
+  `chirograph::CarrierRequestBody` (`Discover`, `Snapshot`, `Resource`,
+  `ResourceChunk`, `Resume`, `Intent`, `Query`, `RetainedPages`, `Suspend`,
+  `Close`); payload-free notices the other way.
+- **Mount.** A place in a host's scene where a guest's projection is shown live.
+
+## 2. The rules
+
+1. **Truth stays home.** An endpoint answers with scenes, resources and intent
+   results. Nothing in the contract moves source data or native errors.
+2. **The carrier says who; the session says what.** Admission is the carrier's
+   handshake. `SessionOpen` carries no principal, and a carrier that cannot
+   authenticate refuses `Open` (`chirograph::carrier`).
+3. **One wire.** Every session stream is a CBOR Sequence of `CarrierRequest` and
+   `CarrierOutput` items, keyframes and diffs inside sealed envelopes
+   (`chirograph::wire`, engine split D210). Carriers below admission may wrap it;
+   none changes it.
+4. **Notices carry no data.** A notice says a projection advanced. The host
+   resumes from its own last acknowledgement.
+5. **Failures stay typed.** `CarrierError` keeps refused, disconnected and lapsed
+   apart. No layer flattens them to a string.
+6. **Hosting is recursive.** A host may also be an endpoint. When it is, it
+   re-offers what it mounts under its own authority, and the rules below hold
+   at every level.
+
+## 3. What recursion requires
+
+A host that re-offers a guest is a **relay**. A relay must:
+
+- **R1. Name the mount.** A scene item can say which projection fills it: the
+  endpoint (by route, never by address), the offer, and a grant scoped to that
+  session. The opaque `LiveViewReferenceV1`, resolved by the producer's
+  `LiveViewReferenceGate`, is the existing shape to build on.
+- **R2. Forward generically.** One adapter turns any admitted session into an
+  endpoint: requests in, the inner session's answers out. No per-application
+  proxy.
+- **R3. Attenuate authority.** The inner grant is at most the outer one. A relay
+  passes host-asserted context (session, subject, application) and never passes
+  delegation credentials, as the app offers plan already rules.
+- **R4. Pass notices up.** An inner notice becomes an outer notice. A relay never
+  turns push into polling.
+- **R5. Keep failures typed** across levels (rule 5), and say which level failed.
+- **R6. Bound the chain.** A relay refuses a mount whose chain already contains
+  it, and refuses past a maximum depth the person can set.
+- **R7. Match on every carrier.** A wasm guest can be a relay too: some WIT world
+  both imports and exports `projection-session`, and that interface covers every
+  session verb.
+
+## 4. Where the code stands
+
+| Rule | State on `main` |
+|---|---|
+| R1 | Missing. `sceno::Representation::LivePane` is a presentation rung with no reference to what fills it; cartography gives it a focus frame. `LiveViewReferenceV1` exists but nothing places one in a scene. |
+| R2 | Missing. `graphshell-door`'s `ResidentMereProxy` forwards one fixed route by hand (transport note, recommendation 6, open). |
+| R3 | Partly. The app offers path passes host-asserted viewer context only. Nothing checks attenuation across a second level, because there is no second level. |
+| R4 | Partly. Push exists on admitted carriers. The WIT interface has `take-notice` and `wait-notice`, both polls. |
+| R5 | Met within one level (`CarrierError`). No level marker. |
+| R6 | Missing. |
+| R7 | Missing. `projection-provider` only exports `projection-session`; no world imports it, though `WitCarrier` can already run over a component's imports. The WIT session lacks `Query` and `RetainedPages`. |
+
+Implementations beside their own truth today: Turnstone, Knot, Isocosm and
+Cleromancy outside this repository; the resident and fixtures inside it.
+Woodshed has none.
+
+## 5. Two levels of composition
+
+There are two ways one application appears inside another, and this note
+governs the first:
+
+- **Projection mounting** (this note): across a carrier, scenes and intents
+  only, crash-isolated, any language that speaks the wire.
+- **Tree mounting** (`cambium_docs/research/2026-10-06_app_composition_brief.md`):
+  in process, a retained Cambium session joined as an AccessKit subtree, sharing
+  focus and IME.
+
+Open for Mark: whether tree mounting is a fast path of projection mounting
+(same mount reference, chosen when both sides share a process) or stays a
+separate contract.
+
+## 6. Other documents
+
+These documents describe parts of the contract. Each defers to this note:
+
+- [Application projection offers](../implementation_strategy/2026-10-30_app_projection_offers.md)
+- [Transport agnosticism note](2026-10-15_transport_agnosticism_note.md)
+- [Guest blocks](2026-11-06_guest_blocks.md)
+- [Guest runtime plan](../implementation_strategy/2026-11-21_guest_runtime_plan.md)
+- [Mod projects plan](../implementation_strategy/2026-11-25_mod_projects_plan.md)
+- [App composition brief](../../cambium_docs/research/2026-10-06_app_composition_brief.md)
+
+The work for R1, R2, R4, R6 and R7 is planned in
+[the hosting relay plan](../implementation_strategy/2026-12-06_hosting_relay_plan.md).

@@ -1,5 +1,7 @@
 # Guest runtime plan: where wasm guests run when Wasmtime's compiler cannot
 
+> **Governed by [the hosting contract](../technical_architecture/2026-12-06_hosting_contract.md) (2026-12-06).** Where this document disagrees with it about hosts, guests, endpoints, carriers or nesting, the contract wins.
+
 **Status:** 2026-11-21. In progress. P0 and P1 are met. Converted to modules, the projection guest
 reproduces the native transcript in a browser, all 20 calls, and the document guest runs there under
 its time limit, memory cap and fetch rules, each beside a control (Findings 14 to 16). P2 is met:

@@ -1,5 +1,7 @@
 # App composition brief: one Cambium application inside another
 
+> **Governed by [the hosting contract](../../graphshell_docs/technical_architecture/2026-12-06_hosting_contract.md) (2026-12-06).** Where this document disagrees with it about hosts, guests, endpoints, carriers or nesting, the contract wins.
+
 **Date:** 2026-10-06
 **Status (2026-10-09):** research, ruled. AC1 to AC6 are ruled (§9,
 "Rulings (2026-10-07)"): retained in-process sessions joined as AccessKit

@@ -6,6 +6,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 - Read this file first, then [`DOC_POLICY.md`](DOC_POLICY.md), before starting work (core section 10).
 - The documents below moved here from Mere on 2026-11-11 as they were (engine split D107, D110, D111). Their text is unrevised; a relevance review is pending after the code cutover.
+- On hosts, guests, endpoints, carriers and nesting, [the hosting contract](graphshell_docs/technical_architecture/2026-12-06_hosting_contract.md) governs; correct a document that disagrees with it rather than the contract.
 - Documents cite Mere's documents by path, in the form `mere/design_docs/...` (core section 5). `PROJECT_DESCRIPTION.md` does not exist yet.
 
 ## Index of active documents
@@ -101,6 +102,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Technical architecture (`graphshell_docs/technical_architecture/`)
 
+- [hosting_contract](graphshell_docs/technical_architecture/2026-12-06_hosting_contract.md): **governing note, 2026-12-06.** Endpoint, host, guest, carrier, session and mount; the six rules; what recursive hosting (a host that re-offers what it mounts) requires, R1 to R7, and where `main` stands on each. Documents on hosting defer to it.
 - [mere_composition_spine](graphshell_docs/technical_architecture/2026-05-21_mere_composition_spine.md) — **the spine**: truth → arrangement (forme) → projection (platen) → surface (verso) → engine (inker), with the three persistence scopes. *(Host/realization rows pre-flip; 2026-06-10 correction banner. Verso's disposition: see the verso_docs charter.)* **2026-10-11 clarification** distinguishes semantic content structure, arrangement authority and projected geometry under the primary graph model; links to family brief §8.
 - [cartography_aether_layout_seam](graphshell_docs/technical_architecture/2026-05-29_cartography_aether_layout_seam.md) — how cartography + arrangements (projection) relate to gyre (physics); gyre is not a cartography strategy; the `Projection` bridge.
 - [field_system_extraction](graphshell_docs/technical_architecture/2026-05-30_field_system_extraction.md) — the field system as a kernel primitive, and the decomposition of graph-canvas into the `orrery/*` family. **Amended 2026-08-18:** settled positions are projections calculated from data, not data; `arrangements` is the deterministic lane and `seiche` the live force physics, so GPU evaluation in conatus is a performance choice rather than a fenced tier. Names the three ways a projection quietly becomes data, and the one surviving hard requirement (device unity, not determinism). Second amendment same day: **physics proposes, the record disposes**; an explicit commitment (gesture or standing rule) may promote a contact event into a recorded fact while the trajectory stays a projection; tactile CPU tier (rapier) and field GPU tier (quint/burn) named as coexisting on one canvas.

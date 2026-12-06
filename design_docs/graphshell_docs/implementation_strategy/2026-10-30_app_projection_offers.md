@@ -1,5 +1,7 @@
 # Application projection offers
 
+> **Governed by [the hosting contract](../technical_architecture/2026-12-06_hosting_contract.md) (2026-12-06).** Where this document disagrees with it about hosts, guests, endpoints, carriers or nesting, the contract wins.
+
 ## Goal and authority
 
 An application can expose its existing projection endpoint through Djinn without an application-specific source branch or route-table entry. Mark approved this next step after the custody/projection separation. The application owns projection implementation and lifetime; Djinn owns provider permission, viewer admission and routing. An offer grants neither custody privileges nor viewer access.

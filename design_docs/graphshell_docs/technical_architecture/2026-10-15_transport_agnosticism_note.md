@@ -1,5 +1,7 @@
 # Transport agnosticism and composition note
 
+> **Governed by [the hosting contract](2026-12-06_hosting_contract.md) (2026-12-06).** Where this document disagrees with it about hosts, guests, endpoints, carriers or nesting, the contract wins.
+
 **Status (2026-10-15):** design note for Mark's review; nothing implemented.
 Source was read at `9cc711fbc` (Mere main), Knot at its local checkout, the
 external `mere-transport` and `mere-webrtc-carrier` crates at Murm `b49df894`
