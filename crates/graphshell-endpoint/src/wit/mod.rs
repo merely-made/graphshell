@@ -33,7 +33,10 @@ pub use carrier::{Fault, SessionCalls, WitCarrier};
 pub use client::Calls;
 pub use server::{SessionGate, WitServer, serve};
 
-use chirograph::{ProtocolVersion, Revision, SceneEpoch};
+use chirograph::{
+    ContentHash, EngineRevision, ProjectionSession, ProtocolVersion, QueryRequest, ResumeRequest,
+    RetainedPagesLimits, RetainedPagesRequest, Revision, SceneEpoch,
+};
 use sceno::{InstanceId, Score};
 use serde::{Deserialize, Serialize};
 
@@ -55,4 +58,83 @@ pub struct IntentCall {
     pub observed_revision: Revision,
     pub intent: String,
     pub payload: Vec<u8>,
+}
+
+/// A resume request without its session.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ResumeAsk {
+    pub epoch: SceneEpoch,
+    pub revision: Revision,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine_revision: Option<EngineRevision>,
+}
+
+impl ResumeAsk {
+    pub fn of(request: ResumeRequest) -> Self {
+        Self {
+            epoch: request.epoch,
+            revision: request.revision,
+            engine_revision: request.engine_revision,
+        }
+    }
+
+    pub fn on(self, session: ProjectionSession) -> ResumeRequest {
+        ResumeRequest {
+            session,
+            epoch: self.epoch,
+            revision: self.revision,
+            engine_revision: self.engine_revision,
+        }
+    }
+}
+
+/// A query page request without its session.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct QueryAsk {
+    pub query: String,
+    pub offset: u64,
+    pub result: Option<ContentHash>,
+    pub max_bytes: u32,
+}
+
+impl QueryAsk {
+    pub fn of(request: QueryRequest) -> Self {
+        Self {
+            query: request.query,
+            offset: request.offset,
+            result: request.result,
+            max_bytes: request.max_bytes,
+        }
+    }
+
+    pub fn on(self, session: ProjectionSession) -> QueryRequest {
+        QueryRequest {
+            session,
+            query: self.query,
+            offset: self.offset,
+            result: self.result,
+            max_bytes: self.max_bytes,
+        }
+    }
+}
+
+/// A retained-pages read without its session.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RetainedPagesAsk {
+    pub limits: RetainedPagesLimits,
+}
+
+impl RetainedPagesAsk {
+    pub fn of(request: RetainedPagesRequest) -> Self {
+        Self {
+            limits: request.limits,
+        }
+    }
+
+    pub fn on(self, session: ProjectionSession) -> RetainedPagesRequest {
+        RetainedPagesRequest {
+            session,
+            limits: self.limits,
+        }
+    }
 }

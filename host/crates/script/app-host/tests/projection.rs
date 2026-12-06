@@ -61,6 +61,7 @@ fn wire(f: wit::Failure) -> ps::Failure {
         wit::Failure::TooLarge(n) => ps::Failure::TooLarge(n),
         wit::Failure::Refused(s) => ps::Failure::Refused(s),
         wit::Failure::Malformed(s) => ps::Failure::Malformed(s),
+        wit::Failure::Disconnected(s) => ps::Failure::Disconnected(s),
     }
 }
 
@@ -218,6 +219,7 @@ fn values_cross_wasmtime_unchanged() {
         ps::Failure::TooLarge(u64::MAX),
         ps::Failure::Refused("ä — ✓".into()),
         ps::Failure::Malformed("x".repeat(200)),
+        ps::Failure::Disconnected("guest gone".into()),
     ];
     for f in failures {
         let back = guest.call_echo_failure(&mut store, &f).unwrap();

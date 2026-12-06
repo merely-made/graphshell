@@ -15,7 +15,7 @@ use chirograph::{
     ProjectionSession, ProtocolVersion, ResourceRequest, Revision, SceneEpoch, SessionOpen,
     SessionStatus,
 };
-use graphshell_endpoint::relay::{HostSession, Relay, SharedRelay};
+use graphshell_endpoint::relay::{GatedRelay, HostSession, Relay, SharedRelay};
 use graphshell_endpoint::wit::testkit::{CARD, CountdownGate, FixtureEndpoint};
 use graphshell_endpoint::wit::{
     Calls, MAX_FRAME, ProjectionAsk, SessionCalls, WitCarrier, WitServer, payload, serve,
@@ -34,6 +34,15 @@ fn relay_on(
     end: impl Serve + Send + 'static,
     guest_calls: usize,
 ) -> std::thread::JoinHandle<usize> {
+    gated_relay_on(end, guest_calls, usize::MAX)
+}
+
+/// [`relay_on`], with the relay's own door allowing `door_calls` rechecks.
+fn gated_relay_on(
+    end: impl Serve + Send + 'static,
+    guest_calls: usize,
+    door_calls: usize,
+) -> std::thread::JoinHandle<usize> {
     std::thread::spawn(move || {
         let connect = move |_: Option<&HostSession>| {
             let (client, end) = script_wire::pipe::pair(MAX_FRAME)
@@ -46,7 +55,11 @@ fn relay_on(
             Ok::<_, CarrierError>(WitCarrier::new(Calls::new(client)))
         };
         let shared = SharedRelay::new(Relay::discover("relay", connect).expect("discovery"));
-        let mut server = WitServer::new(shared.clone(), shared.clone());
+        let gate = GatedRelay {
+            relay: shared.clone(),
+            door: CountdownGate::new(door_calls),
+        };
+        let mut server = WitServer::new(shared.clone(), gate);
         serve(&mut server, end).expect("the channel ends cleanly");
         shared.relay().borrow().open_sessions()
     })
@@ -93,8 +106,8 @@ fn a_host_reaches_the_guest_through_the_relay_on_wit_carriers() {
             .unwrap(),
     );
     assert!(
-        session.0.starts_with("relay:"),
-        "the relay minted the id: {}",
+        session.0.starts_with("fixture:admitted:"),
+        "the relay's door minted the id: {}",
         session.0
     );
     match host.request(snapshot(&session)).unwrap() {
@@ -182,4 +195,34 @@ fn a_guest_revocation_reaches_the_host_as_a_lapse() {
     assert_eq!(again.lapse(), Some(SessionStatus::Revoked), "{again:?}");
     drop(host);
     relay.join().unwrap();
+}
+
+#[test]
+fn the_relays_own_door_admits_and_revokes() {
+    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    // The guest would serve for ever; the relay's door allows open and one call.
+    let relay = gated_relay_on(end, usize::MAX, 1);
+    let mut host = WitCarrier::new(Calls::new(client));
+    let refused = host.request(open(&[])).unwrap_err();
+    assert!(
+        refused.to_string().contains("no presentation capability"),
+        "{refused}"
+    );
+    let session = session_of(
+        host.request(open(&[PresentationCapability::PortableCard]))
+            .unwrap(),
+    );
+    assert!(
+        session.0.starts_with("fixture:admitted:"),
+        "the door names the session: {session:?}"
+    );
+    assert!(host.request(snapshot(&session)).is_ok());
+    let lapsed = host.request(snapshot(&session)).unwrap_err();
+    assert_eq!(lapsed.lapse(), Some(SessionStatus::Revoked), "{lapsed:?}");
+    drop(host);
+    assert_eq!(
+        relay.join().unwrap(),
+        0,
+        "the guest session closed with the channel"
+    );
 }

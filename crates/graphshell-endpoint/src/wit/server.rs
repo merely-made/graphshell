@@ -12,13 +12,15 @@ use std::time::Duration;
 
 use chirograph::{
     CarrierFailure, ContentHash, FailureKind, IntentInvocation, Keyframe, ProjectionRequest,
-    ProjectionSession, QueryRequest, ResourceChunkRequest, ResourceRequest, ResumeRequest,
-    RetainedPagesRequest, SessionOpen, SessionOpened, SessionStatus,
+    ProjectionSession, ResourceChunkRequest, ResourceRequest, SessionOpen, SessionOpened,
+    SessionStatus,
 };
 use script_wire::Serve;
 
 use super::bindings::{Handler, Session, dispatch};
-use super::{Failure, IntentCall, Notice, ProjectionAsk, payload};
+use super::{
+    Failure, IntentCall, Notice, ProjectionAsk, QueryAsk, ResumeAsk, RetainedPagesAsk, payload,
+};
 use crate::{
     IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
     ResumableProjectionSource,
@@ -90,14 +92,15 @@ fn refused(e: impl Display) -> Failure {
 }
 
 /// An endpoint's typed failure in WIT's terms: a lapse keeps its status
-/// (D20). WIT has no disconnected case, so a disconnect beyond this server
-/// crosses as a refusal carrying its message; the WIT carrier on the far
-/// side cannot tell it from one.
+/// (D20), and a disconnect beyond this server stays a disconnect.
 fn crossed(f: CarrierFailure) -> Failure {
     match f.kind {
         FailureKind::Lapsed(SessionStatus::Revoked) => Failure::Revoked,
         FailureKind::Lapsed(SessionStatus::Expired) => Failure::Expired,
-        _ => Failure::Refused(f.message),
+        FailureKind::Disconnected | FailureKind::Lapsed(SessionStatus::Disconnected) => {
+            Failure::Disconnected(f.message)
+        },
+        FailureKind::Lapsed(_) | FailureKind::Refused => Failure::Refused(f.message),
     }
 }
 
@@ -226,13 +229,7 @@ where
 
     fn session_resume(&mut self, this: &Session, request: Vec<u8>) -> Result<Vec<u8>, Failure> {
         let session = self.admit(this)?;
-        let request: ResumeRequest = payload::decode(&request)?;
-        if request.session != session {
-            return Err(Failure::Refused(format!(
-                "session {} is not this resource's",
-                request.session.0
-            )));
-        }
+        let request = payload::decode::<ResumeAsk>(&request)?.on(session);
         let reply = self
             .endpoint
             .resume(request)
@@ -259,13 +256,7 @@ where
 
     fn session_query(&mut self, this: &Session, request: Vec<u8>) -> Result<Vec<u8>, Failure> {
         let session = self.admit(this)?;
-        let request: QueryRequest = payload::decode(&request)?;
-        if request.session != session {
-            return Err(Failure::Refused(format!(
-                "session {} is not this resource's",
-                request.session.0
-            )));
-        }
+        let request = payload::decode::<QueryAsk>(&request)?.on(session);
         let page = self
             .endpoint
             .query(request)
@@ -280,13 +271,7 @@ where
         request: Vec<u8>,
     ) -> Result<Vec<u8>, Failure> {
         let session = self.admit(this)?;
-        let request: RetainedPagesRequest = payload::decode(&request)?;
-        if request.session != session {
-            return Err(Failure::Refused(format!(
-                "session {} is not this resource's",
-                request.session.0
-            )));
-        }
+        let request = payload::decode::<RetainedPagesAsk>(&request)?.on(session);
         let pages = self
             .endpoint
             .retained_pages(request)

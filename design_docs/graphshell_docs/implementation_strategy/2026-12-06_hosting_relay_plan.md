@@ -47,9 +47,9 @@ hop. Each endpoint trait has a defaulted `failure` that reports a refusal; the
 relay overrides it, so `dispatch_common` and `WitServer` write a relayed
 failure with its kind. The relay's own refusal of a session it does not hold
 is the one failure not marked as from beyond. Over WIT a lapse crosses as
-`revoked` or `expired` on the call that meets it; WIT has no disconnected
-case, so a disconnect beyond a WIT server crosses as a refusal carrying its
-message. The WIT carrier writes `malformed` and `too-large` in plain words.
+`revoked` or `expired` on the call that meets it, and a disconnect as WIT's
+`disconnected` (added after review; the first P2 commit sent it as a
+refusal). The WIT carrier writes `malformed` and `too-large` in plain words.
 
 Met by `relay_tests.rs` (a disconnect and a lapse two relays up;
 the relay's own refusal), `failure_wire` in chirograph's `carrier.rs`, and
@@ -72,13 +72,23 @@ Where it differs from the plan as written:
 
 ### P3. The WIT session matches the wire (R7, first half)
 
-`projection-session` gains `query` and `retained-pages`. The generated bindings
-and the `script-wire` golden file are regenerated.
+`projection-session` gains `query` and `retained-pages`. The bindings are
+generated at build time from `world.wit`; no golden file covers this
+interface (script-witgen's golden covers only the conformance interface).
 
 Done when the WIT carrier passes the same transcript as the local carrier for
-every verb in `CarrierRequestBody`. **Met 2026-12-06** for the two missing
-verbs: `tests/wit_verbs.rs` reads a query page and a refused retained-pages
-read over OS pipes, and the relay passes both through.
+every verb in `CarrierRequestBody`. **Met 2026-12-06.** The shared call script
+(`wit::testkit::run`) now asks a query page and a retained-pages read, and the
+app-host component guest runs it and matches the native transcript.
+Retained pages is only exercised as a refusal: the fixture keeps no text.
+
+Fixed after review: the new verbs first sent their full request, session id
+included, breaking the interface's rule that no argument names a session.
+`resume`, `query` and `retained-pages` now take `ResumeAsk`, `QueryAsk` and
+`RetainedPagesAsk`. The component guest was also being built against
+graphshell `main` by git, so the first P3 commit never compiled its guest
+change and the test ran a stale artifact. app-host's build script now
+patches the guests onto this checkout's contract crates.
 
 ### P4. A wasm guest that hosts (R7, second half; R4)
 
@@ -121,6 +131,13 @@ default, and a relay cannot widen an inner grant.
   its server reports the end; `WitServer` does (D19), the stdio and local
   carriers have no session plane to report it.
 - `Relay::suspend` forwards `Suspend`; `WitServer` does not call it yet.
+- `SharedRelay` is `Rc<RefCell>` and `serve` blocks on one channel, so a
+  relay serves one channel at a time, and a slow guest stalls every host on
+  it. Two hosts today means two sessions on one channel. P4 needs a relay
+  that serves channels on their own threads.
+- `mere:script` is still `@0.1.0` after the WIT changes (two verbs, three ask
+  types, a `disconnected` failure). No app ships a provider component; only
+  Turnstone's mod starter fixture copies the text.
 
 ## Decisions
 
@@ -172,3 +189,7 @@ Open for Mark:
   `WitServer`, `Calls` and `WitCarrier`; the fixture endpoint answers queries.
 - 2026-12-06. P2: typed `CarrierFailure`, relay `failure` overrides, WIT lapse
   on the first call, plain-word WIT faults.
+- 2026-12-06. Review fixes: `GatedRelay` puts the server's own door in front
+  of the relay (admit and mint the id first, recheck door then guest, close
+  both); WIT `failure` gains `disconnected`; session-free asks; the call
+  script covers query and retained pages; guests build against the checkout.

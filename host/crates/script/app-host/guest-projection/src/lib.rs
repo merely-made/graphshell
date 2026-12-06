@@ -24,6 +24,7 @@ fn native(f: ps::Failure) -> wit::Failure {
         ps::Failure::TooLarge(n) => wit::Failure::TooLarge(n),
         ps::Failure::Refused(s) => wit::Failure::Refused(s),
         ps::Failure::Malformed(s) => wit::Failure::Malformed(s),
+        ps::Failure::Disconnected(s) => wit::Failure::Disconnected(s),
     }
 }
 

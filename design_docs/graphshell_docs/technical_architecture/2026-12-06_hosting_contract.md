@@ -100,9 +100,9 @@ A host that re-offers a guest is a **relay**. A relay must:
 | R2 | Partly. `graphshell_endpoint::relay::Relay` re-offers a guest, one guest session per host, with session ids mapped both ways (2026-12-06). `graphshell-door`'s `ResidentMereProxy` still forwards one fixed route by hand. |
 | R3 | Partly. The app offers path passes host-asserted viewer context only. Nothing checks attenuation across a second level, because there is no second level. |
 | R4 | Partly. Push exists on admitted carriers. Over WIT, `take-notice` is a poll, and `wait-notice` parks one call per session while `WitServer` polls the endpoint every 5 ms underneath; the endpoint traits have no blocking notice form. |
-| R5 | Met for relays: `CarrierFailure` carries the kind and a from-beyond flag, and `relay::Relay` reports both (hosting relay plan, P2). Over WIT a disconnect beyond the server crosses as a refusal, since WIT has no case for it, and a resume failure crosses stdio and local carriers as a refusal. |
+| R5 | Met for relays: `CarrierFailure` carries the kind and a from-beyond flag, and `relay::Relay` reports both (hosting relay plan, P2). WIT's `failure` carries `disconnected`. A resume failure still crosses stdio and local carriers as a refusal. |
 | R6 | Missing. |
-| R7 | Partly. The WIT session covers every session verb since 2026-12-06. `projection-provider` only exports `projection-session`; no world imports it, though `WitCarrier` can already run over a component's imports. |
+| R7 | Partly. The WIT session covers every session verb since 2026-12-06. `projection-provider` only exports `projection-session`; only app-host's test world imports it, and no world does both (hosting relay plan, P4). |
 
 Implementations beside their own truth today: Turnstone, Knot, Isocosm and
 Cleromancy outside this repository; the resident and fixtures inside it.

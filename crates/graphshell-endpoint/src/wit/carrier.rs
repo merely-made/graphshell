@@ -13,7 +13,9 @@ use chirograph::{
     SceneEpoch, SessionOpened, SessionStatus,
 };
 
-use super::{Failure, IntentCall, Notice, ProjectionAsk, payload};
+use super::{
+    Failure, IntentCall, Notice, ProjectionAsk, QueryAsk, ResumeAsk, RetainedPagesAsk, payload,
+};
 
 /// Why a call returned no answer: the provider declined it, or the channel
 /// is gone.
@@ -42,6 +44,7 @@ impl From<Fault> for CarrierError {
                 CarrierError::Refused(format!("payload too large ({length} bytes)"))
             },
             Fault::Refused(Failure::Refused(message)) => CarrierError::Refused(message),
+            Fault::Refused(Failure::Disconnected(message)) => CarrierError::Disconnected(message),
             Fault::Disconnected(m) => CarrierError::Disconnected(m),
         }
     }
@@ -192,7 +195,7 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
             },
             Q::Resume(request) => {
                 self.same(&request.session)?;
-                let request = encode(&request)?;
+                let request = encode(&ResumeAsk::of(request))?;
                 let bytes = self.call(|c, s| c.resume(s, request))?;
                 A::Resume(decode::<ResumeReply>(&bytes)?)
             },
@@ -215,7 +218,7 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
             },
             Q::RetainedPages(request) => {
                 self.same(&request.session)?;
-                let request = encode(&request)?;
+                let request = encode(&RetainedPagesAsk::of(request))?;
                 let bytes = self.call(|c, s| c.retained_pages(s, request))?;
                 let pages: RetainedPagesResponse = decode(&bytes)?;
                 self.same(&pages.session)?;
@@ -223,7 +226,7 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
             },
             Q::Query(request) => {
                 self.same(&request.session)?;
-                let request = encode(&request)?;
+                let request = encode(&QueryAsk::of(request))?;
                 let bytes = self.call(|c, s| c.query(s, request))?;
                 let page: QueryResponse = decode(&bytes)?;
                 self.same(&page.session)?;

@@ -81,10 +81,10 @@ impl std::error::Error for RelayError {}
 
 /// The outer session a guest carrier is being opened for.
 ///
-/// What the relay knows of its host: the session it is minting and what the
+/// What the relay knows of its host: the outer session's id and what the
 /// host asked for. The host's subject and application, which R3 attenuates,
-/// are known to the relay's gate and not yet passed here (hosting relay plan,
-/// P6).
+/// are known to the door in front of it (`GatedRelay`) and not yet passed
+/// here (hosting relay plan, P6).
 #[derive(Clone, Debug, PartialEq)]
 pub struct HostSession {
     pub session: ProjectionSession,
@@ -187,6 +187,28 @@ impl<K: Connect> Relay<K> {
         open: SessionOpen,
     ) -> Result<(ProjectionSession, SessionOpened), RelayError> {
         let outer = ProjectionSession(format!("{}:{}", self.prefix, self.next));
+        let opened = self.open_as(outer.clone(), open)?;
+        self.next += 1;
+        Ok((outer, opened))
+    }
+
+    /// [`Relay::open`] under an id a gate already minted for the outer
+    /// session, as a server's admission does (D13).
+    ///
+    /// # Errors
+    ///
+    /// As [`Relay::open`], and a refusal if the relay already holds `outer`.
+    pub fn open_as(
+        &mut self,
+        outer: ProjectionSession,
+        open: SessionOpen,
+    ) -> Result<SessionOpened, RelayError> {
+        if self.legs.contains_key(&outer) {
+            return Err(RelayError(
+                CarrierError::Refused(format!("this relay already holds session {}", outer.0)),
+                false,
+            ));
+        }
         let open = SessionOpen {
             version: older(open.version, ProtocolVersion::V1),
             ..open
@@ -209,7 +231,6 @@ impl<K: Connect> Relay<K> {
             .ok_or_else(|| {
                 CarrierError::Disconnected("the guest opened a session with no projection".into())
             })?;
-        self.next += 1;
         for offer in &mut opened.descriptor.projections {
             if offer.request.session == inner {
                 offer.request.session = outer.clone();
@@ -223,7 +244,7 @@ impl<K: Connect> Relay<K> {
                 ended: None,
             },
         );
-        Ok((outer, opened))
+        Ok(opened)
     }
 
     /// Close an outer session and the guest session behind it. Closing a
@@ -508,6 +529,8 @@ impl<K: Connect> ProjectionNoticeSource for Relay<K> {
 
 #[path = "relay_shared.rs"]
 mod shared;
+#[cfg(feature = "wit")]
+pub use shared::GatedRelay;
 pub use shared::SharedRelay;
 
 #[cfg(test)]

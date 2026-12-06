@@ -16,7 +16,8 @@ use chirograph::{
     PresentationCapability, PresentationManifest, ProjectionAck, ProjectionOffer,
     ProjectionRequest, ProjectionSession, ProjectionSnapshot, ProtocolVersion, QueryRequest,
     QueryResponse, ResourceChunkRequest, ResourceRequest, ResourceResponse, ResumeReply,
-    ResumeRequest, Revision, SceneEpoch, SceneSnapshot, SessionOpen, SessionOpened, SessionStatus,
+    ResumeRequest, RetainedPagesLimits, RetainedPagesRequest, Revision, SceneEpoch, SceneSnapshot,
+    SessionOpen, SessionOpened, SessionStatus,
 };
 use sceno::{Arrangement, InstanceId, Scene, Score, Spiral};
 
@@ -32,7 +33,7 @@ pub const CARD: &[u8] = b"card bytes for the projection session";
 pub const HUGE_LEN: usize = 2 * payload::MAX_PAYLOAD;
 /// Session calls the gate allows before revoking; the script's last calls
 /// land after it.
-pub const CALLS_BEFORE_REVOCATION: usize = 11;
+pub const CALLS_BEFORE_REVOCATION: usize = 13;
 
 fn huge() -> Vec<u8> {
     vec![0xa5; HUGE_LEN]
@@ -286,6 +287,14 @@ pub fn run(carrier: &mut impl Carrier) -> Transcript {
             .with_engine(Some(fixture_engine())),
     );
     ask(&mut t, carrier, "resume", resume);
+    let query = CarrierRequestBody::Query(QueryRequest::first(id.clone(), "SELECT ?x {}"));
+    ask(&mut t, carrier, "query", query);
+    // The fixture keeps no page text: the refusal crosses as one.
+    let retained = CarrierRequestBody::RetainedPages(RetainedPagesRequest {
+        session: id.clone(),
+        limits: RetainedPagesLimits::default(),
+    });
+    ask(&mut t, carrier, "retained-pages", retained);
     // Over the cap on the consumer side: refused before it is sent.
     ask(
         &mut t,
@@ -342,6 +351,12 @@ pub fn assert_outcomes(t: &Transcript) {
     assert!(
         get("resume").contains("v2:fixture"),
         "the engine revision crossed"
+    );
+    assert!(get("query").starts_with("Ok(Query("), "{}", get("query"));
+    assert!(
+        get("retained-pages").contains("retains no page text"),
+        "{}",
+        get("retained-pages")
     );
     assert!(get("intent.huge").contains("too large"));
     assert_eq!(get("suspend"), "Ok(Suspended)");

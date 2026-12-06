@@ -115,38 +115,59 @@ impl<K: Connect> ProjectionNoticeSource for SharedRelay<K> {
     }
 }
 
-/// The relay as a WIT server's gate: opening a session opens a guest session,
-/// a guest's lapse is the session's lapse at the next recheck, and a channel
-/// that ends closes the guest sessions it opened (D19).
+/// The relay as a WIT server's gate, behind the server's own door.
+///
+/// The door admits the host and mints the session's id, as any server's gate
+/// does; only then does the relay open a guest session under that id. Every
+/// recheck asks the door first and the guest's state second, and a closed
+/// session is closed on both sides (D13, D19).
+#[cfg(feature = "wit")]
+pub struct GatedRelay<K: Connect, G> {
+    pub relay: SharedRelay<K>,
+    pub door: G,
+}
+
 #[cfg(feature = "wit")]
 mod gate {
     use chirograph::{CarrierError, ProjectionSession, SessionOpen, SessionOpened, SessionStatus};
 
-    use super::{Connect, RelayError, SharedRelay};
+    use super::{Connect, GatedRelay, RelayError};
     use crate::wit::{Failure, SessionGate};
 
     fn failure(error: RelayError) -> Failure {
         match error.0 {
             CarrierError::Lapsed(SessionStatus::Expired) => Failure::Expired,
+            CarrierError::Lapsed(SessionStatus::Disconnected) | CarrierError::Disconnected(_) => {
+                Failure::Disconnected(error.0.message().to_string())
+            },
             CarrierError::Lapsed(_) => Failure::Revoked,
-            other => Failure::Refused(other.message().to_string()),
+            CarrierError::Refused(message) => Failure::Refused(message),
         }
     }
 
-    impl<K: Connect> SessionGate for SharedRelay<K> {
+    impl<K: Connect, G: SessionGate> SessionGate for GatedRelay<K, G> {
         fn open(
             &mut self,
             open: SessionOpen,
         ) -> Result<(ProjectionSession, SessionOpened), Failure> {
-            self.0.borrow_mut().open(open).map_err(failure)
+            let (id, _) = self.door.open(open.clone())?;
+            match self.relay.0.borrow_mut().open_as(id.clone(), open) {
+                Ok(opened) => Ok((id, opened)),
+                Err(error) => {
+                    self.door.closed(&id);
+                    Err(failure(error))
+                },
+            }
         }
 
         fn recheck(&mut self, session: &ProjectionSession) -> Result<(), Failure> {
-            self.0.borrow().status(session).map_err(failure)
+            self.door.recheck(session)?;
+            self.relay.0.borrow().status(session).map_err(failure)
         }
 
         fn closed(&mut self, session: &ProjectionSession) {
-            self.0.borrow_mut().close(session);
+            self.relay.0.borrow_mut().close(session);
+            self.door.closed(session);
         }
     }
 }
