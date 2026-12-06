@@ -450,9 +450,7 @@ mod tests {
         let id = mount_in_flight(&mut driver);
         let refusal = item_of(CarrierResponse {
             id,
-            body: Err(CarrierFailure {
-                message: "projection is not available".into(),
-            }),
+            body: Err(CarrierFailure::refused("projection is not available")),
         });
         let error = driver.on_item(&refusal).expect_err("the endpoint said no");
         assert!(error.contains("not available"), "{error}");

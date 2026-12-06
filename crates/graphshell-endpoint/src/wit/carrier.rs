@@ -9,7 +9,7 @@
 use chirograph::{
     Carrier, CarrierError, CarrierNotice, CarrierRequestBody, CarrierResponseBody,
     EndpointDescriptor, IntentResult, Keyframe, ProjectionSession, QueryResponse,
-    ResourceChunkResponse, ResourceResponse, RetainedPagesResponse, ResumeReply, Revision,
+    ResourceChunkResponse, ResourceResponse, ResumeReply, RetainedPagesResponse, Revision,
     SceneEpoch, SessionOpened, SessionStatus,
 };
 
@@ -35,7 +35,13 @@ impl From<Fault> for CarrierError {
             // A lapse reaches the client as its status (D20).
             Fault::Refused(Failure::Revoked) => CarrierError::Lapsed(SessionStatus::Revoked),
             Fault::Refused(Failure::Expired) => CarrierError::Lapsed(SessionStatus::Expired),
-            Fault::Refused(f) => CarrierError::Refused(format!("{f:?}")),
+            Fault::Refused(Failure::Malformed(m)) => {
+                CarrierError::Refused(format!("malformed payload: {m}"))
+            },
+            Fault::Refused(Failure::TooLarge(length)) => {
+                CarrierError::Refused(format!("payload too large ({length} bytes)"))
+            },
+            Fault::Refused(Failure::Refused(message)) => CarrierError::Refused(message),
             Fault::Disconnected(m) => CarrierError::Disconnected(m),
         }
     }

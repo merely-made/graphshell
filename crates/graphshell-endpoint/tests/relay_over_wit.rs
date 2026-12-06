@@ -10,10 +10,10 @@
 #![cfg(all(feature = "wit-testkit", feature = "relay", any(unix, windows)))]
 
 use chirograph::{
-    CapabilityProfile, Carrier, CarrierError, CarrierRequestBody, CarrierResponseBody,
-    ContentHash, IntentInvocation, IntentResult, Keyframe, PresentationCapability,
-    ProjectionRequest, ProjectionSession, ProtocolVersion, ResourceRequest, Revision, SceneEpoch,
-    SessionOpen, SessionStatus,
+    CapabilityProfile, Carrier, CarrierError, CarrierRequestBody, CarrierResponseBody, ContentHash,
+    IntentInvocation, IntentResult, Keyframe, PresentationCapability, ProjectionRequest,
+    ProjectionSession, ProtocolVersion, ResourceRequest, Revision, SceneEpoch, SessionOpen,
+    SessionStatus,
 };
 use graphshell_endpoint::relay::{HostSession, Relay, SharedRelay};
 use graphshell_endpoint::wit::testkit::{CARD, CountdownGate, FixtureEndpoint};
@@ -30,7 +30,10 @@ fn score() -> Score {
 /// Serve the relay on one channel, its guest allowing `guest_calls` session
 /// calls before it revokes. Returns the relay's open sessions once the
 /// channel ends.
-fn relay_on(end: impl Serve + Send + 'static, guest_calls: usize) -> std::thread::JoinHandle<usize> {
+fn relay_on(
+    end: impl Serve + Send + 'static,
+    guest_calls: usize,
+) -> std::thread::JoinHandle<usize> {
     std::thread::spawn(move || {
         let connect = move |_: Option<&HostSession>| {
             let (client, end) = script_wire::pipe::pair(MAX_FRAME)
@@ -58,7 +61,9 @@ fn open(capabilities: &[PresentationCapability]) -> CarrierRequestBody {
 
 fn session_of(opened: CarrierResponseBody) -> ProjectionSession {
     match opened {
-        CarrierResponseBody::Opened(opened) => opened.descriptor.projections[0].request.session.clone(),
+        CarrierResponseBody::Opened(opened) => {
+            opened.descriptor.projections[0].request.session.clone()
+        },
         other => panic!("expected an opened session, got {other:?}"),
     }
 }
@@ -78,10 +83,20 @@ fn a_host_reaches_the_guest_through_the_relay_on_wit_carriers() {
     let mut host = WitCarrier::new(Calls::new(client));
 
     let refused = host.request(open(&[])).unwrap_err();
-    assert!(refused.message().contains("no presentation capability"), "the host's capabilities reached the guest: {refused}");
+    assert!(
+        refused.message().contains("no presentation capability"),
+        "the host's capabilities reached the guest: {refused}"
+    );
 
-    let session = session_of(host.request(open(&[PresentationCapability::PortableCard])).unwrap());
-    assert!(session.0.starts_with("relay:"), "the relay minted the id: {}", session.0);
+    let session = session_of(
+        host.request(open(&[PresentationCapability::PortableCard]))
+            .unwrap(),
+    );
+    assert!(
+        session.0.starts_with("relay:"),
+        "the relay minted the id: {}",
+        session.0
+    );
     match host.request(snapshot(&session)).unwrap() {
         CarrierResponseBody::Snapshot(snapshot) => assert_eq!(snapshot.session, session),
         other => panic!("expected a snapshot, got {other:?}"),
@@ -104,12 +119,19 @@ fn a_host_reaches_the_guest_through_the_relay_on_wit_carriers() {
         intent: "select".into(),
         payload: vec![7; 8],
     });
-    assert!(matches!(host.request(intent).unwrap(), CarrierResponseBody::Intent(IntentResult::Accepted)));
+    assert!(matches!(
+        host.request(intent).unwrap(),
+        CarrierResponseBody::Intent(IntentResult::Accepted)
+    ));
     let notice = host.wait_for_notice().unwrap();
     assert_eq!((notice.session, notice.revision), (session, Revision(2)));
 
     drop(host);
-    assert_eq!(relay.join().unwrap(), 0, "the channel's end closed the guest session");
+    assert_eq!(
+        relay.join().unwrap(),
+        0,
+        "the channel's end closed the guest session"
+    );
 }
 
 #[test]
@@ -148,13 +170,16 @@ fn a_guest_revocation_reaches_the_host_as_a_lapse() {
     // Open and one snapshot use the guest's allowance; the next call lapses.
     let relay = relay_on(end, 1);
     let mut host = WitCarrier::new(Calls::new(client));
-    let session = session_of(host.request(open(&[PresentationCapability::PortableCard])).unwrap());
+    let session = session_of(
+        host.request(open(&[PresentationCapability::PortableCard]))
+            .unwrap(),
+    );
     assert!(host.request(snapshot(&session)).is_ok());
-    // The guest revokes on this call. The relay learns it here, and the WIT
-    // server still writes it as a refusal (hosting relay plan, P2).
-    assert!(host.request(snapshot(&session)).is_err());
+    // The guest revokes on this call, and the lapse crosses on it (P2).
     let lapsed = host.request(snapshot(&session)).unwrap_err();
     assert_eq!(lapsed.lapse(), Some(SessionStatus::Revoked), "{lapsed:?}");
+    let again = host.request(snapshot(&session)).unwrap_err();
+    assert_eq!(again.lapse(), Some(SessionStatus::Revoked), "{again:?}");
     drop(host);
     relay.join().unwrap();
 }

@@ -15,10 +15,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use chirograph::{
-    CarrierNotice, EndpointDescriptor, IntentInvocation, IntentResult, ProjectionRequest,
-    ProjectionSnapshot, QueryRequest, QueryResponse, ResourceChunkRequest, ResourceChunkResponse,
-    ResourceRequest, ResourceResponse, RetainedPagesRequest, RetainedPagesResponse, ResumeReply,
-    ResumeRequest,
+    CarrierFailure, CarrierNotice, EndpointDescriptor, IntentInvocation, IntentResult,
+    ProjectionRequest, ProjectionSnapshot, QueryRequest, QueryResponse, ResourceChunkRequest,
+    ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest,
+    RetainedPagesRequest, RetainedPagesResponse,
 };
 
 use super::{Connect, Relay, RelayError};
@@ -55,6 +55,9 @@ impl<K: Connect> ProjectionCatalog for SharedRelay<K> {
 
 impl<K: Connect> ProjectionSource for SharedRelay<K> {
     type Error = RelayError;
+    fn failure(error: &RelayError) -> CarrierFailure {
+        error.failure()
+    }
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, RelayError> {
         self.0.borrow_mut().snapshot(request)
     }
@@ -62,6 +65,9 @@ impl<K: Connect> ProjectionSource for SharedRelay<K> {
 
 impl<K: Connect> PresentationSource for SharedRelay<K> {
     type Error = RelayError;
+    fn failure(error: &RelayError) -> CarrierFailure {
+        error.failure()
+    }
     fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, RelayError> {
         self.0.borrow_mut().resource(request)
     }
@@ -84,6 +90,9 @@ impl<K: Connect> PresentationSource for SharedRelay<K> {
 
 impl<K: Connect> ResumableProjectionSource for SharedRelay<K> {
     type Error = RelayError;
+    fn failure(error: &RelayError) -> CarrierFailure {
+        error.failure()
+    }
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, RelayError> {
         self.0.borrow_mut().resume(request)
     }
@@ -91,6 +100,9 @@ impl<K: Connect> ResumableProjectionSource for SharedRelay<K> {
 
 impl<K: Connect> IntentSink for SharedRelay<K> {
     type Error = RelayError;
+    fn failure(error: &RelayError) -> CarrierFailure {
+        error.failure()
+    }
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, RelayError> {
         self.0.borrow_mut().invoke(intent)
     }
@@ -122,7 +134,10 @@ mod gate {
     }
 
     impl<K: Connect> SessionGate for SharedRelay<K> {
-        fn open(&mut self, open: SessionOpen) -> Result<(ProjectionSession, SessionOpened), Failure> {
+        fn open(
+            &mut self,
+            open: SessionOpen,
+        ) -> Result<(ProjectionSession, SessionOpened), Failure> {
             self.0.borrow_mut().open(open).map_err(failure)
         }
 

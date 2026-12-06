@@ -213,9 +213,7 @@ impl Board {
                     )))
                 }
             },
-            other => Err(CarrierFailure {
-                message: format!("unsupported {other:?}"),
-            }),
+            other => Err(CarrierFailure::refused(format!("unsupported {other:?}"))),
         };
         let mut items = vec![
             chirograph::wire::encode(&CarrierOutput::Response(CarrierResponse {
@@ -971,13 +969,11 @@ fn query_answer(item: &[u8], granted: &str, rows: &[chirograph::QueryRow]) -> Ve
             query.max_bytes = 40;
             chirograph::QueryResponse::page(&query, vec!["s".into()], rows)
                 .map(|page| CarrierResponseBody::Query(Box::new(page)))
-                .map_err(|error| CarrierFailure {
-                    message: error.to_string(),
-                })
+                .map_err(|error| CarrierFailure::refused(error.to_string()))
         },
-        _ => Err(CarrierFailure {
-            message: "query is not enabled by this invitation".into(),
-        }),
+        _ => Err(CarrierFailure::refused(
+            "query is not enabled by this invitation",
+        )),
     };
     chirograph::wire::encode(&CarrierOutput::Response(CarrierResponse {
         id: request.id,
@@ -988,9 +984,8 @@ fn query_answer(item: &[u8], granted: &str, rows: &[chirograph::QueryRow]) -> Ve
 
 #[test]
 fn a_querying_session_discovers_then_reads_every_page_instead_of_mounting() {
-    let rows: Vec<chirograph::QueryRow> = (0..9)
-        .map(|i| vec![Some(format!("urn:row:{i}"))])
-        .collect();
+    let rows: Vec<chirograph::QueryRow> =
+        (0..9).map(|i| vec![Some(format!("urn:row:{i}"))]).collect();
     let mut remote = RemoteSession::querying(profile(), "SELECT ?s {}");
     remote.joined();
     let mut pages = 0;
@@ -1010,7 +1005,11 @@ fn a_querying_session_discovers_then_reads_every_page_instead_of_mounting() {
     assert_eq!(read.rows, rows);
     assert_eq!(read.variables, vec!["s".to_string()]);
     assert!(pages > 1, "nine rows in 40-byte pages need several");
-    assert!(remote.status().starts_with("answered"), "{}", remote.status());
+    assert!(
+        remote.status().starts_with("answered"),
+        "{}",
+        remote.status()
+    );
 }
 
 #[test]
@@ -1023,7 +1022,11 @@ fn a_query_the_endpoint_refuses_fails_the_session_visibly() {
         }
     }
     assert!(!remote.query_read().unwrap().done);
-    assert!(remote.status().contains("not enabled"), "{}", remote.status());
+    assert!(
+        remote.status().contains("not enabled"),
+        "{}",
+        remote.status()
+    );
 }
 
 #[test]

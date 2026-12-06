@@ -112,7 +112,7 @@ where
         let response = through_the_wire(&response)?;
         match response.body {
             Ok(body) => Ok(body),
-            Err(failure) => Err(CarrierError::Refused(failure.message)),
+            Err(failure) => Err(failure.into_error()),
         }
     }
 
@@ -139,12 +139,10 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{IntentSink, PresentationSource, ProjectionCatalog, ProjectionSource};
     use chirograph::{
         EndpointDescriptor, IntentInvocation, IntentResult, ProjectionRequest, ProjectionSnapshot,
         ResourceRequest, ResourceResponse,
-    };
-    use crate::{
-        IntentSink, PresentationSource, ProjectionCatalog, ProjectionSource,
     };
 
     /// The smallest endpoint that answers discovery, so the carrier is what is
@@ -272,6 +270,9 @@ mod tests {
             )))
             .unwrap_err();
         assert!(error.message().contains("holds no dataset"), "{error}");
-        assert!(!error.is_disconnected(), "a refusal leaves the session intact");
+        assert!(
+            !error.is_disconnected(),
+            "a refusal leaves the session intact"
+        );
     }
 }

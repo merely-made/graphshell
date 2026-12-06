@@ -32,9 +32,9 @@ mod projection_contract {
     use chirograph::{
         CarrierFailure, CarrierNotice, CarrierRequest, CarrierRequestBody, CarrierResponse,
         CarrierResponseBody, EndpointDescriptor, IntentInvocation, IntentResult,
-        LiveViewReferenceV1, ProjectionRequest, ProjectionSnapshot, ResourceChunkRequest,
-        ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest,
-        QueryRequest, QueryResponse, RetainedPagesRequest, RetainedPagesResponse, SessionOpen,
+        LiveViewReferenceV1, ProjectionRequest, ProjectionSnapshot, QueryRequest, QueryResponse,
+        ResourceChunkRequest, ResourceChunkResponse, ResourceRequest, ResourceResponse,
+        ResumeReply, ResumeRequest, RetainedPagesRequest, RetainedPagesResponse, SessionOpen,
     };
 
     /// Everything a carrier needs from an endpoint to serve the common verbs.
@@ -63,6 +63,17 @@ mod projection_contract {
     pub trait ProjectionSource {
         type Error;
 
+        /// How an error of this source crosses the wire: a refusal in the
+        /// error's own words unless the source says otherwise. A relay says
+        /// otherwise, so a guest's disconnection or lapse keeps its kind
+        /// (hosting relay P2).
+        fn failure(error: &Self::Error) -> CarrierFailure
+        where
+            Self::Error: Display,
+        {
+            CarrierFailure::refused(error.to_string())
+        }
+
         fn snapshot(
             &mut self,
             request: ProjectionRequest,
@@ -73,6 +84,17 @@ mod projection_contract {
     /// endpoint-side and is evaluated independently of scene disclosure.
     pub trait PresentationSource {
         type Error;
+
+        /// How an error of this source crosses the wire: a refusal in the
+        /// error's own words unless the source says otherwise. A relay says
+        /// otherwise, so a guest's disconnection or lapse keeps its kind
+        /// (hosting relay P2).
+        fn failure(error: &Self::Error) -> CarrierFailure
+        where
+            Self::Error: Display,
+        {
+            CarrierFailure::refused(error.to_string())
+        }
 
         fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, Self::Error>;
 
@@ -125,6 +147,17 @@ mod projection_contract {
     pub trait ResumableProjectionSource {
         type Error;
 
+        /// How an error of this source crosses the wire: a refusal in the
+        /// error's own words unless the source says otherwise. A relay says
+        /// otherwise, so a guest's disconnection or lapse keeps its kind
+        /// (hosting relay P2).
+        fn failure(error: &Self::Error) -> CarrierFailure
+        where
+            Self::Error: Display,
+        {
+            CarrierFailure::refused(error.to_string())
+        }
+
         fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, Self::Error>;
     }
 
@@ -140,6 +173,17 @@ mod projection_contract {
     /// lowering an intent into a product-specific action.
     pub trait IntentSink {
         type Error;
+
+        /// How an error of this source crosses the wire: a refusal in the
+        /// error's own words unless the source says otherwise. A relay says
+        /// otherwise, so a guest's disconnection or lapse keeps its kind
+        /// (hosting relay P2).
+        fn failure(error: &Self::Error) -> CarrierFailure
+        where
+            Self::Error: Display,
+        {
+            CarrierFailure::refused(error.to_string())
+        }
 
         fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, Self::Error>;
     }
@@ -177,32 +221,38 @@ mod projection_contract {
             CarrierRequestBody::Snapshot(request) => endpoint
                 .snapshot(request)
                 .map(|snapshot| CarrierResponseBody::Snapshot(Box::new(snapshot)))
-                .map_err(|error| error.to_string()),
+                .map_err(|error| <E as ProjectionSource>::failure(&error)),
             CarrierRequestBody::Resource(request) => endpoint
                 .resource(request)
                 .map(CarrierResponseBody::Resource)
-                .map_err(|error| error.to_string()),
+                .map_err(|error| <E as PresentationSource>::failure(&error)),
             CarrierRequestBody::ResourceChunk(request) => endpoint
                 .resource_chunk(request)
                 .map(|chunk| CarrierResponseBody::ResourceChunk(Box::new(chunk)))
-                .map_err(|error| error.to_string()),
+                .map_err(|error| <E as PresentationSource>::failure(&error)),
             CarrierRequestBody::RetainedPages(request) => endpoint
                 .retained_pages(request)
-                .map_err(|error| error.to_string())
-                .and_then(|pages| pages.ok_or_else(|| "this endpoint retains no page text".into()))
+                .map_err(|error| <E as PresentationSource>::failure(&error))
+                .and_then(|pages| {
+                    pages.ok_or_else(|| {
+                        CarrierFailure::refused("this endpoint retains no page text")
+                    })
+                })
                 .map(|pages| CarrierResponseBody::RetainedPages(Box::new(pages))),
             CarrierRequestBody::Query(request) => endpoint
                 .query(request)
-                .map_err(|error| error.to_string())
-                .and_then(|page| page.ok_or_else(|| "this endpoint holds no dataset".into()))
+                .map_err(|error| <E as PresentationSource>::failure(&error))
+                .and_then(|page| {
+                    page.ok_or_else(|| CarrierFailure::refused("this endpoint holds no dataset"))
+                })
                 .map(|page| CarrierResponseBody::Query(Box::new(page))),
-            CarrierRequestBody::Resume(request) => {
-                resume(endpoint, request).map(CarrierResponseBody::Resume)
-            },
+            CarrierRequestBody::Resume(request) => resume(endpoint, request)
+                .map(CarrierResponseBody::Resume)
+                .map_err(CarrierFailure::refused),
             CarrierRequestBody::Intent(intent) => endpoint
                 .invoke(intent)
                 .map(CarrierResponseBody::Intent)
-                .map_err(|error| error.to_string()),
+                .map_err(|error| <E as IntentSink>::failure(&error)),
             CarrierRequestBody::Open(open) => {
                 return Err(SessionPlaneRequest {
                     id,
@@ -222,10 +272,7 @@ mod projection_contract {
                 });
             },
         };
-        Ok(CarrierResponse {
-            id,
-            body: body.map_err(|message| CarrierFailure { message }),
-        })
+        Ok(CarrierResponse { id, body })
     }
 
     /// A session-plane request [`dispatch_common`] declined to answer.

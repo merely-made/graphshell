@@ -11,9 +11,9 @@ use std::fmt::Display;
 use std::time::Duration;
 
 use chirograph::{
-    ContentHash, IntentInvocation, Keyframe, ProjectionRequest, ProjectionSession, QueryRequest,
-    ResourceChunkRequest, ResourceRequest, RetainedPagesRequest, ResumeRequest, SessionOpen,
-    SessionOpened,
+    CarrierFailure, ContentHash, FailureKind, IntentInvocation, Keyframe, ProjectionRequest,
+    ProjectionSession, QueryRequest, ResourceChunkRequest, ResourceRequest, ResumeRequest,
+    RetainedPagesRequest, SessionOpen, SessionOpened, SessionStatus,
 };
 use script_wire::Serve;
 
@@ -87,6 +87,18 @@ where
 
 fn refused(e: impl Display) -> Failure {
     Failure::Refused(e.to_string())
+}
+
+/// An endpoint's typed failure in WIT's terms: a lapse keeps its status
+/// (D20). WIT has no disconnected case, so a disconnect beyond this server
+/// crosses as a refusal carrying its message; the WIT carrier on the far
+/// side cannot tell it from one.
+fn crossed(f: CarrierFailure) -> Failure {
+    match f.kind {
+        FailureKind::Lapsed(SessionStatus::Revoked) => Failure::Revoked,
+        FailureKind::Lapsed(SessionStatus::Expired) => Failure::Expired,
+        _ => Failure::Refused(f.message),
+    }
 }
 
 impl<E, G> WitServer<E, G>
@@ -177,7 +189,7 @@ where
                 session,
                 score: ask.score,
             })
-            .map_err(refused)?;
+            .map_err(|e| crossed(<E as ProjectionSource>::failure(&e)))?;
         payload::encode(&Keyframe(snapshot))
     }
 
@@ -187,7 +199,7 @@ where
         let response = self
             .endpoint
             .resource(ResourceRequest { session, resource })
-            .map_err(refused)?;
+            .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?;
         payload::encode(&response)
     }
 
@@ -208,7 +220,7 @@ where
                 offset,
                 length,
             })
-            .map_err(refused)?;
+            .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?;
         payload::encode(&chunk)
     }
 
@@ -221,7 +233,10 @@ where
                 request.session.0
             )));
         }
-        let reply = self.endpoint.resume(request).map_err(refused)?;
+        let reply = self
+            .endpoint
+            .resume(request)
+            .map_err(|e| crossed(<E as ResumableProjectionSource>::failure(&e)))?;
         payload::encode(&reply)
     }
 
@@ -238,7 +253,7 @@ where
                 intent: call.intent,
                 payload: call.payload,
             })
-            .map_err(refused)?;
+            .map_err(|e| crossed(<E as IntentSink>::failure(&e)))?;
         payload::encode(&result)
     }
 
@@ -254,7 +269,7 @@ where
         let page = self
             .endpoint
             .query(request)
-            .map_err(refused)?
+            .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?
             .ok_or_else(|| Failure::Refused("this endpoint holds no dataset".into()))?;
         payload::encode(&page)
     }
@@ -275,7 +290,7 @@ where
         let pages = self
             .endpoint
             .retained_pages(request)
-            .map_err(refused)?
+            .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?
             .ok_or_else(|| Failure::Refused("this endpoint retains no page text".into()))?;
         payload::encode(&pages)
     }

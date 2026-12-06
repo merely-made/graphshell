@@ -1,7 +1,8 @@
 # Hosting relay plan
 
-**Status (2026-12-06):** in progress. P1's relay runs on real WIT carriers and
-P3 is met; P1's resident adoption, P2 and P4 to P6 are open. D1 ruled; D2 open.
+**Status (2026-12-06):** in progress. P1's relay runs on real WIT carriers;
+P2 and P3 are met; P1's resident adoption and P4 to P6 are open. D1 ruled; D2
+open.
 
 Governed by [the hosting contract](../technical_architecture/2026-12-06_hosting_contract.md).
 This plan builds what that note's R1 to R7 require and `main` lacks: a host that
@@ -38,21 +39,36 @@ Done when:
   `Connect` behind a `Relay`, with no per-verb forwarding left and
   `host/` tests unchanged.
 
-### P2. Typed failures across a relay (R5)
+### P2. Typed failures across a relay (R5): met
 
-`dispatch_common` writes every endpoint error as a `CarrierFailure` message, so
-the next host reads an inner disconnection as a refusal. `CarrierFailure` gains
-a kind (refused, disconnected, lapsed) and a flag saying the failure came from
-beyond the answering relay, never which hop, in a protocol 1.4 that older peers
-read as refused. The WIT carrier stops writing `Failure` as a Debug string:
-`malformed` becomes a disconnection and `too-large` a refusal in plain words.
+`CarrierFailure` carries a kind (refused, disconnected, lapsed) and a flag
+saying the failure came from beyond the endpoint that answered, never which
+hop. Each endpoint trait has a defaulted `failure` that reports a refusal; the
+relay overrides it, so `dispatch_common` and `WitServer` write a relayed
+failure with its kind. The relay's own refusal of a session it does not hold
+is the one failure not marked as from beyond. Over WIT a lapse crosses as
+`revoked` or `expired` on the call that meets it; WIT has no disconnected
+case, so a disconnect beyond a WIT server crosses as a refusal carrying its
+message. The WIT carrier writes `malformed` and `too-large` in plain words.
 
-The guest's session id is carried on `SessionOpened` in the same version.
-Today a relay, like every host, reads it from the first offer.
+Met by `relay_tests.rs` (a disconnect and a lapse two relays up;
+the relay's own refusal), `failure_wire` in chirograph's `carrier.rs`, and
+`tests/relay_over_wit.rs` (the first call after a revocation is a lapse).
 
-Done when an inner disconnection reaches a host two relays up as a
-disconnection marked as from beyond, a 1.3 peer still decodes the failure, and
-no `format!("{f:?}")` is left on a failure path in `wit/carrier.rs`.
+Where it differs from the plan as written:
+
+- No protocol 1.4. A refusal encodes byte for byte as 1.3 did, a 1.3 failure
+  decodes as a refusal, and a 1.3 reader keeps the message of a newer one,
+  all tested. The fields are additive, so a version adds nothing a peer can
+  act on.
+- `malformed` stays a refusal. A payload that does not decode is a bad call,
+  and the channel under it is still sound.
+- The guest's session id on `SessionOpened` is deferred: Turnstone builds
+  `SessionOpened` literals in two places, and the field breaks them. A relay
+  still reads the id from the first offer.
+- `dispatch_common`'s resume closure still returns a `String`, so a resume
+  failure crosses stdio and local carriers as a refusal. Changing the
+  closure's type touches every carrier's caller; it belongs with P4.
 
 ### P3. The WIT session matches the wire (R7, first half)
 
@@ -105,9 +121,6 @@ default, and a relay cannot widen an inner grant.
   its server reports the end; `WitServer` does (D19), the stdio and local
   carriers have no session plane to report it.
 - `Relay::suspend` forwards `Suspend`; `WitServer` does not call it yet.
-- Over WIT, the first call that meets a guest revocation still arrives as a
-  refusal, because `WitServer` writes endpoint errors as `refused`; the lapse
-  shows from the next call's recheck (P2).
 
 ## Decisions
 
@@ -157,3 +170,5 @@ Open for Mark:
   host context for `Connect`, `Relay::suspend`.
 - 2026-12-06. P3: `query` and `retained-pages` on the WIT session, through
   `WitServer`, `Calls` and `WitCarrier`; the fixture endpoint answers queries.
+- 2026-12-06. P2: typed `CarrierFailure`, relay `failure` overrides, WIT lapse
+  on the first call, plain-word WIT faults.

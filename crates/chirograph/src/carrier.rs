@@ -119,9 +119,69 @@ pub enum CarrierResponseBody {
 }
 
 /// A failure reported by an endpoint without exposing its native error type.
+///
+/// `kind` and `beyond` are additive: a reader that predates them ignores
+/// them and reads every failure as a refusal, which is what they all were
+/// (hosting relay P2).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CarrierFailure {
     pub message: String,
+    /// Which [`CarrierError`] this was. Absent on the wire for a refusal.
+    #[serde(default, skip_serializing_if = "FailureKind::is_refused")]
+    pub kind: FailureKind,
+    /// The failure came from beyond the endpoint that answered: a guest that
+    /// a relay re-offers. Says nothing of which hop (hosting contract, R5).
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub beyond: bool,
+}
+
+/// The kind of a [`CarrierFailure`], mirroring [`CarrierError`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FailureKind {
+    #[default]
+    Refused,
+    Disconnected,
+    Lapsed(SessionStatus),
+}
+
+impl FailureKind {
+    pub fn is_refused(&self) -> bool {
+        matches!(self, Self::Refused)
+    }
+}
+
+impl CarrierFailure {
+    /// A refusal: the session is intact.
+    pub fn refused(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            kind: FailureKind::Refused,
+            beyond: false,
+        }
+    }
+
+    /// The failure that reports `error`, marked as from beyond when it is.
+    pub fn of(error: &CarrierError, beyond: bool) -> Self {
+        let kind = match error {
+            CarrierError::Refused(_) => FailureKind::Refused,
+            CarrierError::Disconnected(_) => FailureKind::Disconnected,
+            CarrierError::Lapsed(status) => FailureKind::Lapsed(*status),
+        };
+        Self {
+            message: error.message().to_string(),
+            kind,
+            beyond,
+        }
+    }
+
+    /// The error a host acts on.
+    pub fn into_error(self) -> CarrierError {
+        match self.kind {
+            FailureKind::Refused => CarrierError::Refused(self.message),
+            FailureKind::Disconnected => CarrierError::Disconnected(self.message),
+            FailureKind::Lapsed(status) => CarrierError::Lapsed(status),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -259,3 +319,59 @@ impl core::fmt::Display for CarrierError {
 }
 
 impl std::error::Error for CarrierError {}
+
+#[cfg(test)]
+mod failure_wire {
+    use serde::{Deserialize, Serialize};
+
+    use super::{CarrierError, CarrierFailure, SessionStatus};
+    use crate::wire;
+
+    /// The failure as protocol 1.3 wrote it.
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
+    struct Before {
+        message: String,
+    }
+
+    #[test]
+    fn a_refusal_is_written_as_before() {
+        let now = wire::encode(&CarrierFailure::refused("no")).unwrap();
+        let then = wire::encode(&Before {
+            message: "no".into(),
+        })
+        .unwrap();
+        assert_eq!(now, then);
+    }
+
+    #[test]
+    fn an_older_failure_reads_as_a_refusal() {
+        let then = wire::encode(&Before {
+            message: "no".into(),
+        })
+        .unwrap();
+        let read: CarrierFailure = wire::decode(&then).unwrap();
+        assert_eq!(read, CarrierFailure::refused("no"));
+    }
+
+    #[test]
+    fn an_older_reader_keeps_the_message_of_a_newer_failure() {
+        let lapse = CarrierFailure::of(&CarrierError::Lapsed(SessionStatus::Revoked), true);
+        let read: Before = wire::decode(&wire::encode(&lapse).unwrap()).unwrap();
+        assert_eq!(read.message, lapse.message);
+    }
+
+    #[test]
+    fn every_kind_crosses_and_comes_back() {
+        for error in [
+            CarrierError::Refused("no".into()),
+            CarrierError::Disconnected("gone".into()),
+            CarrierError::Lapsed(SessionStatus::Expired),
+        ] {
+            let failure = CarrierFailure::of(&error, true);
+            let read: CarrierFailure = wire::decode(&wire::encode(&failure).unwrap()).unwrap();
+            assert!(read.beyond);
+            assert_eq!(read.kind, failure.kind);
+            assert_eq!(read.into_error(), error);
+        }
+    }
+}

@@ -12,12 +12,11 @@ use std::collections::VecDeque;
 
 use chirograph::{
     CachePolicy, CapabilityProfile, Carrier, CarrierNotice, CarrierRequestBody, ContentHash,
-    EndpointDescriptor, EngineRevision, IntentInvocation, IntentResult, PresentationCapability,
-    PresentationManifest, ProjectionAck, ProjectionOffer, ProjectionRequest, ProjectionSession,
-    PreparedQueryResult, ProjectionSnapshot, ProtocolVersion, QueryRequest, QueryResponse,
-    ResourceChunkRequest, ResourceRequest, ResourceResponse,
-    ResumeReply, ResumeRequest, Revision, SceneEpoch, SceneSnapshot, SessionOpen, SessionOpened,
-    SessionStatus,
+    EndpointDescriptor, EngineRevision, IntentInvocation, IntentResult, PreparedQueryResult,
+    PresentationCapability, PresentationManifest, ProjectionAck, ProjectionOffer,
+    ProjectionRequest, ProjectionSession, ProjectionSnapshot, ProtocolVersion, QueryRequest,
+    QueryResponse, ResourceChunkRequest, ResourceRequest, ResourceResponse, ResumeReply,
+    ResumeRequest, Revision, SceneEpoch, SceneSnapshot, SessionOpen, SessionOpened, SessionStatus,
 };
 use sceno::{Arrangement, InstanceId, Scene, Score, Spiral};
 
@@ -283,7 +282,8 @@ pub fn run(carrier: &mut impl Carrier) -> Transcript {
     t.push(("take-notice".into(), format!("{:?}", carrier.take_notice())));
     ask(&mut t, carrier, "intent.stale", intent(&id, 7, 8));
     let resume = CarrierRequestBody::Resume(
-        ResumeRequest::new(id.clone(), SceneEpoch(1), Revision(2)).with_engine(Some(fixture_engine())),
+        ResumeRequest::new(id.clone(), SceneEpoch(1), Revision(2))
+            .with_engine(Some(fixture_engine())),
     );
     ask(&mut t, carrier, "resume", resume);
     // Over the cap on the consumer side: refused before it is sent.
@@ -328,15 +328,22 @@ pub fn assert_outcomes(t: &Transcript) {
     assert!(get("open").starts_with("Ok(Opened("));
     assert!(get("snapshot").starts_with("Ok(Snapshot("));
     assert!(get("fetch").starts_with("Ok(Resource("));
-    assert!(get("fetch.huge").contains("TooLarge"));
+    assert!(get("fetch.huge").contains("too large"));
     assert!(get("chunk.0").starts_with("Ok(ResourceChunk("));
     assert_eq!(get("intent"), "Ok(Intent(Accepted))");
     assert!(get("wait-notice").contains("revision: Revision(2)"));
     assert_eq!(get("take-notice"), "None");
     assert!(get("intent.stale").contains("Stale"));
-    assert!(get("resume").starts_with("Ok(Resume(Snapshot("), "{}", get("resume"));
-    assert!(get("resume").contains("v2:fixture"), "the engine revision crossed");
-    assert!(get("intent.huge").contains("TooLarge"));
+    assert!(
+        get("resume").starts_with("Ok(Resume(Snapshot("),
+        "{}",
+        get("resume")
+    );
+    assert!(
+        get("resume").contains("v2:fixture"),
+        "the engine revision crossed"
+    );
+    assert!(get("intent.huge").contains("too large"));
     assert_eq!(get("suspend"), "Ok(Suspended)");
     assert!(get("snapshot.other").contains("is not this carrier's"));
     assert_eq!(get("snapshot.revoked"), "Err(Lapsed(Revoked))");

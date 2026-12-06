@@ -11,9 +11,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use chirograph::{
-    CachePolicy, CapabilityProfile, CarrierRequest, ContentHash, PresentationCapability,
-    PresentationManifest, ProjectionAck, ProjectionOffer, ProtocolVersion, Revision, SceneEpoch,
-    SceneSnapshot, SessionStatus,
+    CachePolicy, CapabilityProfile, CarrierRequest, ContentHash, FailureKind,
+    PresentationCapability, PresentationManifest, ProjectionAck, ProjectionOffer, ProtocolVersion,
+    Revision, SceneEpoch, SceneSnapshot, SessionStatus,
 };
 use sceno::{Arrangement, InstanceId, Scene, Score, Spiral};
 
@@ -183,9 +183,7 @@ where
                     },
                 )
                 .map_err(|_| CarrierError::Refused("session plane".into()))?;
-                response
-                    .body
-                    .map_err(|failure| CarrierError::Refused(failure.message))
+                response.body.map_err(CarrierFailure::into_error)
             },
         }
     }
@@ -272,10 +270,17 @@ fn relay() -> (Relay<impl Connect<Carrier = Served<Guest>>>, Probes) {
 #[test]
 fn two_hosts_get_their_own_sessions_and_their_own_answers() {
     let (mut relay, _) = relay();
-    let (a, opened_a) = relay.open(open(&[PresentationCapability::PortableCard])).unwrap();
-    let (b, _) = relay.open(open(&[PresentationCapability::PortableCard])).unwrap();
+    let (a, opened_a) = relay
+        .open(open(&[PresentationCapability::PortableCard]))
+        .unwrap();
+    let (b, _) = relay
+        .open(open(&[PresentationCapability::PortableCard]))
+        .unwrap();
     assert_ne!(a, b);
-    assert_eq!(opened_a.descriptor.projections[0].request.session, a, "the offer names the outer id");
+    assert_eq!(
+        opened_a.descriptor.projections[0].request.session, a,
+        "the offer names the outer id"
+    );
     assert_eq!(relay.snapshot(snapshot(&a)).unwrap().session, a);
     assert_eq!(relay.snapshot(snapshot(&b)).unwrap().session, b);
     let card = relay
@@ -292,7 +297,10 @@ fn a_notice_reaches_the_host_whose_session_raised_it() {
     let (mut relay, _) = relay();
     let (a, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
     let (b, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
-    assert!(matches!(relay.invoke(intent(&b)).unwrap(), IntentResult::Accepted));
+    assert!(matches!(
+        relay.invoke(intent(&b)).unwrap(),
+        IntentResult::Accepted
+    ));
     let notice = relay.poll_notice().unwrap().expect("the notice crossed");
     assert_eq!(notice.session, b);
     assert_eq!(notice.revision, Revision(2));
@@ -303,10 +311,17 @@ fn a_notice_reaches_the_host_whose_session_raised_it() {
 #[test]
 fn the_hosts_capabilities_reach_the_guest() {
     let (mut relay, probes) = relay();
-    relay.open(open(&[PresentationCapability::EditableText])).unwrap();
+    relay
+        .open(open(&[PresentationCapability::EditableText]))
+        .unwrap();
     let probes = probes.borrow();
     let seen = &probes.last().unwrap().borrow().capabilities;
-    assert_eq!(seen, &vec![CapabilityProfile::new([PresentationCapability::EditableText])]);
+    assert_eq!(
+        seen,
+        &vec![CapabilityProfile::new([
+            PresentationCapability::EditableText
+        ])]
+    );
 }
 
 #[test]
@@ -319,8 +334,14 @@ fn a_guest_refusal_stays_a_refusal_and_the_session_goes_on() {
             resource: ContentHash::of(b"absent"),
         })
         .unwrap_err();
-    assert_eq!(refused, RelayError(CarrierError::Refused("unknown resource".into())));
-    assert!(relay.snapshot(snapshot(&a)).is_ok(), "a refusal leaves the session live");
+    assert_eq!(
+        refused,
+        RelayError(CarrierError::Refused("unknown resource".into()), true)
+    );
+    assert!(
+        relay.snapshot(snapshot(&a)).is_ok(),
+        "a refusal leaves the session live"
+    );
 }
 
 #[test]
@@ -334,9 +355,19 @@ fn a_guest_disconnection_ends_that_session_only() {
     assert!(error.carrier_error().is_disconnected(), "{error:?}");
     let asked = probe_a.borrow().requests;
     let again = relay.invoke(intent(&a)).unwrap_err();
-    assert!(again.carrier_error().is_disconnected(), "repeated: {again:?}");
-    assert_eq!(probe_a.borrow().requests, asked, "an ended session is not asked again");
-    assert!(relay.snapshot(snapshot(&b)).is_ok(), "the other host is untouched");
+    assert!(
+        again.carrier_error().is_disconnected(),
+        "repeated: {again:?}"
+    );
+    assert_eq!(
+        probe_a.borrow().requests,
+        asked,
+        "an ended session is not asked again"
+    );
+    assert!(
+        relay.snapshot(snapshot(&b)).is_ok(),
+        "the other host is untouched"
+    );
 }
 
 #[test]
@@ -346,7 +377,9 @@ fn a_guest_lapse_reaches_the_host_as_a_lapse() {
     probes.borrow()[1].borrow_mut().fate = Some(CarrierError::Lapsed(SessionStatus::Revoked));
     let error = relay.snapshot(snapshot(&a)).unwrap_err();
     assert_eq!(error.carrier_error().lapse(), Some(SessionStatus::Revoked));
-    let again = relay.resume(ResumeRequest::new(a, SceneEpoch(1), Revision(1))).unwrap_err();
+    let again = relay
+        .resume(ResumeRequest::new(a, SceneEpoch(1), Revision(1)))
+        .unwrap_err();
     assert_eq!(again.carrier_error().lapse(), Some(SessionStatus::Revoked));
 }
 
@@ -356,14 +389,20 @@ fn a_session_the_relay_never_opened_is_refused() {
     let error = relay
         .snapshot(snapshot(&ProjectionSession("relay:9".into())))
         .unwrap_err();
-    assert!(matches!(error.carrier_error(), CarrierError::Refused(_)), "{error:?}");
+    assert!(
+        matches!(error.carrier_error(), CarrierError::Refused(_)),
+        "{error:?}"
+    );
 }
 
 #[test]
 fn resume_answers_under_the_outer_session() {
     let (mut relay, _) = relay();
     let (a, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
-    match relay.resume(ResumeRequest::new(a.clone(), SceneEpoch(1), Revision(1))).unwrap() {
+    match relay
+        .resume(ResumeRequest::new(a.clone(), SceneEpoch(1), Revision(1)))
+        .unwrap()
+    {
         ResumeReply::Current(ack) => assert_eq!(ack.session, a),
         other => panic!("expected current, got {other:?}"),
     }
@@ -399,7 +438,10 @@ fn a_relay_of_a_relay_keeps_hosts_apart() {
             Ok(Served {
                 endpoint: inner.clone(),
                 open: Box::new(|relay: &mut Relay<_>, open| {
-                    relay.open(open).map(|(_, opened)| opened).map_err(|error| error.0)
+                    relay
+                        .open(open)
+                        .map(|(_, opened)| opened)
+                        .map_err(|error| error.0)
                 }),
                 session: None,
                 probe: Rc::default(),
@@ -409,9 +451,58 @@ fn a_relay_of_a_relay_keeps_hosts_apart() {
     let mut outer = Relay::discover("outer", connect).unwrap();
     let (a, _) = outer.open(open(&[PresentationCapability::Image])).unwrap();
     let (b, _) = outer.open(open(&[PresentationCapability::Image])).unwrap();
-    assert_eq!(inner.borrow().open_sessions(), 2, "one inner session per outer one");
+    assert_eq!(
+        inner.borrow().open_sessions(),
+        2,
+        "one inner session per outer one"
+    );
     assert_eq!(outer.snapshot(snapshot(&a)).unwrap().session, a);
     outer.invoke(intent(&a)).unwrap();
     assert_eq!(outer.poll_notice().unwrap().map(|n| n.session), Some(a));
     assert!(outer.snapshot(snapshot(&b)).is_ok());
+}
+
+#[test]
+fn a_disconnect_two_levels_down_reaches_the_top_as_a_disconnect() {
+    let (inner, probes) = relay();
+    let inner = Rc::new(RefCell::new(inner));
+    let connect = {
+        let inner = inner.clone();
+        move |_: Option<&HostSession>| {
+            Ok(Served {
+                endpoint: inner.clone(),
+                open: Box::new(|relay: &mut Relay<_>, open| {
+                    relay
+                        .open(open)
+                        .map(|(_, opened)| opened)
+                        .map_err(|error| error.0)
+                }),
+                session: None,
+                probe: Rc::default(),
+            })
+        }
+    };
+    let mut outer = Relay::discover("outer", connect).unwrap();
+    let (a, _) = outer.open(open(&[PresentationCapability::Image])).unwrap();
+    probes.borrow()[1].borrow_mut().fate = Some(CarrierError::Disconnected("guest gone".into()));
+    let error = outer.snapshot(snapshot(&a)).unwrap_err();
+    assert!(error.carrier_error().is_disconnected(), "{error:?}");
+    assert_eq!(error.to_string(), "guest gone", "one message, no prefixes");
+    assert!(error.failure().beyond);
+
+    probes.borrow()[1].borrow_mut().fate = None;
+    let (b, _) = outer.open(open(&[PresentationCapability::Image])).unwrap();
+    probes.borrow()[2].borrow_mut().fate = Some(CarrierError::Lapsed(SessionStatus::Expired));
+    let lapse = outer.snapshot(snapshot(&b)).unwrap_err();
+    assert_eq!(lapse.carrier_error().lapse(), Some(SessionStatus::Expired));
+}
+
+#[test]
+fn only_the_relays_own_refusal_is_not_from_beyond() {
+    let (mut relay, _) = relay();
+    let unheld = relay
+        .snapshot(snapshot(&ProjectionSession("nobody".into())))
+        .unwrap_err();
+    assert!(!unheld.failure().beyond);
+    assert_eq!(unheld.failure().kind, FailureKind::Refused);
 }

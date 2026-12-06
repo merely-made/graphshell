@@ -564,17 +564,16 @@ mod retained;
 
 pub use retained::{
     KEEP_ENABLED_INTENT, KeepEnabledV1, RETAINED_PAGES_CEILING, RETAINED_PAGES_DEFAULT,
-    RetainedKeeping, RetainedLinkWire,
-    RetainedPageWire, RetainedPagesLimits, RetainedPagesRequest, RetainedPagesResponse,
-    RetainedTruncation, RetainedUnretainedWire, RetainedVersionWire,
+    RetainedKeeping, RetainedLinkWire, RetainedPageWire, RetainedPagesLimits, RetainedPagesRequest,
+    RetainedPagesResponse, RetainedTruncation, RetainedUnretainedWire, RetainedVersionWire,
 };
 
 #[path = "query.rs"]
 mod query;
 
 pub use query::{
-    MAX_QUERY_PAGE_BYTES, MAX_QUERY_TEXT_BYTES, PreparedQueryResult, QueryPageError, QueryRequest, QueryResponse,
-    QueryRow,
+    MAX_QUERY_PAGE_BYTES, MAX_QUERY_TEXT_BYTES, PreparedQueryResult, QueryPageError, QueryRequest,
+    QueryResponse, QueryRow,
 };
 
 #[path = "carrier.rs"]
@@ -582,7 +581,7 @@ mod carrier;
 
 pub use carrier::{
     CarrierError, CarrierFailure, CarrierNotice, CarrierOutput, CarrierRequest, CarrierRequestBody,
-    CarrierResponse, CarrierResponseBody, SessionOpen, SessionOpened, SessionStatus,
+    CarrierResponse, CarrierResponseBody, FailureKind, SessionOpen, SessionOpened, SessionStatus,
 };
 
 #[path = "selections.rs"]

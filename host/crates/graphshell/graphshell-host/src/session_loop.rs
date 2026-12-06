@@ -303,7 +303,7 @@ fn ok(id: u64, body: CarrierResponseBody) -> CarrierResponse {
 fn failure(id: u64, message: String) -> CarrierResponse {
     CarrierResponse {
         id,
-        body: Err(CarrierFailure { message }),
+        body: Err(CarrierFailure::refused(message)),
     }
 }
 

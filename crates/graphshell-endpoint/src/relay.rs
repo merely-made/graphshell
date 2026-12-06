@@ -17,17 +17,18 @@
 //!
 //! The relay's error is [`RelayError`], a typed [`CarrierError`] that displays
 //! as the guest's message alone. A disconnection or lapse ends that outer
-//! session and is repeated for every later call on it. The wire does not yet
-//! carry the kind one level further (hosting relay plan, P2).
+//! session and is repeated for every later call on it. Served again, the
+//! kind crosses the wire in [`CarrierFailure`], marked as from beyond
+//! (hosting relay plan, P2).
 
 use std::collections::BTreeMap;
 
 use chirograph::{
-    Carrier, CarrierError, CarrierNotice, CarrierRequestBody, CarrierResponseBody,
+    Carrier, CarrierError, CarrierFailure, CarrierNotice, CarrierRequestBody, CarrierResponseBody,
     EndpointDescriptor, IntentInvocation, IntentResult, ProjectionRequest, ProjectionSession,
-    ProjectionSnapshot, ProtocolVersion, QueryRequest, QueryResponse, ResourceChunkRequest, ResourceChunkResponse,
-    ResourceRequest, ResourceResponse, RetainedPagesRequest, RetainedPagesResponse, ResumeReply,
-    ResumeRequest, SessionOpen, SessionOpened,
+    ProjectionSnapshot, ProtocolVersion, QueryRequest, QueryResponse, ResourceChunkRequest,
+    ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest,
+    RetainedPagesRequest, RetainedPagesResponse, SessionOpen, SessionOpened,
 };
 
 use crate::{
@@ -39,20 +40,34 @@ use crate::{
 ///
 /// Displays as the relayed message alone. [`CarrierError`]'s own display
 /// prefixes its kind, and a relay that passed that on would add one prefix
-/// per level of nesting.
+/// per level of nesting. The second field says the failure came from the
+/// guest's side; the relay's own refusal of a session it does not hold is
+/// the one failure that did not.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RelayError(pub CarrierError);
+pub struct RelayError(pub CarrierError, bool);
 
 impl RelayError {
     /// The carrier's error, kind included.
     pub fn carrier_error(&self) -> &CarrierError {
         &self.0
     }
+
+    /// The failure as a server reports it to the relay's host.
+    pub fn failure(&self) -> CarrierFailure {
+        CarrierFailure::of(&self.0, self.1)
+    }
+
+    fn unheld(outer: &ProjectionSession) -> Self {
+        Self(
+            CarrierError::Refused(format!("this relay holds no session {}", outer.0)),
+            false,
+        )
+    }
 }
 
 impl From<CarrierError> for RelayError {
     fn from(error: CarrierError) -> Self {
-        Self(error)
+        Self(error, true)
     }
 }
 
@@ -104,7 +119,11 @@ where
 /// The older of two protocol versions. A relay decodes and re-encodes every
 /// message, so it speaks no newer version than its own build.
 fn older(a: ProtocolVersion, b: ProtocolVersion) -> ProtocolVersion {
-    if (a.major, a.minor) <= (b.major, b.minor) { a } else { b }
+    if (a.major, a.minor) <= (b.major, b.minor) {
+        a
+    } else {
+        b
+    }
 }
 
 /// One outer session and the guest session behind it.
@@ -238,8 +257,10 @@ impl<K: Connect> Relay<K> {
     /// As described.
     pub fn status(&self, outer: &ProjectionSession) -> Result<(), RelayError> {
         match self.legs.get(outer) {
-            None => Err(CarrierError::Refused(format!("this relay holds no session {}", outer.0)).into()),
-            Some(Leg { ended: Some(ended), .. }) => Err(ended.clone().into()),
+            None => Err(RelayError::unheld(outer)),
+            Some(Leg {
+                ended: Some(ended), ..
+            }) => Err(ended.clone().into()),
             Some(_) => Ok(()),
         }
     }
@@ -255,9 +276,10 @@ impl<K: Connect> Relay<K> {
         outer: &ProjectionSession,
         body: impl FnOnce(ProjectionSession) -> CarrierRequestBody,
     ) -> Result<CarrierResponseBody, RelayError> {
-        let leg = self.legs.get_mut(outer).ok_or_else(|| {
-            CarrierError::Refused(format!("this relay holds no session {}", outer.0))
-        })?;
+        let leg = self
+            .legs
+            .get_mut(outer)
+            .ok_or_else(|| RelayError::unheld(outer))?;
         if let Some(ended) = &leg.ended {
             return Err(ended.clone().into());
         }
@@ -320,6 +342,10 @@ impl<K: Connect> ProjectionCatalog for Relay<K> {
 impl<K: Connect> ProjectionSource for Relay<K> {
     type Error = RelayError;
 
+    fn failure(error: &RelayError) -> CarrierFailure {
+        error.failure()
+    }
+
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, RelayError> {
         let outer = request.session.clone();
         match self.call(&outer, |session| {
@@ -336,6 +362,10 @@ impl<K: Connect> ProjectionSource for Relay<K> {
 
 impl<K: Connect> PresentationSource for Relay<K> {
     type Error = RelayError;
+
+    fn failure(error: &RelayError) -> CarrierFailure {
+        error.failure()
+    }
 
     fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, RelayError> {
         let outer = request.session.clone();
@@ -404,6 +434,10 @@ impl<K: Connect> PresentationSource for Relay<K> {
 impl<K: Connect> ResumableProjectionSource for Relay<K> {
     type Error = RelayError;
 
+    fn failure(error: &RelayError) -> CarrierFailure {
+        error.failure()
+    }
+
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, RelayError> {
         let outer = request.session.clone();
         let reply = match self.call(&outer, |session| {
@@ -433,6 +467,10 @@ impl<K: Connect> ResumableProjectionSource for Relay<K> {
 
 impl<K: Connect> IntentSink for Relay<K> {
     type Error = RelayError;
+
+    fn failure(error: &RelayError) -> CarrierFailure {
+        error.failure()
+    }
 
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, RelayError> {
         let outer = intent.session.clone();
