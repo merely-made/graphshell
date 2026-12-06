@@ -109,8 +109,8 @@ sleep loop at any level.
 **Met 2026-12-06**, with the limits below.
 
 - `ProjectionNoticeSource::wait_notice(session)` blocks, defaulted to
-  `None` (the caller polls). No deadline: a wait ends with a notice, a
-  lapse, or the channel. `WitServer` asks it before sleeping and counts the
+  `None` (the caller polls). The plan promised a deadline; the wait shipped
+  without one. It ends with a notice, a lapse, or the channel (open below). `WitServer` asks it before sleeping and counts the
   sleeps it still takes (`notice_polls`). `Relay` waits on the one guest
   carrier behind the session.
 - `world projection-relay` imports and exports `projection-session`.
@@ -159,6 +159,19 @@ default, and a relay cannot widen an inner grant.
   relay serves one channel at a time, and a slow guest stalls every host on
   it. Two hosts today means two sessions on one channel. P4 needs a relay
   that serves channels on their own threads.
+- The notice wait has no deadline (P4 promised one). A host whose grant is
+  revoked mid-wait stays parked until the guest speaks or the channel drops,
+  and in wasm a blocked import freezes the component for every session on
+  it. Needs a deadline on `wait_notice` and on the WIT verb, or a wait the
+  door can interrupt.
+- `projection-relay` imports one `projection-session` interface, so a wasm
+  relay mounts one guest, fixed when the component is linked. R1 names
+  guests by route at run time. P5 and P6 need an import that opens a
+  session by route, or the relay stays on the native side.
+- A failure's `beyond` flag survives the wire but not `into_error`:
+  `CarrierError` has no place for it, so each relay re-derives it. Correct
+  today, since a relay marks every inner failure as from beyond; lost if a
+  host ever needs the hop count.
 - `mere:script` is still `@0.1.0` after the WIT changes (two verbs, three ask
   types, a `disconnected` failure). No app ships a provider component; only
   Turnstone's mod starter fixture copies the text.

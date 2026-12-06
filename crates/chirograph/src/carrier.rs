@@ -150,6 +150,19 @@ impl FailureKind {
     }
 }
 
+/// A caller's own words are a refusal.
+impl From<String> for CarrierFailure {
+    fn from(message: String) -> Self {
+        Self::refused(message)
+    }
+}
+
+impl From<&str> for CarrierFailure {
+    fn from(message: &str) -> Self {
+        Self::refused(message)
+    }
+}
+
 impl CarrierFailure {
     /// A refusal: the session is intact.
     pub fn refused(message: impl Into<String>) -> Self {

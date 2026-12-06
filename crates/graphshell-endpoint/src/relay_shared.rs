@@ -154,14 +154,36 @@ mod gate {
         }
     }
 
+    /// The earlier of two optional deadlines; `None` is unbounded.
+    fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+        match (a, b) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    #[test]
+    fn the_session_ends_at_the_earlier_bound() {
+        assert_eq!(earlier(Some(5), Some(9)), Some(5));
+        assert_eq!(earlier(Some(9), Some(5)), Some(5));
+        assert_eq!(earlier(None, Some(5)), Some(5));
+        assert_eq!(earlier(Some(5), None), Some(5));
+        assert_eq!(earlier(None, None), None);
+    }
+
     impl<K: Connect, G: SessionGate> SessionGate for GatedRelay<K, G> {
         fn open(
             &mut self,
             open: SessionOpen,
         ) -> Result<(ProjectionSession, SessionOpened), Failure> {
-            let (id, _) = self.door.open(open.clone())?;
+            let (id, admitted) = self.door.open(open.clone())?;
             match self.relay.0.borrow_mut().open_as(id.clone(), open) {
-                Ok(opened) => Ok((id, opened)),
+                Ok(mut opened) => {
+                    // The session ends at whichever bound comes first: the
+                    // door's grant or the guest's own.
+                    opened.expires_at_ms = earlier(admitted.expires_at_ms, opened.expires_at_ms);
+                    Ok((id, opened))
+                },
                 Err(error) => {
                     self.door.closed(&id);
                     Err(failure(error))

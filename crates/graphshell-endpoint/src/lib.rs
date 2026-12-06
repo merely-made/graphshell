@@ -221,7 +221,7 @@ mod projection_contract {
     /// refuses `Suspend` because no session outlives its process. An admitted
     /// carrier that authenticated its peer and can be reconnected answers both.
     /// Neither answer belongs in here.
-    pub fn dispatch_common<E, F>(
+    pub fn dispatch_common<E, F, R>(
         endpoint: &mut E,
         request: CarrierRequest,
         resume: &mut F,
@@ -231,7 +231,8 @@ mod projection_contract {
         <E as ProjectionSource>::Error: Display,
         <E as PresentationSource>::Error: Display,
         <E as IntentSink>::Error: Display,
-        F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, String>,
+        F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, R>,
+        R: Into<CarrierFailure>,
     {
         let id = request.id;
         let body = match request.body {
@@ -268,7 +269,7 @@ mod projection_contract {
                 .map(|page| CarrierResponseBody::Query(Box::new(page))),
             CarrierRequestBody::Resume(request) => resume(endpoint, request)
                 .map(CarrierResponseBody::Resume)
-                .map_err(CarrierFailure::refused),
+                .map_err(Into::into),
             CarrierRequestBody::Intent(intent) => endpoint
                 .invoke(intent)
                 .map(CarrierResponseBody::Intent)

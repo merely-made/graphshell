@@ -112,7 +112,7 @@ pub(crate) type NoNotices<E> = fn(&mut E) -> Result<Option<CarrierNotice>, Strin
 /// `revocations` is shared for the same reason in the other direction: an
 /// owner who withdraws a grant mid-session is answered at the very next
 /// request, not at the next reconnect.
-pub async fn serve_admitted_session<E, S, F, N>(
+pub async fn serve_admitted_session<E, S, F, N, RF>(
     session: &mut AdmittedSession<S>,
     authority: &SessionAuthority,
     revocations: &RwLock<RevocationLedger>,
@@ -126,7 +126,8 @@ where
     <E as PresentationSource>::Error: Display,
     <E as IntentSink>::Error: Display,
     S: AsyncRead + AsyncWrite + Unpin,
-    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, String>,
+    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, RF>,
+    RF: Into<CarrierFailure>,
     N: Fn() -> u64,
 {
     serve_admitted_session_with(
@@ -150,7 +151,7 @@ where
 /// interval. Polling in both places is what makes a busy client and an idle
 /// one behave the same: a peer sending faster than the interval would
 /// otherwise never let the timeout arm fire.
-pub(crate) async fn serve_admitted_session_with<E, S, F, N, P, L>(
+pub(crate) async fn serve_admitted_session_with<E, S, F, N, P, L, RF>(
     session: &mut AdmittedSession<S>,
     authority: &SessionAuthority,
     revocations: &RwLock<RevocationLedger>,
@@ -166,7 +167,8 @@ where
     <E as PresentationSource>::Error: Display,
     <E as IntentSink>::Error: Display,
     S: AsyncRead + AsyncWrite + Unpin,
-    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, String>,
+    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, RF>,
+    RF: Into<CarrierFailure>,
     N: Fn() -> u64,
     P: FnMut(&mut E) -> Result<Option<CarrierNotice>, String>,
     L: Fn(&E) -> bool,
