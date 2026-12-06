@@ -59,6 +59,11 @@ pub struct MereRouteSession {
     saved_attention: incipit::view::AttentionState,
     read_only: bool,
     material: Option<crate::wire::SessionGraphV1>,
+    /// The material hydrated once, for the view to draw.
+    source: Option<mere_view::GraphSource>,
+    stamp: u64,
+    /// A reader writes nothing back: every reading is read-only to it.
+    reader: bool,
     records: HashMap<String, chirograph::PortableCardV1>,
     inspected: Option<String>,
     transient_layout: Option<String>,
@@ -114,3 +119,10 @@ mod progress;
 
 #[path = "route_session/operations.rs"]
 mod operations;
+
+#[path = "route_session/source.rs"]
+mod source;
+
+#[cfg(test)]
+#[path = "route_session/source_tests.rs"]
+mod source_tests;

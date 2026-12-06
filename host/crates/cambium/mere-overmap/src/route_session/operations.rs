@@ -72,6 +72,9 @@ impl MereRouteSession {
             saved_attention: Default::default(),
             read_only: false,
             material: None,
+            source: None,
+            stamp: 0,
+            reader: false,
             records: HashMap::new(),
             inspected: None,
             transient_layout: None,
@@ -97,9 +100,6 @@ impl MereRouteSession {
     pub fn records(&self) -> &HashMap<String, chirograph::PortableCardV1> {
         &self.records
     }
-    pub fn read_only(&self) -> bool {
-        self.read_only
-    }
     pub fn view_saved(&self) -> bool {
         let Some(key) = self.focus_key() else {
             return false;
@@ -114,7 +114,7 @@ impl MereRouteSession {
                 .saved_view
                 .strategy
                 .as_deref()
-                .unwrap_or("spectral.default")
+                .unwrap_or(self.default_layout())
                 == self.model.layout
     }
     pub fn focus_instance(&self) -> Option<String> {
@@ -317,6 +317,7 @@ impl MereRouteSession {
         self.saved_attention = Default::default();
         self.read_only = false;
         self.material = None;
+        self.source = None;
         self.records.clear();
         self.inspected = None;
         self.transient_layout = None;
@@ -550,7 +551,8 @@ impl MereRouteSession {
                             .get(&self.view_name())
                             .cloned()
                             .unwrap_or_default();
-                        self.read_only = material.read_only;
+                        self.read_only = material.read_only || self.reader;
+                        self.hydrate(&material)?;
                         self.material = Some(material);
                     },
                     (Task::MergeMedia(..), Outcome::MediaResource(resource)) => {

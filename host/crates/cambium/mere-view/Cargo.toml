@@ -13,6 +13,11 @@ publish = true
 
 [features]
 front-canvas = ["cartography/canvas", "cartography/meaning"]
+# The force engine in process, so a host can let the front graph's physics
+# run (the model's `physics` setting).
+front-physics = ["front-canvas", "cartography/physics-engine"]
+# Image faces decoded on the front canvas.
+front-images = ["front-canvas", "cartography/image-decode"]
 # Subgraph derivation (moved from `mere`, D54) needs incipit's forme and Serde;
 # off, mere-view's cone stays free of taffy and petgraph.
 subgraph = ["incipit/arrangement", "dep:serde", "dep:serde_json"]
@@ -58,6 +63,7 @@ tracing = { workspace = true, optional = true }
 uxtree = { workspace = true, optional = true }
 
 [dev-dependencies]
+pandect.workspace = true
 scenograph = { workspace = true, features = ["editor"] }
 cartography = { workspace = true, features = ["canvas", "physics-engine"] }
 serde_json.workspace = true

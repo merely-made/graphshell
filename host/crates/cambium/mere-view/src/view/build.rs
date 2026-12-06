@@ -98,6 +98,10 @@ where
                 "data-graph",
                 if model.hide_graph { "hidden" } else { "shown" },
             )
-            .attr("data-sessions", model.placement.token()),
+            .attr("data-sessions", model.placement.token())
+            .attr(
+                "data-read-only",
+                model.source.as_ref().is_some_and(|s| s.read_only).to_string(),
+            ),
     )
 }

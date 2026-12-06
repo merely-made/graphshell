@@ -50,16 +50,13 @@ impl MereRouteSession {
                 {
                     self.inspected = None;
                 }
-                self.model.layouts = vec![
-                    ("spectral.default".into(), "Spectral".into()),
-                    ("grid.default".into(), "Grid".into()),
-                    ("phyllotaxis.default".into(), "Spiral".into()),
-                ];
-                self.model.layout = "spectral.default".into();
+                self.fill_source();
+                // The saved scene keeps the owner's own placement.
                 if let Some(strategy) = self
                     .transient_layout
                     .as_ref()
                     .or(self.saved_view.strategy.as_ref())
+                    .filter(|id| id.as_str() != mere_view::SAVED_SCENE_LAYOUT)
                 {
                     self.model.layout = strategy.clone();
                     let positions = mere_view::lay_out(&self.model.graph, strategy, 1280, 720);

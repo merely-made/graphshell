@@ -29,7 +29,17 @@ pub struct MereViewModel {
     /// past it they collapse into one "+N" node. `None` takes
     /// [`DEFAULT_MAX_ARCHIVE_NODES`](crate::DEFAULT_MAX_ARCHIVE_NODES), 3.
     pub max_archive_nodes: Option<usize>,
+    /// The list and accessibility projection of the graph. With a `source`,
+    /// derive it from that graph ([`GraphSource::graph_model`]).
+    ///
+    /// [`GraphSource::graph_model`]: crate::GraphSource::graph_model
     pub graph: GraphModel,
+    /// The graph itself, when the host has it: the front canvas draws it at
+    /// full fidelity, on its saved scene or by the chosen arrangement.
+    pub source: Option<crate::GraphSource>,
+    /// Run the front canvas's physics on the graph: a host setting. Without
+    /// the `front-physics` feature the engine is absent and this does nothing.
+    pub physics: bool,
     /// The layout in use: one of cartography's graph-only strategy ids.
     pub layout: String,
     /// The layouts the host offers, as `(id, label)`. Empty offers no switch.
