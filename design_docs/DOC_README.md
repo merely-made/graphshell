@@ -76,7 +76,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [guest_runtime_plan](graphshell_docs/implementation_strategy/2026-11-21_guest_runtime_plan.md): **P0 to P7 met but P4's native run**; where wasm guests run when Wasmtime's compiler cannot (the browser's engine, Pulley).
 - [mere_cli_plan](graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md): **plan, 2026-11-21; nothing built**; the `mere` query tool rebuilt on graphshell-host.
 - [hosting_relay_plan](graphshell_docs/implementation_strategy/2026-12-06_hosting_relay_plan.md): **P1's relay built, P2 to P4 met; D1 ruled, D2 open**; the hosting contract's R1 to R7 in six phases.
-- [uxtree_follow_ons](graphshell_docs/implementation_strategy/2026-12-06_uxtree_follow_ons.md): **plan, 2026-12-06; nothing built**; the browser runtime gate and three unruled questions left by the archived uxtree spine plan.
+- [uxtree_spine_plan](graphshell_docs/implementation_strategy/2026-12-06_uxtree_spine_plan.md): **D1 to D10 ruled and built; U1 to U4 open**; the browser runtime gate and three unruled questions, with the archived plan's constraints and rulings carried under the same keys.
 - [scenograph_lane_follow_ons](graphshell_docs/implementation_strategy/2026-12-06_scenograph_lane_follow_ons.md): **plan, 2026-12-06; not re-checked**; Woodshed Stage rendering, backdrops, the scene register, arrangement plumbing and the held lanes, cut from the archived lane dispatch.
 
 ### Research (`graphshell_docs/research/`)
