@@ -59,9 +59,23 @@ fn descriptor(session: &ProjectionSession) -> EndpointDescriptor {
 
 /// An endpoint with one card resource, one oversized one, and an intent
 /// that advances the scene and raises a notice.
+///
+/// Given a channel with [`FixtureEndpoint::signalled`], it also blocks for a
+/// notice: each `(epoch, revision)` sent is raised on the waiting session.
 #[derive(Default)]
 pub struct FixtureEndpoint {
     notices: VecDeque<CarrierNotice>,
+    signals: Option<std::sync::mpsc::Receiver<(u64, u64)>>,
+}
+
+impl FixtureEndpoint {
+    /// A fixture whose notice wait blocks on `signals`.
+    pub fn signalled(signals: std::sync::mpsc::Receiver<(u64, u64)>) -> Self {
+        Self {
+            notices: VecDeque::new(),
+            signals: Some(signals),
+        }
+    }
 }
 
 impl ProjectionCatalog for FixtureEndpoint {
@@ -158,6 +172,21 @@ impl ProjectionNoticeSource for FixtureEndpoint {
     type Error = String;
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, String> {
         Ok(self.notices.pop_front())
+    }
+
+    fn wait_notice(
+        &mut self,
+        session: &ProjectionSession,
+    ) -> Result<Option<CarrierNotice>, String> {
+        let Some(signals) = &self.signals else {
+            return Ok(None);
+        };
+        // A closed channel cannot wake anyone: fall back to polling.
+        Ok(signals.recv().ok().map(|(epoch, revision)| CarrierNotice {
+            session: session.clone(),
+            epoch: SceneEpoch(epoch),
+            revision: Revision(revision),
+        }))
     }
 }
 

@@ -11,9 +11,9 @@ use std::fmt::Display;
 use std::time::Duration;
 
 use chirograph::{
-    CarrierFailure, ContentHash, FailureKind, IntentInvocation, Keyframe, ProjectionRequest,
-    ProjectionSession, ResourceChunkRequest, ResourceRequest, SessionOpen, SessionOpened,
-    SessionStatus,
+    CarrierFailure, CarrierNotice, ContentHash, FailureKind, IntentInvocation, Keyframe,
+    ProjectionRequest, ProjectionSession, ResourceChunkRequest, ResourceRequest, SessionOpen,
+    SessionOpened, SessionStatus,
 };
 use script_wire::Serve;
 
@@ -50,10 +50,11 @@ pub struct WitServer<E, G> {
     pub gate: G,
     sessions: BTreeMap<u64, Opened>,
     next: u64,
+    polls: u64,
 }
 
-/// How often [`Handler::session_wait_notice`] polls the endpoint, which
-/// offers no blocking wait of its own.
+/// How often [`Handler::session_wait_notice`] polls an endpoint that offers
+/// no blocking wait of its own.
 const NOTICE_POLL: Duration = Duration::from_millis(5);
 
 impl<E, G> WitServer<E, G> {
@@ -63,12 +64,18 @@ impl<E, G> WitServer<E, G> {
             gate,
             sessions: BTreeMap::new(),
             next: 1,
+            polls: 0,
         }
     }
 
     /// The sessions still open.
     pub fn open_sessions(&self) -> usize {
         self.sessions.len()
+    }
+
+    /// How many times a notice wait has slept for want of a blocking wait.
+    pub fn notice_polls(&self) -> u64 {
+        self.polls
     }
 }
 
@@ -85,10 +92,6 @@ where
         server.gate.closed(&opened.id);
     }
     ended
-}
-
-fn refused(e: impl Display) -> Failure {
-    Failure::Refused(e.to_string())
 }
 
 /// An endpoint's typed failure in WIT's terms: a lapse keeps its status
@@ -126,15 +129,23 @@ where
 
     /// Move the endpoint's notices into their sessions' queues.
     fn collect_notices(&mut self) -> Result<(), Failure> {
-        while let Some(n) = self.endpoint.poll_notice().map_err(refused)? {
-            if let Some(o) = self.sessions.values_mut().find(|o| o.id == n.session) {
-                o.notices.push_back(Notice {
-                    epoch: n.epoch.0,
-                    revision: n.revision.0,
-                });
-            }
+        while let Some(n) = self
+            .endpoint
+            .poll_notice()
+            .map_err(|e| crossed(<E as ProjectionNoticeSource>::failure(&e)))?
+        {
+            self.queue(n);
         }
         Ok(())
+    }
+
+    fn queue(&mut self, n: CarrierNotice) {
+        if let Some(o) = self.sessions.values_mut().find(|o| o.id == n.session) {
+            o.notices.push_back(Notice {
+                epoch: n.epoch.0,
+                revision: n.revision.0,
+            });
+        }
     }
 
     fn next_notice(&mut self, id: &ProjectionSession) -> Result<Option<Notice>, Failure> {
@@ -291,12 +302,24 @@ where
 
     fn session_wait_notice(&mut self, this: &Session) -> Result<Notice, Failure> {
         loop {
-            // Rechecked each round, so a revocation ends the wait.
+            // Rechecked each round, so a revocation ends the wait. A
+            // revocation that lands while the endpoint blocks shows when the
+            // endpoint returns.
             let id = self.admit(this)?;
             if let Some(n) = self.next_notice(&id)? {
                 return Ok(n);
             }
-            std::thread::sleep(NOTICE_POLL);
+            match self
+                .endpoint
+                .wait_notice(&id)
+                .map_err(|e| crossed(<E as ProjectionNoticeSource>::failure(&e)))?
+            {
+                Some(n) => self.queue(n),
+                None => {
+                    self.polls += 1;
+                    std::thread::sleep(NOTICE_POLL);
+                },
+            }
         }
     }
 

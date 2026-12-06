@@ -511,6 +511,37 @@ impl<K: Connect> IntentSink for Relay<K> {
 impl<K: Connect> ProjectionNoticeSource for Relay<K> {
     type Error = RelayError;
 
+    fn failure(error: &RelayError) -> CarrierFailure {
+        error.failure()
+    }
+
+    /// Blocks on the guest carrier behind `session` alone; other sessions'
+    /// notices wait until it returns.
+    fn wait_notice(
+        &mut self,
+        session: &ProjectionSession,
+    ) -> Result<Option<CarrierNotice>, RelayError> {
+        let leg = self
+            .legs
+            .get_mut(session)
+            .ok_or_else(|| RelayError::unheld(session))?;
+        if let Some(ended) = &leg.ended {
+            return Err(ended.clone().into());
+        }
+        match leg.carrier.wait_for_notice() {
+            Ok(notice) => Ok(Some(CarrierNotice {
+                session: session.clone(),
+                ..notice
+            })),
+            Err(error) => {
+                if !matches!(error, CarrierError::Refused(_)) {
+                    leg.ended = Some(error.clone());
+                }
+                Err(error.into())
+            },
+        }
+    }
+
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, RelayError> {
         for (outer, leg) in &mut self.legs {
             if leg.ended.is_some() {

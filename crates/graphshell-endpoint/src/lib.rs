@@ -32,9 +32,10 @@ mod projection_contract {
     use chirograph::{
         CarrierFailure, CarrierNotice, CarrierRequest, CarrierRequestBody, CarrierResponse,
         CarrierResponseBody, EndpointDescriptor, IntentInvocation, IntentResult,
-        LiveViewReferenceV1, ProjectionRequest, ProjectionSnapshot, QueryRequest, QueryResponse,
-        ResourceChunkRequest, ResourceChunkResponse, ResourceRequest, ResourceResponse,
-        ResumeReply, ResumeRequest, RetainedPagesRequest, RetainedPagesResponse, SessionOpen,
+        LiveViewReferenceV1, ProjectionRequest, ProjectionSession, ProjectionSnapshot,
+        QueryRequest, QueryResponse, ResourceChunkRequest, ResourceChunkResponse, ResourceRequest,
+        ResourceResponse, ResumeReply, ResumeRequest, RetainedPagesRequest, RetainedPagesResponse,
+        SessionOpen,
     };
 
     /// Everything a carrier needs from an endpoint to serve the common verbs.
@@ -166,7 +167,25 @@ mod projection_contract {
     pub trait ProjectionNoticeSource {
         type Error;
 
+        /// As [`ProjectionSource::failure`].
+        fn failure(error: &Self::Error) -> CarrierFailure
+        where
+            Self::Error: Display,
+        {
+            CarrierFailure::refused(error.to_string())
+        }
+
         fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, Self::Error>;
+
+        /// Block until a notice arrives, for `session` or another. `None`
+        /// means this source cannot block and the caller polls instead,
+        /// which is the default (hosting relay P4).
+        fn wait_notice(
+            &mut self,
+            _session: &ProjectionSession,
+        ) -> Result<Option<CarrierNotice>, Self::Error> {
+            Ok(None)
+        }
     }
 
     /// The write boundary. Implementations validate revision and authority before

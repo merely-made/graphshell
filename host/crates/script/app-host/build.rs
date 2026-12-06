@@ -28,6 +28,9 @@ const GUESTS: &[(&str, &str, &[&str])] = &[
         &[
         ],
     ),
+    // The projection-relay test guest (hosting relay P4) serves the session
+    // it imports through graphshell-endpoint's relay.
+    ("guest-relay", "relay_guest.wasm", &[]),
     // The settings test guest (capability door K1, D22) runs settings-wit's
     // call script over the imported settings interface.
     (

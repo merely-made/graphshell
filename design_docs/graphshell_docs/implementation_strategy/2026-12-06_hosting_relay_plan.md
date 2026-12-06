@@ -1,7 +1,7 @@
 # Hosting relay plan
 
 **Status (2026-12-06):** in progress. P1's relay runs on real WIT carriers;
-P2 and P3 are met; P1's resident adoption and P4 to P6 are open. D1 ruled; D2
+P2 to P4 are met; P1's resident adoption, P5 and P6 are open. D1 ruled; D2
 open.
 
 Governed by [the hosting contract](../technical_architecture/2026-12-06_hosting_contract.md).
@@ -106,6 +106,30 @@ Done when the fixture relay component, run by the WIT host, passes the
 transcript, and an inner notice wakes the outer host's `wait-notice` with no
 sleep loop at any level.
 
+**Met 2026-12-06**, with the limits below.
+
+- `ProjectionNoticeSource::wait_notice(session)` blocks, defaulted to
+  `None` (the caller polls). No deadline: a wait ends with a notice, a
+  lapse, or the channel. `WitServer` asks it before sleeping and counts the
+  sleeps it still takes (`notice_polls`). `Relay` waits on the one guest
+  carrier behind the session.
+- `world projection-relay` imports and exports `projection-session`.
+  `app-host/guest-relay` is the fixture component: the same `WitServer`,
+  over a `GatedRelay` whose carriers run on its imports. app-host's
+  `tests/relay.rs` hosts it and runs the call script against its export;
+  the transcript matches the native one. The relay's own door does the
+  revoking there; the imported provider never revokes.
+- `tests/relay_over_wit.rs` shows the no-polling wake natively: a notice
+  raised in the guest fixture reaches the host through the relay over OS
+  pipes, and neither server slept.
+
+Limits: the inner side of the component test is a native provider reached
+through the component's imports, not a second component. The no-polling
+proof is native; inside the component the wait reaches the host's native
+server, which polls a fixture that cannot block. A relay waiting on one
+session holds every other session on it until the wait ends, and a door
+revocation during a wait shows only when the wait returns.
+
 ### P5. Naming the mount (R1)
 
 A scene item shown as `LivePane` can be filled by a named projection. Needs
@@ -189,6 +213,8 @@ Open for Mark:
   `WitServer`, `Calls` and `WitCarrier`; the fixture endpoint answers queries.
 - 2026-12-06. P2: typed `CarrierFailure`, relay `failure` overrides, WIT lapse
   on the first call, plain-word WIT faults.
+- 2026-12-06. P4: blocking notice wait, `projection-relay` world, relay
+  guest component and its transcript test.
 - 2026-12-06. Review fixes: `GatedRelay` puts the server's own door in front
   of the relay (admit and mint the id first, recheck door then guest, close
   both); WIT `failure` gains `disconnected`; session-free asks; the call

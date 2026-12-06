@@ -226,3 +226,66 @@ fn the_relays_own_door_admits_and_revokes() {
         "the guest session closed with the channel"
     );
 }
+
+#[test]
+fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
+    use std::sync::{Arc, Mutex, mpsc};
+
+    let (signal, signals) = mpsc::channel();
+    let signals = Arc::new(Mutex::new(Some(signals)));
+    let (polls_out, polls) = mpsc::channel::<u64>();
+    let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
+    let relay = std::thread::spawn(move || {
+        let connect = move |host: Option<&HostSession>| {
+            let (client, end) = script_wire::pipe::pair(MAX_FRAME)
+                .map_err(|error| CarrierError::Disconnected(error.to_string()))?;
+            // Discovery gets a plain fixture; the one host session gets the
+            // fixture that blocks for a signal.
+            let endpoint = match host {
+                Some(_) => FixtureEndpoint::signalled(
+                    signals.lock().unwrap().take().expect("one host session"),
+                ),
+                None => FixtureEndpoint::default(),
+            };
+            let polls = polls_out.clone();
+            std::thread::spawn(move || {
+                let mut guest = WitServer::new(endpoint, CountdownGate::new(usize::MAX));
+                let _ = serve(&mut guest, end);
+                let _ = polls.send(guest.notice_polls());
+            });
+            Ok::<_, CarrierError>(WitCarrier::new(Calls::new(client)))
+        };
+        let shared = SharedRelay::new(Relay::discover("relay", connect).expect("discovery"));
+        let gate = GatedRelay {
+            relay: shared.clone(),
+            door: CountdownGate::new(usize::MAX),
+        };
+        let mut server = WitServer::new(shared, gate);
+        serve(&mut server, end).expect("the channel ends cleanly");
+        server.notice_polls()
+    });
+    let mut host = WitCarrier::new(Calls::new(client));
+    let session = session_of(
+        host.request(open(&[PresentationCapability::PortableCard]))
+            .unwrap(),
+    );
+    let waker = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        signal.send((5, 9)).unwrap();
+    });
+    let notice = host.wait_for_notice().unwrap();
+    assert_eq!(notice.session, session);
+    assert_eq!(
+        (notice.epoch, notice.revision),
+        (SceneEpoch(5), Revision(9))
+    );
+    waker.join().unwrap();
+    drop(host);
+    assert_eq!(relay.join().unwrap(), 0, "the relay's server never slept");
+    let guest_polls: Vec<u64> = polls.iter().collect();
+    assert!(!guest_polls.is_empty());
+    assert!(
+        guest_polls.iter().all(|&p| p == 0),
+        "a guest server slept: {guest_polls:?}"
+    );
+}

@@ -551,6 +551,14 @@ world projection-provider {
     export projection-session;
 }
 
+/// A projection relay (hosting contract, R7): a component that hosts the
+/// projection session it imports and offers it again, one guest session per
+/// host session. A guest that hosts a guest.
+world projection-relay {
+    import projection-session;
+    export projection-session;
+}
+
 /// A settings owner's revisioned contract (capability door K1, D22): the
 /// WIT form of `mere-surface-api`'s `RevisionedSettingsProvider`. A read is
 /// one coherent snapshot of a settings reference with each setting's guard;

@@ -16,9 +16,9 @@ use std::rc::Rc;
 
 use chirograph::{
     CarrierFailure, CarrierNotice, EndpointDescriptor, IntentInvocation, IntentResult,
-    ProjectionRequest, ProjectionSnapshot, QueryRequest, QueryResponse, ResourceChunkRequest,
-    ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest,
-    RetainedPagesRequest, RetainedPagesResponse,
+    ProjectionRequest, ProjectionSession, ProjectionSnapshot, QueryRequest, QueryResponse,
+    ResourceChunkRequest, ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply,
+    ResumeRequest, RetainedPagesRequest, RetainedPagesResponse,
 };
 
 use super::{Connect, Relay, RelayError};
@@ -110,8 +110,17 @@ impl<K: Connect> IntentSink for SharedRelay<K> {
 
 impl<K: Connect> ProjectionNoticeSource for SharedRelay<K> {
     type Error = RelayError;
+    fn failure(error: &RelayError) -> CarrierFailure {
+        error.failure()
+    }
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, RelayError> {
         self.0.borrow_mut().poll_notice()
+    }
+    fn wait_notice(
+        &mut self,
+        session: &ProjectionSession,
+    ) -> Result<Option<CarrierNotice>, RelayError> {
+        self.0.borrow_mut().wait_notice(session)
     }
 }
 

@@ -99,10 +99,10 @@ A host that re-offers a guest is a **relay**. A relay must:
 | R1 | Missing. `sceno::Representation::LivePane` is a presentation rung with no reference to what fills it; cartography gives it a focus frame. `LiveViewReferenceV1` exists but nothing places one in a scene. |
 | R2 | Partly. `graphshell_endpoint::relay::Relay` re-offers a guest, one guest session per host, with session ids mapped both ways (2026-12-06). `graphshell-door`'s `ResidentMereProxy` still forwards one fixed route by hand. |
 | R3 | Partly. The app offers path passes host-asserted viewer context only. Nothing checks attenuation across a second level, because there is no second level. |
-| R4 | Partly. Push exists on admitted carriers. Over WIT, `take-notice` is a poll, and `wait-notice` parks one call per session while `WitServer` polls the endpoint every 5 ms underneath; the endpoint traits have no blocking notice form. |
+| R4 | Partly. Push exists on admitted carriers. Over WIT, `take-notice` is a poll. `wait-notice` blocks through a relay with no polling when the endpoint underneath can block (`ProjectionNoticeSource::wait_notice`); an endpoint that cannot is still polled every 5 ms (hosting relay plan, P4). |
 | R5 | Met for relays: `CarrierFailure` carries the kind and a from-beyond flag, and `relay::Relay` reports both (hosting relay plan, P2). WIT's `failure` carries `disconnected`. A resume failure still crosses stdio and local carriers as a refusal. |
 | R6 | Missing. |
-| R7 | Partly. The WIT session covers every session verb since 2026-12-06. `projection-provider` only exports `projection-session`; only app-host's test world imports it, and no world does both (hosting relay plan, P4). |
+| R7 | Met for one level. `projection-relay` imports and exports `projection-session`, and a fixture relay component passes the native transcript (hosting relay plan, P4). No component yet hosts another component. |
 
 Implementations beside their own truth today: Turnstone, Knot, Isocosm and
 Cleromancy outside this repository; the resident and fixtures inside it.
