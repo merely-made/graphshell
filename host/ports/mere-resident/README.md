@@ -5,7 +5,8 @@ Djinn is Mere's local desktop resident. It composes the owner-held parts of a
 personal device: Personae authority, Graphshell's local browser
 and application brokers, personal sync,
 [Knot's](https://github.com/merely-made/knot-editor) source/sync/evidence custody,
-per-profile Castellan custody, and the shared physical blob store.
+per-profile Castellan custody (held by `djinn-custodian` under the owner's own
+account; Djinn is its client and never holds the vault), and the shared physical blob store.
 
 For the desktop workflow, see [Browse and share a mere in Djinn](mere-graph.md).
 
@@ -147,7 +148,7 @@ Selecting a mere from **Browse meres** opens the same read-only graph.
 
 On Linux, `install-linux.sh` takes prebuilt Djinn and `personae-vault`
 binaries. It installs a systemd user unit, enabled at login, without building
-on the target or replacing its existing `ssh-agent`. The optional last two
+on the target. The optional last two
 arguments set the resident's memory ceiling and CPU quota:
 
 ```sh
@@ -215,8 +216,9 @@ fingerprints locally before pinning the host at the peer.
 Windows' native identity unlock uses desktop Windows Hello with a visible
 parent window owned by Djinn. Its UI thread keeps that window responsive
 while Castellan verifies presence; the parent closes when verification ends.
-The SSH agent cannot unlock the vault over its wire. After a lock, use the
-resident's native unlock action before retrying SSH.
+There is no SSH agent to unlock: after a lock, use the resident's native
+unlock action, or `djinn --unlock` at a terminal, and `djinn --lock` locks
+from one. Fleet login uses the desktop's own agent with a certificate file.
 
 These scripts establish SSH execution and custody. The Iroh SSH proxy,
 cross-device CA approval, and fleet pairing ceremony remain work in the

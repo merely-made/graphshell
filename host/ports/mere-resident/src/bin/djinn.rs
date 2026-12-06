@@ -1069,6 +1069,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         sync: None,
         connections: Vec::new(),
         services: None,
+        profile_mismatch: None,
     })
     .with_events(events.clone());
     let stop = StopSignal::default();
@@ -1135,9 +1136,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             Arc::new(move || tokio::task::block_in_place(|| personae.lock_vault()))
         }),
     };
-    let mut lock_state = personae.lock_state();
-    let initial_lock = *lock_state.borrow_and_update();
-    status.update(|status| status.lock = initial_lock.into());
+    let mut lock_state = mere_resident::status_profile::follow(&personae, &status);
 
     let app_dir = owner_settings::default_app_dir();
     #[cfg(feature = "personal-sync")]

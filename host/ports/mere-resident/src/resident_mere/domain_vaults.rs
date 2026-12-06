@@ -53,7 +53,7 @@ impl MereRoutes {
             let host = match clients.get(path) {
                 Some(host) => host.clone(),
                 None => {
-                    let host = RemoteHost::connect(InstalledCustodian::from_path(path, true)?)?;
+                    let host = RemoteHost::connect(InstalledCustodian::from_path(path)?)?;
                     clients.insert(path.clone(), host.clone());
                     host
                 },

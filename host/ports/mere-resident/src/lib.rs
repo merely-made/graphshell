@@ -66,6 +66,7 @@ pub mod resident_site;
 pub mod moot_site;
 pub mod resident_services;
 pub mod resident_status;
+pub mod status_profile;
 pub mod persona_settings_store;
 pub mod settings;
 pub mod settings_store;

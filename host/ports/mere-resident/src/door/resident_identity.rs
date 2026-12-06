@@ -91,6 +91,7 @@ pub(crate) mod test_support {
             vault: VaultView {
                 protection: VaultProtectionView::Ephemeral,
                 lock: VaultLockView::Unlocked,
+                profile_mismatch: None,
             },
             profiles: Vec::new(),
             carry: CarryView::default(),

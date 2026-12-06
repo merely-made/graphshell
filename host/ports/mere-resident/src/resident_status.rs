@@ -154,84 +154,14 @@ pub struct ResidentStatusV1 {
     /// them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub services: Option<crate::resident_services::ServicesV1>,
-}
-
-/// One admitted application connection, as status reports it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AppConnectionV1 {
-    pub app: String,
-    pub route: String,
-    /// What the label rests on: development mode, a macOS signature, a
-    /// Windows image (the same-user posture of a path) or a process Djinn
-    /// launched.
-    pub identity: ostiary::declaration::IdentityBasis,
-    /// The OS account of the peer, where the OS said.
+    /// An unlocked custodian holds another profile than `--profile` asked
+    /// for: identity stays pending until the profile intent switches it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub peer: Option<String>,
+    pub profile_mismatch: Option<crate::status_profile::ProfileMismatchV1>,
 }
 
-/// Keeps [`ResidentStatusV1::connections`] current: the door enters each
-/// connection it admits, and the entry leaves when the connection ends.
-#[derive(Clone)]
-pub struct ConnectionLedger {
-    status: ResidentStatusSource,
-    entries: Arc<std::sync::Mutex<(u64, std::collections::BTreeMap<u64, AppConnectionV1>)>>,
-}
-
-/// An entry in the ledger, removed when dropped.
-pub struct LedgerEntry {
-    ledger: ConnectionLedger,
-    id: u64,
-}
-
-impl ConnectionLedger {
-    pub fn new(status: ResidentStatusSource) -> Self {
-        Self {
-            status,
-            entries: Arc::default(),
-        }
-    }
-
-    /// Enter `connection` until the returned entry is dropped.
-    pub fn enter(&self, connection: AppConnectionV1) -> LedgerEntry {
-        let id = {
-            let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-            entries.0 += 1;
-            let id = entries.0;
-            entries.1.insert(id, connection);
-            id
-        };
-        self.publish();
-        LedgerEntry {
-            ledger: self.clone(),
-            id,
-        }
-    }
-
-    fn publish(&self) {
-        let connections: Vec<_> = self
-            .entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .1
-            .values()
-            .cloned()
-            .collect();
-        self.status.update(|status| status.connections = connections);
-    }
-}
-
-impl Drop for LedgerEntry {
-    fn drop(&mut self) {
-        self.ledger
-            .entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .1
-            .remove(&self.id);
-        self.ledger.publish();
-    }
-}
+mod connections;
+pub use connections::{AppConnectionV1, ConnectionLedger, LedgerEntry};
 
 /// The status the resident keeps current and the route reads.
 #[derive(Clone)]

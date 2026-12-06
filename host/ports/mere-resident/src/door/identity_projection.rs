@@ -109,14 +109,25 @@ pub fn project_identity(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProje
 }
 
 fn project_cards(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProjectionCard> {
+    let mut vault_values = vec![
+        value("Protection", protection_label(snapshot.vault.protection)),
+        value("State", lock_label(snapshot.vault.lock)),
+    ];
+    if let Some(found) = &snapshot.vault.profile_mismatch {
+        // The unlock is held; the profile intent below switches it.
+        vault_values.push(value(
+            "Profile",
+            format!(
+                "the custodian holds {}, this resident was started for {}: identity is pending until you switch the profile",
+                found.held, found.wanted
+            ),
+        ));
+    }
     let mut cards = vec![IdentityProjectionCard {
         key: "identity:vault".to_string(),
         card: PortableCardV1 {
             title: "Identity vault".to_string(),
-            values: vec![
-                value("Protection", protection_label(snapshot.vault.protection)),
-                value("State", lock_label(snapshot.vault.lock)),
-            ],
+            values: vault_values,
             badges: vec!["Personae".to_string(), "native authority".to_string()],
             media: Vec::new(),
         },
@@ -405,6 +416,7 @@ mod tests {
             vault: VaultView {
                 protection: VaultProtectionView::OsProtected,
                 lock: VaultLockView::Unlocked,
+                profile_mismatch: None,
             },
             profiles: Vec::new(),
             carry: CarryView::default(),

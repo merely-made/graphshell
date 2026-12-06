@@ -28,6 +28,7 @@ mod mdns_first_contact_two_instance;
 mod native_confirmation_windows;
 mod passphrase_change;
 mod pre_p4_policy_file;
+mod profile_mismatch_view;
 mod published_site;
 mod resident_tasks;
 mod residue_verdict_classifier;
