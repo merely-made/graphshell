@@ -207,6 +207,12 @@ interface projection-session {
         resume: func(request: payload) -> result<payload, failure>;
         /// `IntentCall` in, `IntentResult` out.
         intent: func(call: payload) -> result<payload, failure>;
+        /// `QueryRequest` in, one `QueryResponse` page out (graphshell:mere-cli
+        /// D4). An endpoint that holds no dataset refuses.
+        query: func(request: payload) -> result<payload, failure>;
+        /// `RetainedPagesRequest` in, `RetainedPagesResponse` out. An endpoint
+        /// that keeps no page text refuses.
+        retained-pages: func(request: payload) -> result<payload, failure>;
         /// Going away, but keep the session resumable.
         suspend: func() -> result<_, failure>;
         /// A queued notice, if any. Never blocks.

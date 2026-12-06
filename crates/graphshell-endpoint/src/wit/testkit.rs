@@ -14,7 +14,8 @@ use chirograph::{
     CachePolicy, CapabilityProfile, Carrier, CarrierNotice, CarrierRequestBody, ContentHash,
     EndpointDescriptor, EngineRevision, IntentInvocation, IntentResult, PresentationCapability,
     PresentationManifest, ProjectionAck, ProjectionOffer, ProjectionRequest, ProjectionSession,
-    ProjectionSnapshot, ProtocolVersion, ResourceChunkRequest, ResourceRequest, ResourceResponse,
+    PreparedQueryResult, ProjectionSnapshot, ProtocolVersion, QueryRequest, QueryResponse,
+    ResourceChunkRequest, ResourceRequest, ResourceResponse,
     ResumeReply, ResumeRequest, Revision, SceneEpoch, SceneSnapshot, SessionOpen, SessionOpened,
     SessionStatus,
 };
@@ -94,6 +95,14 @@ impl PresentationSource for FixtureEndpoint {
             return Err("unknown resource".into());
         };
         Ok(ResourceResponse::new(request.session, bytes))
+    }
+
+    /// One variable, one row, whatever the query says.
+    fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, String> {
+        PreparedQueryResult::new(vec!["x".into()], vec![vec![Some("1".into())]])
+            .page(&request)
+            .map(Some)
+            .map_err(|error| error.to_string())
     }
 }
 

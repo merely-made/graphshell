@@ -102,7 +102,7 @@ A host that re-offers a guest is a **relay**. A relay must:
 | R4 | Partly. Push exists on admitted carriers. Over WIT, `take-notice` is a poll, and `wait-notice` parks one call per session while `WitServer` polls the endpoint every 5 ms underneath; the endpoint traits have no blocking notice form. |
 | R5 | Not met. The WIT carrier flattens `malformed` and `too-large` into a refusal string, and `dispatch_common` flattens every endpoint error for the next level (rule 5). `relay::RelayError` keeps the kind inside a relay. |
 | R6 | Missing. |
-| R7 | Missing. `projection-provider` only exports `projection-session`; no world imports it, though `WitCarrier` can already run over a component's imports. The WIT session lacks `Query` and `RetainedPages`. |
+| R7 | Partly. The WIT session covers every session verb since 2026-12-06. `projection-provider` only exports `projection-session`; no world imports it, though `WitCarrier` can already run over a component's imports. |
 
 Implementations beside their own truth today: Turnstone, Knot, Isocosm and
 Cleromancy outside this repository; the resident and fixtures inside it.

@@ -1,7 +1,7 @@
 # Hosting relay plan
 
-**Status (2026-12-06):** in progress. P1's adapter is built and tested in the
-contract root; its resident adoption, and P2 to P6, are open. D1 ruled; D2 open.
+**Status (2026-12-06):** in progress. P1's relay runs on real WIT carriers and
+P3 is met; P1's resident adoption, P2 and P4 to P6 are open. D1 ruled; D2 open.
 
 Governed by [the hosting contract](../technical_architecture/2026-12-06_hosting_contract.md).
 This plan builds what that note's R1 to R7 require and `main` lacks: a host that
@@ -60,7 +60,9 @@ no `format!("{f:?}")` is left on a failure path in `wit/carrier.rs`.
 and the `script-wire` golden file are regenerated.
 
 Done when the WIT carrier passes the same transcript as the local carrier for
-every verb in `CarrierRequestBody`.
+every verb in `CarrierRequestBody`. **Met 2026-12-06** for the two missing
+verbs: `tests/wit_verbs.rs` reads a query page and a refused retained-pages
+read over OS pipes, and the relay passes both through.
 
 ### P4. A wasm guest that hosts (R7, second half; R4)
 
@@ -153,3 +155,5 @@ Open for Mark:
 - 2026-12-06. P1: `relay::Relay`, one guest session per host, and its tests.
 - 2026-12-06. P1: `SharedRelay`, the relay on real WIT carriers, version clamp,
   host context for `Connect`, `Relay::suspend`.
+- 2026-12-06. P3: `query` and `retained-pages` on the WIT session, through
+  `WitServer`, `Calls` and `WitCarrier`; the fixture endpoint answers queries.

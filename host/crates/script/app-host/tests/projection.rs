@@ -138,6 +138,18 @@ impl ps::HostSession for Host {
         let s = self.session(&s);
         self.server.session_intent(&s, call).map_err(wire)
     }
+    fn query(&mut self, s: Resource<SessionRep>, request: Vec<u8>) -> Result<Vec<u8>, ps::Failure> {
+        let s = self.session(&s);
+        self.server.session_query(&s, request).map_err(wire)
+    }
+    fn retained_pages(
+        &mut self,
+        s: Resource<SessionRep>,
+        request: Vec<u8>,
+    ) -> Result<Vec<u8>, ps::Failure> {
+        let s = self.session(&s);
+        self.server.session_retained_pages(&s, request).map_err(wire)
+    }
     fn suspend(&mut self, s: Resource<SessionRep>) -> Result<(), ps::Failure> {
         let s = self.session(&s);
         self.server.session_suspend(&s).map_err(wire)

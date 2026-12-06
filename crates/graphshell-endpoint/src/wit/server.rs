@@ -11,8 +11,9 @@ use std::fmt::Display;
 use std::time::Duration;
 
 use chirograph::{
-    ContentHash, IntentInvocation, Keyframe, ProjectionRequest, ProjectionSession, ResourceChunkRequest,
-    ResourceRequest, ResumeRequest, SessionOpen, SessionOpened,
+    ContentHash, IntentInvocation, Keyframe, ProjectionRequest, ProjectionSession, QueryRequest,
+    ResourceChunkRequest, ResourceRequest, RetainedPagesRequest, ResumeRequest, SessionOpen,
+    SessionOpened,
 };
 use script_wire::Serve;
 
@@ -239,6 +240,44 @@ where
             })
             .map_err(refused)?;
         payload::encode(&result)
+    }
+
+    fn session_query(&mut self, this: &Session, request: Vec<u8>) -> Result<Vec<u8>, Failure> {
+        let session = self.admit(this)?;
+        let request: QueryRequest = payload::decode(&request)?;
+        if request.session != session {
+            return Err(Failure::Refused(format!(
+                "session {} is not this resource's",
+                request.session.0
+            )));
+        }
+        let page = self
+            .endpoint
+            .query(request)
+            .map_err(refused)?
+            .ok_or_else(|| Failure::Refused("this endpoint holds no dataset".into()))?;
+        payload::encode(&page)
+    }
+
+    fn session_retained_pages(
+        &mut self,
+        this: &Session,
+        request: Vec<u8>,
+    ) -> Result<Vec<u8>, Failure> {
+        let session = self.admit(this)?;
+        let request: RetainedPagesRequest = payload::decode(&request)?;
+        if request.session != session {
+            return Err(Failure::Refused(format!(
+                "session {} is not this resource's",
+                request.session.0
+            )));
+        }
+        let pages = self
+            .endpoint
+            .retained_pages(request)
+            .map_err(refused)?
+            .ok_or_else(|| Failure::Refused("this endpoint retains no page text".into()))?;
+        payload::encode(&pages)
     }
 
     fn session_suspend(&mut self, this: &Session) -> Result<(), Failure> {

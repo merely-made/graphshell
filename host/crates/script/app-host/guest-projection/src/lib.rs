@@ -67,6 +67,12 @@ impl SessionCalls for Imports {
     fn intent(&mut self, s: &ps::Session, call: Vec<u8>) -> Result<Vec<u8>, Fault> {
         s.intent(&call).map_err(|f| native(f).into())
     }
+    fn query(&mut self, s: &ps::Session, request: Vec<u8>) -> Result<Vec<u8>, Fault> {
+        s.query(&request).map_err(|f| native(f).into())
+    }
+    fn retained_pages(&mut self, s: &ps::Session, request: Vec<u8>) -> Result<Vec<u8>, Fault> {
+        s.retained_pages(&request).map_err(|f| native(f).into())
+    }
     fn suspend(&mut self, s: &ps::Session) -> Result<(), Fault> {
         s.suspend().map_err(|f| native(f).into())
     }
