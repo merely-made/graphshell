@@ -59,10 +59,8 @@ pub fn find_binary(beside: Option<&Path>, root: Option<&Path>) -> Result<PathBuf
         })
 }
 
-fn reachable(root: &Path) -> bool {
-    InstalledCustodian::from_path(&custody_wire::place::client_file(root))
-        .and_then(|installed| crate::custodian_unlock::open_client(&installed))
-        .is_ok()
+fn reachable() -> bool {
+    matches!(InstalledCustodian::load(), Ok(Some(installed)) if crate::custodian_unlock::open_client(&installed).is_ok())
 }
 
 fn setup(binary: &Path) -> Result<(), String> {
@@ -118,12 +116,12 @@ pub fn ensure_started() -> Result<Option<String>, String> {
         return Ok(None);
     }
     let root = custody_wire::place::root().ok_or("the owner's profile directory is not known")?;
-    if reachable(&root) {
+    if reachable() {
         return Ok(None);
     }
     let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
     let binary = find_binary(beside.as_deref(), Some(&root))?;
-    let configured = custody_wire::place::config_file(&root).is_file() && custody_wire::place::client_file(&root).is_file();
+    let configured = dramatis_resident::custodian::installed_path().is_file();
     if !configured {
         if cfg!(target_os = "macos") {
             return Err("the custodian is not installed; run install-macos.sh".into());
@@ -134,7 +132,7 @@ pub fn ensure_started() -> Result<Option<String>, String> {
     let (mut child, note) = spawn_detached(&binary, &log, &root)?;
     let deadline = Instant::now() + READY;
     while Instant::now() < deadline {
-        if reachable(&root) {
+        if reachable() {
             return Ok(note);
         }
         if let Ok(Some(status)) = child.try_wait() {

@@ -1761,6 +1761,12 @@ area = "The stack"
 summary = "Each viewer's pane kind is mod:<id>, titled as its project is, and follows the project list frame by frame."
 plans = ["mod-projects"]
 
+[decisions."node-body-face-model D1"]
+title = "Per-node overrides key by member, pruned (Mark, 2026-10-25)"
+source = "design_docs/archive_docs/2026-11-14/2026-06-23_node_body_face_model_plan.md"
+archived = true
+summary = "Per-node overrides key by member Uuid and are pruned when the member leaves; a reused slot starts clean."
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"
