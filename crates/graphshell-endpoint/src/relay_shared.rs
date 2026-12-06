@@ -1,0 +1,137 @@
+// Copyright 2026 Mark Alan Boykin
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+// SPDX-License-Identifier: MPL-2.0
+
+//! One relay as both an endpoint and a session gate.
+//!
+//! A server such as `WitServer` holds its endpoint and its gate apart, while a
+//! relay's sessions are both: the gate opens them and the endpoint serves
+//! them. [`SharedRelay`] is a handle to one [`Relay`], cloned into both places.
+//! Single-threaded on purpose, as a server and its channel are.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use chirograph::{
+    CarrierNotice, EndpointDescriptor, IntentInvocation, IntentResult, ProjectionRequest,
+    ProjectionSnapshot, QueryRequest, QueryResponse, ResourceChunkRequest, ResourceChunkResponse,
+    ResourceRequest, ResourceResponse, RetainedPagesRequest, RetainedPagesResponse, ResumeReply,
+    ResumeRequest,
+};
+
+use super::{Connect, Relay, RelayError};
+use crate::{
+    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
+    ResumableProjectionSource,
+};
+
+/// A handle to one relay, for a server that wants an endpoint and a gate.
+pub struct SharedRelay<K: Connect>(Rc<RefCell<Relay<K>>>);
+
+impl<K: Connect> Clone for SharedRelay<K> {
+    fn clone(&self) -> Self {
+        Self(Rc::clone(&self.0))
+    }
+}
+
+impl<K: Connect> SharedRelay<K> {
+    pub fn new(relay: Relay<K>) -> Self {
+        Self(Rc::new(RefCell::new(relay)))
+    }
+
+    /// The relay itself, for a caller that inspects or closes sessions.
+    pub fn relay(&self) -> &RefCell<Relay<K>> {
+        &self.0
+    }
+}
+
+impl<K: Connect> ProjectionCatalog for SharedRelay<K> {
+    fn describe(&self) -> EndpointDescriptor {
+        self.0.borrow().describe()
+    }
+}
+
+impl<K: Connect> ProjectionSource for SharedRelay<K> {
+    type Error = RelayError;
+    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, RelayError> {
+        self.0.borrow_mut().snapshot(request)
+    }
+}
+
+impl<K: Connect> PresentationSource for SharedRelay<K> {
+    type Error = RelayError;
+    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, RelayError> {
+        self.0.borrow_mut().resource(request)
+    }
+    fn resource_chunk(
+        &mut self,
+        request: ResourceChunkRequest,
+    ) -> Result<ResourceChunkResponse, RelayError> {
+        self.0.borrow_mut().resource_chunk(request)
+    }
+    fn retained_pages(
+        &mut self,
+        request: RetainedPagesRequest,
+    ) -> Result<Option<RetainedPagesResponse>, RelayError> {
+        self.0.borrow_mut().retained_pages(request)
+    }
+    fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, RelayError> {
+        self.0.borrow_mut().query(request)
+    }
+}
+
+impl<K: Connect> ResumableProjectionSource for SharedRelay<K> {
+    type Error = RelayError;
+    fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, RelayError> {
+        self.0.borrow_mut().resume(request)
+    }
+}
+
+impl<K: Connect> IntentSink for SharedRelay<K> {
+    type Error = RelayError;
+    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, RelayError> {
+        self.0.borrow_mut().invoke(intent)
+    }
+}
+
+impl<K: Connect> ProjectionNoticeSource for SharedRelay<K> {
+    type Error = RelayError;
+    fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, RelayError> {
+        self.0.borrow_mut().poll_notice()
+    }
+}
+
+/// The relay as a WIT server's gate: opening a session opens a guest session,
+/// a guest's lapse is the session's lapse at the next recheck, and a channel
+/// that ends closes the guest sessions it opened (D19).
+#[cfg(feature = "wit")]
+mod gate {
+    use chirograph::{CarrierError, ProjectionSession, SessionOpen, SessionOpened, SessionStatus};
+
+    use super::{Connect, RelayError, SharedRelay};
+    use crate::wit::{Failure, SessionGate};
+
+    fn failure(error: RelayError) -> Failure {
+        match error.0 {
+            CarrierError::Lapsed(SessionStatus::Expired) => Failure::Expired,
+            CarrierError::Lapsed(_) => Failure::Revoked,
+            other => Failure::Refused(other.message().to_string()),
+        }
+    }
+
+    impl<K: Connect> SessionGate for SharedRelay<K> {
+        fn open(&mut self, open: SessionOpen) -> Result<(ProjectionSession, SessionOpened), Failure> {
+            self.0.borrow_mut().open(open).map_err(failure)
+        }
+
+        fn recheck(&mut self, session: &ProjectionSession) -> Result<(), Failure> {
+            self.0.borrow().status(session).map_err(failure)
+        }
+
+        fn closed(&mut self, session: &ProjectionSession) {
+            self.0.borrow_mut().close(session);
+        }
+    }
+}

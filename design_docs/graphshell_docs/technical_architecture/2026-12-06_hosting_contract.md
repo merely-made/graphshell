@@ -15,7 +15,7 @@ endpoints, carriers or nesting, this one wins and the other is corrected.
 - **Host.** A role, as guest is: whatever opens a session on an endpoint, acts
   on what it gets and sends intents back. In the resident and the applications
   that is `graphshell-client`'s state with a Cambium view; in a relay it is a
-  `CarrierEndpoint`, which shows nothing and offers the session onward.
+  `Relay`, which shows nothing and offers the session onward.
 - **Guest.** An endpoint as seen by the host that mounts it. Guest is a role,
   not a kind of program: the same endpoint is a guest to every host that mounts
   it.
@@ -66,7 +66,9 @@ A host that re-offers a guest is a **relay**. A relay must:
 
 - **R1. Name the mount.** A scene item can say which projection fills it: the
   endpoint (by route, never by address), the offer, and a grant scoped to that
-  session. The opaque `LiveViewReferenceV1`, resolved by the producer's
+  session. The host asks the guest for it per scene item, keyed by the item's
+  `SourceRef`; the scene itself carries no address or grant (hosting relay D1).
+  The opaque `LiveViewReferenceV1`, resolved by the producer's
   `LiveViewReferenceGate`, is the existing shape to build on.
 - **R2. Forward generically.** One adapter turns any admitted session into an
   endpoint: requests in, the inner session's answers out. No per-application
@@ -95,9 +97,9 @@ A host that re-offers a guest is a **relay**. A relay must:
 | Rule | State on `main` |
 |---|---|
 | R1 | Missing. `sceno::Representation::LivePane` is a presentation rung with no reference to what fills it; cartography gives it a focus frame. `LiveViewReferenceV1` exists but nothing places one in a scene. |
-| R2 | Partly. `graphshell_endpoint::relay::CarrierEndpoint` turns any carrier into an endpoint (2026-12-06). `graphshell-door`'s `ResidentMereProxy` still forwards one fixed route by hand. |
+| R2 | Partly. `graphshell_endpoint::relay::Relay` re-offers a guest, one guest session per host, with session ids mapped both ways (2026-12-06). `graphshell-door`'s `ResidentMereProxy` still forwards one fixed route by hand. |
 | R3 | Partly. The app offers path passes host-asserted viewer context only. Nothing checks attenuation across a second level, because there is no second level. |
-| R4 | Partly. Push exists on admitted carriers. Over WIT, `take-notice` is a poll and `wait-notice` parks one call per session until a notice comes. |
+| R4 | Partly. Push exists on admitted carriers. Over WIT, `take-notice` is a poll, and `wait-notice` parks one call per session while `WitServer` polls the endpoint every 5 ms underneath; the endpoint traits have no blocking notice form. |
 | R5 | Not met. The WIT carrier flattens `malformed` and `too-large` into a refusal string, and `dispatch_common` flattens every endpoint error for the next level (rule 5). `relay::RelayError` keeps the kind inside a relay. |
 | R6 | Missing. |
 | R7 | Missing. `projection-provider` only exports `projection-session`; no world imports it, though `WitCarrier` can already run over a component's imports. The WIT session lacks `Query` and `RetainedPages`. |

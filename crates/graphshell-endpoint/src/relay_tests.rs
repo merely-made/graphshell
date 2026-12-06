@@ -4,35 +4,44 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! A guest hosted twice: a fixture behind an in-process carrier, relayed by
-//! [`CarrierEndpoint`], behind a second in-process carrier. What the outer
-//! host sees must be what a direct host sees.
+//! A guest behind carriers that, like the WIT carrier, adopt one session and
+//! refuse any other, relayed to several hosts and through a second relay.
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use chirograph::{
-    CachePolicy, ContentHash, IntentInvocation, PresentationManifest, ProjectionOffer,
-    ProtocolVersion, ProjectionSession, Revision, SceneEpoch, SceneSnapshot,
+    CachePolicy, CapabilityProfile, CarrierRequest, ContentHash, PresentationCapability,
+    PresentationManifest, ProjectionAck, ProjectionOffer, ProtocolVersion, Revision, SceneEpoch,
+    SceneSnapshot, SessionStatus,
 };
 use sceno::{Arrangement, InstanceId, Scene, Score, Spiral};
 
 use super::*;
-use crate::local::LocalCarrier;
+use crate::dispatch_common;
 
 const CARD: &[u8] = b"a card the guest serves";
 
-fn session() -> ProjectionSession {
-    ProjectionSession("guest".into())
+fn score() -> Score {
+    Score::new(Arrangement::Spiral(Spiral::default()))
 }
 
-fn request() -> ProjectionRequest {
-    ProjectionRequest {
-        version: ProtocolVersion::V1,
-        session: session(),
-        score: Score::new(Arrangement::Spiral(Spiral::default())),
+fn offer(session: &ProjectionSession) -> EndpointDescriptor {
+    EndpointDescriptor {
+        label: "guest".into(),
+        projections: vec![ProjectionOffer {
+            label: "spiral".into(),
+            request: ProjectionRequest {
+                version: ProtocolVersion::V1,
+                session: session.clone(),
+                score: score(),
+            },
+        }],
     }
 }
 
-/// One projection, one resource, and an intent that advances the scene and
-/// raises a notice.
+/// One projection, one resource, and an intent that raises a notice on the
+/// session it was sent on.
 #[derive(Default)]
 struct Guest {
     notices: Vec<CarrierNotice>,
@@ -40,13 +49,7 @@ struct Guest {
 
 impl ProjectionCatalog for Guest {
     fn describe(&self) -> EndpointDescriptor {
-        EndpointDescriptor {
-            label: "guest".into(),
-            projections: vec![ProjectionOffer {
-                label: "spiral".into(),
-                request: request(),
-            }],
-        }
+        offer(&ProjectionSession("guest:unopened".into()))
     }
 }
 
@@ -78,9 +81,6 @@ impl PresentationSource for Guest {
 impl IntentSink for Guest {
     type Error = String;
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
-        if intent.observed_revision != Revision(1) {
-            return Ok(IntentResult::stale(SceneEpoch(1), Revision(2)));
-        }
         self.notices.push(CarrierNotice {
             session: intent.session,
             epoch: SceneEpoch(1),
@@ -100,7 +100,7 @@ impl ProjectionNoticeSource for Guest {
 impl ResumableProjectionSource for Guest {
     type Error = String;
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
-        Ok(ResumeReply::Current(chirograph::ProjectionAck {
+        Ok(ResumeReply::Current(ProjectionAck {
             session: request.session,
             epoch: request.epoch,
             revision: request.revision,
@@ -108,96 +108,310 @@ impl ResumableProjectionSource for Guest {
     }
 }
 
-fn direct() -> impl Carrier {
-    LocalCarrier::new(Guest::default(), |guest: &mut Guest, request| {
-        guest.resume(request)
-    })
+/// What a test can see of, and do to, one carrier it handed out.
+#[derive(Default)]
+struct Probe {
+    /// Set to make every later request fail this way.
+    fate: Option<CarrierError>,
+    capabilities: Vec<CapabilityProfile>,
+    closed: bool,
+    requests: usize,
 }
 
-/// The guest seen through one relay: the inner carrier wrapped as an
-/// endpoint, served again over an outer carrier.
-fn relayed() -> impl Carrier {
-    let relay = CarrierEndpoint::discover(direct()).expect("the guest answers discovery");
-    LocalCarrier::new(relay, |relay: &mut CarrierEndpoint<_>, request| {
-        relay.resume(request).map_err(|error| error.to_string())
-    })
+type OpenFn<E> = Box<dyn FnMut(&mut E, SessionOpen) -> Result<SessionOpened, CarrierError>>;
+
+/// An endpoint served over a carrier with a session plane. Like
+/// `WitCarrier::same`, it adopts the session it opened and refuses any other.
+struct Served<E> {
+    endpoint: Rc<RefCell<E>>,
+    open: OpenFn<E>,
+    session: Option<ProjectionSession>,
+    probe: Rc<RefCell<Probe>>,
 }
 
-fn intent(revision: u64) -> CarrierRequestBody {
-    CarrierRequestBody::Intent(IntentInvocation {
-        session: session(),
+fn session_of(body: &CarrierRequestBody) -> Option<&ProjectionSession> {
+    match body {
+        CarrierRequestBody::Snapshot(request) => Some(&request.session),
+        CarrierRequestBody::Resource(request) => Some(&request.session),
+        CarrierRequestBody::ResourceChunk(request) => Some(&request.session),
+        CarrierRequestBody::Resume(request) => Some(&request.session),
+        CarrierRequestBody::Intent(intent) => Some(&intent.session),
+        CarrierRequestBody::Query(request) => Some(&request.session),
+        CarrierRequestBody::RetainedPages(request) => Some(&request.session),
+        _ => None,
+    }
+}
+
+impl<E> Carrier for Served<E>
+where
+    E: crate::CompleteEndpoint + ResumableProjectionSource + ProjectionNoticeSource,
+    <E as ProjectionSource>::Error: std::fmt::Display,
+    <E as PresentationSource>::Error: std::fmt::Display,
+    <E as IntentSink>::Error: std::fmt::Display,
+    <E as ResumableProjectionSource>::Error: std::fmt::Display,
+{
+    fn request(&mut self, body: CarrierRequestBody) -> Result<CarrierResponseBody, CarrierError> {
+        let mut probe = self.probe.borrow_mut();
+        probe.requests += 1;
+        if let Some(fate) = &probe.fate {
+            return Err(fate.clone());
+        }
+        match body {
+            CarrierRequestBody::Open(open) => {
+                probe.capabilities.push(open.capabilities.clone());
+                let opened = (self.open)(&mut *self.endpoint.borrow_mut(), *open)?;
+                self.session = Some(opened.descriptor.projections[0].request.session.clone());
+                Ok(CarrierResponseBody::Opened(Box::new(opened)))
+            },
+            CarrierRequestBody::Close => {
+                probe.closed = true;
+                Ok(CarrierResponseBody::Closed)
+            },
+            body => {
+                if session_of(&body) != self.session.as_ref() {
+                    return Err(CarrierError::Refused(format!(
+                        "session {:?} is not this carrier's {:?}",
+                        session_of(&body),
+                        self.session
+                    )));
+                }
+                let response = dispatch_common(
+                    &mut *self.endpoint.borrow_mut(),
+                    CarrierRequest { id: 1, body },
+                    &mut |endpoint: &mut E, request| {
+                        endpoint.resume(request).map_err(|error| error.to_string())
+                    },
+                )
+                .map_err(|_| CarrierError::Refused("session plane".into()))?;
+                response
+                    .body
+                    .map_err(|failure| CarrierError::Refused(failure.message))
+            },
+        }
+    }
+
+    fn take_notice(&mut self) -> Option<CarrierNotice> {
+        // A shared endpoint's notice for another carrier's session is
+        // dropped here; the tests that share one raise a single notice.
+        let notice = self.endpoint.borrow_mut().poll_notice().ok().flatten()?;
+        (Some(&notice.session) == self.session.as_ref()).then_some(notice)
+    }
+
+    fn wait_for_notice(&mut self) -> Result<CarrierNotice, CarrierError> {
+        self.take_notice()
+            .ok_or_else(|| CarrierError::Refused("no pending notice".into()))
+    }
+
+    fn shutdown(&mut self) -> Result<(), CarrierError> {
+        Ok(())
+    }
+}
+
+type Probes = Rc<RefCell<Vec<Rc<RefCell<Probe>>>>>;
+
+/// A guest whose sessions are `guest:<n>`, one carrier per session, each
+/// with its own guest state so notices cannot cross between carriers.
+fn guest_connect(
+    probes: Probes,
+) -> impl FnMut(Option<&HostSession>) -> Result<Served<Guest>, CarrierError> {
+    let minted = Rc::new(RefCell::new(0_u64));
+    move |_: Option<&HostSession>| {
+        let probe = Rc::new(RefCell::new(Probe::default()));
+        probes.borrow_mut().push(probe.clone());
+        let minted = minted.clone();
+        Ok(Served {
+            endpoint: Rc::new(RefCell::new(Guest::default())),
+            open: Box::new(move |_: &mut Guest, open: SessionOpen| {
+                *minted.borrow_mut() += 1;
+                let id = ProjectionSession(format!("guest:{}", minted.borrow()));
+                Ok(SessionOpened {
+                    version: open.version,
+                    descriptor: offer(&id),
+                    status: SessionStatus::Live,
+                    expires_at_ms: None,
+                })
+            }),
+            session: None,
+            probe,
+        })
+    }
+}
+
+fn open(capabilities: &[PresentationCapability]) -> SessionOpen {
+    SessionOpen {
+        version: ProtocolVersion::V1,
+        capabilities: CapabilityProfile::new(capabilities.iter().copied()),
+    }
+}
+
+fn snapshot(session: &ProjectionSession) -> ProjectionRequest {
+    ProjectionRequest {
+        version: ProtocolVersion::V1,
+        session: session.clone(),
+        score: score(),
+    }
+}
+
+fn intent(session: &ProjectionSession) -> IntentInvocation {
+    IntentInvocation {
+        session: session.clone(),
         target: InstanceId(0),
         observed_epoch: SceneEpoch(1),
-        observed_revision: Revision(revision),
+        observed_revision: Revision(1),
         intent: "select".into(),
         payload: Vec::new(),
-    })
+    }
 }
 
-fn fetch(bytes: &[u8]) -> CarrierRequestBody {
-    CarrierRequestBody::Resource(ResourceRequest {
-        session: session(),
-        resource: ContentHash::of(bytes),
-    })
-}
-
-/// The verbs a host uses, in order, each answer written down.
-fn transcript(carrier: &mut impl Carrier) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut ask = |carrier: &mut dyn Carrier, body| {
-        lines.push(format!("{:?}", carrier.request(body)));
-    };
-    ask(carrier, CarrierRequestBody::Discover);
-    ask(carrier, CarrierRequestBody::Snapshot(request()));
-    ask(carrier, fetch(CARD));
-    ask(carrier, fetch(b"absent"));
-    ask(carrier, intent(1));
-    ask(carrier, intent(7));
-    ask(
-        carrier,
-        CarrierRequestBody::Resume(ResumeRequest::new(session(), SceneEpoch(1), Revision(2))),
-    );
-    lines.push(format!("{:?}", carrier.take_notice()));
-    lines.push(format!("{:?}", carrier.take_notice()));
-    lines
+fn relay() -> (Relay<impl Connect<Carrier = Served<Guest>>>, Probes) {
+    let probes = Probes::default();
+    let relay = Relay::discover("relay", guest_connect(probes.clone())).unwrap();
+    (relay, probes)
 }
 
 #[test]
-fn a_relayed_guest_answers_as_the_guest_does() {
-    let direct = transcript(&mut direct());
-    let relayed = transcript(&mut relayed());
-    assert_eq!(direct, relayed);
-    assert!(direct[1].starts_with("Ok(Snapshot("), "{}", direct[1]);
-    assert!(direct[7].contains("Revision(2)"), "the notice crossed: {}", direct[7]);
-    assert_eq!(direct[8], "None", "a notice is delivered once");
+fn two_hosts_get_their_own_sessions_and_their_own_answers() {
+    let (mut relay, _) = relay();
+    let (a, opened_a) = relay.open(open(&[PresentationCapability::PortableCard])).unwrap();
+    let (b, _) = relay.open(open(&[PresentationCapability::PortableCard])).unwrap();
+    assert_ne!(a, b);
+    assert_eq!(opened_a.descriptor.projections[0].request.session, a, "the offer names the outer id");
+    assert_eq!(relay.snapshot(snapshot(&a)).unwrap().session, a);
+    assert_eq!(relay.snapshot(snapshot(&b)).unwrap().session, b);
+    let card = relay
+        .resource(ResourceRequest {
+            session: b.clone(),
+            resource: ContentHash::of(CARD),
+        })
+        .unwrap();
+    assert_eq!((card.session, card.bytes.as_slice()), (b, CARD));
 }
 
 #[test]
-fn a_guest_relayed_twice_still_answers_as_the_guest_does() {
-    let twice = CarrierEndpoint::discover(relayed()).expect("the relay answers discovery");
-    let mut outer = LocalCarrier::new(twice, |relay: &mut CarrierEndpoint<_>, request| {
-        relay.resume(request).map_err(|error| error.to_string())
-    });
-    assert_eq!(transcript(&mut direct()), transcript(&mut outer));
+fn a_notice_reaches_the_host_whose_session_raised_it() {
+    let (mut relay, _) = relay();
+    let (a, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
+    let (b, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
+    assert!(matches!(relay.invoke(intent(&b)).unwrap(), IntentResult::Accepted));
+    let notice = relay.poll_notice().unwrap().expect("the notice crossed");
+    assert_eq!(notice.session, b);
+    assert_eq!(notice.revision, Revision(2));
+    assert_eq!(relay.poll_notice().unwrap(), None, "delivered once");
+    assert_ne!(notice.session, a);
 }
 
 #[test]
-fn a_refusal_behind_a_relay_stays_a_refusal() {
-    let error = relayed().request(fetch(b"absent")).unwrap_err();
-    assert!(error.message().contains("unknown resource"), "{error}");
-    assert!(!error.is_disconnected(), "a guest saying no leaves the session intact");
+fn the_hosts_capabilities_reach_the_guest() {
+    let (mut relay, probes) = relay();
+    relay.open(open(&[PresentationCapability::EditableText])).unwrap();
+    let probes = probes.borrow();
+    let seen = &probes.last().unwrap().borrow().capabilities;
+    assert_eq!(seen, &vec![CapabilityProfile::new([PresentationCapability::EditableText])]);
 }
 
 #[test]
-fn the_relay_offers_what_the_guest_offers() {
-    let relay = CarrierEndpoint::discover(direct()).unwrap();
-    assert_eq!(relay.describe(), Guest::default().describe());
-}
-
-#[test]
-fn a_relayed_refusal_of_a_query_is_passed_on_not_swallowed() {
-    let error = relayed()
-        .request(CarrierRequestBody::Query(QueryRequest::first(session(), "ASK {}")))
+fn a_guest_refusal_stays_a_refusal_and_the_session_goes_on() {
+    let (mut relay, _) = relay();
+    let (a, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
+    let refused = relay
+        .resource(ResourceRequest {
+            session: a.clone(),
+            resource: ContentHash::of(b"absent"),
+        })
         .unwrap_err();
-    assert!(error.message().contains("holds no dataset"), "{error}");
+    assert_eq!(refused, RelayError(CarrierError::Refused("unknown resource".into())));
+    assert!(relay.snapshot(snapshot(&a)).is_ok(), "a refusal leaves the session live");
+}
+
+#[test]
+fn a_guest_disconnection_ends_that_session_only() {
+    let (mut relay, probes) = relay();
+    let (a, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
+    let (b, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
+    let probe_a = probes.borrow()[1].clone();
+    probe_a.borrow_mut().fate = Some(CarrierError::Disconnected("guest gone".into()));
+    let error = relay.snapshot(snapshot(&a)).unwrap_err();
+    assert!(error.carrier_error().is_disconnected(), "{error:?}");
+    let asked = probe_a.borrow().requests;
+    let again = relay.invoke(intent(&a)).unwrap_err();
+    assert!(again.carrier_error().is_disconnected(), "repeated: {again:?}");
+    assert_eq!(probe_a.borrow().requests, asked, "an ended session is not asked again");
+    assert!(relay.snapshot(snapshot(&b)).is_ok(), "the other host is untouched");
+}
+
+#[test]
+fn a_guest_lapse_reaches_the_host_as_a_lapse() {
+    let (mut relay, probes) = relay();
+    let (a, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
+    probes.borrow()[1].borrow_mut().fate = Some(CarrierError::Lapsed(SessionStatus::Revoked));
+    let error = relay.snapshot(snapshot(&a)).unwrap_err();
+    assert_eq!(error.carrier_error().lapse(), Some(SessionStatus::Revoked));
+    let again = relay.resume(ResumeRequest::new(a, SceneEpoch(1), Revision(1))).unwrap_err();
+    assert_eq!(again.carrier_error().lapse(), Some(SessionStatus::Revoked));
+}
+
+#[test]
+fn a_session_the_relay_never_opened_is_refused() {
+    let (mut relay, _) = relay();
+    let error = relay
+        .snapshot(snapshot(&ProjectionSession("relay:9".into())))
+        .unwrap_err();
+    assert!(matches!(error.carrier_error(), CarrierError::Refused(_)), "{error:?}");
+}
+
+#[test]
+fn resume_answers_under_the_outer_session() {
+    let (mut relay, _) = relay();
+    let (a, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
+    match relay.resume(ResumeRequest::new(a.clone(), SceneEpoch(1), Revision(1))).unwrap() {
+        ResumeReply::Current(ack) => assert_eq!(ack.session, a),
+        other => panic!("expected current, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_newer_host_is_answered_in_the_relays_version() {
+    let (mut relay, _) = relay();
+    let newer = SessionOpen {
+        version: ProtocolVersion { major: 1, minor: 9 },
+        capabilities: CapabilityProfile::new([PresentationCapability::Image]),
+    };
+    let (_, opened) = relay.open(newer).unwrap();
+    assert_eq!(opened.version, ProtocolVersion::V1);
+}
+
+#[test]
+fn closing_closes_the_guest_session() {
+    let (mut relay, probes) = relay();
+    let (a, _) = relay.open(open(&[PresentationCapability::Image])).unwrap();
+    relay.close(&a);
+    assert!(probes.borrow()[1].borrow().closed);
+    assert_eq!(relay.open_sessions(), 0);
+}
+
+#[test]
+fn a_relay_of_a_relay_keeps_hosts_apart() {
+    let (inner, _) = relay();
+    let inner = Rc::new(RefCell::new(inner));
+    let connect = {
+        let inner = inner.clone();
+        move |_: Option<&HostSession>| {
+            Ok(Served {
+                endpoint: inner.clone(),
+                open: Box::new(|relay: &mut Relay<_>, open| {
+                    relay.open(open).map(|(_, opened)| opened).map_err(|error| error.0)
+                }),
+                session: None,
+                probe: Rc::default(),
+            })
+        }
+    };
+    let mut outer = Relay::discover("outer", connect).unwrap();
+    let (a, _) = outer.open(open(&[PresentationCapability::Image])).unwrap();
+    let (b, _) = outer.open(open(&[PresentationCapability::Image])).unwrap();
+    assert_eq!(inner.borrow().open_sessions(), 2, "one inner session per outer one");
+    assert_eq!(outer.snapshot(snapshot(&a)).unwrap().session, a);
+    outer.invoke(intent(&a)).unwrap();
+    assert_eq!(outer.poll_notice().unwrap().map(|n| n.session), Some(a));
+    assert!(outer.snapshot(snapshot(&b)).is_ok());
 }

@@ -11,15 +11,31 @@ re-offers what it mounts, on every carrier, wasm included.
 
 ### P1. One adapter from carrier to endpoint (R2)
 
-`graphshell_endpoint::relay::CarrierEndpoint<C: Carrier>` implements every
-endpoint trait by forwarding to the carrier, with `CarrierError` as its error
-and the descriptor read once at discovery. Behind the `relay` feature.
+`graphshell_endpoint::relay::Relay` answers its hosts as an endpoint and
+holds one guest session, on its own carrier, for each session it opens for
+them. It mints its own session ids and maps them both ways in every request,
+answer and notice. It opens each guest session with the host's `SessionOpen`,
+so the host's capabilities reach the guest, and speaks no newer protocol
+version than its own build, since it decodes and re-encodes everything.
+`Connect` is told which host session it is opening for. `SharedRelay` makes
+one relay both the endpoint and the session gate a `WitServer` needs, so a
+channel that ends closes its guest sessions. Its error, `RelayError`, keeps the
+carrier's kind; a disconnection or lapse ends that outer session and repeats
+for every later call on it. Behind the `relay` feature.
 
 Done when:
-- a guest relayed once, and relayed twice, gives the same transcript as the
-  guest hosted directly, notices included (`relay_tests.rs`); **met 2026-12-06**;
+- two hosts on one relay, and a relay of a relay, keep separate sessions and
+  notices against a guest carrier that refuses any session but its own; a
+  guest's disconnection or lapse reaches the host as one and ends only that
+  session; the host's capabilities reach the guest (`relay_tests.rs`);
+  **met 2026-12-06**;
+- a relay served by `WitServer`, reached by hosts through `WitCarrier`, with
+  the fixture guest behind its own `WitServer` over OS pipes: capabilities,
+  snapshot, resource, intent and notice cross; two sessions on one channel stay
+  apart; the channel's end closes the guest sessions; a guest revocation
+  reaches the host as a lapse (`tests/relay_over_wit.rs`); **met 2026-12-06**;
 - `graphshell-door`'s `ResidentMereProxy` keeps its worker thread and becomes a
-  `Carrier` wrapped in `CarrierEndpoint`, with no per-verb forwarding left and
+  `Connect` behind a `Relay`, with no per-verb forwarding left and
   `host/` tests unchanged.
 
 ### P2. Typed failures across a relay (R5)
@@ -30,6 +46,9 @@ a kind (refused, disconnected, lapsed) and a flag saying the failure came from
 beyond the answering relay, never which hop, in a protocol 1.4 that older peers
 read as refused. The WIT carrier stops writing `Failure` as a Debug string:
 `malformed` becomes a disconnection and `too-large` a refusal in plain words.
+
+The guest's session id is carried on `SessionOpened` in the same version.
+Today a relay, like every host, reads it from the first offer.
 
 Done when an inner disconnection reaches a host two relays up as a
 disconnection marked as from beyond, a 1.3 peer still decodes the failure, and
@@ -45,13 +64,19 @@ every verb in `CarrierRequestBody`.
 
 ### P4. A wasm guest that hosts (R7, second half; R4)
 
+`WitServer::session_wait_notice` waits by polling the endpoint every 5 ms,
+because `ProjectionNoticeSource` offers no blocking form. A relay therefore
+polls at every level. `ProjectionNoticeSource` gains a wait with a deadline,
+defaulted to the poll, which a relay answers by waiting on its guest carriers.
+
+
 A `projection-relay` world imports and exports `projection-session`. A fixture
-component wraps the session it imports in `CarrierEndpoint` (through
+component relays the session it imports with `Relay` (through
 `WitCarrier` over its imports) and exports it.
 
 Done when the fixture relay component, run by the WIT host, passes the
-transcript, and an inner notice arrives at the outer host without an extra poll
-loop in the relay.
+transcript, and an inner notice wakes the outer host's `wait-notice` with no
+sleep loop at any level.
 
 ### P5. Naming the mount (R1)
 
@@ -69,6 +94,18 @@ Needs ruling D2.
 
 Done when a two-relay loop is refused at open, depth 5 is refused under the
 default, and a relay cannot widen an inner grant.
+
+### Open beside the phases
+
+- A guest session that dies is found only on the next host call; a relay
+  should watch its guest carriers and end the outer session itself.
+- A host that vanishes without `Close` leaves its guest session open unless
+  its server reports the end; `WitServer` does (D19), the stdio and local
+  carriers have no session plane to report it.
+- `Relay::suspend` forwards `Suspend`; `WitServer` does not call it yet.
+- Over WIT, the first call that meets a guest revocation still arrives as a
+  refusal, because `WitServer` writes endpoint errors as `refused`; the lapse
+  shows from the next call's recheck (P2).
 
 ## Decisions
 
@@ -101,6 +138,18 @@ Open for Mark:
   (`crates/graphshell-endpoint/src/wit/mod.rs`), so P4 needs a world, not a new
   carrier.
 
+- 2026-12-06. The first adapter forwarded outer session ids to the guest
+  unchanged. `WitCarrier::same` (`wit/carrier.rs`) adopts the first id it sees
+  and refuses any other, and `WitServer::collect_notices` drops notices for
+  sessions it does not hold, so a second host broke and its notices vanished
+  (found in review). Sessions are now mapped per host.
+
+- 2026-12-06. `WitServer` holds its endpoint and its gate apart, while a
+  relay's sessions belong to both; `SharedRelay` is one relay cloned into both
+  places (found in review).
+
 ## Progress
 
-- 2026-12-06. P1: `relay::CarrierEndpoint` and its tests.
+- 2026-12-06. P1: `relay::Relay`, one guest session per host, and its tests.
+- 2026-12-06. P1: `SharedRelay`, the relay on real WIT carriers, version clamp,
+  host context for `Connect`, `Relay::suspend`.
