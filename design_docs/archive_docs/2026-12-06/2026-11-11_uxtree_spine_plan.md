@@ -1,6 +1,6 @@
 # uxtree spine plan: a federated tree with one envelope
 
-> **Archived 2026-12-06.** Open, deferred and incomplete parts, with the constraints and rulings word for word, moved to [the continued plan](../../graphshell_docs/implementation_strategy/2026-12-06_uxtree_spine_plan.md).
+> **Archived 2026-12-06.** Open, deferred and incomplete parts moved to [the continued plan](../../graphshell_docs/implementation_strategy/2026-12-06_uxtree_spine_plan.md). Its rulings D1 to D10 stay declared from here, marked archived in `decisions.toml`.
 
 **Status:** 2026-11-19. P0 to P11 landed. P7 landed on Graphshell at `9f3537ac` and on
 Turnstone at `c47ba17a`. P8 landed on Mere at `49d7d473a` and on Graphshell at `4b2ef6c3`.
