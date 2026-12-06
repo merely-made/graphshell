@@ -68,8 +68,6 @@ fn snapshot(locked: bool) -> Snapshot {
                 entry("work", "Work", false),
             ],
         },
-        unassigned: vec![],
-        cards: vec![],
     }
 }
 

@@ -21,8 +21,7 @@ use ostiary::app_admission::AppId;
 use ostiary::declaration::{AppDeclaration, NamePattern};
 use graphshell_door::blob_door::{BLOB_CUSTODY_ROUTE, BlobDoorClient, BlobDoorError, MigrationState};
 use dramatis::view::{
-    AgentListenerView, CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView,
-    VaultView,
+    CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView, VaultView,
 };
 use ostiary::route::ResidentEndpointRoute;
 use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
@@ -60,13 +59,9 @@ impl IdentityAuthority for FixtureResident {
             vault: VaultView {
                 protection: VaultProtectionView::Ephemeral,
                 lock: VaultLockView::Unlocked,
-                agent: AgentListenerView::StandaloneRetained,
             },
             profiles: Vec::new(),
-            ssh_keys: Vec::new(),
             carry: CarryView::default(),
-            pending_signing: Vec::new(),
-            signing_history: Vec::new(),
         })
     }
 

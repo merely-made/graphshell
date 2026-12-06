@@ -2,7 +2,7 @@
 # Mere resident composition
 
 Djinn is Mere's local desktop resident. It composes the owner-held parts of a
-personal device: Personae authority, the SSH agent, Graphshell's local browser
+personal device: Personae authority, Graphshell's local browser
 and application brokers, personal sync,
 [Knot's](https://github.com/merely-made/knot-editor) source/sync/evidence custody,
 per-profile Castellan custody, and the shared physical blob store.
@@ -201,14 +201,6 @@ When native authentication is needed, an installed resident may use
 cold startup and Dramatis unlocks. This requires an already-enrolled passphrase for an OS-protected vault;
 it does not unlock storage or bypass verification. Without the option, native
 unlocks continue to offer OS presence first.
-
-`personae-vault generate-ssh <comment>` creates an Ed25519 SSH key inside
-Djinn and prints only its public half. The existing persona master remains
-unchanged. The key uses session unlock, is held in the encrypted vault, and
-becomes available to the live agent immediately. Register the public half on
-the intended peer. `scripts/djinn-ssh-control.py` is a small owner-local custody
-client for generation, public inspection and explicit lock checks; it handles
-neither private keys nor passphrases.
 
 On Windows, `install-ssh-server-windows.ps1` runs elevated to install the inbox
 OpenSSH Server, initialize missing host keys, and enable `sshd` automatically.

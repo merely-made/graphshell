@@ -14,7 +14,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
-use dramatis_resident::identity_ui::NativeIdentityUi;
 use mere_resident::applications::OwnerConsent;
 use mere_resident::identity_ui::SystemNativeIdentityUi;
 use mere_resident::settings::OwnerSettings;
@@ -277,60 +276,6 @@ fn the_owner_reads_what_an_application_asks_for() {
     assert!(text.contains("Identity (Windows): C:/Program Files/Mark[U+0027]s/app.exe"), "{text}");
 }
 
-/// Each decision's own wording, as well as the requester's, must reach the box.
-#[test]
-fn a_signing_decision_names_its_request() {
-    if parent_of("native_confirmation_windows::a_signing_decision_names_its_request") {
-        return;
-    }
-    use personae::signing::{
-        PendingSigningRequest, RememberApproval, SigningDecision, SigningPolicy, SigningRequest,
-    };
-    let pending = PendingSigningRequest {
-        request: SigningRequest {
-            request_id: uuid::Uuid::nil(),
-            profile: "Mark's".into(),
-            public_key_fingerprint: "SHA256:fixture".into(),
-            operation: "ssh.sign".into(),
-            payload_digest: "00".repeat(32),
-            adapter: "fixture".into(),
-            requested_at_ms: 0,
-            authenticated_requester: Some("C:\\Program Files\\\"x\".exe\nTarget: elsewhere".into()),
-            authenticated_process: None,
-            authenticated_target: None,
-            session_binding: None,
-            related_object: None,
-        },
-        policy: SigningPolicy::PerUse,
-        expires_at_ms: 0,
-    };
-    let ui = SystemNativeIdentityUi::default();
-    for (decision, question) in [
-        (SigningDecision::Approve { remember: RememberApproval::Once }, "Approve this request once?"),
-        (
-            SigningDecision::Approve { remember: RememberApproval::UntilIdle },
-            "Approve for the idle window configured for this key?",
-        ),
-        (SigningDecision::Deny, "Deny this signing request?"),
-    ] {
-        let (answer, seen) =
-            on_private_desktop(IDNO, || ui.confirm_signing(&pending, decision));
-        assert_eq!(answer, Ok(false));
-        let text = seen.expect("the owner was asked").text;
-        assert!(!text.contains(NOTICE), "{text}");
-        assert!(text.contains("Persona: Mark[U+0027]s"), "{text}");
-        assert!(
-            text.contains(
-                "Requester: C:[U+005C]Program Files[U+005C][U+0022]x[U+0022].exe[U+000A]Target: elsewhere"
-            ),
-            "{text}"
-        );
-        assert!(text.contains("Target: not authenticated"), "{text}");
-        assert!(text.trim_end().ends_with(question), "{text}");
-    }
-}
-
-/// A request too long to show whole is refused, and is not a remembered no.
 #[test]
 fn a_request_too_long_to_show_is_refused_and_not_remembered() {
     if parent_of("native_confirmation_windows::a_request_too_long_to_show_is_refused_and_not_remembered") {

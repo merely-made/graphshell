@@ -368,8 +368,6 @@ fn the_harness_walls_name_the_resident_defaults() {
     let walls = djinn_testkit::walls::standard_endpoints();
     assert!(walls.contains(&default_app_endpoint()), "{walls:?}");
     assert!(walls.contains(&default_device_endpoint()), "{walls:?}");
-    #[cfg(windows)]
-    assert!(walls.contains(&castellan::authority::STANDARD_WINDOWS_AGENT_ENDPOINT.to_string()));
 }
 
 /// The harness reads the status route and the event file with its own types.

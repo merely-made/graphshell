@@ -20,7 +20,7 @@
 //!   reply carries its keyframe envelope and a diffs reply its diff
 //!   envelopes. The envelope is separate so this door can version
 //!   independently of a shipped browser extension.
-//! - *No identity actions.* The browser door carries SSH import, because a
+//! - *No identity actions.* The browser door carries vault unlock, because a
 //!   browser has no other way to reach the resident identity UI. A first-party
 //!   application runs on this device and can open that UI itself, so the door
 //!   does not forward identity actions at all rather than forwarding them and
@@ -975,7 +975,7 @@ mod tests {
         assert_eq!(crossed(&connect).unwrap(), Some(connect));
         let identity_action = serde_json::json!({
             "type": "native_identity",
-            "request": {"id": 1, "session": "s", "action": {"type": "import_ssh_private"}},
+            "request": {"id": 1, "session": "s", "action": {"type": "unlock_vault"}},
         });
         assert!(
             crossed(&identity_action).is_err(),

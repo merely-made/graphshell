@@ -49,14 +49,6 @@ impl Ui {
     }
 }
 impl NativeIdentityUi for Ui {
-    fn pick_ssh_private_key(&self) -> Result<Option<PathBuf>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
-    fn prompt_ssh_private_key_passphrase(
-        &self,
-    ) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
     fn ask_vault_passphrase(
         &self,
         _: &str,

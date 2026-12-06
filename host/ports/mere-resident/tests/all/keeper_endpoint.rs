@@ -8,44 +8,30 @@
 //!
 //! These ran in graphshell against castellan's `PersonaeHost` until DR-C
 //! (dramatis repo plan, D15). Graphshell now tests its endpoint over a fixed
-//! authority, and the keeper's half, real private key bytes and a real SSH
-//! key generated through an intent, is proved here, where castellan may be
-//! linked.
+//! authority, and the keeper's half, real private key bytes and a persona
+//! created through an intent, is proved here, where castellan may be linked.
 
 use std::sync::Arc;
 
 use castellan::authority::PersonaeHost;
-use castellan::custody::ssh_slot::{protocol_key_for, slot_for};
 use castellan::custody::{IdentityVault, InMemoryStorage, Profile};
 use chirograph::{IntentInvocation, IntentResult, ResourceRequest};
 use mere_resident::door::identity_endpoint::IdentityEndpoint;
-use mere_resident::door::identity_projection::{
-    GenerateSshKeyIntentV1, SSH_GENERATE_INTENT, SshUnlockPolicyIntentV1,
-};
+use mere_resident::door::identity_projection::{CreateProfileIntentV1, PROFILE_CREATE_INTENT};
 use dramatis_resident::keeper::Keeper;
 use dramatis::view::VaultProtectionView;
 use graphshell_endpoint::{IntentSink, PresentationSource, ProjectionSource};
-use personae::{Ed25519Keypair, ProfileId, UnlockTier};
-use ssh_key::{Algorithm, LineEnding};
+use personae::{Ed25519Keypair, ProfileId};
 
 type Kept = Keeper;
 
+const SEED: [u8; 32] = [0x6b; 32];
+
 fn endpoint_with_private_sentinel() -> (IdentityEndpoint<Kept>, String) {
-    let mut private = ssh_key::PrivateKey::random(
-        &mut rand_core::UnwrapErr(getrandom::SysRng),
-        Algorithm::Ed25519,
-    )
-    .unwrap();
-    private.set_comment("endpoint-receipt");
-    let private_openssh = private.to_openssh(LineEnding::LF).unwrap().to_string();
-    let mut profile = Profile::new(
+    let profile = Profile::new(
         ProfileId("research".to_string()),
         "Research",
-        Ed25519Keypair::from_seed([0x6b; 32]),
-    );
-    profile.slots.insert(
-        protocol_key_for(&private),
-        slot_for(&private, UnlockTier::PerUse).unwrap(),
+        Ed25519Keypair::from_seed(SEED),
     );
     let host = Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(InMemoryStorage::new(), profile),
@@ -54,13 +40,13 @@ fn endpoint_with_private_sentinel() -> (IdentityEndpoint<Kept>, String) {
     ));
     (
         IdentityEndpoint::new(Arc::new(Keeper::new(host))),
-        private_openssh,
+        SEED.iter().map(|byte| format!("{byte:02x}")).collect(),
     )
 }
 
 #[test]
 fn the_keepers_cards_carry_no_private_key_bytes() {
-    let (mut endpoint, private_openssh) = endpoint_with_private_sentinel();
+    let (mut endpoint, private_hex) = endpoint_with_private_sentinel();
     let snapshot = endpoint.snapshot(endpoint.request()).unwrap();
     let resources = snapshot
         .presentation
@@ -78,13 +64,13 @@ fn the_keepers_cards_carry_no_private_key_bytes() {
             })
             .unwrap();
         let text = String::from_utf8(response.bytes).unwrap();
-        assert!(!text.contains(&private_openssh));
-        assert!(!text.contains("BEGIN OPENSSH PRIVATE KEY"));
+        assert!(!text.contains(&private_hex));
+        assert!(!text.contains("PRIVATE KEY"));
     }
 }
 
 #[test]
-fn an_advertised_generate_intent_reaches_the_keeper() {
+fn an_advertised_create_intent_reaches_the_keeper() {
     let (mut endpoint, _) = endpoint_with_private_sentinel();
     let snapshot = endpoint.snapshot(endpoint.request()).unwrap();
     let vault = snapshot
@@ -96,7 +82,7 @@ fn an_advertised_generate_intent_reaches_the_keeper() {
                 .semantics
                 .actions
                 .iter()
-                .any(|action| action.intent.0 == SSH_GENERATE_INTENT)
+                .any(|action| action.intent.0 == PROFILE_CREATE_INTENT)
         })
         .unwrap()
         .instance;
@@ -106,14 +92,14 @@ fn an_advertised_generate_intent_reaches_the_keeper() {
             target: vault,
             observed_epoch: snapshot.scene.epoch,
             observed_revision: snapshot.scene.revision,
-            intent: SSH_GENERATE_INTENT.to_string(),
-            payload: chirograph::wire::encode(&GenerateSshKeyIntentV1 {
-                comment: "generated through endpoint".to_string(),
-                unlock_policy: SshUnlockPolicyIntentV1::Session,
+            intent: PROFILE_CREATE_INTENT.to_string(),
+            payload: chirograph::wire::encode(&CreateProfileIntentV1 {
+                id: "created".to_string(),
+                display_name: "Created through endpoint".to_string(),
             })
             .unwrap(),
         })
         .unwrap();
     assert_eq!(accepted, IntentResult::Accepted);
-    assert_eq!(endpoint.host().snapshot().unwrap().ssh_keys.len(), 2);
+    assert_eq!(endpoint.host().snapshot().unwrap().profiles.len(), 2);
 }

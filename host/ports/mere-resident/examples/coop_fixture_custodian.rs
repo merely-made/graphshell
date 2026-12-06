@@ -66,7 +66,6 @@ fn main() -> Result<(), String> {
             grants,
             consent: "deny",
             mechanism: None,
-            agent: false,
         },
     )?;
     // A fresh synthetic wallet belongs to this fixture's custodian. The

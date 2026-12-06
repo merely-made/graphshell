@@ -383,16 +383,6 @@ impl Scripted {
 }
 
 impl NativeIdentityUi for Scripted {
-    fn pick_ssh_private_key(&self) -> Result<Option<std::path::PathBuf>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
-
-    fn prompt_ssh_private_key_passphrase(
-        &self,
-    ) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
-
     /// No Hello here: the passphrase box follows, as on a device without one.
     fn verify_presence(&self) -> Result<Option<OsPresence>, NativeIdentityFailure> {
         self.asked.lock().unwrap().push("presence");

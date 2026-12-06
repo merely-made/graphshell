@@ -374,7 +374,7 @@ fn retained_custody_receipt_host() {
             {"operation":"status"}, {"operation":"lock"}, {"operation":"unlock"},
             {"operation":"snapshot"}, {"operation":"wallet", "consent":"none"},
             {"operation":"payload", "consent":"none"}
-        ]), consent: "deny", mechanism: None, agent: false,
+        ]), consent: "deny", mechanism: None,
     }, create).unwrap();
     let owner = PersonaChainRoot(Ed25519Keypair::from_seed([0x51; 32]).public_key().to_bytes());
     let persona = owner.persona_id();

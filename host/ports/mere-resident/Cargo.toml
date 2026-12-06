@@ -179,13 +179,9 @@ pandect = { workspace = true, features = ["personal-sync"] }
 # (engine split D256, D267).
 incipit-session = { workspace = true, features = ["personal-sync"] }
 sporran.workspace = true
-personae = { workspace = true, features = ["ssh"] }
-# The receipt hosts' and the native picker's SSH keys (`src/bin/h4*`), and
-# the chronicle receipt host's nonces.
-rand_core = "0.10"
+personae.workspace = true
+# The chronicle receipt host's nonces.
 getrandom = { version = "0.4", features = ["sys_rng"] }
-# The H4d receipt host verifies the approved signature.
-signature = "3"
 sceno.workspace = true
 scenograph.workspace = true
 scenotime.workspace = true
@@ -200,8 +196,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 gemini-protocol = { version = "=0.1.7", features = ["server"] }
 sha2.workspace = true
-# Importing an SSH key through the native picker (`src/identity_ui.rs`).
-ssh-key = { version = "0.7.0-rc.12", features = ["ed25519", "encryption"] }
 thiserror = "2"
 # "signal" is what lets the run loop stop the mesh works deliberately on Ctrl-C
 # rather than being killed mid-lease.
@@ -290,12 +284,6 @@ required-features = ["personal-sync"]
 [[bin]]
 name = "persona_switch_receipt"
 path = "src/bin/persona_switch_receipt.rs"
-test = false
-required-features = ["personal-sync", "in-process-custody"]
-
-[[bin]]
-name = "h4e_browser_import_receipt_host"
-path = "src/bin/h4e_browser_import_receipt_host.rs"
 test = false
 required-features = ["personal-sync", "in-process-custody"]
 

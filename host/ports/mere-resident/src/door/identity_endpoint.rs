@@ -32,8 +32,7 @@ use sceno::{
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 
 use crate::door::identity_projection::{
-    IdentityProjectionAction, SIGNING_APPROVE_IDLE_INTENT, SIGNING_APPROVE_ONCE_INTENT,
-    SIGNING_DENY_INTENT, project_identity,
+    IdentityProjectionAction, project_identity,
 };
 use dramatis::view::IdentitySurfaceSnapshot;
 
@@ -549,10 +548,6 @@ impl<A: IdentityAuthority + ?Sized> IdentityEndpoint<A> {
 }
 
 fn advertised_action(action: &IdentityProjectionAction) -> AdvertisedAction {
-    let signing_decision = matches!(
-        action.intent,
-        SIGNING_APPROVE_ONCE_INTENT | SIGNING_APPROVE_IDLE_INTENT | SIGNING_DENY_INTENT
-    );
     AdvertisedAction {
         intent: IntentReference(action.intent.to_string()),
         label: action.label.to_string(),
@@ -566,11 +561,7 @@ fn advertised_action(action: &IdentityProjectionAction) -> AdvertisedAction {
         // browser must compose is unusable without its form: the button either
         // does not render or submits a payload naming nothing.
         input_form: action.input_form.clone(),
-        effect: if signing_decision {
-            IntentEffect::ExternalEffect
-        } else {
-            IntentEffect::DomainTruth
-        },
+        effect: IntentEffect::DomainTruth,
         icon: None,
     }
 }
@@ -685,21 +676,18 @@ impl<A: IdentityAuthority + ?Sized> IntentSink for IdentityEndpoint<A> {
 mod tests {
     use chirograph::ResourceAssembly;
     use graphshell_client::{ClientState, PresentationResolution, ResolvedContent};
-    use ssh_key::{Algorithm, HashAlg, LineEnding};
 
     use super::test_support::{FixedIdentity, fixed_snapshot};
     use super::*;
-    use crate::door::identity_projection::{
-        GenerateSshKeyIntentV1, SSH_GENERATE_INTENT, SshUnlockPolicyIntentV1,
-    };
-    use dramatis::view::{ProfileView, SshKeyView};
+    use crate::door::identity_projection::{CreateProfileIntentV1, PROFILE_CREATE_INTENT};
+    use dramatis::view::ProfileView;
 
     /// Content a card names but nothing staged is read through to the store.
     /// This is what lets a receipt's captures be opened without holding every
     /// capture in the graph resident.
     #[test]
     fn a_resource_absent_from_memory_is_read_through() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let bytes = b"capture pixels".to_vec();
         let hash = ContentHash::of(&bytes);
         let served = bytes.clone();
@@ -730,7 +718,7 @@ mod tests {
     /// the behaviour every composer had before read-through existed.
     #[test]
     fn no_reader_means_no_invention() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         assert!(
             endpoint
                 .resource(ResourceRequest {
@@ -745,7 +733,7 @@ mod tests {
     /// memory without limit.
     #[test]
     fn the_read_cache_evicts_oldest_first() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         // Each blob is a quarter of the budget, so the fifth evicts the first.
         let size = READ_CACHE_BUDGET / 4;
         let blobs: Vec<Vec<u8>> = (0..5u8).map(|n| vec![n; size]).collect();
@@ -774,18 +762,8 @@ mod tests {
         );
     }
 
-    /// An endpoint over a fixed authority holding one public SSH key, and the
-    /// private half nothing served may contain. The same check against the
-    /// real keeper lives with djinn (`tests/keeper_endpoint.rs`).
-    fn endpoint_with_private_sentinel() -> (IdentityEndpoint<FixedIdentity>, String) {
-        let mut private = ssh_key::PrivateKey::random(
-            &mut rand_core::UnwrapErr(getrandom::SysRng),
-            Algorithm::Ed25519,
-        )
-        .unwrap();
-        private.set_comment("endpoint-receipt");
-        let private_openssh = private.to_openssh(LineEnding::LF).unwrap().to_string();
-        let public = private.public_key();
+    /// An endpoint over a fixed authority holding one profile.
+    fn endpoint_with_profile() -> IdentityEndpoint<FixedIdentity> {
         let mut snapshot = fixed_snapshot();
         snapshot.profiles.push(ProfileView {
             id: "research".to_string(),
@@ -794,24 +772,12 @@ mod tests {
             slot_count: 1,
             master_public_fingerprint: "fixture".to_string(),
         });
-        snapshot.ssh_keys.push(SshKeyView {
-            profile: "research".to_string(),
-            fingerprint: public.fingerprint(HashAlg::Sha256).to_string(),
-            comment: "endpoint-receipt".to_string(),
-            public_openssh: public.to_openssh().unwrap(),
-            lineage: "imported".to_string(),
-            device_loss_note: String::new(),
-            unlock_policy: "every use".to_string(),
-        });
-        (
-            IdentityEndpoint::new(FixedIdentity::with_snapshot(snapshot)),
-            private_openssh,
-        )
+        IdentityEndpoint::new(FixedIdentity::with_snapshot(snapshot))
     }
 
     #[test]
     fn portable_client_mounts_only_public_identity_resources() {
-        let (mut endpoint, private_openssh) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let snapshot = endpoint.snapshot(endpoint.request()).unwrap();
         let resources = snapshot
             .presentation
@@ -831,8 +797,7 @@ mod tests {
                 })
                 .unwrap();
             let text = String::from_utf8(response.bytes.clone()).unwrap();
-            assert!(!text.contains(&private_openssh));
-            assert!(!text.contains("BEGIN OPENSSH PRIVATE KEY"));
+            assert!(!text.contains("PRIVATE KEY"));
             client.apply_resource(response).unwrap();
         }
 
@@ -858,8 +823,8 @@ mod tests {
     }
 
     #[test]
-    fn only_an_advertised_target_can_generate_a_key() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+    fn only_an_advertised_target_can_create_a_persona() {
+        let mut endpoint = endpoint_with_profile();
         let snapshot = endpoint.snapshot(endpoint.request()).unwrap();
         let vault = snapshot
             .presentation
@@ -870,13 +835,13 @@ mod tests {
                     .semantics
                     .actions
                     .iter()
-                    .any(|action| action.intent.0 == SSH_GENERATE_INTENT)
+                    .any(|action| action.intent.0 == PROFILE_CREATE_INTENT)
             })
             .unwrap()
             .instance;
-        let payload = chirograph::wire::encode(&GenerateSshKeyIntentV1 {
-            comment: "generated through endpoint".to_string(),
-            unlock_policy: SshUnlockPolicyIntentV1::Session,
+        let payload = chirograph::wire::encode(&CreateProfileIntentV1 {
+            id: "created".to_string(),
+            display_name: "Created through endpoint".to_string(),
         })
         .unwrap();
 
@@ -886,7 +851,7 @@ mod tests {
                 target: InstanceId(vault.0 + 1),
                 observed_epoch: snapshot.scene.epoch,
                 observed_revision: snapshot.scene.revision,
-                intent: SSH_GENERATE_INTENT.to_string(),
+                intent: PROFILE_CREATE_INTENT.to_string(),
                 payload: payload.clone(),
             })
             .unwrap();
@@ -898,21 +863,21 @@ mod tests {
                 target: vault,
                 observed_epoch: snapshot.scene.epoch,
                 observed_revision: snapshot.scene.revision,
-                intent: SSH_GENERATE_INTENT.to_string(),
+                intent: PROFILE_CREATE_INTENT.to_string(),
                 payload,
             })
             .unwrap();
         assert_eq!(accepted, IntentResult::Accepted);
         assert_eq!(
             endpoint.host().intents.lock().unwrap().as_slice(),
-            [SSH_GENERATE_INTENT.to_string()],
+            [PROFILE_CREATE_INTENT.to_string()],
             "only the advertised target reached the authority"
         );
     }
 
     #[test]
     fn supplemental_public_cards_share_the_device_projection() {
-        let (mut endpoint, private_openssh) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let identity_count = endpoint
             .snapshot(endpoint.request())
             .unwrap()
@@ -951,11 +916,7 @@ mod tests {
             .unwrap();
         let card: PortableCardV1 = serde_json::from_slice(&response.bytes).unwrap();
         assert_eq!(card.title, "Personal graph sync");
-        assert!(
-            !String::from_utf8(response.bytes)
-                .unwrap()
-                .contains(&private_openssh)
-        );
+        assert!(!String::from_utf8(response.bytes).unwrap().contains("PRIVATE KEY"));
     }
 
     /// The release set is the boundary. An admitted browser knowing a hash is
@@ -964,7 +925,7 @@ mod tests {
     /// not hold at all.
     #[test]
     fn only_released_blobs_are_servable_and_they_arrive_in_verified_chunks() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let session = endpoint.session();
         let payload: Vec<u8> = (0..200_000u32).map(|index| (index % 241) as u8).collect();
         let granted = ContentHash::of(&payload);
@@ -1051,7 +1012,7 @@ mod tests {
     /// transfer that worked.
     #[test]
     fn a_transfer_over_the_ceiling_is_refused_whole() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let oversized = vec![0u8; MAX_RELEASED_TRANSFER_BYTES + 1];
         let refused = endpoint
             .release_transfer(vec![(ContentHash::of(&oversized), oversized)])
@@ -1072,7 +1033,7 @@ mod tests {
     /// fetches later, where awaiting is possible.
     #[test]
     fn accepting_a_transfer_records_one_decision_and_never_reaches_the_vault() {
-        let (mut endpoint, _) = endpoint_with_private_sentinel();
+        let mut endpoint = endpoint_with_profile();
         let decisions: TransferDecisions = Default::default();
         endpoint.with_decisions(Arc::clone(&decisions));
 
@@ -1183,7 +1144,7 @@ mod tests {
     /// report an accept nothing will act on.
     #[test]
     fn accepting_without_a_place_to_record_it_is_refused() {
-        let (endpoint, _) = endpoint_with_private_sentinel();
+        let endpoint = endpoint_with_profile();
         let payload = chirograph::wire::encode(&TransferAcceptIntentV1 {
             schema: TRANSFER_ACCEPT_SCHEMA.to_string(),
             transfer_id: "whatever".into(),
@@ -1206,7 +1167,7 @@ pub mod test_support {
 
     use super::*;
     use dramatis::view::{
-        AgentListenerView, CarryView, VaultLockView, VaultProtectionView, VaultView,
+        CarryView, VaultLockView, VaultProtectionView, VaultView,
     };
 
     pub(crate) struct FixedIdentity {
@@ -1228,13 +1189,9 @@ pub mod test_support {
             vault: VaultView {
                 protection: VaultProtectionView::Ephemeral,
                 lock: VaultLockView::Unlocked,
-                agent: AgentListenerView::StandaloneRetained,
             },
             profiles: Vec::new(),
-            ssh_keys: Vec::new(),
             carry: CarryView::default(),
-            pending_signing: Vec::new(),
-            signing_history: Vec::new(),
         }
     }
 
@@ -1267,20 +1224,17 @@ pub mod test_support {
 
     /// The identity projection the reference app pins into a scene and reopens
     /// (Turnstone `graphshell` app test `h4_exportable_identity_cards_and_access_survive_scene_reopen_as_projections`):
-    /// a keeper with one profile, one leased device, its grant and one signing
-    /// record, after an unconfirmed revocation is refused and a confirmed one
+    /// a keeper with one profile, one leased device and its grant,
+    /// after an unconfirmed revocation is refused and a confirmed one
     /// reaches the authority. Built live, so there is no committed copy to drift.
     pub fn identity_cards_projection() -> (chirograph::ProjectionSnapshot, Vec<chirograph::ResourceResponse>) {
         use crate::door::identity_projection::{DEVICE_REVOKE_INTENT, RevokeDeviceIntentV1};
         use chirograph::{IntentInvocation, ResourceRequest};
         use dramatis::view::{DeviceGrantView, DeviceView, ProfileView};
-        use personae::signing::{
-            ApprovalSource, SigningPolicy, SigningRecord, SigningRecordResult, SigningRequest,
-        };
 
-        // The public read model a keeper with one profile, one leased device,
-        // its grant and one signing record shows. The keeper itself (wallet,
-        // agent, revocation) is djinn's to exercise; this test is about the
+        // The public read model a keeper with one profile, one leased device
+        // and its grant shows. The keeper itself (wallet, revocation) is
+        // djinn's to exercise; this test is about the
         // cards surviving a scene reopen as projections.
         let device_id = uuid::Uuid::from_u128(0x45);
         let mut fixed = fixed_snapshot();
@@ -1310,24 +1264,6 @@ pub mod test_support {
             scopes: vec!["identity.act".to_string()],
             attenuations: vec!["no-subdelegation".to_string()],
             wrapped_epoch_count: 0,
-        });
-        let mut request = SigningRequest::new(
-            "mixed-scene",
-            "SHA256:mixed-scene-key",
-            "ssh.sign",
-            b"graphshell mixed scene",
-            "ssh-agent",
-        );
-        // Fixed, so the committed fixture is the same bytes on every run.
-        request.request_id = uuid::Uuid::from_u128(0x5167_0001);
-        fixed.signing_history.push(SigningRecord {
-            request,
-            policy: SigningPolicy::Session,
-            approval_source: Some(ApprovalSource::SessionPolicy),
-            result: SigningRecordResult::Signed {
-                signature_ref: "sig-1".to_string(),
-            },
-            completed_at_ms: 1_700_000_000_500,
         });
         let authority = FixedIdentity::with_snapshot(fixed);
 

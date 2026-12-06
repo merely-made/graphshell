@@ -229,16 +229,6 @@ async fn an_app_reads_and_releases_through_djinn_and_nothing_else_leaves() {
         .await
         .is_err()
     );
-    let import = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/ssh/ed25519");
-    assert!(matches!(cli.call(CustodyCall::VaultCommand {
-        profile: ProfileId("default".into()), command: "add-ssh".into(),
-        args: vec![import.display().to_string()],
-    }).await.unwrap(), CustodyAnswer::VaultOutput { text } if text.contains("imported")));
-    assert!(matches!(cli.call(CustodyCall::VaultCommand {
-        profile: ProfileId("default".into()), command: "list".into(), args: vec![],
-    }).await.unwrap(), CustodyAnswer::VaultOutput { text } if text.contains("1 slot")));
-
     assert!(matches!(cli.call(CustodyCall::VaultCommand {
         profile: ProfileId("default".into()), command: "enroll-host".into(),
         args: vec!["user@unused.invalid".into()],

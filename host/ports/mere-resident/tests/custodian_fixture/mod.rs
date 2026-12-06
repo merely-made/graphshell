@@ -52,8 +52,7 @@ impl TestCustodian {
                 profiles: &profiles,
                 grants,
                 consent,
-                mechanism,
-                agent: false,
+                mechanism,
             },
         )
         .unwrap();

@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 use castellan::custody::OsPresence;
 #[cfg(not(target_os = "linux"))]
 use light_file_dialog::dialog::InputBox;
-use light_file_dialog::dialog::{Dialog, DialogBackend, OpenFileDialog};
+use light_file_dialog::dialog::{Dialog, DialogBackend};
 use light_file_dialog::{MessageBoxButton, MessageBoxType};
 use dramatis_resident::native::NativeIdentityFailure;
 use dramatis_resident::identity_ui::NativeIdentityUi;
@@ -245,71 +245,9 @@ fn linux_password_answer(
 }
 
 impl NativeIdentityUi for SystemNativeIdentityUi {
-    fn confirm_signing(
-        &self,
-        pending: &personae::signing::PendingSigningRequest,
-        decision: personae::signing::SigningDecision,
-    ) -> Result<bool, NativeIdentityFailure> {
-        use personae::signing::{RememberApproval, SigningDecision};
-        let scope = match decision {
-            SigningDecision::Approve {
-                remember: RememberApproval::Once,
-            } => "Approve this request once?",
-            SigningDecision::Approve {
-                remember: RememberApproval::UntilIdle,
-            } => "Approve for the idle window configured for this key?",
-            SigningDecision::Deny => "Deny this signing request?",
-        };
-        let request = &pending.request;
-        let message = format!(
-            "Persona: {}\nOperation: {}\nKey: {}\nRequester: {}\nTarget: {}\nPayload digest: {}\n\n{}",
-            shown_field(&request.profile),
-            shown_field(&request.operation),
-            shown_field(&request.public_key_fingerprint),
-            shown_field(
-                request
-                    .authenticated_requester
-                    .as_deref()
-                    .unwrap_or("not authenticated")
-            ),
-            shown_field(
-                request
-                    .authenticated_target
-                    .as_deref()
-                    .unwrap_or("not authenticated")
-            ),
-            shown_field(&request.payload_digest),
-            scope,
-        );
-        self.confirmation("Djinn · Signing confirmation", &message)
-    }
     fn confirm_application(&self, app: &str, grant: &str) -> Result<bool, NativeIdentityFailure> {
         self.confirmation("Djinn · New application", &application_message(app, grant))
     }
-    fn pick_ssh_private_key(&self) -> Result<Option<PathBuf>, NativeIdentityFailure> {
-        self.require_graphical_backend()?;
-        let mut dialog = OpenFileDialog::new("Import SSH private key")
-            .filter_description("OpenSSH private keys");
-        let configured_start = self
-            .picker_start
-            .as_deref()
-            .map(|path| path.as_os_str().to_owned())
-            .or_else(|| std::env::var_os(PICKER_START_ENV));
-        if let Some(start) = configured_start {
-            dialog = dialog.default_path(start.to_string_lossy());
-        }
-        Ok(dialog.show().map(PathBuf::from))
-    }
-
-    fn prompt_ssh_private_key_passphrase(
-        &self,
-    ) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
-        self.password_input(
-            "Graphshell",
-            "Enter the passphrase for the selected SSH private key.",
-        )
-    }
-
     /// Windows Hello through personae's gate, which alone mints the proof.
     #[cfg(feature = "in-process-custody")]
     fn verify_presence(&self) -> Result<Option<OsPresence>, NativeIdentityFailure> {

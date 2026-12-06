@@ -67,8 +67,7 @@ pub(crate) mod test_support {
 
     use super::*;
     use dramatis::view::{
-        AgentListenerView, CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView,
-        VaultView,
+        CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView, VaultView,
     };
 
     pub(crate) struct FixedIdentity {
@@ -92,13 +91,9 @@ pub(crate) mod test_support {
             vault: VaultView {
                 protection: VaultProtectionView::Ephemeral,
                 lock: VaultLockView::Unlocked,
-                agent: AgentListenerView::StandaloneRetained,
             },
             profiles: Vec::new(),
-            ssh_keys: Vec::new(),
             carry: CarryView::default(),
-            pending_signing: Vec::new(),
-            signing_history: Vec::new(),
         }
     }
 

@@ -83,8 +83,7 @@ mod fixture {
                     {"operation":"payload","consent":"none"}
                 ]),
                 consent: "deny",
-                mechanism: None,
-                agent: false,
+                mechanism: None,
             },
         )?;
         // Only this process opens the wallet, so an in-memory store serves it.

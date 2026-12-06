@@ -56,8 +56,7 @@ fn a_resident_with_a_custodian_opens_no_vault_and_follows_its_lock() {
             profiles: &[("work", "Work", [0x77; 32])],
             grants,
             consent: "deny",
-            mechanism: None,
-            agent: false,
+            mechanism: None,
         },
     )
     .unwrap();

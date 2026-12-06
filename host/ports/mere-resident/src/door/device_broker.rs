@@ -9,7 +9,7 @@
 //!
 //! The browser executable does not open Personae itself. It forwards opaque
 //! native-messaging frames after identifying the browser launch; the resident
-//! process owns the one vault, approval broker, and SSH agent endpoint.
+//! process owns the one vault.
 
 #[cfg(not(windows))]
 use std::path::PathBuf;

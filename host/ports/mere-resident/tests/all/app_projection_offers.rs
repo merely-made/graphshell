@@ -21,8 +21,7 @@ use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use ostiary::app_admission::{AppId, AppRouteId};
 use ostiary::declaration::{AppDeclaration, NamePattern};
 use dramatis::view::{
-    AgentListenerView, CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView,
-    VaultView,
+    CarryView, IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView, VaultView,
 };
 use djinn::door::local_endpoint::LocalListener;
 use graphshell_door::projection::AppBrokerClient;
@@ -60,13 +59,9 @@ impl IdentityAuthority for FixtureResident {
             vault: VaultView {
                 protection: VaultProtectionView::Ephemeral,
                 lock: VaultLockView::Unlocked,
-                agent: AgentListenerView::StandaloneRetained,
             },
             profiles: Vec::new(),
-            ssh_keys: Vec::new(),
             carry: CarryView::default(),
-            pending_signing: Vec::new(),
-            signing_history: Vec::new(),
         })
     }
 
