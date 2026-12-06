@@ -17,7 +17,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [Cambium native hosts: incremental relayout adoption plan](cambium_docs/implementation_strategy/2026-10-17_incremental_relayout_adoption_plan.md): plan, 2026-10-17; incremental relayout in Cambium's native hosts.
 - [cambium_presentation_plan](cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md): **reconciled 2026-10-29**; browser tenants, UA widgets, pane and tile movement, host qualification.
 - [cambium_composition_plan](cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md): **P0 to P5 built, P6 met on macOS 2026-11-20**; the retained-component model, lifecycle, settings binding and persistence.
-- [qualified_raster_retention_plan](cambium_docs/implementation_strategy/2026-11-04_qualified_raster_retention_plan.md): **complete 2026-11-05 (R8)**; raster retention for qualified owners.
+- [raster_retention_follow_ons](cambium_docs/implementation_strategy/2026-12-06_raster_retention_follow_ons.md): **plan, 2026-12-06; nothing built**; shared query data, GPU attribution and wing receiving, cut from the archived raster retention plan.
 - [app_composition_brief](cambium_docs/research/2026-10-06_app_composition_brief.md): **research, AC1 to AC12 ruled**; one Cambium app live inside another, as retained sessions joined as AccessKit subtrees. The AC10 probe is unrun.
 - [cambium_architecture](cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md): ownership and the one-way dependency direction across Meristem, Cambium, Sprigging and Genet; the external viewport producer contract.
 - [Shared device recovery owner](cambium_docs/technical_architecture/2026-10-11_shared_device_recovery_owner.md): **built**; device-loss recovery across hosts. Browser canvas handoff, OS acceptance and physical driver reset are open.
@@ -35,9 +35,8 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Design (`graphshell_docs/design/`)
 
-- [pane_ux_design_pass_brief](graphshell_docs/design/2026-05-11_pane_ux_design_pass_brief.md): *gpui-era, largely realized*; the five pane-UX gaps.
 - [gloss_navigator_design](graphshell_docs/design/2026-06-07_gloss_navigator_design.md): the Navigator: one summary surface across scope and form factor; the swatch as a portable primitive with a variant library.
-- [graph_roster_and_frame_taxonomy](graphshell_docs/design/2026-06-07_graph_roster_and_frame_taxonomy.md): the graph roster and the surface and frame taxonomy.
+- [graph_roster_and_frame_taxonomy](graphshell_docs/design/2026-06-07_graph_roster_and_frame_taxonomy.md): the graph roster and the surface and frame taxonomy. Section 9 carries what the archived pane UX brief deferred.
 - [subgraph_derivation_from_selection](graphshell_docs/design/2026-06-13_subgraph_derivation_from_selection.md): select, reveal latent edges, read the shape, crystallize. The shape classifier is unbuilt.
 - [scope_model_reconciliation](graphshell_docs/design/2026-06-27_scope_model_reconciliation.md): decision record reconciling the scope and subgraph model: one Navigator, scoped.
 - [swatch_primitive_design](graphshell_docs/design/2026-06-27_swatch_primitive_design.md): the swatch as the fourth graph primitive: shared truth against per-instance curation, cells as edges, templates.
@@ -69,7 +68,6 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [native_confirmation_plan](graphshell_docs/implementation_strategy/2026-11-05_native_confirmation_plan.md): Linux owner confirmations checked; negative defaults and literal prompts kept.
 - [resident_split_plan](graphshell_docs/implementation_strategy/2026-11-05_resident_split_plan.md): **plan, 2026-11-05**; mere-resident split by owner. The sync and inference slices are open.
 - [key_lane_plan](graphshell_docs/implementation_strategy/2026-11-06_key_lane_plan.md): **plan, 2026-11-06**; personal-graph key agreement onto Eidetic's GroupKeyLane and Murm's GroupKeySync.
-- [uxtree_spine_plan](graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md): **complete 2026-11-19 (P0 to P11)**; browser execution and human accessibility checks are later gates.
 - [primitive_representations_plan](graphshell_docs/implementation_strategy/2026-11-14_primitive_representations_plan.md): **M1 to M6, Z, N and X landed; B3, B4 and the Tails open**; representation slots on a scene recipe.
 - [table_projection_plan](graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md): **T1 to T3 done, T4 on main with its speed gate open, T5 to T8 not started**; a table as a scene recipe.
 - [long_runs_plan](graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md): **L1 to L4 landed, L5 withdrawn (D90), L6 next**; the engine-split lanes' long background work.
@@ -78,6 +76,8 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [guest_runtime_plan](graphshell_docs/implementation_strategy/2026-11-21_guest_runtime_plan.md): **P0 to P7 met but P4's native run**; where wasm guests run when Wasmtime's compiler cannot (the browser's engine, Pulley).
 - [mere_cli_plan](graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md): **plan, 2026-11-21; nothing built**; the `mere` query tool rebuilt on graphshell-host.
 - [hosting_relay_plan](graphshell_docs/implementation_strategy/2026-12-06_hosting_relay_plan.md): **P1's relay built, P2 to P4 met; D1 ruled, D2 open**; the hosting contract's R1 to R7 in six phases.
+- [uxtree_follow_ons](graphshell_docs/implementation_strategy/2026-12-06_uxtree_follow_ons.md): **plan, 2026-12-06; nothing built**; the browser runtime gate and three unruled questions left by the archived uxtree spine plan.
+- [scenograph_lane_follow_ons](graphshell_docs/implementation_strategy/2026-12-06_scenograph_lane_follow_ons.md): **plan, 2026-12-06; not re-checked**; Woodshed Stage rendering, backdrops, the scene register, arrangement plumbing and the held lanes, cut from the archived lane dispatch.
 
 ### Research (`graphshell_docs/research/`)
 
@@ -89,15 +89,9 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [projection_grammar_catalog](graphshell_docs/research/2026-08-15_projection_grammar_catalog.md): **governing catalog, reconciled 2026-08-29**; the projection stack and grammar used to build scenes.
 - [scene_citation_index_brief](graphshell_docs/research/2026-08-16_scene_citation_index_brief.md): **ruled 2026-08-16**; the reasoning behind shelfmark.
 - [scenograph_content_catalog](graphshell_docs/research/2026-08-18_scenograph_content_catalog.md): **reconciled 2026-08-19**; ten scene recipes and four lever decks.
-- [scenograph_lane_handoffs](graphshell_docs/research/2026-08-18_scenograph_lane_handoffs.md): dispatch, 2026-08-18; the Scenograph lanes as of that date.
 - [port_gui_composition_and_comparable_stacks_brief](graphshell_docs/research/2026-09-02_port_gui_composition_and_comparable_stacks_brief.md): brief, 2026-09-02; the port GUI story against Cambium and scenes, and eight comparable stacks.
 - [Dynamics grammar brief](graphshell_docs/research/2026-10-02_dynamics_grammar_brief.md): brief, 2026-10-02; the dynamics grammar.
 - [arrangement_and_dynamics_brief](graphshell_docs/research/2026-10-03_arrangement_and_dynamics_brief.md): **forks A1 to A8 wait for Mark**; how arrangements and physics meet.
-- [projection_grammar_handoff](graphshell_docs/research/2026-10-07_projection_grammar_handoff.md): handoff, 2026-10-07; who owns the projection grammar's open targets.
-- [scenograph_codex_handoff](graphshell_docs/research/2026-10-09_scenograph_codex_handoff.md): handoff to Codex, 2026-10-09; the dynamics slot, swatch grid dynamics, B1 and S2.
-- [uxtree_spine_brief](graphshell_docs/research/2026-11-11_uxtree_spine_brief.md): brief, 2026-11-11; how UI things are identified today, five candidate spines, nine forks.
-- [uxtree_federated_tree_brief](graphshell_docs/research/2026-11-11_uxtree_federated_tree_brief.md): brief, 2026-11-11; a federated tree tested against the alternatives, six forks.
-- [uxtree_federated_tree_evidence](graphshell_docs/research/2026-11-11_uxtree_federated_tree_evidence.md): evidence companion to the federated tree brief.
 - [scene_composition_brief](graphshell_docs/research/2026-11-14_scene_composition_brief.md): **F1 to F12 answered**; the ten projections of linked data and a scene as slots.
 
 ### Technical architecture (`graphshell_docs/technical_architecture/`)
@@ -118,3 +112,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [Resident delegation petition note](graphshell_docs/technical_architecture/2026-10-25_resident_delegation_petition_note.md): **P1 to P8 open, nothing built**; custody issuance for Turnstone's root certificates.
 - [cut_over](graphshell_docs/technical_architecture/2026-11-06_cut_over.md): the record of the 2026-11-06 cut-over to the protocol layer.
 - [Guest blocks](graphshell_docs/technical_architecture/2026-11-06_guest_blocks.md): **D13 and D16 ruled; built**; Woodshed's progression and notation as a signed wasm block guest of the block pane.
+
+## Archived 2026-12-06
+
+Moved to `archive_docs/2026-12-06/` after their open parts were cut into the follow-on docs above: the uxtree spine plan with its two briefs and evidence tables, the qualified raster retention plan, the pane UX design pass brief, and three handoffs (Scenograph lanes, projection grammar, Scenograph to Codex). The two handoffs' open targets were already carried by the projection grammar and Scenograph editor plans.

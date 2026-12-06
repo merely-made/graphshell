@@ -1,5 +1,7 @@
 # Qualified raster retention and native frame receiving
 
+> **Archived 2026-12-06.** Open, deferred and incomplete parts moved to [the follow-on doc](../../cambium_docs/implementation_strategy/2026-12-06_raster_retention_follow_ons.md).
+
 **Status:** 2026-11-05. R2–R7 retain their fixed-cut qualification. R8
 is complete. All four shared owners and Isocosm `da56ce39` are
 published, with current-cohort native, consumer build and C4 evidence.

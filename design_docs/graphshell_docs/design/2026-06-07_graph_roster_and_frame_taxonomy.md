@@ -235,3 +235,13 @@ window-level pane tree; `platen` stays the workbench's internal tile tree.
   concern, not hardcoded.
 - **Selection sharing** — roster ↔ orrery ↔ gloss shared selection (lean: shared,
   consistent with the gloss doc).
+
+## 9. Carried from the pane UX design pass (2026-12-06)
+
+The 2026-05-11 pane UX brief was archived in `archive_docs/2026-12-06/` (a gpui-era snapshot; most of it shipped as frame-tree panes, the shellbar and `reparent_leaf`). What it deferred, unchecked against the current host:
+
+- Cross-window tile and pane drag. It was blocked on gpui platform drag and drop; re-check against the Genet host before planning it.
+- Context-menu styling, popover positioning and keyboard navigation of menus.
+- Whether double-click on a tile strip entry does something distinct from single-click.
+- Edge context-menu actions.
+- The reserved menu entries "Pin node", "Rename node" and "Show on disk".

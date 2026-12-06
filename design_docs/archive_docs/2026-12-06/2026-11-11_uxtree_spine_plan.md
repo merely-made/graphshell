@@ -1,5 +1,7 @@
 # uxtree spine plan: a federated tree with one envelope
 
+> **Archived 2026-12-06.** Open, deferred and incomplete parts moved to [the follow-on doc](../../graphshell_docs/implementation_strategy/2026-12-06_uxtree_follow_ons.md).
+
 **Status:** 2026-11-19. P0 to P11 landed. P7 landed on Graphshell at `9f3537ac` and on
 Turnstone at `c47ba17a`. P8 landed on Mere at `49d7d473a` and on Graphshell at `4b2ef6c3`.
 P9 landed on Genet at `41e70983a4c`, Graphshell at `f2374e83`, and
@@ -10,9 +12,9 @@ P0 remains a gate for D1. If it fails, D1 returns to Mark.
 
 **For:** carrying out `mere:engine-split D53`, "uxtree grows into the stack's accessibility and automation spine".
 Two briefs read the producers and put the forks to Mark:
-[the spine brief](../research/2026-11-11_uxtree_spine_brief.md) (forks 1 to 9) and
-[the federated tree brief](../research/2026-11-11_uxtree_federated_tree_brief.md) with its
-[evidence tables](../research/2026-11-11_uxtree_federated_tree_evidence.md) (forks A to F, cited here as E*n*). This
+[the spine brief](2026-11-11_uxtree_spine_brief.md) (forks 1 to 9) and
+[the federated tree brief](2026-11-11_uxtree_federated_tree_brief.md) with its
+[evidence tables](2026-11-11_uxtree_federated_tree_evidence.md) (forks A to F, cited here as E*n*). This
 plan records his answers and lays out the work they ask for.
 
 **Not here:** a node type uxtree owns (option 2 in the second brief); invoking actions over MCP (open question 5);
@@ -28,7 +30,7 @@ first receipt exists.
   reference and authored key. It carries no role, name, state, bounds, children or relation: the diagnostics plan keeps
   "no second list of relation properties" and leaves typed traversal to AccessKit (D1).
 - **The stale-target rule.** "A stale target cannot be retargeted because a node identifier was reused"
-  ([diagnostics plan](2026-10-28_diagnostics_and_accessibility_plan.md), Constraints). A producer declares a node's
+  ([diagnostics plan](../../graphshell_docs/implementation_strategy/2026-10-28_diagnostics_and_accessibility_plan.md), Constraints). A producer declares a node's
   class; a reader never infers it. A frame counter is never a life. An action is always rechecked by its owner (D4).
 - **The 2026-07-22 refusal stands.** uxtree is not a wire contract
   (`mere/design_docs/archive_docs/2026-10-06_completed_plans/2026-07-22_graphshell_remote_projection_host_plan.md`,
@@ -101,7 +103,7 @@ tree made with uxtree paths and grafts. All three are read through the same addr
 Its command id and domain reference come from the texture model; Genet and host nodes advertise no
 command IDs. The envelope does not invent IDs from their action kinds. P1 still names production types.
 The gate passes without changing D1 or adding a producer-kind branch to the consumer. The
-[receipt](../../archive_docs/receipts/2026-11-11_uxtree_spine_plan_receipts.md) records its controls and limits.
+[receipt](../receipts/2026-11-11_uxtree_spine_plan_receipts.md) records its controls and limits.
 
 P0 receipt budget: 100 MB retained across repositories, under `Code/testing/graphshell/uxtree-p0/`.
 Required receipts: the complete E1a run including the mixed-producer gate and deliberately broken controls,
@@ -605,7 +607,7 @@ Each is a question for a later round, with its evidence. None is answered here.
     action admission. Turnstone owns the supplier lifecycle and placement.
 12. **Which platforms count as headed for P11?** The P11 qualification uses Windows, where the U6 Turnstone
     and Pelt baselines ran. The nested action check uses that machine's UI Automation adapter.
-13. **Does P11 land before or after the Cambium publish?** The [cambium publish plan](2026-11-05_cambium_publish_plan.md)
+13. **Does P11 land before or after the Cambium publish?** The [cambium publish plan](../../graphshell_docs/implementation_strategy/2026-11-05_cambium_publish_plan.md)
     (D7) covers the registry chain. `cambium-a11y` is a source-only package because it takes the native Genet
     adapter. P11 can land in Graphshell and Turnstone independently of the registry release.
 
