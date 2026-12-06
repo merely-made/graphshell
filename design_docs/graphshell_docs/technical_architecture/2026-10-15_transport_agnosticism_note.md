@@ -3,6 +3,10 @@
 > **Governed by [the hosting contract](2026-12-06_hosting_contract.md) (2026-12-06).** Where this document disagrees with it about hosts, guests, endpoints, carriers or nesting, the contract wins.
 
 **Status (2026-10-15):** design note for Mark's review; nothing implemented.
+**Since (2026-12-06):** T2's NDJSON framing is superseded: every stream now
+carries a CBOR Sequence (`chirograph::wire`, engine split D210). The generic
+endpoint-over-carrier adapter of recommendation 6 is built as
+`graphshell_endpoint::relay` (hosting relay plan, P1).
 Source was read at `9cc711fbc` (Mere main), Knot at its local checkout, the
 external `mere-transport` and `mere-webrtc-carrier` crates at Murm `b49df894`
 and `3d9e799f` (their `transport` sources are identical; `webrtc-carrier`
@@ -338,7 +342,8 @@ where he chose the widest option.
 
 - **T1, the seam. Ruled: an admitted byte stream or line channel plus
   ingress facts.** No new carrier trait.
-- **T2, framing. Ruled: NDJSON inside every stream.** Length prefixes are
+- **T2, framing. Ruled: NDJSON inside every stream.** *(Superseded by engine
+  split D210: a CBOR Sequence, `chirograph::wire`.)* Length prefixes are
   used only as platform envelopes below admission.
 - **T3, notices. Ruled: push on every carrier that can.** Where push exists,
   `TakeNotice`, `WaitNotice` and Discover-as-poll retire. The native

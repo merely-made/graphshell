@@ -20,7 +20,8 @@ From the transport agnosticism note, §9 (Mark, 2026-10-15):
 - **T1:** "an admitted byte stream or line channel plus ingress facts. No new
   carrier trait."
 - **T2:** "NDJSON inside every stream. Length prefixes are used only as
-  platform envelopes below admission."
+  platform envelopes below admission." *(Superseded by engine split D210:
+  a CBOR Sequence, `chirograph::wire`.)*
 - **T3:** "push on every carrier that can. Where push exists, `TakeNotice`,
   `WaitNotice` and Discover-as-poll retire. The native stream-to-lines pump
   lives in `graphshell-client`, so every remote session can use it, not only

@@ -12,7 +12,8 @@
 //!
 //! Nothing here depends on Mere. The application door client, the identity
 //! profile and the projection provider routes need Mere's custody and identity
-//! stack and live in Mere's `graphshell-door`, which depends on this crate.
+//! stack and live in `graphshell-door` (`host/crates/graphshell/graphshell-door`
+//! in this repository), which depends on this crate.
 
 #[cfg(feature = "local")]
 pub mod local;
