@@ -19,6 +19,33 @@ a record without granting Turnstone access. **Open in Turnstone** is a
 separate action subject to Turnstone's direct grant. A missing session or a
 lost custody check clears the old graph rather than substituting another.
 
+The desktop graph in Djinn, Turnstone’s resident pane, Knot and Cleromancy
+uses the Cartography canvas that renders Turnstone’s front graph. Fit and pan
+are pane-local; a wheel over the graph zooms at the pointer, including on a
+scrolling page. Selecting a node or following a relation dispatches through
+the embedding app’s existing action handler. Djinn can inspect any disclosed
+record, but the view has no edit or save route. The Turnstone handoff names
+the persona-bound mere, session and selected node. Both ends verify the
+destination; neither a stale record nor a different persona falls back to a
+different graph.
+
+### Graph navigation and search scope
+
+The owner graph is the surface. The omnibar shows the current mere and session;
+Cambium’s compass distinguishes Back/Forward from Up/Down. Up shows the mere’s
+sessions as navigable graph nodes. The top-right menu holds layout, fit, access
+and the separate Turnstone handoff. Typing searches this graph first, including
+disclosed record fields. “All accessible sources” searches existing readable
+local sessions and available replicas. Selecting a result goes to its own
+mere, session and record; Back restores the prior record and camera. Only
+address coordinates belong in navigation history, never the record contents.
+
+A query must not leave the device merely because the owner widened the scope.
+An online-only reservoir requires a separate explicit search directed to that
+reservoir and a current grant. Its owner must enable a read-only search
+service; running Djinn or holding a replica does not enable it. An app’s grant, an ambient route, or the ability
+to dial a peer is not a read grant for the owner window.
+
 ## Done conditions
 
 - Open Mere from Cleromancy, Knot, Turnstone, Signalman, Woodshed, Hocket and Redshank. Keyboard and pointer both reach it alongside the native caption controls.

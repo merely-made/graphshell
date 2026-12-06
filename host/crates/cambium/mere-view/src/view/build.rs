@@ -20,6 +20,12 @@ where
     Request: Fn(&mut State, MereViewRequest) + Clone + 'static,
 {
     let model = view.model;
+    if view.state.canvas_only {
+        return match model.status.note() {
+            Some(note) => status_panel(model.status.token(), note, on_request),
+            None => graph(&view, on_change, on_request),
+        };
+    }
     let band = view.overmap_height();
     let mut notice = el::<_, State, Action>("p", model.notice.clone().unwrap_or_default())
         .attr("class", "mere-view-notice")
@@ -71,11 +77,11 @@ where
     };
     let body = el::<_, State, Action>(
         "div",
-        (sessions(&view, on_change, on_request.clone()), main),
+        (sessions(&view, on_change.clone(), on_request.clone()), main),
     )
     .attr("class", "mere-view-body");
     Box::new(
-        el::<_, State, Action>("section", (bar(&view, on_request), body, merge))
+        el::<_, State, Action>("section", (bar(&view, on_change, on_request), body, merge))
             .attr("class", "mere-view")
             .attr(
                 "style",

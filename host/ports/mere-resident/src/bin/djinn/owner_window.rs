@@ -1,7 +1,7 @@
 // Copyright 2026 Mark Alan Boykin
 // SPDX-License-Identifier: MPL-2.0
 
-use mere_overmap::owner_window::{CatalogEntry, Focus, Frame, Page, Request};
+use mere_overmap::owner_window::{CatalogEntry, Focus, Frame, Page, Request, SearchHit};
 use mere_resident::resident_mere::MereRoutes;
 use mere_resident::resident_reservoir::ResidentReservoir;
 use mere_resident::resident_status::PanelOpener;
@@ -48,6 +48,9 @@ pub(super) fn opener(
         let (routes, reader, launch) = (routes.clone(), reader.clone(), launch.clone());
         runtime.spawn(async move {
             let mut page = Page::Focus(focus);
+            let mut search = None;
+            let mut last_matches = None;
+            let mut cache = Default::default();
             let mut refresh = tokio::time::interval(std::time::Duration::from_secs(1));
             refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut previous = None;
@@ -58,14 +61,27 @@ pub(super) fn opener(
                         if result.is_err() { break; }
                         page = Page::Focus(focus_rx.borrow_and_update().clone());
                         previous = None;
+                        search = None;
+                        last_matches = None;
                         if !send(&mut output, &Frame::Reveal).await { break; }
                     }
                     line = requests.next_line() => {
                         let Ok(Some(line)) = line else { break; };
                         match serde_json::from_str::<Request>(&line) {
-                            Ok(Request::Read(next)) => page = next,
+                            Ok(Request::Read(next)) => { page = next; search = None; last_matches = None; }
+                            Ok(Request::Search {focus, query}) => {
+                                search = match &page {
+                                    Page::Graph(active) if active == &focus && !query.trim().is_empty() => Some((focus, query)),
+                                    _ => None,
+                                };
+                                last_matches = None;
+                            }
                             Ok(Request::OpenTurnstone(selection)) => {
-                                notice = open_turnstone(&page, &selection, reader(), routes.as_ref(), &launch)
+                                notice = open_turnstone(&page, &selection, None, reader(), routes.as_ref(), &launch)
+                                    .await.err().map(Frame::Notice);
+                            }
+                            Ok(Request::OpenRecord { focus, record }) => {
+                                notice = open_turnstone(&page, &focus, Some(record), reader(), routes.as_ref(), &launch)
                                     .await.err().map(Frame::Notice);
                             }
                             Err(_) => break,
@@ -77,9 +93,19 @@ pub(super) fn opener(
                 if let Frame::Graph { focus, reading: Ok(_) } = &frame {
                     page = Page::Graph(focus.clone());
                 }
+                if !matches!(frame, Frame::Graph {reading: Ok(_), ..}) { search = None; last_matches = None; }
+                if search.is_none() { cache = Default::default(); }
                 if previous.as_ref() != Some(&frame) {
                     if !send(&mut output, &frame).await { break; }
                     previous = Some(frame);
+                }
+                if let Some((focus, query)) = &search {
+                    let hits = search_readable(reader(), routes.as_ref(), query, &mut cache).await;
+                    let matches = Frame::Matches {focus: focus.clone(), query: query.clone(), hits};
+                    if last_matches.as_ref() != Some(&matches) {
+                        if !send(&mut output, &matches).await { break; }
+                        last_matches = Some(matches);
+                    }
                 }
                 if let Some(notice) = notice && !send(&mut output, &notice).await { break; }
             }
@@ -90,6 +116,21 @@ pub(super) fn opener(
     })
 }
 
+/// Only read sessions already served under the current persona or its admitted
+/// replicas. A catalog row by itself never authorizes reading a saved record.
+async fn search_readable(
+    reservoir: Option<ResidentReservoir>,
+    routes: Option<&MereRoutes>,
+    query: &str,
+    cache: &mut mere_resident::resident_mere::owner_graph::OwnerSearch,
+) -> Result<Vec<SearchHit>, String> {
+    let reservoir = reservoir.ok_or("Reservoir unavailable.")?;
+    let routes = routes.ok_or("Mere unavailable.")?;
+    Ok(routes
+        .search_owner_records(reservoir.meres().await?, query, cache)
+        .await)
+}
+
 fn matches_focus(focus: &Focus, record: &pandect::MereRecord) -> bool {
     focus.matches(&record.domain, record.id)
 }
@@ -97,6 +138,7 @@ fn matches_focus(focus: &Focus, record: &pandect::MereRecord) -> bool {
 async fn open_turnstone(
     page: &Page,
     selection: &Focus,
+    node: Option<uuid::Uuid>,
     reservoir: Option<ResidentReservoir>,
     routes: Option<&MereRoutes>,
     launch: &super::PinnedLaunch,
@@ -107,7 +149,6 @@ async fn open_turnstone(
     if focus != selection {
         return Err("The focused mere changed.".into());
     }
-    let domain = selection.domain.as_ref().ok_or("Select a mere first.")?;
     let record = reservoir
         .ok_or("Reservoir unavailable.")?
         .meres()
@@ -115,17 +156,11 @@ async fn open_turnstone(
         .into_iter()
         .find(|r| matches_focus(focus, r))
         .ok_or("The selected mere is unavailable.")?;
-    let permitted = routes
+    let address = routes
         .ok_or("Mere unavailable.")?
-        .owner_panel_apps(&record)
+        .turnstone_destination(&record, selection.graph, node)
         .await?;
-    if !permitted
-        .iter()
-        .any(|r| r.application == "turnstone" && r.explicit)
-    {
-        return Err("Turnstone does not have direct access to this mere.".into());
-    }
-    launch("turnstone", Some(domain))
+    launch("turnstone", Some(&address))
 }
 
 async fn send(pipe: &mut tokio::process::ChildStdin, frame: &Frame) -> bool {

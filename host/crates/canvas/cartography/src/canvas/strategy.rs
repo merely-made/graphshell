@@ -506,7 +506,8 @@ impl Canvas {
     /// [`frame`](Canvas::frame) right after the physics snapshot, so the underlay,
     /// DOM nodes, cull, and edges (all reading `view`) stay consistent in one write.
     /// The stored arrangement remains independent from this paused view.
-    pub(crate) fn apply_strategy_to_view(&mut self) {
+    /// Publish buffered layout positions before a host measures or fits its hit targets.
+    pub fn apply_strategy_to_view(&mut self) {
         let Some(positions) = self.paused_positions.as_ref() else {
             return;
         };

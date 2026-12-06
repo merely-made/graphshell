@@ -10,12 +10,14 @@ use mere_view::access_panel::{AccessList, FocusedMere, PanelAction, access_panel
 use std::io::{BufRead, Write};
 use std::sync::mpsc;
 mod graph;
+mod navigation;
 
 struct State {
     frame: Option<Frame>,
     notice: Option<String>,
     commands: WindowCommands,
     graph: Option<graph::Browser>,
+    nav: navigation::Navigation,
 }
 
 type View = TitleBarSlot<State>;
@@ -34,6 +36,7 @@ impl State {
         {
             self.frame = None;
             self.graph = None;
+            self.nav = Default::default();
             self.notice = Some("Djinn is unavailable.".into());
         } else {
             self.notice = None;
@@ -48,7 +51,7 @@ fn access(rows: &Option<Vec<String>>) -> AccessList {
 
 fn view(state: &State) -> View {
     let body: View = if let Some(browser) = &state.graph {
-        browser.render()
+        browser.render(state)
     } else {
         match &state.frame {
             Some(Frame::Focus {
@@ -119,15 +122,31 @@ fn main() {
                     s.frame = None;
                     s.graph = None;
                     s.notice = None;
+                    s.nav = Default::default();
                     s.commands.show();
                 },
                 Some(Frame::Notice(text)) => s.notice = Some(text),
                 Some(Frame::Graph { focus, reading }) => {
                     s.frame = None;
                     s.notice = None;
+                    let ok = reading.is_ok();
                     graph::Browser::receive(&mut s.graph, focus, reading);
+                    if ok {
+                        s.arrived();
+                    } else {
+                        s.nav = Default::default();
+                    }
+                },
+                Some(Frame::Matches { focus, query, hits }) => {
+                    if s.graph.as_ref().is_some_and(|g| g.focus == focus)
+                        && s.nav.all
+                        && s.nav.input.text().trim() == query
+                    {
+                        s.nav.results = Some(hits);
+                    }
                 },
                 Some(frame) => {
+                    s.nav = Default::default();
                     s.graph = None;
                     s.frame = Some(frame);
                     s.notice = None;
@@ -173,10 +192,12 @@ fn main() {
                     notice: None,
                     commands: commands.clone(),
                     graph: None,
+                    nav: Default::default(),
                 },
                 logic: view as Logic,
                 sheet: format!(
-                    "{}\n{}\n{}\n{}",
+                    "{}\n{}\n{}\n{}\n{}",
+                    cambium::SHELL_CSS,
                     cambium::TITLE_BAR_CSS,
                     cambium::GRAPH_CANVAS_SWATCH_CSS,
                     mere_view::MERE_VIEW_CSS,

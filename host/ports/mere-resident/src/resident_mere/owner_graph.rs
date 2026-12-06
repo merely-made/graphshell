@@ -3,8 +3,170 @@
 
 use super::*;
 use mere_overmap::owner_window::SavedGraph;
+use mere_overmap::owner_window::{Focus, SearchHit};
+
+/// Read barriers for the owner window's transient search results. A missing
+/// source or closed custody never reuses a previous generation.
+#[derive(Clone, PartialEq, Eq)]
+enum SearchGeneration {
+    Local {
+        sessions: u64,
+        hosts: Vec<(SessionId, u64, u64)>,
+    },
+    Replica(u64, u64),
+}
+
+#[derive(Default)]
+pub struct OwnerSearch {
+    query: String,
+    rows: std::collections::BTreeMap<MereId, (SearchGeneration, Vec<SearchHit>)>,
+}
 
 impl MereRoutes {
+    /// Search only data disclosed to the owner window; cache matches, not full records.
+    pub async fn search_owner_records(
+        &self,
+        records: Vec<MereRecord>,
+        query: &str,
+        cache: &mut OwnerSearch,
+    ) -> Vec<SearchHit> {
+        let query = query.trim().to_lowercase();
+        if cache.query != query {
+            cache.rows.clear();
+            cache.query = query.clone();
+        }
+        let mut hits = Vec::new();
+        if query.is_empty() {
+            return hits;
+        }
+        cache
+            .rows
+            .retain(|id, _| records.iter().any(|r| r.id == *id));
+        for record in records {
+            let Some(generation) = self.owner_search_generation(&record).await else {
+                cache.rows.remove(&record.id);
+                continue;
+            };
+            if let Some((stamp, found)) = cache.rows.get(&record.id)
+                && stamp == &generation
+            {
+                hits.extend(found.iter().cloned());
+                continue;
+            }
+            cache.rows.remove(&record.id);
+            let mut rows = Vec::new();
+            let Ok(first) = self.owner_saved_graph(&record, None).await else {
+                continue;
+            };
+            for (session, name) in &first.sessions {
+                let other;
+                let graph = if first.selected == Some(*session) {
+                    &first
+                } else {
+                    let Ok(saved) = self.owner_saved_graph(&record, Some(*session)).await else {
+                        continue;
+                    };
+                    other = saved;
+                    &other
+                };
+                let focus = Focus {
+                    domain: Some(record.domain.clone()),
+                    mere_id: Some(record.id),
+                    graph: Some(*session),
+                };
+                rows.extend(
+                    graph
+                        .nodes
+                        .iter()
+                        .filter(|n| n.matches_query(&query))
+                        .map(|n| SearchHit {
+                            focus: focus.clone(),
+                            session: name.clone(),
+                            title: n.title.clone(),
+                            record: n.key.clone(),
+                        }),
+                );
+            }
+            if let Some(end) = self.owner_search_generation(&record).await {
+                // Opening a previously cold session can itself add a host. Only
+                // cache a stable pass; a changed source is reread on the next tick.
+                if end == generation {
+                    hits.extend(rows.iter().cloned());
+                    cache.rows.insert(record.id, (end, rows));
+                }
+            }
+        }
+        hits
+    }
+
+    async fn owner_search_generation(&self, record: &MereRecord) -> Option<SearchGeneration> {
+        if record.persona != self.persona()
+            || record.id != MereId::derive(record.persona, &record.domain)
+        {
+            return None;
+        }
+        let domain = record.domain.as_str();
+        let local = self.inner.served.lock().await.get(domain).cloned();
+        if let Some(shared) = local {
+            if shared.mere != record.id || shared.persona != record.persona {
+                return None;
+            }
+            shared.custody.writable().ok()?;
+            let live = shared.hosts.lock().await.clone();
+            let mut hosts = Vec::with_capacity(live.len());
+            for (session, host) in live {
+                let host = host.lock().await;
+                hosts.push((
+                    session,
+                    host.projection_epoch().0,
+                    host.projection_revision().0,
+                ));
+            }
+            hosts.sort_by_key(|(s, _, _)| *s);
+            shared.custody.writable().ok()?;
+            return Some(SearchGeneration::Local {
+                sessions: shared.lifecycle.load(std::sync::atomic::Ordering::SeqCst),
+                hosts,
+            });
+        }
+        let replica = self.inner.causal_served.lock().await.get(domain).cloned()?;
+        replica.check_access().ok()?;
+        let (data, seals) = replica.generation();
+        Some(SearchGeneration::Replica(data, seals))
+    }
+
+    /// Check the direct application grant before constructing an owner handoff.
+    pub async fn turnstone_destination(
+        &self,
+        record: &MereRecord,
+        session: Option<SessionId>,
+        node: Option<uuid::Uuid>,
+    ) -> Result<String, String> {
+        let mut address = format!("mere://resident/{}@{}", record.domain, record.id);
+        if let Some(session) = session {
+            let saved = self.owner_saved_graph(record, Some(session)).await?;
+            address.push_str(&format!("/{}", session.as_uuid()));
+            if let Some(node) = node {
+                let key = node.to_string();
+                if !saved.nodes.iter().any(|n| n.key == key) {
+                    return Err("The selected record is no longer in this graph.".into());
+                }
+                address.push_str(&format!("#{node}"));
+            }
+        } else if node.is_some() {
+            return Err("The selected record has no session.".into());
+        }
+        // Check the grant after all awaited graph reads, immediately before handoff.
+        let permitted = self.owner_panel_apps(record).await?;
+        if !permitted
+            .iter()
+            .any(|r| r.application == "turnstone" && r.explicit)
+        {
+            return Err("Turnstone does not have direct access to this mere.".into());
+        }
+        Ok(address)
+    }
+
     /// Read an existing session under its owner's custody. Never ensure a mere,
     /// mint a session, attach an application, or publish an application grant.
     pub async fn owner_saved_graph(

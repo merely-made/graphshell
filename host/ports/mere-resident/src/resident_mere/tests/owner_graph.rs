@@ -61,4 +61,58 @@ async fn owner_browses_an_existing_record_while_turnstone_is_denied() {
             .await
             .is_err()
     );
+    let mut search = Default::default();
+    let hits = fixture
+        .routes
+        .search_owner_records(vec![mere.clone()], "FIELD note", &mut search)
+        .await;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].record, reading.nodes[0].key);
+    assert_eq!(hits[0].focus.graph, reading.selected);
+    assert!(
+        fixture
+            .routes
+            .search_owner_records(vec![mere.clone()], "absent", &mut search)
+            .await
+            .is_empty()
+    );
+    assert!(
+        fixture
+            .routes
+            .search_owner_records(vec![], "FIELD note", &mut search)
+            .await
+            .is_empty()
+    );
+    assert!(fixture.grants.current().permits(&app, &route).is_err());
+    let id = reading.nodes[0].key.parse().unwrap();
+    assert!(
+        fixture
+            .routes
+            .turnstone_destination(&mere, reading.selected, Some(id))
+            .await
+            .is_err()
+    );
+    fixture
+        .grants
+        .update(|p| p.set_denied(app.clone(), route.clone(), false));
+    let address = fixture
+        .routes
+        .turnstone_destination(&mere, reading.selected, Some(id))
+        .await
+        .unwrap();
+    assert_eq!(
+        address,
+        format!(
+            "mere://resident/notes@{}/{}#{id}",
+            mere.id,
+            reading.selected.unwrap().as_uuid()
+        )
+    );
+    assert!(
+        fixture
+            .routes
+            .turnstone_destination(&mere, reading.selected, Some(uuid::Uuid::nil()))
+            .await
+            .is_err()
+    );
 }

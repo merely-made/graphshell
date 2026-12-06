@@ -62,7 +62,9 @@ pub enum Page {
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Request {
     Read(Page),
+    Search { focus: Focus, query: String },
     OpenTurnstone(Focus),
+    OpenRecord { focus: Focus, record: uuid::Uuid },
 }
 
 /// Read-only material delivered to the owner's desktop child, never the app door.
@@ -79,6 +81,24 @@ pub struct SavedNode {
     pub key: String,
     pub title: String,
     pub fields: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchHit {
+    pub focus: Focus,
+    pub record: String,
+    pub title: String,
+    pub session: String,
+}
+
+impl SavedNode {
+    pub fn matches_query(&self, folded: &str) -> bool {
+        !folded.is_empty()
+            && (self.title.to_lowercase().contains(folded)
+                || self.fields.iter().any(|(k, v)| {
+                    k.to_lowercase().contains(folded) || v.to_lowercase().contains(folded)
+                }))
+    }
 }
 
 impl SavedGraph {
@@ -136,6 +156,11 @@ pub enum Frame {
     Graph {
         focus: Focus,
         reading: Result<SavedGraph, String>,
+    },
+    Matches {
+        focus: Focus,
+        query: String,
+        hits: Result<Vec<SearchHit>, String>,
     },
     Notice(String),
 }

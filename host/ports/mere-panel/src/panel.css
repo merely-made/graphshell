@@ -13,3 +13,16 @@ li { overflow-wrap: anywhere; }
 .mere-view-session-steps button { color: #193c30; background: #e2e9de; border: 1px solid #778d80; padding: 2px 6px; }
 .saved-record { margin: 12px 0; overflow-wrap: anywhere; }
 .saved-record span { white-space: pre-wrap; }
+.graph-navigation { position:relative; background-color:#f4f4ea; }
+.graph-nav-row { display:flex; flex-direction:row; gap:6px; align-items:center; }
+.graph-location { flex:1; min-width:0; overflow:hidden; white-space:nowrap; background:#fffef8; border:1px solid #778d80; padding:6px 8px; }
+.graph-navigation button { margin:2px; padding:4px 7px; }
+.graph-options { display:flex; flex-direction:row; flex-wrap:wrap; }
+
+.graph-navigation { z-index:9; }
+.graph-stage { position:relative; }
+.graph-dropdown { position:absolute; top:100%; left:0; right:0; z-index:9; background:#f4f4ea; max-height:200px; overflow-y:auto; }
+.graph-dropdown button { display:block; }
+.saved-record { position:absolute; bottom:8px; right:8px; max-width:78%; max-height:38%; overflow:auto; background:#fffef8; border:1px solid #778d80; padding:8px 12px; margin:0; }
+.saved-record header { display:flex; align-items:center; justify-content:space-between; }
+.saved-record h3 { margin:0 8px 4px 0; }

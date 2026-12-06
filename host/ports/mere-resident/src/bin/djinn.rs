@@ -443,7 +443,7 @@ async fn resident_client(args: &Args) -> Result<String, String> {
 }
 
 #[cfg(feature = "personal-sync")]
-type PinnedLaunch = Arc<dyn Fn(&str, Option<&pandect::DomainId>) -> Result<(), String> + Send + Sync>;
+type PinnedLaunch = Arc<dyn Fn(&str, Option<&str>) -> Result<(), String> + Send + Sync>;
 
 /// Launch a granted application by the launch its owner grant pins
 /// (capability door plan, I1 and D11): the Linux launch's program and
@@ -466,14 +466,14 @@ fn pinned_launcher(
         })
         .collect();
     let grants = grants.clone();
-    std::sync::Arc::new(move |app: &str, domain: Option<&pandect::DomainId>| {
+    std::sync::Arc::new(move |app: &str, address: Option<&str>| {
         let app = AppId::new(app);
         let Some((program, args)) = pins.get(&app) else {
             return Err(format!("{app} has no launch in its owner grant"));
         };
         let mut args = args.clone();
-        if let Some(domain) = domain {
-            args.push(format!("mere://resident/{domain}"));
+        if let Some(address) = address {
+            args.push(address.to_owned());
         }
         #[cfg(unix)]
         {

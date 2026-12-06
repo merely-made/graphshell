@@ -69,6 +69,15 @@ pub struct MereRouteSession {
 }
 
 impl MereRouteSession {
+    /// Select a disclosed record for inspection without saving attention.
+    pub fn inspect_record(&mut self, key: &str) -> Result<(), String> {
+        if !self.records.contains_key(key) {
+            return Err("The record is no longer disclosed.".into());
+        }
+        self.inspected = Some(key.to_owned());
+        Ok(())
+    }
+
     /// This device's attention for the view, kept apart from the arrangement.
     pub fn saved_attention(&self) -> &incipit::view::AttentionState {
         &self.saved_attention

@@ -7,7 +7,7 @@ use super::*;
 impl MereView<'_> {
     /// The graph's area, in pixels. A tier, when there is one, is inside it.
     pub fn graph_size(&self) -> (u32, u32) {
-        graph_area(self.model, self.width, self.height)
+        graph_area(self.model, self.width, self.height, self.state.canvas_only)
     }
 
     /// The overmap band's height above the graph, in pixels; zero unless the
@@ -99,9 +99,19 @@ impl MereView<'_> {
         swatch.hit_size = SEPARATION;
         swatch.focus = self.state.focused.clone();
         swatch.hovered = self.state.hovered.clone();
+        #[cfg(feature = "front-canvas")]
+        let catalog = (swatch.graph.nodes.len(), swatch.relations.len());
         if self.tier_height() > 0 {
             swatch = self.with_tier(swatch);
         }
+        #[cfg(feature = "front-canvas")]
+        self.state.front.project(
+            &mut swatch,
+            self.model,
+            self.layout(),
+            self.tier_height(),
+            catalog,
+        );
         swatch
     }
 
@@ -109,7 +119,14 @@ impl MereView<'_> {
     /// with its palette for each node state.
     /// A palette that knows only graph node states can take
     /// [`MereNodeKind::state`].
-    pub fn paint_leaf(&self, palette: impl Fn(&MereNodeKind) -> ColorF) -> GraphCanvas {
+    #[cfg(not(feature = "front-canvas"))]
+    pub fn paint_leaf(&self, palette: impl Fn(&MereNodeKind) -> ColorF) -> cambium::GraphCanvas {
         self.swatch().paint_leaf(palette)
+    }
+
+    #[cfg(feature = "front-canvas")]
+    pub fn paint_leaf(&self, palette: impl Fn(&MereNodeKind) -> ColorF) -> super::front::FrontLeaf {
+        let swatch = self.swatch();
+        self.state.front.leaf(&swatch, palette)
     }
 }

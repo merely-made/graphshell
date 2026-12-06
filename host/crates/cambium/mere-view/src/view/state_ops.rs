@@ -7,6 +7,14 @@ use super::*;
 impl MereViewState {
     pub fn apply(&mut self, event: MereViewEvent) {
         match event {
+            #[cfg(feature = "front-canvas")]
+            MereViewEvent::CameraPointer(phase, at) => self.front.pointer(phase, at),
+            #[cfg(feature = "front-canvas")]
+            MereViewEvent::CameraZoom(at, dy) => self.front.zoom(at, dy),
+            #[cfg(feature = "front-canvas")]
+            MereViewEvent::Fit => self.front.fit(),
+            #[cfg(feature = "front-canvas")]
+            MereViewEvent::Inspect { key, reveal } => self.front.inspect(key, reveal),
             MereViewEvent::Hover(key) => {
                 // Hovering an archive node peeks its popover; leaving it, or
                 // hovering anything else, closes a peek (never a pinned one).
@@ -129,7 +137,7 @@ impl MereViewState {
             // The host's editing surface owns the geometry in panel mode.
             return;
         }
-        let size = catalog_area(model, self.expanded, width, height);
+        let size = catalog_area(model, self.canvas_only, self.expanded, width, height);
         let nodes: Vec<String> = model.graph.nodes.iter().map(|n| n.key.clone()).collect();
         let relations: Vec<(String, String)> = model
             .graph

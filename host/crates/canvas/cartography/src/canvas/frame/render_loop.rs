@@ -18,6 +18,31 @@ impl Canvas {
         elapsed: Option<FrameElapsed>,
         observer: &mut impl super::super::frame_profile::Observer,
     ) -> (Scene, bool) {
+        let (result, moving) = self.frame_layers(w, h, elapsed, observer, |viewport, layers| {
+            composite_paint_layers(viewport, layers).map(|translated| translated.scene)
+        });
+        match result {
+            Ok(scene) => { self.last_translation_error = None; (scene, moving) }
+            Err(error) => { self.last_translation_error = Some(error); (Scene::new(w.max(1),h.max(1)), moving) }
+        }
+    }
+
+    /// The same frame preparation, culling, node bodies and links as the front
+    /// pane. Embedders supply native labels and only disclose graph geometry,
+    /// not image resources. Keep their labels in the host accessibility tree.
+    pub fn embedded_graph_paint(&mut self, w: u32, h: u32) -> Vec<PaintCmd> {
+        self.reset_frame_time();
+        self.frame_layers(w, h, None, &mut super::super::frame_profile::Unprofiled, |_, layers| {
+            layers.iter().flat_map(|layer| layer.commands.iter())
+                .filter(|cmd| !matches!(cmd, PaintCmd::DrawText(_)))
+                .cloned().collect()
+        }).0
+    }
+
+    fn frame_layers<R>(&mut self, w: u32, h: u32, elapsed: Option<FrameElapsed>,
+        observer: &mut impl super::super::frame_profile::Observer,
+        finish: impl FnOnce(DeviceIntSize, &[CompositeLayer<'_>]) -> R,
+    ) -> (R, bool) {
         let (w, h) = (w.max(1), h.max(1));
         self.view_w = w;
         self.view_h = h;
@@ -462,16 +487,7 @@ impl Canvas {
         if let Some(cmds) = marquee_cmds.as_ref() {
             layers.push(CompositeLayer::commands_only(cmds));
         }
-        let scene = match composite_paint_layers(viewport, &layers) {
-            Ok(translated) => {
-                self.last_translation_error = None;
-                translated.scene
-            },
-            Err(error) => {
-                self.last_translation_error = Some(error);
-                Scene::new(w, h)
-            },
-        };
+        let scene = finish(viewport, &layers);
 
         let after_cull = layers
             .iter()

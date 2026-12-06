@@ -10,7 +10,7 @@ description = "Djinn's private desktop Mere access window"
 cambium.workspace = true
 cambium-desktop.workspace = true
 mere-overmap.workspace = true
-mere-view.workspace = true
+mere-view = { workspace = true, features = ["front-canvas"] }
 serde_json.workspace = true
 sprigging.workspace = true
 

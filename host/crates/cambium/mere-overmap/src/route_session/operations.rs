@@ -271,10 +271,7 @@ impl MereRouteSession {
         self.notice = None;
         match &request {
             MereViewRequest::Activate(key) => {
-                if !self.records.contains_key(key) {
-                    return Err("The record is no longer disclosed.".into());
-                }
-                self.inspected = Some(key.clone());
+                self.inspect_record(key)?;
             },
             MereViewRequest::Layout(key) => {
                 if !self.model.layouts.iter().any(|(id, _)| id == key) {

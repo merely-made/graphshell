@@ -198,7 +198,76 @@ where
                     );
                 }
             }
+            #[cfg(feature = "front-canvas")]
+            on_change(
+                state,
+                MereViewEvent::Inspect {
+                    key: key.clone(),
+                    reveal: false,
+                },
+            );
             on_request(state, MereViewRequest::Activate(key))
+        }
+    };
+    let follow = {
+        let on_request = on_request.clone();
+        let on_change = on_change.clone();
+        let current = swatch
+            .selected
+            .clone()
+            .or_else(|| view.state.focused.clone());
+        let ends: std::collections::HashMap<_, _> = model
+            .graph
+            .relations
+            .iter()
+            .map(|edge| (edge.key.clone(), (edge.from.clone(), edge.to.clone())))
+            .collect();
+        move |state: &mut State, id: String| {
+            if let Some((from, to)) = ends.get(&id) {
+                let next = if current.as_ref() == Some(to) {
+                    from
+                } else {
+                    to
+                };
+                #[cfg(feature = "front-canvas")]
+                on_change(
+                    state,
+                    MereViewEvent::Inspect {
+                        key: next.clone(),
+                        reveal: true,
+                    },
+                );
+                on_change(state, MereViewEvent::Focus(Some(next.clone())));
+                on_request(state, MereViewRequest::Activate(next.clone()));
+            }
+        }
+    };
+    let pan = {
+        let change = on_change.clone();
+        move |state: &mut State, event: PointerEvent| {
+            #[cfg(feature = "front-canvas")]
+            if matches!(
+                event.button,
+                cambium::PointerButton::Primary | cambium::PointerButton::Auxiliary
+            ) {
+                if event.phase == cambium::PointerPhase::Down {
+                    event.capture_pointer();
+                }
+                change(
+                    state,
+                    MereViewEvent::CameraPointer(event.phase, event.local),
+                );
+            }
+        }
+    };
+    let zoom = {
+        let change = on_change.clone();
+        move |state: &mut State, event: WheelEvent| {
+            #[cfg(feature = "front-canvas")]
+            {
+                event.prevent_default();
+                change(state, MereViewEvent::CameraZoom(event.local, event.delta.1));
+            }
         }
     };
     let canvas = graph_canvas_swatch_with_focus_and_drag_and_relations(
@@ -207,11 +276,11 @@ where
         hover,
         focus,
         |_: &mut State, _: GraphCanvasNodeDrag<String>| {},
-        |_: &mut State, _: String| {},
+        follow,
         |_: &mut State, _: Option<String>| {},
         |_: &mut State| {},
-        |_: &mut State, _: PointerEvent| {},
-        |_: &mut State, _: WheelEvent| {},
+        pan,
+        zoom,
     );
     let (card, widgets) = if tier {
         (

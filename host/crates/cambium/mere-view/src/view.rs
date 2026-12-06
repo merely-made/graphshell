@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use cambium::{
     AnyView, DetailPopoverEvent, DetailPopoverMode, DetailPopoverState, GenetCtx, GenetElement,
-    GraphCanvas, GraphCanvasNode, GraphCanvasNodeDrag, GraphCanvasRelation, GraphCanvasSubgraph,
+    GraphCanvasNode, GraphCanvasNodeDrag, GraphCanvasRelation, GraphCanvasSubgraph,
     GraphCanvasSwatch, KeyEvent, Keyed, PointerEvent, RelationLine, TextCommand, TextFieldMode,
     TextInput, WheelEvent, button, caret_field_children, el,
     graph_canvas_swatch_with_focus_and_drag_and_relations, on_key, text_command_from_key,
@@ -161,8 +161,17 @@ pub enum ArchiveRequest {
 }
 
 /// Presentation state the view reports and the host stores for it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MereViewEvent {
+    #[cfg(feature = "front-canvas")]
+    CameraPointer(cambium::PointerPhase, (f32, f32)),
+    #[cfg(feature = "front-canvas")]
+    CameraZoom((f32, f32), f32),
+    #[cfg(feature = "front-canvas")]
+    Fit,
+    #[cfg(feature = "front-canvas")]
+    Inspect { key: String, reveal: bool },
+
     Hover(Option<String>),
     Focus(Option<String>),
     SelectArchive(String),
@@ -191,6 +200,8 @@ pub enum MereViewEvent {
 /// area it has until it lays out again.)
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MereViewState {
+    /// The host supplies navigation and uses the whole pane for the graph.
+    pub canvas_only: bool,
     /// Host-owned catalog curation. Layout still uses every source member;
     /// only the final catalog Swatch is folded, before the resident tier.
     pub folds: Vec<incipit::curation::FoldRecord>,
@@ -208,6 +219,8 @@ pub struct MereViewState {
     /// The hand values being written for a pending merge's conflicts, by
     /// conflict key. Presentation only until Edit by hand reports one.
     pub merge_drafts: BTreeMap<String, TextInput>,
+    #[cfg(feature = "front-canvas")]
+    front: front::Front,
     laid: Laid,
 }
 
@@ -364,7 +377,8 @@ fn overmap_band(model: &MereViewModel, width: u32, body: u32) -> u32 {
 }
 
 /// The graph's area, in pixels, for `model` in a tile of `width` by `height`.
-fn graph_area(model: &MereViewModel, width: u32, height: u32) -> (u32, u32) {
+fn graph_area(model: &MereViewModel, width: u32, height: u32, canvas_only: bool) -> (u32, u32) {
+    if canvas_only { return (width.max(1), height.max(1)); }
     if tier_shown(model) {
         // The tier is on the graph's own canvas, which keeps the whole body.
         (width.max(1), body_height(width, height))
@@ -383,11 +397,12 @@ fn graph_area(model: &MereViewModel, width: u32, height: u32) -> (u32, u32) {
 /// tier across its top when there is one.
 fn catalog_area(
     model: &MereViewModel,
+    canvas_only: bool,
     open: Option<TierCard>,
     width: u32,
     height: u32,
 ) -> (u32, u32) {
-    let (width, height) = graph_area(model, width, height);
+    let (width, height) = graph_area(model, width, height, canvas_only);
     (
         width,
         height
@@ -452,19 +467,25 @@ where
     Box::new(control)
 }
 
-fn bar<State, Action, Request>(
+fn bar<State, Action, Change, Request>(
     view: &MereView<'_>,
+    _change: Change,
     on_request: Request,
 ) -> MereViewElement<State, Action>
 where
     State: 'static,
     Action: 'static,
+    Change: Fn(&mut State, MereViewEvent) + Clone + 'static,
     Request: Fn(&mut State, MereViewRequest) + Clone + 'static,
 {
     let model = view.model;
     let title = el::<_, State, Action>("h2", model.title.clone()).attr("class", "mere-view-title");
 
     let mut actions: Vec<MereViewElement<State, Action>> = Vec::new();
+    #[cfg(feature = "front-canvas")]
+    if !model.hide_graph && !model.graph.nodes.is_empty() {
+        actions.push(Box::new(button("Fit graph", move |s: &mut State, _| _change(s, MereViewEvent::Fit))));
+    }
     for action in &model.actions {
         actions.push(request_button(
             action.label.clone(),
@@ -504,6 +525,9 @@ where
     )
 }
 
+#[cfg(feature = "front-canvas")]
+#[path = "view/front.rs"]
+mod front;
 #[path = "view/state_ops.rs"]
 mod state_ops;
 

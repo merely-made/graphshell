@@ -17,7 +17,7 @@ default = ["view"]
 # graphshell-client's `SessionDriver`. Off, the crate is the wire vocabulary
 # alone, which a host that serves the route (Graphshell's `mere_host`) takes
 # without the view's Cambium cone.
-view = ["dep:mere-view", "dep:graphshell-client", "dep:hest", "dep:cartography", "dep:sceno", "dep:uuid"]
+view = ["dep:mere-view", "dep:graphshell-client", "dep:hest", "dep:cartography", "dep:sceno"]
 
 resident = ["dep:ostiary", "view", "dep:graphshell-door"]
 saved-views = ["resident", "dep:mere-ontology", "dep:portolan", "dep:blake3", "dep:oxiri"]
@@ -45,7 +45,7 @@ hest = { workspace = true, optional = true }
 graphshell-door = { workspace = true, optional = true, features = ["projection-door"] }
 mere-view = { workspace = true, optional = true }
 sceno = { workspace = true, optional = true }
-uuid = { workspace = true, optional = true }
+uuid.workspace = true
 
 [lints]
 workspace = true

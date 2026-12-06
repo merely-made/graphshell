@@ -535,3 +535,36 @@ mod tier_cards;
 
 #[path = "tests/tier_actions.rs"]
 mod tier_actions;
+
+// Desktop embedders navigate a private view even when their source is read-only.
+#[cfg(feature = "front-canvas")]
+#[test]
+fn front_camera_is_pane_local_and_refits_after_switch() {
+    let mut h = Host::new(model(), 800, 620);
+    let source = h.model.clone();
+    let point = |h: &Host| {
+        let swatch = tier_view(h).swatch();
+        swatch.projected_positions()[0].1
+    };
+    let initial = point(&h);
+    // Hit targets must agree with the very first painted frame, before input.
+    let _leaf = tier_view(&h).paint_leaf(|_| sprigging::ColorF { r:0.1,g:0.2,b:0.3,a:1. });
+    assert_eq!(point(&h),initial);
+    h.view.apply(MereViewEvent::CameraZoom((80., 65.), -140.));
+    let zoomed = point(&h);
+    assert_ne!(zoomed, initial);
+    let other = Host::new(source.clone(), 800, 620);
+    assert_eq!(point(&other), initial);
+    let duplicate = Host {
+        view: h.view.clone(),
+        ..Host::new(source.clone(), 800, 620)
+    };
+    assert_eq!(point(&duplicate), zoomed);
+    h.view.apply(MereViewEvent::Fit);
+    assert_eq!(point(&h), initial);
+    h.view.apply(MereViewEvent::CameraZoom((80., 65.), -140.));
+    h.model.mere_id = Some(uuid::Uuid::from_u128(100));
+    assert_eq!(point(&h), initial);
+    h.model.mere_id = source.mere_id;
+    assert_eq!(h.model, source);
+}
