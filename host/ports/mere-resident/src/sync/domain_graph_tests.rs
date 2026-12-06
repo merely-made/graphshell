@@ -486,6 +486,11 @@ pub(crate) async fn exercise_domains(
         serde_json::to_value((graph.to_snapshot_at(0), graph.facets())).unwrap()
     );
     attachment::check(&mut right, line);
+    let saved = second.owner_saved_graph(&record_b, Some(line)).await.unwrap();
+    assert_eq!(saved.selected, Some(line));
+    assert!(saved.nodes.iter().any(|record| record.key == node.to_string()));
+    second_host.lock_vault().unwrap();
+    assert!(second.owner_saved_graph(&record_b, Some(line)).await.is_err());
     drop((left, right));
     first.close_domains().await.unwrap();
     second.close_domains().await.unwrap();

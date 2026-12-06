@@ -12,6 +12,7 @@ cambium-desktop.workspace = true
 mere-overmap.workspace = true
 mere-view.workspace = true
 serde_json.workspace = true
+sprigging.workspace = true
 
 [lints]
 workspace = true

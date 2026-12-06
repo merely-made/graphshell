@@ -64,8 +64,8 @@ pub(super) fn opener(
                         let Ok(Some(line)) = line else { break; };
                         match serde_json::from_str::<Request>(&line) {
                             Ok(Request::Read(next)) => page = next,
-                            Ok(Request::OpenFull(selection)) => {
-                                notice = open_full(&page, &selection, reader(), routes.as_ref(), &launch)
+                            Ok(Request::OpenTurnstone(selection)) => {
+                                notice = open_turnstone(&page, &selection, reader(), routes.as_ref(), &launch)
                                     .await.err().map(Frame::Notice);
                             }
                             Err(_) => break,
@@ -74,6 +74,9 @@ pub(super) fn opener(
                     _ = refresh.tick() => {}
                 }
                 let frame = snapshot(&page, reader(), routes.as_ref()).await;
+                if let Frame::Graph { focus, reading: Ok(_) } = &frame {
+                    page = Page::Graph(focus.clone());
+                }
                 if previous.as_ref() != Some(&frame) {
                     if !send(&mut output, &frame).await { break; }
                     previous = Some(frame);
@@ -91,14 +94,14 @@ fn matches_focus(focus: &Focus, record: &pandect::MereRecord) -> bool {
     focus.matches(&record.domain, record.id)
 }
 
-async fn open_full(
+async fn open_turnstone(
     page: &Page,
     selection: &Focus,
     reservoir: Option<ResidentReservoir>,
     routes: Option<&MereRoutes>,
     launch: &super::PinnedLaunch,
 ) -> Result<(), String> {
-    let Page::Focus(focus) = page else {
+    let (Page::Focus(focus) | Page::Graph(focus)) = page else {
         return Err("Select a mere first.".into());
     };
     if focus != selection {
@@ -142,6 +145,20 @@ async fn snapshot(
         Some(reservoir) => reservoir.meres().await.ok(),
         None => None,
     };
+    if let Page::Graph(focus) = page {
+        let record = records
+            .as_ref()
+            .and_then(|rows| rows.iter().find(|r| matches_focus(focus, r)));
+        let reading = match (record, routes) {
+            (Some(record), Some(routes)) => routes.owner_saved_graph(record, focus.graph).await,
+            _ => Err("This mere is locked or unavailable.".into()),
+        };
+        let mut focus = focus.clone();
+        if let Ok(saved) = &reading {
+            focus.graph = saved.selected;
+        }
+        return Frame::Graph { focus, reading };
+    }
     let Page::Focus(focus) = page else {
         return Frame::Browse(records.map(|rows| {
             rows.into_iter()

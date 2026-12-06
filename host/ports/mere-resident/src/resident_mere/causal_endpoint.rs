@@ -16,7 +16,7 @@ type Replica = GraphReplica<Protected<RedbBackend>>;
 
 /// A distinct address for every live head. Ordinary sessions keep their real
 /// line id. A conflicting sibling can be attached to and read on either device.
-fn lines(view: &DomainView) -> BTreeMap<SessionId, (SessionId, RevisionId)> {
+pub(super) fn lines(view: &DomainView) -> BTreeMap<SessionId, (SessionId, RevisionId)> {
     let mut lines = BTreeMap::new();
     for (line, heads) in &view.heads {
         for (index, head) in heads.iter().enumerate() {

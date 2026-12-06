@@ -27,6 +27,7 @@ pub struct FocusedMere {
 pub enum PanelAction {
     Browse,
     OpenFullView,
+    OpenTurnstone,
 }
 
 pub fn access_panel<State: 'static>(
@@ -56,6 +57,10 @@ pub fn access_panel<State: 'static>(
                 "Open full Mere view",
                 move |s: &mut State, _| open(s, PanelAction::OpenFullView),
             )));
+            let launch = act.clone();
+            body.push(Box::new(button("Open in Turnstone", move |s: &mut State, _| {
+                launch(s, PanelAction::OpenTurnstone)
+            })));
         }
     } else {
         body.push(Box::new(el("p", "No active mere".to_owned())));

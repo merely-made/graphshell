@@ -10,7 +10,14 @@ The title row offers **Mere** beside the app's existing actions. A local file, a
 
 Djinn owns the catalog and the live application route policy. The owner view distinguishes explicit and ambient access for each domain. People with access through a graph invitation are identified for that graph alone. Effective access accounts for expiration, revocation and custody; a failed or unsupported read displays an unavailable state. Invitation material, catalog entries and access lists stay on the owner side. The existing resident status route has an unpinned application label and must not return this data.
 
-A pane supplies the domain, the persona-bound mere ID from its catalog card, and the attached session ID if known. A domain name alone cannot select a roster: two personas can each have a mere named `notes`. Catalog selections and full-view requests carry the same identity check. Opening the full view in Turnstone uses its existing grant; opening the owner window does not grant Turnstone access.
+A pane supplies the domain, the persona-bound mere ID from its catalog card, and the attached session ID if known. A domain name alone cannot select a roster: two personas can each have a mere named `notes`. Catalog selections and full-view requests carry the same identity check. Launching Turnstone uses its existing grant; opening the owner window does not grant Turnstone access.
+
+**Refinement, 2026-12-05:** The full view belongs in Djinn. Selecting a mere
+in the catalog or opening the full view from the access panel embeds the
+shared read-only graph GUI. The owner may select a saved session and inspect
+a record without granting Turnstone access. **Open in Turnstone** is a
+separate action subject to Turnstone's direct grant. A missing session or a
+lost custody check clears the old graph rather than substituting another.
 
 ## Done conditions
 

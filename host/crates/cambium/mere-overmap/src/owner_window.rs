@@ -56,12 +56,71 @@ pub struct CatalogEntry {
 pub enum Page {
     Focus(Focus),
     Browse,
+    Graph(Focus),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Request {
     Read(Page),
-    OpenFull(Focus),
+    OpenTurnstone(Focus),
+}
+
+/// Read-only material delivered to the owner's desktop child, never the app door.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedGraph {
+    pub sessions: Vec<(SessionId, String)>,
+    pub selected: Option<SessionId>,
+    pub nodes: Vec<SavedNode>,
+    pub relations: Vec<(String, String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedNode {
+    pub key: String,
+    pub title: String,
+    pub fields: Vec<(String, String)>,
+}
+
+impl SavedGraph {
+    pub fn read_nodes(&mut self, graph: &kernel::graph::Graph) {
+        self.nodes.clear();
+        self.relations.clear();
+        for (key, node) in graph.nodes() {
+            let mut values = Vec::new();
+            if let Some(facets) = graph.facets().facets_of(&node.id) {
+                for (_, value) in facets.iter() {
+                    crate::record_fields::record_values("", value, &mut values);
+                }
+            }
+            let mut fields = vec![("Address".into(), node.url().to_string())];
+            fields.extend(
+                graph
+                    .node_properties(key)
+                    .into_iter()
+                    .flatten()
+                    .map(|p| (p.predicate, p.value)),
+            );
+            fields.extend(values.into_iter().map(|v| (v.label, v.value)));
+            self.nodes.push(SavedNode {
+                key: node.id.to_string(),
+                title: graph.node_display_label(key),
+                fields,
+            });
+        }
+        for rel in graph.relations() {
+            if let (Some(from), Some(to)) = (graph.get_node(rel.from), graph.get_node(rel.to)) {
+                let kind = rel.kind.iri().unwrap_or(if rel.kind.is_traversal() {
+                    "traversal"
+                } else {
+                    "related"
+                });
+                self.relations
+                    .push((from.id.to_string(), to.id.to_string(), kind.into()));
+            }
+        }
+        self.nodes.sort_by(|a, b| a.key.cmp(&b.key));
+        self.relations.sort();
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +133,10 @@ pub enum Frame {
         available: bool,
     },
     Browse(Option<Vec<CatalogEntry>>),
+    Graph {
+        focus: Focus,
+        reading: Result<SavedGraph, String>,
+    },
     Notice(String),
 }
 

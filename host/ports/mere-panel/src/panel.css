@@ -5,4 +5,11 @@ h2 { font-size: 23px; margin: 4px 0 12px; }
 h3 { font-size: 15px; margin: 14px 0 4px; }
 p, ul { margin: 4px 0 12px; }
 li { overflow-wrap: anywhere; }
-main button { display: inline-block; margin: 6px 8px 2px 0; padding: 6px 10px; background: #e2e9de; color: #193c30; border: 1px solid #778d80; }
+.mere-access-panel button, .owner-catalog button, nav button { display: inline-block; margin: 6px 8px 2px 0; padding: 6px 10px; background: #e2e9de; color: #193c30; border: 1px solid #778d80; }
+.mere-view-session { flex-direction: row; align-items: center; gap: 7px; padding: 2px 0; }
+.mere-view-session-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mere-view-session-state { font-size: 12px; color: #4c675a; }
+.mere-view-session-steps { flex-shrink: 0; }
+.mere-view-session-steps button { color: #193c30; background: #e2e9de; border: 1px solid #778d80; padding: 2px 6px; }
+.saved-record { margin: 12px 0; overflow-wrap: anywhere; }
+.saved-record span { white-space: pre-wrap; }

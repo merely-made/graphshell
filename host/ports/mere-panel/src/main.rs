@@ -9,11 +9,13 @@ use mere_overmap::owner_window::{Focus, Frame, Page, Request};
 use mere_view::access_panel::{AccessList, FocusedMere, PanelAction, access_panel};
 use std::io::{BufRead, Write};
 use std::sync::mpsc;
+mod graph;
 
 struct State {
     frame: Option<Frame>,
     notice: Option<String>,
     commands: WindowCommands,
+    graph: Option<graph::Browser>,
 }
 
 type View = TitleBarSlot<State>;
@@ -31,6 +33,7 @@ impl State {
         .is_err()
         {
             self.frame = None;
+            self.graph = None;
             self.notice = Some("Djinn is unavailable.".into());
         } else {
             self.notice = None;
@@ -44,53 +47,58 @@ fn access(rows: &Option<Vec<String>>) -> AccessList {
 }
 
 fn view(state: &State) -> View {
-    let body: View = match &state.frame {
-        Some(Frame::Focus {
-            focus,
-            apps,
-            people,
-            available,
-        }) => {
-            let mere = focus.domain.as_ref().map(|domain| FocusedMere {
-                domain: domain.to_string(),
-                apps: access(apps),
-                graph: people
-                    .as_ref()
-                    .map(|(name, rows)| (name.clone(), access(rows))),
-                available: *available,
-            });
-            let focus = focus.clone();
-            access_panel(mere.as_ref(), move |s: &mut State, action| match action {
-                PanelAction::Browse => s.request(Request::Read(Page::Browse)),
-                PanelAction::OpenFullView => {
-                    s.request(Request::OpenFull(focus.clone()));
-                },
-            })
-        },
-        Some(Frame::Browse(rows)) => {
-            let mut items: Vec<View> = vec![Box::new(el("h2", "Your meres"))];
-            match rows {
-                Some(rows) if !rows.is_empty() => {
-                    for row in rows {
-                        let focus = Focus {
-                            domain: Some(row.domain.clone()),
-                            mere_id: Some(row.id),
-                            graph: None,
-                        };
-                        items.push(Box::new(button(
-                            row.domain.to_string(),
-                            move |s: &mut State, _| {
-                                s.request(Request::Read(Page::Focus(focus.clone())));
-                            },
-                        )));
-                    }
-                },
-                Some(_) => items.push(Box::new(el("p", "This reservoir has no meres."))),
-                None => items.push(Box::new(el("p", "Reservoir unavailable."))),
-            }
-            Box::new(el("section", items))
-        },
-        _ => Box::new(el("p", "Waiting for Djinn...")),
+    let body: View = if let Some(browser) = &state.graph {
+        browser.render()
+    } else {
+        match &state.frame {
+            Some(Frame::Focus {
+                focus,
+                apps,
+                people,
+                available,
+            }) => {
+                let mere = focus.domain.as_ref().map(|domain| FocusedMere {
+                    domain: domain.to_string(),
+                    apps: access(apps),
+                    graph: people
+                        .as_ref()
+                        .map(|(name, rows)| (name.clone(), access(rows))),
+                    available: *available,
+                });
+                let focus = focus.clone();
+                access_panel(mere.as_ref(), move |s: &mut State, action| match action {
+                    PanelAction::Browse => s.request(Request::Read(Page::Browse)),
+                    PanelAction::OpenFullView => {
+                        s.request(Request::Read(Page::Graph(focus.clone())));
+                    },
+                    PanelAction::OpenTurnstone => s.request(Request::OpenTurnstone(focus.clone())),
+                })
+            },
+            Some(Frame::Browse(rows)) => {
+                let mut items: Vec<View> = vec![Box::new(el("h2", "Your meres"))];
+                match rows {
+                    Some(rows) if !rows.is_empty() => {
+                        for row in rows {
+                            let focus = Focus {
+                                domain: Some(row.domain.clone()),
+                                mere_id: Some(row.id),
+                                graph: None,
+                            };
+                            items.push(Box::new(button(
+                                row.domain.to_string(),
+                                move |s: &mut State, _| {
+                                    s.request(Request::Read(Page::Graph(focus.clone())));
+                                },
+                            )));
+                        }
+                    },
+                    Some(_) => items.push(Box::new(el("p", "This reservoir has no meres."))),
+                    None => items.push(Box::new(el("p", "Reservoir unavailable."))),
+                }
+                Box::new(el("section", items).attr("class", "owner-catalog"))
+            },
+            _ => Box::new(el("p", "Waiting for Djinn...")),
+        }
     };
     let notice = state.notice.clone().unwrap_or_default();
     desktop_window(
@@ -109,20 +117,32 @@ fn main() {
             ctx.runner.update(|s| match frame {
                 Some(Frame::Reveal) => {
                     s.frame = None;
+                    s.graph = None;
                     s.notice = None;
                     s.commands.show();
                 },
                 Some(Frame::Notice(text)) => s.notice = Some(text),
+                Some(Frame::Graph { focus, reading }) => {
+                    s.frame = None;
+                    s.notice = None;
+                    graph::Browser::receive(&mut s.graph, focus, reading);
+                },
                 Some(frame) => {
+                    s.graph = None;
                     s.frame = Some(frame);
                     s.notice = None;
                 },
                 None => {
                     s.frame = None;
+                    s.graph = None;
                     s.commands.close();
                 },
             });
         }
+    });
+    hooks.frame = Box::new(|ctx| {
+        graph::sync(ctx);
+        false
     });
     let options = HostOptions {
         title: "Mere | Djinn".into(),
@@ -152,9 +172,16 @@ fn main() {
                     frame: None,
                     notice: None,
                     commands: commands.clone(),
+                    graph: None,
                 },
                 logic: view as Logic,
-                sheet: format!("{}\n{}", cambium::TITLE_BAR_CSS, include_str!("panel.css")),
+                sheet: format!(
+                    "{}\n{}\n{}\n{}",
+                    cambium::TITLE_BAR_CSS,
+                    cambium::GRAPH_CANVAS_SWATCH_CSS,
+                    mere_view::MERE_VIEW_CSS,
+                    include_str!("panel.css")
+                ),
                 fonts: Vec::new(),
                 images: Vec::new(),
             }

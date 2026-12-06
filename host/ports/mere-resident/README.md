@@ -138,8 +138,10 @@ The Linux and Windows installers pick up the sibling executable when present.
 Use `domain@mere-uuid`, optionally followed by `/session-uuid`, for a
 resident-backed pane. A domain with an unverified ID can be shown as a hint
 but cannot select an access list.
-The calling process receives only the result of requesting a window. Access
-records are refreshed over private inherited pipes to the resident's child.
+The calling process receives only the result of requesting a window. The resident refreshes access and graph records over private inherited pipes to its child.
+**Open full Mere view** shows saved sessions, nodes and their fields in Djinn.
+Selecting a mere from **Browse meres** opens the same read-only graph.
+**Open in Turnstone** is a separate launch that requires Turnstone's own direct access.
 
 On Linux, `install-linux.sh` takes prebuilt Djinn and `personae-vault`
 binaries. It installs a systemd user unit, enabled at login, without building

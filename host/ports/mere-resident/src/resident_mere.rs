@@ -930,6 +930,7 @@ impl ResumableProjectionSource for AccessEndpoint {
 }
 
 pub mod owner_panel;
+mod owner_graph;
 
 #[path = "resident_mere_coop.rs"]
 mod coop;
@@ -5991,5 +5992,6 @@ mod tests {
         }
     }
 
+    mod owner_graph;
     mod retained;
 }
