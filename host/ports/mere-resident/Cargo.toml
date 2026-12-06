@@ -11,14 +11,13 @@ keywords = ["local-first", "p2p", "resident", "identity", "djot"]
 categories = ["command-line-utilities", "authentication"]
 
 [features]
-default = ["personal-sync", "cxf"]
+default = ["personal-sync"]
 saved-views = ["mere-overmap/saved-views", "dep:mere-ontology"]
-cxf = ["personal-sync", "dramatis-resident/cxf"]
 # Castellan's host in this process (custody isolation plan, H2): only for
 # the test suites and receipt hosts that predate the custodian. A production
 # build has no such feature, links no castellan and reaches its vault only
 # through the installed custodian.
-in-process-custody = ["dramatis-resident/in-process-custody", "dep:castellan", "castellan/cxf", "dep:djinn-custodian", "djinn-custodian/fixture"]
+in-process-custody = ["dramatis-resident/in-process-custody", "dep:castellan", "dep:djinn-custodian", "djinn-custodian/fixture"]
 personal-sync = []
 # `resident_mere::fixture`: a live mere over a reservoir and one shared app door,
 # public for consumers that drive the route from outside (Knot's overlay tests).
@@ -121,7 +120,6 @@ p2panda-core = { package = "p2mere-core", version = ">=0.13.0" }
 p2panda-store = { package = "p2mere-store", version = ">=0.13.0", default-features = false }
 stickleback.workspace = true
 blake3.workspace = true
-chatelaine.workspace = true
 # The one crate allowed to link castellan (dramatis repo plan, D4, D16).
 # `os-presence`: the resident's own unlock prompt asks Windows Hello first
 # (vault lock ruling 47); it moved from personae with custody (DR-B).
@@ -139,7 +137,7 @@ incipit = { workspace = true, features = ["view"] }
 # resident, and `trainer` pulls it deliberately and by the owner's request.
 distillery = { workspace = true, features = ["inference-wire"] }
 # The application side of the first-party door: admission, the app client,
-# custody, quarantine, tasks and the identity views (stack lift plan, L1).
+# custody, tasks and the identity views (stack lift plan, L1).
 graphshell-endpoint = { workspace = true, features = ["projection"] }
 graphshell-door = { workspace = true, features = ["projection-door", "projection-offer", "profile", "blob-door", "declaration"] }
 peer-facts.workspace = true
@@ -364,12 +362,6 @@ name = "tucket-custody-receipt-host"
 path = "src/bin/tucket_custody_receipt_host.rs"
 test = false
 required-features = ["custody-receipt-host"]
-
-[[bin]]
-name = "dramatis-review-host"
-path = "src/bin/dramatis_review_host.rs"
-test = false
-required-features = ["custody-receipt-host", "cxf"]
 
 [[example]]
 name = "retained_wallet"

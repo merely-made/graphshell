@@ -277,25 +277,6 @@ fn the_owner_reads_what_an_application_asks_for() {
     assert!(text.contains("Identity (Windows): C:/Program Files/Mark[U+0027]s/app.exe"), "{text}");
 }
 
-#[test]
-fn a_quarantine_review_names_its_item_whatever_the_title_holds() {
-    if parent_of("native_confirmation_windows::a_quarantine_review_names_its_item_whatever_the_title_holds") {
-        return;
-    }
-    let ui = SystemNativeIdentityUi::default();
-    let (answer, seen) = on_private_desktop(IDYES, || {
-        ui.confirm_quarantine("Mark's", "Bank \"main\"\nReview: C:\\other", "Accept")
-    });
-    assert_eq!(answer, Ok(true));
-    let text = seen.expect("the owner was asked").text;
-    assert!(!text.contains(NOTICE), "{text}");
-    assert!(text.contains("Persona: Mark[U+0027]s"), "{text}");
-    assert!(
-        text.contains("Review: Bank [U+0022]main[U+0022][U+000A]Review: C:[U+005C]other"),
-        "{text}"
-    );
-}
-
 /// Each decision's own wording, as well as the requester's, must reach the box.
 #[test]
 fn a_signing_decision_names_its_request() {

@@ -5,7 +5,7 @@ rust-version = "1.97.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The Dramatis pane: a host's view of Dramatis's projection surface (personae, quarantine review, vault lock and passphrase change)."
+description = "The Dramatis pane: a host's view of Dramatis's projection surface (personae, vault lock and passphrase change)."
 publish = false
 
 [dependencies]
@@ -19,8 +19,6 @@ graphshell-endpoint.workspace = true
 sceno.workspace = true
 
 [dev-dependencies]
-castellan-client.workspace = true
-chatelaine.workspace = true
 dramatis.workspace = true
 personae.workspace = true
 taproot = { workspace = true, features = ["estimated-probe-fixtures"] }

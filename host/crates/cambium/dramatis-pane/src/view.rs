@@ -161,7 +161,7 @@ fn card_view<S: 'static, C: Custody + 'static>(
 pub fn view<S: 'static, C: Custody + 'static>(pane: &Pane<C>, access: Access<S, C>) -> Child<S> {
     let mut body: Vec<Child<S>> = vec![
         Box::new(el("h2", text("Dramatis")).attr("class", "dramatis-heading")),
-        line("Your personae and imported credentials"),
+        line("Your personae"),
     ];
     for card in pane.cards() {
         body.push(card_view(pane, card, access));

@@ -286,28 +286,6 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
     fn confirm_application(&self, app: &str, grant: &str) -> Result<bool, NativeIdentityFailure> {
         self.confirmation("Djinn · New application", &application_message(app, grant))
     }
-    fn confirm_quarantine(
-        &self,
-        profile: &str,
-        title: &str,
-        action: &str,
-    ) -> Result<bool, NativeIdentityFailure> {
-        self.require_graphical_backend()?;
-        let question = if action == "Assign all items to this persona" {
-            "Assign this older import namespace to the persona above?\nThis assigns every item without accepting quarantined credentials.".to_string()
-        } else if action == "Accept" {
-            "Accept this quarantined item?\nIts supported credentials become available for use."
-                .to_string()
-        } else {
-            format!("{action} this quarantined item?")
-        };
-        let message = format!(
-            "Persona: {}\nReview: {}\n\n{question}\nThis decision is made by Djinn.",
-            shown_field(profile),
-            shown_field(title),
-        );
-        self.confirmation("Djinn · Quarantine review", &message)
-    }
     fn pick_ssh_private_key(&self) -> Result<Option<PathBuf>, NativeIdentityFailure> {
         self.require_graphical_backend()?;
         let mut dialog = OpenFileDialog::new("Import SSH private key")
