@@ -73,16 +73,17 @@ fn invoke(
         observed_revision: Revision(1),
         intent: BLOB_CALL_INTENT.into(),
         payload: BlobRequest { call, op }.encode().unwrap(),
-    })?;
+    }).map_err(|failure| failure.message)?;
     // Read the outcome the way a client does: from the snapshot's ledger.
-    let snapshot = endpoint.snapshot(BlobEndpoint::request())?;
+    let snapshot = endpoint.snapshot(BlobEndpoint::request()).map_err(|failure| failure.message)?;
     let offer = snapshot.presentation.offers.values().flatten().next().unwrap();
     let card: PortableCardV1 = serde_json::from_slice(
         &endpoint
             .resource(ResourceRequest {
                 session: BlobEndpoint::session(),
                 resource: offer.resource,
-            })?
+            })
+            .map_err(|failure| failure.message)?
             .bytes,
     )
     .unwrap();
@@ -91,7 +92,8 @@ fn invoke(
             .resource(ResourceRequest {
                 session: BlobEndpoint::session(),
                 resource: card.media[0],
-            })?
+            })
+            .map_err(|failure| failure.message)?
             .bytes,
     )
     .unwrap();

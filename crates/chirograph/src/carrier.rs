@@ -158,13 +158,6 @@ impl core::fmt::Display for CarrierFailure {
 
 impl std::error::Error for CarrierFailure {}
 
-/// For callers that report in words: the kind is dropped.
-impl From<CarrierFailure> for String {
-    fn from(failure: CarrierFailure) -> Self {
-        failure.message
-    }
-}
-
 /// A caller's own words are a refusal.
 impl From<String> for CarrierFailure {
     fn from(message: String) -> Self {

@@ -159,11 +159,13 @@ impl Lease {
     }
 }
 
+/// The provider is an app beyond the resident, so its end is a failure from
+/// beyond (hosting contract R5), as is anything it answers.
 fn gone(message: &str) -> CarrierFailure {
     CarrierFailure {
         message: message.to_owned(),
         kind: FailureKind::Disconnected,
-        beyond: false,
+        beyond: true,
     }
 }
 
@@ -312,7 +314,12 @@ impl ProviderEndpoint {
                 request: CarrierRequest { id, body },
             },
         )? {
-            WorkOutcome::Response { response } if response.id == id => response.body,
+            WorkOutcome::Response { response } if response.id == id => {
+                response.body.map_err(|failure| CarrierFailure {
+                    beyond: true,
+                    ..failure
+                })
+            },
             _ => Err(withdrawn(&self.lease, "invalid projection provider response")),
         }
     }
@@ -554,6 +561,10 @@ mod tests {
         );
         let withdrawn = lease.work("viewer", WorkOperation::PollNotice).unwrap_err();
         assert_eq!(withdrawn.kind, FailureKind::Disconnected);
+        assert!(
+            timed_out.beyond && withdrawn.beyond,
+            "the provider is beyond the resident"
+        );
         assert!(!lease.is_live());
     }
 
