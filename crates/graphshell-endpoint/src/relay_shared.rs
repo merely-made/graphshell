@@ -163,19 +163,25 @@ mod gate {
     }
 
     /// What the host is told about a relayed session: the guest's endpoint,
-    /// under both the door's terms and the guest's. The relay passes frames
-    /// through unchanged, so the two sides must speak one version; the status
-    /// is the door's unless the door is live, then the guest's; the session
-    /// ends at the earlier bound.
+    /// under both the door's terms and the guest's. Both answered the host's
+    /// one `SessionOpen`, and the relay passes frames through unchanged, so
+    /// the session speaks the older of the two versions: minor versions are
+    /// additive, and a guest one minor behind still mounts. Different majors
+    /// share no wire and are refused. The status is the door's unless the
+    /// door is live, then the guest's; the session ends at the earlier bound.
     fn joined(door: SessionOpened, guest: SessionOpened) -> Result<SessionOpened, String> {
-        if door.version != guest.version {
+        if door.version.major != guest.version.major {
             return Err(format!(
-                "relay cannot join versions: door {:?}, guest {:?}",
-                door.version, guest.version
+                "relay cannot join protocol {}.x with {}.x",
+                door.version.major, guest.version.major
             ));
         }
         Ok(SessionOpened {
-            version: door.version,
+            version: if door.version.minor <= guest.version.minor {
+                door.version
+            } else {
+                guest.version
+            },
             status: if door.status == SessionStatus::Live {
                 guest.status
             } else {
@@ -184,6 +190,31 @@ mod gate {
             expires_at_ms: earlier(door.expires_at_ms, guest.expires_at_ms),
             descriptor: guest.descriptor,
         })
+    }
+
+    #[test]
+    fn a_guest_one_minor_behind_mounts_at_its_version() {
+        let guest = SessionOpened {
+            version: chirograph::ProtocolVersion::V1_2,
+            descriptor: chirograph::EndpointDescriptor {
+                label: "guest".into(),
+                projections: Vec::new(),
+            },
+            status: SessionStatus::Live,
+            expires_at_ms: None,
+        };
+        let mut door = guest.clone();
+        door.version = chirograph::ProtocolVersion::V1;
+        assert_eq!(
+            joined(door.clone(), guest.clone()).unwrap().version,
+            chirograph::ProtocolVersion::V1_2
+        );
+        assert_eq!(
+            joined(guest.clone(), door.clone()).unwrap().version,
+            chirograph::ProtocolVersion::V1_2
+        );
+        door.version = chirograph::ProtocolVersion { major: 2, minor: 0 };
+        assert!(joined(door, guest).is_err(), "majors share no wire");
     }
 
     #[test]

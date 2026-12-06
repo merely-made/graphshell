@@ -3164,7 +3164,7 @@ mod tests {
     }
 
     fn disclosed_graph(
-        session: &mut impl PresentationSource<Error = String>,
+        session: &mut impl PresentationSource<Error: std::fmt::Debug>,
         snapshot: &ProjectionSnapshot,
     ) -> session_item::SessionGraphV1 {
         let offer = &snapshot
@@ -3402,6 +3402,7 @@ mod tests {
                     resource: first_card.media[0]
                 })
                 .unwrap_err()
+                .message
                 .contains("another admitted application")
         );
         let first_data = disclosed_graph(&mut first, &saved);

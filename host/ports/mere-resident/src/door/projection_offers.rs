@@ -7,7 +7,7 @@
 //! Owner policy and short-lived application projection registrations.
 use castellan_client::custody::CUSTODY_ROUTE;
 use chirograph::{
-    CarrierNotice, CarrierRequest, CarrierRequestBody, CarrierResponseBody, EndpointDescriptor,
+    CarrierFailure, CarrierNotice, FailureKind, CarrierRequest, CarrierRequestBody, CarrierResponseBody, EndpointDescriptor,
     IntentInvocation, IntentResult, ProjectionRequest, ProjectionSnapshot, ResourceChunkRequest,
     ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest,
 };
@@ -118,9 +118,11 @@ impl Lease {
         }
         let _ = receiver.changed().await;
     }
-    fn work(&self, session: &str, operation: WorkOperation) -> Result<WorkOutcome, String> {
+    /// A dead or withdrawn lease is a disconnection, not a refusal: the
+    /// provider is gone and the host should stop asking.
+    fn work(&self, session: &str, operation: WorkOperation) -> Result<WorkOutcome, CarrierFailure> {
         if !self.is_live() {
-            return Err("projection offer withdrawn".into());
+            return Err(gone("projection offer withdrawn"));
         }
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
@@ -133,28 +135,43 @@ impl Lease {
                 },
                 answer: tx,
             })
-            .map_err(|_| "projection provider is busy".to_string())?;
+            .map_err(|_| CarrierFailure::refused("projection provider is busy"))?;
         let deadline = Instant::now() + self.permission.timeout;
         loop {
             if !self.is_live() {
-                return Err("projection offer withdrawn".into());
+                return Err(gone("projection offer withdrawn"));
             }
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 self.withdraw();
-                return Err("projection provider timed out".into());
+                return Err(gone("projection provider timed out"));
             }
             match rx.recv_timeout(remaining.min(Duration::from_millis(25))) {
                 Ok(outcome) if self.is_live() => return Ok(outcome),
-                Ok(_) => return Err("projection offer withdrawn".into()),
+                Ok(_) => return Err(gone("projection offer withdrawn")),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (),
                 Err(_) => {
                     self.withdraw();
-                    return Err("projection provider disconnected".into());
+                    return Err(gone("projection provider disconnected"));
                 },
             }
         }
     }
+}
+
+fn gone(message: &str) -> CarrierFailure {
+    CarrierFailure {
+        message: message.to_owned(),
+        kind: FailureKind::Disconnected,
+        beyond: false,
+    }
+}
+
+/// The provider answered out of turn; its lease is withdrawn, so the session
+/// is over rather than refused.
+fn withdrawn(lease: &Lease, message: &str) -> CarrierFailure {
+    lease.withdraw();
+    gone(message)
 }
 
 pub(crate) struct OfferRegistry {
@@ -286,33 +303,17 @@ impl ProviderEndpoint {
             _global: global,
         })
     }
-    fn request(&self, body: CarrierRequestBody) -> Result<CarrierResponseBody, String> {
-        self.request_typed(body).map_err(|failure| failure.message)
-    }
-
-    /// As [`Self::request`], keeping the provider's failure kind.
-    fn request_typed(
-        &self,
-        body: CarrierRequestBody,
-    ) -> Result<CarrierResponseBody, chirograph::CarrierFailure> {
+    /// One request to the provider. Its failure keeps its kind.
+    fn request(&self, body: CarrierRequestBody) -> Result<CarrierResponseBody, CarrierFailure> {
         let id = 1;
-        match self
-            .lease
-            .work(
-                &self.context.session,
-                WorkOperation::Request {
-                    request: CarrierRequest { id, body },
-                },
-            )
-            .map_err(chirograph::CarrierFailure::refused)?
-        {
-            WorkOutcome::Response { response } if response.id == id => response.body,
-            _ => {
-                self.lease.withdraw();
-                Err(chirograph::CarrierFailure::refused(
-                    "invalid projection provider response",
-                ))
+        match self.lease.work(
+            &self.context.session,
+            WorkOperation::Request {
+                request: CarrierRequest { id, body },
             },
+        )? {
+            WorkOutcome::Response { response } if response.id == id => response.body,
+            _ => Err(withdrawn(&self.lease, "invalid projection provider response")),
         }
     }
 }
@@ -323,7 +324,7 @@ impl ResidentEndpoint for ProviderEndpoint {
             WorkOperation::Open {
                 context: self.context.clone(),
             },
-        )? {
+        ).map_err(|failure| failure.message)? {
             WorkOutcome::Opened { descriptor } if self.lease.is_live() => {
                 self.descriptor = Some(descriptor);
                 Ok(())
@@ -345,17 +346,16 @@ impl ResidentEndpoint for ProviderEndpoint {
             .clone()
             .expect("provider endpoint prepared before use")
     }
-    fn snapshot(&mut self, r: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
+    fn snapshot(&mut self, r: ProjectionRequest) -> Result<ProjectionSnapshot, CarrierFailure> {
         let session = r.session.clone();
         match self.request(CarrierRequestBody::Snapshot(r))? {
             CarrierResponseBody::Snapshot(v) if v.session == session => Ok(*v),
             _ => {
-                self.lease.withdraw();
-                Err("invalid snapshot response".into())
+                Err(withdrawn(&self.lease, "invalid snapshot response"))
             },
         }
     }
-    fn resource(&mut self, r: ResourceRequest) -> Result<ResourceResponse, String> {
+    fn resource(&mut self, r: ResourceRequest) -> Result<ResourceResponse, CarrierFailure> {
         let session = r.session.clone();
         let resource = r.resource;
         match self.request(CarrierRequestBody::Resource(r))? {
@@ -363,12 +363,11 @@ impl ResidentEndpoint for ProviderEndpoint {
                 Ok(v)
             },
             _ => {
-                self.lease.withdraw();
-                Err("invalid resource response".into())
+                Err(withdrawn(&self.lease, "invalid resource response"))
             },
         }
     }
-    fn resource_chunk(&mut self, r: ResourceChunkRequest) -> Result<ResourceChunkResponse, String> {
+    fn resource_chunk(&mut self, r: ResourceChunkRequest) -> Result<ResourceChunkResponse, CarrierFailure> {
         let session = r.session.clone();
         let resource = r.resource;
         let offset = r.offset;
@@ -379,34 +378,27 @@ impl ResidentEndpoint for ProviderEndpoint {
                 Ok(*v)
             },
             _ => {
-                self.lease.withdraw();
-                Err("invalid resource response".into())
+                Err(withdrawn(&self.lease, "invalid resource response"))
             },
         }
     }
-    fn invoke(&mut self, r: IntentInvocation) -> Result<IntentResult, String> {
+    fn invoke(&mut self, r: IntentInvocation) -> Result<IntentResult, CarrierFailure> {
         match self.request(CarrierRequestBody::Intent(r))? {
             CarrierResponseBody::Intent(v) => Ok(v),
             _ => {
-                self.lease.withdraw();
-                Err("invalid intent response".into())
+                Err(withdrawn(&self.lease, "invalid intent response"))
             },
         }
     }
-    fn resume(&mut self, r: ResumeRequest) -> Result<ResumeReply, chirograph::CarrierFailure> {
-        match self.request_typed(CarrierRequestBody::Resume(r))? {
+    fn resume(&mut self, r: ResumeRequest) -> Result<ResumeReply, CarrierFailure> {
+        match self.request(CarrierRequestBody::Resume(r))? {
             CarrierResponseBody::Resume(v) => Ok(v),
-            _ => {
-                self.lease.withdraw();
-                Err(chirograph::CarrierFailure::refused(
-                    "invalid resume response",
-                ))
-            },
+            _ => Err(withdrawn(&self.lease, "invalid resume response")),
         }
     }
-    fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, String> {
+    fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, CarrierFailure> {
         if !self.lease.is_live() {
-            return Err("projection offer withdrawn".into());
+            return Err(gone("projection offer withdrawn"));
         }
         if let Some(rx) = &self.notice {
             match rx.try_recv() {
@@ -415,8 +407,7 @@ impl ResidentEndpoint for ProviderEndpoint {
                     return Ok(notice);
                 },
                 Ok(_) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.lease.withdraw();
-                    return Err("invalid projection notice".into());
+                    return Err(withdrawn(&self.lease, "invalid projection notice"));
                 },
                 Err(std::sync::mpsc::TryRecvError::Empty) => return Ok(None),
             }
@@ -555,7 +546,14 @@ mod tests {
         let (lease, _rx) = registry
             .new_lease(&AppId::new("example"), &permission().route)
             .unwrap();
-        assert!(lease.work("viewer", WorkOperation::PollNotice).is_err());
+        let timed_out = lease.work("viewer", WorkOperation::PollNotice).unwrap_err();
+        assert_eq!(
+            timed_out.kind,
+            FailureKind::Disconnected,
+            "a dead provider ends the session rather than refusing one request"
+        );
+        let withdrawn = lease.work("viewer", WorkOperation::PollNotice).unwrap_err();
+        assert_eq!(withdrawn.kind, FailureKind::Disconnected);
         assert!(!lease.is_live());
     }
 

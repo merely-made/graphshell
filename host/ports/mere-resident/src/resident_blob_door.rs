@@ -612,7 +612,7 @@ impl ResidentEndpoint for BlobEndpoint {
         }
     }
 
-    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
+    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, chirograph::CarrierFailure> {
         self.live()?;
         if request.session != Self::session() {
             return Err("blob custody snapshot names another session".into());
@@ -681,7 +681,7 @@ impl ResidentEndpoint for BlobEndpoint {
         })
     }
 
-    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, String> {
+    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, chirograph::CarrierFailure> {
         self.live()?;
         if request.session != Self::session() {
             return Err("blob custody resource names another session".into());
@@ -717,7 +717,7 @@ impl ResidentEndpoint for BlobEndpoint {
     fn resource_chunk(
         &mut self,
         request: ResourceChunkRequest,
-    ) -> Result<ResourceChunkResponse, String> {
+    ) -> Result<ResourceChunkResponse, chirograph::CarrierFailure> {
         self.live()?;
         if request.session != Self::session() {
             return Err("blob custody resource names another session".into());
@@ -739,7 +739,7 @@ impl ResidentEndpoint for BlobEndpoint {
             }
         }
         if self.streams.contains_key(request.resource.as_bytes()) {
-            return self.bao_chunk(request);
+            return Ok(self.bao_chunk(request)?);
         }
         let hash = BlobHash::from_bytes(*request.resource.as_bytes());
         if !self.leased_anywhere(hash)? {
@@ -766,7 +766,7 @@ impl ResidentEndpoint for BlobEndpoint {
         })
     }
 
-    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
+    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, chirograph::CarrierFailure> {
         self.live()?;
         if intent.session != Self::session() {
             return Err("blob custody intent names another session".into());
