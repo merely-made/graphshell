@@ -91,14 +91,6 @@ pub fn certificate_path(key: &Path) -> PathBuf {
     key.with_file_name(format!("{stem}-cert.pub"))
 }
 
-/// The principals line of the face command's text.
-fn face_principals(text: &str) -> Vec<String> {
-    text.lines()
-        .find_map(|line| line.trim().strip_prefix("principals:"))
-        .map(|list| list.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect())
-        .unwrap_or_default()
-}
-
 fn narrowed(face: Vec<String>, wanted: Option<&[String]>) -> Vec<String> {
     match wanted {
         Some(wanted) => face.into_iter().filter(|p| wanted.contains(p)).collect(),
@@ -143,10 +135,8 @@ pub fn issue(client: &Client, settings: &CertificateSettings) -> Result<Issued, 
         return Err("the custodian's snapshot did not check".into());
     };
     let profile = snapshot.profiles.iter().find(|p| p.selected).map(|p| p.id.clone()).ok_or("the custodian holds no open persona")?;
-    let Answer::VaultOutput { text } = call(client, Operation::VaultCommand { profile, command: "face".into(), args: Vec::new() })? else {
-        return Err("the custodian's face answer did not check".into());
-    };
-    let principals = narrowed(face_principals(&text), settings.principals.as_deref());
+    let face = custody_wire::FaceView::principals(&client.call(custody_wire::FaceView::operation(&profile), DEADLINE))?;
+    let principals = narrowed(face, settings.principals.as_deref());
     if principals.is_empty() {
         return Err("the open persona's face carries no principal the settings allow".into());
     }
@@ -233,10 +223,8 @@ mod tests {
     }
 
     #[test]
-    fn the_face_text_gives_its_principals_and_settings_only_narrow_them() {
-        let text = "face: \"work\"\n  principals: alice, ops\n  actions:    login\n";
-        let face = face_principals(text);
-        assert_eq!(face, ["alice", "ops"]);
+    fn settings_only_narrow_the_faces_principals() {
+        let face = vec!["alice".to_string(), "ops".to_string()];
         assert_eq!(narrowed(face.clone(), Some(&["ops".to_string(), "root".to_string()])), ["ops"]);
         assert_eq!(narrowed(face, None), ["alice", "ops"]);
     }

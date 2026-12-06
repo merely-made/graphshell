@@ -13,7 +13,7 @@ use cambium::{el, text};
 use cambium_genet_winit_host::{Harness, Init, Key, KeyPress, NamedKey};
 use dramatis::{
     roster::{Roster, RosterEntry},
-    view::VaultLockView,
+    view::{ProfileMismatch, VaultLockView},
 };
 use dramatis_surface::{Custody, Reply, Request, Snapshot};
 use graphshell_dramatis_pane::{Child as PaneChild, Pane, SHEET, follow_focus_hooks, view};
@@ -68,6 +68,7 @@ fn snapshot(locked: bool) -> Snapshot {
                 entry("work", "Work", false),
             ],
         },
+        profile_mismatch: None,
     }
 }
 
@@ -142,6 +143,20 @@ fn keyboard_reconnect_and_pointer_persona_selection_use_the_real_controls() {
     r.answer(Some(snapshot(false)), "");
     assert!(r.h.click_on(&r.button("Choose Work")));
     assert!(matches!(r.sent().last(), Some(Request::Select(ProfileId(p))) if p == "work"));
+}
+
+#[test]
+fn a_profile_mismatch_shows_as_two_vault_card_rows() {
+    let mut mismatched = snapshot(false);
+    mismatched.profile_mismatch = Some(ProfileMismatch { held: "work".into(), wanted: "family".into() });
+    let mut r = rig(mismatched, 860.0, 720.0);
+    let mut rows = Vec::new();
+    r.h.update(|app| {
+        rows = app.pane.cards().iter().flat_map(|c| c.card.values.iter().map(|v| (v.label.clone(), v.value.clone()))).collect();
+    });
+    let row = |label: &str| rows.iter().find(|(l, _)| l == label).map(|(_, v)| v.clone()).unwrap_or_default();
+    assert!(row("Profile").contains("holds Work") && row("Profile").contains("started for Family"), "{rows:?}");
+    assert!(row("Switch").contains("Choose Family"), "{rows:?}");
 }
 
 #[test]

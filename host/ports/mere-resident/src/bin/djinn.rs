@@ -1564,8 +1564,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                             }
                             match now {
                                 VaultLockView::Locked => {
-                                    mere_resident::ssh_certificate::on_lock(&status);
-                                    supervise_active = false;
+                                    supervise_active = false; mere_resident::ssh_certificate::on_lock(&status);
                                     match resident.stop_supervised().await {
                                         Ok(false) => {},
                                         Ok(true) => {
