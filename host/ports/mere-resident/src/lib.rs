@@ -50,6 +50,8 @@ pub mod resident_distillery;
 pub mod resident_events;
 pub mod resident_inference;
 pub mod resident_mere;
+mod resident_mere_coop_identity;
+pub mod remote_search;
 pub mod resident_projection;
 pub mod resident_reservoir;
 pub mod retained_custody;

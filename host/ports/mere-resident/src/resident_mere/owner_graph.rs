@@ -99,6 +99,13 @@ impl MereRoutes {
         hits
     }
 
+    pub(crate) async fn check_owner_readable(&self, record: &MereRecord) -> Result<(), String> {
+        self.owner_search_generation(record)
+            .await
+            .map(|_| ())
+            .ok_or_else(|| "The invited mere is locked or unavailable.".into())
+    }
+
     async fn owner_search_generation(&self, record: &MereRecord) -> Option<SearchGeneration> {
         if record.persona != self.persona()
             || record.id != MereId::derive(record.persona, &record.domain)

@@ -11,6 +11,7 @@ use std::io::{BufRead, Write};
 use std::sync::mpsc;
 mod graph;
 mod navigation;
+mod remote;
 
 struct State {
     frame: Option<Frame>,
@@ -18,6 +19,7 @@ struct State {
     commands: WindowCommands,
     graph: Option<graph::Browser>,
     nav: navigation::Navigation,
+    remote: remote::Sources,
 }
 
 type View = TitleBarSlot<State>;
@@ -98,8 +100,32 @@ fn view(state: &State) -> View {
                     Some(_) => items.push(Box::new(el("p", "This reservoir has no meres."))),
                     None => items.push(Box::new(el("p", "Reservoir unavailable."))),
                 }
+                for (id, label) in &state.remote.status.sources {
+                    if let Some(address) = state.remote.status.addresses.get(id) {
+                        let source = id.clone();
+                        let focus = address.clone();
+                        items.push(Box::new(button(
+                            format!("Open {label}"),
+                            move |s: &mut State, _| {
+                                s.request(Request::Read(Page::RemoteGraph {
+                                    source: source.clone(),
+                                    focus: focus.clone(),
+                                }))
+                            },
+                        )));
+                    }
+                }
+                items.extend(state.remote_actions(None));
                 Box::new(el("section", items).attr("class", "owner-catalog"))
             },
+            Some(Frame::RemoteLoading { source, focus }) => {
+                state.remote_wait(source, focus, "Opening invited graph…")
+            },
+            Some(Frame::RemoteGraph {
+                source,
+                focus,
+                reading: Err(message),
+            }) => state.remote_wait(source, focus, message),
             _ => Box::new(el("p", "Waiting for Djinn...")),
         }
     };
@@ -118,7 +144,74 @@ fn main() {
     hooks.after_wake = Box::new(move |ctx| {
         while let Ok(frame) = rx.try_recv() {
             ctx.runner.update(|s| match frame {
+                Some(Frame::RemoteLoading { source, focus }) => {
+                    s.remote.origin = Some(source.clone());
+                    s.graph = None;
+                    s.notice = None;
+                    s.frame = Some(Frame::RemoteLoading { source, focus });
+                },
+                Some(Frame::RemoteStatus(status)) => s.update_remote_status(status),
+                Some(Frame::Export { name, bytes }) => s.notice = remote::save(&name, &bytes).err(),
+                Some(Frame::RemoteMatches {
+                    source,
+                    query,
+                    hits,
+                }) => {
+                    if s.remote.search.as_ref() == Some(&source)
+                        && s.nav.input.text().trim() == query
+                    {
+                        s.remote.destinations.clear();
+                        s.nav.results = Some(hits.and_then(|rows| {
+                            let status = &s.remote.status;
+                            if !status.reservoirs.iter().any(|(id, _)| id == &source)
+                                || rows
+                                    .iter()
+                                    .any(|(key, _)| !status.sources.iter().any(|(id, _)| id == key))
+                            {
+                                return Err("Invitation unavailable.".into());
+                            }
+                            Ok(rows
+                                .into_iter()
+                                .map(|(key, row)| {
+                                    if let Some(id) = row.focus.mere_id {
+                                        s.remote.destinations.insert(id.to_string(), key);
+                                    }
+                                    row
+                                })
+                                .collect())
+                        }));
+                    }
+                },
+                Some(Frame::RemoteGraph {
+                    source,
+                    focus,
+                    reading,
+                }) => {
+                    if s.remote.origin.as_ref() != Some(&source) {
+                        s.graph = None;
+                    }
+                    s.remote.origin = Some(source.clone());
+                    s.notice = None;
+                    match reading {
+                        Ok(saved) => {
+                            s.frame = None;
+                            graph::Browser::receive(&mut s.graph, focus, Ok(saved));
+                            s.arrived();
+                        },
+                        Err(message) => {
+                            s.stop_remote_search();
+                            s.nav.results = None;
+                            s.graph = None;
+                            s.frame = Some(Frame::RemoteGraph {
+                                source,
+                                focus,
+                                reading: Err(message),
+                            });
+                        },
+                    }
+                },
                 Some(Frame::Reveal) => {
+                    s.remote.reset();
                     s.frame = None;
                     s.graph = None;
                     s.notice = None;
@@ -127,6 +220,9 @@ fn main() {
                 },
                 Some(Frame::Notice(text)) => s.notice = Some(text),
                 Some(Frame::Graph { focus, reading }) => {
+                    if s.remote.origin.take().is_some() {
+                        s.graph = None;
+                    }
                     s.frame = None;
                     s.notice = None;
                     let ok = reading.is_ok();
@@ -146,6 +242,7 @@ fn main() {
                     }
                 },
                 Some(frame) => {
+                    s.remote.reset();
                     s.nav = Default::default();
                     s.graph = None;
                     s.frame = Some(frame);
@@ -193,6 +290,7 @@ fn main() {
                     commands: commands.clone(),
                     graph: None,
                     nav: Default::default(),
+                    remote: Default::default(),
                 },
                 logic: view as Logic,
                 sheet: format!(

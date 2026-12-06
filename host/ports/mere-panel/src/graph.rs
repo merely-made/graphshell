@@ -3,7 +3,7 @@
 
 use super::{Logic, State, View};
 use cambium::el;
-use mere_overmap::owner_window::{Focus, Page, Request, SavedGraph, SavedNode};
+use mere_overmap::owner_window::{Focus, SavedGraph, SavedNode};
 use mere_view::{
     DEFAULT_LAYOUT, GraphModel, MereView, MereViewModel, MereViewRequest, MereViewState, NodeEntry,
     NodeState, Provenance, RelationEntry, SessionEntry, SessionStep, StatusNote, ViewStatus,
@@ -213,7 +213,7 @@ impl Browser {
                     MereViewRequest::Session(id, SessionStep::Switch) => {
                         let mut focus = b.focus.clone();
                         focus.graph = Some(id);
-                        s.request(Request::Read(Page::Graph(focus)));
+                        s.open_session(focus);
                     },
                     MereViewRequest::Layout(layout) => {
                         b.model.layout = layout;

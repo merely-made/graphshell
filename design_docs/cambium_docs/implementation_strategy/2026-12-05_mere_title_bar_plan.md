@@ -43,8 +43,19 @@ address coordinates belong in navigation history, never the record contents.
 A query must not leave the device merely because the owner widened the scope.
 An online-only reservoir requires a separate explicit search directed to that
 reservoir and a current grant. Its owner must enable a read-only search
-service; running Djinn or holding a replica does not enable it. An app’s grant, an ambient route, or the ability
+service; running Djinn or holding a replica does not enable it. An app’s
+grant, an ambient route, or the ability
 to dial a peer is not a read grant for the owner window.
+
+**Refinement, 2026-12-06:** Pairing remains device enrollment. An owner issues
+a separate read invitation for each mere, to a reader's attested search
+contact. The reader imports the invitation in **Search invitations**. Neither
+import nor typing dials a peer. **Search [reservoir]** is a distinct action;
+it searches only invited meres at that reservoir. Opening a hit keeps its
+issuing source in the compass history. The invitation cannot edit records,
+enumerate the reservoir, or give Turnstone access. Disabling the listener,
+withdrawing the invitation, expiry, and loss of custody deny further reads.
+Search contact and invitation files carry public attestations, not signing keys.
 
 ## Done conditions
 

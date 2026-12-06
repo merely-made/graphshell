@@ -4,16 +4,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Co-op reuses the one resident host of an existing session.
 use super::*;
-use dramatis_resident::custody_host::ResidentCustody;
 use graphshell_host::coop::{self, GraphAuthority, GraphReading, Owner, control, network};
 use personae::IdentityProvider;
 use std::sync::Mutex as SyncMutex;
 
 const TURNSTONE_APP: &str = "turnstone";
 
-#[path = "resident_mere_coop_identity.rs"]
-mod identity;
-use identity::OwnerIdentity;
+use crate::resident_mere_coop_identity::OwnerIdentity;
 
 struct Attached(SharedHost);
 impl GraphAuthority for Attached {

@@ -1469,8 +1469,14 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                     None => mere_resident::retained_custody::RetainedSealing::unconfigured(),
                 })
             });
+            let remote_search = routes.as_ref().zip(resident.reservoir().reservoir()).map(|(routes, reservoir)| {
+                mere_resident::remote_search::RemoteSearch::new(routes.clone(), reservoir.weak_reader(), personae.clone(), &data_root, transport::BindIps::WILDCARD)
+            });
+            if let Some(service) = &remote_search && let Err(reason) = service.resume().await {
+                tracing::warn!(%reason, "remote search did not start");
+            }
             let reader = resident.reservoir().reservoir().map(|r| r.weak_reader());
-            let panel = owner_window::opener(routes.clone(), move || (reader.as_ref()?)(), open_full);
+            let panel = owner_window::opener(routes.clone(), move || (reader.as_ref()?)(), open_full, remote_search);
             let route = catalog
                 .update(|catalog| {
                     ResidentControlEndpoint::register_with_panel(

@@ -9,11 +9,14 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::watch;
+#[path = "owner_window/remote_reads.rs"]
+mod remote_reads;
 
 pub(super) fn opener(
     routes: Option<MereRoutes>,
     reader: impl Fn() -> Option<ResidentReservoir> + Send + Sync + 'static,
     launch: super::PinnedLaunch,
+    remote: Option<Arc<mere_resident::remote_search::RemoteSearch>>,
 ) -> PanelOpener {
     let reader = Arc::new(reader);
     let current = Mutex::new(None::<watch::Sender<Focus>>);
@@ -46,6 +49,7 @@ pub(super) fn opener(
         let (tx, mut focus_rx) = watch::channel(focus.clone());
         *current = Some(tx);
         let (routes, reader, launch) = (routes.clone(), reader.clone(), launch.clone());
+        let remote = remote.clone();
         runtime.spawn(async move {
             let mut page = Page::Focus(focus);
             let mut search = None;
@@ -53,11 +57,33 @@ pub(super) fn opener(
             let mut cache = Default::default();
             let mut refresh = tokio::time::interval(std::time::Duration::from_secs(1));
             refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            let mut previous = None;
+            let mut previous = None::<Frame>;
+            let mut previous_status = None;
+            let mut last_remote_read = None::<tokio::time::Instant>;
+            let mut lease = None::<remote_reads::Lease>;
+            let mut lookup = remote_reads::Task::<remote_reads::Matches>::default();
+            let mut graph_read = remote_reads::Task::<Frame>::default();
             loop {
                 let mut notice = None;
+                let mut completed_graph = None;
                 tokio::select! {
+                    result = lookup.finish() => {
+                        match result {
+                            Ok((frame, current)) => {
+                                notice = frame;
+                                lease = current;
+                            }
+                            Err(error) => notice = Some(Frame::Notice(error)),
+                        }
+                    }
+                    result = graph_read.finish() => {
+                        completed_graph = result.ok();
+                    }
                     result = focus_rx.changed() => {
+                        lease = None;
+                        lookup.cancel();
+                        graph_read.cancel();
+                        last_remote_read = None;
                         if result.is_err() { break; }
                         page = Page::Focus(focus_rx.borrow_and_update().clone());
                         previous = None;
@@ -68,13 +94,38 @@ pub(super) fn opener(
                     line = requests.next_line() => {
                         let Ok(Some(line)) = line else { break; };
                         match serde_json::from_str::<Request>(&line) {
-                            Ok(Request::Read(next)) => { page = next; search = None; last_matches = None; }
-                            Ok(Request::Search {focus, query}) => {
+                            Ok(Request::Read(next)) => {
+                                lease = None;
+                                lookup.cancel();
+                                graph_read.cancel();
+                                previous = None;
+                                last_remote_read = None;
+                                page = next;
+                                search = None;
+                                last_matches = None;
+                            }
+                            Ok(Request::Search { focus, query }) => {
                                 search = match &page {
-                                    Page::Graph(active) if active == &focus && !query.trim().is_empty() => Some((focus, query)),
+                                    Page::Graph(active) | Page::RemoteGraph { focus: active, .. }
+                                        if active == &focus && !query.trim().is_empty() => Some((focus, query)),
                                     _ => None,
                                 };
                                 last_matches = None;
+                            }
+                            Ok(Request::RemoteControl(op)) => {
+                                match remote_command(remote.as_ref(), &page, op).await {
+                                    Ok(frame) => notice = frame,
+                                    Err(e) => notice = Some(Frame::Notice(e)),
+                                }
+                            }
+                            Ok(Request::RemoteClear) => {
+                                lease = None;
+                                lookup.cancel();
+                            }
+                            Ok(Request::RemoteSearch { source, query }) => {
+                                search = None;
+                                lease = None;
+                                lookup.start(remote_reads::search(remote.clone(), source, query));
                             }
                             Ok(Request::OpenTurnstone(selection)) => {
                                 notice = open_turnstone(&page, &selection, None, reader(), routes.as_ref(), &launch)
@@ -89,31 +140,172 @@ pub(super) fn opener(
                     }
                     _ = refresh.tick() => {}
                 }
-                let frame = snapshot(&page, reader(), routes.as_ref()).await;
-                if let Frame::Graph { focus, reading: Ok(_) } = &frame {
-                    page = Page::Graph(focus.clone());
+                let status = match remote.as_ref() {
+                    Some(service) => service.status().await,
+                    None => Default::default(),
+                };
+                if previous_status.as_ref() != Some(&status) {
+                    if !send(&mut output, &Frame::RemoteStatus(status.clone())).await {
+                        break;
+                    }
+                    previous_status = Some(status.clone());
                 }
-                if !matches!(frame, Frame::Graph {reading: Ok(_), ..}) { search = None; last_matches = None; }
-                if search.is_none() { cache = Default::default(); }
+                if !status.available {
+                    if let Some(Frame::RemoteMatches { hits, .. }) = &mut notice {
+                        *hits = Err("The reservoir is locked.".into());
+                    }
+                    lookup.cancel();
+                    graph_read.cancel();
+                }
+                if let Some(check) = lease.take() {
+                    if !status
+                        .reservoirs
+                        .iter()
+                        .any(|(id, _)| id == &check.reservoir)
+                    {
+                        if !send(&mut output, &check.lost()).await {
+                            break;
+                        }
+                    } else if check.due()
+                        && let Some(r) = &remote
+                    {
+                        lookup.start(check.verify(r.clone()));
+                    } else {
+                        lease = Some(check);
+                    }
+                }
+                let frame = if let Page::RemoteGraph { source, focus } = &page {
+                    if !status.sources.iter().any(|(id, _)| id == source) {
+                        graph_read.cancel();
+                        Frame::RemoteGraph {
+                            source: source.clone(),
+                            focus: focus.clone(),
+                            reading: Err("The invited reservoir is unavailable.".into()),
+                        }
+                    } else if let Some(frame) = completed_graph {
+                        last_remote_read = Some(tokio::time::Instant::now());
+                        frame
+                    } else {
+                        if !graph_read.busy()
+                            && last_remote_read
+                                .is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(5))
+                            && let Some(r) = &remote
+                        {
+                            graph_read.start(remote_reads::graph(
+                                r.clone(),
+                                source.clone(),
+                                focus.clone(),
+                            ));
+                        }
+                        previous.clone().unwrap_or_else(|| Frame::RemoteLoading {
+                            source: source.clone(),
+                            focus: focus.clone(),
+                        })
+                    }
+                } else {
+                    snapshot(&page, reader(), routes.as_ref()).await
+                };
+                if let Frame::Graph {
+                    focus,
+                    reading: Ok(_),
+                } = &frame
+                {
+                    page = Page::Graph(focus.clone());
+                } else if let Frame::RemoteGraph {
+                    source,
+                    focus,
+                    reading: Ok(_),
+                } = &frame
+                {
+                    page = Page::RemoteGraph {
+                        source: source.clone(),
+                        focus: focus.clone(),
+                    };
+                }
+                if !matches!(
+                    frame,
+                    Frame::Graph { reading: Ok(_), .. } | Frame::RemoteGraph { reading: Ok(_), .. }
+                ) {
+                    search = None;
+                    last_matches = None;
+                }
+                if search.is_none() {
+                    cache = Default::default();
+                }
                 if previous.as_ref() != Some(&frame) {
-                    if !send(&mut output, &frame).await { break; }
+                    if !send(&mut output, &frame).await {
+                        break;
+                    }
                     previous = Some(frame);
                 }
                 if let Some((focus, query)) = &search {
                     let hits = search_readable(reader(), routes.as_ref(), query, &mut cache).await;
-                    let matches = Frame::Matches {focus: focus.clone(), query: query.clone(), hits};
+                    let matches = Frame::Matches {
+                        focus: focus.clone(),
+                        query: query.clone(),
+                        hits,
+                    };
                     if last_matches.as_ref() != Some(&matches) {
-                        if !send(&mut output, &matches).await { break; }
+                        if !send(&mut output, &matches).await {
+                            break;
+                        }
                         last_matches = Some(matches);
                     }
                 }
-                if let Some(notice) = notice && !send(&mut output, &notice).await { break; }
+                if let Some(notice) = notice
+                    && !send(&mut output, &notice).await
+                {
+                    break;
+                }
             }
             drop(output);
             let _ = child.kill().await;
         });
         Ok(())
     })
+}
+
+async fn remote_command(
+    service: Option<&Arc<mere_resident::remote_search::RemoteSearch>>,
+    page: &Page,
+    op: mere_overmap::owner_window::RemoteControl,
+) -> Result<Option<Frame>, String> {
+    use mere_overmap::owner_window::RemoteControl::*;
+    let r = service.ok_or("Remote search is unavailable.")?;
+    let message = match op {
+        Enable(on) => {
+            r.enable(on).await?;
+            if on {
+                "Remote search enabled."
+            } else {
+                "Remote search disabled."
+            }
+        },
+        ExportContact => {
+            return Ok(Some(Frame::Export {
+                name: "mere-search-contact.json".into(),
+                bytes: r.contact()?,
+            }));
+        },
+        Invite { focus, contact } => {
+            if !matches!(page,Page::Focus(f)|Page::Graph(f) if f==&focus) {
+                return Err("Select a local mere first.".into());
+            }
+            return Ok(Some(Frame::Export {
+                name: "mere-search-invitation.json".into(),
+                bytes: r.issue(&focus, &contact).await?,
+            }));
+        },
+        Import(bytes) => {
+            r.import(&bytes)?;
+            "Invitation added."
+        },
+        Withdraw(key) => {
+            r.withdraw(&key)?;
+            "Invitation withdrawn."
+        },
+    };
+    Ok(Some(Frame::Notice(message.into())))
 }
 
 /// Only read sessions already served under the current persona or its admitted
@@ -143,7 +335,7 @@ async fn open_turnstone(
     routes: Option<&MereRoutes>,
     launch: &super::PinnedLaunch,
 ) -> Result<(), String> {
-    let (Page::Focus(focus) | Page::Graph(focus)) = page else {
+    let (Page::Focus(focus) | Page::Graph(focus) | Page::RemoteGraph { focus, .. }) = page else {
         return Err("Select a mere first.".into());
     };
     if focus != selection {

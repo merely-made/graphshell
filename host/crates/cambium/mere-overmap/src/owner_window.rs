@@ -57,14 +57,38 @@ pub enum Page {
     Focus(Focus),
     Browse,
     Graph(Focus),
+    RemoteGraph { source: String, focus: Focus },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Request {
     Read(Page),
     Search { focus: Focus, query: String },
+    RemoteSearch { source: String, query: String },
+    RemoteControl(RemoteControl),
+    RemoteClear,
     OpenTurnstone(Focus),
     OpenRecord { focus: Focus, record: uuid::Uuid },
+}
+
+/// Owner-window commands. None of these are exposed on the application door.
+#[derive(Debug, Serialize, Deserialize)]
+pub enum RemoteControl {
+    Enable(bool),
+    ExportContact,
+    Invite { focus: Focus, contact: Vec<u8> },
+    Import(Vec<u8>),
+    Withdraw(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteStatus {
+    pub available: bool,
+    pub enabled: bool,
+    pub reservoirs: Vec<(String, String)>,
+    pub sources: Vec<(String, String)>,
+    pub addresses: std::collections::BTreeMap<String, Focus>,
+    pub issued: Vec<(String, String)>,
 }
 
 /// Read-only material delivered to the owner's desktop child, never the app door.
@@ -161,6 +185,22 @@ pub enum Frame {
         focus: Focus,
         query: String,
         hits: Result<Vec<SearchHit>, String>,
+    },
+    RemoteStatus(RemoteStatus),
+    RemoteLoading {source:String,focus:Focus},
+    Export {
+        name: String,
+        bytes: Vec<u8>,
+    },
+    RemoteGraph {
+        source: String,
+        focus: Focus,
+        reading: Result<SavedGraph, String>,
+    },
+    RemoteMatches {
+        source: String,
+        query: String,
+        hits: Result<Vec<(String, SearchHit)>, String>,
     },
     Notice(String),
 }

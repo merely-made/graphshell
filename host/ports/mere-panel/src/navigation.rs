@@ -9,23 +9,23 @@ use cambium::{Key, KeyEvent, NamedKey, TextFieldMode, TextInput, button, el, on_
 use mere_overmap::owner_window::{Focus, Page, Request, SearchHit};
 use mere_view::MereViewEvent;
 
-type Visit = ScopeVisit<(Focus, Option<String>), ()>;
+type Visit = ScopeVisit<(Focus, Option<String>, Option<String>), ()>;
 
 #[derive(Default)]
 pub(super) struct Navigation {
     pub input: TextInput,
     pub all: bool,
     pub results: Option<Result<Vec<SearchHit>, String>>,
-    history: ScopeNavigation<(Focus, Option<String>), ()>,
+    history: ScopeNavigation<(Focus, Option<String>, Option<String>), ()>,
     pending: Option<(Visit, Option<bool>)>,
     menu: bool,
     pub(super) sessions: bool,
 }
 
 impl Browser {
-    fn visit(&self) -> Visit {
+    fn visit(&self, origin: Option<String>) -> Visit {
         ScopeVisit {
-            place: (self.focus.clone(), self.selected_key().cloned()),
+            place: (self.focus.clone(), self.selected_key().cloned(), origin),
             camera: self.view.camera_bookmark(),
             anchor: None,
         }
@@ -55,10 +55,45 @@ impl Browser {
 }
 
 impl State {
+    pub(super) fn remote_wait(&self, source: &str, focus: &Focus, message: &str) -> View {
+        let mut items: Vec<View> =
+            vec![Box::new(el("p", message.to_owned()).attr("role", "status"))];
+        if self.remote.status.available
+            && let Some(current) = self.nav.history.current()
+        {
+            let returning = current.place.0 == *focus && current.place.2.as_deref() == Some(source);
+            let previous = if returning {
+                self.nav.history.destination(false)
+            } else {
+                Some(current)
+            };
+            if let Some(visit) = previous.cloned() {
+                items.push(Box::new(button(
+                    "Back to previous graph",
+                    move |s: &mut State, _| {
+                        let focus = visit.place.0.clone();
+                        let page = match &visit.place.2 {
+                            Some(source) => Page::RemoteGraph {
+                                source: source.clone(),
+                                focus,
+                            },
+                            None => Page::Graph(focus),
+                        };
+                        s.nav.pending = Some((visit.clone(), returning.then_some(false)));
+                        s.request(Request::Read(page));
+                    },
+                )));
+            }
+        }
+        items.push(Box::new(button("Browse meres", |s: &mut State, _| {
+            s.request(Request::Read(Page::Browse))
+        })));
+        Box::new(el("section", items))
+    }
     pub(super) fn arrived(&mut self) {
         let Some(graph) = &mut self.graph else { return };
         if let Some((visit, direction)) = self.nav.pending.take() {
-            if graph.focus != visit.place.0 {
+            if graph.focus != visit.place.0 || self.remote.origin != visit.place.2 {
                 self.nav.pending = Some((visit, direction));
                 return;
             }
@@ -69,21 +104,26 @@ impl State {
             if let Some(forward) = direction {
                 self.nav.history.step(forward);
             }
-            self.nav.history.visit(graph.visit());
+            self.nav
+                .history
+                .visit(graph.visit(self.remote.origin.clone()));
         } else if self
             .nav
             .history
             .current()
-            .is_none_or(|v| v.place.0 != graph.focus)
+            .is_none_or(|v| v.place.0 != graph.focus || v.place.2 != self.remote.origin)
         {
-            self.nav.history.visit(graph.visit());
+            self.nav
+                .history
+                .visit(graph.visit(self.remote.origin.clone()));
         }
     }
 
     fn navigate(&mut self, visit: Visit, step: Option<bool>) {
         let Some(graph) = &self.graph else { return };
-        let here = graph.visit();
-        let local = here.place.0 == visit.place.0;
+        let here = graph.visit(self.remote.origin.clone());
+        let local = here.place.0 == visit.place.0 && here.place.2 == visit.place.2;
+        let origin = visit.place.2.clone();
         if let Some(mut previous) = self.nav.history.current().cloned() {
             previous.camera = here.camera;
             self.nav.history.capture(previous);
@@ -96,14 +136,17 @@ impl State {
         if local {
             self.arrived();
         } else {
-            self.request(Request::Read(Page::Graph(focus)));
+            self.request(Request::Read(match origin {
+                Some(source) => Page::RemoteGraph { source, focus },
+                None => Page::Graph(focus),
+            }));
         }
     }
 
     pub(super) fn open_session(&mut self, focus: Focus) {
         self.navigate(
             ScopeVisit {
-                place: (focus, None),
+                place: (focus, None, self.remote.origin.clone()),
                 camera: None,
                 anchor: None,
             },
@@ -115,7 +158,7 @@ impl State {
         if let Some(graph) = &self.graph {
             self.navigate(
                 ScopeVisit {
-                    place: (graph.focus.clone(), Some(key)),
+                    place: (graph.focus.clone(), Some(key), self.remote.origin.clone()),
                     camera: None,
                     anchor: None,
                 },
@@ -125,6 +168,7 @@ impl State {
     }
 
     fn clear_search(&mut self) {
+        self.stop_remote_search();
         if self.nav.all
             && let Some(g) = &self.graph
         {
@@ -148,7 +192,7 @@ impl State {
     }
 
     fn hits(&self, graph: &Browser) -> Vec<SearchHit> {
-        if self.nav.all {
+        if self.nav.all || self.remote.search.is_some() {
             return self
                 .nav
                 .results
@@ -179,9 +223,23 @@ impl State {
     }
 
     fn choose(&mut self, hit: SearchHit) {
+        let origin = if self.nav.all {
+            None
+        } else if self.remote.search.is_some() {
+            let Some(id) = hit
+                .focus
+                .mere_id
+                .and_then(|id| self.remote.destinations.get(&id.to_string()))
+            else {
+                return;
+            };
+            Some(id.clone())
+        } else {
+            self.remote.origin.clone()
+        };
         self.navigate(
             ScopeVisit {
-                place: (hit.focus, Some(hit.record)),
+                place: (hit.focus, Some(hit.record), origin),
                 camera: None,
                 anchor: None,
             },
@@ -212,6 +270,7 @@ impl State {
                 let before = self.nav.input.text().to_owned();
                 self.nav.input.apply_key(&event, TextFieldMode::SingleLine);
                 if before != self.nav.input.text() {
+                    self.stop_remote_search();
                     self.nav.menu = false;
                     self.nav.sessions = false;
                     self.nav.results = None;
@@ -225,6 +284,16 @@ impl State {
 
     pub(super) fn navigation_bar(&self, graph: &Browser) -> View {
         let name = |v: &Visit| {
+            if let Some(source) = &v.place.2
+                && let Some((_, label)) = self
+                    .remote
+                    .status
+                    .sources
+                    .iter()
+                    .find(|(id, _)| id == source)
+            {
+                return label.clone();
+            }
             v.place
                 .0
                 .domain
@@ -263,7 +332,14 @@ impl State {
             .find(|s| s.attached)
             .map(|s| s.name.as_str())
             .unwrap_or("");
-        let location = format!("{} / {session}", graph.model.title);
+        let place = self
+            .remote
+            .origin
+            .as_ref()
+            .and_then(|id| self.remote.status.sources.iter().find(|(key, _)| key == id))
+            .map(|(_, name)| name.as_str())
+            .unwrap_or(&graph.model.title);
+        let location = format!("{place} / {session}");
         let display = if self.nav.input.text().is_empty() {
             location
         } else {
@@ -328,6 +404,9 @@ impl State {
                     }
                 })),
             ];
+            items.extend(
+                self.remote_actions(self.remote.origin.is_none().then(|| graph.focus.clone())),
+            );
             for (id, label) in &graph.model.layouts {
                 let id = id.clone();
                 items.push(Box::new(button(label.clone(), move |s: &mut State, _| {
@@ -352,6 +431,7 @@ impl State {
                     "All accessible sources"
                 },
                 |s: &mut State, _| {
+                    s.stop_remote_search();
                     s.nav.all = !s.nav.all;
                     s.nav.results = None;
                     if s.nav.all {
@@ -364,9 +444,27 @@ impl State {
                     }
                 },
             )));
+            for (key, name) in &self.remote.status.reservoirs {
+                let key = key.clone();
+                rows.push(Box::new(button(
+                    format!("Search {name}"),
+                    move |s: &mut State, _| {
+                        s.clear_local_scope();
+                        s.remote.search = Some(key.clone());
+                        s.nav.results = None;
+                        s.request(Request::RemoteSearch {
+                            source: key.clone(),
+                            query: s.nav.input.text().trim().into(),
+                        });
+                    },
+                )));
+            }
             let hits = self.hits(graph);
             if hits.is_empty() {
-                let status = match (&self.nav.results, self.nav.all) {
+                let status = match (
+                    &self.nav.results,
+                    self.nav.all || self.remote.search.is_some(),
+                ) {
                     (None, true) => "Searching…",
                     (Some(Err(e)), true) => e,
                     _ => "No matches",
@@ -374,7 +472,7 @@ impl State {
                 rows.push(Box::new(el("p", status.to_owned()).attr("role", "status")));
             }
             for hit in hits {
-                let title = if self.nav.all {
+                let title = if self.nav.all || self.remote.search.is_some() {
                     format!(
                         "{} · {} / {}",
                         hit.title,

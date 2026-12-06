@@ -3,26 +3,48 @@
 
 //! The attached resident owns the co-op authority. The custodian retains its signing keys.
 
-use super::{Arc, IdentityProvider, ResidentCustody, SessionId, coop};
 use castellan_client::custody::{CustodyEpoch, KeySource};
+use dramatis_resident::custody_host::ResidentCustody;
+use graphshell_host::coop;
 use insigne::DerivedKeyAttestation;
 use insigne::delegation::{
     CapabilityScope, DelegationCertificate, DelegationRevocation, SignedDelegationCertificate,
     SignedDelegationRevocation, delegation_signing_salt,
 };
+use pandect::SessionId;
+use personae::IdentityProvider;
 use personae::{Ed25519Keypair, Ed25519PublicKey, IdentityError};
+use std::sync::Arc;
 
-pub(super) struct OwnerIdentity {
+pub(crate) struct OwnerIdentity {
     custody: Arc<dyn ResidentCustody>,
-    graph: SessionId,
+    scope_id: uuid::Uuid,
+    terms: coop::InvitationTerms,
+    allow_edit: bool,
     master: Ed25519PublicKey,
     epoch: Option<CustodyEpoch>,
 }
 
 impl OwnerIdentity {
-    pub(super) fn bind(
+    pub(crate) fn bind(
         custody: Arc<dyn ResidentCustody>,
         graph: SessionId,
+    ) -> Result<Self, String> {
+        Self::scoped(custody, *graph.as_uuid(), coop::TERMS, true)
+    }
+
+    pub(crate) fn for_search(
+        custody: Arc<dyn ResidentCustody>,
+        mere: uuid::Uuid,
+    ) -> Result<Self, String> {
+        Self::scoped(custody, mere, crate::remote_search::TERMS, false)
+    }
+
+    fn scoped(
+        custody: Arc<dyn ResidentCustody>,
+        scope_id: uuid::Uuid,
+        terms: coop::InvitationTerms,
+        allow_edit: bool,
     ) -> Result<Self, String> {
         let epoch = custody
             .custody_epoch()
@@ -30,17 +52,19 @@ impl OwnerIdentity {
         let master = custody.master_public_key();
         let identity = Self {
             custody,
-            graph,
+            scope_id,
+            terms,
+            allow_edit,
             master,
             epoch,
         };
         if !identity.current() {
-            return Err("Unlock the identity before using co-op".into());
+            return Err("Unlock the identity before using invitations".into());
         }
         Ok(identity)
     }
 
-    pub(super) fn current(&self) -> bool {
+    pub(crate) fn current(&self) -> bool {
         !self.custody.is_locked()
             && self.custody.master_public_key() == self.master
             && self
@@ -54,21 +78,21 @@ impl OwnerIdentity {
         scope: &CapabilityScope,
         message: &[u8],
     ) -> Result<(DerivedKeyAttestation, Vec<u8>), String> {
-        let mut permitted = coop::scope(self.master.to_bytes(), self.graph);
-        if scope.actions.contains("edit") {
+        let mut permitted = self.terms.scope(self.master.to_bytes(), self.scope_id);
+        if self.allow_edit && scope.actions.contains("edit") {
             permitted.actions.insert("edit".into());
         }
         if scope != &permitted || !self.current() {
-            return Err("co-op signing authority unavailable".into());
+            return Err("invitation signing authority unavailable".into());
         }
         let salt = delegation_signing_salt(scope);
         let attestation = self
             .custody
             .attest(KeySource::Persona, None, &salt)
-            .map_err(|error| format!("co-op signing key: {error:?}"))?;
+            .map_err(|error| format!("invitation signing key: {error:?}"))?;
         let (public_key, signature) = self
             .custody
-            .sign_delegation(coop::DOMAIN, &salt, message)
+            .sign_delegation(self.terms.domain, &salt, message)
             .map_err(|error| format!("co-op signature: {error:?}"))?;
         let checked = attestation
             .check(&salt)
@@ -77,15 +101,15 @@ impl OwnerIdentity {
             || checked.master() != &self.master.to_bytes()
             || checked.derived() != &public_key
         {
-            return Err("co-op signing authority changed".into());
+            return Err("invitation signing authority changed".into());
         }
         Ok((attestation, signature))
     }
 
     fn check_transport(&self, salt: &[u8]) -> Result<(), IdentityError> {
-        if salt != coop::TRANSPORT_SALT {
+        if salt != self.terms.salt {
             return Err(IdentityError::DerivationFailed(
-                "not the co-op transport salt".into(),
+                "not this invitation transport salt".into(),
             ));
         }
         if !self.current() {
