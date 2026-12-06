@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Breaking: `ProjectionTable::frozen` is behind the new `frozen-table`
+  feature, and `graphshell-client` is an optional dependency it enables. With
+  the feature off, cambium no longer depends on the graphshell contract
+  (hosting contract review, move 3).
 - Add `InputVector::changed_since`, the dependencies new or changed against a
   previous vector (by source, owner incarnation and domain), and
   `CompositionInputQueue::has_gap`, true once mutation records were dropped or

@@ -19,6 +19,7 @@
 
 use std::collections::HashMap;
 
+#[cfg(feature = "frozen-table")]
 use graphshell_client::frozen_table::{FrozenTable, FrozenTableGroup, FrozenTableRow};
 use sceno::InstanceId;
 use scenograph::dataset::ProjectionDataset;
@@ -438,7 +439,8 @@ impl ProjectionTable {
     /// The same table frozen: a caption, one column header per field, a row
     /// per occurrence read in this order, each cell in words, and a heading
     /// per group. Every group is open: collapse is the view's, not the
-    /// recipe's.
+    /// recipe's. Feature `frozen-table`.
+    #[cfg(feature = "frozen-table")]
     pub fn frozen(&self) -> FrozenTable {
         let rows = (0..self.rows.len())
             .map(|rank| {

@@ -443,6 +443,7 @@ fn a_viewer_the_table_cannot_draw_is_refused_with_the_field_named() {
 }
 
 #[test]
+#[cfg(feature = "frozen-table")]
 fn the_frozen_form_is_a_captioned_table_with_one_header_per_field() {
     let mut table = open(12);
     table.click_header(1, 0);
@@ -493,6 +494,7 @@ fn a_resort_places_rows_exactly_as_a_fresh_compile_does() {
 }
 
 #[test]
+#[cfg(feature = "frozen-table")]
 fn a_several_key_sort_is_one_step_names_every_key_and_drives_the_frozen_form() {
     let keys = vec![SortKey::descending("read"), SortKey::ascending("pages")];
     let (dom, mut runner) = runner(open(40));
