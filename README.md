@@ -5,6 +5,9 @@ an application that shows other applications (a host) and an application that ca
 be shown (a guest), and above it the toolkit a host is built from. Mere is the
 engine underneath; applications such as Turnstone sit on top.
 
+Using a desktop app? See [Browse and share a mere in Djinn](host/ports/mere-resident/mere-graph.md)
+to find saved records or invite someone to search one of your meres.
+
 <!-- Image slot: assets/screenshots/pelt-tiles.png, a current Pelt capture. Pelt lives in host/ports/pelt, and its only screenshots are in genet. -->
 
 The repository has two Cargo workspace roots, each with its own lock.

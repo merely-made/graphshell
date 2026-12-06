@@ -7,6 +7,8 @@ and application brokers, personal sync,
 [Knot's](https://github.com/merely-made/knot-editor) source/sync/evidence custody,
 per-profile Castellan custody, and the shared physical blob store.
 
+For the desktop workflow, see [Browse and share a mere in Djinn](mere-graph.md).
+
 Graphshell remains the local session and admission protocol. Knot remains the
 Djot editor and document authority. Djinn owns their shared process lifetime
 when they use persona-held state.
