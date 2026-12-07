@@ -10,7 +10,7 @@
 
 use std::{cell::RefCell, fmt, rc::Rc};
 
-use mere_surface_api::settings::{SettingControl, SettingSpec, SettingValue};
+use surface_api::settings::{SettingControl, SettingSpec, SettingValue};
 
 /// Presentation/admission phase for one row session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

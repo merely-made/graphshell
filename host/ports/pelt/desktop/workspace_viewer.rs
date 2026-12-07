@@ -30,7 +30,7 @@ use inker::{
 };
 #[cfg(target_os = "windows")]
 use inker::{FrameHandleOwnership, NativeTextureHandle, WebSurfaceEvent};
-use mere_surface_api::settings::{SettingValue, SettingsProvider};
+use surface_api::settings::{SettingValue, SettingsProvider};
 use netrender::external_texture::ExternalTexturePlacement;
 use netrender::{ColorLoad, NetrenderOptions, Scene};
 use pelt_core::{

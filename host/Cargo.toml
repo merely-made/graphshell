@@ -19,14 +19,14 @@ members = [
     "crates/cambium/cambium-rootstock",
     "crates/cambium/cambium-winit",
     "crates/cambium/cambium-winit-a11y",
-    "crates/cambium/dramatis-pane",
+    "crates/views/dramatis-pane",
     "crates/cambium/mandrake",
-    "crates/cambium/mere-overmap",
-    "crates/cambium/mere-view",
+    "crates/views/mere-overmap",
+    "crates/views/mere-view",
     "crates/cambium/meristem",
     "crates/cambium/scenes/scenograph",
     "crates/cambium/scenes/scenomise",
-    "crates/cambium/sheet-leaf",
+    "crates/views/sheet-leaf",
     "crates/cambium/sprigging",
     "crates/cambium/workbench",
     "crates/canvas/cartography",
@@ -50,6 +50,7 @@ members = [
     "crates/system/fetch/ipfs",
     "crates/system/registry",
     "crates/system/settings-wit",
+    "crates/system/mere-surface-api",
     "crates/system/surface-api",
     "crates/system/tabard",
     "testing/cambium-embed",
@@ -219,7 +220,7 @@ hest = { version = ">=0.3.0", path = "../crates/hest" }
 backstep = { version = ">=0.2.1", path = "crates/cambium/backstep" }
 meristem = { version = ">=0.3.0", path = "crates/cambium/meristem" }
 sprigging = { version = ">=0.4.0", path = "crates/cambium/sprigging" }
-sheet-leaf = { version = ">=0.0.1", path = "crates/cambium/sheet-leaf" }
+sheet-leaf = { version = ">=0.0.1", path = "crates/views/sheet-leaf" }
 # The three engine adapters, unpublished, from merely-made/inker.
 scrying-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 graft-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
@@ -243,10 +244,11 @@ genet-static-dom = { version = ">=0.1.1", git = "https://github.com/merely-made/
 # `mere-surface-api` (genet 57bcc38fdae, platform boundary plan §9.3), leaving
 # `genet-host-api` at 0.2.0 as the raw engine half, which mere does not
 # consume. The plan moved it here on 2026-09-03; it is a workspace member now.
-mere-surface-api = { version = ">=0.2.0", path = "crates/system/surface-api" }
+# Renamed from `mere-surface-api` on 2026-12-07: nothing in it is Mere-specific.
+surface-api = { version = ">=0.2.0", path = "crates/system/surface-api" }
 workbench = { version = ">=0.2.0", path = "crates/cambium/workbench" }
-mere-view = { version = "0.1.0", path = "crates/cambium/mere-view" }
-mere-overmap = { version = "0.1.0", path = "crates/cambium/mere-overmap", default-features = false }
+mere-view = { version = "0.1.0", path = "crates/views/mere-view" }
+mere-overmap = { version = "0.1.0", path = "crates/views/mere-overmap", default-features = false }
 errand = { version = "0.4.0", git = "https://github.com/merely-made/errand.git", branch = "main" }
 # Errand's wire layer: one spec-faithful crate per protocol, published under
 # names that belong to the protocols' communities rather than to the engine
@@ -483,7 +485,7 @@ undocumented_unsafe_blocks = "warn"
 too_many_lines = "warn"
 
 [patch."https://github.com/merely-made/graphshell.git"]
-mere-surface-api = { path = "crates/system/surface-api" }
+mere-surface-api = { path = "crates/system/mere-surface-api" }
 cambium = { path = "crates/cambium/cambium" }
 incipit = { path = "crates/incipit" }
 scenograph = { path = "crates/cambium/scenes/scenograph" }
@@ -491,7 +493,7 @@ scenomise = { path = "crates/cambium/scenes/scenomise" }
 backstep = { path = "crates/cambium/backstep" }
 meristem = { path = "crates/cambium/meristem" }
 sprigging = { path = "crates/cambium/sprigging" }
-sheet-leaf = { path = "crates/cambium/sheet-leaf" }
+sheet-leaf = { path = "crates/views/sheet-leaf" }
 workbench = { path = "crates/cambium/workbench" }
 chirograph = { path = "../crates/chirograph" }
 graphshell-client = { path = "../crates/graphshell-client" }
@@ -514,7 +516,7 @@ scenomise = { path = "crates/cambium/scenes/scenomise" }
 graphshell-endpoint = { path = "../crates/graphshell-endpoint" }
 incipit = { path = "crates/incipit" }
 chirograph = { path = "../crates/chirograph" }
-mere-surface-api = { path = "crates/system/surface-api" }
+mere-surface-api = { path = "crates/system/mere-surface-api" }
 cambium = { path = "crates/cambium/cambium" }
 # The custody contract and resident use the same OS peer fact types.
 peer-facts = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }

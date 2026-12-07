@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use layout_dom_api::{LayoutDom, LocalName, Namespace, NodeKind};
-use mere_surface_api::settings::{
+use surface_api::settings::{
     SettingControl, SettingMovement, SettingMutability, SettingScope, SettingSecurity, SettingSpec,
     SettingValue,
 };
@@ -481,11 +481,11 @@ fn choice_label_only_refresh_and_ack_keep_typed_editor_compatible() {
     let choice = |first_label: &str, second_label: &str| SettingSpec {
         control: SettingControl::Choice {
             options: vec![
-                mere_surface_api::settings::SettingOption {
+                surface_api::settings::SettingOption {
                     value: "a".into(),
                     label: first_label.into(),
                 },
-                mere_surface_api::settings::SettingOption {
+                surface_api::settings::SettingOption {
                     value: "b".into(),
                     label: second_label.into(),
                 },

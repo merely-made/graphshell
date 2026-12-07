@@ -74,7 +74,7 @@ opt-in, `MereRoutes::set_access`) apply to a remote application unchanged.
 
 **Landed, Mere `8b08c98b2`:**
 
-- `host/crates/cambium/mere-overmap/src/wire.rs`: `REMOTE_DOMAIN`,
+- `host/crates/views/mere-overmap/src/wire.rs`: `REMOTE_DOMAIN`,
   `REMOTE_MERE_SERVICE`, `REMOTE_AMBIENT_SERVICE`, `REMOTE_MERE_ACTION`,
   `REMOTE_AMBIENT_ACTION`; `enum RemoteRoute { Explicit, Ambient }`;
   `struct RemoteMereRequest { route, domain, application }` with

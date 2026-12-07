@@ -1,0 +1,21 @@
+[package]
+name = "mere-surface-api"
+version = "0.2.0"
+repository.workspace = true
+publish = false
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version = "1.97.1"
+description = "Old name of surface-api, kept so dependents that name mere-surface-api keep building. Re-exports surface-api; delete once no sibling names it."
+
+[dependencies]
+surface-api = { workspace = true }
+
+[lib]
+name = "mere_surface_api"
+path = "lib.rs"
+bench = false
+
+[lints]
+workspace = true

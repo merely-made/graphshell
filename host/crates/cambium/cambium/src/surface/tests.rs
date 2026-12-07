@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use layout_dom_api::{LayoutDom, NodeKind};
-use mere_surface_api::{
+use surface_api::{
     ProviderId, SourceKindId, SurfaceId, SurfaceSourceShape, SurfaceUnavailableReason,
 };
 

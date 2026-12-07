@@ -9,7 +9,7 @@ use std::fmt;
 #[path = "setting_row_managed_editor.rs"]
 mod setting_row_managed_editor;
 
-use mere_surface_api::settings::{SettingControl, SettingSpec, SettingValue};
+use surface_api::settings::{SettingControl, SettingSpec, SettingValue};
 use meristem::View;
 
 use crate::component::{ComponentView, component};

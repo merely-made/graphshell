@@ -19,7 +19,7 @@ use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use genet_scripted_dom::NodeId;
-use mere_surface_api::{SurfaceAvailability, SurfaceDescriptor, SurfaceUnavailableReason};
+use surface_api::{SurfaceAvailability, SurfaceDescriptor, SurfaceUnavailableReason};
 use meristem::View;
 use sprigging::LeafRegistry;
 

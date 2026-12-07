@@ -4,7 +4,7 @@
 
 //! Existing Cambium controls with session edit observation at their message boundary.
 
-use mere_surface_api::settings::SettingControl;
+use surface_api::settings::SettingControl;
 use meristem::{AnyView, MessageCtx, MessageResult, Mut, View, ViewMarker};
 
 use super::{ManagedControl, ManagedLocal, SettingRowEvent, control_value};

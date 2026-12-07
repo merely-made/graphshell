@@ -1,5 +1,5 @@
 [package]
-name = "mere-surface-api"
+name = "surface-api"
 version = "0.2.0"
 repository.workspace = true
 publish = true
@@ -10,7 +10,7 @@ edition.workspace = true
 # genet's 1.86.0, unchanged — the move is not an MSRV decision.
 
 rust-version = "1.97.1"
-description = "Application host contracts above Genet: the settings projection and product surface admission vocabulary. Mere's half of the former genet-host-api, homed here until the platform boundary plan moves it."
+description = "Application host contracts above Genet: the settings projection and product surface admission vocabulary. Formerly mere-surface-api."
 keywords = ["mere", "host", "settings", "surface", "contract"]
 categories = ["gui", "api-bindings"]
 
@@ -18,7 +18,7 @@ categories = ["gui", "api-bindings"]
 workbench = { workspace = true }
 
 [lib]
-name = "mere_surface_api"
+name = "surface_api"
 path = "lib.rs"
 bench = false
 

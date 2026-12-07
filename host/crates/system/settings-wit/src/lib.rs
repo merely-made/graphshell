@@ -28,7 +28,7 @@ pub mod testkit;
 
 use std::cell::RefCell;
 
-use mere_surface_api::settings::{
+use surface_api::settings::{
     RevisionedSettingsProvider, RevisionedSettingsSnapshot, RevisionedSettingsWriteRequest,
     RevisionedWriteOutcome, SettingsUnavailable,
 };

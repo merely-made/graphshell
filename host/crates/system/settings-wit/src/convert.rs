@@ -4,9 +4,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Between `mere-surface-api`'s settings types and the generated ones.
+//! Between `surface-api`'s settings types and the generated ones.
 
-use mere_surface_api::settings::{
+use surface_api::settings::{
     CommittedSettingsWrite, RevisionedSettingSpec, RevisionedSettingsSnapshot,
     RevisionedSettingsWriteRequest, RevisionedWriteOutcome, SettingControl, SettingMovement,
     SettingMutability, SettingOption, SettingScope, SettingSecurity, SettingSpec, SettingValue,

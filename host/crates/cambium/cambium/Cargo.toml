@@ -42,7 +42,7 @@ genet-scripted-dom = { workspace = true }
 genet-events = { workspace = true }
 # Cambium also renders host settings and surface descriptors, which remain
 # product-neutral Genet host contracts rather than workspace vocabulary.
-mere-surface-api = { workspace = true }
+surface-api = { workspace = true }
 # The pane-frame contract Frisket renders. Its host effects remain for the
 # embedding shell to interpret, while the component owns one vocabulary.
 workbench = { workspace = true }

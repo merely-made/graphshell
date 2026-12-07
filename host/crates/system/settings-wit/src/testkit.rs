@@ -7,7 +7,7 @@
 //! The fixture owner, gate and call script every settings binding is
 //! checked with: natively over a channel, and from a component guest.
 
-use mere_surface_api::settings::{
+use surface_api::settings::{
     CommittedSettingsWrite, RevisionedSettingSpec, RevisionedSettingsProvider,
     RevisionedSettingsSnapshot, RevisionedSettingsWriteRequest, RevisionedWriteOutcome,
     SettingControl, SettingMovement, SettingMutability, SettingOption, SettingScope,

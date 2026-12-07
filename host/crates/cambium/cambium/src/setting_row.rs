@@ -18,7 +18,7 @@
 //! the row is memoized on its props and a local edit marks the component
 //! dirty rather than changing the spec.
 
-use mere_surface_api::settings::{SettingControl, SettingOption, SettingSpec, SettingValue};
+use surface_api::settings::{SettingControl, SettingOption, SettingSpec, SettingValue};
 use meristem::{MessageResult, View, lens, map_message_result};
 
 use crate::component::{ComponentView, component};
@@ -293,7 +293,7 @@ mod tests {
 
     use genet_scripted_dom::ScriptedDom;
     use layout_dom_api::LayoutDom;
-    use mere_surface_api::settings::{
+    use surface_api::settings::{
         SettingMovement, SettingMutability, SettingScope, SettingSecurity,
     };
 

@@ -51,7 +51,7 @@ use cambium::{
 use cambium_rootstock::{OwnedLayout, ProducerRegistry};
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use layout_dom_api::LayoutDom;
-use mere_surface_api::{
+use surface_api::{
     ProviderId, SourceKindId, SurfaceAvailability, SurfaceDescriptor, SurfaceId, SurfaceSourceShape,
 };
 use sprigging::LeafRegistry;
