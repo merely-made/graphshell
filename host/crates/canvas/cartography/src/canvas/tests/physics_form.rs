@@ -97,7 +97,11 @@ fn field_choices_are_the_catalogs_and_ids_are_unique() {
                             },
                             FieldId::GroupPartition => assert_eq!(
                                 ids,
-                                PhysicsKindSource::ALL.map(PhysicsKindSource::id).to_vec()
+                                PhysicsKindSource::ALL
+                                    .map(PhysicsKindSource::id)
+                                    .into_iter()
+                                    .filter(|id| cfg!(feature = "meaning") || *id != "meaning")
+                                    .collect::<Vec<_>>()
                             ),
                             FieldId::StageCapture(_) => assert_eq!(ids.len(), Role::ALL.len() + 1),
                             _ => assert_eq!(ids.len(), 3),
@@ -452,7 +456,12 @@ fn flat_physics_fields_are_typed_and_unknown_ids_are_noops() {
                 assert_eq!(options, crate::canvas::CANVAS_PHYSICS_LAWS.to_vec());
             },
             (FieldId::PhysicsKind | FieldId::PhysicsGroups, Control::Choice { options, .. }) => {
-                assert_eq!(options, crate::canvas::CANVAS_PHYSICS_KIND_SOURCES.to_vec());
+                let expected: Vec<_> = crate::canvas::CANVAS_PHYSICS_KIND_SOURCES
+                    .iter()
+                    .copied()
+                    .filter(|(id, _)| cfg!(feature = "meaning") || *id != "meaning")
+                    .collect();
+                assert_eq!(options, expected);
             },
             (FieldId::PhysicsMass, Control::Choice { options, .. }) => {
                 assert_eq!(options, crate::canvas::CANVAS_PHYSICS_MASS_SOURCES.to_vec());
@@ -497,7 +506,13 @@ fn profile_choice_changes_only_law_and_overlays_and_unknown_is_atomic() {
     assert!(form.choose(FieldId::PhysicsKind, PhysicsKindSource::Cluster.id()));
     assert!(form.choose(FieldId::PhysicsMass, PhysicsMassSource::PageRank.id()));
     assert!(form.choose(FieldId::PhysicsDepth, PhysicsDepthSource::Layers.id()));
-    assert!(form.choose(FieldId::PhysicsGroups, PhysicsKindSource::Meaning.id()));
+    // Without the `meaning` feature the picker has no Meaning row.
+    let groups = if cfg!(feature = "meaning") {
+        PhysicsKindSource::Meaning
+    } else {
+        PhysicsKindSource::Degree
+    };
+    assert!(form.choose(FieldId::PhysicsGroups, groups.id()));
     let sources = form.physics_choice().sources();
     assert!(form.choose(FieldId::PhysicsProfile, "gas"));
     let choice = form.physics_choice();

@@ -14,7 +14,9 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use kernel::graph::{Graph, NodeKey};
-use seiche::catalog::{Channels, LawInputs, MeaningGroups};
+#[cfg(feature = "meaning")]
+use seiche::catalog::MeaningGroups;
+use seiche::catalog::{Channels, LawInputs};
 
 #[cfg(test)]
 use crate::canvas::seiche_bridge::visible_relation_edges;
@@ -201,6 +203,7 @@ pub(crate) fn with_link_hides<'a>(
 }
 
 /// Read Meaning groups from `snapshot` (site until one exists).
+#[cfg(feature = "meaning")]
 pub(crate) fn with_meaning<'a>(
     inputs: LawInputs<'a>,
     snapshot: Option<&'a crate::canvas::meaning::MeaningSnapshot>,
@@ -209,6 +212,15 @@ pub(crate) fn with_meaning<'a>(
         groups: Cow::Borrowed(&snapshot.groups),
         unknown: snapshot.clusters.clusters.len() as u32,
     }))
+}
+
+/// Without the `meaning` feature no snapshot exists, so Meaning reads as site.
+#[cfg(not(feature = "meaning"))]
+pub(crate) fn with_meaning<'a>(
+    inputs: LawInputs<'a>,
+    _snapshot: Option<&'a crate::canvas::meaning::MeaningSnapshot>,
+) -> LawInputs<'a> {
+    inputs.with_meaning(None)
 }
 
 /// Read the physics channels from `registry`, these inputs being the physics

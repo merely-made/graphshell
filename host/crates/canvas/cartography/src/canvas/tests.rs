@@ -46,6 +46,7 @@ mod layout_and_drag;
 mod link_suggestions;
 mod live_physics;
 pub(crate) mod loopback;
+#[cfg(feature = "meaning")]
 mod meaning;
 pub(crate) mod meaning_topics;
 mod mosaic;

@@ -171,15 +171,19 @@ mod area_share;
 /// search surface built on it. Homed here in the 2026-08-12 eidetic reorg —
 /// they are canvas glue (numen fields over placed nodes) that had been parked
 /// in the intel tier, where nothing consumed them.
+#[cfg(feature = "meaning")]
 pub mod canvas_search;
 mod coupling_trace;
 mod edge_cells;
+#[cfg(feature = "meaning")]
 pub mod field_bridge;
 mod fields;
 mod fold_paint;
 pub use fold_paint::{FoldEndpoint, FoldRoute};
 mod forme_region;
+#[cfg(feature = "meaning")]
 pub use canvas_search::CanvasSearchSurface;
+#[cfg(feature = "meaning")]
 pub use field_bridge::{build_query_similarity_field, register_query_similarity_field};
 pub use forme_region::{FormeCell, FormeRegion};
 /// What a host implements to use the camera, command and face helpers.
@@ -294,17 +298,26 @@ pub use physics_view::PhysicsChoice;
 /// id. (Dynamics grammar plan, G2.)
 pub mod channels;
 /// The Meaning channel: what the nodes say, as one snapshot. (G2.)
+#[cfg(feature = "meaning")]
 pub mod meaning;
 /// A sentence model on the host's own device for the Meaning channel.
 #[cfg(feature = "meaning-gpu")]
 pub mod meaning_device;
+#[cfg(feature = "meaning")]
 mod meaning_job;
+#[cfg(feature = "meaning")]
 mod meaning_lane;
+/// Without the `meaning` feature: no channel, so Meaning groups fall back to site.
+#[cfg(not(feature = "meaning"))]
+mod meaning_off;
+#[cfg(not(feature = "meaning"))]
+use meaning_off as meaning;
 /// The Meaning channel's sentence model, pinned: model, revision, licence,
 /// pooling, prefix and hashes (F56, F58).
 #[cfg(feature = "meaning-gpu")]
 pub mod meaning_model;
 pub use channels::{Channel, ChannelFamily, ChannelValues};
+#[cfg(feature = "meaning")]
 pub use meaning::{
     Embedded, LexicalMeaning, MeaningBackend, MeaningEngine, MeaningParams, MeaningSnapshot,
     ProviderMeaning,

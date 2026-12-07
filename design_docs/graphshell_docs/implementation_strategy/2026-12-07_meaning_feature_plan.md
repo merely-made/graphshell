@@ -1,7 +1,7 @@
 # Meaning behind its own cartography feature
 
-**Status:** plan, 2026-12-07.
-**Implementer:** handed to Codex. Claude reviews the result against this plan.
+**Status:** landed 2026-12-07 (M1–M3). M4's Woodshed record follows the push.
+**Implementer:** Claude, at Mark's request (originally planned for Codex).
 **For:** Woodshed's practice suggestions plan requires a default build with no
 `esp` crate (`merely-made/woodshed`,
 `design_docs/2026-12-04_practice_suggestions_plan.md`, Qualification). The
@@ -146,3 +146,10 @@ plan, Qualification section, where the zero-ESP condition is still listed as ope
 ## Progress
 
 - 2026-12-07: plan written.
+- 2026-12-07: M1–M3 landed. Code notes beyond the plan:
+  - `meaning_off.rs` is mounted as `canvas::meaning` when the feature is off, so call sites stay the same.
+  - `kind_options()` drops the Meaning row when the feature is off. That covers the Kind, Groups and group-partition pickers.
+  - `profile_choice_changes_only_law_and_overlays_and_unknown_is_atomic` picks Degree for groups when the feature is off.
+  - `tests/grouped.rs` keeps its non-Meaning rows and drops its Meaning rows when the feature is off.
+  - M3 turns `meaning` on for mere-view `front-canvas` and graphshell-host `board` and `mere-host`. It doesn't for sheet-leaf (theme only), mere-view `gloss` or graphshell-host `link-inspection`, since none of them reads Meaning.
+- Checks: `cargo test -p mere-cartography --lib`, with `canvas,physics-engine`, gave 754 passed. With `meaning` added it gave 785 passed. In both runs the only failure was the GPU-only cull test, which has no adapter in the container. `cargo check` passed for `meaning-gpu`, mere-view `front-canvas`, graphshell-host `board,mere-host` and sheet-leaf `surface-theme`. `cargo tree -i esp` without `meaning` reports that esp is not in the graph.
