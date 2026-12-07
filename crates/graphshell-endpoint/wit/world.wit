@@ -560,7 +560,7 @@ world projection-relay {
 }
 
 /// A settings owner's revisioned contract (capability door K1, D22): the
-/// WIT form of `mere-surface-api`'s `RevisionedSettingsProvider`. A read is
+/// WIT form of `surface-api`'s `RevisionedSettingsProvider`. A read is
 /// one coherent snapshot of a settings reference with each setting's guard;
 /// a write names the guard it read and the owner commits it or says why
 /// not. The provider asks its gate on every call, and a caller outside its

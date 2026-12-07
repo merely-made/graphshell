@@ -67,12 +67,12 @@ After the rulings in section 3, every row here except projection_table's frozen 
    Users in the host tree: cambium (13 files), cambium-a11y, system/settings-wit, pelt desktop.
    Class: base contract. The setting_row group and `surface` stay in `cambium`.
 3. Still open: hodograph (scope_navigation) and hest (command_surface) are small shared crates. Proposal: base, the same reasoning as sceno.
-4. Importers: section 5.
+4. Importers: section 4.
 
 ## 3a. What the split shrinks to, if the proposals hold
 Inside `cambium`, the only domain code left is projection_table's frozen form (already gated), persona_picker (gated) and highlight (gated). The folder move is done (`host/crates/views/`).
 
-## 5. Importers (2026-12-07, from sibling Cargo.toml files at HEAD)
+## 4. Importers (2026-12-07, from sibling Cargo.toml files at HEAD)
 
 | Crate | turnstone | woodshed | knot-editor | cleromancy | isocosm | distillery | merelyllc.com |
 |---|---|---|---|---|---|---|---|
@@ -98,7 +98,7 @@ In the host tree: mere-panel and mere-resident use mere-view and mere-overmap; c
 
 Domain-bound cambium items used outside graphshell (from `cambium::<name>` paths; braced `use` lists not counted): persona_picker (woodshed), scope_navigation (woodshed, knot), opened_link_swatch (woodshed, knot), graph_canvas (woodshed), graph_atlas_swatch (isocosm). Modules are private and re-exported at the crate root, so a per-module importer list would mean mapping each symbol to its module; not done.
 
-Sibling breakage when this reaches graphshell main: every sibling that names `mere-surface-api` by git (turnstone, woodshed, knot-editor, cleromancy, distillery, merelyllc.com) must change the dependency to `surface-api = { git = ... }`, or keep its code by writing `mere-surface-api = { package = "surface-api", git = ... }`. The folder move breaks nothing for git dependents, since Cargo finds git crates by name.
+Siblings that name `mere-surface-api` by git (turnstone, woodshed, knot-editor, cleromancy, distillery, merelyllc.com) keep building unchanged: `host/crates/system/mere-surface-api` is a re-export of `surface-api` under the old name, and both patch tables point the old name at it. Each can move to `surface-api` at its own pace; delete the re-export once none names the old one. Registry users are a separate question: `mere-surface-api` 0.2.0 is on crates.io and `surface-api` is not published. The folder move breaks nothing for git dependents, since Cargo finds git crates by name.
 
-## 4. Done-condition for the catalog
-Every crate and module above has a class, its consumers are listed, and the proposals in section 3 are accepted or overruled. The split plan is written from that.
+## 5. Done-condition for the catalog
+Every crate and module above has a class, each crate's importers are listed (section 4), and the proposals in section 3 are accepted or overruled. Importers are kept per crate, not per module: cambium's modules are private and reach users through crate-root re-exports, so a per-module list would track symbols rather than modules.

@@ -23,7 +23,7 @@ machine-local redirects. Two standing rules still apply:
   error rather than a resolution failure; and
 - no workspace member may appear in it. Patching a git or crates.io source at
   a path that is also a workspace member is a hard lockfile collision, so
-  `cambium`, `sprigging`, `workbench`, `mere-surface-api` and the rest of the
+  `cambium`, `sprigging`, `workbench`, `surface-api` (and `mere-surface-api`, its old name) and the rest of the
   family that landed with them are permanently out of that table.
 
 A change that requires the redirect is ready to publish only after the matching

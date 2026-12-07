@@ -1,8 +1,8 @@
 [package]
 name = "mere-surface-api"
-version = "0.2.0"
+version = "0.2.1"
 repository.workspace = true
-publish = false
+publish = true
 authors.workspace = true
 license.workspace = true
 edition.workspace = true

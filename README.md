@@ -44,13 +44,14 @@ Distillery's crates from distillery.git; nothing else comes from mere.git.
 
 | Path | Crates |
 |---|---|
-| `crates/cambium/` | `cambium`, `meristem`, `sprigging`, `backstep`, `workbench`, `mandrake`, `cambium-rootstock`, `cambium-desktop`, `cambium-web`, `cambium-winit`, `cambium-a11y`, `mere-view`, `mere-overmap`, `sheet-leaf`, `graphshell-dramatis-pane`; `scenes/scenograph` and `scenes/scenomise` |
+| `crates/cambium/` | `cambium`, `meristem`, `sprigging`, `backstep`, `workbench`, `mandrake`, `cambium-rootstock`, `cambium-desktop`, `cambium-web`, `cambium-winit`, `cambium-a11y`; `scenes/scenograph` and `scenes/scenomise` |
+| `crates/views/` | `mere-view`, `mere-overmap`, `sheet-leaf`, `graphshell-dramatis-pane`: views built on Cambium |
 | `crates/canvas/cartography` | `mere-cartography`, the canvas, with the backdrop studies it ships (`backdrops/`) |
 | `crates/forme/uxtree` | `uxtree` |
 | `crates/graphshell/` | `graphshell-door`, `graphshell-host`, `graphshell-rdf-trail`, `graphshell-client-tests` |
 | `crates/incipit`, `crates/platen/platen` | `incipit` (with `incipit-graph` and `incipit-session`), `platen` |
 | `crates/script/` | `app-host`, `authority-host`, `block-host`, `block-adapter`, `document-host`, `mod-host`: the component hosts over the WIT world; their test guests build for `wasm32-wasip2`. Also `mod-targets` and `command-packs` |
-| `crates/system/` | `djinn-testkit`, `mere-fetch` (with `mere-ipfs-reader`), `mere-registry`, `settings-wit`, `mere-surface-api`, `tabard`, `ux-events` |
+| `crates/system/` | `djinn-testkit`, `mere-fetch` (with `mere-ipfs-reader`), `mere-registry`, `settings-wit`, `surface-api` (with `mere-surface-api`, its old name, re-exporting it), `tabard`, `ux-events` |
 | `ports/mere-resident` | `mere-resident`, the resident assembly |
 | `ports/moot` | `mere-moot` |
 | `ports/mere-cli` | `mere-cli`, the query and serve command-line tool |

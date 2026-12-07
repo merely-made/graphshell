@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Breaking: cambium depends on `surface-api`, the new name of
+  `mere-surface-api` (the settings projection and surface descriptor; nothing
+  in it is Mere-specific). Code naming `mere_surface_api` keeps building
+  through `mere-surface-api` 0.2.1, a re-export of `surface-api` under the old
+  name, until it moves.
+- `mere-view`, `mere-overmap`, `sheet-leaf` and `graphshell-dramatis-pane`
+  moved from `host/crates/cambium/` to `host/crates/views/`: they use Cambium
+  and are not part of it. Package names are unchanged.
 - Breaking: `ProjectionTable::frozen` is behind the new `frozen-table`
   feature, and `graphshell-client` is an optional dependency it enables. With
   the feature off, cambium no longer depends on the graphshell contract

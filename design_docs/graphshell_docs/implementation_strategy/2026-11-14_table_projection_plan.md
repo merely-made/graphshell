@@ -1165,7 +1165,7 @@ Left from the headed pages (T4):
   defaults landed; family rows loosened in five repositories (D17).
 - 2026-11-15: T1 landed on main, merged with M1 (the compiler checks both the mark's extent
   and the fields). Distillery takes sceno, scenotime, scenograph, scenomise, incipit,
-  chirograph, graphshell-endpoint, cambium, hest and mere-surface-api from Graphshell's git
+  chirograph, graphshell-endpoint, cambium, hest and mere-surface-api (now `surface-api`, 2026-12-07) from Graphshell's git
   and its recipe defaults later slots (`cf8b9e4` and the commit before it); Graphshell
   patches those to its local copies. Floor-only rows are on main in thirteen repositories
   (D20). Another session published eidetic 0.0.4, catchment 0.1.0, incipit 0.2.3 and

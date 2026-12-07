@@ -339,7 +339,7 @@ The heads read pin five Mere revisions between them:
 
 Two Mere revisions in one graph give two copies of every type, so a guest
 compiled into a host must build at the host's revisions. Mere and Knot already
-move in lockstep for this reason. The frozen v1 contracts (`mere-surface-api`'s
+move in lockstep for this reason. The frozen v1 contracts (`surface-api`'s, then named `mere-surface-api`,
 descriptor, `host/crates/system/surface-api/surface.rs` line 11, and
 `RetainedSurfaceSession`) narrow what can break. But a guest still links
 Cambium and Genet themselves, so a breaking change moves every composed guest
