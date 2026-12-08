@@ -14,7 +14,7 @@ description = "Window-neutral retained-session controller for the Pelt reference
 readme = "README.md"
 
 [features]
-cue = ["genet", "dep:wgpu-cue", "dep:cue-netrender", "dep:genet-cue"]
+cue = ["genet", "dep:wgpu-cue", "dep:cue-netrender", "dep:genet-cue", "netrender/classic-vello"]
 default = []
 genet = ["dep:genet-document-resources","dep:genet-documents", "dep:mere-lanes", "dep:netrender", "dep:serde_json", "dep:accesskit", "dep:taproot", "dep:uxtree"]
 image-decode = ["genet-documents?/image-decode"]
@@ -38,7 +38,7 @@ page-load = { workspace = true }
 url = "2.5"
 
 [dev-dependencies]
-genet-presenter.workspace = true
+genet-presenter = { workspace = true, features = ["classic-vello"] }
 
 [lints]
 workspace = true

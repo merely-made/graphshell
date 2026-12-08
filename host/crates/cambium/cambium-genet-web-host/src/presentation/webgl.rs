@@ -120,6 +120,7 @@ impl PresentationDriver for WebGlPresentation {
                             PushLayer(_) => "PushLayer",
                             PopLayer => "PopLayer",
                             Fragment(_) => "Fragment",
+                            BoxShadow(_) => "BoxShadow",
                         };
                         *counts.entry(name).or_insert(0usize) += 1;
                     }

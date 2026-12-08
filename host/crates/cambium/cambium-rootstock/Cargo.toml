@@ -42,7 +42,7 @@ sprigging = { version = ">=0.4.0", path = "../sprigging" }
 # `RenderCore` plus a window surface, and the browser presenter assembles
 # the same pair by hand against a canvas.
 genet-presenter = { workspace = true }
-netrender = { workspace = true }
+netrender = { workspace = true, features = ["wgpu"] }
 wgpu = { workspace = true }
 # The view layer the host runs, its overlay-scrollbar fade clock, and the paint
 # list a frame emits. All portable; none of them names a windowing system.
@@ -58,6 +58,13 @@ rpds = "1.2"
 # re-exports std on native and uses performance.now() on wasm.
 web-time = "1"
 serde = { workspace = true, features = ["derive"] }
+
+# Native hosts present through Classic Vello, which genet-presenter and
+# netrender refuse to build without off wasm. Wasm takes it only from a route
+# that asks (cambium-web's `webgpu`), so a WebGL2 artifact links none.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+genet-presenter = { workspace = true, features = ["classic-vello"] }
+netrender = { workspace = true, features = ["classic-vello"] }
 
 [dev-dependencies]
 # AC7's mount probe discovers the `<style>` elements a document and its shadow

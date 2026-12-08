@@ -17,10 +17,12 @@ name = "cambium_genet_web_host"
 
 [features]
 default = ["image-decode", "webgpu"]
-# The WebGPU presentation route. A WebGL2-only artifact leaves it out, so its
-# boot path, and with Netrender's `without-classic-vello` the Classic
-# renderer, are not linked.
-webgpu = []
+# The WebGPU presentation route, which presents through Classic Vello. A
+# WebGL2-only artifact leaves it out, so neither its boot path nor the Classic
+# renderer is linked.
+webgpu = ["classic-vello"]
+# Classic Vello through genet-presenter's RenderCore.
+classic-vello = ["genet-presenter/classic-vello", "netrender/classic-vello"]
 # Composition of portable scenes into one page scene (Netrender's sparse
 # fragment resolver). Direct WebGL2 presents through it; WebGPU can too.
 portable = ["netrender/vello-webgl"]
@@ -35,7 +37,7 @@ cambium-rootstock = { version = ">=0.1.0", path = "../cambium-rootstock", defaul
 cambium = { version = ">=0.7.0", path = "../cambium" }
 genet-presenter = { workspace = true }
 genet-scripted-dom = { workspace = true }
-netrender = { workspace = true }
+netrender = { workspace = true, features = ["wgpu"] }
 paint_list_render = { workspace = true, features = ["resource-bundle"] }
 paint_list_api = { workspace = true }
 wgpu = { workspace = true }

@@ -71,7 +71,7 @@ image-decode = ["genet-livery?/image-decode"]
 signals = ["dep:fieldbook", "dep:portolan", "dep:libm"]
 # The canvas's and the board's repulsion staged on the host's GPU
 # (`Canvas::set_physics_device`; physics catalog plan, P5c). Opt-in per consumer.
-gpu = ["canvas", "physics-engine", "seiche/gpu", "dep:wgpu"]
+gpu = ["canvas", "physics-engine", "seiche/gpu", "dep:wgpu", "netrender/wgpu"]
 # The Meaning channel (`canvas::meaning`, lexical by default), semantic canvas
 # search and the similarity field bridge, over esp (meaning-feature D1). Off,
 # Meaning groups fall back to site and the picker does not offer them.
@@ -164,6 +164,11 @@ tracing = { workspace = true, optional = true }
 uuid = { version = "1", optional = true }
 # The node tier's render pipeline on the host's device (`canvas::gpu_nodes`).
 wgpu = { workspace = true, optional = true }
+
+# Off wasm, netrender's GPU tier comes with Classic Vello (netrender refuses
+# `wgpu` alone there); the canvas tests boot it.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+netrender = { workspace = true, optional = true, features = ["classic-vello"] }
 
 [dev-dependencies]
 serde_json = "1.0"

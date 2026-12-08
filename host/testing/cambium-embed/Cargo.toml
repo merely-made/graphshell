@@ -18,7 +18,7 @@ cambium = { workspace = true }
 cambium-rootstock = { workspace = true }
 backstep = { workspace = true }
 document-session-api = { workspace = true }
-netrender = { workspace = true, features = ["vello-gpu"] }
+netrender = { workspace = true, features = ["vello-gpu", "classic-vello"] }
 wgpu = { workspace = true }
 egui-wgpu = { version = ">=0.37.0", default-features = false, optional = true }
 egui = { version = ">=0.37.0", default-features = false, optional = true }

@@ -41,13 +41,13 @@ taproot = { workspace = true }
 genet-scripted-dom = { workspace = true }
 genet-winit = { workspace = true }
 layout_dom_api = { workspace = true }
-netrender = { workspace = true }
+netrender = { workspace = true, features = ["classic-vello"] }
 paint_list_api = { workspace = true }
 paint_list_render = { workspace = true }
 wgpu = { workspace = true }
 # Named directly for the `Surface` implementation's return type; it already
 # arrived transitively through genet-winit-host.
-genet-presenter = { workspace = true }
+genet-presenter = { workspace = true, features = ["classic-vello"] }
 winit = ">=0.31.0-beta.4"
 
 [dev-dependencies]
