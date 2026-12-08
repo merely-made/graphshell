@@ -28,7 +28,11 @@ use chirograph::{
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use ostiary::app_admission::{AppAdmissionError, AppHello, AppId, AppRouteId};
 use ostiary::declaration::{AppDeclaration, NamePattern};
-use graphshell_door::projection::AppBrokerClient;
+/// Short enough for macOS `SUN_LEN` (104 bytes) under its temp dir.
+#[cfg(not(windows))]
+fn short_sock_name(tag: &str) -> String {
+    format!("gs-{tag}-{}.sock", &uuid::Uuid::new_v4().simple().to_string()[..8])
+}use graphshell_door::projection::AppBrokerClient;
 use ostiary::wire::{APP_CONNECT_SCHEMA, AppHostMessage as WireHostMessage, AppMessage as WireMessage};
 use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
 type AppMessage = WireMessage<chirograph::CarrierRequest, castellan_client::custody::CustodyCall>;
@@ -386,10 +390,7 @@ async fn the_client_reads_cards_over_the_served_endpoint() {
     let endpoint = format!(r"\\.\pipe\graphshell-app-client-{}", uuid::Uuid::new_v4());
     #[cfg(not(windows))]
     let endpoint = std::env::temp_dir()
-        .join(format!(
-            "graphshell-app-client-{}.sock",
-            uuid::Uuid::new_v4()
-        ))
+        .join(short_sock_name("client"))
         .display()
         .to_string();
 
@@ -467,7 +468,7 @@ async fn a_route_granted_while_serving_opens_for_the_next_connection() {
     let endpoint = format!(r"\\.\pipe\graphshell-app-late-{}", uuid::Uuid::new_v4());
     #[cfg(not(windows))]
     let endpoint = std::env::temp_dir()
-        .join(format!("graphshell-app-late-{}.sock", uuid::Uuid::new_v4()))
+        .join(short_sock_name("late"))
         .display()
         .to_string();
     let grants = AppRouteGrants::new(AllowedAppRoutes::identity_for(AppId::new("turnstone")));
