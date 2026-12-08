@@ -303,6 +303,18 @@ packs.
    web workspace; their last holders are `cosmic-text` and `swash` at their newest, and Genet's
    `genet-fontique` and `genet-parley`.
 
+7. 2026-12-08, Knot macro packs MP0 (`repos/knot-editor/design_docs/2026-12-07_macro_packs_plan.md`).
+   Graphshell `f4daf03d1` moves Turnstone's `PackHost` into `command-packs` (`src/host.rs`): a host
+   is opened over `<data_root>/command-packs/` with the app's schema string, keeps `installed.json`
+   with each pack's admission level, and exposes install, reload, unload, level changes, the
+   offered set, `rows()`/`listing()` for a panel and a bounded refusal note. `run_detailed` returns
+   the invocations with the pack, label, level and the SHA-256 of the source text that ran (the
+   admitted text when conformant, the bytes read for that run in dev mode), through the runner's new
+   `run_with_source`. `fb3061bdb` re-exports `ScriptValue` so a host can fill context extensions.
+   Turnstone's `src/command_packs.rs` becomes a re-export with its schema `turnstone.pack/v1`; its
+   three pack tests pass against the shared host. Knot is the second host. `command-packs` 27 tests
+   pass.
+
 ## Progress
 
 - 2026-11-24: cut from GB6 P1; D1 to D5 ruled.
@@ -314,3 +326,4 @@ packs.
 - 2026-11-24: CP4 met (Findings 6); D16 and D17 ruled. The plan has landed.
 - 2026-11-24: CP3 met (Findings 5; graphshell `ca77d265`).
 - 2026-11-24: CP2 met (Findings 4; graphshell `6a1b2f54`, Inker `40a2d10`).
+- 2026-12-08: the pack host is shared (Findings 7; graphshell `f4daf03d1`); Knot hosts packs under its macro packs plan.
