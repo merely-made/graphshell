@@ -179,12 +179,12 @@ fn submitted_snapshot_routes_clicks_only_after_native_promotion() {
     let host = Host::new(options, Some(Box::new(init)), inert_hooks(), state, wake);
     let accepted = Rc::new(Cell::new(None));
     event_loop
-        .run_app(Driver {
+        .run_app(Box::new(Driver {
             host: WinitHost::new(host),
             held: None,
             accepted: accepted.clone(),
             deadline: Instant::now() + Duration::from_secs(12),
-        })
+        }))
         .expect("the event loop ran");
     let (a, b) = accepted.get().expect("both native frames were accepted");
     eprintln!("[headed] accepted A={a} B={b}, clicks target=2 background=1");

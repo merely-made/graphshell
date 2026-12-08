@@ -738,5 +738,5 @@ fn main() {
         adapter: None,
         modifiers: ModifiersState::default(),
     };
-    event_loop.run_app(app).expect("the probe runs");
+    event_loop.run_app(Box::new(app)).expect("the probe runs");
 }

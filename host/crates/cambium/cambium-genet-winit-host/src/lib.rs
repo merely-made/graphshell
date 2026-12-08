@@ -754,7 +754,7 @@ where
         }),
     );
     let host = WinitHost::new(Host::new(options, Some(Box::new(init)), hooks, s, wake));
-    event_loop.run_app(host)
+    event_loop.run_app(Box::new(host))
 }
 /// Which resize edge a point near the window border maps to, in logical
 /// coordinates with an 8px grab margin. `None` in the interior.

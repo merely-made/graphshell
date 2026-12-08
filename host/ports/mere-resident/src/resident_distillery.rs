@@ -259,7 +259,7 @@ impl ResidentDistillery {
         let planner = StagePlanner::new(
             transport,
             self.mesh_id,
-            self.author.clone(),
+            mesh::MeshAuthor::in_process(&self.author),
             Arc::new(distillery::mesh_host::SystemClock),
             mesh::LeasePolicy::default(),
             crate::resident_inference::personal::stage_readers(personal),
@@ -448,7 +448,7 @@ impl ResidentDistillery {
 
         // The works receive their two derived keys; neither Distillery nor
         // this lane opens a vault (dramatis repo plan, D5; custody plan §5.1).
-        let authority = InstalledAuthority::open(data_root, identity, protection)
+        let authority = InstalledAuthority::open(data_root, identity.clone(), protection)
             .map_err(|error| format!("open the Distillery works: {error}"))?;
         let personal_mesh = authority
             .personal_mesh_id()
@@ -475,8 +475,11 @@ impl ResidentDistillery {
             )
         })?;
 
-        let author = authority
-            .mesh_author()
+        // The attested open signs in process with the key derived under the
+        // mesh author salt, the key `mesh_author` wraps. The run journal and
+        // stage discovery still take that keypair; mesh calls take a MeshAuthor.
+        let author = identity
+            .derive_keypair(mesh::MESH_AUTHOR_SALT)
             .map_err(|error| format!("derive the mesh author: {error}"))?;
         let store = mesh::MeshStore::at_path_with_retention(
             paths.mesh_store_path(),
@@ -836,7 +839,7 @@ impl ResidentDistillery {
             .host()
             .synced()
             .author(
-                &self.author,
+                &mesh::MeshAuthor::in_process(&self.author),
                 &mesh::MeshEvent::JobPostedV2 {
                     spec: Box::new(spec),
                     nonce,

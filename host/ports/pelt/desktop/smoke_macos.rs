@@ -87,11 +87,12 @@ pub fn run_macos_calayer_present_smoke(
 
     #[cfg(target_vendor = "apple")]
     {
-        use winit::event_loop::run_on_demand::EventLoopExtRunOnDemand;
         let mut event_loop = winit::event_loop::EventLoop::new()
             .map_err(|error| format!("could not create event loop: {error}"))?;
         let mut app = MacosCALayerPresentApp::new(config);
         event_loop
+            .run_on_demand_ext()
+            .ok_or_else(|| "this platform has no run-on-demand event loop".to_string())?
             .run_app_on_demand(&mut app)
             .map_err(|error| format!("present-smoke event loop failed: {error}"))?;
         if let Some(error) = app.error.take() {
