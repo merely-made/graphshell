@@ -52,6 +52,7 @@ fn registry_does_not_reuse_equal_revision_divergent_candidates() {
     assert_eq!(registry.degree_weights(&second), &expected);
 }
 
+#[cfg(feature = "meaning")]
 #[test]
 fn meaning_refreshes_after_equal_counter_wholesale_ingest() {
     let (first, _) = graph((0, 1));

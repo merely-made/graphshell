@@ -43,12 +43,7 @@ fn a_resident_with_a_custodian_opens_no_vault_and_follows_its_lock() {
     std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
     std::fs::write(&settings, r#"{"reservoir":{"enabled":false}}"#).unwrap();
 
-    let grants: serde_json::Value = serde_json::from_str(
-        &djinn_custodian::fixture::DJINN_GRANTS_TEMPLATE
-            .replace("@CONSENT@", "none")
-            .replace("@SIGN_CONSENT@", "none"),
-    )
-    .unwrap();
+    let grants = djinn_custodian::policy::djinn_grants("none", "none");
     let fixture = djinn_custodian::fixture::start(
         &r.root().join("custodian"),
         djinn_custodian::fixture::Spec {
@@ -56,37 +51,23 @@ fn a_resident_with_a_custodian_opens_no_vault_and_follows_its_lock() {
             profiles: &[("work", "Work", [0x77; 32])],
             grants,
             consent: "deny",
-            mechanism: None,
-            agent: true,
+            mechanism: None,
         },
     )
     .unwrap();
     let client_file = fixture.client_file.display().to_string();
-    let agent = fixture.agent.clone().unwrap().display().to_string();
 
-    // The custodian serves the SSH agent; the resident binds none.
-    let mut r = r.endpoint_override("agent", &agent);
+    let mut r = r;
     r.start(&["--custodian", &client_file]).unwrap();
     let ready = r.wait_ready(READY);
     let vault_files = std::fs::read_dir(r.vault_dir()).map(|d| d.count()).unwrap_or(0);
     run.require(
         "the resident starts from custody and opens no vault of its own",
         Bound::State,
-        json!({ "lock": "unlocked", "protection": "passphrase", "vault_files": 0, "agent": agent }),
-        json!({ "lock": ready.lock, "protection": ready.protection, "vault_files": vault_files, "agent": ready.endpoints.agent }),
-        ready.lock == "unlocked" && ready.protection == "passphrase" && vault_files == 0 && ready.endpoints.agent == agent,
+        json!({ "lock": "unlocked", "protection": "passphrase", "vault_files": 0 }),
+        json!({ "lock": ready.lock, "protection": ready.protection, "vault_files": vault_files }),
+        ready.lock == "unlocked" && ready.protection == "passphrase" && vault_files == 0,
     );
-    let listed = r
-        .ssh_client(std::path::Path::new("/usr/bin/ssh-add"), &["-L"], b"")
-        .expect("ssh-add runs against the custodian's agent");
-    run.require(
-        "the custodian's agent answers the owner's SSH client",
-        Bound::State,
-        json!({ "answered": true }),
-        json!({ "answered": String::from_utf8_lossy(&listed.stdout).contains("no identities") || String::from_utf8_lossy(&listed.stderr).contains("no identities") }),
-        String::from_utf8_lossy(&listed.stdout).contains("no identities") || String::from_utf8_lossy(&listed.stderr).contains("no identities"),
-    );
-
     fixture.service.lock_now();
     let locked = wait_lock(&r, "locked");
     run.require(
@@ -98,7 +79,7 @@ fn a_resident_with_a_custodian_opens_no_vault_and_follows_its_lock() {
     );
 
     let owner = dramatis_resident::custody_host::remote::RemoteHost::connect(
-        dramatis_resident::custodian::InstalledCustodian::from_path(&fixture.client_file, false).unwrap(),
+        dramatis_resident::custodian::InstalledCustodian::from_path(&fixture.client_file).unwrap(),
     )
     .unwrap();
     owner.unlock_with_passphrase(PASSPHRASE.as_bytes()).unwrap();

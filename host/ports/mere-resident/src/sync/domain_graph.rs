@@ -95,7 +95,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         let generation = Arc::new(AtomicU64::new(1));
         let received = generation.clone();
         let (endpoint, gossip) = transport
-            .sync_parts()
+            .space_parts()
             .ok_or("domain sync requires gossip")?;
         let overlay = murm_sync::sync_overlay_topic(log.topic);
         let receiver_host = Arc::downgrade(&transport);
@@ -110,10 +110,10 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         })
         .await?;
         let joined = JoinedSpace::join::<_, u64, _, _>(
+            &endpoint,
+            &gossip,
             stickleback::lane_id("mere/domain-log/v1", log.topic),
             log.store.clone(),
-            endpoint,
-            gossip,
             log.topic,
             move |op| {
                 let received = received.clone();

@@ -359,4 +359,4 @@ re-saves the workbench forme on every edit).
 > move: forme's compare/mirror/focus-path relations only mean something over
 > graph members, and platen carries the document lane. Direction recorded in
 > genet's
-> frisket pane component doc (`genet/docs/2026-07-24_frisket_pane_component_direction.md`).
+> frisket pane component doc (`genet/design_docs/archive_docs/2026-12-07/2026-07-24_frisket_pane_component_direction.md`).

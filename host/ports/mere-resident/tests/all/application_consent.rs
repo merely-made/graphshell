@@ -13,7 +13,7 @@
 //! written to the owner's settings and admits its next connection, while a
 //! no is kept.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,7 +33,6 @@ use dramatis_resident::identity_ui::NativeIdentityUi;
 use dramatis_resident::keeper::Keeper;
 use mere_resident::settings::OwnerSettings;
 use personae::{Ed25519Keypair, ProfileId};
-use zeroize::Zeroizing;
 
 fn endpoint_name() -> String {
     #[cfg(windows)]
@@ -68,12 +67,6 @@ impl NativeIdentityUi for Owner {
         self.asked.fetch_add(1, Ordering::SeqCst);
         Ok(self.yes)
     }
-    fn pick_ssh_private_key(&self) -> Result<Option<PathBuf>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
-    fn prompt_ssh_private_key_passphrase(&self) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
 }
 
 /// What a fixture application declares: custody status and roster.
@@ -92,12 +85,6 @@ struct UnavailableOwner;
 
 impl NativeIdentityUi for UnavailableOwner {
     fn confirm_application(&self, _: &str, _: &str) -> Result<bool, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
-    fn pick_ssh_private_key(&self) -> Result<Option<PathBuf>, NativeIdentityFailure> {
-        Err(NativeIdentityFailure::UiUnavailable)
-    }
-    fn prompt_ssh_private_key_passphrase(&self) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
         Err(NativeIdentityFailure::UiUnavailable)
     }
 }

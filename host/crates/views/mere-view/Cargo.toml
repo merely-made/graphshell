@@ -12,7 +12,7 @@ categories = ["gui"]
 publish = true
 
 [features]
-front-canvas = ["cartography/canvas"]
+front-canvas = ["cartography/canvas", "cartography/meaning"]
 # Subgraph derivation (moved from `mere`, D54) needs incipit's forme and Serde;
 # off, mere-view's cone stays free of taffy and petgraph.
 subgraph = ["incipit/arrangement", "dep:serde", "dep:serde_json"]

@@ -6,7 +6,7 @@
 crate = "addr2line"
 copies = ["0.26.1 from crates.io", "0.27.1 from crates.io"]
 holders = [
-  { holds = "0.26.1", holder = "wasmtime 51.0.0", class = "latest" },
+  { holds = "0.26.1", holder = "wasmtime 51.0.1", class = "latest" },
 ]
 
 [[duplicate]]
@@ -27,7 +27,7 @@ holders = [
 crate = "aes-gcm"
 copies = ["0.10.3 from crates.io", "0.11.1 from crates.io"]
 holders = [
-  { holds = "0.10.3", holder = "noq-proto 1.5.0", class = "latest" },
+  { holds = "0.10.3", holder = "noq-proto 1.6.0", class = "latest" },
 ]
 
 [[duplicate]]
@@ -38,14 +38,14 @@ holders = [
   { holds = "0.22.1", holder = "genet-sri 0.1.0", class = "family" },
   { holds = "0.22.1", holder = "netfetcher 0.1.1", class = "family" },
   { holds = "0.22.1", holder = "tokio-websockets 0.13.3", class = "latest" },
-  { holds = "0.22.1", holder = "wasmtime-internal-cache 51.0.0", class = "latest" },
+  { holds = "0.22.1", holder = "wasmtime-internal-cache 51.0.1", class = "latest" },
 ]
 
 [[duplicate]]
 crate = "bit-set"
 copies = ["0.10.0 from crates.io", "0.8.0 from crates.io"]
 holders = [
-  { holds = "0.8.0", holder = "fancy-regex 0.17.0", class = "still needs it", newer = "0.20.2" },
+  { holds = "0.8.0", holder = "fancy-regex 0.17.0", class = "still needs it", newer = "0.21.0" },
   { holds = "0.8.0", holder = "lalrpop 0.22.2", class = "drops it", newer = "0.23.2" },
 ]
 
@@ -74,11 +74,11 @@ holders = [
 
 [[duplicate]]
 crate = "constant_time_eq"
-copies = ["0.4.2 from crates.io", "0.6.2 from crates.io"]
+copies = ["0.4.2 from crates.io", "0.5.0 from crates.io", "0.6.2 from crates.io"]
 holders = [
   { holds = "0.4.2", holder = "blake2b_simd 1.0.5", class = "latest" },
   { holds = "0.4.2", holder = "blake2s_simd 1.0.5", class = "latest" },
-  { holds = "0.4.2", holder = "iroh-blobs 0.103.1", class = "still needs it", newer = "0.105.0" },
+  { holds = "0.5.0", holder = "iroh-blobs 0.105.0", class = "latest" },
 ]
 
 [[duplicate]]
@@ -165,13 +165,6 @@ holders = [
 ]
 
 [[duplicate]]
-crate = "fearless_simd"
-copies = ["0.4.1 from crates.io", "1.3.0 from crates.io"]
-holders = [
-  { holds = "0.4.1", holder = "vello_common 0.2.0", class = "drops it", newer = "0.4.0" },
-]
-
-[[duplicate]]
 crate = "fixedbitset"
 copies = ["0.4.2 from crates.io", "0.5.9 from crates.io"]
 holders = [
@@ -208,18 +201,24 @@ crate = "gimli"
 copies = ["0.33.0 from crates.io", "0.34.0 from crates.io"]
 holders = [
   { holds = "0.33.0", holder = "addr2line 0.26.1", class = "goes with it" },
-  { holds = "0.33.0", holder = "cranelift-codegen 0.138.0", class = "latest" },
-  { holds = "0.33.0", holder = "wasmtime 51.0.0", class = "latest" },
-  { holds = "0.33.0", holder = "wasmtime-environ 51.0.0", class = "latest" },
-  { holds = "0.33.0", holder = "wasmtime-internal-cranelift 51.0.0", class = "latest" },
+  { holds = "0.33.0", holder = "cranelift-codegen 0.138.1", class = "latest" },
+  { holds = "0.33.0", holder = "wasmtime 51.0.1", class = "latest" },
+  { holds = "0.33.0", holder = "wasmtime-environ 51.0.1", class = "latest" },
+  { holds = "0.33.0", holder = "wasmtime-internal-cranelift 51.0.1", class = "latest" },
+]
+
+[[duplicate]]
+crate = "gloo-timers"
+copies = ["0.3.0 from crates.io", "0.4.1 from crates.io"]
+holders = [
+  { holds = "0.3.0", holder = "genet-presenter 0.3.0", class = "family" },
 ]
 
 [[duplicate]]
 crate = "harfrust"
-copies = ["0.12.0 from crates.io", "0.16.2 from crates.io"]
+copies = ["0.12.0 from crates.io", "0.15.0 from crates.io"]
 holders = [
   { holds = "0.12.0", holder = "cosmic-text 0.19.0", class = "latest" },
-  { holds = "0.12.0", holder = "epaint 0.37.0", class = "latest" },
 ]
 
 [[duplicate]]
@@ -298,7 +297,7 @@ holders = [
   { holds = "0.14.0", holder = "rav1e 0.8.1", class = "latest" },
   { holds = "0.14.0", holder = "rayon-cond 0.4.0", class = "latest" },
   { holds = "0.14.0", holder = "tokenizers 0.23.2", class = "latest" },
-  { holds = "0.14.0", holder = "wasmtime-internal-cranelift 51.0.0", class = "latest" },
+  { holds = "0.14.0", holder = "wasmtime-internal-cranelift 51.0.1", class = "latest" },
   { holds = "0.14.0", holder = "wesl 0.4.0", class = "drops it", newer = "0.6.0" },
   { holds = "0.14.0", holder = "wesl-macros 0.4.0", class = "drops it", newer = "0.6.0" },
   { holds = "0.14.0", holder = "wgsl-parse 0.4.0", class = "drops it", newer = "0.6.0" },
@@ -309,7 +308,7 @@ holders = [
 crate = "jni"
 copies = ["0.21.1 from crates.io", "0.22.4 from crates.io"]
 holders = [
-  { holds = "0.21.1", holder = "netdev 0.47.0", class = "still needs it", newer = "0.48.1" },
+  { holds = "0.21.1", holder = "netdev 0.48.1", class = "latest" },
 ]
 
 [[duplicate]]
@@ -338,7 +337,7 @@ holders = [
   { holds = "0.8.9", holder = "khronos-egl 6.0.0", class = "latest" },
   { holds = "0.8.9", holder = "nvml-wrapper 0.13.0", class = "latest" },
   { holds = "0.8.9", holder = "nvml-wrapper-sys 0.10.0", class = "latest" },
-  { holds = "0.8.9", holder = "wgpu-hal 30.0.2", class = "latest" },
+  { holds = "0.8.9", holder = "wgpu-hal 30.0.2", class = "still needs it", newer = "31.0.1" },
 ]
 
 [[duplicate]]
@@ -357,7 +356,7 @@ crate = "lru"
 copies = ["0.18.5 from crates.io", "0.19.2 from crates.io"]
 holders = [
   { holds = "0.18.5", holder = "cryoglyph 0.1.0", class = "latest" },
-  { holds = "0.18.5", holder = "n0-dns-resolver 0.1.1", class = "latest" },
+  { holds = "0.18.5", holder = "n0-dns-resolver 0.1.2", class = "latest" },
 ]
 
 [[duplicate]]
@@ -439,14 +438,14 @@ copies = ["0.12.5 from crates.io", "0.13.0 from crates.io"]
 holders = [
   { holds = "0.12.5", holder = "acto 0.8.2", class = "latest" },
   { holds = "0.12.5", holder = "cubecl-environment 0.12.0-pre.3", class = "latest" },
-  { holds = "0.12.5", holder = "epaint 0.37.0", class = "latest" },
+  { holds = "0.12.5", holder = "epaint 0.38.0", class = "latest" },
   { holds = "0.12.5", holder = "futures-intrusive 0.5.0", class = "latest" },
   { holds = "0.12.5", holder = "string_cache 0.11.0", class = "latest" },
   { holds = "0.12.5", holder = "string_cache 0.8.9", class = "goes with it" },
   { holds = "0.12.5", holder = "wasmtimer 0.4.5", class = "latest" },
-  { holds = "0.12.5", holder = "wgpu 30.0.2", class = "latest" },
-  { holds = "0.12.5", holder = "wgpu-core 30.0.2", class = "latest" },
-  { holds = "0.12.5", holder = "wgpu-hal 30.0.2", class = "latest" },
+  { holds = "0.12.5", holder = "wgpu 30.0.2", class = "drops it", newer = "31.0.1" },
+  { holds = "0.12.5", holder = "wgpu-core 30.0.2", class = "drops it", newer = "31.0.1" },
+  { holds = "0.12.5", holder = "wgpu-hal 30.0.2", class = "drops it", newer = "31.0.1" },
 ]
 
 [[duplicate]]
@@ -468,7 +467,7 @@ holders = [
 crate = "petgraph"
 copies = ["0.6.5 from crates.io", "0.7.1 from crates.io", "0.8.3 from crates.io"]
 holders = [
-  { holds = "0.6.5", holder = "wasm-compose 0.263.0", class = "latest" },
+  { holds = "0.6.5", holder = "wasm-compose 0.263.0", class = "still needs it", newer = "0.264.0" },
   { holds = "0.7.1", holder = "lalrpop 0.22.2", class = "drops it", newer = "0.23.2" },
 ]
 
@@ -553,10 +552,12 @@ holders = [
 
 [[duplicate]]
 crate = "read-fonts"
-copies = ["0.41.0 from crates.io", "0.47.0 from crates.io"]
+copies = ["0.41.0 from crates.io", "0.46.0 from crates.io", "0.47.0 from crates.io"]
 holders = [
   { holds = "0.41.0", holder = "harfrust 0.12.0", class = "goes with it" },
   { holds = "0.41.0", holder = "skrifa 0.44.0", class = "goes with it" },
+  { holds = "0.46.0", holder = "harfrust 0.15.0", class = "drops it", newer = "0.16.2" },
+  { holds = "0.46.0", holder = "skrifa 0.49.0", class = "goes with it" },
 ]
 
 [[duplicate]]
@@ -567,30 +568,24 @@ holders = [
 ]
 
 [[duplicate]]
-crate = "roxmltree"
-copies = ["0.20.0 from crates.io", "0.21.2 from crates.io"]
-holders = [
-  { holds = "0.20.0", holder = "fontconfig-parser 0.5.8", class = "latest" },
-]
-
-[[duplicate]]
 crate = "rustc-hash"
-copies = ["1.1.0 from crates.io", "2.1.3 from crates.io"]
+copies = ["1.1.0 from crates.io", "2.1.4 from crates.io"]
 holders = [
-  { holds = "1.1.0", holder = "naga 30.0.2", class = "latest" },
-  { holds = "1.1.0", holder = "naga-types 30.0.2", class = "latest" },
+  { holds = "1.1.0", holder = "naga 30.0.2", class = "still needs it", newer = "31.0.1" },
+  { holds = "1.1.0", holder = "naga-types 30.0.2", class = "still needs it", newer = "31.0.1" },
   { holds = "1.1.0", holder = "rspirv 0.13.0+sdk-1.4.341.0", class = "latest" },
-  { holds = "1.1.0", holder = "wgpu-core 30.0.2", class = "latest" },
+  { holds = "1.1.0", holder = "wgpu-core 30.0.2", class = "still needs it", newer = "31.0.1" },
 ]
 
 [[duplicate]]
 crate = "sha2"
 copies = ["0.10.9 from crates.io", "0.11.3 from crates.io"]
 holders = [
-  { holds = "0.10.9", holder = "cranelift-codegen 0.138.0", class = "latest" },
+  { holds = "0.10.9", holder = "cranelift-codegen 0.138.1", class = "latest" },
+  { holds = "0.10.9", holder = "graphshell-host 0.0.2", class = "family" },
   { holds = "0.10.9", holder = "mere-ipfs-reader 0.1.0", class = "family" },
   { holds = "0.10.9", holder = "rust-unixfs 0.6.0", class = "latest" },
-  { holds = "0.10.9", holder = "wasmtime-internal-cache 51.0.0", class = "latest" },
+  { holds = "0.10.9", holder = "wasmtime-internal-cache 51.0.1", class = "latest" },
 ]
 
 [[duplicate]]
@@ -602,11 +597,14 @@ holders = [
 
 [[duplicate]]
 crate = "skrifa"
-copies = ["0.44.0 from crates.io", "0.50.0 from crates.io"]
+copies = ["0.44.0 from crates.io", "0.49.0 from crates.io", "0.50.0 from crates.io"]
 holders = [
   { holds = "0.44.0", holder = "cosmic-text 0.19.0", class = "latest" },
-  { holds = "0.44.0", holder = "epaint 0.37.0", class = "latest" },
   { holds = "0.44.0", holder = "swash 0.2.10", class = "latest" },
+  { holds = "0.49.0", holder = "epaint 0.38.0", class = "latest" },
+  { holds = "0.49.0", holder = "genet-parley 0.11.1", class = "family" },
+  { holds = "0.49.0", holder = "netrender 0.3.0", class = "family" },
+  { holds = "0.49.0", holder = "paint_list_render 0.3.0", class = "family" },
 ]
 
 [[duplicate]]
@@ -622,7 +620,6 @@ copies = ["0.10.1 from crates.io", "0.12.3 from crates.io", "0.9.9 from crates.i
 holders = [
   { holds = "0.10.1", holder = "futures-buffered 0.2.14", class = "latest" },
   { holds = "0.9.9", holder = "heapless 0.7.17", class = "goes with it" },
-  { holds = "0.9.9", holder = "wasmi 2.0.4", class = "latest" },
 ]
 
 [[duplicate]]
@@ -661,7 +658,6 @@ holders = [
   { holds = "2.0.119", holder = "hax-lib-macros 0.4.2", class = "still needs it", newer = "0.5.0" },
   { holds = "2.0.119", holder = "interpolate_name 0.2.4", class = "latest" },
   { holds = "2.0.119", holder = "iroh-metrics-derive 1.0.1", class = "latest" },
-  { holds = "2.0.119", holder = "irpc-derive 0.17.0", class = "drops it", newer = "1.0.0" },
   { holds = "2.0.119", holder = "jni-macros 0.22.4", class = "latest" },
   { holds = "2.0.119", holder = "jni-sys-macros 0.4.1", class = "latest" },
   { holds = "2.0.119", holder = "logos-codegen 0.16.1", class = "latest" },
@@ -744,15 +740,34 @@ holders = [
 ]
 
 [[duplicate]]
-crate = "wasmparser"
-copies = ["0.228.0 from crates.io", "0.263.0 from crates.io"]
+crate = "wasm-encoder"
+copies = ["0.263.0 from crates.io", "0.264.0 from crates.io"]
 holders = [
-  { holds = "0.228.0", holder = "wasmi 2.0.4", class = "latest" },
+  { holds = "0.263.0", holder = "wasm-compose 0.263.0", class = "drops it", newer = "0.264.0" },
+  { holds = "0.263.0", holder = "wasm-metadata 0.263.0", class = "drops it", newer = "0.264.0" },
+  { holds = "0.263.0", holder = "wasmtime 51.0.1", class = "latest" },
+  { holds = "0.263.0", holder = "wasmtime-environ 51.0.1", class = "latest" },
+  { holds = "0.263.0", holder = "wit-component 0.263.0", class = "drops it", newer = "0.264.0" },
+]
+
+[[duplicate]]
+crate = "wasmparser"
+copies = ["0.263.0 from crates.io", "0.264.0 from crates.io"]
+holders = [
+  { holds = "0.263.0", holder = "wasm-compose 0.263.0", class = "drops it", newer = "0.264.0" },
+  { holds = "0.263.0", holder = "wasm-encoder 0.263.0", class = "goes with it" },
+  { holds = "0.263.0", holder = "wasm-metadata 0.263.0", class = "drops it", newer = "0.264.0" },
+  { holds = "0.263.0", holder = "wasmprinter 0.263.0", class = "drops it", newer = "0.264.0" },
+  { holds = "0.263.0", holder = "wasmtime 51.0.1", class = "latest" },
+  { holds = "0.263.0", holder = "wasmtime-environ 51.0.1", class = "latest" },
+  { holds = "0.263.0", holder = "wasmtime-internal-cranelift 51.0.1", class = "latest" },
+  { holds = "0.263.0", holder = "wit-component 0.263.0", class = "drops it", newer = "0.264.0" },
+  { holds = "0.263.0", holder = "wit-parser 0.263.0", class = "goes with it" },
 ]
 
 [[duplicate]]
 crate = "wast"
-copies = ["263.0.0 from crates.io", "35.0.2 from crates.io"]
+copies = ["264.0.0 from crates.io", "35.0.2 from crates.io"]
 holders = [
   { holds = "35.0.2", holder = "witx 0.9.1", class = "latest" },
 ]
@@ -766,7 +781,7 @@ holders = [
   { holds = "0.62.2", holder = "iana-time-zone 0.1.65", class = "latest" },
   { holds = "0.62.2", holder = "webview2-com 0.39.1", class = "latest" },
   { holds = "0.62.2", holder = "webview2-com-sys 0.39.1", class = "latest" },
-  { holds = "0.62.2", holder = "wgpu-hal 30.0.2", class = "latest" },
+  { holds = "0.62.2", holder = "wgpu-hal 30.0.2", class = "still needs it", newer = "31.0.1" },
   { holds = "0.62.2", holder = "windows 0.62.2", class = "drops it", newer = "0.101.0" },
   { holds = "0.62.2", holder = "windows-collections 0.3.2", class = "drops it", newer = "0.101.0" },
   { holds = "0.62.2", holder = "windows-future 0.3.2", class = "drops it", newer = "0.101.0" },
@@ -790,8 +805,11 @@ holders = [
 
 [[duplicate]]
 crate = "windows-link"
-copies = ["0.100.0 from crates.io", "0.2.1 from crates.io"]
+copies = ["0.100.0 from crates.io", "0.101.0 from crates.io", "0.2.1 from crates.io"]
 holders = [
+  { holds = "0.100.0", holder = "windows-core 0.100.0", class = "drops it", newer = "0.101.0" },
+  { holds = "0.100.0", holder = "windows-result 0.100.0", class = "drops it", newer = "0.101.0" },
+  { holds = "0.100.0", holder = "windows-strings 0.100.0", class = "drops it", newer = "0.101.0" },
   { holds = "0.2.1", holder = "backtrace 0.3.77", class = "latest" },
   { holds = "0.2.1", holder = "chrono 0.4.45", class = "latest" },
   { holds = "0.2.1", holder = "gethostname 1.1.0", class = "latest" },
@@ -806,7 +824,7 @@ holders = [
   { holds = "0.2.1", holder = "windows-registry 0.6.1", class = "drops it", newer = "0.101.0" },
   { holds = "0.2.1", holder = "windows-result 0.4.1", class = "goes with it" },
   { holds = "0.2.1", holder = "windows-strings 0.5.1", class = "goes with it" },
-  { holds = "0.2.1", holder = "windows-sys 0.61.2", class = "drops it", newer = "0.101.0" },
+  { holds = "0.2.1", holder = "windows-sys 0.61.2", class = "goes with it" },
   { holds = "0.2.1", holder = "windows-threading 0.2.1", class = "drops it", newer = "0.101.0" },
 ]
 
@@ -815,8 +833,8 @@ crate = "windows-result"
 copies = ["0.100.0 from crates.io", "0.4.1 from crates.io"]
 holders = [
   { holds = "0.4.1", holder = "ipconfig 0.3.4", class = "latest" },
-  { holds = "0.4.1", holder = "netwatch 0.20.2", class = "latest" },
-  { holds = "0.4.1", holder = "wgpu-hal 30.0.2", class = "latest" },
+  { holds = "0.4.1", holder = "netwatch 0.20.3", class = "latest" },
+  { holds = "0.4.1", holder = "wgpu-hal 30.0.2", class = "still needs it", newer = "31.0.1" },
   { holds = "0.4.1", holder = "windows-core 0.62.2", class = "goes with it" },
   { holds = "0.4.1", holder = "windows-registry 0.6.1", class = "drops it", newer = "0.101.0" },
 ]
@@ -831,10 +849,55 @@ holders = [
 
 [[duplicate]]
 crate = "windows-sys"
-copies = ["0.45.0 from crates.io", "0.52.0 from crates.io", "0.61.2 from crates.io"]
+copies = ["0.101.0 from crates.io", "0.45.0 from crates.io", "0.52.0 from crates.io", "0.61.2 from crates.io"]
 holders = [
   { holds = "0.45.0", holder = "jni 0.21.1", class = "goes with it" },
   { holds = "0.52.0", holder = "ring 0.17.14", class = "latest" },
+  { holds = "0.61.2", holder = "async-io 2.6.0", class = "latest" },
+  { holds = "0.61.2", holder = "cambium-desktop 0.1.0", class = "family" },
+  { holds = "0.61.2", holder = "cambium-dialog 3.21.3", class = "family" },
+  { holds = "0.61.2", holder = "castellan 0.0.4", class = "family" },
+  { holds = "0.61.2", holder = "colored 3.1.1", class = "latest" },
+  { holds = "0.61.2", holder = "cubecl-monitoring 0.12.0-pre.3", class = "latest" },
+  { holds = "0.61.2", holder = "custody-wire 0.0.1", class = "family" },
+  { holds = "0.61.2", holder = "dirs-sys 0.5.0", class = "latest" },
+  { holds = "0.61.2", holder = "djinn 0.0.3", class = "family" },
+  { holds = "0.61.2", holder = "djinn-custodian 0.0.1", class = "family" },
+  { holds = "0.61.2", holder = "djinn-testkit 0.0.1", class = "family" },
+  { holds = "0.61.2", holder = "dramatis-resident 0.0.1", class = "family" },
+  { holds = "0.61.2", holder = "errno 0.3.15", class = "latest" },
+  { holds = "0.61.2", holder = "etcetera 0.11.0", class = "latest" },
+  { holds = "0.61.2", holder = "generator 0.8.13", class = "latest" },
+  { holds = "0.61.2", holder = "genet-runtime 0.2.0", class = "family" },
+  { holds = "0.61.2", holder = "ipconfig 0.3.4", class = "latest" },
+  { holds = "0.61.2", holder = "iroh-blobs 0.105.0", class = "latest" },
+  { holds = "0.61.2", holder = "mio 1.2.5", class = "latest" },
+  { holds = "0.61.2", holder = "netdev 0.48.1", class = "latest" },
+  { holds = "0.61.2", holder = "noq-udp 1.6.0", class = "latest" },
+  { holds = "0.61.2", holder = "nu-ansi-term 0.50.3", class = "latest" },
+  { holds = "0.61.2", holder = "peer-facts 0.0.3", class = "family" },
+  { holds = "0.61.2", holder = "pelt-desktop 0.2.0", class = "family" },
+  { holds = "0.61.2", holder = "quinn-udp 0.5.16", class = "still needs it", newer = "0.6.3" },
+  { holds = "0.61.2", holder = "rpassword 7.5.5", class = "latest" },
+  { holds = "0.61.2", holder = "rtoolbox 0.0.6", class = "latest" },
+  { holds = "0.61.2", holder = "rustix 1.1.6", class = "latest" },
+  { holds = "0.61.2", holder = "rustls-platform-verifier 0.7.1", class = "latest" },
+  { holds = "0.61.2", holder = "schannel 0.1.30", class = "latest" },
+  { holds = "0.61.2", holder = "socket2 0.6.5", class = "latest" },
+  { holds = "0.61.2", holder = "stacker 0.1.25", class = "latest" },
+  { holds = "0.61.2", holder = "tempfile 3.27.0", class = "latest" },
+  { holds = "0.61.2", holder = "term 1.2.1", class = "latest" },
+  { holds = "0.61.2", holder = "thread-id 5.1.0", class = "latest" },
+  { holds = "0.61.2", holder = "tokio 1.54.1", class = "latest" },
+  { holds = "0.61.2", holder = "uds_windows 1.2.1", class = "latest" },
+  { holds = "0.61.2", holder = "wasmtime 51.0.1", class = "latest" },
+  { holds = "0.61.2", holder = "wasmtime-internal-cache 51.0.1", class = "latest" },
+  { holds = "0.61.2", holder = "wasmtime-internal-fiber 51.0.1", class = "latest" },
+  { holds = "0.61.2", holder = "wasmtime-internal-jit-icache-coherence 51.0.1", class = "latest" },
+  { holds = "0.61.2", holder = "wasmtime-wasi 51.0.1", class = "latest" },
+  { holds = "0.61.2", holder = "winapi-util 0.1.11", class = "latest" },
+  { holds = "0.61.2", holder = "winit-win32 0.31.0-beta.4", class = "latest" },
+  { holds = "0.61.2", holder = "zbus 5.19.0", class = "still needs it", newer = "6.6.0" },
 ]
 
 [[duplicate]]
@@ -891,4 +954,14 @@ crate = "windows_x86_64_msvc"
 copies = ["0.42.2 from crates.io", "0.52.6 from crates.io"]
 holders = [
   { holds = "0.42.2", holder = "windows-targets 0.42.2", class = "goes with it" },
+]
+
+[[duplicate]]
+crate = "wit-parser"
+copies = ["0.263.0 from crates.io", "0.264.0 from crates.io"]
+holders = [
+  { holds = "0.263.0", holder = "wasmtime 51.0.1", class = "latest" },
+  { holds = "0.263.0", holder = "wasmtime-internal-component-macro 51.0.1", class = "latest" },
+  { holds = "0.263.0", holder = "wasmtime-internal-wit-bindgen 51.0.1", class = "latest" },
+  { holds = "0.263.0", holder = "wit-component 0.263.0", class = "drops it", newer = "0.264.0" },
 ]

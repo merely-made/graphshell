@@ -38,9 +38,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 
-#[cfg(test)]
-use dramatis::intents::SshUnlockPolicyIntentV1;
-use dramatis_resident::native::{NativeIdentityAction, NativeIdentityResult, NativeIdentityFailure};
+use dramatis_resident::native::{NativeIdentityAction, NativeIdentityResult};
 use graphshell_host::admission::{PROJECTION_PROTOCOL, open_network_bound_session};
 use graphshell_host::carrier::{ProjectionAcceptError, ProjectionRefusal, admit_accepted_session};
 use graphshell_host::wire::{self, ItemReader};
@@ -819,32 +817,6 @@ mod tests {
             .unwrap();
         sending.await.unwrap();
         assert_eq!(decoded, expected);
-    }
-
-    #[test]
-    fn native_ssh_import_message_has_no_secret_bearing_fields() {
-        let message = BrowserMessage::NativeIdentity {
-            request: NativeIdentityRequest {
-                id: 17,
-                session: "receipt-session".into(),
-                action: NativeIdentityAction::ImportSshPrivate {
-                    unlock_policy: SshUnlockPolicyIntentV1::ShortTtl { idle_seconds: 90 },
-                },
-            },
-        };
-        let encoded = serde_json::to_string(&message).unwrap();
-
-        assert!(encoded.contains("\"type\":\"native_identity\""));
-        assert!(encoded.contains("\"idle_seconds\":90"));
-        for forbidden in ["\"path\"", "\"passphrase\"", "\"key_bytes\"", "\"payload\""] {
-            assert!(
-                !encoded.contains(forbidden),
-                "{forbidden} leaked into {encoded}"
-            );
-        }
-
-        let decoded: BrowserMessage = serde_json::from_str(&encoded).unwrap();
-        assert_eq!(decoded, message);
     }
 
     #[test]

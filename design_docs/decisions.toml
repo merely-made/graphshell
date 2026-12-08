@@ -1308,6 +1308,16 @@ title = "snow's duplicates are skipped in host"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
 summary = "Host's deny.toml skips the six crates snow 0.10.0 holds back, under the CLI's I2P carrier, until snow moves."
 
+[decisions."mere-cli D23"]
+title = "a Reticulum invitation carries the owner's route in the invitation file"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
+summary = "A Reticulum InviteFile is version 2 and carries the owner's rns: route; Card is unchanged."
+
+[decisions."mere-cli D24"]
+title = "the card's address is the default entry, and a reader may name another"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
+summary = "The reader joins Reticulum at the card's address by default; --connect joins through another transport node."
+
 [decisions."mod-projects D1"]
 title = "The host checks; building is an adapter (Mark, 2026-11-25)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-25_mod_projects_plan.md"

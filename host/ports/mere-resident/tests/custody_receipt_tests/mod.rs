@@ -63,7 +63,7 @@ fn real_receipt_process_reopens_wallet_and_fences_stale_epoch() {
     assert_ne!(sealed, clear);
     let profiles = [("family", "Family", [0x51; 32])];
     let spec = djinn_custodian::fixture::Spec { passphrase: "public synthetic receipt fixture", profiles: &profiles,
-        grants: serde_json::json!([]), consent: "deny", mechanism: None, agent: false };
+        grants: serde_json::json!([]), consent: "deny", mechanism: None };
     assert!(djinn_custodian::fixture::receipt(root.path(), spec, false).is_err(), "live process owns root lease");
     drop(old);
     first.stop();

@@ -7,8 +7,8 @@
 //! The Dramatis pane: a Graphshell host's view of Dramatis's projection
 //! surface.
 //!
-//! Dramatis is a producer, not a window. It serves its roster, quarantine
-//! review, vault lock and passphrase change as portable cards plus bounded
+//! Dramatis is a producer, not a window. It serves its roster, vault lock
+//! and passphrase change as portable cards plus bounded
 //! action forms ([`dramatis_surface`]); this crate is the host side that
 //! resolves those cards, draws them as retained, keyboard-reachable controls,
 //! and sends the chosen intent back. It draws nothing the surface did not

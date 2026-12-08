@@ -14,7 +14,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const STATUS_SCHEMA: &str = "djinn.resident-status/v1";
+pub const STATUS_SCHEMA: &str = "djinn.resident-status/v2";
 pub const EVENTS_SCHEMA: &str = "djinn.resident-events/v1";
 
 /// The status route as the harness reads it. Unknown fields are kept, so a
@@ -37,8 +37,6 @@ pub struct ResidentStatus {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusEndpoints {
-    pub agent: String,
-    pub agent_listener: String,
     pub browser: String,
     pub app: String,
 }

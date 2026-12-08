@@ -6,13 +6,16 @@
 
 //! Resident Djinn authority.
 //!
-//! One process owns the selected Personae profile, OpenSSH agent endpoint, and
+//! One process owns the selected Personae profile and the
 //! private browser-session broker. The browser-launched executable is only a
 //! relay into this process.
 
 #[cfg(feature = "personal-sync")]
 #[path = "djinn/owner_window.rs"]
 mod owner_window;
+#[path = "djinn/usage.rs"]
+mod usage;
+use usage::usage;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,8 +27,6 @@ use distillery::ResidentReceipt;
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use ostiary::app_admission::{AppId, AppRouteId, configured_app_endpoint, default_app_endpoint};
 use djinn::door::local_endpoint::LocalListener;
-#[cfg(all(not(windows), feature = "in-process-custody"))]
-use djinn::door::local_endpoint::prepare_unix_endpoint;
 #[cfg(feature = "personal-sync")]
 use djinn::resident::{
     MaintenanceActivity, Resident, RunFailure, Service, supervise_with_maintenance,
@@ -55,7 +56,7 @@ use mere_resident::resident_mere::MereRoutes;
 use mere_resident::resident_reservoir::ReservoirLane;
 use mere_resident::resident_services::ServiceReport;
 use mere_resident::resident_status::{
-    self, AgentListenerV1, RESIDENT_CONTROL_ROUTE, RESIDENT_STATUS_ROUTE,
+    self, RESIDENT_CONTROL_ROUTE, RESIDENT_STATUS_ROUTE,
     ResidentControlEndpoint, ResidentEndpointsV1, ResidentStatusEndpoint, ResidentStatusSource,
     ResidentStatusV1, STATUS_SCHEMA, StartupUnlockV1, StopSignal, SyncStatusV1,
 };
@@ -64,27 +65,16 @@ use mere_resident::settings::{self as owner_settings, SyncOverrides};
 use dramatis_resident::startup_vault;
 use personae::{ProfileId, default_vault_dir};
 use serde_json::json;
-#[cfg(feature = "in-process-custody")]
-use ssh_agent_lib::agent::listen;
 
 const EXTRA_EXTENSIONS_ENV: &str = "DJINN_EXTENSION_IDS";
 const DATA_ROOT_ENV: &str = "DJINN_DATA_ROOT";
 const SESSION_SECONDS_ENV: &str = "DJINN_BROWSER_SESSION_SECONDS";
-#[cfg(windows)]
-const STANDARD_WINDOWS_AGENT_ENDPOINT: &str = r"\\.\pipe\openssh-ssh-agent";
-
-enum AgentEndpoint {
-    Standard(String),
-    Receipt(String),
-}
-
 struct Args {
     vault_dir: PathBuf,
     /// `--profile`, when given. `None` means custody's own choice decides:
     /// the custodian's configured profile, or in a build with
     /// `in-process-custody` the family ladder after the open.
     profile: Option<ProfileId>,
-    agent: AgentEndpoint,
     browser_endpoint: String,
     /// Where first-party applications connect. A separate door from the
     /// browser one, on purpose: see `ostiary::app_admission`.
@@ -116,6 +106,8 @@ struct Args {
     enroll_passphrase: bool,
     /// Unlock a running resident with a passphrase typed at the terminal.
     unlock: bool,
+    /// Lock a running resident's vault, and exit.
+    lock: bool,
     /// With `--unlock`: have the resident show its own prompt instead.
     native: bool,
     /// Prefer an enrolled passphrase over OS presence in native unlock prompts.
@@ -188,7 +180,7 @@ async fn main() {
     };
     #[cfg(feature = "passphrase-fd")]
     if let Some(path) = &args.custodian {
-        dramatis_resident::custodian::InstalledCustodian::use_fixture(path.clone());
+        mere_resident::custodian_launch::use_fixture(path.clone());
     }
     // Enrolment edits the vault directory and reports; it hosts nothing.
     if args.enroll_passphrase {
@@ -209,6 +201,7 @@ async fn main() {
         || args.resident_diagnostics
         || args.stop_resident
         || args.unlock
+        || args.lock
         || args.mere_panel.is_some() || args.launch.is_some()
     {
         match resident_client(&args).await {
@@ -356,7 +349,6 @@ fn enroll(_: &Args) -> Result<String, String> {
 fn refuse_default_endpoints(args: &Args) -> Result<(), String> {
     let taken = resident_status::default_endpoints_taken(
         args.installed,
-        matches!(args.agent, AgentEndpoint::Standard(_)),
         (&args.browser_endpoint, &default_device_endpoint()),
         (&args.app_endpoint, &default_app_endpoint()),
     );
@@ -365,7 +357,7 @@ fn refuse_default_endpoints(args: &Args) -> Result<(), String> {
     }
     Err(format!(
         "{} belong to the installed resident; name others with \
-         --receipt-agent-endpoint, --browser-endpoint and --app-endpoint, or pass \
+         --browser-endpoint and --app-endpoint, or pass \
          --installed when this is the installed resident",
         taken.join(", ")
     ))
@@ -375,7 +367,7 @@ fn refuse_default_endpoints(args: &Args) -> Result<(), String> {
 /// Unlock rides the control route only: the status route never carries a
 /// passphrase (vault lock ruling 41).
 async fn resident_client(args: &Args) -> Result<String, String> {
-    let route = if args.stop_resident || args.unlock || args.mere_panel.is_some() || args.launch.is_some() {
+    let route = if args.stop_resident || args.unlock || args.lock || args.mere_panel.is_some() || args.launch.is_some() {
         RESIDENT_CONTROL_ROUTE
     } else {
         RESIDENT_STATUS_ROUTE
@@ -389,9 +381,21 @@ async fn resident_client(args: &Args) -> Result<String, String> {
         false => None,
     };
     let route = AppRouteId::new(route).map_err(|error| error.to_string())?;
-    let mut client = resident_status::open_resident_route(&args.app_endpoint, route)
-        .await
-        .map_err(|error| error.to_string())?;
+    let mut client = match resident_status::open_resident_route(&args.app_endpoint, route).await {
+        Ok(client) => client,
+        // No resident answers: unlock the custodian itself (custody D20).
+        Err(_) if passphrase.is_some() => {
+            let settings = mere_resident::ssh_certificate::settings_path(&owner_settings::default_app_dir());
+            return mere_resident::custodian_unlock::unlock_direct(passphrase.as_deref().map_or(&[], |p| p.as_bytes()), &settings);
+        },
+        Err(error) => return Err(error.to_string()),
+    };
+    if args.lock {
+        let locked = mere_resident::control_lock::request_lock(&mut client).await;
+        let _ = client.close().await;
+        locked.map_err(|error| error.to_string())?;
+        return Ok("locked".into());
+    }
     if args.unlock && args.native {
         let unlocked = resident_status::request_native_unlock(&mut client).await;
         let _ = client.close().await;
@@ -519,8 +523,6 @@ fn pinned_launcher(
 fn parse_args() -> Result<Args, String> {
     let mut vault_dir = default_vault_dir();
     let mut profile = None;
-    let mut agent_endpoint = None;
-    let mut receipt_agent_endpoint = None;
     let mut browser_endpoint = configured_device_endpoint();
     let mut app_endpoint = configured_app_endpoint();
     let mut data_root = std::env::var_os(DATA_ROOT_ENV).map(PathBuf::from);
@@ -537,6 +539,7 @@ fn parse_args() -> Result<Args, String> {
     let mut control_unjoined_holder = false;
     let mut enroll_passphrase = false;
     let mut unlock = false;
+    let mut lock = false;
     let mut native = false;
     let mut prefer_passphrase = false;
     #[cfg(feature = "passphrase-fd")]
@@ -591,15 +594,6 @@ fn parse_args() -> Result<Args, String> {
             "--profile" => {
                 profile = Some(ProfileId(argv.next().ok_or("--profile needs a value")?));
             },
-            "--agent-endpoint" => {
-                agent_endpoint = Some(argv.next().ok_or("--agent-endpoint needs a value")?);
-            },
-            "--receipt-agent-endpoint" => {
-                receipt_agent_endpoint = Some(
-                    argv.next()
-                        .ok_or("--receipt-agent-endpoint needs a value")?,
-                );
-            },
             "--browser-endpoint" => {
                 browser_endpoint = argv.next().ok_or("--browser-endpoint needs a value")?;
             },
@@ -641,6 +635,7 @@ fn parse_args() -> Result<Args, String> {
             "--control-unjoined-holder" => control_unjoined_holder = true,
             "--enroll-passphrase" => enroll_passphrase = true,
             "--unlock" => unlock = true,
+            "--lock" => lock = true,
             "--native" => native = true,
             "--prefer-passphrase" => prefer_passphrase = true,
             #[cfg(feature = "passphrase-fd")]
@@ -761,21 +756,9 @@ fn parse_args() -> Result<Args, String> {
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    if agent_endpoint.is_some() && receipt_agent_endpoint.is_some() {
-        return Err(
-            "--agent-endpoint and --receipt-agent-endpoint are mutually exclusive".to_string(),
-        );
-    }
-    let agent = match receipt_agent_endpoint {
-        Some(endpoint) => AgentEndpoint::Receipt(endpoint),
-        None => AgentEndpoint::Standard(
-            agent_endpoint.unwrap_or_else(|| default_agent_endpoint(&vault_dir)),
-        ),
-    };
     Ok(Args {
         vault_dir,
         profile,
-        agent,
         browser_endpoint,
         app_endpoint,
         data_root,
@@ -792,6 +775,7 @@ fn parse_args() -> Result<Args, String> {
         control_unjoined_holder,
         enroll_passphrase,
         unlock,
+        lock,
         native,
         prefer_passphrase,
         #[cfg(feature = "passphrase-fd")]
@@ -941,55 +925,6 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-#[cfg(feature = "personal-sync")]
-fn usage() -> &'static str {
-    "usage: djinn [--dir <vault-dir>] [--profile <name>] \
-     [--agent-endpoint <standard-endpoint>] \
-     [--browser-endpoint <private-endpoint>] [--data-root <dir>] \
-     [--log-file <path>] [--log-filter <directives>] [--events-file <path>] [--diagnostics-config <path>] [--resident-diagnostics] \
-     [--installed] [--prefer-passphrase]\n\
-     personal sync: [--sync-graph <name>] [--sync-store <path>] \
-     [--sync-root <64-hex-public-root>] [--sync-peer-node <64-hex-node-id>] \
-     [--sync-peer <ticket>] [--sync-relay <url>] \
-     [--sync-facet <id>] [--sync-access] [--sync-scenes] \
-     [--sync-handlers] [--sync-blobs]\n\
-     pair and exit: --pair-node <64-hex-node-id> \
-     [--pair-root <64-hex-master-root>] [--pair-label <name>]\n\
-     unpair and exit: --unpair-node <64-hex-node-id>\n\
-     what the other device needs: --pairing-facts\n\
-     seed a node at start: [--seed-node <address> <title>]\n\
-     blobs at start: [--stage-blob <file>] [--fetch-blob <64-hex-hash>]\n\
-     this binary's version and commit: --version\n\
-     a running resident: --resident-status | --stop-resident | --show-mere-panel <@local|domain[@mere-id][/graph-id]> [--app-endpoint <endpoint>]\n\
-     enrol a vault passphrase: --enroll-passphrase [--native] [--dir <vault-dir>]\n\
-     unlock a running resident at the terminal: --unlock [--native] [--app-endpoint <endpoint>]\n\
-     receipt only: --receipt-agent-endpoint <isolated-endpoint>"
-}
-
-#[cfg(not(feature = "personal-sync"))]
-fn usage() -> &'static str {
-    "usage: djinn [--dir <vault-dir>] [--profile <name>] \
-     [--agent-endpoint <standard-endpoint>] \
-     [--browser-endpoint <private-endpoint>] [--data-root <dir>] \
-     [--log-file <path>] [--prefer-passphrase]\n\
-     this binary's version and commit: --version\n\
-     receipt only: --receipt-agent-endpoint <isolated-endpoint>"
-}
-
-fn default_agent_endpoint(vault_dir: &Path) -> String {
-    #[cfg(windows)]
-    {
-        let _ = vault_dir;
-        STANDARD_WINDOWS_AGENT_ENDPOINT.to_string()
-    }
-    #[cfg(not(windows))]
-    {
-        std::env::var("SSH_AUTH_SOCK")
-            .ok()
-            .filter(|endpoint| !endpoint.trim().is_empty())
-            .unwrap_or_else(|| vault_dir.join("djinn-agent.sock").display().to_string())
-    }
-}
 
 fn init_logging(path: Option<&Path>, filter: &str) -> Result<(), std::io::Error> {
     let filter = tracing_subscriber::EnvFilter::try_new(filter).map_err(std::io::Error::other)?;
@@ -1032,7 +967,7 @@ async fn start_custody(
             Some(passphrase) => Box::new(startup_vault::Given::new(passphrase)),
             None => Box::new(startup_vault::NativeOrTerminal { native: native_ui }),
         };
-        startup_vault::open_custody(
+        mere_resident::custodian_launch::open_custody(
             &vault_dir,
             profile.as_ref(),
             passphrase_given,
@@ -1070,7 +1005,7 @@ fn cli_custody(args: &Args) -> Result<startup_vault::OpenedCustody, String> {
             native: dramatis_resident::identity_ui::UnavailableNativeIdentityUi,
         }),
     };
-    startup_vault::open_custody(
+    mere_resident::custodian_launch::open_custody(
         &args.vault_dir,
         args.profile.as_ref(),
         passphrase_given,
@@ -1078,42 +1013,6 @@ fn cli_custody(args: &Args) -> Result<startup_vault::OpenedCustody, String> {
         &mut |_: &str, _: serde_json::Value| {},
         &mut std::thread::sleep,
     )
-}
-
-/// The SSH agent. The custodian serves it beside the vault; only a vault
-/// opened in this process (a test or receipt build) is served here.
-type AgentRun = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>>;
-
-async fn serve_agent(
-    args: &Args,
-    custody: &startup_vault::OpenedCustody,
-) -> Result<AgentRun, Box<dyn std::error::Error>> {
-    #[cfg(feature = "in-process-custody")]
-    if let Some(host) = custody.in_process.clone() {
-        let endpoint = match &args.agent {
-            AgentEndpoint::Standard(endpoint) | AgentEndpoint::Receipt(endpoint) => endpoint,
-        };
-        #[cfg(not(windows))]
-        prepare_unix_endpoint(Path::new(endpoint)).await?;
-        let listener = match &args.agent {
-            AgentEndpoint::Standard(endpoint) => host.bind_standard_listener(endpoint)?,
-            AgentEndpoint::Receipt(endpoint) => host.bind_receipt_listener(endpoint)?,
-        };
-        #[cfg(not(windows))]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(endpoint, std::fs::Permissions::from_mode(0o600))?;
-        }
-        tracing::info!(endpoint, "SSH agent listening");
-        return Ok(Box::pin(async move {
-            listen(listener, host.agent_session())
-                .await
-                .map_err(|error| error.to_string())
-        }));
-    }
-    let _ = (args, custody);
-    tracing::info!("SSH agent served by the custodian");
-    Ok(Box::pin(std::future::pending()))
 }
 
 async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Error>> {
@@ -1130,18 +1029,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         VaultProtectionView::OsProtected => StartupUnlockV1::AutoOs,
         _ => StartupUnlockV1::Passphrase,
     };
-    // A custodian serves the SSH agent; the status names its endpoint.
-    let agent_endpoint = match (
-        in_process,
-        dramatis_resident::custodian::InstalledCustodian::load()?,
-    ) {
-        (false, Some(installed)) => installed.agent.unwrap_or_default(),
-        _ => match &args.agent {
-            AgentEndpoint::Standard(endpoint) | AgentEndpoint::Receipt(endpoint) => {
-                endpoint.clone()
-            },
-        },
-    };
     let status = ResidentStatusSource::new(ResidentStatusV1 {
         schema: STATUS_SCHEMA.into(),
         build: Some(build_identity()),
@@ -1154,17 +1041,14 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         // The host's lock state follows once it exists (below).
         lock: VaultLockView::Unlocked.into(),
         endpoints: ResidentEndpointsV1 {
-            agent: agent_endpoint,
-            agent_listener: match &args.agent {
-                AgentEndpoint::Standard(_) => AgentListenerV1::Standard,
-                AgentEndpoint::Receipt(_) => AgentListenerV1::Receipt,
-            },
             browser: args.browser_endpoint.clone(),
             app: args.app_endpoint.clone(),
         },
         sync: None,
         connections: Vec::new(),
         services: None,
+        profile_mismatch: None,
+        ssh_certificate: None,
     })
     .with_events(events.clone());
     let stop = StopSignal::default();
@@ -1226,10 +1110,12 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     let control_unlock = resident_status::ControlUnlock {
         passphrase: Some(unlocker.clone()),
         native: Some(native_unlocker),
+        lock: Some({
+            let personae = Arc::clone(&personae);
+            Arc::new(move || tokio::task::block_in_place(|| personae.lock_vault()))
+        }),
     };
-    let mut lock_state = personae.lock_state();
-    let initial_lock = *lock_state.borrow_and_update();
-    status.update(|status| status.lock = initial_lock.into());
+    let mut lock_state = mere_resident::status_profile::follow(&personae, &status);
 
     let app_dir = owner_settings::default_app_dir();
     #[cfg(feature = "personal-sync")]
@@ -1348,8 +1234,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     let mut causal_routes: Option<MereRoutes> = None;
     let drained = lifetime.run(Box::pin(async {
         let product: Result<(), Box<dyn std::error::Error>> = async {
-        let agent = serve_agent(&args, &custody).await?;
-
         let allowlist = AllowedExtensions::default()
             .with_additional(&std::env::var(EXTRA_EXTENSIONS_ENV).unwrap_or_default());
         #[cfg(feature = "personal-sync")]
@@ -1580,7 +1464,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             events.emit(
                 "listening",
                 json!({
-                    "agent": now.endpoints.agent,
                     "browser": now.endpoints.browser,
                     "app": now.endpoints.app,
                     "ticket": now.sync.map(|sync| sync.ticket),
@@ -1625,7 +1508,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             result
         };
         let services = vec![
-            watch_service("SSH agent listener", "agent listener ended", agent, &events, &status),
             watch_service("browser device broker", "browser broker ended", async { browser.await.map_err(|error| error.to_string()) }, &events, &status),
             watch_service("first-party application broker", "app broker ended", async { apps.await.map_err(|error| error.to_string()) }, &events, &status),
         ];
@@ -1678,10 +1560,11 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                                 let _ = mere_resident::door::local_session::DoorIdentity::door_keys(
                                     keeper.as_ref(),
                                 );
+                                mere_resident::ssh_certificate::on_unlock(&status, &personae, owner_settings::default_app_dir());
                             }
                             match now {
                                 VaultLockView::Locked => {
-                                    supervise_active = false;
+                                    supervise_active = false; mere_resident::ssh_certificate::on_lock(&status);
                                     match resident.stop_supervised().await {
                                         Ok(false) => {},
                                         Ok(true) => {

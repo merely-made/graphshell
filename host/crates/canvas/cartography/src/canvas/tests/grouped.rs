@@ -22,11 +22,13 @@
 //! fixture whose topics have more structure inside them (F72).
 
 use crate::canvas::tests::ThroughView;
+#[cfg(feature = "meaning")]
 use std::sync::Arc;
 
 use super::meaning_topics::topic_graph;
 use super::*;
 use crate::canvas::composition::{GroupSource, PhysicsComposition, PhysicsGrouping};
+#[cfg(feature = "meaning")]
 use crate::canvas::meaning::MeaningEngine;
 use crate::canvas::physics_catalog::PhysicsKindSource;
 use seiche::observe::{Separation, group_stress, group_stress_each, separation};
@@ -87,7 +89,9 @@ type Groups = HashMap<NodeKey, u32>;
 struct Rest {
     positions: Vec<(NodeKey, (f64, f64))>,
     frames: usize,
+    #[cfg_attr(not(feature = "meaning"), allow(dead_code))]
     meaning: Groups,
+    #[cfg_attr(not(feature = "meaning"), allow(dead_code))]
     meaning_runs: u64,
 }
 
@@ -99,14 +103,24 @@ enum Slot {
     Composition(PhysicsComposition),
 }
 
+/// The Meaning engine a run installs, if any. Without the `meaning` feature
+/// there is no engine to install.
+#[cfg(feature = "meaning")]
+type Engine = Option<Arc<dyn MeaningEngine>>;
+#[cfg(not(feature = "meaning"))]
+type Engine = Option<std::convert::Infallible>;
+
 /// Run `slot` over the graph on `members` from the scatter until rest, with
 /// `engine` as the canvas's Meaning engine (its lexical default if none).
-fn rest_on(members: &[usize], slot: Slot, engine: Option<Arc<dyn MeaningEngine>>) -> Rest {
+fn rest_on(members: &[usize], slot: Slot, engine: Engine) -> Rest {
     let (graph, keys) = graph_of(members);
     let mut canvas = Canvas::with_graph(graph);
+    #[cfg(feature = "meaning")]
     if let Some(engine) = engine {
         canvas.set_meaning_engine(engine);
     }
+    #[cfg(not(feature = "meaning"))]
+    let _ = engine;
     canvas.resize(1400, 900);
     canvas.set_physics_paused(true);
     canvas.set_layout_strategy(Some("test.scatter".to_string()));
@@ -122,14 +136,20 @@ fn rest_on(members: &[usize], slot: Slot, engine: Option<Arc<dyn MeaningEngine>>
         canvas.step_layout();
         frames += 1;
     }
-    let meaning = if canvas.meaning().is_some() {
-        canvas
-            .channel_groups(PhysicsKindSource::Meaning)
-            .into_iter()
-            .collect()
-    } else {
-        HashMap::new()
-    };
+    #[cfg(feature = "meaning")]
+    let (meaning, meaning_runs) = (
+        if canvas.meaning().is_some() {
+            canvas
+                .channel_groups(PhysicsKindSource::Meaning)
+                .into_iter()
+                .collect()
+        } else {
+            HashMap::new()
+        },
+        canvas.meaning_runs(),
+    );
+    #[cfg(not(feature = "meaning"))]
+    let (meaning, meaning_runs) = (HashMap::new(), 0);
     Rest {
         positions: canvas
             .view
@@ -138,7 +158,7 @@ fn rest_on(members: &[usize], slot: Slot, engine: Option<Arc<dyn MeaningEngine>>
             .collect(),
         frames,
         meaning,
-        meaning_runs: canvas.meaning_runs(),
+        meaning_runs,
     }
 }
 
@@ -287,6 +307,7 @@ fn charge_between_topics_and_springs_within_separates_them() {
     );
 }
 
+#[cfg(feature = "meaning")]
 /// F70's rows on `groups.meaning`: the grouping reads the Meaning channel
 /// through the law inputs (`GroupSource::Channel`), so the outer law acts
 /// between the groups one Meaning run gave. The bars are the topic row's:
@@ -358,6 +379,7 @@ fn meaning_rows(engine: Option<Arc<dyn MeaningEngine>>) {
 
 /// The `groups.meaning` rows on the canvas's default engine, the lexical
 /// fallback on the CPU.
+#[cfg(feature = "meaning")]
 #[test]
 fn charge_between_meaning_groups_separates_them_on_the_lexical_fallback() {
     meaning_rows(None);

@@ -141,7 +141,7 @@ pub async fn serve(args: ServeArgs, identity: Identity) -> Result<()> {
         sam: args.sam,
     };
     let path = args.invite.clone();
-    carriers::serve(via, &identity, listen, &mut host, move |ticket| {
+    carriers::serve(via, &identity, listen, &mut host, move |ticket, route| {
         let card = Card {
             version: 1,
             session,
@@ -149,10 +149,11 @@ pub async fn serve(args: ServeArgs, identity: Identity) -> Result<()> {
             ticket,
         };
         write_new(&path, &InviteFile {
-            version: 1,
+            version: if route.is_some() { 2 } else { 1 },
             via,
             invitation,
             card,
+            route,
         })?;
         eprintln!(
             "Ready. Share {} privately with the reader. Press Ctrl-C to stop.",

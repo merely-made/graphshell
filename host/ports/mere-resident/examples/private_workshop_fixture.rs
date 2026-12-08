@@ -83,8 +83,7 @@ mod fixture {
                     {"operation":"payload","consent":"none"}
                 ]),
                 consent: "deny",
-                mechanism: None,
-                agent: false,
+                mechanism: None,
             },
         )?;
         // Only this process opens the wallet, so an in-memory store serves it.
@@ -188,7 +187,6 @@ mod fixture {
         let mut child = CustodianChild::start(&child_root)?;
         let remote = RemoteHost::connect(InstalledCustodian::from_path(
             &child_root.join("client.json"),
-            false,
         )?)?;
         remote.unlock_with_passphrase(PASSPHRASE.as_bytes())?;
         let keeper = Arc::new(Keeper::new(remote.clone()));

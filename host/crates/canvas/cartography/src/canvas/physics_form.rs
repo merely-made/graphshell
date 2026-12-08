@@ -551,8 +551,14 @@ fn law_options() -> Vec<(&'static str, &'static str)> {
     CANVAS_PHYSICS_LAWS.to_vec()
 }
 
+/// The kind sources the picker offers. Without the `meaning` feature there is
+/// no Meaning channel, so "By meaning" is left out (meaning-feature D1).
 fn kind_options() -> Vec<(&'static str, &'static str)> {
-    CANVAS_PHYSICS_KIND_SOURCES.to_vec()
+    CANVAS_PHYSICS_KIND_SOURCES
+        .iter()
+        .copied()
+        .filter(|(id, _)| cfg!(feature = "meaning") || *id != "meaning")
+        .collect()
 }
 
 fn mass_options() -> Vec<(&'static str, &'static str)> {

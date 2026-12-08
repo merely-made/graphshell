@@ -10,11 +10,12 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use chirograph::MAX_QUERY_TEXT_BYTES;
 use graphshell_host::invitation::{Card, Invitation};
 use serde::{Deserialize, Serialize};
 use serde::de::DeserializeOwned;
+use transport::{PeerID, RnsRoute};
 
 use crate::identity::TERMS;
 
@@ -38,18 +39,43 @@ pub struct InviteFile {
     pub via: Via,
     pub invitation: Invitation,
     /// The owner's contact and its carrier ticket: an iroh ticket, an I2P peer
-    /// ticket, or a Reticulum TCP address.
+    /// ticket, or a Reticulum TCP address, which is where a reader joins the
+    /// network unless it names another (`--connect`).
     pub card: Card,
+    /// The owner's Reticulum route, `rns:` and its 64-byte public identity
+    /// (murm D39), so a reader asks the network for a path instead of waiting
+    /// to hear the owner announce. Only a Reticulum invitation carries one, and
+    /// it is then version 2 (graphshell:mere-cli D23).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
 }
 
 impl InviteFile {
     pub fn check(&self) -> Result<()> {
-        ensure!(self.version == 1, "unsupported invitation file version");
+        match (self.version, self.via, &self.route) {
+            (1, _, None) => {},
+            (2, Via::Reticulum, Some(_)) => {
+                let owner = PeerID::from_bytes(&self.card.owner.peer())?;
+                ensure!(
+                    self.rns_route()?.map(|route| route.peer()) == Some(owner),
+                    "the route names another peer"
+                );
+            },
+            _ => bail!("unsupported invitation file version"),
+        }
         self.card
             .check(&TERMS, &self.invitation)
             .map_err(anyhow::Error::msg)?;
         ensure!(self.invitation.query.is_some(), "this invitation grants no query");
         Ok(())
+    }
+
+    /// The owner's Reticulum route, when the invitation carries one.
+    pub fn rns_route(&self) -> Result<Option<RnsRoute>> {
+        self.route
+            .as_deref()
+            .map(|text| text.parse().context("the invitation's Reticulum route"))
+            .transpose()
     }
 }
 

@@ -49,12 +49,7 @@ fn main() -> Result<(), String> {
     if passphrase.is_empty() {
         return Err("the first line of stdin must be the vault passphrase".into());
     }
-    let grants: serde_json::Value = serde_json::from_str(
-        &djinn_custodian::fixture::DJINN_GRANTS_TEMPLATE
-            .replace("@CONSENT@", "none")
-            .replace("@SIGN_CONSENT@", "none"),
-    )
-    .map_err(|e| e.to_string())?;
+    let grants = djinn_custodian::policy::djinn_grants("none", "none");
     let mut seed = [0u8; 32];
     seed[..16].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
     seed[16..].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
@@ -66,7 +61,6 @@ fn main() -> Result<(), String> {
             grants,
             consent: "deny",
             mechanism: None,
-            agent: false,
         },
     )?;
     // A fresh synthetic wallet belongs to this fixture's custodian. The

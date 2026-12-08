@@ -29,7 +29,7 @@ impl Drop for Server {
     }
 }
 
-fn run(dir: &Path, args: &[&str]) -> Output {
+pub fn run(dir: &Path, args: &[&str]) -> Output {
     Command::new(MERE)
         .current_dir(dir)
         .args(args)
@@ -39,7 +39,20 @@ fn run(dir: &Path, args: &[&str]) -> Output {
 
 /// `serve_extra` and `query_extra` carry what the carrier needs (`--listen`,
 /// `--sam`).
+#[allow(dead_code)]
 pub fn invited_reader(via: &str, serve_extra: &[&str], query_extra: &[&str]) {
+    invited_reader_with(via, serve_extra, query_extra, |_, _| {});
+}
+
+/// As [`invited_reader`], with `ready` run on the working directory and the
+/// written invitation before the reader's first query.
+#[allow(dead_code)]
+pub fn invited_reader_with(
+    via: &str,
+    serve_extra: &[&str],
+    query_extra: &[&str],
+    ready: impl FnOnce(&Path, &Value),
+) {
     let dir = tempfile::tempdir().unwrap();
     let file = |name| dir.path().join(name);
     fs::write(file("owner.seed"), "01".repeat(32)).unwrap();
@@ -75,6 +88,7 @@ pub fn invited_reader(via: &str, serve_extra: &[&str], query_extra: &[&str]) {
         assert!(Instant::now() < deadline, "the owner failed to advertise");
         thread::sleep(Duration::from_millis(50));
     }
+    ready(dir.path(), &serde_json::from_slice(&fs::read(file("paper.invite")).unwrap()).unwrap());
     let query = |invite: &str, query: &str| {
         let mut args = vec!["--identity-seed", "reader.seed", "query", "--invite", invite, "--query", query];
         args.extend_from_slice(query_extra);

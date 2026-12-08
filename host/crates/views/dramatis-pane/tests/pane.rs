@@ -11,10 +11,9 @@ use std::rc::Rc;
 
 use cambium::{el, text};
 use cambium_genet_winit_host::{Harness, Init, Key, KeyPress, NamedKey};
-use castellan_client::quarantine::{QuarantineCard, ReviewAction, UnassignedImport};
 use dramatis::{
     roster::{Roster, RosterEntry},
-    view::VaultLockView,
+    view::{ProfileMismatch, VaultLockView},
 };
 use dramatis_surface::{Custody, Reply, Request, Snapshot};
 use graphshell_dramatis_pane::{Child as PaneChild, Pane, SHEET, follow_focus_hooks, view};
@@ -48,30 +47,7 @@ fn root(app: &App) -> Child {
 
 const PAGE: &str = "main { background: #f4f1e9; color: #25251f; font-family: system-ui; height: 100vh; box-sizing: border-box; overflow-y: auto; overflow-x: hidden; }";
 
-fn item() -> chatelaine::Item {
-    chatelaine::Item {
-        id: chatelaine::ItemId::from_random([1; 16]),
-        source_id: None,
-        title: "Imported payment card for review".into(),
-        subtitle: None,
-        scope: None,
-        tags: vec![],
-        favorite: false,
-        created_at: None,
-        modified_at: None,
-        credentials: vec![chatelaine::Credential {
-            id: chatelaine::CredentialId::from_random([2; 16]),
-            kind: chatelaine::CredentialKind::CreditCard {
-                card_type: None,
-                expiry: None,
-                last_four: None,
-            },
-        }],
-        state: chatelaine::ItemState::Quarantined,
-    }
-}
-
-fn snapshot(locked: bool, unsupported: bool, older: bool) -> Snapshot {
+fn snapshot(locked: bool) -> Snapshot {
     let entry = |id: &str, name: &str, chosen| RosterEntry {
         id: ProfileId(id.into()),
         display_name: name.into(),
@@ -92,29 +68,7 @@ fn snapshot(locked: bool, unsupported: bool, older: bool) -> Snapshot {
                 entry("work", "Work", false),
             ],
         },
-        unassigned: if older && !locked {
-            vec![UnassignedImport {
-                store: ProfileId("family".into()),
-                persona: *personae::PersonaId::new().as_uuid(),
-                titles: vec!["Older imported card".into()],
-                item_count: 1,
-                revision: "older-reviewed-metadata".into(),
-            }]
-        } else {
-            vec![]
-        },
-        cards: if locked {
-            vec![]
-        } else {
-            vec![QuarantineCard {
-                store: ProfileId("family".into()),
-                persona: *personae::PersonaId::new().as_uuid(),
-                item: item(),
-                revision: "exact-reviewed-metadata".into(),
-                accept_blocked: unsupported
-                    .then(|| "This credential type is not supported.".into()),
-            }]
-        },
+        profile_mismatch: None,
     }
 }
 
@@ -181,30 +135,33 @@ fn enter() -> KeyPress {
 
 #[test]
 fn keyboard_reconnect_and_pointer_persona_selection_use_the_real_controls() {
-    let mut r = rig(snapshot(false, false, false), 860.0, 720.0);
+    let mut r = rig(snapshot(false), 860.0, 720.0);
     r.h.tab(true);
     assert!(r.h.focus().is_some());
     r.h.press_key(&enter());
     assert!(matches!(r.sent().as_slice(), [Request::Refresh]));
-    r.answer(Some(snapshot(false, false, false)), "");
+    r.answer(Some(snapshot(false)), "");
     assert!(r.h.click_on(&r.button("Choose Work")));
     assert!(matches!(r.sent().last(), Some(Request::Select(ProfileId(p))) if p == "work"));
 }
 
 #[test]
-fn unsupported_acceptance_is_not_a_control_but_delete_names_the_exact_card() {
-    let mut r = rig(snapshot(false, true, false), 420.0, 720.0);
-    assert_eq!(r.buttons("Accept"), 0);
-    assert!(!r.h.click_on(&r.button("Accept")));
-    assert!(r.sent().is_empty());
-    assert!(r.h.click_on(&r.button("Delete")));
-    assert!(matches!(r.sent().as_slice(),
-        [Request::Review(q)] if q.action == ReviewAction::Delete && q.profile.0 == "family" && q.revision == "exact-reviewed-metadata"));
+fn a_profile_mismatch_shows_as_two_vault_card_rows() {
+    let mut mismatched = snapshot(false);
+    mismatched.profile_mismatch = Some(ProfileMismatch { held: "work".into(), wanted: "family".into() });
+    let mut r = rig(mismatched, 860.0, 720.0);
+    let mut rows = Vec::new();
+    r.h.update(|app| {
+        rows = app.pane.cards().iter().flat_map(|c| c.card.values.iter().map(|v| (v.label.clone(), v.value.clone()))).collect();
+    });
+    let row = |label: &str| rows.iter().find(|(l, _)| l == label).map(|(_, v)| v.clone()).unwrap_or_default();
+    assert!(row("Profile").contains("holds Work") && row("Profile").contains("started for Family"), "{rows:?}");
+    assert!(row("Switch").contains("Choose Family"), "{rows:?}");
 }
 
 #[test]
 fn locked_persona_buttons_do_not_exist_and_unlock_queues_a_request() {
-    let mut r = rig(snapshot(true, false, false), 420.0, 720.0);
+    let mut r = rig(snapshot(true), 420.0, 720.0);
     assert_eq!(r.buttons("Choose"), 0);
     assert!(!r.h.click_on(&r.button("Choose Work")));
     assert!(r.sent().is_empty());
@@ -213,8 +170,8 @@ fn locked_persona_buttons_do_not_exist_and_unlock_queues_a_request() {
 }
 
 #[test]
-fn narrow_layout_and_zoom_keep_a_review_action_reachable() {
-    let mut r = rig(snapshot(false, false, false), 420.0, 720.0);
+fn narrow_layout_and_zoom_keep_a_control_reachable() {
+    let mut r = rig(snapshot(false), 420.0, 720.0);
     r.h.set_ui_zoom(2.0);
     for _ in 0..12 {
         r.h.tab(true);
@@ -231,47 +188,30 @@ fn narrow_layout_and_zoom_keep_a_review_action_reachable() {
     assert!(w > 0.0 && height > 0.0);
     r.h.set_ui_zoom(1.0);
     r.h.layout_at(860.0, 720.0);
-    assert!(r.h.click_on(&r.button("Accept")));
-    assert!(
-        matches!(r.sent().as_slice(), [Request::Review(q)] if q.action == ReviewAction::Accept)
-    );
-}
-
-#[test]
-fn older_import_assignment_names_the_destination_and_exact_revision() {
-    let mut r = rig(snapshot(false, false, true), 860.0, 1400.0);
-    assert!(r.h.click_on(&r.button("Assign to this persona")));
-    // The form opened and nothing is sent until a destination is chosen.
-    assert!(r.sent().is_empty());
-    let submit = Selector::role("button").with_attr("data-dramatis-submit", "true");
-    assert!(r.h.click_on(&submit));
-    assert!(r.sent().is_empty(), "no destination, no request");
-    assert!(r.h.click_on(&r.button("Family")));
-    assert!(r.h.click_on(&submit));
-    assert!(matches!(r.sent().as_slice(),
-        [Request::Assign(a)] if a.profile.0 == "family" && a.revision == "older-reviewed-metadata"));
+    assert!(r.h.click_on(&r.button("Choose Work")));
+    assert!(matches!(r.sent().as_slice(), [Request::Select(ProfileId(p))] if p == "work"));
 }
 
 #[test]
 fn focus_follow_preserves_manual_scrolling_until_focus_changes() {
-    let mut r = rig(snapshot(false, false, false), 420.0, 720.0);
+    let mut r = rig(snapshot(false), 420.0, 720.0);
     r.h.set_ui_zoom(2.0);
-    let delete = r.h.with_dom(|dom| {
-        taproot::matching_estimated_fixture(dom, &Selector::role("button").containing("Delete"))[0]
+    let change = r.h.with_dom(|dom| {
+        taproot::matching_estimated_fixture(dom, &Selector::role("button").containing("Change passphrase"))[0]
     });
     for _ in 0..16 {
-        if r.h.focus() == Some(delete) {
+        if r.h.focus() == Some(change) {
             break;
         }
         r.h.tab(true);
     }
-    assert_eq!(r.h.focus(), Some(delete));
-    assert!(r.h.visible_rect(delete).is_some());
+    assert_eq!(r.h.focus(), Some(change));
+    assert!(r.h.visible_rect(change).is_some());
     let before = r.h.element_scroll_total();
     assert!(before > 0.0);
     r.h.move_to(100.0, 100.0);
     r.h.wheel(0.0, -2000.0);
-    assert_eq!(r.h.focus(), Some(delete));
+    assert_eq!(r.h.focus(), Some(change));
     assert!(
         r.h.element_scroll_total() < before,
         "manual scroll is not undone by focus following"
@@ -282,7 +222,7 @@ fn focus_follow_preserves_manual_scrolling_until_focus_changes() {
 
 #[test]
 fn locked_vault_keyboard_order_holds_only_the_controls_the_surface_offers() {
-    let mut r = rig(snapshot(true, false, false), 420.0, 720.0);
+    let mut r = rig(snapshot(true), 420.0, 720.0);
     let persona_buttons = r.buttons("Family") + r.buttons("Work");
     assert_eq!(persona_buttons, 0);
     let allowed = r.h.with_dom(|dom| {
@@ -309,7 +249,7 @@ fn locked_vault_keyboard_order_holds_only_the_controls_the_surface_offers() {
 #[test]
 fn authentication_control_is_a_public_request_and_absent_when_locked() {
     for locked in [false, true] {
-        let mut r = rig(snapshot(locked, false, false), 860.0, 720.0);
+        let mut r = rig(snapshot(locked), 860.0, 720.0);
         let activated = r.h.click_on(&r.button("Change passphrase"));
         if locked {
             assert!(!activated);
@@ -323,7 +263,7 @@ fn authentication_control_is_a_public_request_and_absent_when_locked() {
 
 #[test]
 fn authentication_can_retry_after_a_presented_busy_state_and_cancellation() {
-    let mut r = rig(snapshot(false, false, false), 860.0, 720.0);
+    let mut r = rig(snapshot(false), 860.0, 720.0);
     let change = r.button("Change passphrase");
     assert!(r.h.click_on(&change));
     assert!(r.h.state().pane.busy());
@@ -333,7 +273,7 @@ fn authentication_can_retry_after_a_presented_busy_state_and_cancellation() {
     r.h.click_on(&change);
     assert_eq!(r.sent().len(), 1);
     r.answer(
-        Some(snapshot(false, false, false)),
+        Some(snapshot(false)),
         "Passphrase change cancelled. Your passphrase is unchanged.",
     );
     assert!(!r.h.state().pane.busy());
@@ -344,11 +284,11 @@ fn authentication_can_retry_after_a_presented_busy_state_and_cancellation() {
 
 #[test]
 fn busy_controls_are_disabled_and_are_not_keyboard_stops() {
-    let mut r = rig(snapshot(false, false, false), 420.0, 720.0);
+    let mut r = rig(snapshot(false), 420.0, 720.0);
     assert!(r.h.click_on(&r.button("Reconnect")));
     r.h.layout_at(420.0, 720.0);
     let controls = r.h.with_dom(|dom| {
-        taproot::matching_estimated_fixture(dom, &Selector::role("button").containing("Delete"))
+        taproot::matching_estimated_fixture(dom, &Selector::role("button").containing("Change passphrase"))
     });
     assert_eq!(controls.len(), 1, "the control keeps its place");
     for _ in 0..8 {
@@ -359,7 +299,7 @@ fn busy_controls_are_disabled_and_are_not_keyboard_stops() {
 
 #[test]
 fn feedback_keeps_its_live_region_and_heading_stable() {
-    let mut r = rig(snapshot(false, false, false), 860.0, 720.0);
+    let mut r = rig(snapshot(false), 860.0, 720.0);
     let node = |r: &Rig, selector: Selector| {
         r.h.with_dom(|dom| {
             let nodes = taproot::matching_classes(dom, &selector);
@@ -374,7 +314,7 @@ fn feedback_keeps_its_live_region_and_heading_stable() {
     let before = r.h.painted_rect(heading).unwrap();
     let before_font = r.h.computed_value(heading, "font-size");
     for notice in ["Passphrase changed.", ""] {
-        r.answer(Some(snapshot(false, false, false)), notice);
+        r.answer(Some(snapshot(false)), notice);
         assert_eq!(node(&r, status_selector.clone()), status);
         assert_eq!(node(&r, heading_selector.clone()), heading);
         assert_eq!(r.h.computed_value(heading, "font-size"), before_font);
@@ -388,7 +328,7 @@ fn feedback_keeps_its_live_region_and_heading_stable() {
 
 #[test]
 fn an_absent_djinn_leaves_a_status_region_and_reconnect() {
-    let mut r = rig(snapshot(false, false, false), 860.0, 720.0);
+    let mut r = rig(snapshot(false), 860.0, 720.0);
     r.answer(
         None,
         "Djinn is unavailable. Identity is pending. Start Djinn, then reconnect.",

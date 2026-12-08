@@ -437,7 +437,7 @@ impl Canvas {
                 self.physics.set_force_set(descriptor);
             }
         }
-        #[cfg(test)]
+        #[cfg(all(test, feature = "meaning"))]
         if self.physics_reads(PhysicsKindSource::Meaning) {
             self.meaning.built_from = self.meaning.snapshot().map(|s| s.run);
         }

@@ -255,10 +255,6 @@ path = "host/ports/mere-resident/src/door/identity_endpoint.rs"
 reason = "Graphshell endpoint adapter for the resident Personae authority. Existing source-size debt; a responsibility split must preserve IdentityAuthority, ResourceReader, SupplementalCard and existing module visibility."
 
 [[exception]]
-path = "host/ports/mere-resident/src/door/identity_projection.rs"
-reason = "The identity cards: Graphshell's presentation of the resident identity read model. Existing source-size debt; a responsibility split must preserve IdentityProjectionAction, IdentityProjectionCard and existing module visibility."
-
-[[exception]]
 path = "host/ports/mere-resident/src/door/projection_offers.rs"
 reason = "Owner policy and short-lived application projection registrations. Existing source-size debt; a responsibility split must preserve ProviderPermission, ProviderPolicyError, ProviderPolicy and existing module visibility."
 

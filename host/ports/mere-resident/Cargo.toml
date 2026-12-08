@@ -11,14 +11,13 @@ keywords = ["local-first", "p2p", "resident", "identity", "djot"]
 categories = ["command-line-utilities", "authentication"]
 
 [features]
-default = ["personal-sync", "cxf"]
+default = ["personal-sync"]
 saved-views = ["mere-overmap/saved-views", "dep:mere-ontology"]
-cxf = ["personal-sync", "dramatis-resident/cxf"]
 # Castellan's host in this process (custody isolation plan, H2): only for
 # the test suites and receipt hosts that predate the custodian. A production
 # build has no such feature, links no castellan and reaches its vault only
 # through the installed custodian.
-in-process-custody = ["dramatis-resident/in-process-custody", "dep:castellan", "castellan/cxf", "dep:djinn-custodian", "djinn-custodian/fixture"]
+in-process-custody = ["dramatis-resident/in-process-custody", "dep:castellan", "dep:djinn-custodian", "djinn-custodian/fixture"]
 personal-sync = []
 # `resident_mere::fixture`: a live mere over a reservoir and one shared app door,
 # public for consumers that drive the route from outside (Knot's overlay tests).
@@ -121,7 +120,6 @@ p2panda-core = { package = "p2mere-core", version = ">=0.13.0" }
 p2panda-store = { package = "p2mere-store", version = ">=0.13.0", default-features = false }
 stickleback.workspace = true
 blake3.workspace = true
-chatelaine.workspace = true
 # The one crate allowed to link castellan (dramatis repo plan, D4, D16).
 # `os-presence`: the resident's own unlock prompt asks Windows Hello first
 # (vault lock ruling 47); it moved from personae with custody (DR-B).
@@ -139,7 +137,7 @@ incipit = { workspace = true, features = ["view"] }
 # resident, and `trainer` pulls it deliberately and by the owner's request.
 distillery = { workspace = true, features = ["inference-wire"] }
 # The application side of the first-party door: admission, the app client,
-# custody, quarantine, tasks and the identity views (stack lift plan, L1).
+# custody, tasks and the identity views (stack lift plan, L1).
 graphshell-endpoint = { workspace = true, features = ["projection"] }
 graphshell-door = { workspace = true, features = ["projection-door", "projection-offer", "profile", "blob-door", "declaration"] }
 peer-facts.workspace = true
@@ -181,13 +179,9 @@ pandect = { workspace = true, features = ["personal-sync"] }
 # (engine split D256, D267).
 incipit-session = { workspace = true, features = ["personal-sync"] }
 sporran.workspace = true
-personae = { workspace = true, features = ["ssh"] }
-# The receipt hosts' and the native picker's SSH keys (`src/bin/h4*`), and
-# the chronicle receipt host's nonces.
-rand_core = "0.10"
+personae.workspace = true
+# The chronicle receipt host's nonces.
 getrandom = { version = "0.4", features = ["sys_rng"] }
-# The H4d receipt host verifies the approved signature.
-signature = "3"
 sceno.workspace = true
 scenograph.workspace = true
 scenotime.workspace = true
@@ -202,9 +196,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 gemini-protocol = { version = "=0.1.7", features = ["server"] }
 sha2.workspace = true
-ssh-agent-lib = { version = "0.6", git = "https://github.com/mark-ik/ssh-agent-lib.git", branch = "main" }
-# Importing an SSH key through the native picker (`src/identity_ui.rs`).
-ssh-key = { version = "0.7.0-rc.12", features = ["ed25519", "encryption"] }
 thiserror = "2"
 # "signal" is what lets the run loop stop the mesh works deliberately on Ctrl-C
 # rather than being killed mid-lease.
@@ -253,7 +244,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 futures-util = "0.3"
 zbus = { version = "5.19", default-features = false, features = ["tokio"] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
+# Also `setsid` for the detached custodian (`src/custodian_launch.rs`).
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [[bin]]
@@ -290,29 +282,9 @@ path = "src/bin/distillery_installed.rs"
 test = false
 required-features = ["personal-sync"]
 
-# The keeper's identity receipts, moved from graphshell with the adapters
-# that hold the authority (D15).
-[[bin]]
-name = "h4_identity_receipt"
-path = "src/bin/h4_identity_receipt.rs"
-test = false
-required-features = ["personal-sync", "in-process-custody"]
-
 [[bin]]
 name = "persona_switch_receipt"
 path = "src/bin/persona_switch_receipt.rs"
-test = false
-required-features = ["personal-sync", "in-process-custody"]
-
-[[bin]]
-name = "h4d_browser_receipt_host"
-path = "src/bin/h4d_browser_receipt_host.rs"
-test = false
-required-features = ["personal-sync", "in-process-custody"]
-
-[[bin]]
-name = "h4e_browser_import_receipt_host"
-path = "src/bin/h4e_browser_import_receipt_host.rs"
 test = false
 required-features = ["personal-sync", "in-process-custody"]
 
@@ -379,12 +351,6 @@ name = "tucket-custody-receipt-host"
 path = "src/bin/tucket_custody_receipt_host.rs"
 test = false
 required-features = ["custody-receipt-host"]
-
-[[bin]]
-name = "dramatis-review-host"
-path = "src/bin/dramatis_review_host.rs"
-test = false
-required-features = ["custody-receipt-host", "cxf"]
 
 [[example]]
 name = "retained_wallet"

@@ -64,10 +64,9 @@ pub const PASSED_THROUGH: &[&str] = &[
 pub const PASSED_THROUGH: &[&str] = &["PATH", "LANG", "LC_ALL", "USER", "LOGNAME", "TZ"];
 
 /// Flags only the installed resident is launched with.
-const FORBIDDEN_FLAGS: &[&str] = &["--installed", "--agent-endpoint"];
+const FORBIDDEN_FLAGS: &[&str] = &["--installed"];
 /// Endpoint flags a resident must carry, each redirected.
 pub const ENDPOINT_FLAGS: &[&str] = &[
-    "--receipt-agent-endpoint",
     "--browser-endpoint",
     "--app-endpoint",
 ];
@@ -133,10 +132,7 @@ impl Guard {
         for (name, value) in env {
             if FORBIDDEN.contains(&name.as_str()) {
                 let owned = name == "DBUS_SESSION_BUS_ADDRESS" && self.owned_buses.contains(value);
-                // An SSH client may name this run's own agent endpoint, and
-                // nothing else (the lock's agent receipts, harness H4).
-                let own_agent = name == "SSH_AUTH_SOCK" && self.endpoint(name, value).is_ok();
-                if !owned && !own_agent {
+                if !owned {
                     return refuse(format!("{name} would reach the user's own state"));
                 }
             }
@@ -265,8 +261,6 @@ mod tests {
         vec![
             "--dir".into(),
             dir.join("a/vault").display().to_string(),
-            "--receipt-agent-endpoint".into(),
-            endpoint(dir, "agent"),
             "--browser-endpoint".into(),
             endpoint(dir, "browser"),
             "--app-endpoint".into(),
@@ -359,7 +353,7 @@ mod tests {
                     .is_err()
             );
         }
-        for flag in ["--installed", "--agent-endpoint"] {
+        for flag in ["--installed"] {
             let mut args = resident_args(&dir);
             args.push(flag.into());
             assert!(
@@ -380,7 +374,7 @@ mod tests {
     /// An SSH client may reach this run's agent endpoint, and only that:
     /// the standard agent and any other path are refused.
     #[test]
-    fn ssh_auth_sock_is_only_ever_this_runs_agent() {
+    fn ssh_auth_sock_is_never_allowed() {
         let dir = std::env::temp_dir().join("djinn-testkit-guard");
         let guard = guard(&dir);
         let none = BTreeSet::new();
@@ -389,7 +383,7 @@ mod tests {
             env.insert("SSH_AUTH_SOCK".into(), value.into());
             guard.check(SpawnKind::Command, &env, &[], &none)
         };
-        with(&endpoint(&dir, "agent")).unwrap();
+        assert!(with(&endpoint(&dir, "agent")).is_err());
         for standard in crate::walls::standard_endpoints() {
             assert!(with(&standard).is_err(), "{standard}");
         }

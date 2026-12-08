@@ -12,11 +12,8 @@
 
 use chirograph::{CarrierRequest, CarrierRequestBody};
 use dramatis::intents::{
-    CreateProfileIntentV1, DEVICE_REVOKE_INTENT, GenerateSshKeyIntentV1, ImportSshKeyNativeIntentV1,
-    LockVaultIntentV1, PROFILE_CREATE_INTENT, PROFILE_SWITCH_INTENT, RemoveSshKeyIntentV1,
-    RevokeDeviceIntentV1, SIGNING_APPROVE_IDLE_INTENT, SIGNING_APPROVE_ONCE_INTENT,
-    SIGNING_DENY_INTENT, SSH_GENERATE_INTENT, SSH_IMPORT_NATIVE_INTENT, SSH_REMOVE_INTENT,
-    SigningDecisionIntentV1, SwitchProfileIntentV1, VAULT_LOCK_INTENT,
+    CreateProfileIntentV1, DEVICE_REVOKE_INTENT, LockVaultIntentV1, PROFILE_CREATE_INTENT,
+    PROFILE_SWITCH_INTENT, RevokeDeviceIntentV1, SwitchProfileIntentV1, VAULT_LOCK_INTENT,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -36,12 +33,6 @@ pub(crate) fn identity_payload(intent: &str, json: &[u8]) -> Result<Vec<u8>, Str
         return Ok(Vec::new());
     }
     match intent {
-        SIGNING_APPROVE_ONCE_INTENT | SIGNING_APPROVE_IDLE_INTENT | SIGNING_DENY_INTENT => {
-            typed::<SigningDecisionIntentV1>(json)
-        },
-        SSH_GENERATE_INTENT => typed::<GenerateSshKeyIntentV1>(json),
-        SSH_IMPORT_NATIVE_INTENT => typed::<ImportSshKeyNativeIntentV1>(json),
-        SSH_REMOVE_INTENT => typed::<RemoveSshKeyIntentV1>(json),
         DEVICE_REVOKE_INTENT => typed::<RevokeDeviceIntentV1>(json),
         PROFILE_SWITCH_INTENT => typed::<SwitchProfileIntentV1>(json),
         PROFILE_CREATE_INTENT => typed::<CreateProfileIntentV1>(json),

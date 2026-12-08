@@ -51,6 +51,10 @@ enum Command {
         /// The loopback I2P SAM bridge (default 127.0.0.1:7656).
         #[arg(long, requires = "invite")]
         sam: Option<SocketAddr>,
+        /// A Reticulum transport node to join through, in place of the owner's
+        /// address on the invitation's card.
+        #[arg(long, requires = "invite")]
+        connect: Option<SocketAddr>,
     },
     /// Write this persona's contact, for an owner to invite.
     Contact {
@@ -80,13 +84,14 @@ async fn main() -> Result<()> {
             invite,
             query,
             sam,
+            connect,
         } => {
             let query = read_query(&query)?;
             let rows = match (graph, invite) {
                 (Some(path), None) => local::query(&local::dataset(&path)?, &query)?,
                 (None, Some(path)) => {
                     let invite: InviteFile = read_json(&path)?;
-                    carriers::ask(&identity::identity(seed)?, &invite, query, sam).await?
+                    carriers::ask(&identity::identity(seed)?, &invite, query, carriers::Reach { sam, connect }).await?
                 },
                 _ => unreachable!("clap requires exactly one source"),
             };

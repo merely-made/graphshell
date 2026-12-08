@@ -39,7 +39,7 @@ use crate::door::browser_carrier::{
     BrowserLauncher, BrowserLink, BrowserMessage, CHROMIUM_EXTENSION_ID, admit_browser_session,
 };
 use crate::door::identity_endpoint::IdentityEndpoint;
-use crate::door::identity_projection::{SIGNING_APPROVE_ONCE_INTENT, SigningDecisionIntentV1};
+use crate::door::identity_projection::{LockVaultIntentV1, VAULT_LOCK_INTENT};
 
 const NOW_MS: u64 = 50;
 const EXPIRY_MS: u64 = 100;
@@ -82,36 +82,12 @@ fn carrier_request(id: u64, body: CarrierRequestBody) -> CarrierRequest {
 }
 
 #[tokio::test]
-async fn browser_carrier_delivers_public_identity_cards_and_an_approval() {
+async fn browser_carrier_delivers_public_identity_cards_and_a_lock() {
     use base64::Engine;
-    use ssh_key::{Algorithm, LineEnding};
 
-    // A fixed authority holding one pending signing request: the carrier
-    // and endpoint are what is under test here. The keeper's own approval
-    // path (agent, broker, signature) is castellan's and djinn's to prove.
-    let mut private = ssh_key::PrivateKey::random(
-        &mut rand_core::UnwrapErr(getrandom::SysRng),
-        Algorithm::Ed25519,
-    )
-    .unwrap();
-    private.set_comment("admitted-identity");
-    let private_openssh = private.to_openssh(LineEnding::LF).unwrap().to_string();
-    let pending = personae::signing::SigningRequest::new(
-        "research",
-        "SHA256:admitted-identity",
-        "ssh.sign",
-        b"approved by admitted browser client",
-        "ssh-agent",
-    );
-    let pending_id = pending.request_id;
-    let mut fixed = crate::door::identity_endpoint::test_support::fixed_snapshot();
-    fixed
-        .pending_signing
-        .push(personae::signing::PendingSigningRequest {
-            request: pending,
-            policy: personae::signing::SigningPolicy::PerUse,
-            expires_at_ms: u64::MAX,
-        });
+    // A fixed authority: the carrier and endpoint are what is under test
+    // here. The keeper's own lock path is castellan's and djinn's to prove.
+    let fixed = crate::door::identity_endpoint::test_support::fixed_snapshot();
     let host = crate::door::identity_endpoint::test_support::FixedIdentity::with_snapshot(fixed);
 
     let launcher =
@@ -215,11 +191,7 @@ async fn browser_carrier_delivers_public_identity_cards_and_an_approval() {
         other => panic!("expected identity snapshot, got {other:?}"),
     };
     assert_eq!(snapshot.session, expected_session);
-    assert!(
-        !serde_json::to_string(&snapshot)
-            .unwrap()
-            .contains(&private_openssh)
-    );
+    assert!(!serde_json::to_string(&snapshot).unwrap().contains("PRIVATE KEY"));
 
     let resources = snapshot
         .presentation
@@ -247,8 +219,7 @@ async fn browser_carrier_delivers_public_identity_cards_and_an_approval() {
             other => panic!("expected identity resource, got {other:?}"),
         };
         let text = String::from_utf8(resource.bytes.clone()).unwrap();
-        assert!(!text.contains(&private_openssh));
-        assert!(!text.contains("BEGIN OPENSSH PRIVATE KEY"));
+        assert!(!text.contains("PRIVATE KEY"));
         client.apply_resource(resource).unwrap();
     }
 
@@ -281,29 +252,10 @@ async fn browser_carrier_delivers_public_identity_cards_and_an_approval() {
                 .semantics
                 .actions
                 .iter()
-                .any(|action| action.intent.0 == SIGNING_APPROVE_ONCE_INTENT)
+                .any(|action| action.intent.0 == VAULT_LOCK_INTENT)
         })
         .unwrap()
         .instance;
-    let request_id = match client
-        .resolve(
-            &session,
-            target,
-            &CapabilityProfile::new([PresentationCapability::PortableCard]),
-        )
-        .unwrap()
-    {
-        PresentationResolution::Ready(resolved) => match resolved.content {
-            ResolvedContent::PortableCard(card) => card
-                .values
-                .iter()
-                .find(|value| value.label == "Request")
-                .and_then(|value| uuid::Uuid::parse_str(&value.value).ok())
-                .expect("pending card discloses its public request id"),
-            other => panic!("expected pending portable card, got {other:?}"),
-        },
-        other => panic!("expected ready pending card, got {other:?}"),
-    };
     let acknowledgement = client.acknowledgement(&session).unwrap();
     let intent = browser
         .request(&carrier_request(
@@ -313,8 +265,8 @@ async fn browser_carrier_delivers_public_identity_cards_and_an_approval() {
                 target,
                 observed_epoch: acknowledgement.epoch,
                 observed_revision: acknowledgement.revision,
-                intent: SIGNING_APPROVE_ONCE_INTENT.to_string(),
-                payload: chirograph::wire::encode(&SigningDecisionIntentV1 { request_id }).unwrap(),
+                intent: VAULT_LOCK_INTENT.to_string(),
+                payload: chirograph::wire::encode(&LockVaultIntentV1::default()).unwrap(),
             }),
         ))
         .await
@@ -324,13 +276,9 @@ async fn browser_carrier_delivers_public_identity_cards_and_an_approval() {
         Ok(CarrierResponseBody::Intent(IntentResult::Accepted))
     ));
     assert_eq!(
-        request_id, pending_id,
-        "the card disclosed the pending request"
-    );
-    assert_eq!(
         host.intents.lock().unwrap().as_slice(),
-        [SIGNING_APPROVE_ONCE_INTENT.to_string()],
-        "the approval reached the resident authority"
+        [VAULT_LOCK_INTENT.to_string()],
+        "the lock reached the resident authority"
     );
 
     let closed = browser

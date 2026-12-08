@@ -8,7 +8,8 @@ use crate::PeltController;
 use inker::webcue::*;
 use std::time::Duration;
 use wgpu_cue::{RenderContext, Rendered, TextureSource};
-use wgpu_cue_netrender::{Scene, SceneRasterizer, WgpuHandles};
+use genet_cue::SceneRasterizer;
+use wgpu_cue_netrender::{Scene, WgpuHandles};
 
 type PrepareImages<'a> = dyn FnMut(&netrender::Renderer, &[inker::session_engine::SessionExternalTextureDraw]) -> Result<()>
     + 'a;

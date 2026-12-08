@@ -2,10 +2,13 @@
 # Mere resident composition
 
 Djinn is Mere's local desktop resident. It composes the owner-held parts of a
-personal device: Personae authority, the SSH agent, Graphshell's local browser
+personal device: Personae authority, Graphshell's local browser
 and application brokers, personal sync,
 [Knot's](https://github.com/merely-made/knot-editor) source/sync/evidence custody,
-per-profile Castellan custody, and the shared physical blob store.
+per-profile Castellan custody (held by `djinn-custodian` under the owner's own
+account; Djinn is its client and never holds the vault), and the shared physical blob store.
+
+For the desktop workflow, see [Browse and share a mere in Djinn](mere-graph.md).
 
 Graphshell remains the local session and admission protocol. Knot remains the
 Djot editor and document authority. Djinn owns their shared process lifetime
@@ -82,10 +85,10 @@ consumer gates. The snapshot-handoff client is Knot's `knot_site`.
 
 ```text
 cargo run -p mere-resident --bin djinn -- --dir <personae-vault> --data-root <data-root> \
-  --receipt-agent-endpoint <endpoint> --browser-endpoint <endpoint> --app-endpoint <endpoint>
+  --browser-endpoint <endpoint> --app-endpoint <endpoint>
 ```
 
-The standard SSH agent endpoint and the default browser and app endpoints
+The default browser and app endpoints
 belong to the installed resident, which the installer launches with
 `--installed`. Any other run refuses them and names its own.
 
@@ -145,7 +148,7 @@ Selecting a mere from **Browse meres** opens the same read-only graph.
 
 On Linux, `install-linux.sh` takes prebuilt Djinn and `personae-vault`
 binaries. It installs a systemd user unit, enabled at login, without building
-on the target or replacing its existing `ssh-agent`. The optional last two
+on the target. The optional last two
 arguments set the resident's memory ceiling and CPU quota:
 
 ```sh
@@ -156,11 +159,10 @@ systemctl --user start --no-block djinn.service
 The native desktop dialog creates or unlocks the vault. Passphrases are not
 stored in the unit, environment, or installer. Start from the desktop user's
 session so the systemd user manager has its display and session bus environment.
-The dedicated agent is `$XDG_RUNTIME_DIR/djinn/agent.sock`; name that socket in
-each peer's SSH `IdentityAgent` setting. The desktop's existing agent remains
-available to other clients. An active resident or another owner's unit is
-preserved; a stopped unit's stale socket is removed only after checking its
-type, owner, inode and absence of a listener.
+Djinn serves no SSH agent; fleet login stays with the desktop's own agent.
+An active resident or another owner's unit is preserved; a stopped unit's
+stale app socket is removed only after checking its type, owner, inode and
+absence of a listener.
 
 ### Updating an installed resident
 
@@ -201,14 +203,6 @@ cold startup and Dramatis unlocks. This requires an already-enrolled passphrase 
 it does not unlock storage or bypass verification. Without the option, native
 unlocks continue to offer OS presence first.
 
-`personae-vault generate-ssh <comment>` creates an Ed25519 SSH key inside
-Djinn and prints only its public half. The existing persona master remains
-unchanged. The key uses session unlock, is held in the encrypted vault, and
-becomes available to the live agent immediately. Register the public half on
-the intended peer. `scripts/djinn-ssh-control.py` is a small owner-local custody
-client for generation, public inspection and explicit lock checks; it handles
-neither private keys nor passphrases.
-
 On Windows, `install-ssh-server-windows.ps1` runs elevated to install the inbox
 OpenSSH Server, initialize missing host keys, and enable `sshd` automatically.
 It permits public-key authentication for one named local account and restricts
@@ -222,8 +216,29 @@ fingerprints locally before pinning the host at the peer.
 Windows' native identity unlock uses desktop Windows Hello with a visible
 parent window owned by Djinn. Its UI thread keeps that window responsive
 while Castellan verifies presence; the parent closes when verification ends.
-The SSH agent cannot unlock the vault over its wire. After a lock, use the
-resident's native unlock action before retrying SSH.
+There is no SSH agent to unlock. After a lock, use the resident's native
+unlock action, or `djinn --unlock` at a terminal; `djinn --lock` locks from one.
+`--unlock` asks the resident when one answers, and otherwise finds or starts
+the custodian and sends it the unlock directly (the resident follows the lock
+fact); `--unlock --native` asks the resident only. The passphrase is read
+without echo.
+
+Djinn starts `djinn-custodian` on demand, detached, so it outlives the
+resident and Djinn's restarts. The binary is looked for beside Djinn's own
+executable, then at the custodian's place under the owner's profile (macOS:
+the signed bundle there only); there is no PATH search. With no configuration
+yet, Djinn runs `djinn-custodian setup` first. A resident started while the
+custodian is locked and nothing can ask waits with identity pending.
+
+On each unlock (the terminal's, the resident's, or one the resident observes)
+Djinn has the custodian mint an SSH user certificate for the operator's public
+key and writes it beside the key (`id_ed25519.pub` gives `id_ed25519-cert.pub`),
+for `CertificateFile` in `ssh_config`. Only the `.pub` file is read. The terms
+are every principal the open persona's face carries and the 12 h maximum.
+`ssh-certificate.toml` in Djinn's app directory (beside `lock.toml`) may name
+another `key`, narrow `principals`, or shorten `valid_minutes`. A missing key
+skips the mint, and `--resident-status` reports `ssh_certificate` in words.
+Fleet login otherwise uses the desktop's own agent.
 
 These scripts establish SSH execution and custody. The Iroh SSH proxy,
 cross-device CA approval, and fleet pairing ceremony remain work in the

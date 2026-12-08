@@ -200,9 +200,9 @@ pub async fn join(
     journal: &Arc<PersonaRunJournal<RedbBackend>>,
 ) -> Result<(), String> {
     let (endpoint, gossip) = host
-        .sync_parts()
+        .space_parts()
         .ok_or("personal graph gossip is unavailable")?;
-    journal.join(endpoint, gossip).await?;
+    journal.join(&endpoint, &gossip).await?;
     if let Err(error) = host
         .register_sibling_topic(murm_sync::sync_overlay_topic(inference_space(host.graph())))
         .await

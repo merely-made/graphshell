@@ -46,13 +46,14 @@ use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 
+use crate::control_lock::LOCK_INTENT;
 use crate::resident_devices::DEVICE_DIRECTORY_APP;
 
 pub const RESIDENT_STATUS_ROUTE: &str = "resident-status-v1";
 pub const RESIDENT_CONTROL_ROUTE: &str = "resident-control-v1";
 /// The one caller both routes are granted to: djinn's own CLI.
 pub const RESIDENT_APP: &str = DEVICE_DIRECTORY_APP;
-pub const STATUS_SCHEMA: &str = "djinn.resident-status/v1";
+pub const STATUS_SCHEMA: &str = "djinn.resident-status/v2";
 pub const STOP_INTENT: &str = "djinn.resident/stop-v1";
 /// Unlock by passphrase; the payload is the passphrase's raw bytes.
 pub const UNLOCK_INTENT: &str = "djinn.resident/unlock-v1";
@@ -112,18 +113,8 @@ impl From<VaultLockView> for LockStateV1 {
     }
 }
 
-/// Which listener holds the agent endpoint.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentListenerV1 {
-    Standard,
-    Receipt,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentEndpointsV1 {
-    pub agent: String,
-    pub agent_listener: AgentListenerV1,
     pub browser: String,
     pub app: String,
 }
@@ -163,84 +154,17 @@ pub struct ResidentStatusV1 {
     /// them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub services: Option<crate::resident_services::ServicesV1>,
-}
-
-/// One admitted application connection, as status reports it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AppConnectionV1 {
-    pub app: String,
-    pub route: String,
-    /// What the label rests on: development mode, a macOS signature, a
-    /// Windows image (the same-user posture of a path) or a process Djinn
-    /// launched.
-    pub identity: ostiary::declaration::IdentityBasis,
-    /// The OS account of the peer, where the OS said.
+    /// An unlocked custodian holds another profile than `--profile` asked
+    /// for: identity stays pending until the profile intent switches it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub peer: Option<String>,
+    pub profile_mismatch: Option<crate::status_profile::ProfileMismatchV1>,
+    /// What the last unlock's certificate mint did, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_certificate: Option<String>,
 }
 
-/// Keeps [`ResidentStatusV1::connections`] current: the door enters each
-/// connection it admits, and the entry leaves when the connection ends.
-#[derive(Clone)]
-pub struct ConnectionLedger {
-    status: ResidentStatusSource,
-    entries: Arc<std::sync::Mutex<(u64, std::collections::BTreeMap<u64, AppConnectionV1>)>>,
-}
-
-/// An entry in the ledger, removed when dropped.
-pub struct LedgerEntry {
-    ledger: ConnectionLedger,
-    id: u64,
-}
-
-impl ConnectionLedger {
-    pub fn new(status: ResidentStatusSource) -> Self {
-        Self {
-            status,
-            entries: Arc::default(),
-        }
-    }
-
-    /// Enter `connection` until the returned entry is dropped.
-    pub fn enter(&self, connection: AppConnectionV1) -> LedgerEntry {
-        let id = {
-            let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-            entries.0 += 1;
-            let id = entries.0;
-            entries.1.insert(id, connection);
-            id
-        };
-        self.publish();
-        LedgerEntry {
-            ledger: self.clone(),
-            id,
-        }
-    }
-
-    fn publish(&self) {
-        let connections: Vec<_> = self
-            .entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .1
-            .values()
-            .cloned()
-            .collect();
-        self.status.update(|status| status.connections = connections);
-    }
-}
-
-impl Drop for LedgerEntry {
-    fn drop(&mut self) {
-        self.ledger
-            .entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .1
-            .remove(&self.id);
-        self.ledger.publish();
-    }
-}
+mod connections;
+pub use connections::{AppConnectionV1, ConnectionLedger, LedgerEntry};
 
 /// The status the resident keeps current and the route reads.
 #[derive(Clone)]
@@ -294,6 +218,8 @@ pub struct ControlUnlock {
     pub passphrase: Option<Unlocker>,
     /// `djinn --unlock --native`: the resident's own prompt.
     pub native: Option<NativeUnlocker>,
+    /// `djinn --lock`.
+    pub lock: Option<crate::control_lock::Locker>,
 }
 
 /// The stop the control route raises and the run loop waits on.
@@ -315,7 +241,6 @@ impl StopSignal {
 /// resident may hold (harness plan ruling 8). Empty when `installed`.
 pub fn default_endpoints_taken(
     installed: bool,
-    standard_agent: bool,
     (browser, default_browser): (&str, &str),
     (app, default_app): (&str, &str),
 ) -> Vec<&'static str> {
@@ -330,9 +255,6 @@ pub fn default_endpoints_taken(
         }
     };
     let mut taken = Vec::new();
-    if standard_agent {
-        taken.push("the standard SSH agent endpoint");
-    }
     if same(browser, default_browser) {
         taken.push("the default browser endpoint");
     }
@@ -488,7 +410,6 @@ impl ProjectionSource for ResidentStatusEndpoint {
                 value("ready", status.ready.to_string()),
                 value("lock", format!("{:?}", status.lock)),
                 value("unlocked by", format!("{:?}", status.startup_unlock)),
-                value("agent", status.endpoints.agent.clone()),
             ],
             badges: Vec::new(),
             media,
@@ -678,6 +599,11 @@ impl IntentSink for ResidentControlEndpoint {
                 },
                 None => refused("a native unlock"),
             }),
+            LOCK_INTENT => Ok(match &self.unlock.lock {
+                Some(lock) if payload.is_empty() => answer(lock()),
+                Some(_) => IntentResult::Rejected { reason: "the lock carries nothing".into() },
+                None => refused("a lock"),
+            }),
             OPEN_PANEL_INTENT => Ok(match (self.panel.as_ref(), parse_panel_focus(&payload)) {
                 (Some(open), Some(focus)) => answer(open(focus)),
                 _ => refused("a Mere window"),
@@ -691,7 +617,7 @@ impl IntentSink for ResidentControlEndpoint {
             }),
             _ => Ok(IntentResult::Rejected {
                 reason: format!(
-                    "resident control takes {STOP_INTENT}, {UNLOCK_INTENT}, {UNLOCK_NATIVE_INTENT}, {OPEN_PANEL_INTENT} or {LAUNCH_INTENT}"
+                    "resident control takes {STOP_INTENT}, {UNLOCK_INTENT}, {UNLOCK_NATIVE_INTENT}, {LOCK_INTENT}, {OPEN_PANEL_INTENT} or {LAUNCH_INTENT}"
                 ),
             }),
         }
@@ -804,7 +730,7 @@ pub async fn request_native_unlock(client: &mut AppBrokerClient) -> Result<(), A
     .await
 }
 
-async fn control_intent(
+pub(crate) async fn control_intent(
     client: &mut AppBrokerClient,
     intent: &str,
     payload: Vec<u8>,
@@ -952,6 +878,7 @@ mod tests {
                     counted.fetch_add(1, Ordering::SeqCst);
                     Ok(())
                 })),
+                lock: None,
             },
         };
         let refused = control
