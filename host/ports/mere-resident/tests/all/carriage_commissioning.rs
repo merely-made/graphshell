@@ -21,6 +21,24 @@ use mere_resident::sync::carriage_host::{CarriageHost, CarriageHostConfig, Custo
 use mere_resident::sync::carriage::CarriageCeilings;
 use personae::carry::PersonaChainRoot;
 use personae::{Ed25519Keypair, ProfileId};
+use sporran::{
+    ConfirmedPairing, PairingAnswer, PairingClaims, PairingOffer, RemoteAuthPairingTicketRequest,
+};
+
+/// One whole pairing in memory, the codes compared and confirmed: the first
+/// machine's end, then the second's (persona document D38).
+fn paired(
+    request: &RemoteAuthPairingTicketRequest,
+    claims: PairingClaims,
+) -> (ConfirmedPairing, ConfirmedPairing) {
+    let now = request.issued_at_ms;
+    let offer = PairingOffer::mint(request).unwrap();
+    let answer = PairingAnswer::new(offer.ticket().clone(), claims, now).unwrap();
+    let (reveal, first) = offer.accept(answer.response(), now).unwrap();
+    let second = answer.reveal(&reveal, now).unwrap();
+    assert_eq!(first.code(), second.code());
+    (first.confirm(), second.confirm())
+}
 
 /// The wrapping keys pairing retained, as the resident loads them.
 fn wrapping_keys(carry_root: &std::path::Path) -> sporran::RemoteAuthWrappingKeyBridge {
@@ -52,9 +70,9 @@ fn custody(seed: [u8; 32], wallet: &Path) -> (Arc<PersonaeHost<InMemoryStorage>>
 mod commissioning {
     use super::*;
     use castellan::custody::wallet::{
-        ensure_wallet_state, issue_remote_auth_device_grant_from_pairing,
+        ensure_wallet_state, issue_remote_auth_device_grant_for_pairing,
     };
-    use sporran::{CarriagePolicy, DeviceExposure, DevicePublicKey, KeyEpochId, PairedRemoteAuthGrantSpec, PrivateEpochPlaintext, blinded_slot_id, decode_epoch_record, load_device_grant_set, load_device_roster, save_device_roster, unwrap_private_epoch_material};
+    use sporran::{CarriagePolicy, DeviceExposure, DevicePublicKey, KeyEpochId, PrivateEpochPlaintext, blinded_slot_id, decode_epoch_record, load_device_grant_set, load_device_roster, save_device_roster, unwrap_private_epoch_material};
     use personae::carry::DeviceId;
     use personae::InMemoryProvider;
     use uuid::Uuid;
@@ -77,25 +95,31 @@ mod commissioning {
         let epoch = KeyEpochId(Uuid::from_u128(0x92));
         let delegatee = Ed25519Keypair::from_seed([0x93; 32]);
         let now = now_ms();
-        let (_grant, pairing) = issue_remote_auth_device_grant_from_pairing(
-            &carry_root,
-            &PairedRemoteAuthGrantSpec {
-                device_id,
-                delegatee_pubkey: DevicePublicKey::from(delegatee.public_key()),
-                label: "Pocket relay".into(),
-                exposure: DeviceExposure::HiddenClient,
+        let (pairing, device) = paired(
+            &RemoteAuthPairingTicketRequest {
                 issued_at_ms: now,
+                pair_by_ms: now + 10 * 60 * 1000,
                 expires_at_ms: Some(now + 7 * 24 * 60 * 60 * 1000),
                 personas: vec![persona],
                 scopes: vec!["identity.act".into(), "private.read".into()],
                 attenuations: vec!["no-subdelegation".into()],
-                pairing_secret: b"qr-code-derived-shared-secret".to_vec(),
-                private_epochs: vec![PrivateEpochPlaintext {
-                    persona_id: persona,
-                    epoch_id: epoch,
-                    epoch_secret: b"commissioned-epoch-secret".to_vec(),
-                }],
             },
+            PairingClaims {
+                device_id,
+                delegatee_pubkey: DevicePublicKey::from(delegatee.public_key()),
+                label: "Pocket relay".into(),
+                exposure: DeviceExposure::HiddenClient,
+                documents: Vec::new(),
+            },
+        );
+        issue_remote_auth_device_grant_for_pairing(
+            &carry_root,
+            &pairing,
+            &[PrivateEpochPlaintext {
+                persona_id: persona,
+                epoch_id: epoch,
+                epoch_secret: b"commissioned-epoch-secret".to_vec(),
+            }],
             &*host,
         )
         .unwrap();
@@ -160,10 +184,10 @@ mod commissioning {
         assert_eq!(report.skipped_no_record, 0);
 
         // The device's side of the story: it knows its certificate and its
-        // pairing key, so it can compute its slot and ask a peer.
+        // end of the pairing, so it can compute its slot and ask a peer.
         let set = load_device_grant_set(&carry_root, device_id).unwrap();
         let certificate_id = set.personas.get(&persona).unwrap().certificate.id();
-        let slot = blinded_slot_id(certificate_id, pairing.wrapping_key);
+        let slot = blinded_slot_id(certificate_id, device.wrapping_key());
 
         let mut recovered = None;
         for _ in 0..100 {
@@ -180,7 +204,7 @@ mod commissioning {
         let record = decode_epoch_record(&bytes).unwrap();
         assert_eq!(record.certificate, certificate_id);
         let secret =
-            unwrap_private_epoch_material(&record.epochs[0], persona, epoch, pairing.wrapping_key)
+            unwrap_private_epoch_material(&record.epochs[0], persona, epoch, device.wrapping_key())
                 .unwrap();
         assert_eq!(secret, b"commissioned-epoch-secret".to_vec());
 
@@ -194,10 +218,10 @@ mod commissioning {
 mod retraction {
     use super::*;
     use castellan::custody::wallet::{
-        ensure_wallet_state, issue_remote_auth_device_grant_from_pairing,
+        ensure_wallet_state, issue_remote_auth_device_grant_for_pairing,
         revoke_remote_auth_device,
     };
-    use sporran::{CarriagePolicy, DeviceExposure, DevicePublicKey, KeyEpochId, PairedRemoteAuthGrantSpec, PrivateEpochPlaintext, blinded_slot_id, decode_epoch_record, load_device_grant_set, load_device_roster, save_device_roster};
+    use sporran::{CarriagePolicy, DeviceExposure, DevicePublicKey, KeyEpochId, PrivateEpochPlaintext, blinded_slot_id, decode_epoch_record, load_device_grant_set, load_device_roster, save_device_roster};
     use personae::carry::DeviceId;
     use personae::InMemoryProvider;
     use uuid::Uuid;
@@ -215,27 +239,33 @@ mod retraction {
 
         let device_id = DeviceId::new();
         let now = now_ms();
-        let (_grant, pairing) = issue_remote_auth_device_grant_from_pairing(
-            &carry_root,
-            &PairedRemoteAuthGrantSpec {
+        let (pairing, _device) = paired(
+            &RemoteAuthPairingTicketRequest {
+                issued_at_ms: now,
+                pair_by_ms: now + 10 * 60 * 1000,
+                expires_at_ms: Some(now + 7 * 24 * 60 * 60 * 1000),
+                personas: vec![persona],
+                scopes: vec!["identity.act".into(), "private.read".into()],
+                attenuations: vec!["no-subdelegation".into()],
+            },
+            PairingClaims {
                 device_id,
                 delegatee_pubkey: DevicePublicKey::from(
                     Ed25519Keypair::from_seed([0xA2; 32]).public_key(),
                 ),
                 label: "Doomed relay".into(),
                 exposure: DeviceExposure::HiddenClient,
-                issued_at_ms: now,
-                expires_at_ms: Some(now + 7 * 24 * 60 * 60 * 1000),
-                personas: vec![persona],
-                scopes: vec!["identity.act".into(), "private.read".into()],
-                attenuations: vec!["no-subdelegation".into()],
-                pairing_secret: b"qr-code-derived-shared-secret".to_vec(),
-                private_epochs: vec![PrivateEpochPlaintext {
-                    persona_id: persona,
-                    epoch_id: KeyEpochId(Uuid::from_u128(0xA3)),
-                    epoch_secret: b"soon-to-be-retracted".to_vec(),
-                }],
+                documents: Vec::new(),
             },
+        );
+        issue_remote_auth_device_grant_for_pairing(
+            &carry_root,
+            &pairing,
+            &[PrivateEpochPlaintext {
+                persona_id: persona,
+                epoch_id: KeyEpochId(Uuid::from_u128(0xA3)),
+                epoch_secret: b"soon-to-be-retracted".to_vec(),
+            }],
             &*host,
         )
         .unwrap();
@@ -283,7 +313,7 @@ mod retraction {
         // Slot computed while the wrapping key exists; revocation deletes it.
         let set = load_device_grant_set(&carry_root, device_id).unwrap();
         let certificate_id = set.personas.get(&persona).unwrap().certificate.id();
-        let slot = blinded_slot_id(certificate_id, pairing.wrapping_key);
+        let slot = blinded_slot_id(certificate_id, pairing.wrapping_key());
 
         let report = wallet_host
             .publish_grant_carriage(

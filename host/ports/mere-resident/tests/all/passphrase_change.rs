@@ -111,7 +111,7 @@ fn check_profiles(s: &dyn IdentityStorage) -> serde_json::Value {
     let mut facts = vec![];
     for (id, byte) in [("family", 41), ("work", 42)] {
         let p = s.load_profile(&ProfileId(id.into())).unwrap();
-        assert_eq!(p.master.to_seed(), [byte; 32]);
+        assert_eq!(p.master.held().unwrap().to_seed(), [byte; 32]);
         let IdentitySlot::Direct { payload, .. } =
             p.slots.get(&ProtocolKey::new("fixture", None)).unwrap()
         else {

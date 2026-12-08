@@ -4555,8 +4555,10 @@ mod tests {
             .persona
             .as_uuid()
             .to_string();
+        let asserter = candidate.write_author().asserter_iri();
         let subject = personal_facts::create_contact(
             &mut candidate,
+            &asserter,
             &scope,
             gaz::LocalId::from_random([3; 16]),
             "Synthetic subject",
@@ -4568,7 +4570,7 @@ mod tests {
             "place":null,"timezone":null,"source":{"label":"Public test","reference":null}
         }))
         .unwrap();
-        let expected = personal_facts::save_birth(&mut candidate, &facts).unwrap();
+        let expected = personal_facts::save_birth(&mut candidate, &asserter, &facts).unwrap();
         let steps = edits.lock().unwrap().clone();
         assert_eq!(
             first.invoke(apply(&start, steps)).unwrap(),
@@ -4676,7 +4678,8 @@ mod tests {
                 held.lock().unwrap().push(d.clone())
             })));
             let facts:dramatis::birth::BirthFacts=serde_json::from_value(serde_json::json!({"schema":"dramatis.birth-facts/v1","subject":{"Profile":{"id":profile}},"date":{"year":2000,"month":1,"day":1},"time":"Unknown","place":null,"timezone":null,"source":{"label":"Public profile-admission fixture","reference":null}})).unwrap();
-            personal_facts::save_birth(&mut candidate, &facts).unwrap();
+            let asserter = candidate.write_author().asserter_iri();
+            personal_facts::save_birth(&mut candidate, &asserter, &facts).unwrap();
             let outcome = app
                 .invoke(apply(&before, edits.lock().unwrap().clone()))
                 .unwrap();
