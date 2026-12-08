@@ -60,14 +60,14 @@ fn refused(via: Via) -> anyhow::Error {
     )
 }
 
-/// Bind `via` as `identity`, hand its ticket to `ready`, then admit readers
-/// until the process stops.
+/// Bind `via` as `identity`, hand its ticket (and on Reticulum its `rns:`
+/// route) to `ready`, then admit readers until the process stops.
 pub async fn serve(
     via: Via,
     identity: &Identity,
     listen: Listen,
     host: &mut ResidentProjectionHost,
-    ready: impl FnOnce(String) -> Result<()>,
+    ready: impl FnOnce(String, Option<String>) -> Result<()>,
 ) -> Result<()> {
     let key = identity
         .derived_keypair(TERMS.salt)
@@ -81,13 +81,13 @@ pub async fn serve(
                 .alpns(vec![alpn])
                 .bind()
                 .await?;
-            ready(t.ticket().await?)?;
+            ready(t.ticket().await?, None)?;
             accept_forever(host, &t).await
         },
         #[cfg(feature = "i2p")]
         Via::I2p => {
             let t = transport::i2p_transport::I2pTransport::new(i2p_session(listen.sam, true).await?, &key, vec![alpn]);
-            ready(t.ticket()?)?;
+            ready(t.ticket()?, None)?;
             accept_forever(host, &t).await
         },
         #[cfg(feature = "reticulum")]
@@ -100,7 +100,7 @@ pub async fn serve(
                 "--listen needs a reachable IP and a nonzero port"
             );
             let t = reticulum(&key, transport::ReticulumInterface::TcpServer { bind: address }).await?;
-            ready(address.to_string())?;
+            ready(address.to_string(), Some(t.route().to_string()))?;
             accept_forever(host, &t).await
         },
         #[allow(unreachable_patterns)]
@@ -124,9 +124,25 @@ async fn accept_forever<T: Transport>(host: &mut ResidentProjectionHost, t: &T) 
     }
 }
 
+/// Where a reader joins a carrier's network, beyond what the invitation says.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Reach {
+    /// The loopback I2P SAM bridge.
+    pub sam: Option<SocketAddr>,
+    /// A Reticulum transport node to join through, in place of the owner's
+    /// address on the card (graphshell:mere-cli D24).
+    pub connect: Option<SocketAddr>,
+}
+
 /// Dial the owner `invite` names and read every row of `query`.
-pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, sam: Option<SocketAddr>) -> Result<Vec<QueryRow>> {
+pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, reach: Reach) -> Result<Vec<QueryRow>> {
     invite.check()?;
+    ensure!(
+        reach.connect.is_none() || invite.via == Via::Reticulum,
+        "--connect joins a Reticulum network; this invitation is over {:?}",
+        invite.via
+    );
+    let sam = reach.sam;
     ensure!(
         identity.master_public_key().to_bytes() == invite.invitation.guest.root(),
         "this invitation was issued to another persona"
@@ -156,8 +172,16 @@ pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, sam: O
         },
         #[cfg(feature = "reticulum")]
         Via::Reticulum => {
-            let addr: SocketAddr = invite.card.ticket.parse().context("the card's Reticulum address")?;
+            let addr: SocketAddr = match reach.connect {
+                Some(addr) => addr,
+                None => invite.card.ticket.parse().context("the card's Reticulum address")?,
+            };
             let t = reticulum(&key, transport::ReticulumInterface::TcpClient { addr }).await?;
+            // With the route the reader asks for a path to the owner; without
+            // it (a version 1 invitation) it waits to hear the owner announce.
+            if let Some(route) = invite.rns_route()? {
+                ensure!(t.add_route(&route)? == owner, "the route names another peer");
+            }
             dial_and_read(&t, owner, identity, invite, query).await
         },
         #[allow(unreachable_patterns)]

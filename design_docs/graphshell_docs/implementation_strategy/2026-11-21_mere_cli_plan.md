@@ -1,6 +1,6 @@
 # Mere CLI plan: the query tool, rebuilt on the host toolkit
 
-**Status:** 2026-11-21: landed (Q1 to Q5). D1 to D22 ruled.
+**Status:** 2026-11-21: landed (Q1 to Q5). D1 to D22 ruled. 2026-12-07: Reticulum invitations carry the owner's `rns:` route (D23, D24).
 
 **For:** the `mere` command-line tool. It queries a linked-data graph locally, or
 serves one allowed SPARQL query to an invited peer over iroh, Reticulum, I2P or a
@@ -200,6 +200,28 @@ entry quotes his answer.
 
   Links: summary Host's deny.toml skips the six crates snow 0.10.0 holds back, under the CLI's I2P carrier, until snow moves.
 
+- **D23, a Reticulum invitation carries the owner's route in the invitation
+  file.** murm's B3 gave Reticulum routes (`rns:` and the 64-byte public
+  identity, murm_under_p2mere D39): a reader that has the route asks the
+  network for a path instead of waiting to hear the owner announce. Asked
+  where the CLI carries it, Mark chose "InviteFile v2 field (Recommended)".
+  `InviteFile` gains `route`, set only on a Reticulum invitation, which is then
+  version 2; iroh and I2P invitations stay version 1. A route must name the
+  card's owner. Graphshell-host's `Card`, which co-op shares, is unchanged.
+  Making the card's ticket the route, or giving `Card` a hint list, were the
+  options not taken. A build before this refuses a version 2 invitation.
+
+  Links: summary A Reticulum InviteFile is version 2 and carries the owner's rns: route; Card is unchanged.
+
+- **D24, the card's address is the default entry, and a reader may name
+  another.** Asked how a reader reaches the Reticulum network, Mark chose "Card
+  address, overridable (Recommended)". The reader joins at the owner's TCP
+  address on the card unless `mere query --connect <addr>` names a transport
+  node, from which the route finds the owner. Requiring the reader's own entry,
+  or keeping the owner's address as the only one, were the options not taken.
+
+  Links: summary The reader joins Reticulum at the card's address by default; --connect joins through another transport node.
+
 ## Phases
 
 Each phase is verified in its own worktree. Nothing reaches main until Q5, which
@@ -288,3 +310,11 @@ the event-driven reader.
   graphshell-host's `p2panda_murm_grant_is_refused_before_projection_bytes`
   times out intermittently under load (two of five full runs); it does not touch
   this plan's code.
+- 2026-12-07: D23 and D24 ruled and built. `serve` over Reticulum writes a
+  version 2 invitation with its transport's route; `query` learns the route
+  before it dials, and `--connect` joins through another node. Verified in
+  `tests/reticulum.rs`: the reader flow straight to the owner's address; a
+  reader whose only link is a routing transport node, attached to the owner,
+  reaching it by the route; and a route naming another peer, or a route on a
+  version 1 file, refused before dialing. The iroh and I2P flows pass
+  unchanged.
