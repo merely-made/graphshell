@@ -31,8 +31,8 @@
 //! - **No unearned GPU.** [`mesh::HostFacts::gpu`] follows the resource this
 //!   composition actually registered, never the hardware present. A `"gpu"`
 //!   trainer is composed only after Distillery's adapter probe says the wgpu
-//!   runtime would bind a real discrete adapter — because cubecl, asked for a
-//!   discrete GPU it cannot find, substitutes an unclassified adapter instead
+//!   runtime would bind a real discrete or integrated adapter — because
+//!   cubecl, asked for a class of GPU it cannot find, substitutes an unclassified adapter instead
 //!   of refusing. A machine with a GPU and a CPU trainer on it still
 //!   advertises `false`.
 //! - **No borrowed identity.** The mesh id is derived under Distillery's own
@@ -157,7 +157,7 @@ pub struct ResidentDistillery {
     /// Kept because the claim `HostFacts::gpu == true` is only as good as the
     /// evidence behind it, and the evidence is this: the name, backend and
     /// class of the adapter the wgpu runtime reported *before* the device was
-    /// constructed. A receipt reads it to prove the run went to the discrete
+    /// constructed. A receipt reads it to prove the run went to a confirmed
     /// GPU rather than to whatever cubecl would have substituted.
     #[cfg(feature = "trainer-gpu")]
     trainer_adapter: Option<distillery::GpuAdapterFacts>,
@@ -298,7 +298,7 @@ impl ResidentDistillery {
             "burn-flex" => (distillery::inference::InferenceDevice::flex(), None),
             #[cfg(feature = "inference-gpu")]
             "burn-wgpu" => (
-                distillery::inference::discrete_gpu_inference_device()?.0,
+                distillery::inference::best_gpu_inference_device()?.0,
                 Some(self.gpu_access.clone()),
             ),
             _ => return Err("stage loader is unavailable in this resident build".into()),
@@ -527,7 +527,7 @@ impl ResidentDistillery {
                 // The owner's device word, turned into a device. `"cpu"` is
                 // `ndarray`, as it has always been. `"gpu"` goes through
                 // Distillery's probe-then-compose helper, which refuses unless
-                // the wgpu runtime would really bind a discrete adapter —
+                // the wgpu runtime would really bind a discrete or integrated adapter —
                 // cubecl would otherwise substitute an unclassified one and
                 // say nothing, and this lane would then advertise a GPU it
                 // could not name.
@@ -535,7 +535,7 @@ impl ResidentDistillery {
                     #[cfg(feature = "trainer-gpu")]
                     Some("gpu") => {
                         let (device, adapter) =
-                            distillery::discrete_gpu_trainer_device().map_err(|refusal| {
+                            distillery::gpu_trainer_device().map_err(|refusal| {
                                 format!(
                                     "distillery.trainer.device is \"gpu\", and this build \
                                      carries the GPU trainer, but this machine cannot \
@@ -546,7 +546,7 @@ impl ResidentDistillery {
                             adapter = %adapter.name,
                             backend = %adapter.backend,
                             device_type = %adapter.device_type,
-                            "composing the Distillery trainer on the discrete GPU"
+                            "composing the Distillery trainer on the GPU"
                         );
                         trainer_adapter = Some(adapter);
                         device
@@ -1151,8 +1151,8 @@ fn retention_policy(
 /// whole point: **the fact follows the composed resource, never the hardware.**
 /// It is `true` only when this composition actually registered a resource
 /// running on a GPU device — which today means a `"gpu"` trainer, on a build
-/// carrying `trainer-gpu`, whose adapter probe found a real discrete adapter.
-/// A machine with a discrete GPU in it and a CPU trainer composed on top still
+/// carrying `trainer-gpu`, whose adapter probe found a real discrete or
+/// integrated adapter. A machine with a GPU in it and a CPU trainer composed on top still
 /// advertises `false`, because [`mesh::HostFacts`] is an offer to the ring:
 /// what it promises is work this device will *run*, not silicon it happens to
 /// contain. The builtin resources are all CPU work, so nothing else can move

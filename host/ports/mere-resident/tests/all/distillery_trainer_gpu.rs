@@ -11,27 +11,28 @@
 //! `distillery_trainer.rs` already proves the composition on the CPU. This file
 //! changes exactly one field, `distillery.trainer.device` from `"cpu"` to
 //! `"gpu"`, and there are two honest answers to that, decided by hardware and
-//! not by the test: a machine with a discrete adapter must train on it, and a
-//! machine without one must be *refused*. The receipt asks
-//! [`distillery::probe_gpu_adapter`] which machine it is on, prints the
+//! not by the test: a machine with a discrete or integrated adapter must train
+//! on it (discrete preferred), and a machine with neither must be *refused*.
+//! The receipt asks [`distillery::best_gpu`] which machine it is on, prints the
 //! answer, and then proves the corresponding claim. Neither branch is a skip;
 //! a log reader can tell from the printed branch line which of the two this
 //! run proved.
 //!
-//! ## The discrete branch
+//! ## The composing branch
 //!
 //! Three things that word is supposed to mean:
 //!
-//! 1. **The adapter is the discrete GPU, and it was checked.**
+//! 1. **The adapter is the GPU the probe confirmed, and it was checked.**
 //!    [`ResidentDistillery::trainer_adapter`] reports the adapter the wgpu
 //!    runtime named *before* the device was constructed, and it is asserted to
-//!    be `Discrete`, matched out of the discrete class rather than substituted.
+//!    be that class — discrete, else integrated — matched out of the class it
+//!    asked for rather than substituted.
 //!    This is the load-bearing assertion of the whole file. cubecl's
 //!    `select_from_adapter_list`, asked for `DiscreteGpu(0)` on a machine with
 //!    no discrete adapter, falls through to the unclassified `Other` list and
 //!    returns whatever is there; it panics only when that list is short too.
 //!    A receipt that merely observed "the job completed on device gpu" would
-//!    pass identically on a machine that had quietly run on an integrated
+//!    pass identically on a machine that had quietly run on an unclassified
 //!    adapter, which is the exact failure this lane was built to refuse.
 //! 2. **The advertised fact followed the composition.** `HostFacts::gpu` is
 //!    read back off the *installed* host, the same way the CPU receipt reads
@@ -57,8 +58,8 @@
 //!
 //! ## The refusing branch
 //!
-//! On a machine with no discrete adapter — an integrated-only laptop, an Apple
-//! GPU, which wgpu classes as `IntegratedGpu`, a headless box — the claim under
+//! On a machine with neither a discrete nor an integrated adapter — a headless
+//! box, a VM with only a software rasteriser — the claim under
 //! test is the *refusal*, and it is the more valuable of the two: it is the
 //! branch where cubecl would have handed the lane something it did not ask for.
 //! The receipt asserts that opening the resident with `device: "gpu"` fails,
@@ -88,7 +89,7 @@ use common::{
 use distillery::mesh_host::Step;
 use distillery::{
     GpuDeviceType, TRAINER_AUTODIFF, TRAINER_FINITE_DIFFERENCE, TRAINER_RESOURCE, TrainReceipt,
-    TrainRequest, TrainerGpuKind, probe_gpu_adapter,
+    TrainRequest, best_gpu,
 };
 use mere_resident::resident::DjinnResident;
 use mere_resident::settings::TrainerLaneSettings;
@@ -105,7 +106,7 @@ const FAILURE_BOUND: Duration = Duration::from_secs(600);
 
 /// Whichever of the two claims this machine's hardware supports, proved.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all() {
+async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all() {
     let directory = tempfile::tempdir().expect("temporary resident root");
     let data_root = directory.path().join("data");
     let (_, identity) = open_vault(directory.path());
@@ -125,34 +126,27 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
         library_root: None,
     });
 
-    // Which machine is this? The same question `discrete_gpu_trainer_device`
+    // Which machine is this? The same question `gpu_trainer_device`
     // is about to ask inside the composition, asked here first so the receipt
     // knows which of the two claims it owes — and printed either way, because
     // a reader of the log is entitled to know what the machine proved rather
     // than only that something passed.
-    let probe = probe_gpu_adapter(TrainerGpuKind::DiscreteGpu(0));
+    let probe = best_gpu();
     match &probe {
-        Ok(facts) => println!("djinn GPU probe: {facts}"),
-        Err(error) => println!("djinn GPU probe: no adapter — {error}"),
+        Ok((_, facts)) => println!("djinn GPU probe: {facts}"),
+        Err(error) => println!("djinn GPU probe: no confirmed adapter — {error}"),
     }
-    let is_discrete = matches!(
-        &probe,
-        Ok(facts) if facts.device_type == GpuDeviceType::Discrete && facts.matched_requested_class
-    );
 
-    if !is_discrete {
+    let Ok((_, probed)) = &probe else {
         println!(
-            "branch: no discrete adapter on this machine — proving the lane REFUSES \
+            "branch: no discrete or integrated adapter on this machine — proving the lane REFUSES \
              `device: \"gpu\"` rather than composing on what is here"
         );
-        // What the refusal has to carry: the adapter it found instead, by name,
-        // or the runtime's own account of finding nothing. Either way the owner
-        // reading this message can tell what their machine actually has, which
-        // is the difference between a refusal and a wall.
-        let found = match &probe {
-            Ok(facts) => facts.name.clone(),
-            Err(error) => error.to_string(),
-        };
+        // What the refusal has to carry: the runtime's own account of what it
+        // found instead, so the owner reading this message can tell what their
+        // machine actually has, which is the difference between a refusal and
+        // a wall.
+        let found = probe.as_ref().err().map(ToString::to_string).unwrap_or_default();
 
         let refusal = refusal_from(
             DjinnResident::open(
@@ -164,8 +158,8 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
                 transport::BindIps::LOOPBACK,
             )
             .await,
-            "a lane that says `device: \"gpu\"` on a machine with no discrete adapter must \
-             refuse rather than compose on whatever cubecl would have substituted",
+            "a lane that says `device: \"gpu\"` on a machine with no discrete or integrated \
+             adapter must refuse rather than compose on whatever cubecl would have substituted",
         )
         .await;
         println!("djinn GPU lane refusal: {refusal}");
@@ -180,7 +174,7 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
         );
         assert!(
             refusal.contains(&found),
-            "the refusal must name what this machine has instead of a discrete GPU \
+            "the refusal must carry the probe's account of this machine \
              ({found}): {refusal}"
         );
         assert!(
@@ -190,11 +184,12 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
         // `refusal_from` is the "nothing was composed" assertion: an `Ok` here
         // would be a live resident, which it shuts down and then fails on.
         return;
-    }
+    };
 
     println!(
-        "branch: a discrete adapter is present — proving the lane composes on it and \
-         trains real work there"
+        "branch: a confirmed {} adapter is present — proving the lane composes on it and \
+         trains real work there",
+        probed.device_type
     );
 
     let mut resident = DjinnResident::open(
@@ -206,7 +201,7 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
         transport::BindIps::LOOPBACK,
     )
     .await
-    .expect("compose the Djinn resident with a GPU trainer on this machine's discrete GPU");
+    .expect("compose the Djinn resident with a GPU trainer on this machine's GPU");
     assert!(resident.distillery_enabled());
     let mut works = resident
         .take_distillery()
@@ -218,15 +213,19 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
         .expect("a lane that composed a GPU trainer knows which adapter it composed on")
         .clone();
     println!("djinn GPU trainer adapter: {adapter}");
+    assert!(
+        matches!(adapter.device_type, GpuDeviceType::Discrete | GpuDeviceType::Integrated),
+        "the lane composed on an adapter that is neither a discrete nor an integrated GPU: \
+         {adapter:?}"
+    );
     assert_eq!(
-        adapter.device_type,
-        GpuDeviceType::Discrete,
-        "the lane composed on an adapter that is not a discrete GPU: {adapter:?}"
+        adapter.device_type, probed.device_type,
+        "the lane composed on a different class than the probe confirmed: {adapter:?}"
     );
     assert!(
         adapter.matched_requested_class,
         "the adapter came out of cubecl's unclassified fallback list rather than the \
-         discrete class, which is the silent substitution this lane refuses: {adapter:?}"
+         class it asked for, which is the silent substitution this lane refuses: {adapter:?}"
     );
     assert!(
         !adapter.name.trim().is_empty(),
@@ -278,7 +277,7 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
     };
     let mut observed: Vec<Step> = Vec::new();
 
-    // 4. The v0 arm on the discrete adapter. The same hyperparameters the CPU
+    // 4. The v0 arm on the composed adapter. The same hyperparameters the CPU
     //    receipt uses, for the same reason.
     let posted = run_trainer_job(
         &mut works,
@@ -289,7 +288,7 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
     )
     .await;
     let PostedJob::Committed { receipt, elapsed } = posted else {
-        panic!("the v0 arm must commit on the discrete adapter: steps were {observed:?}");
+        panic!("the v0 arm must commit on the composed adapter: steps were {observed:?}");
     };
     println!("observed step sequence: {observed:?}");
     assert!(
@@ -328,7 +327,7 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
     // 5. The autodiff arm on the same adapter.
     //
     //    Djinn hands the resource the *inner* wgpu device that
-    //    `discrete_gpu_trainer_device` probed and composed — the trainer wraps
+    //    `gpu_trainer_device` probed and composed — the trainer wraps
     //    it with `Device::autodiff` itself, and burn panics on a device that
     //    is already autodiff, so wrapping here would turn the one lane that
     //    knows which adapter it is on into the one lane that cannot run v1.
@@ -347,7 +346,7 @@ async fn the_gpu_lane_trains_on_a_discrete_adapter_or_refuses_to_compose_at_all(
         let PostedJob::Committed { receipt, elapsed } = posted else {
             panic!(
                 "a build carrying `trainer-autodiff` must run the autodiff arm on the \
-                 discrete adapter, not release it: steps were {observed:?}"
+                 composed adapter, not release it: steps were {observed:?}"
             );
         };
         assert_published_adapter(
