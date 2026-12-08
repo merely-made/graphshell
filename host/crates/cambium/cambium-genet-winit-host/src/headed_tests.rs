@@ -172,7 +172,7 @@ fn drive(drop_core: bool) -> Readings {
         drop_core,
         readings: readings.clone(),
     };
-    event_loop.run_app(driver).expect("the event loop ran");
+    event_loop.run_app(Box::new(driver)).expect("the event loop ran");
     let readings = readings
         .borrow_mut()
         .take()
@@ -637,7 +637,7 @@ fn drive_windows(control: bool) -> WindowsReadings {
         redraws: Default::default(),
         out: out.clone(),
     };
-    event_loop.run_app(driver).expect("the event loop ran");
+    event_loop.run_app(Box::new(driver)).expect("the event loop ran");
     let (step, readings) = out
         .borrow_mut()
         .take()

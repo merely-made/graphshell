@@ -123,6 +123,8 @@ fn provision_ordinary(root: &std::path::Path) -> Result<serde_json::Value, Strin
         .load_profile(&profile_id)
         .map_err(|e| e.to_string())?
         .master
+        .held()
+        .map_err(|e| e.to_string())?
         .to_seed()
         != PUBLIC_SEED
     {

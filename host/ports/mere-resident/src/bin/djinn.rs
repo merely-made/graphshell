@@ -1699,6 +1699,13 @@ fn observe_distillery(receipt: &ResidentReceipt) {
         ResidentReceipt::MaintenanceFailed { error } => {
             tracing::warn!(%error, "Distillery maintenance refused")
         },
+        ResidentReceipt::DevicePresented => {
+            tracing::info!("Distillery presented this device's documents")
+        },
+        // Non-fatal: the next maintenance presents again.
+        ResidentReceipt::PresentFailed { error } => {
+            tracing::warn!(%error, "Distillery could not present this device's documents")
+        },
         ResidentReceipt::SupervisorFailed { error } => {
             tracing::error!(%error, "Distillery supervisor failed")
         },

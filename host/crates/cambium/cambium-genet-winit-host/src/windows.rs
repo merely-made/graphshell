@@ -132,7 +132,7 @@ where
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let windows = WinitWindows::new(&event_loop, Box::new(init), hooks);
-    event_loop.run_app(windows)
+    event_loop.run_app(Box::new(windows))
 }
 
 type WindowsInitFn<State, Logic> = Box<dyn FnOnce(&HostWake) -> WindowsInit<State, Logic>>;

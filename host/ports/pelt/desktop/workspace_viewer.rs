@@ -650,7 +650,6 @@ pub fn run_livery_workspace_viewer(
     let mut workspace = workspace;
     workspace.set_surface_resource_policy(config.surface_resource_policy);
     let frisket = FrisketSurface::new(workspace.tree());
-    use winit::event_loop::run_on_demand::EventLoopExtRunOnDemand;
     let mut event_loop =
         EventLoop::new().map_err(|error| format!("could not create event loop: {error}"))?;
     #[cfg(target_os = "windows")]
@@ -659,6 +658,8 @@ pub fn run_livery_workspace_viewer(
     let mut app = WorkspaceApp::new(config, workspace, frisket);
     app.appearance_native = appearance_native::NativeAppearanceProof::from_env()?;
     event_loop
+        .run_on_demand_ext()
+        .ok_or_else(|| "this platform has no run-on-demand event loop".to_string())?
         .run_app_on_demand(&mut app)
         .map_err(|error| format!("workspace event loop failed: {error}"))?;
     if let Some(error) = app.receipt_error.take() {

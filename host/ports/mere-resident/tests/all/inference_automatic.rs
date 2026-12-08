@@ -33,7 +33,7 @@ async fn ordinary_asks_discover_keyed_stages_and_recover_when_a_worker_leaves() 
 
 #[cfg(feature = "inference-gpu")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires I8 qualified SmolLM2 f16 libraries and a discrete GPU"]
+#[ignore = "requires I8 qualified SmolLM2 f16 libraries and a discrete or integrated GPU"]
 async fn real_smollm2_ordinary_asks_select_stages_and_recover() {
     exercise(true).await;
 }
@@ -605,7 +605,7 @@ async fn exercise_inner(native: bool) {
             });
             #[cfg(feature = "inference-gpu")]
             let device = if native {
-                distillery::inference::discrete_gpu_inference_device()
+                distillery::inference::best_gpu_inference_device()
                     .unwrap()
                     .0
             } else {

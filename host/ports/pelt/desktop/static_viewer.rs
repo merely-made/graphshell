@@ -2099,11 +2099,12 @@ pub(crate) fn run_headed_with<C: windowed::ViewerContent + 'static>(
 ) -> Result<StaticViewerOutcome, String> {
     use winit::event_loop::EventLoop;
 
-    use winit::event_loop::run_on_demand::EventLoopExtRunOnDemand;
     let mut event_loop =
         EventLoop::new().map_err(|error| format!("could not create event loop: {error}"))?;
     let mut app = windowed::ViewerApp::new(config, content);
     event_loop
+        .run_on_demand_ext()
+        .ok_or_else(|| "this platform has no run-on-demand event loop".to_string())?
         .run_app_on_demand(&mut app)
         .map_err(|error| format!("viewer event loop failed: {error}"))?;
     if let Some(error) = app.receipt_failure() {
