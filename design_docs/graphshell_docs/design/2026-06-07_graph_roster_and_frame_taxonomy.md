@@ -26,7 +26,7 @@ node detail. Three primitive kinds, all first-class:
   metrics, **visible and hidden** alike. Edge data is stored node-associated,
   but the roster surfaces relations **systemically** (enumerate all edges).
 - **Fields** — the aether couplings: definition (AST), response, which
-  nodes/edges they couple, Rhai/Burn params.
+  nodes/edges they couple, Lua/Burn params.
 
 "Equivalent scope to content" (Mark): the roster is a first-class view, like a
 database/table view sitting beside the spatial graph, not a peripheral strip.

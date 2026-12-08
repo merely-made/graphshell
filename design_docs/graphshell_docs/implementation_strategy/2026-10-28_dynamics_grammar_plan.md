@@ -144,7 +144,7 @@ The library places, moves, resizes and re-aims a force well (P0, P1) and sets ru
 - From: `archive_docs/2026-10-28/2026-06-13_scriptable_field_regions_plan.md:5-13, 614-624, 712-725`.
 
 ### FR2. Edge visibility, layout and the rule surface (P2 to P4)
-P2 scopes an `EdgeProjectionSpec` to a region's nodes (`show_edges`, `hide_edges`), P3 applies an arrangement to the contained nodes (`arrange(strategy)`), and P4 evaluates one rhai script over a `FieldContext` snapshot to set all three characteristics. No `FieldContext`, `show_edges` or `arrange` binding exists, and the current scalar and vector AST implements neither region events nor applet execution. The graph behaviors plan placed three projection-tier ideas here: nearby-nodes refresh (a spatial-region trigger), a staleness badge (time and a clock) and rollup counts on a container (delta, projection only).
+P2 scopes an `EdgeProjectionSpec` to a region's nodes (`show_edges`, `hide_edges`), P3 applies an arrangement to the contained nodes (`arrange(strategy)`), and P4 evaluates one script (rhai in the source plan, Lua on Didgeridoo now) over a `FieldContext` snapshot to set all three characteristics. No `FieldContext`, `show_edges` or `arrange` binding exists, and the current scalar and vector AST implements neither region events nor applet execution. The graph behaviors plan placed three projection-tier ideas here: nearby-nodes refresh (a spatial-region trigger), a staleness badge (time and a clock) and rollup counts on a container (delta, projection only).
 - Done when: P2, a region can reveal or hide relation families for the nodes it contains; P3, a region re-lays-out its contents; P4, one region script sets all three characteristics over its contents.
 - Needs: FR1; C2; Scenograph's scripting comparison for the backend
 - Rulings: F203, F204, F205
@@ -179,7 +179,7 @@ A configurable signal-to-parameter table with named presets (a `NodeMaterial`, s
 - From: `archive_docs/2026-10-28/2026-06-24_meaningful_physics_signals_plan.md:72-78, 116-120, 150-162`.
 
 ### M3. Collision relations and scriptable tags (slice 5)
-A collision edge grows slightly stronger with each collision and fades with time, and a gesture substantiates it into a real relation. Tags bestow physical traits through a script lane (rhai today), with configurable autotagging. Both are optional and sit behind the confirmation default.
+A collision edge grows slightly stronger with each collision and fades with time, and a gesture substantiates it into a real relation. Tags bestow physical traits through a script lane (Lua on Didgeridoo), with configurable autotagging. Both are optional and sit behind the confirmation default.
 - Done when: not written; each is optional.
 - Needs: M2; the confirmation default
 - Rulings: -

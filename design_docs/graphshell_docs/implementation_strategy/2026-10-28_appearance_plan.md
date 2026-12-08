@@ -1,6 +1,6 @@
 # Appearance: Tabard themes and typography
 
-**Status:** 2026-10-28: cut from `2026-07-05_theme_modes_plan.md`, archived in `archive_docs/2026-10-28/`. Done: the mode type and derivation profiles (T1), the scheme pair and cheap flip (T2), the contrast axis by sheet swap (T3), per-mode custom stylesheets (T4), custom modes by a declarative calculator (T5); the appearance workshop for the library (W1 to W3); application adoption in Pelt, Graphshell, Knot, Turnstone, Woodshed, Redshank and Signalman with macOS receipts (Graphshell in Chrome); shared typography roles with Pelt; granular font roles with Cleromancy, Knot and Woodshed; the Lagrange palette exporter as an artifact. Open: the native reader adapter, the rhai calculator lane, the workshop's missing capabilities, the typography bounds and rollout, further exporters, and the baseline debt the shared gates still exclude.
+**Status:** 2026-10-28: cut from `2026-07-05_theme_modes_plan.md`, archived in `archive_docs/2026-10-28/`. Done: the mode type and derivation profiles (T1), the scheme pair and cheap flip (T2), the contrast axis by sheet swap (T3), per-mode custom stylesheets (T4), custom modes by a declarative calculator (T5); the appearance workshop for the library (W1 to W3); application adoption in Pelt, Graphshell, Knot, Turnstone, Woodshed, Redshank and Signalman with macOS receipts (Graphshell in Chrome); shared typography roles with Pelt; granular font roles with Cleromancy, Knot and Woodshed; the Lagrange palette exporter as an artifact. Open: the native reader adapter, the scripted calculator lane, the workshop's missing capabilities, the typography bounds and rollout, further exporters, and the baseline debt the shared gates still exclude.
 
 **For:** Tabard as the theme and typography library, the workshop that authors themes, and the applications that consume them: Mark's theme-model decision of 2026-07-05 (a theme is seeds, a mode is a derivation profile), the 2026-10-09 adoption order (Pelt, Graphshell, Knot, Turnstone, Woodshed, Redshank, Signalman) and the granular font roles asked for on 2026-10-11 and 2026-10-12.
 Not here: Windows and Linux headed acceptance of the workshop, title bar and native decorations, live screen-reader and other assistive-technology validation (including physical input, IME and OS accessibility for font roles), and the Lagrange stock-client visual load, restart and link-icon contrast (v1.21.1's loader ignores `yellow` and `magenta`), all of which are `2026-10-28_platform_qualification_plan.md`; the shared Micron presentation scope, which is `2026-10-28_smolweb_fidelity_plan.md`; projection style authoring, beside which semantic roles are researched (A11), which is `2026-10-28_projection_grammar_plan.md`; Knot's personal custody, which lies outside this plan (lines 1482-1486).
@@ -33,11 +33,11 @@ Map existing Tabard roles into the shared reader palette and style sheet. Knot a
 - Rulings: -
 - From: `archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md:8-11,670-699`
 
-### A2. The rhai calculator lane
-T5 shipped the declarative lane: a custom mode is a file of id, name, declared `(dark, high_contrast)` flags and a mapping table from every chrome role to a small OKLCH transform of one seed. Graduating to the rhai lane is open only if authors need logic the table cannot express; the file shape is the compatibility floor.
+### A2. The scripted calculator lane
+T5 shipped the declarative lane: a custom mode is a file of id, name, declared `(dark, high_contrast)` flags and a mapping table from every chrome role to a small OKLCH transform of one seed. Graduating to a scripted lane is open only if authors need logic the table cannot express. That lane is Lua on Didgeridoo (D1); the source plan named rhai, which was retired on 2026-11-23; the file shape is the compatibility floor.
 - Done when: a script-computed custom mode, authored without rebuilding the app, produces a working shell theme from the active seeds (T5's own condition, met so far by the declarative lane).
 - Needs: the substrate answer in Open questions.
-- Rulings: -
+- Rulings: D1
 - From: `archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md:1038-1044,1108-1133,1147-1148`
 
 ### A3. Workshop capabilities not yet built
@@ -128,10 +128,21 @@ The scoped shared CPU gate has excluded one document-canvas table test (`normal_
 
 - What carries the mode flip now? T2 baked the light and dark pair into one sheet and flipped by `IncrementalLayout::set_prefers_color_scheme`; T3 resolved the contrast axis as a sheet swap because Stylo's servo table lacked `prefers-contrast`. genet-layout and Stylo were retired in genet `55c05d11759` (2026-08-21), so both done-conditions name a mechanism that no longer exists. From: `archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md:980-985,998-1027`
 - Does the `new`-with-scheme micro-optimisation, deferred while edits to genet-layout were in flight, have any substrate left? From: `archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md:1074-1075,1130-1133,1147-1148`
-- Where does the rhai lane run? The declarative calculator and mode store were landed in the retired host's theme crate and moved into Tabard by crate consolidation C2a; which scripting lane and host carry a rhai calculator now is not stated. From: `archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md:1038-1044,1130-1133`; `archive_docs/2026-10-28/2026-09-23_crate_consolidation_plan.md:70-72`
+- Where does the scripted calculator run? The declarative calculator and mode store were landed in the retired host's theme crate and moved into Tabard by crate consolidation C2a; the lane is Lua on Didgeridoo (D1), and which host carries a Lua calculator is not stated. From: `archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md:1038-1044,1130-1133`; `archive_docs/2026-10-28/2026-09-23_crate_consolidation_plan.md:70-72`
 - Who owns Tabard's scope? The S14 pass left the owning plan "opened as a question"; C2a's T1 to T5 have landed, and the old plan's own text assigns the remaining adapter and exporter work to the theme plan. From: `archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md:735-739,1149-1153`
 - Which applications still lack a font-role mapping? Pelt, Cleromancy, Knot and Woodshed are qualified; the sources do not say whether Graphshell, Turnstone, Redshank and Signalman take roles. From: `archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md:45,134-135,1157-1161`
 - Who runs the formal contrast review? Formal contrast, with other platforms and physical assistive technology, is stated to lie outside the macOS appearance receipt, and no gate for it is written. From: `archive_docs/2026-10-28/2026-07-05_theme_modes_plan.md:577-580`
+
+## Decisions
+
+- **D1. The scripted calculator is Lua on Didgeridoo (Mark, 2026-12-08):** Evidence: rhai is in no
+  manifest in the family and was retired on 2026-11-23 (`graph-behaviors` Progress), while A2 and
+  its open question still named a rhai lane. Offered: rewrite to Lua on Didgeridoo and keep the
+  host question open (recommended); drop the scripted calculator and let the declarative table be
+  the whole feature; leave the plans as they were. Answer: "Lua on Didgeridoo". Which host runs a
+  Lua calculator stays an open question.
+
+  Links: area The stack · plans appearance A2 · summary A custom mode that outgrows the declarative table is computed by Lua on Didgeridoo.
 
 ## Findings
 
@@ -142,6 +153,7 @@ The scoped shared CPU gate has excluded one document-canvas table test (`normal_
 ## Progress
 
 - 2026-10-28: cut from `2026-07-05_theme_modes_plan.md`; nothing new landed.
+- 2026-12-08: D1 recorded; A2 and its open question name Lua on Didgeridoo where they named rhai. Nothing built.
 
 ## Received from the backlog holder, 2026-10-28
 

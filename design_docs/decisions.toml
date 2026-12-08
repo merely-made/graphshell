@@ -3,6 +3,13 @@
 # (`responsa lookup`). DOC_POLICY, "Decisions and doctrine".
 schema = 1
 
+[decisions."appearance D1"]
+title = "The scripted calculator is Lua on Didgeridoo (Mark, 2026-12-08)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_appearance_plan.md"
+area = "The stack"
+summary = "A custom mode that outgrows the declarative table is computed by Lua on Didgeridoo."
+plans = ["appearance"]
+
 [decisions."cambium-composition D1"]
 title = "one flat owner table in the pane runner"
 source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
