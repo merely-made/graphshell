@@ -20,6 +20,9 @@ mod runner;
 pub use context::{CONTEXT_VERSION, CommandContext, Focus};
 pub use host::{Level, PACKS_DIR, PackHost, PackListing, PackRow, PackRun};
 pub use runner::{PackLimits, PackRunner, Refusal};
+/// The value a context carries, re-exported so a host builds one without
+/// naming the script engine crate.
+pub use script_engine_api::ScriptValue;
 
 #[cfg(test)]
 mod host_tests;
