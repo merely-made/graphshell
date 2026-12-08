@@ -10,12 +10,18 @@
 //! an admitted pack's commands in the host's `CommandSet` and runs one through
 //! `script-didge`. A run returns hest `Invocation`s, requests and never
 //! execution, after each is checked against the pack's grants (D2, D3).
+//! [`PackHost`] is an app's installed-pack list around them (Knot macro packs
+//! D4), shared by Turnstone and Knot.
 
 mod context;
+mod host;
 mod runner;
 
 pub use context::{CONTEXT_VERSION, CommandContext, Focus};
+pub use host::{Level, PACKS_DIR, PackHost, PackListing, PackRow, PackRun};
 pub use runner::{PackLimits, PackRunner, Refusal};
 
+#[cfg(test)]
+mod host_tests;
 #[cfg(test)]
 mod tests;

@@ -167,6 +167,29 @@ impl PackRunner {
         command_id: &str,
         context: &CommandContext,
     ) -> Result<Vec<Invocation>, Refusal> {
+        self.run_with_source(command_id, context)
+            .map(|(invocations, _)| invocations)
+    }
+
+    /// The pack that registered command `command_id`.
+    pub fn pack_of(&self, command_id: &str) -> Option<String> {
+        lock(&self.entries)
+            .get(command_id)
+            .map(|entry| entry.pack.clone())
+    }
+
+    /// [`run`](Self::run), also returning the source text that ran: the
+    /// admitted text for a conformant pack, the text read for this run in dev
+    /// mode. A host records it (or its hash) as the run's provenance.
+    ///
+    /// # Errors
+    ///
+    /// As [`run`](Self::run).
+    pub fn run_with_source(
+        &self,
+        command_id: &str,
+        context: &CommandContext,
+    ) -> Result<(Vec<Invocation>, String), Refusal> {
         let entry = lock(&self.entries).get(command_id).cloned();
         let entry = entry.ok_or_else(|| Refusal::UnknownCommand {
             id: command_id.to_string(),
@@ -207,7 +230,7 @@ impl PackRunner {
                 });
             }
         }
-        Ok(invocations)
+        Ok((invocations, source))
     }
 }
 
