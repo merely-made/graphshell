@@ -336,22 +336,29 @@ impl PersonalFactsClient {
         self.refresh().await?;
         Ok(value)
     }
+    /// Who this client states personal facts as: its persona (long-runs D85).
+    fn asserter(&self) -> String {
+        mere::model::Author::person(&self.persona).asserter_iri()
+    }
     pub async fn create_contact(&mut self, label: &str) -> Result<SubjectRef, String> {
         let scope = self.persona.clone();
+        let asserter = self.asserter();
         let id = gaz::LocalId::from_random(*uuid::Uuid::new_v4().as_bytes());
-        self.edit(|graph| personal_facts::create_contact(graph, &scope, id, label))
+        self.edit(|graph| personal_facts::create_contact(graph, &asserter, &scope, id, label))
             .await
     }
     pub async fn save_birth(&mut self, facts: &BirthFacts) -> Result<BirthResource, String> {
         let catalog = self.catalog().await?;
+        let asserter = self.asserter();
         if !catalog.subjects.iter().any(|s| s.subject == facts.subject) {
             return Err("choose an existing authorized subject before saving birth facts".into());
         }
-        self.edit(|graph| personal_facts::save_birth(graph, facts))
+        self.edit(|graph| personal_facts::save_birth(graph, &asserter, facts))
             .await
     }
     pub async fn associate(&mut self, value: &SubjectResourceAssociation) -> Result<(), String> {
-        self.edit(|graph| personal_facts::save_association(graph, value))
+        let asserter = self.asserter();
+        self.edit(|graph| personal_facts::save_association(graph, &asserter, value))
             .await
     }
     pub async fn close(self) -> Result<(), String> {
