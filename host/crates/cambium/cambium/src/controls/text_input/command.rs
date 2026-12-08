@@ -305,6 +305,39 @@ impl TextInput {
         text_command_from_key(event, mode).is_some_and(|command| self.apply(command))
     }
 
+    /// Replace the byte `range` with `text` and set `selection` afterwards, as
+    /// one undo step whose snapshot keeps the selection held before the edit,
+    /// so Undo restores both the bytes and that selection. For a host applying
+    /// a validated batch as one transaction (Knot macro packs MP1), collapsed
+    /// into one spanning replacement. Not recorded by
+    /// [`record_commands`](Self::record_commands): it is not a command.
+    ///
+    /// Returns whether the text or selection changed. A range that is
+    /// reversed, past the end or off a UTF-8 boundary changes nothing.
+    pub fn replace_range(
+        &mut self,
+        range: std::ops::Range<usize>,
+        text: &str,
+        selection: CaretSelection,
+    ) -> bool {
+        if range.start > range.end
+            || range.end > self.text.len()
+            || !self.text.is_char_boundary(range.start)
+            || !self.text.is_char_boundary(range.end)
+        {
+            return false;
+        }
+        self.history.break_coalesce();
+        let changed = self.apply_committed_edit(false, move |input| {
+            input.clear_preedit();
+            input.reset_goal();
+            input.text.replace_range(range, text);
+            input.set_caret_selection(selection);
+        });
+        self.history.break_coalesce();
+        changed
+    }
+
     pub(super) fn apply_committed_edit(
         &mut self,
         coalesce_insert: bool,
@@ -480,6 +513,39 @@ mod tests {
             "x",
             "base plus combining mark is one deletion"
         );
+    }
+
+    #[test]
+    fn a_range_replacement_is_one_undo_step_that_restores_the_prior_selection() {
+        use crate::{CaretAffinity, CaretPosition};
+        let at = |byte| CaretPosition {
+            byte,
+            affinity: CaretAffinity::Downstream,
+        };
+        let original = "say \"hi\" 日本";
+        let mut input = TextInput::new(original);
+        let caret = CaretSelection {
+            anchor: at(1),
+            focus: at(1),
+        };
+        input.apply(TextCommand::SetSelection(caret));
+        let after = CaretSelection {
+            anchor: at(0),
+            focus: at(0),
+        };
+        assert!(!input.replace_range(5..4, "x", after));
+        assert!(!input.replace_range(13..14, "x", after));
+        assert!(input.replace_range(4..8, "\u{201c}hi\u{201d}", after));
+        assert_eq!(input.text(), "say \u{201c}hi\u{201d} 日本");
+        assert_eq!(input.caret_selection(), after);
+        input.apply(TextCommand::Insert("x".to_owned()));
+        assert!(input.apply(TextCommand::Undo));
+        assert_eq!(input.text(), "say \u{201c}hi\u{201d} 日本");
+        assert!(input.apply(TextCommand::Undo));
+        assert_eq!(input.text(), original);
+        assert_eq!(input.caret_selection(), caret);
+        assert!(input.apply(TextCommand::Redo));
+        assert_eq!(input.text(), "say \u{201c}hi\u{201d} 日本");
     }
 
     /// Exhaustive finite operation wall: every four-command sequence over
