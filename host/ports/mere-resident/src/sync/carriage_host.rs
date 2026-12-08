@@ -30,8 +30,8 @@ use muniment::RedbBackend;
 use murm_sync::overlay::MdnsDiscoveryMode;
 use murm_sync::{IrohOverlay, JoinedSpace, sync_overlay_topic};
 use p2panda_core::{Body, Hash, Header, Operation, SigningKey, Topic, VerifyingKey};
-use sporran::BlindedSlotId;
 use personae::IdentityProvider;
+use sporran::BlindedSlotId;
 use stickleback::{MunimentStore, OperationProcessor, lane_id};
 use tokio::sync::RwLock;
 use transport::{BindIps, IrohTransport, PeerID, Transport};
@@ -132,8 +132,8 @@ async fn scan_held(
         for log_id in logs {
             let entries = store
                 .get_log_entries(&author, &log_id, None, None)
-            .await?
-            .unwrap_or_default();
+                .await?
+                .unwrap_or_default();
             for (operation, _) in entries {
                 let ext = &operation.header.extensions;
                 let Some(payload) = operation.header.payload_hash else {
@@ -207,14 +207,14 @@ impl CarriageHost {
         }
 
         let (endpoint, gossip) = transport
-            .sync_parts()
+            .space_parts()
             .ok_or_else(|| CarriageHostError::Transport("gossip is unavailable".into()))?;
         let graph = config.graph;
         let joined = Self::join_lane(
             graph,
             store.clone(),
-            endpoint,
-            gossip,
+            &endpoint,
+            &gossip,
             config.trusted_roots.clone(),
             config.ceilings,
             Arc::clone(&held),
@@ -270,13 +270,13 @@ impl CarriageHost {
                 .map_err(|error| CarriageHostError::Transport(error.to_string()))?;
         }
         let (endpoint, gossip) = sync
-            .sync_parts()
+            .space_parts()
             .ok_or_else(|| CarriageHostError::Transport("gossip is unavailable".into()))?;
         let joined = Self::join_lane(
             graph,
             store.clone(),
-            endpoint,
-            gossip,
+            &endpoint,
+            &gossip,
             trusted_roots.clone(),
             ceilings,
             Arc::clone(&held),
@@ -319,18 +319,18 @@ impl CarriageHost {
     async fn join_lane(
         graph: [u8; 32],
         store: MunimentStore<RedbBackend, CarriageExt>,
-        endpoint: murm_sync::CarrierHandle,
-        gossip: murm_sync::Gossip,
+        endpoint: &murm_sync::SpaceHost,
+        gossip: &murm_sync::GossipPeers,
         trusted_roots: Vec<[u8; 32]>,
         ceilings: CarriageCeilings,
         held: Arc<RwLock<HashMap<BlindedSlotId, HeldLease>>>,
     ) -> Result<JoinedSpace<CarriageExt>, CarriageHostError> {
         let intake_store = store.clone();
         Ok(JoinedSpace::join::<_, [u8; 32], _, _>(
-            lane_id("graphshell/carriage/v1", graph),
-            store,
             endpoint,
             gossip,
+            lane_id("graphshell/carriage/v1", graph),
+            store,
             carriage_topic(graph),
             move |operation| {
                 let store = intake_store.clone();
@@ -496,8 +496,8 @@ impl CarriageHost {
             let entries = self
                 .store
                 .get_log_entries(&author, &carriage_log(slot), None, None)
-            .await?
-            .unwrap_or_default();
+                .await?
+                .unwrap_or_default();
             for (operation, _) in entries {
                 if operation.header.payload_hash == Some(current.payload) {
                     if let Some(body) = operation.body {
@@ -543,8 +543,8 @@ impl CarriageHost {
                 let entries = self
                     .store
                     .get_log_entries(author, &carriage_log(*slot), None, None)
-                .await?
-                .unwrap_or_default();
+                    .await?
+                    .unwrap_or_default();
                 for (operation, _) in entries {
                     if self.store.delete_operation(&operation.hash).await? {
                         purged += 1;

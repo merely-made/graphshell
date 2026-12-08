@@ -401,7 +401,7 @@ fn retained_custody_receipt_host() {
         let direct = fixture.direct("public synthetic receipt fixture", "family").expect("existing fixture profile must open");
         assert_eq!(direct.master_public_key(), Ed25519Keypair::from_seed([0x51; 32]).public_key(), "existing fixture identity differs");
     }
-    let installed = InstalledCustodian::from_path(&fixture.client_file, false).unwrap();
+    let installed = InstalledCustodian::from_path(&fixture.client_file).unwrap();
     let remote = RemoteHost::connect(installed).unwrap();
     remote.unlock_with_passphrase(b"public synthetic receipt fixture").unwrap();
     assert_eq!(remote.master_public_key(), Ed25519Keypair::from_seed([0x51; 32]).public_key());

@@ -43,12 +43,7 @@ fn a_resident_with_a_custodian_opens_no_vault_and_follows_its_lock() {
     std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
     std::fs::write(&settings, r#"{"reservoir":{"enabled":false}}"#).unwrap();
 
-    let grants: serde_json::Value = serde_json::from_str(
-        &djinn_custodian::fixture::DJINN_GRANTS_TEMPLATE
-            .replace("@CONSENT@", "none")
-            .replace("@SIGN_CONSENT@", "none"),
-    )
-    .unwrap();
+    let grants = djinn_custodian::policy::djinn_grants("none", "none");
     let fixture = djinn_custodian::fixture::start(
         &r.root().join("custodian"),
         djinn_custodian::fixture::Spec {
@@ -84,7 +79,7 @@ fn a_resident_with_a_custodian_opens_no_vault_and_follows_its_lock() {
     );
 
     let owner = dramatis_resident::custody_host::remote::RemoteHost::connect(
-        dramatis_resident::custodian::InstalledCustodian::from_path(&fixture.client_file, false).unwrap(),
+        dramatis_resident::custodian::InstalledCustodian::from_path(&fixture.client_file).unwrap(),
     )
     .unwrap();
     owner.unlock_with_passphrase(PASSPHRASE.as_bytes()).unwrap();

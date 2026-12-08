@@ -64,7 +64,7 @@ impl TestCustodian {
     }
 
     pub fn installed(&self) -> InstalledCustodian {
-        InstalledCustodian::from_path(&self.client_file, false).unwrap()
+        InstalledCustodian::from_path(&self.client_file).unwrap()
     }
 
     /// Djinn's custody: a client of this custodian.

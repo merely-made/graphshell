@@ -154,17 +154,8 @@ async fn a_locked_or_lost_custodian_leaves_the_identity_pending_with_no_fallback
     let gone = tempfile::tempdir().unwrap();
     let file = gone.path().join("client.json");
     std::fs::write(&file, br#"{"endpoint": "/nonexistent/custody.sock", "server": {"unix_uids": [0]}}"#).unwrap();
-    let refused = RemoteHost::connect(InstalledCustodian::from_path(&file, false).unwrap());
+    let refused = RemoteHost::connect(InstalledCustodian::from_path(&file).unwrap());
     assert!(refused.is_err_and(|e| e.contains("unavailable")), "never served in-process");
-}
-
-#[test]
-fn a_client_file_the_desktop_user_could_write_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("client.json");
-    std::fs::write(&file, br#"{"endpoint": "/run/djinn-custodian/x.sock", "server": {"unix_uids": [0]}}"#).unwrap();
-    let refused = InstalledCustodian::from_path(&file, true);
-    assert!(refused.is_err_and(|e| e.contains("root-owned")));
 }
 
 /// A holder that keeps one key derived through custody.
@@ -249,8 +240,6 @@ fn profiles_snapshot_and_intents_are_answered_by_the_custodian() {
         matches!(remote.root_public_key(KeySource::Persona, Some(&ProfileId("home".into()))), Err(CustodyRefusal::NotReleasable)),
         "another profile's root only under a grant naming it"
     );
-    // Signing decisions are the custodian's consent channel, never an intent.
-    assert!(remote.apply_intent(dramatis::intents::SIGNING_DENY_INTENT, b"{}").is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]

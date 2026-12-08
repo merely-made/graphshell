@@ -36,9 +36,9 @@ use crate::door::identity_endpoint::{
 };
 use crate::door::identity_projection::IdentityProjectionAction;
 use incipit_session::personal_sync::{
-    IncipitFold, KeyAgreementEvent, KeyAgreementStep, PersonalGraphError, PersonalGraphEvent, PersonalGraphExt,
-    PersonalGraphIdentityError, PersonalGraphReplica, SyncRoster, SyncSelection, accept_into,
-    personal_graph_identity_salt,
+    IncipitFold, KeyAgreementEvent, KeyAgreementStep, PersonalGraphError, PersonalGraphEvent,
+    PersonalGraphExt, PersonalGraphIdentityError, PersonalGraphReplica, SyncRoster, SyncSelection,
+    accept_into, personal_graph_identity_salt,
 };
 
 pub mod domain_media;
@@ -111,7 +111,7 @@ pub enum PersonalSyncHostError {
     MissingStoreParent,
 }
 
-/// Durable replica, live LogSync session, and transport kept by the device host.
+/// Durable replica, live space sync sessions, and transport kept by the device host.
 pub struct PersonalSyncHost {
     graph: [u8; 32],
     store_path: PathBuf,
@@ -340,15 +340,15 @@ impl PersonalSyncHost {
         let graph = config.graph;
         let (endpoint, gossip) = network
             .overlay()
-            .sync_parts()
+            .space_parts()
             .ok_or_else(|| PersonalSyncHostError::Transport("gossip is unavailable".into()))?;
         let joined = JoinedSpace::join::<_, u64, _, _>(
+            &endpoint,
+            &gossip,
             // Scoped to kind AND graph: two personal graphs on one endpoint
             // would otherwise share a protocol id and stop converging.
             stickleback::lane_id("graphshell/personal-graph/v1", graph),
             store,
-            endpoint,
-            gossip,
             graph,
             move |operation| {
                 let admitting = Arc::clone(&admitting);
@@ -358,7 +358,7 @@ impl PersonalSyncHost {
                         Ok(inserted) => inserted,
                         Err(error) => {
                             // A refused operation and a failed one both have to
-                            // answer `false` to LogSync, so the cause survives
+                            // answer `false` to space sync, so the cause survives
                             // only if it is logged here. Without this, a peer
                             // whose intake is broken looks exactly like a peer
                             // correctly refusing an off-roster writer.
@@ -445,11 +445,11 @@ impl PersonalSyncHost {
         self.network.carrier()
     }
 
-    /// The endpoint and gossip handles a sibling lane joins with, as owned
+    /// The space host and gossip peers a sibling lane joins with, as owned
     /// clones. What lets carriage ride this same bound endpoint instead of
     /// opening a second one per device.
-    pub fn sync_parts(&self) -> Option<(murm_sync::CarrierHandle, murm_sync::Gossip)> {
-        self.network.overlay().sync_parts()
+    pub fn space_parts(&self) -> Option<(murm_sync::SpaceHost, murm_sync::GossipPeers)> {
+        self.network.overlay().space_parts()
     }
 
     /// Tag a peer with additional overlay topics, keeping its existing tags.
@@ -522,11 +522,15 @@ impl PersonalSyncHost {
                 short_hex(&node)
             )));
         }
-        if self.blob_authority.retaining_scopes(hash).contains(&self.blob_scope) && self
-            .blobs
-            .has(hash)
-            .await
-            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?
+        if self
+            .blob_authority
+            .retaining_scopes(hash)
+            .contains(&self.blob_scope)
+            && self
+                .blobs
+                .has(hash)
+                .await
+                .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?
         {
             self.blobs
                 .lease(&lease, hash)
@@ -646,7 +650,12 @@ impl PersonalSyncHost {
         &self,
         blob: [u8; 32],
     ) -> Result<Vec<[u8; 32]>, PersonalSyncHostError> {
-        let projection = self.replica.lock().await.projection_with(&IncipitFold).await?;
+        let projection = self
+            .replica
+            .lock()
+            .await
+            .projection_with(&IncipitFold)
+            .await?;
         let Some(current) = projection.available_blobs.get(&blob) else {
             return Ok(Vec::new());
         };
@@ -683,11 +692,15 @@ impl PersonalSyncHost {
         blob: [u8; 32],
     ) -> Result<[u8; 32], PersonalSyncHostError> {
         let hash = BlobHash::from_bytes(blob);
-        if self.blob_authority.retaining_scopes(hash).contains(&self.blob_scope) && self
-            .blobs
-            .has(hash)
-            .await
-            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?
+        if self
+            .blob_authority
+            .retaining_scopes(hash)
+            .contains(&self.blob_scope)
+            && self
+                .blobs
+                .has(hash)
+                .await
+                .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?
         {
             return Ok(self.node_id());
         }
@@ -917,7 +930,8 @@ impl PersonalSyncHost {
             let mut group = self.key_group.lock().await;
             let replica = self.replica.lock().await;
             let steps =
-                incipit_session::personal_sync::key_agreement(&replica.sync_store(), self.graph).await?;
+                incipit_session::personal_sync::key_agreement(&replica.sync_store(), self.graph)
+                    .await?;
             group
                 .absorb_admitted(&steps, replica.roster())
                 .map_err(key_error)?;
@@ -1160,7 +1174,12 @@ impl PersonalSyncHost {
     /// display boundary, not a confidentiality one: the personal lane is
     /// plaintext to every device the roster admits.
     pub async fn offers(&self) -> Result<Vec<TransferOfferV1>, PersonalSyncHostError> {
-        let projection = self.replica.lock().await.projection_with(&IncipitFold).await?;
+        let projection = self
+            .replica
+            .lock()
+            .await
+            .projection_with(&IncipitFold)
+            .await?;
         Ok(offers_in(&projection))
     }
 
@@ -1183,7 +1202,7 @@ impl PersonalSyncHost {
 
         let mut last_error = None;
         // Ten seconds rather than one. An attached sibling lane (carriage)
-        // holds endpoint clones whose LogSync tasks shut down asynchronously
+        // holds endpoint clones whose space sync tasks shut down asynchronously
         // after drop, and until they do the graph store's final release can
         // lag; one second was calibrated for the single-lane host.
         for _ in 0..500 {
@@ -1203,7 +1222,12 @@ impl PersonalSyncHost {
 
     /// Public, read-only cards added to the already-admitted device surface.
     pub async fn supplemental_cards(&self) -> Result<Vec<SupplementalCard>, PersonalSyncHostError> {
-        let projection = self.replica.lock().await.projection_with(&IncipitFold).await?;
+        let projection = self
+            .replica
+            .lock()
+            .await
+            .projection_with(&IncipitFold)
+            .await?;
         let mut cards = vec![SupplementalCard {
             adapter: "graphshell.personal-sync".into(),
             source_id: hex(&self.graph),
@@ -1517,8 +1541,8 @@ mod roster_tests;
 
 #[cfg(test)]
 mod tests {
-    use incipit_session::transfer_offer::TRANSFER_OFFER_FACET;
     use super::*;
+    use incipit_session::transfer_offer::TRANSFER_OFFER_FACET;
     use personae::{IdentityProvider, InMemoryProvider};
     use uuid::Uuid;
 
@@ -1859,7 +1883,9 @@ mod tests {
         let source = PersonalSyncHost::open(&source_identity, config("source.redb", Vec::new()))
             .await
             .unwrap();
-        let collecting = Arc::new(BlobStore::new_collecting(std::time::Duration::from_millis(1)));
+        let collecting = Arc::new(BlobStore::new_collecting(std::time::Duration::from_millis(
+            1,
+        )));
         let destination = PersonalSyncHost::open_with_blob_custody(
             &destination_identity,
             config("destination.redb", vec![source.ticket().await.unwrap()]),
@@ -1886,7 +1912,10 @@ mod tests {
             .expect("the fetch keeps its bytes through collection");
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         assert_eq!(
-            collecting.get_bytes(BlobHash::from_bytes(blob)).await.unwrap(),
+            collecting
+                .get_bytes(BlobHash::from_bytes(blob))
+                .await
+                .unwrap(),
             payload,
             "the leased bytes outlive later collection passes"
         );
@@ -2076,20 +2105,36 @@ mod tests {
         };
 
         let open_blobs = |dir: std::path::PathBuf| async move {
-            crate::resident_blobs::ResidentBlobCustody::open(&dir, &crate::settings::ResidentContentSettings { gc_interval_seconds: 1,..Default::default() })
-                .await
-                .unwrap()
+            crate::resident_blobs::ResidentBlobCustody::open(
+                &dir,
+                &crate::settings::ResidentContentSettings {
+                    gc_interval_seconds: 1,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
         };
         let owner_blobs = open_blobs(directory.path().join("owner-content")).await;
         let sibling_blobs = open_blobs(directory.path().join("sibling-content")).await;
-        let owner = PersonalSyncHost::open_with_blob_custody(&owner_identity, config("owner"),owner_blobs.blobs(),owner_blobs.authorizer())
-            .await
-            .unwrap();
+        let owner = PersonalSyncHost::open_with_blob_custody(
+            &owner_identity,
+            config("owner"),
+            owner_blobs.blobs(),
+            owner_blobs.authorizer(),
+        )
+        .await
+        .unwrap();
         let mut sibling_config = config("sibling");
         sibling_config.peer_tickets = vec![owner.ticket().await.unwrap()];
-        let sibling = PersonalSyncHost::open_with_blob_custody(&sibling_identity, sibling_config, sibling_blobs.blobs(), sibling_blobs.authorizer())
-            .await
-            .unwrap();
+        let sibling = PersonalSyncHost::open_with_blob_custody(
+            &sibling_identity,
+            sibling_config,
+            sibling_blobs.blobs(),
+            sibling_blobs.authorizer(),
+        )
+        .await
+        .unwrap();
         owner.pair_node(sibling.node_id()).await.unwrap();
         sibling.pair_node(owner.node_id()).await.unwrap();
 

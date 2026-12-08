@@ -15,12 +15,10 @@
 //! changes. It shows cited results and explanations only; proposals belong to
 //! a later slice and are not offered here.
 
-
-
-use cambium::TextInput;
-use super::{Budgets, GoalRunView, RetainedPages, RetainedTraversalReceipt};
 #[cfg(feature = "goal-surface-model")]
 use super::model_path;
+use super::{Budgets, GoalRunView, RetainedPages, RetainedTraversalReceipt};
+use cambium::TextInput;
 use eidetic_search::goal::GoalSettings;
 use fleece::retained_traversal::{RetainedLimits, RetainedSeed, run_retained_traversal};
 use fleece::traversal::TraversalPolicy;
@@ -38,7 +36,7 @@ pub enum Start {
 /// The surface's state. Everything here is view state; dropping it changes
 /// nothing durable.
 pub struct GoalSurface {
-    pages: Rc<RetainedPages>,
+    pub(super) pages: Rc<RetainedPages>,
     pub goal: TextInput,
     pub max_visits: TextInput,
     pub max_depth: TextInput,
@@ -136,7 +134,10 @@ impl GoalSurface {
         };
         let seeds: Vec<RetainedSeed> = chosen
             .into_iter()
-            .map(|source| RetainedSeed { source, version: None })
+            .map(|source| RetainedSeed {
+                source,
+                version: None,
+            })
             .collect();
         if seeds.is_empty() {
             return self.notice = Some("Nothing is retained to start from.".into());
@@ -145,21 +146,44 @@ impl GoalSurface {
         #[cfg(feature = "goal-surface-model")]
         if self.model.enabled {
             // Refuse an unsearchable goal now, as the ordinary path does.
-            if let Err(refusal) = eidetic_search::goal::GoalAssessor::new(&goal, GoalSettings::default()) {
+            if let Err(refusal) =
+                eidetic_search::goal::GoalAssessor::new(&goal, GoalSettings::default())
+            {
                 return self.notice = Some(format!("The goal cannot be searched: {refusal}"));
             }
             if self.model.running {
                 return self.notice = Some("A model run is still going; wait for it.".into());
             }
-            return self.run_with_model(model_path::Request { seeds, goal, policy, limits, budgets });
+            return self.run_with_model(model_path::Request {
+                seeds,
+                goal,
+                policy,
+                limits,
+                budgets,
+            });
         }
         self.run_lexical(seeds, &goal, policy, limits, budgets);
     }
 
     /// The ordinary path: Eidetic's lexical assessor under Fleece's traversal.
-    fn run_lexical(&mut self, seeds: Vec<RetainedSeed>, goal: &str, policy: TraversalPolicy, limits: RetainedLimits, budgets: Budgets) {
+    pub(super) fn run_lexical(
+        &mut self,
+        seeds: Vec<RetainedSeed>,
+        goal: &str,
+        policy: TraversalPolicy,
+        limits: RetainedLimits,
+        budgets: Budgets,
+    ) {
         let mut provider = self.pages.provider();
-        match run_retained_traversal(&mut provider, seeds, goal, GoalSettings::default(), policy, limits, || false) {
+        match run_retained_traversal(
+            &mut provider,
+            seeds,
+            goal,
+            GoalSettings::default(),
+            policy,
+            limits,
+            || false,
+        ) {
             Ok(report) => {
                 self.run = Some(GoalRunView::build(&report, &self.pages, budgets));
                 self.receipt = Some(report.receipt());
