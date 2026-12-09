@@ -16,7 +16,17 @@ dependencies first and fall back to tracking `mere.git` main (D1).
 Not here: the Dramatis application move itself (`dramatis/design_docs/`, the app plan after
 its move); Genet's and Netrender's own release policy beyond the crates named below.
 
-Receipts go to `archive_docs/receipts/2026-11-05_cambium_publish_plan_receipts.md`.
+Receipts go to `archive_docs/receipts/2026-11-05_cambium_publish_plan_receipts.md`. That file
+does not exist on 2026-12-08, here or in Mere's `archive_docs/receipts/`; the publish runs are
+recorded only in Progress.
+
+Revised 2026-12-08 against graphshell host code: the Status of 2026-11-21 stands and nothing has
+been added since. Checked in `host/`: `cambium-rootstock`, `cambium-desktop` (directory
+`cambium-genet-winit-host`), `cambium-a11y` (directory `cambium-winit-a11y`), `mandrake`,
+`cambium`, `cambium-winit`, `meristem`, `sprigging` and `workbench` are `publish = true`;
+`cambium-web` is `publish = false`. Registry state and the items under "Open after P2" were not
+re-checked (unverified 2026-12-08). The composition plan this plan's D8 waited on is archived at
+`archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md`.
 
 ## Constraints
 
@@ -276,7 +286,7 @@ D12 to D15 and kept for their facts; the rest are open.
   crate and stay.
 - 2026-11-21: Eidetic and Dramatis publish as one rung. `eidetic` takes `personae` and
   `insigne` (its default `pack-signing` feature), `sporran` takes `eidetic` and `muniment`, and
-  Mere's `catchment` takes both repositories' crates, so the order is `muniment`, `portolan`,
+  Mere's `catchment` takes both repositories' crates, so the order is `muniment`, `periplus`,
   `hodograph`, `insigne`, `personae`, `notochord`, `eidetic`, `sporran`, `catchment`. Dramatis
   takes `eidetic` and `muniment` from the registry with no patch, so its `gaz`, `castellan`,
   `castellan-client`, `dramatis-resident` and `djinn-custodian` build against the new versions
@@ -356,15 +366,15 @@ D12 to D15 and kept for their facts; the rest are open.
   and Inker's `script-engine-api` rows took lower bounds first. No tests ran beyond
   `genet-scripted-dom`'s pattern tests.
 - 2026-11-21: the Eidetic, Dramatis and Mere rung published (Mark: "1. Yes"). `muniment` 0.3.0,
-  `portolan` 0.2.0, `hodograph` 0.1.1, `insigne` 0.1.0, `personae` 0.4.0, `notochord` 0.2.0,
+  `periplus` 0.2.0, `hodograph` 0.1.1, `insigne` 0.1.0, `personae` 0.4.0, `notochord` 0.2.0,
   `eidetic` 0.1.0, `sporran` 0.1.0 and `catchment` 0.2.0 are on crates.io from Eidetic
   `4f3fc7f`, Dramatis `4dd0cb8` and Mere `63d07ed30`.
 - 2026-11-21: the Eidetic, Dramatis and Mere rung is prepared and not pushed (D12). `muniment`
-  0.3.0, `portolan` 0.2.0, `hodograph` 0.1.1, `eidetic` 0.1.0, `insigne` 0.1.0, `personae`
+  0.3.0, `periplus` 0.2.0, `hodograph` 0.1.1, `eidetic` 0.1.0, `insigne` 0.1.0, `personae`
   0.4.0, `notochord` 0.2.0, `sporran` 0.1.0 and `catchment` 0.2.0 are committed on a local
   branch in each repository. All nine package, and their unpacked tarballs check together with
   only each other patched in, on default features and on all features. Dramatis's whole
-  workspace checks against the new `eidetic`, `muniment`, `portolan` and `hodograph`. No tests
+  workspace checks against the new `eidetic`, `muniment`, `periplus` and `hodograph`. No tests
   were run.
 - 2026-11-21: rows on the chain's crates are lower bounds on every main (D13): 173 rows across
   Cleromancy, Distillery, Dramatis, Eidetic, Emblem, Gemot, Graphshell, Inker, Isocosm, Knot,

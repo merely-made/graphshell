@@ -542,13 +542,13 @@ fn set_node_facet(
     };
     graph.admit_surface_facet(node_id, facet, &value)?;
     let visits = facet == super::node_facets::VISIT_HISTORY;
-    let facet = portolan::FacetId::new(facet);
+    let facet = periplus::FacetId::new(facet);
     if graph.facets().get(&node_id, &facet) == Some(&value) {
         return Ok(false);
     }
     graph
         .facets
-        .set(node_id, facet, value, &portolan::AcceptAll)
+        .set(node_id, facet, value, &periplus::AcceptAll)
         .expect("AcceptAll cannot reject a graph facet");
     graph.note_surface_literals(node_id);
     if visits {
@@ -563,7 +563,7 @@ fn remove_node_facet(graph: &mut Graph, key: NodeKey, facet: &str) -> bool {
     };
     let removed = graph
         .facets
-        .remove(&node_id, &portolan::FacetId::new(facet))
+        .remove(&node_id, &periplus::FacetId::new(facet))
         .is_some();
     if removed && facet == super::node_facets::VISIT_HISTORY {
         graph.bump_visit_revision();

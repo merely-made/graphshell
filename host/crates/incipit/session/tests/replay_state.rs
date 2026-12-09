@@ -17,7 +17,7 @@ use kernel::graph::apply::add_node;
 use kernel::graph::replay_state::{replay_bytes, state_bytes};
 use kernel::persistence::PersistedNodeSessionState;
 use kernel::types::{BadgeIcon, NodeTagPresentationState};
-use portolan::{AcceptAll, FacetId, FacetStore};
+use periplus::{AcceptAll, FacetId, FacetStore};
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

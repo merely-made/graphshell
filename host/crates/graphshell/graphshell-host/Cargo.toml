@@ -87,7 +87,7 @@ coop = [
 # form and the shared fixture (engine split D91).
 goal-surface = [
     "dep:eidetic",
-    "dep:portolan",
+    "dep:periplus",
     "dep:fleece",
     "fleece/retained-traversal",
     "dep:kernel",
@@ -126,7 +126,7 @@ board-gpu = ["board", "cartography/gpu"]
 # D68): MereHost, the handler registry, the session item and the resident
 # view. Native and wasm alike.
 mere-host = [
-    "dep:portolan",
+    "dep:periplus",
     "dep:incipit",
     "incipit/view",
     "dep:kernel",
@@ -198,7 +198,7 @@ incipit = { workspace = true, optional = true }
 eidetic = { workspace = true, optional = true }
 graphshell-door = { workspace = true, optional = true }
 kernel = { workspace = true, optional = true }
-portolan = { workspace = true, optional = true }
+periplus = { workspace = true, optional = true }
 fleece = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
 muniment = { workspace = true, optional = true }

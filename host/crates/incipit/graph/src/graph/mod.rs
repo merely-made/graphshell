@@ -338,7 +338,7 @@ pub struct Graph {
     /// Runtime-only model input versions, preserved by clones and advanced at
     /// the existing structural/content/site/visit mutation boundaries.
     runtime_input_keys: [GraphInputKey; 4],
-    /// The substrate graph: a [`portolan::Graph`] over mere's [`Node`] and
+    /// The substrate graph: a [`periplus::Graph`] over mere's [`Node`] and
     /// [`SurfaceEdge`] (the G5 re-base — mere's graph *is* a chartulary graph).
     /// It owns the petgraph topology and the stable id-to-key index (mere's old
     /// hand-rolled `id_to_node` is retired in its favor). `pub(crate)` to enforce
@@ -346,8 +346,8 @@ pub struct Graph {
     /// goes through a `Graph` method so it advances [`revision`](Self::revision);
     /// direct mutation from outside the kernel would bypass the bump and stale the
     /// structural caches. Reads reach petgraph algorithms through
-    /// [`portolan::Graph::inner`]. (Graph signals.)
-    pub(crate) inner: portolan::Graph<mere::model::Shared<Node>, mere::model::Shared<SurfaceEdge>>,
+    /// [`periplus::Graph::inner`]. (Graph signals.)
+    pub(crate) inner: periplus::Graph<mere::model::Shared<Node>, mere::model::Shared<SurfaceEdge>>,
     /// Runtime membership witnesses; cloned with candidates, never snapshotted.
     surface_node_lifetimes: HashMap<Uuid, SurfaceNodeLifetime>,
 
@@ -366,7 +366,7 @@ pub struct Graph {
     /// Atomic optional metadata keyed by stable node id. This is the single
     /// live authority persisted by the host as `facets.json`; snapshot columns
     /// are legacy import inputs only.
-    pub(crate) facets: portolan::FacetStore<Uuid>,
+    pub(crate) facets: periplus::FacetStore<Uuid>,
 
     /// URL to node mapping for lookup (supports duplicate URLs).
     pub(crate) url_to_nodes:

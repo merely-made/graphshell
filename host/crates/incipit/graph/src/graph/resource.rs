@@ -33,7 +33,7 @@ impl Graph {
     }
 
     /// Resource metadata, separate from surface metadata.
-    pub fn resource_facets(&self) -> &portolan::FacetStore<Uuid> {
+    pub fn resource_facets(&self) -> &periplus::FacetStore<Uuid> {
         self.resources.facets()
     }
 

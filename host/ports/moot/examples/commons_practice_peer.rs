@@ -22,7 +22,7 @@ use std::fs;
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 
-use portolan::{Author, Container};
+use periplus::{Author, Container};
 use commons_spine::{
     CommonsExt, GemotAuthorityView, Replica, commons_write_capability, from_operation,
 };

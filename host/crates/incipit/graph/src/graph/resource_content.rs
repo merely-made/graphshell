@@ -235,7 +235,7 @@ impl Graph {
             Some(LiteralWrite::Resource(id, _)) if self.resource(id).is_none() => Some(id),
             _ => None,
         };
-        let held: Vec<(Uuid, Option<&portolan::NodeFacets>)> = self
+        let held: Vec<(Uuid, Option<&periplus::NodeFacets>)> = self
             .resources
             .resources_with_facets()
             .into_iter()
@@ -316,7 +316,7 @@ impl Graph {
     pub(crate) fn resource_content<T: DeserializeOwned>(&self, id: Uuid, facet: &str) -> Option<T> {
         let value = self
             .resource_facets()
-            .get(&id, &portolan::FacetId::new(facet))?;
+            .get(&id, &periplus::FacetId::new(facet))?;
         T::deserialize(value).ok()
     }
 

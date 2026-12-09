@@ -1,5 +1,16 @@
 # Qualified raster retention and native frame receiving
 
+**Archived 2026-12-08.** R1 to R3 and R5 to R8 are complete (2026-11-05). R4 and the items the
+Status names as open moved to the presentation plan
+(`design_docs/cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md`,
+"Received from the raster retention plan").
+
+Revised 2026-12-08 against graphshell host code: Rootstock now lives in Graphshell at
+`host/crates/cambium/cambium-rootstock` (it was in Mere when this was written), and Mesquite is
+now `mandrake` (`host/crates/cambium/mandrake`). The receipt stays in Mere at the path under
+Receipts. The `Code/worktrees/` lanes and `Code/output/` evidence named below were not checked.
+The text below is otherwise as it stood on 2026-11-05.
+
 **Status:** 2026-11-05. R2–R7 retain their fixed-cut qualification. R8
 is complete. All four shared owners and Isocosm `da56ce39` are
 published, with current-cohort native, consumer build and C4 evidence.

@@ -82,7 +82,7 @@ impl Graph {
             }
             use mere::model::resource_graph::facets_of_each;
             let nodes: Vec<Uuid> = self.nodes().map(|(_, node)| node.id).collect();
-            let semantic = portolan::FacetId::new(SEMANTIC_PROPERTIES);
+            let semantic = periplus::FacetId::new(SEMANTIC_PROPERTIES);
             for (id, facets) in nodes.iter().zip(facets_of_each(&self.facets, &nodes)) {
                 let held: Vec<NodeProperty> = facets
                     .and_then(|facets| facets.get(&semantic))
@@ -127,7 +127,7 @@ impl Graph {
         }
         let held: Vec<NodeProperty> = self
             .facets
-            .get(&node_id, &portolan::FacetId::new(SEMANTIC_PROPERTIES))
+            .get(&node_id, &periplus::FacetId::new(SEMANTIC_PROPERTIES))
             .and_then(|value| serde::Deserialize::deserialize(value).ok())
             .unwrap_or_default();
         if let Some(holders) = self.handle_index.built.get_mut() {

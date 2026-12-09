@@ -376,13 +376,13 @@ mod tests {
                 .facets_mut()
                 .set(
                     id,
-                    portolan::FacetId::new(kernel::graph::node_facets::VISIT_HISTORY),
+                    periplus::FacetId::new(kernel::graph::node_facets::VISIT_HISTORY),
                     serde_json::to_value(kernel::graph::VisitHistoryFacet {
                         last_visited_ms: None,
                         last_session_visited: session,
                     })
                     .unwrap(),
-                    &portolan::AcceptAll,
+                    &periplus::AcceptAll,
                 )
                 .unwrap();
         }

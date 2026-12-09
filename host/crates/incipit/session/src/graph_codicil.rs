@@ -405,7 +405,7 @@ fn merge_graph_codicils(
                         canonical,
                         facet.clone(),
                         value.clone(),
-                        &portolan::AcceptAll,
+                        &periplus::AcceptAll,
                     )
                     .expect("AcceptAll cannot reject a composed facet");
             }

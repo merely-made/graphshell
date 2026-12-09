@@ -1,5 +1,15 @@
 # ADR: One recovery owner for a shared render device
 
+**Revised 2026-12-08 against graphshell host code:** names checked, decision
+unchanged. `SharedRenderCore` is Genet's (`genet_render_host`); Rootstock's
+side is `host/crates/cambium/cambium-rootstock/src/recovery.rs`, described in
+that crate's `DEVICE_RECOVERY.md`. The three receipt paths cited under
+"Validation gates" were not found on 2026-12-08:
+`Code/testing/mere` does not exist, and
+`mere/design_docs/cambium_docs/testing/receipts/2026-10-12_flattening_and_device_recovery/`
+holds the same subdirectory names but its `browser-r6` is empty. The open
+items in the status line are unverified 2026-12-08.
+
 **Status:** Implemented; native controlled-loss/current-frame and browser controlled shared replacement R6 passed. Browser current-frame scopes/counters remain open.
 **Date:** 2026-10-11
 **Deciders:** Renderer implementation owner under the user-authorized recovery work.

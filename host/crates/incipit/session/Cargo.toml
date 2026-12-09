@@ -31,7 +31,7 @@ mere.workspace = true
 eidetic.workspace = true
 muniment.workspace = true
 hodograph.workspace = true
-portolan.workspace = true
+periplus.workspace = true
 async-trait = "0.1"
 blake3 = "1.5"
 serde = { version = "1.0", features = ["derive"] }

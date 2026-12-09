@@ -17,7 +17,7 @@ use kernel::graph::Graph;
 use pandect::personal_sync::SyncProjection;
 use pandect::product_codicil::decode_profiled_codicil_with;
 use pandect::transfer::TransferManifestV1;
-use portolan::FacetId;
+use periplus::FacetId;
 
 /// Summarize a prepared manifest, given where its bytes were staged.
 pub fn offer_for(

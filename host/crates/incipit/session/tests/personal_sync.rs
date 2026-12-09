@@ -518,7 +518,7 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
         alice_projection
             .graph
             .facets()
-            .get(&A, &portolan::FacetId::new("graphshell.test/v1"),),
+            .get(&A, &periplus::FacetId::new("graphshell.test/v1"),),
         Some(&serde_json::json!({"device": "bob"}))
     );
     assert_eq!(

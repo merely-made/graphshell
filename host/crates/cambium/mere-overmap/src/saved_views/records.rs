@@ -3,7 +3,7 @@
 
 use kernel::graph::{CapturedDelta, Graph};
 use mere_ontology::{Profile, RecordIndex, SavedView};
-use portolan::FacetId;
+use periplus::FacetId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

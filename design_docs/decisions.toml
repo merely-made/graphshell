@@ -12,97 +12,116 @@ plans = ["appearance"]
 
 [decisions."cambium-composition D1"]
 title = "one flat owner table in the pane runner"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Live settings rows live in one flat owner table inside the pane's existing runner, not a runner and mount per row."
 
 [decisions."cambium-composition D2"]
 title = "hidden rows keep state and stop rendering"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Hidden rows keep their state and subscriptions but leave focus and accessibility and stop rendering."
 
 [decisions."cambium-composition D3"]
 title = "undoing a deletion recreates a clean control"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Undoing a confirmed deletion recreates a clean row from its descriptor; no tombstone cache."
 
 [decisions."cambium-composition D4"]
 title = "a move commits an active IME composition, then moves"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Moving a row mid-composition commits the IME text as a focus loss would, then moves."
 
 [decisions."cambium-composition D5"]
 title = "moves stay within one pane"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "The pilot moves rows only within one settings pane; cross-pane and cross-document moves are refused."
 
 [decisions."cambium-composition D6"]
 title = "outside changes are caught at Apply"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "A dirty row keeps its edit through outside changes; Apply's revision guard catches the conflict."
 
 [decisions."cambium-composition D7"]
 title = "a dirty row cannot be rebound"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Rebinding a row with an unapplied edit is blocked until the edit is applied or discarded."
 
 [decisions."cambium-composition D8"]
 title = "one write authority with revisions"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Turnstone's settings writes go through one application-owned authority with revision-guarded Apply."
 
 [decisions."cambium-composition D9"]
 title = "arrangement in pane config, view state apart"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "The authored arrangement is saved in the settings pane config; expansion and scroll in view-state."
 
 [decisions."cambium-composition D10"]
 title = "a small rows, groups and drawers tree"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "The authored composition is a small rows, groups and drawers tree."
 
 [decisions."cambium-composition D11"]
 title = "selective updates stay as P4"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Selective updates remain this plan's P4."
 
 [decisions."cambium-composition D12"]
 title = "Meristem reports through existing tracing"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Meristem reports its decisions through its existing tracing dependency, with no observer hook."
 
 [decisions."cambium-composition D13"]
 title = "producer references with multi-cause edges"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Observations carry producer references, and bounded edge records keep every cause of a join."
 
 [decisions."cambium-composition D14"]
 title = "P4–P6 stay outlines until P2 lands"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "P4–P6 stay outlines with a goal and done-condition until P2 proves the retained table."
 
 [decisions."cambium-composition D15"]
 title = "P6's API review is a review and an optimization for our plans"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "P6's API review reads the API against the plans' adopters and optimizes it for them."
 
 [decisions."cambium-composition D16"]
 title = "the native IME step moves to presentation PT1"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "The native IME commit-on-move step is PT1's; P6 closes on the synthetic preedit tests."
 
 [decisions."cambium-composition D17"]
 title = "the API review's tier 2 before the publish, tier 3 later"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Tier 2 of the API review lands before the Cambium publish, each shape ruled first; tier 3 waits on Arrange."
 
 [decisions."cambium-composition D18"]
 title = "tier 2 is four additions"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "Tier 2 is prepare-by-key, placement queries, a row change stamp, and the queue naming what changed."
 
 [decisions."cambium-composition D19"]
 title = "the row change stamp is removed, and a safer one is intended"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md"
+source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md"
+archived = true
 summary = "The row change stamp is out of Cambium; a stamp safe across recreated rows and exhaustion is intended later."
 
 [decisions."cambium-presentation D1"]

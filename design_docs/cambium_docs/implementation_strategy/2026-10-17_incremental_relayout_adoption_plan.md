@@ -1,9 +1,22 @@
 # Cambium native hosts: incremental relayout adoption plan
 
-**Date:** 2026-10-17. **Status:** approved by the owner 2026-10-17 as proposed; P1 landed be7906481.
+**Date:** 2026-10-17. **Status:** 2026-12-08: in progress. P0 and P1 landed. P2 and P3 exist as two
+routes rather than the general session: a batch of text edits, and the table's scroll batch, both
+at an unchanged viewport. P4 is open here. Work after 2026-11-20 is carried and recorded by the
+[table projection plan](../../graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md)
+(its D59 to D85); see "State on 2026-12-08". Approved by the owner 2026-10-17 as proposed; P1 landed
+be7906481.
 
-Citations are `file:line`. Mere paths are relative to `host/crates/cambium/cambium-rootstock/src/`
-(`mere:`), other Mere paths are repo-root-relative; Genet paths are relative to `components/genet-livery/src/` unless marked `genet:`.
+Revised 2026-12-08 against graphshell host code: status brought up to date; the measurement tables
+moved to the receipt file with one summary line left for each; `testing/graphshell/frame-cost/` is
+cited as `Code/testing/graphshell/frame-cost/`, where it is; a "State on 2026-12-08" section added.
+
+Receipts are in `archive_docs/receipts/2026-10-17_incremental_relayout_adoption_plan_receipts.md`
+(DOC_POLICY section 8).
+
+Citations are `file:line`. `mere:` paths are Rootstock's, relative to
+`host/crates/cambium/cambium-rootstock/src/` (in Mere when read, in Graphshell since 2026-11-11);
+line numbers are from the 2026-10-17 read and have moved since. Other Mere paths are repo-root-relative; Genet paths are relative to `components/genet-livery/src/` unless marked `genet:`.
 Genet was read at `fa27ea5421c`; Mere pins `e37762d752e` (`Cargo.lock:6425`), which contains the
 same retained path (`document/frame.rs` there references `layout_retained_formatting_root`).
 
@@ -76,11 +89,10 @@ over the final DOM (what `OwnedLayout::rebuild` does). The retained numbers are
 `LiveryDocument::frame` after `mutate_dom`. Source and raw output are in the session notes folder
 (`livery_document_spike.rs.txt`, `spike_results.txt`); the probe was deleted from the repo.
 
-| Rows | Rootstock-equivalent | Retained, block cells (not admitted) | Retained, flex cells (admitted) | Retained phases, flex (style / layout / paint) | Meristem diff |
-|---|---|---|---|---|---|
-| 100 | 69 ms | 57-61 ms | 26-28 ms | 4.7 / 9.1 / 13.6 ms | 0.15 ms |
-| 1,000 | 685 ms | 668-697 ms | 300-311 ms | 52 / 124 / 126 ms | 1.6 ms |
-| 5,000 | 3,363 ms | 4,546-4,620 ms | 2,342-2,388 ms | 450 / 1,268 / 618 ms | 10.5 ms |
+Summary (table in the receipt file): a full restyle and layout, which is what `OwnedLayout::rebuild`
+did, took 69 ms at 100 rows, 685 ms at 1,000 and 3,363 ms at 5,000. The retained path with flex
+cells, which is admitted, took 26-28, 300-311 and 2,342-2,388 ms. With block cells it is not
+admitted and costs a fresh layout. Meristem's diff took 0.15, 1.6 and 10.5 ms.
 
 ### P1 timing gate (T), 2026-10-17
 
@@ -91,11 +103,9 @@ One changed text node in the middle row of the keyed list, run through the real 
 forced each frame, which is the old full `resolve_styles` path plus the plane bookkeeping; the
 probe was an untracked example and is deleted. Times in ms.
 
-| Rows | Style before | Style after | Layout (full, both) | Extent | `layout_update` before | `layout_update` after |
-|---|---|---|---|---|---|---|
-| 100 | 11.6 | 0.1 | 36 | 0.2 | 49.7 | 37.2 |
-| 1,000 | 133.3 | 1.2 | 396-409 | 3.1 | 546.6 | 424.5 |
-| 5,000 | 678.1 | 10.3 | 2,192-2,308 | 18.5 | 2,957.3 | 2,426.9 |
+Summary (table in the receipt file): at 100, 1,000 and 5,000 rows the style stage fell from 11.6,
+133.3 and 678.1 ms to 0.1, 1.2 and 10.3 ms; layout stayed full at 36, about 400 and about 2,250 ms;
+`layout_update` fell from 49.7, 546.6 and 2,957.3 ms to 37.2, 424.5 and 2,426.9 ms.
 
 The style stage fell to about 1 percent of its former cost (the residual is
 `resolve_counters` and plane bookkeeping); the frame fell about 22 percent, as the plan expected
@@ -178,16 +188,12 @@ with and without a scrolled viewport. **Timing gate (T):** rerun the 100/1,000/5
 Taken on the table view of the table projection plan (its D21, D22, D33, D34), whose gate is a
 16.7 ms scroll frame at the 95th percentile and a sort shown within 100 ms. Medians; other
 builds were running, so the 95th percentiles are not quoted. Raw runs, scripts and both positive
-controls: `testing/graphshell/frame-cost/`.
+controls: `Code/testing/graphshell/frame-cost/`.
 
-| ms | unchanged | scroll, strip moves | scroll, window shifts | sort |
-|---|---|---|---|---|
-| UI total | 21.1 | 75.9 | 111.4 | 73.1 |
-| style | 0 | 20.0 | 30.1 | 7.4 |
-| layout and text | 0 | 24.3 | 32.0 | 22.7 |
-| paint list | 3.3 | 5.6 | 6.8 | 5.0 |
-| accessibility publish | 15.3 | 14.3 | 20.9 | 16.8 |
-| render worker, off the UI thread | 0.1 | 42 | 42 | 39 |
+Summary (table in the receipt file): a changed scroll frame cost 75.9 to 111.4 ms of UI time, of
+which style 20.0 to 30.1, layout and text 24.3 to 32.0, the accessibility publish 14.3 to 20.9 and
+the paint list 5.6 to 6.8. An unchanged frame cost 21.1 ms, 15.3 of it the accessibility publish.
+A sort cost 73.1 ms. The render worker took about 40 ms a changed frame, off the UI thread.
 
 - **Style.** A scroll writes `top` on the strip's `style` attribute. `IncrementalStyle::update`
   makes that element a hint root and `resolve_subtree` re-cascades its whole subtree: 529 of 543
@@ -254,16 +260,13 @@ roots below it are restyled on their own. Steps 4 and 5 are open and belong to t
 plan's session.
 
 Measured after both, 2026-11-20, same table, release, one run with the machine otherwise
-quiet (`testing/graphshell/frame-cost/after-genet-step3/`):
+quiet (`Code/testing/graphshell/frame-cost/after-genet-step3/`):
 
-| | before | after |
-|---|---|---|
-| scroll frame, 95th percentile | 51 to 67 ms | 33.1 ms |
-| style in a frame where a row arrives | 20 to 30 ms | 1.2 ms |
-| layout and text in that frame | 24 to 32 ms | 11.6 ms |
-| accessibility publish in that frame | 14 to 21 ms | 6.6 ms |
-| unchanged frame, 95th percentile | 21 ms | 5.3 ms |
-| sort to shown | 73 ms median | 84 to 102 ms, ten sorts |
+Summary (table in the receipt file): the scroll frame's 95th percentile fell from 51 to 67 ms to
+33.1 ms; in a frame where a row arrives, style fell from 20 to 30 ms to 1.2 ms, layout and text
+from 24 to 32 ms to 11.6 ms and the accessibility publish from 14 to 21 ms to 6.6 ms; an unchanged
+frame's 95th percentile fell from 21 ms to 5.3 ms; sort to shown went from a 73 ms median to 84 to
+102 ms over ten sorts.
 
 The body now scrolls by whole rows (table plan D46), so every changed frame is a window
 shift of one row (83 mutations). The breakdown is one sampled frame, not a distribution.
@@ -286,16 +289,11 @@ Landed 2026-11-20 (table plan D51, D53 to D58). Buckram's `FragmentTree` gained
 and the route resolves and compares only those, patching the caller's plane in place; every
 refusing check runs before the first change; the text frame is spliced in place. Measured
 on the table, release, a busy machine, the mean of the 142 changed scroll frames of one
-run each (`testing/graphshell/frame-cost/scroll-batch-baseline/`, `scroll-batch-2/`):
+run each (`Code/testing/graphshell/frame-cost/scroll-batch-baseline/`, `scroll-batch-2/`):
 
-| ms | Genet main | with the route |
-|---|---|---|
-| layout and text | 19.0 | 3.3 |
-| whole UI frame | 46.9 | 31.1 |
-| accessibility publish | 11.1 | 11.4 |
-| paint list | 4.8 | 4.9 |
-| style | 1.8 | 1.9 |
-| scroll frame, 95th percentile | 58.7 | 36.5 |
+Summary (table in the receipt file): with the route, layout and text fell from 19.0 to 3.3 ms, the
+whole UI frame from 46.9 to 31.1 ms and the scroll frame's 95th percentile from 58.7 to 36.5 ms;
+the accessibility publish (11.1, 11.4), paint list (4.8, 4.9) and style (1.8, 1.9) did not move.
 
 The route was taken on all 142 frames. These runs are slower throughout than the quiet
 run above (layout 11.6 ms, scroll 33.1 ms on Genet main), so compare the columns, not the
@@ -304,6 +302,26 @@ tables. Left in the route, by Genet's own release breakdown on a 546-element fix
 tree 2.3 ms (table plan D56, undecided), patching restyled styles 1.1 ms, formatting the
 entering row 0.6 ms. The scroll gate now turns on step 6: the accessibility publish is
 the largest cost in the frame.
+
+### State on 2026-12-08
+
+Read from source and from the table projection plan; nothing was built or run.
+
+- **Rootstock.** `OwnedLayout::rebuild` is in `owned_layout/construction.rs`. It takes `retain` and,
+  at an unchanged viewport, calls Genet's `relayout_borrowed_dom_profiled_with_delta`; a refusal
+  falls back to the full layout. The style session is `IncrementalStyle` (P1). Receipts in
+  `owned_layout/incremental_tests.rs`: `cards_title_edits_use_retained_layout_and_match_fresh_paint`,
+  `incremental_style_equals_a_fresh_session_at_100_rows` and `..._at_1000_rows`.
+- **Carried by the table plan since 2026-11-20:** the partial accessibility publish (its D59 to
+  D78, step 6 here), the box tree (D56, D60, settled by D82's splice for entering rows), and the
+  per-frame whole-document work its profile named (D82). Its Progress records Windows runs passing
+  the 16.7 ms scroll gate and the 100 ms sort gate, and a Linux host missing both. Those results
+  are that plan's and were not re-read against receipts here.
+- **Open here:** P2 as written (the retained state machine extracted so `frame` takes `&D`) and
+  P3 over all of Rootstock's layout tests; the two routes above are narrower. P3's T gate (5,000
+  rows under 50 ms, sublinear) has no recorded run. P4's multi-root local formatter, the
+  hover and focus route and paint-list reuse were not checked against Genet (unverified
+  2026-12-08). The render worker's 40 ms a changed frame is not diagnosed in this plan.
 
 ## Decisions for the owner
 

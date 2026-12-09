@@ -11,7 +11,7 @@
 
 use kernel::graph::Graph;
 use mere::model::resource::TAGGED_WITH_IRI;
-use portolan::Labeled;
+use periplus::Labeled;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 

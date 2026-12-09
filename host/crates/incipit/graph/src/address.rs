@@ -89,9 +89,9 @@ impl Address {
     }
 }
 
-impl portolan::ContainerAddress for Address {
-    fn to_address(&self) -> portolan::Address {
-        portolan::Address::new(self.as_url_str())
+impl periplus::ContainerAddress for Address {
+    fn to_address(&self) -> periplus::Address {
+        periplus::Address::new(self.as_url_str())
     }
 }
 

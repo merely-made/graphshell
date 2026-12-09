@@ -36,7 +36,7 @@ use muniment::{Backend, JsonSlots, StoreError};
 use pandect::graph_placement::{PlacementProfile, materialize_snapshot_with};
 use pandect::graph_session::{CommitExtra, LegacyTransactionBackend};
 use pandect::{SessionError, SessionId, ViewKey, ViewState};
-use portolan::{FacetError, FacetId};
+use periplus::{FacetError, FacetId};
 use sceno::{
     Arrangement, Footprint, InstanceId, LinkKey, LinkStratum, ProjectedItem, Rect, Representation,
     RoutedRelation, Scene, Score, Size2, SourceInterner, SourceRef, Transform2, Vec2,
@@ -1888,17 +1888,17 @@ mod tests {
                     facets
                         .set(
                             surface_id,
-                            portolan::FacetId::new(kernel::graph::node_facets::SEMANTIC_PROPERTIES),
+                            periplus::FacetId::new(kernel::graph::node_facets::SEMANTIC_PROPERTIES),
                             serde_json::to_value(vec![property.clone(), property]).unwrap(),
-                            &portolan::AcceptAll,
+                            &periplus::AcceptAll,
                         )
                         .unwrap();
                     facets
                         .set(
                             surface_id,
-                            portolan::FacetId::new("extension.origin-note"),
+                            periplus::FacetId::new("extension.origin-note"),
                             serde_json::json!({"statement_id":"resource-literal-handle"}),
-                            &portolan::AcceptAll,
+                            &periplus::AcceptAll,
                         )
                         .unwrap();
                     let mut supplied = original.clone();
@@ -1970,7 +1970,7 @@ mod tests {
                         assert_eq!(
                             graph.graph().facets().get(
                                 &surface_id,
-                                &portolan::FacetId::new("extension.origin-note")
+                                &periplus::FacetId::new("extension.origin-note")
                             ),
                             Some(&serde_json::json!({"statement_id":"resource-literal-handle"}))
                         );
