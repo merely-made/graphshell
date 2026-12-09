@@ -21,14 +21,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use personae::{IdentityProvider, SealedRecordStorage};
+use personae::{DeviceAgreement, IdentityProvider, SealedRecordStorage};
 use stickleback::{
     DataKeyring, GroupPrekeyBundle, GroupRecipientId, GroupSession, GroupSessionDispatch,
-    GroupSessionId,
+    GroupSessionError, GroupSessionId, Writer,
 };
 
 use incipit_session::personal_sync::{
-    KeyAgreementEvent, KeyAgreementStep, PersonalGraphEvent, SyncRoster,
+    GraphWriters, KeyAgreementEvent, KeyAgreementStep, PersonalGraphEvent, SyncRoster,
 };
 
 /// Domain for the key that protects session state at rest.
@@ -94,6 +94,32 @@ impl GraphKeyGroup {
         root: &Path,
     ) -> Result<OpenedKeyGroup, GraphKeyError> {
         let storage = SealedRecordStorage::open_with_key(root, storage_key(identity, graph)?);
+        Self::open_with(storage, graph, || {
+            GroupSession::new(GroupSessionId(graph), &BorrowedProvider(identity))
+        })
+    }
+
+    /// Open a listed device's seat for `graph` (D79, D83): its state sealed
+    /// under a key made from the device's agreement secret for the graph,
+    /// a new seat's pre-key signed by `writer`, which names its persona.
+    pub fn open_listed(
+        writer: &Writer,
+        agreement: &DeviceAgreement,
+        graph: [u8; 32],
+        root: &Path,
+    ) -> Result<OpenedKeyGroup, GraphKeyError> {
+        let key = blake3::derive_key(SESSION_STORAGE_CONTEXT, &*agreement.secret());
+        let storage = SealedRecordStorage::open_with_key(root, key);
+        Self::open_with(storage, graph, || {
+            GroupSession::new_listed(GroupSessionId(graph), writer)
+        })
+    }
+
+    fn open_with(
+        storage: SealedRecordStorage,
+        graph: [u8; 32],
+        create: impl FnOnce() -> Result<(GroupSession, GroupPrekeyBundle), GroupSessionError>,
+    ) -> Result<OpenedKeyGroup, GraphKeyError> {
         let record =
             PathBuf::from("graphshell/group-sessions").join(format!("{}.session", hex(&graph)));
         let bundle_record = record.with_extension("prekey");
@@ -111,8 +137,7 @@ impl GraphKeyGroup {
                 publish: None,
             });
         }
-        let (session, bundle) =
-            GroupSession::new(GroupSessionId(graph), &BorrowedProvider(identity))?;
+        let (session, bundle) = create()?;
         let bundle_bytes = bundle.to_bytes()?;
         let group = Self {
             session,
@@ -236,7 +261,7 @@ impl GraphKeyGroup {
     /// same step again is ordinary, and a step addressed elsewhere is most of
     /// the traffic.
     pub fn absorb(&mut self, steps: &[KeyAgreementStep]) -> Result<AbsorbReport, GraphKeyError> {
-        self.absorb_where(steps, |_| true)
+        self.absorb_where(steps, &GraphWriters::default(), |_| true)
     }
 
     /// Absorb key traffic while registering only roots the live roster admits.
@@ -246,17 +271,23 @@ impl GraphKeyGroup {
     /// at the time. Pre-keys are different. Registering one is preparation for
     /// a future add, so a historical device removed before encryption was
     /// enabled must not regain a seat merely because its old pre-key remains.
+    ///
+    /// A listed pre-key is registered under its persona only while `writers`,
+    /// the graph's presented documents, list its writer for that persona
+    /// (D78); until they do it counts as ineligible and is read again later.
     pub fn absorb_admitted(
         &mut self,
         steps: &[KeyAgreementStep],
         roster: &SyncRoster,
+        writers: &GraphWriters,
     ) -> Result<AbsorbReport, GraphKeyError> {
-        self.absorb_where(steps, |root| roster.admits(root))
+        self.absorb_where(steps, writers, |root| roster.admits(root))
     }
 
     fn absorb_where(
         &mut self,
         steps: &[KeyAgreementStep],
+        writers: &GraphWriters,
         admits: impl Fn(&[u8; 32]) -> bool,
     ) -> Result<AbsorbReport, GraphKeyError> {
         let mut report = AbsorbReport::default();
@@ -267,8 +298,19 @@ impl GraphKeyGroup {
                         report.unreadable += 1;
                         continue;
                     };
-                    let Ok(root) = bundle.personae_root() else {
-                        report.unreadable += 1;
+                    let listed = match bundle.listed_seat() {
+                        Ok(listed) => listed.is_some(),
+                        Err(_) => {
+                            report.unreadable += 1;
+                            continue;
+                        },
+                    };
+                    let Some(root) = super::graph_seats::seat_root(&bundle, writers) else {
+                        if listed {
+                            report.ineligible += 1;
+                        } else {
+                            report.unreadable += 1;
+                        }
                         continue;
                     };
                     if !admits(&root) {
@@ -278,7 +320,12 @@ impl GraphKeyGroup {
                     if bundle.recipient == self.session.member() {
                         continue;
                     }
-                    match self.session.register_prekey(&bundle) {
+                    let registered = if listed {
+                        self.session.register_listed_prekey(&bundle, root)
+                    } else {
+                        self.session.register_prekey(&bundle)
+                    };
+                    match registered {
                         Ok(()) => report.registered.push(bundle.recipient),
                         Err(_) => report.unreadable += 1,
                     }
@@ -624,7 +671,9 @@ mod tests {
         })
         .collect::<Vec<_>>();
 
-        let report = owner.absorb_admitted(&steps, &roster).unwrap();
+        let report = owner
+            .absorb_admitted(&steps, &roster, &GraphWriters::default())
+            .unwrap();
         assert_eq!(report.registered, vec![current_member]);
         assert_eq!(report.ineligible, 1);
     }
@@ -742,6 +791,7 @@ mod tests {
             .absorb_admitted(
                 &[step(&_owner_identity, &relayed)],
                 &SyncRoster::new([quiet_identity.master_public_key().to_bytes()]),
+                &GraphWriters::default(),
             )
             .unwrap();
         assert_eq!(

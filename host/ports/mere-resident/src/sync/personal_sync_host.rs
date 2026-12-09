@@ -20,7 +20,7 @@ use murm_sync::{
 };
 use personae::IdentityProvider;
 use std::sync::Arc;
-use stickleback::{GroupPrekeyBundle, GroupRecipientId, JoinError};
+use stickleback::JoinError;
 
 use stickleback::DataKeyring;
 use tokio::sync::{Mutex, RwLock};
@@ -32,6 +32,7 @@ use uuid::Uuid;
 
 use crate::door::browser_host::now_ms;
 use crate::sync::graph_keys::{GraphKeyError, GraphKeyGroup};
+use crate::sync::graph_seats::{Seats, sealing_roots};
 use incipit_session::transfer_offer::{TransferOfferV1, offers_in, transfer_offer_rule};
 
 use crate::door::identity_endpoint::{
@@ -39,9 +40,9 @@ use crate::door::identity_endpoint::{
 };
 use crate::door::identity_projection::IdentityProjectionAction;
 use incipit_session::personal_sync::{
-    IncipitFold, KeyAgreementEvent, KeyAgreementStep, PersonalGraphError, PersonalGraphEvent,
-    PersonalGraphExt, PersonalGraphIdentityError, PersonalGraphReplica, SyncRoster, SyncSelection,
-    accept_into, personal_graph_identity_salt,
+    IncipitFold, PersonalGraphError, PersonalGraphEvent, PersonalGraphExt,
+    PersonalGraphIdentityError, PersonalGraphReplica, SyncRoster, SyncSelection, accept_into,
+    personal_graph_identity_salt,
 };
 
 pub mod domain_media;
@@ -249,8 +250,13 @@ impl PersonalSyncHost {
             incipit_session::personal_sync::key_agreement(&replica.sync_store(), config.graph)
                 .await
                 .map_err(PersonalSyncHostError::Graph)?;
+        // Who the graph's documents list, for listed seats (D78).
+        let writers =
+            incipit_session::personal_sync::graph_writers(&replica.sync_store(), config.graph)
+                .await
+                .map_err(PersonalSyncHostError::Graph)?;
         if !caught_up.is_empty() {
-            match key_group.absorb_admitted(&caught_up, &config.roster) {
+            match key_group.absorb_admitted(&caught_up, &config.roster, &writers) {
                 Ok(report) => tracing::info!(
                     steps = caught_up.len(),
                     installed = report.installed,
@@ -389,8 +395,9 @@ impl PersonalSyncHost {
 
         let members = key_group.members().map_err(key_error)?;
         let own_root = identity.master_public_key().to_bytes();
+        let seats = Seats::read(graph, &caught_up, &writers);
         let (current_roots, historical_roots) =
-            sealing_roots(graph, &caught_up, &members, key_group.member(), own_root);
+            sealing_roots(&seats, &members, key_group.member(), own_root);
         let current_keys = keys.read().await.clone();
         let can_write = current_keys.is_some() && members.contains(&key_group.member());
         let seals = super::personal_seals::PersonalGraphSeals(Arc::new(std::sync::RwLock::new(
@@ -958,16 +965,16 @@ impl PersonalSyncHost {
     pub async fn key_paired_devices(&self) -> Result<usize, PersonalSyncHostError> {
         // Match author_key_change's lock order: group, then replica. Keep the
         // roster stable through the decision to absorb a peer's key agreement.
-        let (steps, keyed) = {
+        let (steps, writers, keyed) = {
             let mut group = self.key_group.lock().await;
             let replica = self.replica.lock().await;
-            let steps =
-                incipit_session::personal_sync::key_agreement(&replica.sync_store(), self.graph)
-                    .await?;
+            let store = replica.sync_store();
+            let steps = incipit_session::personal_sync::key_agreement(&store, self.graph).await?;
+            let writers = incipit_session::personal_sync::graph_writers(&store, self.graph).await?;
             group
-                .absorb_admitted(&steps, replica.roster())
+                .absorb_admitted(&steps, replica.roster(), &writers)
                 .map_err(key_error)?;
-            (steps, group.is_keyed())
+            (steps, writers, group.is_keyed())
         };
         self.refresh_keyring().await?;
 
@@ -993,7 +1000,7 @@ impl PersonalSyncHost {
         let mine = self.key_group.lock().await.member();
         // Both loops below cross between roots and seats, once per seat and
         // once per reader. Resolve the lane once here rather than per query.
-        let prekeys = PrekeyDirectory::read(&steps);
+        let prekeys = Seats::read(self.graph, &steps, &writers);
 
         let mut changes = 0;
         for member in seated {
@@ -1001,11 +1008,11 @@ impl PersonalSyncHost {
                 continue;
             }
             // A seat whose root the graph no longer admits, or which no
-            // pre-key on the lane accounts for, is a seat nothing justifies.
+            // pre-key on the lane accounts for, is a seat nothing justifies;
+            // so is a listed seat whose writer the documents dropped (D78).
             let justified = prekeys
-                .root_of_seat
-                .get(&member)
-                .is_some_and(|root| readers.contains_key(root));
+                .root_of(&member)
+                .is_some_and(|root| readers.contains_key(&root));
             if justified {
                 continue;
             }
@@ -1015,12 +1022,10 @@ impl PersonalSyncHost {
             changes += usize::from(turned);
         }
 
-        for root in readers.keys() {
-            let Some(&member) = prekeys.seat_of_root.get(root) else {
-                // Admitted but has not published yet. Ordinary for a device
-                // paired a moment ago; it seats itself on a later pass.
-                continue;
-            };
+        // Each device of an admitted root, attested or listed (D78). A root
+        // with none is admitted and not yet published: ordinary for a device
+        // paired a moment ago; it seats itself on a later pass.
+        for member in readers.keys().flat_map(|root| prekeys.seats_of(root)) {
             if member == mine {
                 continue;
             }
@@ -1169,12 +1174,14 @@ impl PersonalSyncHost {
                 group.member(),
             )
         };
-        let steps = {
-            let replica = self.replica.lock().await;
-            incipit_session::personal_sync::key_agreement(&replica.sync_store(), self.graph).await?
+        let seats = {
+            let store = self.replica.lock().await.sync_store();
+            let steps = incipit_session::personal_sync::key_agreement(&store, self.graph).await?;
+            let writers = incipit_session::personal_sync::graph_writers(&store, self.graph).await?;
+            Seats::read(self.graph, &steps, &writers)
         };
         let (current_roots, historical_roots) =
-            sealing_roots(self.graph, &steps, &members, mine, self.own_root);
+            sealing_roots(&seats, &members, mine, self.own_root);
         if let Some(keyring) = keyring.clone() {
             self.replica.lock().await.set_keyring(keyring);
         }
@@ -1470,88 +1477,6 @@ fn value(label: impl Into<String>, value: impl Into<String>) -> CardValueV1 {
     CardValueV1 {
         label: label.into(),
         value: value.into(),
-    }
-}
-
-fn sealing_roots(
-    graph: [u8; 32],
-    steps: &[KeyAgreementStep],
-    members: &[GroupRecipientId],
-    mine: GroupRecipientId,
-    own_root: [u8; 32],
-) -> (
-    std::collections::BTreeSet<[u8; 32]>,
-    std::collections::BTreeSet<[u8; 32]>,
-) {
-    let mut current = std::collections::BTreeSet::new();
-    let mut historical = std::collections::BTreeSet::from([own_root]);
-    if members.contains(&mine) {
-        current.insert(own_root);
-    }
-    for step in steps {
-        let KeyAgreementEvent::Prekey(bytes) = &step.step else {
-            continue;
-        };
-        let Ok(bundle) = GroupPrekeyBundle::from_bytes(bytes) else {
-            continue;
-        };
-        if bundle.group != stickleback::GroupSessionId(graph) {
-            continue;
-        }
-        let Ok(root) = bundle.personae_root() else {
-            continue;
-        };
-        historical.insert(root);
-        if members.contains(&bundle.recipient) {
-            current.insert(root);
-        }
-    }
-    (current, historical)
-}
-
-/// Both directions of the lane's Personae-root/group-seat correspondence,
-/// resolved in one pass.
-///
-/// [`recipient_for_root`] and [`root_for_recipient`] each re-decode every
-/// pre-key bundle on the lane per call, and decoding one verifies an identity
-/// signature. Reconciliation crosses between roots and seats once per seated
-/// member and once per admitted reader, so on a graph with any history the
-/// signature checks, not the reconciling, are what the pass costs.
-///
-/// Folding forward with overwrite says the same thing those two helpers say:
-/// each takes the last step that both decodes and carries a readable root, in
-/// whichever direction it was asked. A root and a seat need separate maps
-/// because the correspondence is not required to be one-to-one — a device that
-/// re-publishes under a new seat leaves the old seat still resolvable.
-///
-/// [`recipient_for_root`]: crate::sync::graph_keys::recipient_for_root
-/// [`root_for_recipient`]: crate::sync::graph_keys::root_for_recipient
-#[derive(Default)]
-struct PrekeyDirectory {
-    seat_of_root: BTreeMap<[u8; 32], GroupRecipientId>,
-    root_of_seat: BTreeMap<GroupRecipientId, [u8; 32]>,
-}
-
-impl PrekeyDirectory {
-    fn read(steps: &[KeyAgreementStep]) -> Self {
-        let mut directory = Self::default();
-        for step in steps {
-            let KeyAgreementEvent::Prekey(bundle) = &step.step else {
-                continue;
-            };
-            // A frame that will not decode, or whose root will not verify, is
-            // skipped rather than fatal: one bad bundle from one device must
-            // not stop this one reconciling against every other.
-            let Ok(bundle) = GroupPrekeyBundle::from_bytes(bundle) else {
-                continue;
-            };
-            let Ok(root) = bundle.personae_root() else {
-                continue;
-            };
-            directory.seat_of_root.insert(root, bundle.recipient);
-            directory.root_of_seat.insert(bundle.recipient, root);
-        }
-        directory
     }
 }
 

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use castellan::authority::PersonaeHost;
 use castellan::custody::{IdentityStorage, IdentityVault, Profile, SealedProfileStorage};
 use dramatis::view::VaultProtectionView;
-use personae::{Ed25519Keypair, Ed25519PublicKey, Ed25519Signature, IdentityProvider, ProfileId};
+use personae::{Ed25519Keypair, Ed25519PublicKey, Ed25519Signature, ProfileId};
 
 use super::*;
 
@@ -25,7 +25,9 @@ fn custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
     let profile = Profile::new(ProfileId("listed".into()), "Listed", master);
     // Sealed, with a passphrase, so the vault can lock.
     let storage = SealedProfileStorage::open_with_key(root.join("vault"), [0xa4; 32]);
-    storage.enroll_passphrase(b"listed test passphrase").unwrap();
+    storage
+        .enroll_passphrase(b"listed test passphrase")
+        .unwrap();
     storage.save_profile(&profile).unwrap();
     let host = PersonaeHost::new(
         IdentityVault::with_profile(storage, profile),
@@ -45,8 +47,13 @@ fn publish_elsewhere(host: &Arc<dyn ResidentCustody>, wallet: &Path) {
         agree: false,
         services: Vec::new(),
     };
-    host.publish_device_entries(wallet, PersonaId::for_master(&master), Some("test device"), &[entry])
-        .unwrap();
+    host.publish_device_entries(
+        wallet,
+        PersonaId::for_master(&master),
+        Some("test device"),
+        &[entry],
+    )
+    .unwrap();
 }
 
 #[test]
@@ -90,10 +97,18 @@ fn a_listed_graph_stays_listed_and_stops_when_custody_refuses() {
     let (host, wallet) = custody(root.path());
     let store = root.path().join("graph.redb");
     publish_elsewhere(&host, &wallet);
-    assert!(ListedDevice::open(host.clone(), wallet.clone(), GRAPH, &store).unwrap().is_some());
+    assert!(
+        ListedDevice::open(host.clone(), wallet.clone(), GRAPH, &store)
+            .unwrap()
+            .is_some()
+    );
     host.lock_vault().unwrap();
     let refused = ListedDevice::open(host, wallet, GRAPH, &store);
-    assert!(matches!(refused, Err(ListedError::Keys(IdentityError::Locked))), "{:?}", refused.err());
+    assert!(
+        matches!(refused, Err(ListedError::Keys(IdentityError::Locked))),
+        "{:?}",
+        refused.err()
+    );
 }
 
 #[test]
@@ -110,6 +125,12 @@ fn each_graph_has_its_own_label_and_keys() {
     assert_ne!(first.label(), second.label());
     let carrier = |device: &ListedDevice| device.carrier().unwrap().public_key().to_bytes();
     assert_ne!(carrier(&first), carrier(&second));
-    assert_ne!(first.writer().unwrap().public_key(), second.writer().unwrap().public_key());
-    assert_ne!(first.agreement().unwrap().public_key(), second.agreement().unwrap().public_key());
+    assert_ne!(
+        first.writer().unwrap().public_key(),
+        second.writer().unwrap().public_key()
+    );
+    assert_ne!(
+        first.agreement().unwrap().public_key(),
+        second.agreement().unwrap().public_key()
+    );
 }

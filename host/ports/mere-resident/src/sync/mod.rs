@@ -19,6 +19,7 @@ pub mod carriage;
 pub mod carriage_host;
 pub mod domain_graph;
 pub mod graph_keys;
+pub mod graph_seats;
 pub mod listed_device;
 mod personal_door;
 pub mod personal_seals;

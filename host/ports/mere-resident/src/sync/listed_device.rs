@@ -33,7 +33,10 @@ pub enum ListedError {
     #[error("custody published this graph's entries and holds no document listing them")]
     Unlisted,
     #[error("record that this graph opened listed at {}: {error}", path.display())]
-    Marker { path: PathBuf, error: std::io::Error },
+    Marker {
+        path: PathBuf,
+        error: std::io::Error,
+    },
 }
 
 /// This device as a listed writer of one graph.
@@ -89,7 +92,10 @@ impl ListedDevice {
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
             .and_then(|()| std::fs::write(&marker, crate::settings::hex32(&master)));
-        written.map_err(|error| ListedError::Marker { path: marker, error })?;
+        written.map_err(|error| ListedError::Marker {
+            path: marker,
+            error,
+        })?;
         Ok(Some(device))
     }
 
@@ -105,12 +111,16 @@ impl ListedDevice {
 
     /// The carrier key the transport binds.
     pub fn carrier(&self) -> Result<DeviceKeypair, ListedError> {
-        Ok(self.keys.device_carrier(self.persona, self.label.as_bytes())?)
+        Ok(self
+            .keys
+            .device_carrier(self.persona, self.label.as_bytes())?)
     }
 
     /// The agreement key the key group's state is sealed under (D79).
     pub fn agreement(&self) -> Result<DeviceAgreement, ListedError> {
-        Ok(self.keys.agreement_key(self.persona, self.label.as_bytes())?)
+        Ok(self
+            .keys
+            .agreement_key(self.persona, self.label.as_bytes())?)
     }
 
     /// The writer whose signatures custody makes, naming the persona.
@@ -148,14 +158,23 @@ impl ListedDevice {
             self.keys.device_label(),
             &[entry],
         )?;
-        self.listing(&published, &author, &carrier).ok_or(ListedError::Unlisted)
+        self.listing(&published, &author, &carrier)
+            .ok_or(ListedError::Unlisted)
     }
 
     fn author(&self) -> Result<[u8; 32], ListedError> {
-        Ok(self.keys.author_public_key(self.persona, self.label.as_bytes())?.to_bytes())
+        Ok(self
+            .keys
+            .author_public_key(self.persona, self.label.as_bytes())?
+            .to_bytes())
     }
 
-    fn listing(&self, held: &PersonaDocuments, author: &[u8; 32], carrier: &[u8; 32]) -> Option<Presented> {
+    fn listing(
+        &self,
+        held: &PersonaDocuments,
+        author: &[u8; 32],
+        carrier: &[u8; 32],
+    ) -> Option<Presented> {
         let persona = held.persona.as_deref()?;
         let listing = PersonaDocument::parse_signed(persona).ok()?;
         if listing.document().controller() != &self.master {
