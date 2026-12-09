@@ -165,8 +165,9 @@ site-host = { package = "gemot-site-host", git = "https://github.com/merely-made
 # the `ConditionSource` seam it plugs into. `mere-mesh` refuses to touch the
 # OS; `src/conditions.rs` is the Windows-facing half that seam expects.
 mesh.workspace = true
-# The delegation-signing salts the custody route signs with (D11).
-insigne = { workspace = true, features = ["verify"] }
+# The delegation-signing salts the custody route signs with (D11), and the
+# did:key form a lane's accepted personas are written in.
+insigne = { workspace = true, features = ["verify", "document"] }
 # The custody contract: Djinn is a client of its independently launched
 # custodian (custody isolation plan, H1). No castellan comes with it.
 custody-wire.workspace = true

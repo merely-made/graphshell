@@ -14,7 +14,10 @@ use chirograph::{
 };
 use muniment::RedbBackend;
 use murm_sync::overlay::{HostPolicy, MdnsDiscoveryMode};
-use murm_sync::{IrohOverlay, JoinedSpace, KnownPeer, OverlayHost, SyncStatus, sync_overlay_topic};
+use murm_sync::{
+    DocumentGate, IrohOverlay, JoinedSpace, KnownPeer, OverlayHost, SyncHooksList, SyncStatus,
+    sync_overlay_topic,
+};
 use personae::IdentityProvider;
 use std::sync::Arc;
 use stickleback::{GroupPrekeyBundle, GroupRecipientId, JoinError};
@@ -144,6 +147,8 @@ pub struct PersonalSyncHost {
     keys: Arc<RwLock<Option<Arc<DataKeyring>>>>,
     seals: super::personal_seals::PersonalGraphSeals,
     sibling_topics: Mutex<Vec<[u8; 32]>>,
+    /// The door every lane on this graph's space joins behind (D64).
+    door: super::personal_door::PersonalGraphDoor,
     /// Deterministic failure injection for key-transition rollback tests.
     #[cfg(test)]
     fail_next_key_author: std::sync::atomic::AtomicBool,
@@ -342,7 +347,10 @@ impl PersonalSyncHost {
             .overlay()
             .space_parts()
             .ok_or_else(|| PersonalSyncHostError::Transport("gossip is unavailable".into()))?;
-        let joined = JoinedSpace::join::<_, u64, _, _>(
+        // The roster's personas only, asked at the door before sync (D57).
+        let door =
+            super::personal_door::PersonalGraphDoor::open(identity, graph, config.roster.clone())?;
+        let joined = JoinedSpace::join_gated::<_, u64, _, _, _>(
             &endpoint,
             &gossip,
             // Scoped to kind AND graph: two personal graphs on one endpoint
@@ -374,6 +382,8 @@ impl PersonalSyncHost {
                     }
                 }
             },
+            SyncHooksList::<p2panda_core::Topic>::new(),
+            door.gate(),
         )
         .await?;
 
@@ -407,6 +417,7 @@ impl PersonalSyncHost {
             keys,
             seals,
             sibling_topics: Mutex::new(Vec::new()),
+            door,
             #[cfg(test)]
             fail_next_key_author: std::sync::atomic::AtomicBool::new(false),
         };
@@ -443,6 +454,21 @@ impl PersonalSyncHost {
     #[cfg(feature = "inference-stages")]
     pub(crate) fn stage_transport(&self) -> &IrohTransport {
         self.network.carrier()
+    }
+
+    /// The gate a sibling lane on this graph's space joins behind (D64).
+    pub fn gate(&self) -> Arc<DocumentGate> {
+        self.door.gate()
+    }
+
+    /// Have a sibling lane judge its sessions again when the roster changes.
+    pub fn follow(&self, follower: impl Fn() -> bool + Send + Sync + 'static) {
+        self.door.follow(follower);
+    }
+
+    /// The roster as it changes, for a space that takes the graph's personas.
+    pub fn roster_changes(&self) -> tokio::sync::watch::Receiver<SyncRoster> {
+        self.door.roster_changes()
     }
 
     /// The space host and gossip peers a sibling lane joins with, as owned
@@ -743,7 +769,13 @@ impl PersonalSyncHost {
     /// Intake and projection use this same roster under the replica mutex.
     /// A blocked or cancelled update cannot change one ahead of the other.
     pub async fn set_roster(&self, roster: SyncRoster) {
-        self.replica.lock().await.set_roster(roster);
+        let mut replica = self.replica.lock().await;
+        replica.set_roster(roster.clone());
+        // The door takes it under the same lock, and a dropped persona's
+        // sessions close (D57).
+        if self.door.set_roster(roster) {
+            self.joined.rejudge();
+        }
     }
 
     pub fn sync_status(&self) -> SyncStatus {
@@ -1538,6 +1570,10 @@ fn short_hex(bytes: &[u8; 32]) -> String {
 #[cfg(test)]
 #[path = "personal_sync_host/roster_tests.rs"]
 mod roster_tests;
+
+#[cfg(test)]
+#[path = "personal_sync_host/door_tests.rs"]
+mod door_tests;
 
 #[cfg(test)]
 mod tests {

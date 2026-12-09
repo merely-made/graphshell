@@ -182,7 +182,7 @@ pub fn open<P: IdentityProvider + ?Sized>(
     Ok(Arc::new(PersonaRunJournal::for_group(
         backend,
         inference_space(graph),
-        &author,
+        mesh::MeshAuthor::in_process(&author),
         local.device().to_string(),
         local_key,
         authority,
@@ -202,7 +202,8 @@ pub async fn join(
     let (endpoint, gossip) = host
         .space_parts()
         .ok_or("personal graph gossip is unavailable")?;
-    journal.join(&endpoint, &gossip).await?;
+    journal.join(&endpoint, &gossip, host.gate()).await?;
+    host.follow(journal.follower());
     if let Err(error) = host
         .register_sibling_topic(murm_sync::sync_overlay_topic(inference_space(host.graph())))
         .await
@@ -239,6 +240,7 @@ mod tests {
                     device: [0x75; 32],
                     run: [0x76; 32],
                     authority: bytes.clone(),
+                    persona: None,
                 },
             );
         let decoded = p2panda_core::Header::<RunExt>::decode(&header.encode()).unwrap();

@@ -244,7 +244,8 @@ impl DjinnResident {
                 .derive_keypair(resident_inference::INFERENCE_DATA_SALT)
                 .map_err(|error| error.to_string())?
                 .to_seed();
-            let local = works.inference_journal(key)?;
+            let local =
+                works.inference_journal(identity.master_public_key().to_bytes(), key)?;
             Some(match personal.as_ref() {
                 Some(host) => resident_inference::personal::open(
                     identity,

@@ -125,6 +125,7 @@ async fn host(
         blob_gc_every: Duration::from_secs(3600),
         retention: distillery::RetentionSettings::default(),
         bind: transport::BindIps::LOOPBACK,
+        redial_ceiling: murm_sync::REDIAL_CEILING,
     };
     authority
         .bind_resident(mesh_id, store, settings, accepted, move |space: Arc<TransportBlobSpace>| {

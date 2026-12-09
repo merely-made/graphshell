@@ -137,6 +137,9 @@ pub struct ResidentDistillery {
     /// already hold.
     author: Ed25519Keypair,
     mesh_id: [u8; 32],
+    /// The mesh door's personas, and those the owner named (D57).
+    #[cfg(feature = "inference-stages")]
+    accepted: (mesh::Accepted, Vec<[u8; 32]>),
     profile: String,
     mesh_root: PathBuf,
     #[cfg(feature = "inference")]
@@ -181,6 +184,19 @@ impl ResidentDistillery {
         if self.mesh_id != super::resident_inference::compute_space(personal.graph()) {
             return Err("automatic inference graph differs from the configured graph".into());
         }
+        // A graph's compute space takes the graph's personas at its door, as
+        // the graph's own door does, before its endpoint is announced (D57).
+        let (accepted, named) = self.accepted.clone();
+        let take = move |roster: &incipit_session::personal_sync::SyncRoster| {
+            accepted.replace(named.iter().chain(roster.subjects()).copied());
+        };
+        let mut changes = personal.roster_changes();
+        take(&changes.borrow_and_update());
+        armillary::tasks::spawn_tracked(async move {
+            while changes.changed().await.is_ok() {
+                take(&changes.borrow_and_update());
+            }
+        });
         self.resident
             .authority()
             .host()
@@ -581,16 +597,13 @@ impl ResidentDistillery {
         let composed_gpu = false;
         let facts = host_facts(composed_gpu)?;
 
+        // The door admits this profile's persona and those the owner named.
+        let named = lane.accepted_personas()?;
+        let accepted = mesh::Accepted::new(named.clone());
+        #[cfg(feature = "inference-stages")]
+        let door = (accepted.clone(), named);
         let mut resident = authority
-            // The personal mesh admits this persona's own devices only:
-            // Distillery always keeps the opener's persona, and no other is
-            // listed until the resident has a setting for it.
-            .bind_resident(
-                mesh_id,
-                store,
-                resident_settings(&lane, bind),
-                mesh::Accepted::default(),
-                move |space| {
+            .bind_resident(mesh_id, store, resident_settings(&lane, bind), accepted, move |space| {
                 let mut config = distillery::mesh_host::HostConfig::supervised(space);
                 config.policy = policy;
                 config.conditions = sensor;
@@ -647,6 +660,8 @@ impl ResidentDistillery {
             chronicle_revision: ChronicleRevision::new(1, 1, 1),
             author,
             mesh_id,
+            #[cfg(feature = "inference-stages")]
+            accepted: door,
             profile: profile_name,
             mesh_root,
             #[cfg(feature = "inference")]
@@ -725,6 +740,7 @@ impl ResidentDistillery {
     #[cfg(feature = "inference")]
     pub fn inference_journal(
         &self,
+        persona: [u8; 32],
         key: [u8; 32],
     ) -> Result<Arc<distillery::inference::durable::PersonaRunJournal<RedbBackend>>, String> {
         let device_path = self.inference_root.join("inference-device");
@@ -747,10 +763,14 @@ impl ResidentDistillery {
         };
         let backend = RedbBackend::open(self.inference_root.join("inference.redb"))
             .map_err(|error| error.to_string())?;
+        // The writers the mesh board lists for this persona (D68).
+        let writers = self.resident.authority().host().synced().writers();
         let journal = Arc::new(distillery::inference::durable::PersonaRunJournal::new(
             backend,
             self.inference_space,
-            &self.author,
+            mesh::MeshAuthor::in_process(&self.author),
+            persona,
+            writers,
             device,
             key,
         ));
@@ -1118,6 +1138,7 @@ fn resident_settings(lane: &DistilleryLaneSettings, bind: transport::BindIps) ->
             collect_after_checkpoint: lane.collect_after_checkpoint,
         },
         bind,
+        redial_ceiling: Duration::from_secs(lane.redial_ceiling_secs),
     }
 }
 
@@ -1307,6 +1328,8 @@ mod tests {
             erase_terminal_at_checkpoint: true,
             max_skew_ms: 0,
             trainer: None,
+            accept_personas: Vec::new(),
+            redial_ceiling_secs: 600,
         }
     }
 

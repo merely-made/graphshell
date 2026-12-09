@@ -539,6 +539,8 @@ mod tests {
                 erase_terminal_at_checkpoint: true,
                 max_skew_ms: 0,
                 trainer: None,
+                accept_personas: Vec::new(),
+                redial_ceiling_secs: 600,
             }),
             ..Default::default()
         };

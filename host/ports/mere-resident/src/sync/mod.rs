@@ -19,6 +19,7 @@ pub mod carriage;
 pub mod carriage_host;
 pub mod domain_graph;
 pub mod graph_keys;
+mod personal_door;
 pub mod personal_seals;
 pub mod personal_sync_host;
 pub mod receipts;
