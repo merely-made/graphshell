@@ -19,7 +19,7 @@ use mere::model::predicate_declarations::PREDICATE_DECLARATIONS_FACET;
 use mere::model::resource::TAGGED_WITH_IRI;
 use pandect::graph_placement::PlacementProfile;
 use pandect::product_codicil::TransferScope;
-use portolan::AcceptAll;
+use periplus::AcceptAll;
 use uuid::Uuid;
 
 use super::{
@@ -71,7 +71,7 @@ pub fn product_import_edits(
     for record in &target.resources {
         if !current.resources.contains(record) {
             edits.push(CapturedDelta::ReplaySetResourceRecordById {
-                resource_id: portolan::resource_id_from_canonical_iri(&record.canonical_iri)
+                resource_id: periplus::resource_id_from_canonical_iri(&record.canonical_iri)
                     .to_string(),
                 record: Some(record.clone()),
             });
@@ -274,7 +274,7 @@ pub fn filtered_snapshot(
                 .any(|facet| facet.facet == PREDICATE_DECLARATIONS_FACET)
         })
         .map(|resource| {
-            portolan::resource_id_from_canonical_iri(&resource.canonical_iri).to_string()
+            periplus::resource_id_from_canonical_iri(&resource.canonical_iri).to_string()
         })
         .collect();
     resource_ids.extend(
@@ -283,7 +283,7 @@ pub fn filtered_snapshot(
             .filter_map(|id| graph.get_node_key_by_id(*id))
             .flat_map(|key| graph.node_properties(key).unwrap_or_default())
             .map(|property| {
-                portolan::resource_id_from_canonical_iri(&property.predicate).to_string()
+                periplus::resource_id_from_canonical_iri(&property.predicate).to_string()
             })
             .filter(|id| declaration_ids.contains(id)),
     );
@@ -297,7 +297,7 @@ pub fn filtered_snapshot(
             }))
             .flat_map(|edge| edge.retained_assertions())
             .map(|statement| {
-                portolan::resource_id_from_canonical_iri(&statement.predicate).to_string()
+                periplus::resource_id_from_canonical_iri(&statement.predicate).to_string()
             })
             .filter(|id| declaration_ids.contains(id))
             .collect();
@@ -307,7 +307,7 @@ pub fn filtered_snapshot(
                 .iter()
                 .filter(|resource| {
                     resource_ids.contains(
-                        &portolan::resource_id_from_canonical_iri(&resource.canonical_iri)
+                        &periplus::resource_id_from_canonical_iri(&resource.canonical_iri)
                             .to_string(),
                     )
                 })
@@ -317,7 +317,7 @@ pub fn filtered_snapshot(
                     serde_json::from_str::<Vec<NodeProperty>>(&facet.value_json).unwrap_or_default()
                 })
                 .map(|property| {
-                    portolan::resource_id_from_canonical_iri(&property.predicate).to_string()
+                    periplus::resource_id_from_canonical_iri(&property.predicate).to_string()
                 })
                 .filter(|id| declaration_ids.contains(id)),
         );
@@ -329,7 +329,7 @@ pub fn filtered_snapshot(
     }
     snapshot.resources.retain(|resource| {
         resource_ids.contains(
-            &portolan::resource_id_from_canonical_iri(&resource.canonical_iri).to_string(),
+            &periplus::resource_id_from_canonical_iri(&resource.canonical_iri).to_string(),
         )
     });
     snapshot.resource_edges.retain(|edge| {
