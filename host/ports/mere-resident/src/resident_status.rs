@@ -123,6 +123,20 @@ pub struct ResidentEndpointsV1 {
 pub struct SyncStatusV1 {
     pub node_id: String,
     pub ticket: String,
+    /// How this device writes its personal graph (persona document D84);
+    /// absent from a resident built before it said, which was attested.
+    #[serde(default)]
+    pub keys: SyncKeysV1,
+}
+
+/// Attested: keys derived from this device's master. Listed: keys custody
+/// holds under the persona's documents.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncKeysV1 {
+    #[default]
+    Attested,
+    Listed,
 }
 
 /// The resident, as it reports itself.
@@ -161,6 +175,10 @@ pub struct ResidentStatusV1 {
     /// What the last unlock's certificate mint did, in words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ssh_certificate: Option<String>,
+    /// Why configured personal sync is not running: custody refused a graph
+    /// that opens listed (persona document D84, D87).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_stopped: Option<String>,
 }
 
 mod connections;

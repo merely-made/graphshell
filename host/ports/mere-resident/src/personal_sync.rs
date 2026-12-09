@@ -48,10 +48,24 @@ pub enum DeviceSyncError {
     Settings(#[from] OwnerSettingsError),
     #[error(transparent)]
     Host(#[from] PersonalSyncHostError),
+    #[error(transparent)]
+    Listed(#[from] crate::sync::listed_device::ListedError),
     #[error(
         "no personal graph is configured for profile {profile:?}; set sync.graph in {path} first"
     )]
     NoGraphConfigured { profile: String, path: String },
+}
+
+impl DeviceSyncError {
+    /// The refusal that stopped a listed graph's sync, when this is one: the
+    /// resident runs on without that sync and says why (persona document
+    /// D84, D87).
+    pub fn listed_refusal(&self) -> Option<&crate::sync::listed_device::ListedError> {
+        match self {
+            Self::Listed(error) | Self::Host(PersonalSyncHostError::Listed(error)) => Some(error),
+            _ => None,
+        }
+    }
 }
 
 /// A node to author into the graph as the host starts.
@@ -119,9 +133,11 @@ pub struct PersonalSyncStarted {
 }
 
 /// Start personal sync for a profile, or return `None` when the owner has not
-/// enabled it.
+/// enabled it. With `listed`, the graph opens listed whenever that custody
+/// holds this persona's documents, and stays listed (persona document D84).
 pub async fn start<P: IdentityProvider + ?Sized>(
     identity: &P,
+    listed: Option<crate::sync::listed_device::ListedCustody>,
     app_dir: &Path,
     vault_dir: &Path,
     profile: &ProfileId,
@@ -150,6 +166,15 @@ pub async fn start<P: IdentityProvider + ?Sized>(
             .join("personal-sync")
             .join(format!("{}.redb", owner_settings::hex32(&graph)))
     });
+    let device = match listed {
+        Some(custody) => custody.open(graph, &store_path)?,
+        None => None,
+    };
+    tracing::info!(
+        listed = device.is_some(),
+        "personal graph opens {}",
+        if device.is_some() { "listed" } else { "attested" }
+    );
     let blob_scope = transport::BlobScope::new(graph);
     // The graph's scope is the resident's own: no door application may claim it.
     blob_custody
@@ -234,26 +259,28 @@ pub async fn start<P: IdentityProvider + ?Sized>(
     }
     let sole_creator = sync.encrypted && peer_tickets.is_empty()
         && paired_nodes.is_empty() && roots.len() == 1;
-    let host = Arc::new(
-        PersonalSyncHost::open_with_blob_custody(
-            identity,
-            PersonalSyncHostConfig {
-                graph,
-                store_path,
-                roster: SyncRoster::new(roots),
-                selection,
-                peer_tickets,
-                peer_hints,
-                paired_nodes: paired_nodes.clone(),
-                relay_urls: relays,
-                bind: transport::BindIps::WILDCARD,
-                mdns: Some(murm_sync::overlay::MdnsDiscoveryMode::Active),
-            },
-            blob_custody.blobs(),
-            blob_custody.authorizer(),
-        )
-        .await?,
-    );
+    let config = PersonalSyncHostConfig {
+        graph,
+        store_path,
+        roster: SyncRoster::new(roots),
+        selection,
+        peer_tickets,
+        peer_hints,
+        paired_nodes: paired_nodes.clone(),
+        relay_urls: relays,
+        bind: transport::BindIps::WILDCARD,
+        mdns: Some(murm_sync::overlay::MdnsDiscoveryMode::Active),
+    };
+    let (blobs, authorizer) = (blob_custody.blobs(), blob_custody.authorizer());
+    let host = Arc::new(match &device {
+        Some(device) => {
+            PersonalSyncHost::open_listed_with_blob_custody(
+                identity, device, config, blobs, authorizer,
+            )
+            .await?
+        },
+        None => PersonalSyncHost::open_with_blob_custody(identity, config, blobs, authorizer).await?,
+    });
     // A first device can serve an encrypted domain as soon as startup returns.
     // The pairing watcher runs later. Devices with peers retain the normal
     // reconciliation window to discover the existing group before creating one.

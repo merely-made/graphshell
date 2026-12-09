@@ -58,7 +58,7 @@ use mere_resident::resident_services::ServiceReport;
 use mere_resident::resident_status::{
     self, RESIDENT_CONTROL_ROUTE, RESIDENT_STATUS_ROUTE,
     ResidentControlEndpoint, ResidentEndpointsV1, ResidentStatusEndpoint, ResidentStatusSource,
-    ResidentStatusV1, STATUS_SCHEMA, StartupUnlockV1, StopSignal, SyncStatusV1,
+    ResidentStatusV1, STATUS_SCHEMA, StartupUnlockV1, StopSignal, SyncKeysV1, SyncStatusV1,
 };
 #[cfg(feature = "personal-sync")]
 use mere_resident::settings::{self as owner_settings, SyncOverrides};
@@ -831,8 +831,13 @@ fn report_pairing_facts(args: &Args) -> Result<String, String> {
     let data_root =
         device_sync::resolve_data_root(&app_dir, &args.vault_dir, args.data_root.clone())
             .map_err(|error| error.to_string())?;
+    let listed = mere_resident::sync::listed_device::ListedCustody {
+        custody: Arc::clone(&custody.host),
+        wallet: custody.host.wallet_dir().unwrap_or_else(|| data_root.clone()),
+    };
     let facts = pairing::pairing_facts(
         custody.host.as_ref(),
+        Some(&listed),
         &app_dir,
         &profile_id,
         Some(&data_root),
@@ -1049,6 +1054,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         services: None,
         profile_mismatch: None,
         ssh_certificate: None,
+        sync_stopped: None,
     })
     .with_events(events.clone());
     let stop = StopSignal::default();
@@ -1237,8 +1243,14 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         let allowlist = AllowedExtensions::default()
             .with_additional(&std::env::var(EXTRA_EXTENSIONS_ENV).unwrap_or_default());
         #[cfg(feature = "personal-sync")]
-        let (supplemental_cards, device_directory, personal_sync_host) = match device_sync::start(
+        let listed = mere_resident::sync::listed_device::ListedCustody {
+            custody: Arc::clone(&personae),
+            wallet: personae.wallet_dir().unwrap_or_else(|| data_root.clone()),
+        };
+        #[cfg(feature = "personal-sync")]
+        let started = match device_sync::start(
             personae.as_ref(),
+            Some(listed),
             &app_dir,
             &args.vault_dir,
             &profile_id,
@@ -1249,13 +1261,33 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             args.blob_actions,
             resident.blobs(),
         )
-        .await?
+        .await
         {
+            Ok(started) => started,
+            // Persona document D87: run on without that graph's sync, and say why.
+            Err(error) => match error.listed_refusal() {
+                Some(refusal) => {
+                    tracing::warn!(%refusal, "custody refused the listed personal graph; sync is off");
+                    let reason = refusal.to_string();
+                    status.update(|status| status.sync_stopped = Some(reason));
+                    None
+                },
+                None => return Err(error.into()),
+            },
+        };
+        #[cfg(feature = "personal-sync")]
+        let (supplemental_cards, device_directory, personal_sync_host) = match started {
             Some(started) => {
+                let keys = if started.host.is_listed() {
+                    SyncKeysV1::Listed
+                } else {
+                    SyncKeysV1::Attested
+                };
                 status.update(|status| {
                     status.sync = Some(SyncStatusV1 {
                         node_id: started.node_id.clone(),
                         ticket: started.ticket.clone(),
+                        keys,
                     })
                 });
                 (Some(started.surface), started.directory, Some(started.host))

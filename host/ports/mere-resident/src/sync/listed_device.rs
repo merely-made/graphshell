@@ -39,6 +39,29 @@ pub enum ListedError {
     },
 }
 
+/// A device's custody host and wallet, where its graphs may open listed.
+#[derive(Clone)]
+pub struct ListedCustody {
+    pub custody: Arc<dyn ResidentCustody>,
+    pub wallet: PathBuf,
+}
+
+impl ListedCustody {
+    /// [`ListedDevice::open`] for `graph`, whose store is at `store_path`.
+    pub fn open(
+        &self,
+        graph: [u8; 32],
+        store_path: &Path,
+    ) -> Result<Option<ListedDevice>, ListedError> {
+        ListedDevice::open(
+            Arc::clone(&self.custody),
+            self.wallet.clone(),
+            graph,
+            store_path,
+        )
+    }
+}
+
 /// This device as a listed writer of one graph.
 #[derive(Clone)]
 pub struct ListedDevice {
