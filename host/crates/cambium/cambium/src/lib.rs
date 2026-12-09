@@ -343,8 +343,8 @@ pub use reading_find::{
     ReadEvent, ReadFind, find_failed, find_field, find_key, find_row, find_status, is_find_shortcut,
 };
 pub use reading_toolbar::{
-    ReadCommand, RelationshipPreviewCommand, read_toolbar, read_toolbar_with_trailing,
-    relationship_preview,
+    ReadCommand, ReadIdentity, RelationshipPreviewCommand, read_toolbar,
+    read_toolbar_with_identity, read_toolbar_with_trailing, relationship_preview,
 };
 pub mod scope_navigation;
 

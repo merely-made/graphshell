@@ -150,6 +150,13 @@
 .cambium-scope-location { display:flex; align-items:center; flex:1 1 0; min-width:0; --app-region:no-drag; }
 .cambium-scope-location > .cambium-scope-trail { flex:1 1 0; }
 .read-header-trailing { display:flex; align-items:center; margin-left:auto; }
+/* A page's identity leads its reading header: mark, title, host. It takes the
+   free width and gives it up first, and under its basis the controls wrap. */
+.read-identity { display:flex; align-items:center; gap:6px; flex:1 1 96px; min-width:0; overflow:hidden; padding-inline:6px; font-size:var(--shell-label-size, 12px); }
+.read-identity-emblem { flex:none; padding:0 5px; border:1px solid var(--shell-rule, currentColor); border-radius:3px; font-size:11px; line-height:16px; opacity:0.8; }
+.read-identity-warn { color:var(--tabard-color-danger, currentColor); border-color:currentColor; opacity:1; }
+.read-identity-title { flex:0 1 auto; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.read-identity-host { flex:0 2 auto; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; opacity:0.72; }
 .cambium-document-rail .tab-close { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; min-width:22px; min-height:20px; margin-left:5px; }
 
 .cambium-document-rail .frisket-tabbar[role=tablist] { height:26px; padding:0; background:transparent; }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `ReadIdentity` and `read_toolbar_with_identity`: a reading header led by
+  the page's mark, title and host (`.read-identity`), ahead of Aa, Find and the
+  host's trailing controls. The identity takes the header's free width and
+  truncates first; `read_toolbar_with_trailing` is unchanged.
 - Add `InputVector::changed_since`, the dependencies new or changed against a
   previous vector (by source, owner incarnation and domain), and
   `CompositionInputQueue::has_gap`, true once mutation records were dropped or
