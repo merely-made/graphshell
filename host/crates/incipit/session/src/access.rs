@@ -112,20 +112,38 @@ pub fn record_access(
 
 /// Append one complete observation to the derived node cache. Duplicate stable
 /// record ids are idempotent. The caller separately saves the same record as
-/// the append-only Eidetic authority.
+/// the append-only Eidetic authority. The record's address is the node's
+/// current URL; use [`record_observation_at`] when the visit was to another
+/// address.
 pub fn record_observation(
     graph: &mut Graph,
     key: NodeKey,
     observation: &AccessObservation,
 ) -> Result<(AccessRecord, bool), AccessError> {
-    let node_id = graph
-        .get_node(key)
-        .map(|node| node.id)
-        .ok_or(AccessError::UnknownNode)?;
     let address = graph
         .get_node(key)
         .map(|node| node.url().to_string())
         .ok_or(AccessError::UnknownNode)?;
+    record_observation_at(graph, key, observation, &address)
+}
+
+/// Append one observation of `address`, the address that was visited, to the
+/// node's access history. A node's current URL moves on when a typed address
+/// replaces its page (synthesis D13, D27), so a visit to an earlier page keeps
+/// the address it really had instead of taking the node's current one. The
+/// node must exist; its id is the record's container. Duplicate record ids are
+/// idempotent.
+pub fn record_observation_at(
+    graph: &mut Graph,
+    key: NodeKey,
+    observation: &AccessObservation,
+    address: &str,
+) -> Result<(AccessRecord, bool), AccessError> {
+    let node_id = graph
+        .get_node(key)
+        .map(|node| node.id)
+        .ok_or(AccessError::UnknownNode)?;
+    let address = address.to_string();
     let mut history = access_history(graph, key)?;
     let record = AccessRecord {
         record_id: observation.record_id,
