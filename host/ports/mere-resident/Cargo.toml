@@ -299,6 +299,8 @@ required-features = ["distillery-chronicle-receipt-host"]
 windows = { version = "0.62", features = ["Win32_Security", "Win32_System_StationsAndDesktops", "Win32_UI_Input_Ime"] }
 
 [dev-dependencies]
+# Test personas with signed documents, for the mesh door test.
+mesh = { workspace = true, features = ["fixtures"] }
 # The bounded cross-source fixture imports a pinned layered checkpoint.
 esp.workspace = true
 # This package with `passphrase-fd`, so the binary the tests spawn reads the

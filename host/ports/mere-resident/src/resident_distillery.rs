@@ -775,6 +775,11 @@ impl ResidentDistillery {
         self.resident.authority()
     }
 
+    /// The mesh's transport, to introduce a peer to directly.
+    pub fn transport(&self) -> &Arc<murm_sync::IrohOverlay> {
+        self.resident.transport()
+    }
+
     /// Clone the resident-owned Chronicle source for first-party route
     /// assembly. The clone carries source state only; each admitted route
     /// factory still creates its own session-bound endpoint.
