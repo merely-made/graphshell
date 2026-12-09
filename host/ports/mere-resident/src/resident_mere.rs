@@ -2895,6 +2895,7 @@ mod tests {
                 "fixture",
                 &bytes,
                 &crate::authority_guest::component_hash(&bytes),
+                authority_host::Budget::default(),
             )
             .unwrap(),
         );
