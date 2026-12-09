@@ -16,7 +16,7 @@ use super::*;
 const GRAPH: [u8; 32] = [0xa1; 32];
 
 /// An in-process custody host and its wallet under `root`, nothing published.
-fn custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
+pub(crate) fn custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
     let master = Ed25519Keypair::from_seed([0xa2; 32]);
     let chain = personae::carry::PersonaChainRoot(master.public_key().to_bytes());
     let wallet = root.join("wallet");
@@ -38,7 +38,7 @@ fn custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
 }
 
 /// Custody holds the persona's documents once this device publishes any.
-fn publish_elsewhere(host: &Arc<dyn ResidentCustody>, wallet: &Path) {
+pub(crate) fn publish_elsewhere(host: &Arc<dyn ResidentCustody>, wallet: &Path) {
     let master = host.master_public_key().to_bytes();
     let entry = DeviceEntry {
         label: "mesh".into(),

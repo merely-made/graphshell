@@ -21,6 +21,15 @@ use tokio::sync::watch;
 
 type Follower = Box<dyn Fn() -> bool + Send + Sync>;
 
+/// An attested device's offer at `graph`'s door: its attestation.
+pub(crate) fn attested_offer<P: IdentityProvider + ?Sized>(
+    identity: &P,
+    graph: [u8; 32],
+) -> Result<Offered, IdentityError> {
+    let attestation = identity.attest_derived_key(&personal_graph_identity_salt(graph))?;
+    Ok(Offered::Proof(personal_graph_proof(&attestation)))
+}
+
 /// The gate, the roster it reads, and the lanes judged when it changes.
 pub(crate) struct PersonalGraphDoor {
     roster: Arc<RwLock<SyncRoster>>,
@@ -30,32 +39,25 @@ pub(crate) struct PersonalGraphDoor {
 }
 
 impl PersonalGraphDoor {
-    /// The door for `graph`: personas `roster` admits, with this device's
-    /// attestation as its offer.
-    pub(crate) fn open<P: IdentityProvider + ?Sized>(
-        identity: &P,
-        graph: [u8; 32],
-        roster: SyncRoster,
-    ) -> Result<Self, IdentityError> {
-        let attestation = identity.attest_derived_key(&personal_graph_identity_salt(graph))?;
-        let offer = personal_graph_proof(&attestation);
+    /// The door for `graph`: personas `roster` admits, with `offer` as this
+    /// device's: its attestation, or its persona's documents when listed.
+    pub(crate) fn open(offer: Offered, graph: [u8; 32], roster: SyncRoster) -> Self {
         let live = Arc::new(RwLock::new(roster.clone()));
         let (rule, proof) = (Arc::clone(&live), Arc::clone(&live));
         let accepts = move |id: &Uuid, master: &[u8; 32]| {
             *id == insigne::persona_uuid(master) && read(&rule).admits(master)
         };
-        let gate = DocumentGate::new(Directory::new(), accepts, move || {
-            Offered::Proof(offer.clone())
-        })
-        .with_proof(move |peer, bytes| {
-            personal_graph_proof_admits(graph, &read(&proof), peer.to_bytes(), bytes)
-        });
-        Ok(Self {
+        let gate = DocumentGate::new(Directory::new(), accepts, move || offer.clone()).with_proof(
+            move |peer, bytes| {
+                personal_graph_proof_admits(graph, &read(&proof), peer.to_bytes(), bytes)
+            },
+        );
+        Self {
             roster: live,
             gate: Arc::new(gate),
             followers: Mutex::new(Vec::new()),
             changes: watch::Sender::new(roster),
-        })
+        }
     }
 
     pub(crate) fn gate(&self) -> Arc<DocumentGate> {

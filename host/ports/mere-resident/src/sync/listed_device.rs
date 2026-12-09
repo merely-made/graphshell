@@ -196,4 +196,4 @@ impl ListedDevice {
 
 #[cfg(test)]
 #[path = "listed_device_tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -18,7 +18,7 @@ use murm_sync::{
     DocumentGate, IrohOverlay, JoinedSpace, KnownPeer, OverlayHost, SyncHooksList, SyncStatus,
     sync_overlay_topic,
 };
-use personae::IdentityProvider;
+use personae::{CarrierKeypair, DerivedKeypair, DeviceKeypair, IdentityProvider};
 use std::sync::Arc;
 use stickleback::JoinError;
 
@@ -33,6 +33,7 @@ use uuid::Uuid;
 use crate::door::browser_host::now_ms;
 use crate::sync::graph_keys::{GraphKeyError, GraphKeyGroup};
 use crate::sync::graph_seats::{Seats, sealing_roots};
+use crate::sync::listed_device::{ListedDevice, ListedError};
 use incipit_session::transfer_offer::{TransferOfferV1, offers_in, transfer_offer_rule};
 
 use crate::door::identity_endpoint::{
@@ -113,6 +114,23 @@ pub enum PersonalSyncHostError {
     Transport(String),
     #[error("personal-sync store path has no parent")]
     MissingStoreParent,
+    #[error(transparent)]
+    Listed(#[from] ListedError),
+}
+
+/// The key this device's transport binds for one graph.
+enum TransportKey {
+    Attested(DerivedKeypair),
+    Listed(DeviceKeypair),
+}
+
+impl TransportKey {
+    fn public(&self) -> [u8; 32] {
+        match self {
+            Self::Attested(key) => key.keypair().public_key().to_bytes(),
+            Self::Listed(key) => key.keypair().public_key().to_bytes(),
+        }
+    }
 }
 
 /// Durable replica, live space sync sessions, and transport kept by the device host.
@@ -150,6 +168,8 @@ pub struct PersonalSyncHost {
     sibling_topics: Mutex<Vec<[u8; 32]>>,
     /// The door every lane on this graph's space joins behind (D64).
     door: super::personal_door::PersonalGraphDoor,
+    /// Whether this device writes the graph listed under its persona (D84).
+    listed: bool,
     /// Deterministic failure injection for key-transition rollback tests.
     #[cfg(test)]
     fail_next_key_author: std::sync::atomic::AtomicBool,
@@ -158,6 +178,23 @@ pub struct PersonalSyncHost {
 impl PersonalSyncHost {
     pub async fn open<P: IdentityProvider + ?Sized>(
         identity: &P,
+        config: PersonalSyncHostConfig,
+    ) -> Result<Self, PersonalSyncHostError> {
+        Self::open_owning(identity, None, config).await
+    }
+
+    /// Open the graph as `device`, listed under its persona (D84).
+    pub async fn open_listed<P: IdentityProvider + ?Sized>(
+        identity: &P,
+        device: &ListedDevice,
+        config: PersonalSyncHostConfig,
+    ) -> Result<Self, PersonalSyncHostError> {
+        Self::open_owning(identity, Some(device), config).await
+    }
+
+    async fn open_owning<P: IdentityProvider + ?Sized>(
+        identity: &P,
+        listed: Option<&ListedDevice>,
         config: PersonalSyncHostConfig,
     ) -> Result<Self, PersonalSyncHostError> {
         let blob_root = config.store_path.with_extension("blobs");
@@ -179,7 +216,7 @@ impl PersonalSyncHost {
             {
                 authority.retain(scope, hash);
             }
-            Self::open_with_blob_custody(identity, config, blobs.clone(), authority).await
+            Self::open_as(identity, listed, config, blobs.clone(), authority).await
         }
         .await;
         match opened {
@@ -205,6 +242,30 @@ impl PersonalSyncHost {
         blobs: Arc<BlobStore>,
         blob_authority: BlobReadAuthorizer,
     ) -> Result<Self, PersonalSyncHostError> {
+        Self::open_as(identity, None, config, blobs, blob_authority).await
+    }
+
+    /// [`Self::open_with_blob_custody`], as `device` listed under its persona.
+    pub async fn open_listed_with_blob_custody<P: IdentityProvider + ?Sized>(
+        identity: &P,
+        device: &ListedDevice,
+        config: PersonalSyncHostConfig,
+        blobs: Arc<BlobStore>,
+        blob_authority: BlobReadAuthorizer,
+    ) -> Result<Self, PersonalSyncHostError> {
+        Self::open_as(identity, Some(device), config, blobs, blob_authority).await
+    }
+
+    /// Listed, the transport binds the graph's carrier key, the replica
+    /// writes as the graph's listed writer, the key group holds a listed
+    /// seat, and the door offers the persona's documents (D72, D73, D78).
+    async fn open_as<P: IdentityProvider + ?Sized>(
+        identity: &P,
+        listed: Option<&ListedDevice>,
+        config: PersonalSyncHostConfig,
+        blobs: Arc<BlobStore>,
+        blob_authority: BlobReadAuthorizer,
+    ) -> Result<Self, PersonalSyncHostError> {
         let parent = config
             .store_path
             .parent()
@@ -213,8 +274,13 @@ impl PersonalSyncHost {
             PersonalSyncHostError::Store(muniment::StoreError::Backend(error.to_string()))
         })?;
         let backend = RedbBackend::open(&config.store_path)?;
-        let transport_key =
-            identity.derived_keypair(&personal_graph_identity_salt(config.graph))?;
+        let transport_key = match listed {
+            Some(device) => TransportKey::Listed(device.carrier()?),
+            None => TransportKey::Attested(
+                identity.derived_keypair(&personal_graph_identity_salt(config.graph))?,
+            ),
+        };
+        let transport_public = transport_key.public();
         // The host knows which device it is; callers should not have to say so.
         // Leaving this to the caller is what makes an addressed-object filter
         // quietly inert, which is worse than absent because the lane still
@@ -222,26 +288,53 @@ impl PersonalSyncHost {
         // governs how a carrier node behaves when its facet is *not* selected,
         // so gating the rule on the lane would disable exactly the case it is
         // for. One carrier class exists today; a second composes here.
-        let device = hex(&transport_key.public_key().to_bytes());
+        let device = hex(&transport_public);
         let selection = config
             .selection
             .with_local_device(&device)
             .with_synthetic_addresses([transfer_offer_rule()]);
-        let mut replica = PersonalGraphReplica::for_identity(
-            backend,
-            config.graph,
-            identity,
-            config.roster.clone(),
-            selection,
-        )?;
+        let writer = listed.map(ListedDevice::writer).transpose()?;
+        let presented = listed.map(ListedDevice::documents).transpose()?;
+        let mut replica = match &writer {
+            Some(writer) => PersonalGraphReplica::for_writer(
+                backend,
+                config.graph,
+                writer.clone(),
+                config.roster.clone(),
+                selection,
+            ),
+            None => PersonalGraphReplica::for_identity(
+                backend,
+                config.graph,
+                identity,
+                config.roster.clone(),
+                selection,
+            )?,
+        };
+        // In the log before anything this writer authors, so peers can tell
+        // whose it is (D73). Sync carries it; nothing needs publishing yet.
+        if let Some(presented) = &presented {
+            replica
+                .present(presented.persona.clone(), presented.device.clone())
+                .await?;
+        }
         // Beside the graph store and named for the same graph, so the two
         // halves of one device's state cannot be moved apart by accident.
         // Beside the graph and its blobs, named for the same graph. Sealed by
         // Personae under a per-graph derivation, because it holds long-term
         // private keys and ratchet state.
         let key_root = config.store_path.with_extension("keys");
-        let opened = GraphKeyGroup::open(identity, config.graph, &key_root)
-            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
+        let opened = match listed.zip(writer.as_ref()) {
+            // Apart from the attested seat's, which stays for history (D85).
+            Some((device, writer)) => GraphKeyGroup::open_listed(
+                writer,
+                &device.agreement()?,
+                config.graph,
+                &config.store_path.with_extension("listed-keys"),
+            ),
+            None => GraphKeyGroup::open(identity, config.graph, &key_root),
+        }
+        .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
         let mut key_group = opened.group;
         // Catch up on whatever the lane already said about keys. This runs
         // before anything is projected, because until it does this device may
@@ -295,11 +388,11 @@ impl PersonalSyncHost {
         // a sibling reaches bytes through the pairing it already has. Without
         // it the lane replicated `ObserveBlobAvailability` records saying which
         // device held which blob, and offered no way to ask for one.
-        let carrier = IrohTransport::builder_for(&transport_key).scoped_blobs(
-            &blobs,
-            blob_scope,
-            blob_authority.clone(),
-        );
+        let carrier = match &transport_key {
+            TransportKey::Attested(key) => IrohTransport::builder_for(key),
+            TransportKey::Listed(key) => IrohTransport::builder_for(key),
+        }
+        .scoped_blobs(&blobs, blob_scope, blob_authority.clone());
         let overlay = sync_overlay_topic(config.graph);
         let network = OverlayHost::bind(
             carrier,
@@ -317,7 +410,7 @@ impl PersonalSyncHost {
         // bind. If the transport ever named itself differently, offers would be
         // filtered against an identity no peer addresses, and the symptom would
         // be an empty inbox rather than an error.
-        if network.local_peer_id().to_bytes() != transport_key.public_key().to_bytes() {
+        if network.local_peer_id().to_bytes() != transport_public {
             return Err(PersonalSyncHostError::Transport(format!(
                 "transport bound as {} but this device addresses itself as {device}",
                 hex(&network.local_peer_id().to_bytes())
@@ -354,8 +447,12 @@ impl PersonalSyncHost {
             .space_parts()
             .ok_or_else(|| PersonalSyncHostError::Transport("gossip is unavailable".into()))?;
         // The roster's personas only, asked at the door before sync (D57).
+        let offer = match presented {
+            Some(presented) => murm_sync::Offered::Documents(presented),
+            None => super::personal_door::attested_offer(identity, graph)?,
+        };
         let door =
-            super::personal_door::PersonalGraphDoor::open(identity, graph, config.roster.clone())?;
+            super::personal_door::PersonalGraphDoor::open(offer, graph, config.roster.clone());
         let joined = JoinedSpace::join_gated::<_, u64, _, _, _>(
             &endpoint,
             &gossip,
@@ -394,7 +491,10 @@ impl PersonalSyncHost {
         .await?;
 
         let members = key_group.members().map_err(key_error)?;
-        let own_root = identity.master_public_key().to_bytes();
+        let own_root = listed.map_or_else(
+            || identity.master_public_key().to_bytes(),
+            ListedDevice::master,
+        );
         let seats = Seats::read(graph, &caught_up, &writers);
         let (current_roots, historical_roots) =
             sealing_roots(&seats, &members, key_group.member(), own_root);
@@ -419,12 +519,13 @@ impl PersonalSyncHost {
             owns_blob_store: false,
             blob_authority,
             blob_scope,
-            own_root: identity.master_public_key().to_bytes(),
+            own_root,
             key_group: Mutex::new(key_group),
             keys,
             seals,
             sibling_topics: Mutex::new(Vec::new()),
             door,
+            listed: listed.is_some(),
             #[cfg(test)]
             fail_next_key_author: std::sync::atomic::AtomicBool::new(false),
         };
@@ -890,6 +991,12 @@ impl PersonalSyncHost {
     /// callers that are about to move bytes check this first.
     pub async fn serves_blobs(&self) -> bool {
         self.replica.lock().await.serves_blob_availability()
+    }
+
+    /// Whether this device writes the graph listed under its persona, rather
+    /// than attested (D84).
+    pub fn is_listed(&self) -> bool {
+        self.listed
     }
 
     /// Whether this device can read sealed operations on this graph.
@@ -1499,6 +1606,10 @@ mod roster_tests;
 #[cfg(test)]
 #[path = "personal_sync_host/door_tests.rs"]
 mod door_tests;
+
+#[cfg(test)]
+#[path = "personal_sync_host/listed_tests.rs"]
+mod listed_tests;
 
 #[cfg(test)]
 mod tests {
