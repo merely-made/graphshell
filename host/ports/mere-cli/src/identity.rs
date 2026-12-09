@@ -67,7 +67,7 @@ pub fn declaration() -> AppDeclaration {
 pub type Identity = Arc<dyn Signer + Send + Sync>;
 
 /// The custodian's persona, or the seed file a test build names.
-pub fn identity(seed: Option<&Path>) -> Result<Identity> {
+pub fn identity(seed: Option<&Path>, device_label: Option<&str>) -> Result<Identity> {
     if let Some(path) = seed {
         return seeded(path);
     }
@@ -77,7 +77,7 @@ pub fn identity(seed: Option<&Path>) -> Result<Identity> {
         Duration::from_secs(10),
     )
     .map_err(|error| anyhow::anyhow!("the custodian is not available: {error}"))?;
-    Ok(Arc::new(identity))
+    Ok(Arc::new(identity.with_device_label(device_label.map(str::to_owned))))
 }
 
 #[cfg(feature = "test-identity")]

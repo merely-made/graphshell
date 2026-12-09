@@ -121,6 +121,11 @@ pub enum OwnerSettingsError {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct OwnerSettings {
+    /// This machine's name for custody. It names the device identity the
+    /// first time an app asks; until one is set, what needs a device key
+    /// says so (persona document D97).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_label: Option<String>,
     /// External projections this profile permits applications to offer. Each
     /// entry grants a provider route and separately names its allowed viewers.
     /// Empty admits no providers. Loaded on restart; neither provider nor viewer
@@ -1336,6 +1341,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("settings").join("work.json");
         let mut settings = OwnerSettings {
+            device_label: None,
             projection_providers: Vec::new(),
             applications: None,
             refused_applications: Vec::new(),

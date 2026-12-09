@@ -155,7 +155,7 @@ impl InvitationParty for castellan_client::custody_identity::CustodyIdentity {
             agree: false,
             services: Vec::new(),
         };
-        let published = (self.publish_device_entries(*persona.as_uuid(), None, vec![entry]))
+        let published = (self.publish_device_entries(*persona.as_uuid(), self.device_label(), vec![entry]))
             .map_err(|error| format!("publish this device's carrier: {error}"))?;
         this_device(published.persona, published.devices, published.tag)
     }
@@ -163,7 +163,7 @@ impl InvitationParty for castellan_client::custody_identity::CustodyIdentity {
     fn carrier(&self, label: &str) -> Result<personae::DeviceKeypair, String> {
         use personae::{DeviceKeyProvider, IdentityProvider};
         let persona = personae::PersonaId::for_master(&self.master_public_key().to_bytes());
-        (self.device_keys(None).device_carrier(persona, label.as_bytes()))
+        (self.device_keys(self.device_label()).device_carrier(persona, label.as_bytes()))
             .map_err(|error| format!("this device's carrier: {error}"))
     }
 }

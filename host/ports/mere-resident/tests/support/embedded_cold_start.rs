@@ -37,7 +37,9 @@ async fn cold_encrypted_owner_child() {
     castellan::custody::wallet::ensure_wallet_state(&root, owner(), "first device").unwrap();
     let app_dir = default_app_dir();
     assert!(app_dir.starts_with(&root));
+    // The first device names itself, or it holds no device key (D97).
     let owner = OwnerSettings {
+        device_label: Some("first device".into()),
         sync: Some(SyncSettings {
             graph: "encrypted-first-device".into(),
             encrypted: true,

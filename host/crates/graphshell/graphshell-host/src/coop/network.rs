@@ -23,13 +23,14 @@ pub fn profile() -> ProfileRef {
         revision: 1,
     }
 }
-pub fn identity() -> Result<Arc<CustodyIdentity>, String> {
+/// The custody identity, naming this machine `device_label` (D97).
+pub fn identity(device_label: Option<String>) -> Result<Arc<CustodyIdentity>, String> {
     CustodyIdentity::connect_declared_timeout(
         graphshell_door::declaration::APP,
         graphshell_door::declaration::declaration(),
         std::time::Duration::from_secs(10),
     )
-    .map(Arc::new)
+    .map(|identity| Arc::new(identity.with_device_label(device_label)))
         .map_err(|e| format!("identity pending: {e}"))
 }
 /// Bind a real run's carrier: every interface, no relay.

@@ -824,6 +824,9 @@ fn report_pairing_facts(args: &Args) -> Result<String, String> {
     let custody = cli_custody(args)?;
     let profile_id = custody.host.current_profile_id();
     let app_dir = owner_settings::default_app_dir();
+    let owner = owner_settings::OwnerSettings::load(&owner_settings::settings_path(&app_dir, &profile_id))
+        .map_err(|error| error.to_string())?;
+    custody.host.name_device(owner.device_label);
     // The data root is where the key group's sealed session lives, so passing
     // it is what makes the pre-key appear in these facts. Resolving it the
     // same way the resident host does keeps the two from disagreeing about
@@ -1128,6 +1131,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         device_sync::resolve_data_root(&app_dir, &args.vault_dir, args.data_root.clone())?;
     let owner =
         owner_settings::OwnerSettings::load(&owner_settings::settings_path(&app_dir, &profile_id))?;
+    personae.name_device(owner.device_label.clone());
     // Declared applications receive what their declaration names and these
     // grants allow (capability door plan, M1).
     let application_grants = owner.application_grants()?;

@@ -68,8 +68,9 @@ impl ListedDevice {
         graph: [u8; 32],
     ) -> Result<Self, ListedError> {
         let master = custody.master_public_key().to_bytes();
+        let named = custody.device_label();
         let device = Self {
-            keys: ResidentDeviceKeys::new(custody, wallet, None),
+            keys: ResidentDeviceKeys::new(custody, wallet, named),
             persona: PersonaId::for_master(&master),
             master,
             label: personal_graph_device_label(graph),

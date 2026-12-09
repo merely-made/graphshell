@@ -164,7 +164,7 @@ impl coop::InvitationParty for ResidentParty {
             services: Vec::new(),
         };
         let published = (self.custody)
-            .publish_device_entries(&self.wallet(), self.persona(), None, &[entry])
+            .publish_device_entries(&self.wallet(), self.persona(), self.custody.device_label().as_deref(), &[entry])
             .map_err(|refusal| format!("publish this device's carrier: {refusal}"))?;
         graphshell_host::invitation::this_device(published.persona, published.devices, published.tag)
     }
@@ -174,7 +174,7 @@ impl coop::InvitationParty for ResidentParty {
         let keys = dramatis_resident::custody_host::ResidentDeviceKeys::new(
             Arc::clone(&self.custody),
             self.wallet(),
-            None,
+            self.custody.device_label(),
         );
         (keys.device_carrier(self.persona(), label.as_bytes()))
             .map_err(|error| format!("this device's carrier: {error}"))

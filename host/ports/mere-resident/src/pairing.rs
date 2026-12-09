@@ -227,6 +227,7 @@ mod tests {
     fn configured(directory: &Path) -> PathBuf {
         let path = owner_settings::settings_path(directory, &profile());
         OwnerSettings {
+            device_label: None,
             projection_providers: Vec::new(),
             applications: None,
             refused_applications: Vec::new(),
@@ -303,6 +304,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = owner_settings::settings_path(directory.path(), &profile());
         OwnerSettings {
+            device_label: None,
             projection_providers: Vec::new(),
             applications: None,
             refused_applications: Vec::new(),
