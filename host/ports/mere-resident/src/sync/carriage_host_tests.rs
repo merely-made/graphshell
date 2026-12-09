@@ -14,7 +14,12 @@ use personae::Ed25519Keypair;
 
 mod lane {
     use super::*;
-    use personae::InMemoryProvider;
+    use personae::{InMemoryDeviceKeys, PersonaId};
+
+    /// The persona every single-device carriage test keys under.
+    fn persona() -> PersonaId {
+        PersonaId::for_master(&[0x84; 32])
+    }
 
     const GRAPH: [u8; 32] = [0x81; 32];
 
@@ -46,11 +51,12 @@ mod lane {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_peer_recovers_a_live_slot_and_supersession_replaces_it() {
         let directory = tempfile::tempdir().unwrap();
-        let wallet_device = InMemoryProvider::from_seed([0x85; 32]);
-        let replica_device = InMemoryProvider::from_seed([0x86; 32]);
+        let wallet_device = InMemoryDeviceKeys::from_seed([0x85; 32]);
+        let replica_device = InMemoryDeviceKeys::from_seed([0x86; 32]);
 
         let wallet = CarriageHost::open(
             &wallet_device,
+            persona(),
             config(directory.path().join("wallet.redb"), Vec::new()),
         )
         .await
@@ -63,6 +69,7 @@ mod lane {
         );
         let replica = CarriageHost::open(
             &replica_device,
+            persona(),
             config(
                 directory.path().join("replica.redb"),
                 vec![wallet.ticket().await.unwrap()],
@@ -137,9 +144,10 @@ mod lane {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_expired_lease_is_refused_on_read_and_purged_on_schedule() {
         let directory = tempfile::tempdir().unwrap();
-        let device = InMemoryProvider::from_seed([0x87; 32]);
+        let device = InMemoryDeviceKeys::from_seed([0x87; 32]);
         let host = CarriageHost::open(
             &device,
+            persona(),
             config(directory.path().join("solo.redb"), Vec::new()),
         )
         .await
@@ -178,9 +186,10 @@ mod lane {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_ceiling_violation_is_refused_at_the_issuer() {
         let directory = tempfile::tempdir().unwrap();
-        let device = InMemoryProvider::from_seed([0x88; 32]);
+        let device = InMemoryDeviceKeys::from_seed([0x88; 32]);
         let host = CarriageHost::open(
             &device,
+            persona(),
             config(directory.path().join("ceiling.redb"), Vec::new()),
         )
         .await
@@ -217,7 +226,7 @@ mod attached {
     use super::*;
     use crate::sync::personal_sync_host::{PersonalSyncHost, PersonalSyncHostConfig};
     use incipit_session::personal_sync::{PersonalGraphEvent, SyncRoster, SyncSelection};
-    use personae::{IdentityProvider, InMemoryProvider};
+    use personae::{IdentityProvider, InMemoryProvider, PersonaId};
     use uuid::Uuid;
 
     const GRAPH: [u8; 32] = [0xB1; 32];
@@ -272,7 +281,8 @@ mod attached {
         // append-form overlay tag must leave the graph lane's tag standing.
         let trusted = vec![issuer().public_key().to_bytes()];
         let owner_carriage = CarriageHost::attach(
-            &owner,
+            &personae::InMemoryDeviceKeys::from_seed([0xC5; 32]),
+            PersonaId::for_master(&owner.master_public_key().to_bytes()),
             &owner_sync,
             directory.path().join("owner-carriage.redb"),
             trusted.clone(),
@@ -282,7 +292,8 @@ mod attached {
         .await
         .unwrap();
         let sibling_carriage = CarriageHost::attach(
-            &sibling,
+            &personae::InMemoryDeviceKeys::from_seed([0xC6; 32]),
+            PersonaId::for_master(&sibling.master_public_key().to_bytes()),
             &sibling_sync,
             directory.path().join("sibling-carriage.redb"),
             trusted,

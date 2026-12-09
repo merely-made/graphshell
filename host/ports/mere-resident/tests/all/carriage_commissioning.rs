@@ -74,7 +74,7 @@ mod commissioning {
     };
     use sporran::{CarriagePolicy, DeviceExposure, DevicePublicKey, KeyEpochId, PrivateEpochPlaintext, blinded_slot_id, decode_epoch_record, load_device_grant_set, load_device_roster, save_device_roster, unwrap_private_epoch_material};
     use personae::carry::DeviceId;
-    use personae::InMemoryProvider;
+    use personae::InMemoryDeviceKeys;
     use uuid::Uuid;
 
     const GRAPH: [u8; 32] = [0x91; 32];
@@ -141,8 +141,9 @@ mod commissioning {
         // Verifiers hold one trusted root per persona: its lease key.
         let trusted = vec![CustodyLeaseKey { custody: &*host, persona }.public_key().unwrap()];
 
-        let wallet_device = InMemoryProvider::from_seed([0x94; 32]);
-        let replica_device = InMemoryProvider::from_seed([0x95; 32]);
+        // Each device's carriage key is its own, under the persona (D96).
+        let wallet_device = InMemoryDeviceKeys::from_seed([0x94; 32]);
+        let replica_device = InMemoryDeviceKeys::from_seed([0x95; 32]);
         let host_config = |path: PathBuf, tickets: Vec<String>| CarriageHostConfig {
             graph: GRAPH,
             store_path: path,
@@ -155,12 +156,14 @@ mod commissioning {
         };
         let wallet_host = CarriageHost::open(
             &wallet_device,
+            persona,
             host_config(directory.path().join("wallet.redb"), Vec::new()),
         )
         .await
         .unwrap();
         let replica_host = CarriageHost::open(
             &replica_device,
+            persona,
             host_config(
                 directory.path().join("replica.redb"),
                 vec![wallet_host.ticket().await.unwrap()],
@@ -223,7 +226,7 @@ mod retraction {
     };
     use sporran::{CarriagePolicy, DeviceExposure, DevicePublicKey, KeyEpochId, PrivateEpochPlaintext, blinded_slot_id, decode_epoch_record, load_device_grant_set, load_device_roster, save_device_roster};
     use personae::carry::DeviceId;
-    use personae::InMemoryProvider;
+    use personae::InMemoryDeviceKeys;
     use uuid::Uuid;
 
     const GRAPH: [u8; 32] = [0xA1; 32];
@@ -295,13 +298,15 @@ mod retraction {
             mdns: None,
         };
         let wallet_host = CarriageHost::open(
-            &InMemoryProvider::from_seed([0xA4; 32]),
+            &InMemoryDeviceKeys::from_seed([0xA4; 32]),
+            persona,
             host_config(directory.path().join("wallet.redb"), Vec::new()),
         )
         .await
         .unwrap();
         let replica_host = CarriageHost::open(
-            &InMemoryProvider::from_seed([0xA5; 32]),
+            &InMemoryDeviceKeys::from_seed([0xA5; 32]),
+            persona,
             host_config(
                 directory.path().join("replica.redb"),
                 vec![wallet_host.ticket().await.unwrap()],
