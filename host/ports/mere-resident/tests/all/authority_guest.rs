@@ -162,6 +162,30 @@ fn an_approved_guest_is_registered_as_a_guest_authority_and_decides_candidates()
 }
 
 #[test]
+fn the_owner_sets_a_domains_fuel_per_call() {
+    let (_root, store, pin) = approved();
+    assert_eq!(pin.fuel, None);
+    let budget = |store: &GuestStore| {
+        let registration = only(store);
+        let Authority::Guest(guest) = &registration.authority else { unreachable!() };
+        guest.runtime().expect("loaded").budget()
+    };
+    assert_eq!(budget(&store), authority_host::Budget::default());
+    assert_eq!(store.set_fuel("fixture", Some(60_000_000_000)).unwrap().fuel, Some(60_000_000_000));
+    assert_eq!(budget(&store).fuel, 60_000_000_000);
+    // A later approval of the domain keeps the owner's budget.
+    review(1).approve(&store, AppId::new("fixture-app"), false).unwrap();
+    assert_eq!(store.pin("fixture").unwrap().fuel, Some(60_000_000_000));
+    for fuel in [authority_host::Budget::MIN_FUEL - 1, authority_host::Budget::MAX_FUEL + 1] {
+        assert!(matches!(store.set_fuel("fixture", Some(fuel)), Err(ReviewError::Store(_))), "{fuel}");
+    }
+    assert_eq!(store.pin("fixture").unwrap().fuel, Some(60_000_000_000));
+    assert!(store.set_fuel("elsewhere", Some(60_000_000_000)).is_err());
+    store.set_fuel("fixture", None).unwrap();
+    assert_eq!(budget(&store), authority_host::Budget::default());
+}
+
+#[test]
 fn the_domain_is_bound_to_the_first_authors_key() {
     let (_root, store, pin) = approved();
     let other = review(2);

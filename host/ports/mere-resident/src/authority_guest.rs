@@ -18,6 +18,11 @@
 //! both. Revoking removes the component and the domain refuses as pending. The pack is the
 //! D12 signed pack (`eidetic` pack signing), which asks for [`POWER`] and nothing else.
 //!
+//! **The budget is the owner's.** Each call of a domain's guest gets the fuel its pin names
+//! ([`Pin::fuel`], within [`Budget::MIN_FUEL`] and [`Budget::MAX_FUEL`]) or the default, so
+//! a domain whose records grow can be given more without a new guest. It is a device's
+//! setting, not part of what paired devices must agree on.
+//!
 //! **Pending while absent.** A domain whose guest is not installed, was revoked, no longer
 //! matches its pin or fails to load is still registered, as an authority that refuses every
 //! candidate with [`crate::domain_registry::PENDING`]. An operation waits; it is never
@@ -94,14 +99,14 @@ pub struct GuestRuntime {
 
 impl GuestRuntime {
     /// Load the exact `bytes`, which must hash to `expected` and claim `domain`, in the
-    /// format the resident encodes.
-    pub fn load(domain: &str, bytes: &[u8], expected: &[u8; 32]) -> Result<Self, ReviewError> {
+    /// format the resident encodes, with `budget` for each call.
+    pub fn load(domain: &str, bytes: &[u8], expected: &[u8; 32], budget: Budget) -> Result<Self, ReviewError> {
         let hash = component_hash(bytes);
         if &hash != expected {
             return Err(ReviewError::Component("component does not match the pinned hash".into()));
         }
         let engine = shared_engine().map_err(|error| ReviewError::Component(error.to_string()))?;
-        let component = AuthorityComponent::load(&engine, bytes, Budget::default())
+        let component = AuthorityComponent::load(&engine, bytes, budget)
             .map_err(|error| ReviewError::Component(error.to_string()))?;
         let claim = component.claim();
         if claim.domain != domain {
@@ -131,6 +136,11 @@ impl GuestRuntime {
 
     pub fn hash(&self) -> [u8; 32] {
         self.hash
+    }
+
+    /// What each call may spend.
+    pub fn budget(&self) -> Budget {
+        self.component.budget()
     }
 
     pub fn claim(&self) -> &authority_host::Claim {
@@ -272,6 +282,9 @@ pub struct Pin {
     pub revoked: bool,
     #[serde(default)]
     pub causal_history: bool,
+    /// The owner's fuel per call for this domain's checks; none takes the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fuel: Option<u64>,
 }
 
 /// How two devices' pins for one domain compare.
@@ -285,6 +298,11 @@ pub enum PinAgreement {
 }
 
 impl Pin {
+    /// What each call of this domain's guest may spend.
+    pub fn budget(&self) -> Result<Budget, ReviewError> {
+        self.fuel.map_or(Ok(Budget::default()), |fuel| Budget::with_fuel(fuel).map_err(ReviewError::Store))
+    }
+
     /// Compare with the pin a paired device reports for the same domain.
     pub fn compare(&self, other: &Pin) -> PinAgreement {
         if self.author != other.author {
@@ -362,7 +380,7 @@ impl AuthorityReview {
         if pandect::DomainId::new(claim.domain.as_str()).is_err() {
             return Err(ReviewError::Claim(format!("{:?} is not a domain id", claim.domain)));
         }
-        GuestRuntime::load(&claim.domain, component, &hash)?;
+        GuestRuntime::load(&claim.domain, component, &hash, Budget::default())?;
         Ok(Self {
             domain: claim.domain,
             version: claim.version,
@@ -400,6 +418,8 @@ impl AuthorityReview {
             owner: owner.as_str().to_owned(),
             revoked: false,
             causal_history: self.causal_history,
+            // A new approval keeps the owner's budget for the domain.
+            fuel: store.pin(&self.domain).and_then(|bound| bound.fuel),
         };
         let dir = store.domain_dir(&self.domain);
         let io = |error: std::io::Error| ReviewError::Store(error.to_string());
@@ -489,6 +509,20 @@ impl GuestStore {
         Ok(())
     }
 
+    /// Set the fuel each call of `domain`'s guest may spend, or `None` for the default. It
+    /// applies when the registrations are next read, as at the resident's start.
+    pub fn set_fuel(&self, domain: &str, fuel: Option<u64>) -> Result<Pin, ReviewError> {
+        let mut pin = self
+            .pin(domain)
+            .ok_or_else(|| ReviewError::Store(format!("no guest is approved for {domain}")))?;
+        pin.fuel = fuel;
+        pin.budget()?;
+        let path = self.domain_dir(domain).join("pin.json");
+        write_atomic(&path, &serde_json::to_vec_pretty(&pin).expect("pin encodes"))
+            .map_err(|error| ReviewError::Store(error.to_string()))?;
+        Ok(pin)
+    }
+
     /// Load the guest installed for `pin`, re-verifying everything review checked: the pack
     /// address is not stored, so the signature, the author against the pin, the inventory,
     /// the component hash against the pin, the claim.
@@ -516,7 +550,7 @@ impl GuestStore {
             *byte = u8::from_str_radix(digits, 16)
                 .map_err(|_| ReviewError::Component("the pinned hash is not 32 bytes of hex".into()))?;
         }
-        let runtime = GuestRuntime::load(&pin.domain, &component, &expected)?;
+        let runtime = GuestRuntime::load(&pin.domain, &component, &expected, pin.budget()?)?;
         if runtime.claim().causal_history != pin.causal_history {
             return Err(ReviewError::Claim("storage claim differs from the reviewed pin".into()));
         }
