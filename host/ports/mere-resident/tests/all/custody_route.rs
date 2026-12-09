@@ -151,16 +151,14 @@ async fn an_app_reads_and_releases_through_djinn_and_nothing_else_leaves() {
         .release(KeySource::Persona, vec![mesh::MESH_AUTHOR_SALT.to_vec()])
         .await
         .unwrap();
+    assert_eq!(released.keys.len(), 1);
     assert_eq!(
-        released
-            .derive_keypair(mesh::MESH_AUTHOR_SALT)
-            .unwrap()
-            .to_seed(),
+        released.keys[0].1.to_seed(),
         host.derive_keypair(mesh::MESH_AUTHOR_SALT)
             .unwrap()
             .to_seed()
     );
-    assert_eq!(released.master_public_key(), host.master_public_key());
+    assert_eq!(released.master, host.master_public_key());
 
     // The control: a salt outside the declaration stays in djinn, and so
     // does anything from a wallet the resident does not have.

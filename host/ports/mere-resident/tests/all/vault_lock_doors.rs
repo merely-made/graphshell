@@ -174,8 +174,10 @@ fn the_door_keeps_two_keys_and_every_other_salt_is_locked() {
         .expect("the lock leaves the door keys in place");
     assert!(Arc::ptr_eq(&kept, &again));
     assert_eq!(again.salts(), door_salts(subject));
+    // They sign through the lock and are never handed out (persona document D95).
     for salt in door_salts(subject) {
-        assert!(again.derive_keypair(&salt).is_ok());
+        assert!(again.sign_derived(&salt, b"m").is_ok());
+        assert!(again.derive_keypair(&salt).is_err());
     }
     for salt in [
         &b"mere/network-policy/session-signer/v1"[..],

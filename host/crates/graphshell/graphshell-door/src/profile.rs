@@ -71,7 +71,9 @@ impl GraphshellIdentity {
             .iter()
             .map(|session| session_salt(session))
             .collect();
-        let keys = client.release(KeySource::Persona, salts).await?;
+        let keys = (client.release(KeySource::Persona, salts).await?)
+            .into_retained()
+            .map_err(CustodyClientError::Release)?;
         Ok(Self::from_keys(keys, profile, status.protection))
     }
 
@@ -109,13 +111,23 @@ impl GraphshellIdentity {
         session_salt(session)
     }
 
-    /// A per-session endpoint keypair, derived from the profile identity.
+    /// A session's endpoint key, derived from the profile identity.
     ///
     /// The same shape Turnstone's projection endpoint uses: a session acts
     /// under its own key rather than the master, so a compromised session key
-    /// is not the profile. Locked for a session djinn did not release.
-    pub fn session_key(&self, session: &str) -> Result<Ed25519Keypair, IdentityError> {
-        self.keys.derive_keypair(&session_salt(session))
+    /// is not the profile. The key signs where it is kept and is never handed
+    /// out (persona document D95). Locked for a session djinn did not release.
+    pub fn session_key(&self, session: &str) -> Result<Ed25519PublicKey, IdentityError> {
+        self.keys.derived_public_key(&session_salt(session))
+    }
+
+    /// Sign `message` with a session's key: its public half and the signature.
+    pub fn sign_as_session(
+        &self,
+        session: &str,
+        message: &[u8],
+    ) -> Result<([u8; 32], [u8; 64]), IdentityError> {
+        self.keys.sign_derived(&session_salt(session), message)
     }
 
     /// **The endpoint-key proof.** A master-signed attestation that this
@@ -145,6 +157,18 @@ impl IdentityProvider for GraphshellIdentity {
 
     fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
         self.keys.attest_derived_key(salt)
+    }
+
+    fn derived_public_key(&self, salt: &[u8]) -> Result<Ed25519PublicKey, IdentityError> {
+        self.keys.derived_public_key(salt)
+    }
+
+    fn sign_derived(
+        &self,
+        salt: &[u8],
+        message: &[u8],
+    ) -> Result<([u8; 32], [u8; 64]), IdentityError> {
+        self.keys.sign_derived(salt, message)
     }
 }
 
@@ -186,27 +210,23 @@ mod tests {
         let first = identity.session_key("s1").unwrap();
         let again = identity.session_key("s1").unwrap();
         let other = identity.session_key("s2").unwrap();
+        assert_eq!(first, again, "the same session derives the same key");
+        assert_ne!(first, other, "a different session is a different key");
         assert_eq!(
-            first.public_key().to_bytes(),
-            again.public_key().to_bytes(),
-            "the same session derives the same key"
-        );
-        assert_ne!(
-            first.public_key().to_bytes(),
-            other.public_key().to_bytes(),
-            "a different session is a different key"
-        );
-        assert_eq!(
-            first.to_seed(),
-            full.derive_keypair(&session_salt("s1")).unwrap().to_seed(),
+            identity.sign_as_session("s1", b"m").unwrap(),
+            full.sign_derived(&session_salt("s1"), b"m").unwrap(),
             "the released key is the vault's own derivation"
+        );
+        assert!(
+            identity.derive_keypair(&session_salt("s1")).is_err(),
+            "the session key is never handed out"
         );
 
         // The proof binds that key to this profile's master.
         let attestation = identity.attest_session_key("s1").unwrap();
         let master = identity.master_public_key();
         let proved = verify_session_key(&attestation, master, "s1").expect("the proof verifies");
-        assert_eq!(proved.to_bytes(), first.public_key().to_bytes());
+        assert_eq!(proved.to_bytes(), first.to_bytes());
 
         // It does not verify for another session...
         assert!(

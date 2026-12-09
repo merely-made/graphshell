@@ -323,7 +323,7 @@ async fn declared_salts_release_and_sign_only_within_declaration_and_grant() {
         .release(KeySource::Persona, vec![b"salted.place.one".to_vec()])
         .await
         .expect("a declared, granted salt is released");
-    assert!(released.derive_keypair(b"salted.place.one").is_ok());
+    assert_eq!(released.keys[0].0, b"salted.place.one");
     // Signed with, never released.
     let act = [b"salted-acts/".as_slice(), &[0xff, 0x01]].concat();
     client

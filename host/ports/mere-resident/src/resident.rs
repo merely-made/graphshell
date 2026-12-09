@@ -21,6 +21,7 @@ use graphshell_host::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpoin
 use personae::{IdentityProvider, ProfileId};
 use transport::BlobScope;
 
+use crate::mesh_author_release::HeldRelease;
 use crate::resident_blobs::ResidentBlobCustody;
 use crate::resident_distillery::ResidentDistillery;
 use crate::resident_inference::{self, ResidentInference};
@@ -75,10 +76,10 @@ impl MeshAuthor {
     ) -> Result<(Arc<dyn IdentityProvider>, String), String> {
         let salts = distillery::InstalledAuthority::release_salts();
         let (captured, protection) = match self {
-            Self::Resident => (personae::RetainedKeys::capture(resident, &salts), "derived keys captured from the resident's identity"),
+            Self::Resident => (HeldRelease::capture(resident, &salts), "derived keys captured from the resident's identity"),
             // A consent petition may wait on the owner; the worker is lent.
             Self::Custody(host) => (
-                tokio::task::block_in_place(|| personae::RetainedKeys::capture(host.as_ref(), &salts)),
+                tokio::task::block_in_place(|| HeldRelease::capture(host.as_ref(), &salts)),
                 "derived keys released by the custodian",
             ),
         };

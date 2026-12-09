@@ -40,6 +40,7 @@ pub mod door;
 pub mod embedded_reservoir;
 pub mod identity_ui;
 pub mod lock_triggers;
+mod mesh_author_release;
 pub mod pairing;
 pub mod personal_sync;
 pub mod personal_facts;
