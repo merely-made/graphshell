@@ -51,8 +51,15 @@ impl DomainTransport {
             let data = crate::settings::default_data_root(&app_dir);
             let blobs = ResidentBlobCustody::open(&data, &owner.content).await?;
             self.blobs = Some(blobs.clone());
-            let started = crate::personal_sync::start(
+            let listed = crate::sync::listed_device::ListedCustody {
+                custody: host.clone(),
+                wallet: host
+                    .wallet_dir()
+                    .unwrap_or_else(|| options.shared_root.clone()),
+            };
+            let started = match crate::personal_sync::start(
                 host.as_ref(),
+                Some(listed),
                 &app_dir,
                 &options.shared_root,
                 &profile,
@@ -64,7 +71,17 @@ impl DomainTransport {
                 blobs.clone(),
             )
             .await
-            .map_err(|e| e.to_string())?;
+            {
+                Ok(started) => started,
+                // Persona document D87: run on without that graph's sync.
+                Err(error) => match error.listed_refusal() {
+                    Some(refusal) => {
+                        tracing::warn!(%refusal, "custody refused the listed personal graph; sync is off");
+                        None
+                    },
+                    None => return Err(error.to_string()),
+                },
+            };
             self.sync = started.map(|started| started.host);
             routes = routes
                 .with_domain_transport(self.sync.clone(), host)

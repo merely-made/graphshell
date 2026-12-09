@@ -14,6 +14,7 @@ mod declared_applications;
 mod device_directory;
 mod device_directory_two_instance;
 mod distillery_chronicle_route;
+mod distillery_door;
 mod distillery_lane;
 mod distillery_trainer;
 mod distillery_trainer_gpu;

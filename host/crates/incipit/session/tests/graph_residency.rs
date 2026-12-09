@@ -78,9 +78,9 @@ fn source(count: usize) -> (Graph, Vec<Uuid>, Vec<Uuid>) {
             .facets_mut()
             .set(
                 id,
-                portolan::FacetId::new("reader.highlight"),
+                periplus::FacetId::new("reader.highlight"),
                 json!({"value":i}),
-                &portolan::AcceptAll,
+                &periplus::AcceptAll,
             )
             .unwrap();
         surfaces.push(id);

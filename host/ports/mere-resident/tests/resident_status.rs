@@ -23,7 +23,7 @@ use mere_resident::resident_status::{
     self, LockStateV1, RESIDENT_APP, RESIDENT_CONTROL_ROUTE,
     RESIDENT_STATUS_ROUTE, ResidentControlEndpoint, ResidentEndpointsV1, ResidentStatusEndpoint,
     ResidentStatusSource, ResidentStatusV1, STATUS_SCHEMA, StartupUnlockV1, StopSignal,
-    SyncStatusV1, default_endpoints_taken,
+    SyncKeysV1, SyncStatusV1, default_endpoints_taken,
 };
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use ostiary::app_admission::{AppAdmissionError, AppId, AppRouteId, default_app_endpoint};
@@ -70,11 +70,13 @@ fn fixture() -> ResidentStatusV1 {
         sync: Some(SyncStatusV1 {
             node_id: "ab".repeat(32),
             ticket: "ticket".into(),
+            keys: SyncKeysV1::Listed,
         }),
         connections: Vec::new(),
         services: None,
         profile_mismatch: None,
         ssh_certificate: None,
+        sync_stopped: None,
     }
 }
 

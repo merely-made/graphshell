@@ -124,9 +124,9 @@ fn wholesale_facet_replacement_clears_the_index() {
     facets
         .set(
             node_id,
-            portolan::FacetId::new(SEMANTIC_PROPERTIES),
+            periplus::FacetId::new(SEMANTIC_PROPERTIES),
             serde_json::to_value(vec![property("legacy", "1")]).unwrap(),
-            &portolan::AcceptAll,
+            &periplus::AcceptAll,
         )
         .unwrap();
     graph.install_facets(facets).unwrap();

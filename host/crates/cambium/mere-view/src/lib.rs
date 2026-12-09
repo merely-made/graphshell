@@ -61,6 +61,7 @@ mod folds;
 pub use folds::fold_node_key;
 mod layout;
 mod model;
+mod source;
 mod tier;
 mod view;
 
@@ -73,6 +74,7 @@ pub use model::{
     MergeConflictEntry, MergeModel, MergeOption, NodeEntry, NodeState, Provenance, RelationEntry,
     SessionEntry, SessionPlacement, SessionStep, StatusNote, TierCard, ViewStatus,
 };
+pub use source::{GraphSource, SAVED_SCENE_LAYOUT};
 pub use tier::{
     ARCHIVE_NODE_PREFIX, DEFAULT_MAX_ARCHIVE_NODES, MORE_NODE_PREFIX, ON_SHELF, SAVED_FROM,
     SESSION_NODE_PREFIX, SHELF_NODE_KEY, archive_node_key, card_node_key, more_node_key,

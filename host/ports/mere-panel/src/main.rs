@@ -12,6 +12,7 @@ use std::sync::mpsc;
 mod graph;
 mod navigation;
 mod remote;
+mod route;
 
 struct State {
     frame: Option<Frame>,
@@ -20,6 +21,7 @@ struct State {
     graph: Option<graph::Browser>,
     nav: navigation::Navigation,
     remote: remote::Sources,
+    route: Option<route::Route>,
 }
 
 type View = TitleBarSlot<State>;
@@ -38,6 +40,7 @@ impl State {
         {
             self.frame = None;
             self.graph = None;
+            self.route = None;
             self.nav = Default::default();
             self.notice = Some("Djinn is unavailable.".into());
         } else {
@@ -145,6 +148,7 @@ fn main() {
         while let Ok(frame) = rx.try_recv() {
             ctx.runner.update(|s| match frame {
                 Some(Frame::RemoteLoading { source, focus }) => {
+                    s.route = None;
                     s.remote.origin = Some(source.clone());
                     s.graph = None;
                     s.notice = None;
@@ -194,8 +198,13 @@ fn main() {
                     s.notice = None;
                     match reading {
                         Ok(saved) => {
+                            s.route = None;
                             s.frame = None;
-                            graph::Browser::receive(&mut s.graph, focus, Ok(saved));
+                            graph::Browser::receive(
+                                &mut s.graph,
+                                focus,
+                                Ok(graph::Reading::saved(saved)),
+                            );
                             s.arrived();
                         },
                         Err(message) => {
@@ -211,6 +220,7 @@ fn main() {
                     }
                 },
                 Some(Frame::Reveal) => {
+                    s.route = None;
                     s.remote.reset();
                     s.frame = None;
                     s.graph = None;
@@ -219,20 +229,12 @@ fn main() {
                     s.commands.show();
                 },
                 Some(Frame::Notice(text)) => s.notice = Some(text),
-                Some(Frame::Graph { focus, reading }) => {
-                    if s.remote.origin.take().is_some() {
-                        s.graph = None;
-                    }
-                    s.frame = None;
-                    s.notice = None;
-                    let ok = reading.is_ok();
-                    graph::Browser::receive(&mut s.graph, focus, reading);
-                    if ok {
-                        s.arrived();
-                    } else {
-                        s.nav = Default::default();
-                    }
-                },
+                Some(Frame::Route {
+                    focus,
+                    generation,
+                    descriptor,
+                }) => s.open_route(focus, generation, descriptor),
+                Some(Frame::RouteItem { generation, item }) => s.route_item(generation, &item),
                 Some(Frame::Matches { focus, query, hits }) => {
                     if s.graph.as_ref().is_some_and(|g| g.focus == focus)
                         && s.nav.all
@@ -242,6 +244,7 @@ fn main() {
                     }
                 },
                 Some(frame) => {
+                    s.route = None;
                     s.remote.reset();
                     s.nav = Default::default();
                     s.graph = None;
@@ -249,6 +252,7 @@ fn main() {
                     s.notice = None;
                 },
                 None => {
+                    s.route = None;
                     s.frame = None;
                     s.graph = None;
                     s.commands.close();
@@ -291,6 +295,7 @@ fn main() {
                     graph: None,
                     nav: Default::default(),
                     remote: Default::default(),
+                    route: None,
                 },
                 logic: view as Logic,
                 sheet: format!(

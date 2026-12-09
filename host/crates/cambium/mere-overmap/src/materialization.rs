@@ -84,6 +84,15 @@ impl MaterializedMere {
         if let Some(archive) = &self.archive {
             route::fill_archive(model, &self.sessions, archive, &self.cards);
         }
+        // Complete material is the one source; the list derives from it.
+        model.source = self.graph_material.as_ref().and_then(|material| {
+            let stamp = (material.epoch.0 << 32) ^ material.revision.0;
+            let graph = material.clone().into_graph().ok()?;
+            Some(mere_view::GraphSource::new(graph, stamp, material.read_only))
+        });
+        if let Some(source) = &model.source {
+            model.graph = source.graph_model();
+        }
     }
 }
 

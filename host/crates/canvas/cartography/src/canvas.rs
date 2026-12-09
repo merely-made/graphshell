@@ -204,6 +204,8 @@ pub mod physics_controls;
 pub mod physics_form;
 /// The scene both hosts persist, captured from and restored onto the canvas.
 pub mod saved_scene;
+/// Opening a graph on its saved scene and driving its arrangement.
+pub mod scene_host;
 pub use folds::FoldBadge;
 mod frame;
 mod frame_profile;

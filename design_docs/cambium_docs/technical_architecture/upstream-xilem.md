@@ -1,5 +1,9 @@
 # Xilem provenance and patch ledger
 
+**Revised 2026-12-08 against graphshell host code:** file table and notices
+checked against `host/crates/cambium`; Meristem's version, the missing
+`upstream-xilem` remote and one unlocatable brief are noted.
+
 > **Historical note (2026-09-05):** The recorded revisions and replay describe
 > extraction provenance at the audit point. They are not a current upstream
 > alignment claim; re-check live forks and patches before acting on this ledger.
@@ -56,11 +60,12 @@ sprigging, hosts, turnstone, woodshed, mere, hocket, isometry, retinue):
   example
 
 Public trait count fell from 16 to 10. Reconciling these files against a
-future upstream pull means re-evaluating, not re-vendoring: see
-`docs/2026-08-12_meristem_scope_cut_and_component_contract_brief.md` at the
-repository root for the rationale and receipts. The workspace now versions
-`meristem` as 0.2.0 for the removed public API; registry publication remains
-a separate release operation.
+future upstream pull means re-evaluating, not re-vendoring. The rationale and
+receipts were in `docs/2026-08-12_meristem_scope_cut_and_component_contract_brief.md`
+at the root of the repository Cambium lived in then; that file was not found
+at `graphshell/docs/` or `mere/docs/` on 2026-12-08. The cut shipped as
+`meristem` 0.2.0. The workspace version is 0.3.0 on 2026-12-08; registry state
+is in the [Cambium publish plan](../../graphshell_docs/implementation_strategy/2026-11-05_cambium_publish_plan.md).
 
 ### 2026-10-30 reactive diagnostic decisions
 
@@ -72,7 +77,7 @@ bounded path-depth/generation facts. Cambium operation spans supply retained
 component context to the product collector. Message payloads and full authored
 keys are excluded. Public core traits and splice behavior are unchanged;
 Meristem retains its `no_std` plus `alloc` source contract and existing tracing
-dependency. The [composition plan](../implementation_strategy/2026-10-29_cambium_composition_plan.md#exactly-what-reaches-meristem)
+dependency. The [composition plan](../../archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md#exactly-what-reaches-meristem)
 owns the first-consumer scope and qualification. This patch does not import an
 upstream scheduler, environment or effect protocol.
 
@@ -112,6 +117,10 @@ dictated by the trait), `runner.rs` (original; upstream's `App` differs),
 `pointer.rs` (original; upstream's `Pointer` view is a different design), and
 the `HTML_NS` constant in `lib.rs`.
 
+Checked 2026-12-08: the six files in the table exist and carry the Xilem
+Authors' line, as do `meristem/src/lib.rs`, `element_splice.rs` and
+`views/mod.rs`.
+
 `key.rs`, `value.rs`, `hover.rs` and `wheel.rs` follow `event.rs`'s listener
 shape and were not compared separately; they carry no notice. If a later
 review finds shared code with `events.rs`, add them to this table.
@@ -122,7 +131,9 @@ Reconcile against a recorded Xilem release or commit. Compare the retained core
 surface, update this ledger, and run the keyed and portable-move tests before
 accepting an upstream change.
 
-The `upstream-xilem` remote points to `linebender/xilem`. The `mark-ik/xilem`
+The ledger was written in a checkout whose `upstream-xilem` remote pointed to
+`linebender/xilem`. `graphshell.git` has only `origin` configured (checked
+2026-12-08), so add that remote before reconciling. The `mark-ik/xilem`
 fork is archived; its recorded base `5d72ad41eb660fa620110e045d332fd95684ebae`
 is in upstream main's history. Fetching the remote does not merge the wider
 Xilem workspace; updates are filtered to the core path first.

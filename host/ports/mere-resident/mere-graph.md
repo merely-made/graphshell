@@ -10,6 +10,10 @@ using; it doesn’t receive the records or access lists you browse there.
 Choose **Open full Mere view** to browse the focused pane’s mere. If the pane
 says **No active mere**, choose **Browse meres** and pick one from the catalog.
 
+A session opens arranged the way it was last saved, when it has a saved
+arrangement. The layout menu also offers Spectral, Grid and Spiral. Djinn
+doesn’t save a layout you pick here.
+
 The omnibar shows the mere and session you’re in. Type a title or a value from
 a saved record, then choose how far to look:
 

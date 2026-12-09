@@ -3,6 +3,9 @@
 
 //! The front graph, mounted on a disclosed projection. The graph here is a
 //! display copy. The navigator has no endpoint, save callback or edit command.
+//! With a [`GraphSource`] the canvas holds the session's own graph, opened on
+//! its saved scene or placed by the chosen arrangement; without one it holds a
+//! scratch graph built from the host's list.
 use super::*;
 use cartography::canvas::{Canvas, PointerButton, gestures};
 use kernel::geometry::PortablePoint;
@@ -10,6 +13,7 @@ use kernel::graph::{
     Graph, RelationClaim,
     apply::{add_node, assert_relation},
 };
+use crate::source::{GraphSource, SAVED_SCENE_LAYOUT};
 use std::cell::RefCell;
 use uuid::Uuid;
 
@@ -57,6 +61,8 @@ struct Mounted {
     layout: String,
     size: (u32, u32),
     tier: u32,
+    source: Option<GraphSource>,
+    physics: bool,
     picture: Option<std::sync::Arc<Vec<sprigging::PaintCmd>>>,
     accent: Option<[f32; 4]>,
     selected: Option<String>,
@@ -87,10 +93,83 @@ impl Mounted {
     fn new(
         s: &Swatch,
         scope: (Option<Uuid>, Option<SessionId>, String),
-        layout: &str,
+        (layout, physics): (&str, bool),
         tier: u32,
         catalog: (usize, usize),
+        source: Option<&GraphSource>,
     ) -> Self {
+        let (canvas, ids, scene) = match source {
+            Some(source) => Self::hydrate(s, source, layout, catalog),
+            None => (Self::scratch(s, layout, catalog), Vec::new(), false),
+        };
+        let ids = if source.is_some() {
+            ids
+        } else {
+            s.graph.nodes[..catalog.0].iter().map(|n| node_id(&n.id)).collect()
+        };
+        let mut mounted = Self {
+            canvas,
+            nodes: s.graph.nodes[..catalog.0].to_vec(),
+            edges: s.relations[..catalog.1].to_vec(),
+            ids,
+            scope,
+            layout: layout.into(),
+            size: (s.width, s.height),
+            tier,
+            source: source.cloned(),
+            physics,
+            picture: None,
+            accent: None,
+            selected: None,
+        };
+        // Physics runs only when the host turns it on; a saved scene that
+        // paused it stays paused.
+        let paused = mounted.canvas.physics_paused();
+        mounted.canvas.set_physics_paused(!physics || (scene && paused));
+        // A saved scene keeps its own camera unless the tier would cover it.
+        if !scene || tier > 0 {
+            mounted.fit();
+        }
+        mounted
+    }
+
+    /// The session's own graph, on its saved scene when the layout asks for
+    /// it and it opens, else placed by the arrangement. True when the scene
+    /// was applied.
+    fn hydrate(
+        s: &Swatch,
+        source: &GraphSource,
+        layout: &str,
+        catalog: (usize, usize),
+    ) -> (Canvas, Vec<Uuid>, bool) {
+        let mut canvas = Canvas::with_graph((*source.graph).clone());
+        let (w, h) = (s.width.max(1), s.height.max(1));
+        canvas.resize(w, h);
+        let scene = layout == SAVED_SCENE_LAYOUT
+            && canvas
+                .open_saved_scene(source.graph.facets(), source.container, Some((w, h)))
+                .applied;
+        if scene {
+            canvas.prime_restored_layout(w, h);
+        } else {
+            let arrangement = if layout == SAVED_SCENE_LAYOUT {
+                crate::DEFAULT_LAYOUT
+            } else {
+                layout
+            };
+            canvas.set_layout_strategy(Some(arrangement.to_owned()));
+            canvas.drive_layout_strategy(w, h);
+        }
+        canvas.apply_strategy_to_view();
+        let ids = s.graph.nodes[..catalog.0]
+            .iter()
+            .map(|n| node_id(&n.id))
+            .collect();
+        (canvas, ids, scene)
+    }
+
+    /// A scratch graph from the host's list, placed where the view laid it.
+    fn scratch(s: &Swatch, layout: &str, catalog: (usize, usize)) -> Canvas {
         let mut graph = Graph::new();
         let mut keys = HashMap::new();
         let mut positions = Vec::new();
@@ -99,8 +178,7 @@ impl Mounted {
             .iter()
             .zip(s.projected_positions())
         {
-            let id = Uuid::parse_str(&node.id)
-                .unwrap_or_else(|_| Uuid::new_v5(&Uuid::NAMESPACE_OID, node.id.as_bytes()));
+            let id = node_id(&node.id);
             let p = PortablePoint::new(x, y);
             let key = add_node(&mut graph, Some(id), format!("mere-view:{id}"), p);
             keys.insert(&node.id, key);
@@ -128,21 +206,8 @@ impl Mounted {
         canvas.set_layout_strategy(Some(layout.to_owned()));
         canvas.apply_strategy_positions(&positions);
         canvas.apply_strategy_to_view();
-        let mut mounted = Self {
-            canvas,
-            nodes: s.graph.nodes[..catalog.0].to_vec(),
-            edges: s.relations[..catalog.1].to_vec(),
-            ids,
-            scope,
-            layout: layout.into(),
-            size: (s.width, s.height),
-            tier,
-            picture: None,
-            accent: None,
-            selected: None,
-        };
-        mounted.fit();
-        mounted
+        let _ = ids;
+        canvas
     }
     fn fit(&mut self) {
         let (w, h) = self.size;
@@ -154,6 +219,11 @@ impl Mounted {
         self.canvas.set_camera(camera);
         self.picture = None;
     }
+}
+
+/// A node's canvas id: its key when the key is a uuid, as a mere's are.
+fn node_id(key: &str) -> Uuid {
+    Uuid::parse_str(key).unwrap_or_else(|_| Uuid::new_v5(&Uuid::NAMESPACE_OID, key.as_bytes()))
 }
 
 impl Front {
@@ -178,6 +248,8 @@ impl Front {
                 && m.tier == tier
                 && m.size == (s.width, s.height)
                 && m.layout == layout
+                && m.source == model.source
+                && m.physics == model.physics
         }) {
             let previous = slot
                 .as_ref()
@@ -196,7 +268,14 @@ impl Front {
                         .take()
                         .map(|p| (p.scope, p.layout, (p.size, p.tier), p.camera, p.selected))
                 });
-            let mut mounted = Mounted::new(s, scope, layout, tier, catalog);
+            let mut mounted = Mounted::new(
+                s,
+                scope,
+                (layout, model.physics),
+                tier,
+                catalog,
+                model.source.as_ref(),
+            );
             if let Some((scope, layout, size, camera, selected)) = previous
                 && scope == mounted.scope
             {
@@ -311,6 +390,9 @@ impl Front {
         if mounted.accent != Some(accent) {
             mounted.canvas.set_palette([0., 0., 0., 0.], accent);
             mounted.accent = Some(accent);
+            mounted.picture = None;
+        }
+        if !mounted.canvas.physics_paused() {
             mounted.picture = None;
         }
         let paint = mounted

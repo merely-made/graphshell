@@ -32,9 +32,9 @@ fn set_pinned(graph: &mut Graph, url: &str, pinned: bool) {
         .facets_mut()
         .set(
             node_id,
-            portolan::FacetId::new(kernel::graph::node_facets::ARRANGEMENT_PIN),
+            periplus::FacetId::new(kernel::graph::node_facets::ARRANGEMENT_PIN),
             serde_json::json!(pinned),
-            &portolan::AcceptAll,
+            &periplus::AcceptAll,
         )
         .unwrap();
 }
@@ -246,17 +246,17 @@ fn codicil_surface_sidecars_cannot_reuse_resource_handles() {
             facets
                 .set(
                     surface_id,
-                    portolan::FacetId::new(kernel::graph::node_facets::SEMANTIC_PROPERTIES),
+                    periplus::FacetId::new(kernel::graph::node_facets::SEMANTIC_PROPERTIES),
                     serde_json::to_value(vec![carried.clone(), carried]).unwrap(),
-                    &portolan::AcceptAll,
+                    &periplus::AcceptAll,
                 )
                 .unwrap();
             facets
                 .set(
                     surface_id,
-                    portolan::FacetId::new("extension.origin-note"),
+                    periplus::FacetId::new("extension.origin-note"),
                     serde_json::json!({"statement_id": "resource-literal-handle"}),
-                    &portolan::AcceptAll,
+                    &periplus::AcceptAll,
                 )
                 .unwrap();
             let codicil = GraphCodicil {
@@ -319,7 +319,7 @@ fn codicil_surface_sidecars_cannot_reuse_resource_handles() {
                 assert_eq!(
                     restored.facets().get(
                         &surface_id,
-                        &portolan::FacetId::new("extension.origin-note")
+                        &periplus::FacetId::new("extension.origin-note")
                     ),
                     Some(&serde_json::json!({"statement_id": "resource-literal-handle"}))
                 );
@@ -497,9 +497,9 @@ fn a_profiled_codicil_save_materializes_with_its_placement() {
             .facets
             .set(
                 surface_id,
-                portolan::FacetId::new(kernel::graph::node_facets::SEMANTIC_PROPERTIES),
+                periplus::FacetId::new(kernel::graph::node_facets::SEMANTIC_PROPERTIES),
                 serde_json::to_value(vec![held]).unwrap(),
-                &portolan::AcceptAll,
+                &periplus::AcceptAll,
             )
             .unwrap();
         assert!(stolen.clone().into_graph().is_err());

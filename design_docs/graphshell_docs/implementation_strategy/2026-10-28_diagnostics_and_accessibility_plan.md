@@ -121,7 +121,7 @@ Crate consolidation's C2 table lists `mere-apparatus` with exact presented frame
 Meristem and Cambium supply the missing facts behind selective updates and
 retained component moves. The lifecycle, bindings, event/identity contract,
 producer coverage and first-consumer acceptance live once in the
-[Cambium composition plan](../../cambium_docs/implementation_strategy/2026-10-29_cambium_composition_plan.md#diagnostics-are-part-of-the-contract)
+[Cambium composition plan](../../archive_docs/2026-12-08/2026-10-29_cambium_composition_plan.md#diagnostics-are-part-of-the-contract)
 (P0–P6, Turnstone settings). This phase owns their admission to existing
 diagnostics, not the component lifecycle itself.
 

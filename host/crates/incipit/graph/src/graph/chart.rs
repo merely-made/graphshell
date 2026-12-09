@@ -21,7 +21,7 @@
 //! bytes out-of-line into an actual blob store (and content-addressing fetched web
 //! pages, which live in mere's own cache, not on the node) is the follow-on step.
 
-use portolan::{Address, Addressed, ContentBearing, GraphBearing, Identified, Labeled};
+use periplus::{Address, Addressed, ContentBearing, GraphBearing, Identified, Labeled};
 use uuid::Uuid;
 
 use super::node::Node;
@@ -74,7 +74,7 @@ mod tests {
     use super::*;
     use mere::model::EdgePayload;
     use mere::model::edge_data::{SemanticData, SemanticStatementSpec};
-    use portolan::{Classified, Predicated};
+    use periplus::{Classified, Predicated};
 
     #[test]
     fn web_node_satisfies_the_container_capabilities() {

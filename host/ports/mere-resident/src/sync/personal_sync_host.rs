@@ -14,10 +14,13 @@ use chirograph::{
 };
 use muniment::RedbBackend;
 use murm_sync::overlay::{HostPolicy, MdnsDiscoveryMode};
-use murm_sync::{IrohOverlay, JoinedSpace, KnownPeer, OverlayHost, SyncStatus, sync_overlay_topic};
-use personae::IdentityProvider;
+use murm_sync::{
+    DocumentGate, IrohOverlay, JoinedSpace, KnownPeer, OverlayHost, SyncHooksList, SyncStatus,
+    sync_overlay_topic,
+};
+use personae::{CarrierKeypair, DerivedKeypair, DeviceKeypair, IdentityProvider};
 use std::sync::Arc;
-use stickleback::{GroupPrekeyBundle, GroupRecipientId, JoinError};
+use stickleback::JoinError;
 
 use stickleback::DataKeyring;
 use tokio::sync::{Mutex, RwLock};
@@ -29,6 +32,8 @@ use uuid::Uuid;
 
 use crate::door::browser_host::now_ms;
 use crate::sync::graph_keys::{GraphKeyError, GraphKeyGroup};
+use crate::sync::graph_seats::{Seats, sealing_roots};
+use crate::sync::listed_device::{ListedDevice, ListedError};
 use incipit_session::transfer_offer::{TransferOfferV1, offers_in, transfer_offer_rule};
 
 use crate::door::identity_endpoint::{
@@ -36,9 +41,9 @@ use crate::door::identity_endpoint::{
 };
 use crate::door::identity_projection::IdentityProjectionAction;
 use incipit_session::personal_sync::{
-    IncipitFold, KeyAgreementEvent, KeyAgreementStep, PersonalGraphError, PersonalGraphEvent,
-    PersonalGraphExt, PersonalGraphIdentityError, PersonalGraphReplica, SyncRoster, SyncSelection,
-    accept_into, personal_graph_identity_salt,
+    IncipitFold, PersonalGraphError, PersonalGraphEvent, PersonalGraphExt,
+    PersonalGraphIdentityError, PersonalGraphReplica, SyncRoster, SyncSelection, accept_into,
+    personal_graph_identity_salt,
 };
 
 pub mod domain_media;
@@ -109,6 +114,23 @@ pub enum PersonalSyncHostError {
     Transport(String),
     #[error("personal-sync store path has no parent")]
     MissingStoreParent,
+    #[error(transparent)]
+    Listed(#[from] ListedError),
+}
+
+/// The key this device's transport binds for one graph.
+enum TransportKey {
+    Attested(DerivedKeypair),
+    Listed(DeviceKeypair),
+}
+
+impl TransportKey {
+    fn public(&self) -> [u8; 32] {
+        match self {
+            Self::Attested(key) => key.keypair().public_key().to_bytes(),
+            Self::Listed(key) => key.keypair().public_key().to_bytes(),
+        }
+    }
 }
 
 /// Durable replica, live space sync sessions, and transport kept by the device host.
@@ -144,6 +166,13 @@ pub struct PersonalSyncHost {
     keys: Arc<RwLock<Option<Arc<DataKeyring>>>>,
     seals: super::personal_seals::PersonalGraphSeals,
     sibling_topics: Mutex<Vec<[u8; 32]>>,
+    /// The door every lane on this graph's space joins behind (D64).
+    door: super::personal_door::PersonalGraphDoor,
+    /// This device's writer when it writes the graph listed (D84).
+    listed_writer: Option<stickleback::Writer>,
+    /// An upgrading device's old attested seat, kept only until its listed
+    /// seat holds the key, to seat it (D85).
+    retiring: Mutex<Option<GraphKeyGroup>>,
     /// Deterministic failure injection for key-transition rollback tests.
     #[cfg(test)]
     fail_next_key_author: std::sync::atomic::AtomicBool,
@@ -152,6 +181,23 @@ pub struct PersonalSyncHost {
 impl PersonalSyncHost {
     pub async fn open<P: IdentityProvider + ?Sized>(
         identity: &P,
+        config: PersonalSyncHostConfig,
+    ) -> Result<Self, PersonalSyncHostError> {
+        Self::open_owning(identity, None, config).await
+    }
+
+    /// Open the graph as `device`, listed under its persona (D84).
+    pub async fn open_listed<P: IdentityProvider + ?Sized>(
+        identity: &P,
+        device: &ListedDevice,
+        config: PersonalSyncHostConfig,
+    ) -> Result<Self, PersonalSyncHostError> {
+        Self::open_owning(identity, Some(device), config).await
+    }
+
+    async fn open_owning<P: IdentityProvider + ?Sized>(
+        identity: &P,
+        listed: Option<&ListedDevice>,
         config: PersonalSyncHostConfig,
     ) -> Result<Self, PersonalSyncHostError> {
         let blob_root = config.store_path.with_extension("blobs");
@@ -173,7 +219,7 @@ impl PersonalSyncHost {
             {
                 authority.retain(scope, hash);
             }
-            Self::open_with_blob_custody(identity, config, blobs.clone(), authority).await
+            Self::open_as(identity, listed, config, blobs.clone(), authority).await
         }
         .await;
         match opened {
@@ -199,6 +245,30 @@ impl PersonalSyncHost {
         blobs: Arc<BlobStore>,
         blob_authority: BlobReadAuthorizer,
     ) -> Result<Self, PersonalSyncHostError> {
+        Self::open_as(identity, None, config, blobs, blob_authority).await
+    }
+
+    /// [`Self::open_with_blob_custody`], as `device` listed under its persona.
+    pub async fn open_listed_with_blob_custody<P: IdentityProvider + ?Sized>(
+        identity: &P,
+        device: &ListedDevice,
+        config: PersonalSyncHostConfig,
+        blobs: Arc<BlobStore>,
+        blob_authority: BlobReadAuthorizer,
+    ) -> Result<Self, PersonalSyncHostError> {
+        Self::open_as(identity, Some(device), config, blobs, blob_authority).await
+    }
+
+    /// Listed, the transport binds the graph's carrier key, the replica
+    /// writes as the graph's listed writer, the key group holds a listed
+    /// seat, and the door offers the persona's documents (D72, D73, D78).
+    async fn open_as<P: IdentityProvider + ?Sized>(
+        identity: &P,
+        listed: Option<&ListedDevice>,
+        config: PersonalSyncHostConfig,
+        blobs: Arc<BlobStore>,
+        blob_authority: BlobReadAuthorizer,
+    ) -> Result<Self, PersonalSyncHostError> {
         let parent = config
             .store_path
             .parent()
@@ -207,8 +277,13 @@ impl PersonalSyncHost {
             PersonalSyncHostError::Store(muniment::StoreError::Backend(error.to_string()))
         })?;
         let backend = RedbBackend::open(&config.store_path)?;
-        let transport_key =
-            identity.derived_keypair(&personal_graph_identity_salt(config.graph))?;
+        let transport_key = match listed {
+            Some(device) => TransportKey::Listed(device.carrier()?),
+            None => TransportKey::Attested(
+                identity.derived_keypair(&personal_graph_identity_salt(config.graph))?,
+            ),
+        };
+        let transport_public = transport_key.public();
         // The host knows which device it is; callers should not have to say so.
         // Leaving this to the caller is what makes an addressed-object filter
         // quietly inert, which is worse than absent because the lane still
@@ -216,26 +291,53 @@ impl PersonalSyncHost {
         // governs how a carrier node behaves when its facet is *not* selected,
         // so gating the rule on the lane would disable exactly the case it is
         // for. One carrier class exists today; a second composes here.
-        let device = hex(&transport_key.public_key().to_bytes());
+        let device = hex(&transport_public);
         let selection = config
             .selection
             .with_local_device(&device)
             .with_synthetic_addresses([transfer_offer_rule()]);
-        let mut replica = PersonalGraphReplica::for_identity(
-            backend,
-            config.graph,
-            identity,
-            config.roster.clone(),
-            selection,
-        )?;
+        let writer = listed.map(ListedDevice::writer).transpose()?;
+        let presented = listed.map(ListedDevice::documents).transpose()?;
+        let mut replica = match &writer {
+            Some(writer) => PersonalGraphReplica::for_writer(
+                backend,
+                config.graph,
+                writer.clone(),
+                config.roster.clone(),
+                selection,
+            ),
+            None => PersonalGraphReplica::for_identity(
+                backend,
+                config.graph,
+                identity,
+                config.roster.clone(),
+                selection,
+            )?,
+        };
+        // In the log before anything this writer authors, so peers can tell
+        // whose it is (D73). Sync carries it; nothing needs publishing yet.
+        if let Some(presented) = &presented {
+            replica
+                .present(presented.persona.clone(), presented.device.clone())
+                .await?;
+        }
         // Beside the graph store and named for the same graph, so the two
         // halves of one device's state cannot be moved apart by accident.
         // Beside the graph and its blobs, named for the same graph. Sealed by
         // Personae under a per-graph derivation, because it holds long-term
         // private keys and ratchet state.
         let key_root = config.store_path.with_extension("keys");
-        let opened = GraphKeyGroup::open(identity, config.graph, &key_root)
-            .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
+        let opened = match listed.zip(writer.as_ref()) {
+            // Apart from the attested seat's, which stays for history (D85).
+            Some((device, writer)) => GraphKeyGroup::open_listed(
+                writer,
+                &device.agreement()?,
+                config.graph,
+                &config.store_path.with_extension("listed-keys"),
+            ),
+            None => GraphKeyGroup::open(identity, config.graph, &key_root),
+        }
+        .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
         let mut key_group = opened.group;
         // Catch up on whatever the lane already said about keys. This runs
         // before anything is projected, because until it does this device may
@@ -244,8 +346,13 @@ impl PersonalSyncHost {
             incipit_session::personal_sync::key_agreement(&replica.sync_store(), config.graph)
                 .await
                 .map_err(PersonalSyncHostError::Graph)?;
+        // Who the graph's documents list, for listed seats (D78).
+        let writers =
+            incipit_session::personal_sync::graph_writers(&replica.sync_store(), config.graph)
+                .await
+                .map_err(PersonalSyncHostError::Graph)?;
         if !caught_up.is_empty() {
-            match key_group.absorb_admitted(&caught_up, &config.roster) {
+            match key_group.absorb_admitted(&caught_up, &config.roster, &writers) {
                 Ok(report) => tracing::info!(
                     steps = caught_up.len(),
                     installed = report.installed,
@@ -256,6 +363,15 @@ impl PersonalSyncHost {
                 Err(error) => tracing::warn!(%error, "could not read the graph's key agreement"),
             }
         }
+        // Upgrading, the old seat is opened as before, to seat the listed
+        // one; once that holds the key it is never opened again (D85).
+        let retiring = match listed {
+            Some(_) if !key_group.is_keyed() => {
+                GraphKeyGroup::open_existing(identity, config.graph, &key_root)
+                    .map_err(key_error)?
+            },
+            _ => None,
+        };
         let keyring = key_group
             .keyring()
             .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
@@ -284,11 +400,11 @@ impl PersonalSyncHost {
         // a sibling reaches bytes through the pairing it already has. Without
         // it the lane replicated `ObserveBlobAvailability` records saying which
         // device held which blob, and offered no way to ask for one.
-        let carrier = IrohTransport::builder_for(&transport_key).scoped_blobs(
-            &blobs,
-            blob_scope,
-            blob_authority.clone(),
-        );
+        let carrier = match &transport_key {
+            TransportKey::Attested(key) => IrohTransport::builder_for(key),
+            TransportKey::Listed(key) => IrohTransport::builder_for(key),
+        }
+        .scoped_blobs(&blobs, blob_scope, blob_authority.clone());
         let overlay = sync_overlay_topic(config.graph);
         let network = OverlayHost::bind(
             carrier,
@@ -306,7 +422,7 @@ impl PersonalSyncHost {
         // bind. If the transport ever named itself differently, offers would be
         // filtered against an identity no peer addresses, and the symptom would
         // be an empty inbox rather than an error.
-        if network.local_peer_id().to_bytes() != transport_key.public_key().to_bytes() {
+        if network.local_peer_id().to_bytes() != transport_public {
             return Err(PersonalSyncHostError::Transport(format!(
                 "transport bound as {} but this device addresses itself as {device}",
                 hex(&network.local_peer_id().to_bytes())
@@ -342,7 +458,14 @@ impl PersonalSyncHost {
             .overlay()
             .space_parts()
             .ok_or_else(|| PersonalSyncHostError::Transport("gossip is unavailable".into()))?;
-        let joined = JoinedSpace::join::<_, u64, _, _>(
+        // The roster's personas only, asked at the door before sync (D57).
+        let offer = match presented {
+            Some(presented) => murm_sync::Offered::Documents(presented),
+            None => super::personal_door::attested_offer(identity, graph)?,
+        };
+        let door =
+            super::personal_door::PersonalGraphDoor::open(offer, graph, config.roster.clone());
+        let joined = JoinedSpace::join_gated::<_, u64, _, _, _>(
             &endpoint,
             &gossip,
             // Scoped to kind AND graph: two personal graphs on one endpoint
@@ -374,13 +497,19 @@ impl PersonalSyncHost {
                     }
                 }
             },
+            SyncHooksList::<p2panda_core::Topic>::new(),
+            door.gate(),
         )
         .await?;
 
         let members = key_group.members().map_err(key_error)?;
-        let own_root = identity.master_public_key().to_bytes();
+        let own_root = listed.map_or_else(
+            || identity.master_public_key().to_bytes(),
+            ListedDevice::master,
+        );
+        let seats = Seats::read(graph, &caught_up, &writers);
         let (current_roots, historical_roots) =
-            sealing_roots(graph, &caught_up, &members, key_group.member(), own_root);
+            sealing_roots(&seats, &members, key_group.member(), own_root);
         let current_keys = keys.read().await.clone();
         let can_write = current_keys.is_some() && members.contains(&key_group.member());
         let seals = super::personal_seals::PersonalGraphSeals(Arc::new(std::sync::RwLock::new(
@@ -390,6 +519,7 @@ impl PersonalSyncHost {
                 historical_roots,
                 can_write,
                 revision: 0,
+                writers,
             },
         )));
         let host = Self {
@@ -402,11 +532,14 @@ impl PersonalSyncHost {
             owns_blob_store: false,
             blob_authority,
             blob_scope,
-            own_root: identity.master_public_key().to_bytes(),
+            own_root,
             key_group: Mutex::new(key_group),
             keys,
             seals,
             sibling_topics: Mutex::new(Vec::new()),
+            door,
+            listed_writer: writer,
+            retiring: Mutex::new(retiring),
             #[cfg(test)]
             fail_next_key_author: std::sync::atomic::AtomicBool::new(false),
         };
@@ -443,6 +576,21 @@ impl PersonalSyncHost {
     #[cfg(feature = "inference-stages")]
     pub(crate) fn stage_transport(&self) -> &IrohTransport {
         self.network.carrier()
+    }
+
+    /// The gate a sibling lane on this graph's space joins behind (D64).
+    pub fn gate(&self) -> Arc<DocumentGate> {
+        self.door.gate()
+    }
+
+    /// Have a sibling lane judge its sessions again when the roster changes.
+    pub fn follow(&self, follower: impl Fn() -> bool + Send + Sync + 'static) {
+        self.door.follow(follower);
+    }
+
+    /// The roster as it changes, for a space that takes the graph's personas.
+    pub fn roster_changes(&self) -> tokio::sync::watch::Receiver<SyncRoster> {
+        self.door.roster_changes()
     }
 
     /// The space host and gossip peers a sibling lane joins with, as owned
@@ -743,7 +891,13 @@ impl PersonalSyncHost {
     /// Intake and projection use this same roster under the replica mutex.
     /// A blocked or cancelled update cannot change one ahead of the other.
     pub async fn set_roster(&self, roster: SyncRoster) {
-        self.replica.lock().await.set_roster(roster);
+        let mut replica = self.replica.lock().await;
+        replica.set_roster(roster.clone());
+        // The door takes it under the same lock, and a dropped persona's
+        // sessions close (D57).
+        if self.door.set_roster(roster) {
+            self.joined.rejudge();
+        }
     }
 
     pub fn sync_status(&self) -> SyncStatus {
@@ -853,6 +1007,18 @@ impl PersonalSyncHost {
         self.replica.lock().await.serves_blob_availability()
     }
 
+    /// Whether this device writes the graph listed under its persona, rather
+    /// than attested (D84).
+    pub fn is_listed(&self) -> bool {
+        self.listed_writer.is_some()
+    }
+
+    /// The writer whose key signs this graph's log, when listed; it signs
+    /// the graph's inference journal too (D76).
+    pub fn listed_writer(&self) -> Option<&stickleback::Writer> {
+        self.listed_writer.as_ref()
+    }
+
     /// Whether this device can read sealed operations on this graph.
     pub async fn is_keyed(&self) -> bool {
         self.key_group.lock().await.is_keyed()
@@ -924,18 +1090,19 @@ impl PersonalSyncHost {
     /// device has been given, and add any device whose pre-key has arrived and
     /// which is not a member yet. Returns how many devices it added.
     pub async fn key_paired_devices(&self) -> Result<usize, PersonalSyncHostError> {
+        self.seat_from_retiring().await?;
         // Match author_key_change's lock order: group, then replica. Keep the
         // roster stable through the decision to absorb a peer's key agreement.
-        let (steps, keyed) = {
+        let (steps, writers, keyed) = {
             let mut group = self.key_group.lock().await;
             let replica = self.replica.lock().await;
-            let steps =
-                incipit_session::personal_sync::key_agreement(&replica.sync_store(), self.graph)
-                    .await?;
+            let store = replica.sync_store();
+            let steps = incipit_session::personal_sync::key_agreement(&store, self.graph).await?;
+            let writers = incipit_session::personal_sync::graph_writers(&store, self.graph).await?;
             group
-                .absorb_admitted(&steps, replica.roster())
+                .absorb_admitted(&steps, replica.roster(), &writers)
                 .map_err(key_error)?;
-            (steps, group.is_keyed())
+            (steps, writers, group.is_keyed())
         };
         self.refresh_keyring().await?;
 
@@ -961,19 +1128,20 @@ impl PersonalSyncHost {
         let mine = self.key_group.lock().await.member();
         // Both loops below cross between roots and seats, once per seat and
         // once per reader. Resolve the lane once here rather than per query.
-        let prekeys = PrekeyDirectory::read(&steps);
+        let prekeys = Seats::read(self.graph, &steps, &writers);
 
         let mut changes = 0;
-        for member in seated {
+        for &member in &seated {
             if member == mine {
                 continue;
             }
             // A seat whose root the graph no longer admits, or which no
-            // pre-key on the lane accounts for, is a seat nothing justifies.
+            // pre-key on the lane accounts for, is a seat nothing justifies;
+            // so is a listed seat whose writer the documents dropped (D78),
+            // and an attested seat its root's listed seat replaced (D85).
             let justified = prekeys
-                .root_of_seat
-                .get(&member)
-                .is_some_and(|root| readers.contains_key(root));
+                .standing(&member, &seated)
+                .is_some_and(|root| readers.contains_key(&root));
             if justified {
                 continue;
             }
@@ -983,12 +1151,13 @@ impl PersonalSyncHost {
             changes += usize::from(turned);
         }
 
-        for root in readers.keys() {
-            let Some(&member) = prekeys.seat_of_root.get(root) else {
-                // Admitted but has not published yet. Ordinary for a device
-                // paired a moment ago; it seats itself on a later pass.
-                continue;
-            };
+        // Each device of an admitted root, attested or listed (D78). A root
+        // with none is admitted and not yet published: ordinary for a device
+        // paired a moment ago; it seats itself on a later pass.
+        for member in readers
+            .keys()
+            .flat_map(|root| prekeys.seats_of(root, &seated))
+        {
             if member == mine {
                 continue;
             }
@@ -1011,6 +1180,51 @@ impl PersonalSyncHost {
             );
         }
         Ok(changes)
+    }
+
+    /// While this device's listed seat waits for the key, its old attested
+    /// seat, if a member, seats it (D85). The reconciliation after removes
+    /// the old seat with a key turn; its state stays, unopened, for history.
+    async fn seat_from_retiring(&self) -> Result<(), PersonalSyncHostError> {
+        let mut retiring = self.retiring.lock().await;
+        let Some(old) = retiring.as_mut() else {
+            return Ok(());
+        };
+        let (mine, keyed) = {
+            let group = self.key_group.lock().await;
+            (group.member(), group.is_keyed())
+        };
+        if keyed {
+            *retiring = None;
+            return Ok(());
+        }
+        let (steps, writers, roster) = {
+            let replica = self.replica.lock().await;
+            let store = replica.sync_store();
+            let steps = incipit_session::personal_sync::key_agreement(&store, self.graph).await?;
+            let writers = incipit_session::personal_sync::graph_writers(&store, self.graph).await?;
+            (steps, writers, replica.roster().clone())
+        };
+        old.absorb_admitted(&steps, &roster, &writers)
+            .map_err(key_error)?;
+        let admitted = Seats::read(self.graph, &steps, &writers)
+            .root_of(&mine)
+            .is_some_and(|root| roster.admits(&root));
+        if !admitted || !old.is_keyed() || old.has_member(mine).map_err(key_error)? {
+            return Ok(());
+        }
+        let checkpoint = old.checkpoint().map_err(key_error)?;
+        let added = old.add(mine).map_err(key_error)?;
+        if let Err(error) = self.author(vec![added]).await {
+            if let Err(rollback) = old.restore(&checkpoint) {
+                return Err(PersonalSyncHostError::Transport(format!(
+                    "{error}; old seat's rollback also failed: {rollback}"
+                )));
+            }
+            return Err(error);
+        }
+        tracing::info!(graph = %hex(&self.graph), "this device's old seat seated its listed seat");
+        Ok(())
     }
 
     /// Drop a device from the key group and turn the epoch.
@@ -1137,12 +1351,14 @@ impl PersonalSyncHost {
                 group.member(),
             )
         };
-        let steps = {
-            let replica = self.replica.lock().await;
-            incipit_session::personal_sync::key_agreement(&replica.sync_store(), self.graph).await?
+        let (seats, writers) = {
+            let store = self.replica.lock().await.sync_store();
+            let steps = incipit_session::personal_sync::key_agreement(&store, self.graph).await?;
+            let writers = incipit_session::personal_sync::graph_writers(&store, self.graph).await?;
+            (Seats::read(self.graph, &steps, &writers), writers)
         };
         let (current_roots, historical_roots) =
-            sealing_roots(self.graph, &steps, &members, mine, self.own_root);
+            sealing_roots(&seats, &members, mine, self.own_root);
         if let Some(keyring) = keyring.clone() {
             self.replica.lock().await.set_keyring(keyring);
         }
@@ -1154,7 +1370,9 @@ impl PersonalSyncHost {
             != keyring.as_ref().map(|keys| keys.epoch_ids());
         state.keys = keyring;
         let can_write = state.keys.is_some() && members.contains(&mine);
+        let relisted = !state.writers.device_texts().eq(writers.device_texts());
         if changed
+            || relisted
             || state.can_write != can_write
             || state.current_roots != current_roots
             || state.historical_roots != historical_roots
@@ -1164,6 +1382,7 @@ impl PersonalSyncHost {
         state.can_write = can_write;
         state.current_roots = current_roots;
         state.historical_roots = historical_roots;
+        state.writers = writers;
         Ok(())
     }
 
@@ -1270,7 +1489,7 @@ impl PersonalSyncHost {
                 projection
                     .graph
                     .facets()
-                    .get(&node.id, &portolan::FacetId::new(facet))
+                    .get(&node.id, &periplus::FacetId::new(facet))
             };
             let run = facet_of(crate::sync::receipts::FACET_RUN);
             if let Some(card) = crate::sync::receipts::receipt_card(
@@ -1441,88 +1660,6 @@ fn value(label: impl Into<String>, value: impl Into<String>) -> CardValueV1 {
     }
 }
 
-fn sealing_roots(
-    graph: [u8; 32],
-    steps: &[KeyAgreementStep],
-    members: &[GroupRecipientId],
-    mine: GroupRecipientId,
-    own_root: [u8; 32],
-) -> (
-    std::collections::BTreeSet<[u8; 32]>,
-    std::collections::BTreeSet<[u8; 32]>,
-) {
-    let mut current = std::collections::BTreeSet::new();
-    let mut historical = std::collections::BTreeSet::from([own_root]);
-    if members.contains(&mine) {
-        current.insert(own_root);
-    }
-    for step in steps {
-        let KeyAgreementEvent::Prekey(bytes) = &step.step else {
-            continue;
-        };
-        let Ok(bundle) = GroupPrekeyBundle::from_bytes(bytes) else {
-            continue;
-        };
-        if bundle.group != stickleback::GroupSessionId(graph) {
-            continue;
-        }
-        let Ok(root) = bundle.personae_root() else {
-            continue;
-        };
-        historical.insert(root);
-        if members.contains(&bundle.recipient) {
-            current.insert(root);
-        }
-    }
-    (current, historical)
-}
-
-/// Both directions of the lane's Personae-root/group-seat correspondence,
-/// resolved in one pass.
-///
-/// [`recipient_for_root`] and [`root_for_recipient`] each re-decode every
-/// pre-key bundle on the lane per call, and decoding one verifies an identity
-/// signature. Reconciliation crosses between roots and seats once per seated
-/// member and once per admitted reader, so on a graph with any history the
-/// signature checks, not the reconciling, are what the pass costs.
-///
-/// Folding forward with overwrite says the same thing those two helpers say:
-/// each takes the last step that both decodes and carries a readable root, in
-/// whichever direction it was asked. A root and a seat need separate maps
-/// because the correspondence is not required to be one-to-one — a device that
-/// re-publishes under a new seat leaves the old seat still resolvable.
-///
-/// [`recipient_for_root`]: crate::sync::graph_keys::recipient_for_root
-/// [`root_for_recipient`]: crate::sync::graph_keys::root_for_recipient
-#[derive(Default)]
-struct PrekeyDirectory {
-    seat_of_root: BTreeMap<[u8; 32], GroupRecipientId>,
-    root_of_seat: BTreeMap<GroupRecipientId, [u8; 32]>,
-}
-
-impl PrekeyDirectory {
-    fn read(steps: &[KeyAgreementStep]) -> Self {
-        let mut directory = Self::default();
-        for step in steps {
-            let KeyAgreementEvent::Prekey(bundle) = &step.step else {
-                continue;
-            };
-            // A frame that will not decode, or whose root will not verify, is
-            // skipped rather than fatal: one bad bundle from one device must
-            // not stop this one reconciling against every other.
-            let Ok(bundle) = GroupPrekeyBundle::from_bytes(bundle) else {
-                continue;
-            };
-            let Ok(root) = bundle.personae_root() else {
-                continue;
-            };
-            directory.seat_of_root.insert(root, bundle.recipient);
-            directory.root_of_seat.insert(bundle.recipient, root);
-        }
-        directory
-    }
-}
-
 fn key_error(error: GraphKeyError) -> PersonalSyncHostError {
     PersonalSyncHostError::Transport(error.to_string())
 }
@@ -1538,6 +1675,14 @@ fn short_hex(bytes: &[u8; 32]) -> String {
 #[cfg(test)]
 #[path = "personal_sync_host/roster_tests.rs"]
 mod roster_tests;
+
+#[cfg(test)]
+#[path = "personal_sync_host/door_tests.rs"]
+mod door_tests;
+
+#[cfg(test)]
+#[path = "personal_sync_host/listed_tests.rs"]
+mod listed_tests;
 
 #[cfg(test)]
 mod tests {

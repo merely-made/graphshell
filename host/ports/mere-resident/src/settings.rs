@@ -338,9 +338,34 @@ pub struct DistilleryLaneSettings {
     /// decides whether a device advertises that it can train.
     #[serde(deserialize_with = "required_option")]
     pub trainer: Option<TrainerLaneSettings>,
+    /// Personas whose devices this lane's door admits beside this profile's
+    /// own, as `did:key` identifiers (persona document D57, D65).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accept_personas: Vec<String>,
+    /// The longest this host waits before it dials again a peer whose door
+    /// refused it, in seconds (D71); Murm's ceiling when absent.
+    #[serde(default = "redial_ceiling_secs")]
+    pub redial_ceiling_secs: u64,
+}
+
+fn redial_ceiling_secs() -> u64 {
+    murm_sync::REDIAL_CEILING.as_secs()
 }
 
 impl DistilleryLaneSettings {
+    /// The master keys `accept_personas` names. Anything but a `did:key` is
+    /// refused by name.
+    pub fn accepted_personas(&self) -> Result<Vec<[u8; 32]>, String> {
+        self.accept_personas
+            .iter()
+            .map(|entry| {
+                insigne::document::did_key::public_key_from_did_key(entry.trim()).map_err(
+                    |error| format!("distillery.accept_personas: {entry:?} is not a did:key: {error}"),
+                )
+            })
+            .collect()
+    }
+
     /// Refuse a lane that could not be an honest owner statement: a cadence
     /// that would spin or that Tokio cannot run, a revision tag that is not a
     /// 32-byte key, or a retention bound outside the stated vocabulary.
@@ -368,6 +393,7 @@ impl DistilleryLaneSettings {
         if let Some(trainer) = &self.trainer {
             trainer.validate()?;
         }
+        self.accepted_personas()?;
         Ok(())
     }
 
@@ -1535,6 +1561,8 @@ mod tests {
             erase_terminal_at_checkpoint: true,
             max_skew_ms: 60_000,
             trainer: None,
+            accept_personas: Vec::new(),
+            redial_ceiling_secs: 600,
         }
     }
 

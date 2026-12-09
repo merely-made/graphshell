@@ -16,7 +16,7 @@ use sceno::{
 };
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 
-fn panel() -> MereRouteSession {
+pub(super) fn panel() -> MereRouteSession {
     panel_with_archive(false)
 }
 
@@ -372,6 +372,7 @@ fn assert_route_purged(panel: &MereRouteSession) {
     assert!(panel.merge_choices.is_empty());
     assert!(panel.merge.is_none());
     assert!(panel.material.is_none());
+    assert!(panel.source.is_none());
 }
 
 macro_rules! required_card_rejection_test {

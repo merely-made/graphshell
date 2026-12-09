@@ -36,9 +36,9 @@ fn set_pinned(graph: &mut Graph, url: &str, pinned: bool) {
         .facets_mut()
         .set(
             node_id,
-            portolan::FacetId::new(kernel::graph::node_facets::ARRANGEMENT_PIN),
+            periplus::FacetId::new(kernel::graph::node_facets::ARRANGEMENT_PIN),
             serde_json::json!(pinned),
-            &portolan::AcceptAll,
+            &periplus::AcceptAll,
         )
         .unwrap();
 }
@@ -371,27 +371,27 @@ fn default_redaction_strips_private_web_facets_but_keeps_other_facets() {
             .facets_mut()
             .set(
                 node_id,
-                portolan::FacetId::new("web.form_draft"),
+                periplus::FacetId::new("web.form_draft"),
                 serde_json::json!("secret"),
-                &portolan::AcceptAll,
+                &periplus::AcceptAll,
             )
             .unwrap();
         graph
             .facets_mut()
             .set(
                 node_id,
-                portolan::FacetId::new("web.page_scale"),
+                periplus::FacetId::new("web.page_scale"),
                 serde_json::json!(1.5),
-                &portolan::AcceptAll,
+                &periplus::AcceptAll,
             )
             .unwrap();
         graph
             .facets_mut()
             .set(
                 node_id,
-                portolan::FacetId::new("foreign.keep"),
+                periplus::FacetId::new("foreign.keep"),
                 serde_json::json!({"portable": true}),
-                &portolan::AcceptAll,
+                &periplus::AcceptAll,
             )
             .unwrap();
 
@@ -405,19 +405,19 @@ fn default_redaction_strips_private_web_facets_but_keeps_other_facets() {
         assert!(
             opened
                 .facets()
-                .get(&node_id, &portolan::FacetId::new("web.form_draft"))
+                .get(&node_id, &periplus::FacetId::new("web.form_draft"))
                 .is_none()
         );
         assert!(
             opened
                 .facets()
-                .get(&node_id, &portolan::FacetId::new("web.page_scale"))
+                .get(&node_id, &periplus::FacetId::new("web.page_scale"))
                 .is_none()
         );
         assert_eq!(
             opened
                 .facets()
-                .get(&node_id, &portolan::FacetId::new("foreign.keep")),
+                .get(&node_id, &periplus::FacetId::new("foreign.keep")),
             Some(&serde_json::json!({"portable": true}))
         );
     });

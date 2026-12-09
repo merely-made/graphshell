@@ -13,6 +13,7 @@
 //! version-4 scene is read as version 4 only; the older facets are read,
 //! never written.
 
+use kernel::graph::Graph;
 use pandect::{AcceptAll, FacetId, NodeFacetStore};
 use serde_json::Value;
 use uuid::Uuid;
@@ -50,6 +51,25 @@ impl<'a> StoredScene<'a> {
             .or_else(|| get(SAVED_SCENE_FACET_V2))
             .map(Self::Older)
     }
+}
+
+/// The node whose facets carry the graph's saved scene: `container` when the
+/// host knows it, else the one node outside the graph that carries a scene.
+/// A store with several such nodes names none, rather than guess.
+pub fn scene_container(
+    facets: &NodeFacetStore,
+    graph: &Graph,
+    container: Option<Uuid>,
+) -> Option<Uuid> {
+    if let Some(container) = container {
+        return stored_scene(facets, container).map(|_| container);
+    }
+    let mut found = facets.iter().filter_map(|(id, _)| {
+        (graph.get_node_key_by_id(*id).is_none() && stored_scene(facets, *id).is_some())
+            .then_some(*id)
+    });
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
 }
 
 /// Save `scene` on `node` under [`SAVED_SCENE_FACET`] (F142: every save

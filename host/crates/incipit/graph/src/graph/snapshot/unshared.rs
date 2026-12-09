@@ -44,7 +44,7 @@ pub enum StateEntry<'a> {
     ImportRecords(&'a [ImportRecord]),
     Navigation(&'a SharedNavigationMemory),
     /// One node's facets; absent writes `null`, which no present node does.
-    Facets(Option<&'a portolan::NodeFacets>),
+    Facets(Option<&'a periplus::NodeFacets>),
 }
 
 /// What [`Graph::unshared_state`] found.
@@ -128,7 +128,7 @@ fn surface_nodes<'a>(
 }
 
 /// Whether node slot `i` holds a node of one identity on both sides.
-fn same_identity<N: portolan::Identified, E>(
+fn same_identity<N: periplus::Identified, E>(
     a: &StableGraph<Shared<N>, Shared<E>>,
     b: &StableGraph<Shared<N>, Shared<E>>,
 ) -> bool {

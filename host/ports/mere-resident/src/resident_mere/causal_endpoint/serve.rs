@@ -83,7 +83,7 @@ impl MereRoutes {
                         );
                         let mut endpoint = CausalEndpoint {
                             graph: graph.clone(),
-                            grants: grants.clone(),
+                            grants: Some(grants.clone()),
                             request,
                             mere: mere.clone(),
                             media: media::MediaSession::new(blobs.clone()),

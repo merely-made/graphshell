@@ -14,7 +14,7 @@ pub use pandect::access::*;
 use eidetic::PrivacyClass;
 use kernel::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
 use kernel::graph::{Graph, NodeKey};
-use portolan::FacetId;
+use periplus::FacetId;
 use serde::Deserialize;
 use uuid::Uuid;
 

@@ -1,5 +1,9 @@
 # Component catalog acceptance surface
 
+**Revised 2026-12-08 against graphshell host code:** commands now run from
+`host/`, the hosted-CI claim is replaced by the local-checks rule, and the
+components the catalog does not cover yet are listed.
+
 `host/crates/cambium/cambium/examples/component_catalog.rs` is both a renderable catalog and
 an executable acceptance test. It is the first place a new Cambium component
 should appear.
@@ -32,13 +36,21 @@ The ordered expansion and promotion rules live in
 | Sprigging leaves | Five catalog leaf elements, retained registry entries, paint commands, clean repaint gate |
 | Retained lifecycle | Self-replacing focused and pointer-captured controls retire stale handles before the next dispatch |
 
+The catalog also exercises the range scrubber (`RangeScrubber`), which has no
+row above.
+
+Not in the catalog on 2026-12-08, though present in `cambium/src`: the
+projection table, title bar, status bar, scope navigation, paged list,
+sectioned list and persona picker. By the addition rule below they are not
+catalog-complete.
+
 The companion CSS is application-owned and uses custom properties. It includes
 visible focus, disabled, selected, editor, menu, grid, and leaf states so a
 visual host can expose structural regressions immediately.
 
 ## Commands
 
-Run the executable headless contract:
+Run from `host/`. The executable headless contract:
 
 ```sh
 cargo run -p cambium --example component_catalog --all-features
@@ -50,8 +62,17 @@ Run it through the test harness:
 cargo test -p cambium --example component_catalog --all-features
 ```
 
-CI uses `cargo test --workspace --all-features --all-targets --locked`, which
-keeps the example in the required test set.
+There is no hosted CI. GitHub Actions stay off for development repositories
+and locks are untracked, so `--locked` no longer applies (`Code/AGENTS.md`).
+The example test is part of `cargo test --workspace --all-features
+--all-targets` run locally. A workflow file left at
+`host/crates/cambium/.github/workflows/ci.yml` predates the move, still names
+the removed `cambium-nematic`, and is not at the repository root, so it does
+not run.
+
+The example also writes the two HTML fixtures under
+`host/crates/cambium/cambium/tests/fixtures/` when run with
+`-- --write-receipts`, and its test compares them byte for byte.
 
 ## Addition rule
 

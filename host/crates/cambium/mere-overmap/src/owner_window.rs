@@ -6,6 +6,11 @@
 use pandect::{DomainId, MereId, SessionId};
 use serde::{Deserialize, Serialize};
 
+/// The application id the owner window reads a mere's route as. It names no
+/// installed application and holds no grant: the resident serves it to its
+/// own desktop child only, read-only.
+pub const OWNER_APPLICATION: &str = "djinn.owner";
+
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Focus {
@@ -69,6 +74,8 @@ pub enum Request {
     RemoteClear,
     OpenTurnstone(Focus),
     OpenRecord { focus: Focus, record: uuid::Uuid },
+    /// One encoded carrier request for the route `generation` opened.
+    Route { generation: u64, item: Vec<u8> },
 }
 
 /// Owner-window commands. None of these are exposed on the application door.
@@ -125,11 +132,12 @@ impl SavedNode {
     }
 }
 
-impl SavedGraph {
-    pub fn read_nodes(&mut self, graph: &kernel::graph::Graph) {
-        self.nodes.clear();
-        self.relations.clear();
-        for (key, node) in graph.nodes() {
+/// Each record of `graph` with the fields the owner window shows for it: its
+/// address, its properties and its facets' values, sorted by key.
+pub fn graph_records(graph: &kernel::graph::Graph) -> Vec<SavedNode> {
+    let mut nodes: Vec<SavedNode> = graph
+        .nodes()
+        .map(|(key, node)| {
             let mut values = Vec::new();
             if let Some(facets) = graph.facets().facets_of(&node.id) {
                 for (_, value) in facets.iter() {
@@ -145,12 +153,21 @@ impl SavedGraph {
                     .map(|p| (p.predicate, p.value)),
             );
             fields.extend(values.into_iter().map(|v| (v.label, v.value)));
-            self.nodes.push(SavedNode {
+            SavedNode {
                 key: node.id.to_string(),
                 title: graph.node_display_label(key),
                 fields,
-            });
-        }
+            }
+        })
+        .collect();
+    nodes.sort_by(|a, b| a.key.cmp(&b.key));
+    nodes
+}
+
+impl SavedGraph {
+    pub fn read_nodes(&mut self, graph: &kernel::graph::Graph) {
+        self.nodes = graph_records(graph);
+        self.relations.clear();
         for rel in graph.relations() {
             if let (Some(from), Some(to)) = (graph.get_node(rel.from), graph.get_node(rel.to)) {
                 let kind = rel.kind.iri().unwrap_or(if rel.kind.is_traversal() {
@@ -162,7 +179,6 @@ impl SavedGraph {
                     .push((from.id.to_string(), to.id.to_string(), kind.into()));
             }
         }
-        self.nodes.sort_by(|a, b| a.key.cmp(&b.key));
         self.relations.sort();
     }
 }
@@ -177,10 +193,6 @@ pub enum Frame {
         available: bool,
     },
     Browse(Option<Vec<CatalogEntry>>),
-    Graph {
-        focus: Focus,
-        reading: Result<SavedGraph, String>,
-    },
     Matches {
         focus: Focus,
         query: String,
@@ -203,6 +215,16 @@ pub enum Frame {
         hits: Result<Vec<(String, SearchHit)>, String>,
     },
     Notice(String),
+    /// The owner route opened for `focus`, its graph the attached session,
+    /// as an encoded endpoint descriptor; or why it did not open. Each opening
+    /// has its own generation; items of another are dropped.
+    Route {
+        focus: Focus,
+        generation: u64,
+        descriptor: Result<Vec<u8>, String>,
+    },
+    /// One encoded carrier output of the route `generation`.
+    RouteItem { generation: u64, item: Vec<u8> },
 }
 
 #[cfg(test)]

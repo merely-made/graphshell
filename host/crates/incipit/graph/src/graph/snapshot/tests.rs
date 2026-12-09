@@ -199,9 +199,9 @@ pub(super) fn resource_snapshot_fixture() -> (GraphSnapshot, Uuid, Uuid, Uuid) {
         canonical_iri: "https://target.test/item?id=7".into(),
         facets: Vec::new(),
     };
-    let from = portolan::resource_id_from_canonical_iri(&first.canonical_iri);
-    let to = portolan::resource_id_from_canonical_iri(&second.canonical_iri);
-    assert_ne!(from, portolan::resource_id(&first.canonical_iri));
+    let from = periplus::resource_id_from_canonical_iri(&first.canonical_iri);
+    let to = periplus::resource_id_from_canonical_iri(&second.canonical_iri);
+    assert_ne!(from, periplus::resource_id(&first.canonical_iri));
     assert!(graph.set_resource_record(from, Some(first)));
     assert!(graph.set_resource_record(to, Some(second)));
     let payload = complete_payload().payload;

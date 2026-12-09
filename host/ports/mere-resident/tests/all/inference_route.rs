@@ -903,7 +903,9 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     let local = Arc::new(distillery::inference::durable::PersonaRunJournal::new(
         muniment::RedbBackend::open(late_root.join("local.redb")).unwrap(),
         [0x70; 32],
-        &identity_a.derive_keypair(&salt).unwrap(),
+        mesh::MeshAuthor::in_process(&identity_a.derive_keypair(&salt).unwrap()),
+        identity_a.master_public_key().to_bytes(),
+        mesh::Writers::default(),
         "late-view".into(),
         [0x71; 32],
     ));
@@ -975,7 +977,9 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     let collision_source = Arc::new(distillery::inference::durable::PersonaRunJournal::new(
         muniment::RedbBackend::open(late_root.join("collision-local.redb")).unwrap(),
         [0x70; 32],
-        &identity_a.derive_keypair(&salt).unwrap(),
+        mesh::MeshAuthor::in_process(&identity_a.derive_keypair(&salt).unwrap()),
+        identity_a.master_public_key().to_bytes(),
+        mesh::Writers::default(),
         "another-device".into(),
         [0x71; 32],
     ));

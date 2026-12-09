@@ -2,8 +2,15 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use mere_overmap::owner_window::SavedGraph;
-use mere_overmap::owner_window::{Focus, SearchHit};
+use mere_overmap::owner_window::{Focus, SavedGraph, SearchHit, graph_records};
+
+/// One of a mere's sessions read under its owner's custody: the live
+/// sessions, the one selected, and its graph.
+pub struct OwnerReading {
+    pub sessions: Vec<(SessionId, String)>,
+    pub selected: Option<SessionId>,
+    pub graph: Option<kernel::graph::Graph>,
+}
 
 /// Read barriers for the owner window's transient search results. A missing
 /// source or closed custody never reuses a previous generation.
@@ -55,19 +62,22 @@ impl MereRoutes {
             }
             cache.rows.remove(&record.id);
             let mut rows = Vec::new();
-            let Ok(first) = self.owner_saved_graph(&record, None).await else {
+            let Ok(first) = self.owner_graph(&record, None).await else {
                 continue;
             };
             for (session, name) in &first.sessions {
                 let other;
-                let graph = if first.selected == Some(*session) {
+                let reading = if first.selected == Some(*session) {
                     &first
                 } else {
-                    let Ok(saved) = self.owner_saved_graph(&record, Some(*session)).await else {
+                    let Ok(read) = self.owner_graph(&record, Some(*session)).await else {
                         continue;
                     };
-                    other = saved;
+                    other = read;
                     &other
+                };
+                let Some(graph) = &reading.graph else {
+                    continue;
                 };
                 let focus = Focus {
                     domain: Some(record.domain.clone()),
@@ -75,15 +85,14 @@ impl MereRoutes {
                     graph: Some(*session),
                 };
                 rows.extend(
-                    graph
-                        .nodes
-                        .iter()
+                    graph_records(graph)
+                        .into_iter()
                         .filter(|n| n.matches_query(&query))
                         .map(|n| SearchHit {
                             focus: focus.clone(),
                             session: name.clone(),
-                            title: n.title.clone(),
-                            record: n.key.clone(),
+                            title: n.title,
+                            record: n.key,
                         }),
                 );
             }
@@ -151,11 +160,13 @@ impl MereRoutes {
     ) -> Result<String, String> {
         let mut address = format!("mere://resident/{}@{}", record.domain, record.id);
         if let Some(session) = session {
-            let saved = self.owner_saved_graph(record, Some(session)).await?;
+            let reading = self.owner_graph(record, Some(session)).await?;
             address.push_str(&format!("/{}", session.as_uuid()));
             if let Some(node) = node {
-                let key = node.to_string();
-                if !saved.nodes.iter().any(|n| n.key == key) {
+                if !reading
+                    .graph
+                    .is_some_and(|graph| graph.get_node_key_by_id(node).is_some())
+                {
                     return Err("The selected record is no longer in this graph.".into());
                 }
                 address.push_str(&format!("#{node}"));
@@ -174,18 +185,40 @@ impl MereRoutes {
         Ok(address)
     }
 
-    /// Read an existing session under its owner's custody. Never ensure a mere,
-    /// mint a session, attach an application, or publish an application grant.
+    /// The saved-graph reading an invited peer is sent.
     pub async fn owner_saved_graph(
         &self,
         mere: &MereRecord,
         selection: Option<SessionId>,
     ) -> Result<SavedGraph, String> {
+        let reading = self.owner_graph(mere, selection).await?;
+        let mut saved = SavedGraph {
+            sessions: reading.sessions,
+            selected: reading.selected,
+            ..SavedGraph::default()
+        };
+        if let Some(graph) = &reading.graph {
+            saved.read_nodes(graph);
+        }
+        Ok(saved)
+    }
+
+    /// Read an existing session under its owner's custody. Never ensure a mere,
+    /// mint a session, attach an application, or publish an application grant.
+    pub async fn owner_graph(
+        &self,
+        mere: &MereRecord,
+        selection: Option<SessionId>,
+    ) -> Result<OwnerReading, String> {
         if mere.persona != self.persona() || mere.id != MereId::derive(mere.persona, &mere.domain) {
             return Err("The selected mere has changed.".into());
         }
         let domain = mere.domain.as_str();
-        let mut reading = SavedGraph::default();
+        let mut reading = OwnerReading {
+            sessions: Vec::new(),
+            selected: None,
+            graph: None,
+        };
         let shared = self.inner.served.lock().await.get(domain).cloned();
         if let Some(shared) = shared {
             if shared.mere != mere.id || shared.persona != mere.persona {
@@ -208,7 +241,7 @@ impl MereRoutes {
             reading.selected = selected(&reading, selection)?;
             if let Some(id) = reading.selected {
                 let host = shared.host(id).await?;
-                reading.read_nodes(host.lock().await.graph());
+                reading.graph = Some(host.lock().await.graph().clone());
             }
             shared.custody.writable()?;
         } else {
@@ -230,7 +263,7 @@ impl MereRoutes {
             }
             reading.selected = selected(&reading, selection)?;
             if let Some(id) = reading.selected {
-                reading.read_nodes(&view.revisions[&lines[&id].1].state.graph);
+                reading.graph = Some(view.revisions[&lines[&id].1].state.graph.clone());
             }
             replica.check_access()?;
         }
@@ -239,7 +272,7 @@ impl MereRoutes {
 }
 
 fn selected(
-    reading: &SavedGraph,
+    reading: &OwnerReading,
     requested: Option<SessionId>,
 ) -> Result<Option<SessionId>, String> {
     if let Some(id) = requested {

@@ -63,9 +63,9 @@ pub(super) async fn materialize<B: Backend>(
                     facets
                         .set(
                             id,
-                            portolan::FacetId::new(name),
+                            periplus::FacetId::new(name),
                             value.clone(),
-                            &portolan::AcceptAll,
+                            &periplus::AcceptAll,
                         )
                         .map_err(|e| fail(e.to_string()))?;
                 }

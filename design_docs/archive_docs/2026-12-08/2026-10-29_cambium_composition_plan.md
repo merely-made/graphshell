@@ -1,5 +1,19 @@
 # Cambium composition: retained components, bindings and selective updates
 
+**Archived 2026-12-08.** P0 to P5 are implemented and P6's machine-checkable part is met on macOS
+(2026-11-20). What stayed open or deferred moved to the presentation plan
+(`design_docs/cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md`,
+"Received from the composition plan"). Decisions D1 to D19 keep their keys.
+
+Revised 2026-12-08 against graphshell host code: relative links repointed for the archive folder.
+Two names have changed since the last entry: `MAX_CAUSE_EDGES` (API review) is now a per-producer
+cause limit, `DEFAULT_CAUSE_LIMIT` and `MAX_CAUSE_LIMIT` in
+`host/crates/cambium/cambium/src/reactive_diagnostics.rs`
+(`turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md`, D28); and `cambium-desktop` is the
+package in `host/crates/cambium/cambium-genet-winit-host`. Still in source on this date:
+`SettingRowSnapshot::is_unsettled`, `prepare_subtree_move`, `InputVector::changed_since`,
+`CompositionInputQueue::has_gap`. The text below is otherwise as it stood on 2026-11-20.
+
 **Status:** 2026-11-20: P6's machine-checkable part is met on macOS and its two other items
 have moved by ruling: the native IME step to presentation PT1 (D16) and the API review's
 structural tier to when Arrange adopts managed rows (D17). The review's tiers 1 and 2 are
@@ -26,7 +40,7 @@ this plan with the presentation plan. He ruled on fourteen of its choices the
 same day (Decisions, D1–D14); the other technical choices remain proposed
 defaults.
 
-The [presentation plan](2026-10-28_cambium_presentation_plan.md) owns browser
+The [presentation plan](../../cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md) owns browser
 tenants, UA widgets, whole-pane/portable-tile movement and host qualification.
 The [diagnostics plan](../../graphshell_docs/implementation_strategy/2026-10-28_diagnostics_and_accessibility_plan.md#m13-reactive-ui-decisions-and-causal-references)
 owns admission, collection and presentation of producer evidence. This plan
@@ -34,8 +48,8 @@ defines what composition must emit and how its behavior is tested.
 
 Not here: arbitrary scripting/code hot reload, a general visual authoring tool,
 cross-pane row transfer or a replacement workbench/window model. Application
-embedding stays in the [app composition brief](../research/2026-10-06_app_composition_brief.md);
-upstream maintenance stays in [upstream-xilem.md](../technical_architecture/upstream-xilem.md).
+embedding stays in the [app composition brief](../../cambium_docs/research/2026-10-06_app_composition_brief.md);
+upstream maintenance stays in [upstream-xilem.md](../../cambium_docs/technical_architecture/upstream-xilem.md).
 
 Run evidence stays outside the plan. Local runs under Code use the workspace
 guarded launcher, stable lane and retained Code/output evidence policy.
@@ -60,13 +74,13 @@ The original Q1–Q5 alternatives are folded into these proposed contracts.
 
 - No speculative cross-tree key registry; one is built only for a named
   consumer whose state must survive a tear-out
-  ([presentation plan](2026-10-28_cambium_presentation_plan.md), portable tiles
+  ([presentation plan](../../cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md), portable tiles
   constraint).
 - Components stay in Cambium; Meristem stays the renderer-neutral diff and
   message core (`host/crates/cambium/cambium/src/component.rs:5-14`).
 - Surfaces Meristem cut for lack of a family consumer (environment, proxy,
   side effects) come back only with a consumer
-  ([`upstream-xilem.md`](../technical_architecture/upstream-xilem.md)).
+  ([`upstream-xilem.md`](../../cambium_docs/technical_architecture/upstream-xilem.md)).
 - Settings truth and validation stay with the provider. Draft storage remains
   component-local; an explicit Apply sends the value and its binding/revision
   guards as an intent. This extends the current value-only boundary in
@@ -238,7 +252,7 @@ different document or process is refused in this pilot. A future transfer
 would need an explicit state export/import contract and a new live incarnation;
 serializing Meristem's opaque `ViewState` is not that contract. Whole-pane
 window custody and its headed qualification remain PT1 in the
-[presentation plan](2026-10-28_cambium_presentation_plan.md#pt1-retained-dom-lane-owners-portable-tiles-p1-re-grounded-2026-10-29).
+[presentation plan](../../cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md#pt1-retained-dom-lane-owners-portable-tiles-p1-re-grounded-2026-10-29).
 
 Collapsing a group or switching an inactive tab hides its owners; they keep
 their state and stop rendering (D2). Removing a

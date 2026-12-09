@@ -82,6 +82,7 @@ fn status_fixture() -> ResidentStatusV1 {
         services: None,
         profile_mismatch: None,
         ssh_certificate: None,
+        sync_stopped: None,
     }
 }
 

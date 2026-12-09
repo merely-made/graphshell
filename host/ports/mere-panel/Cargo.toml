@@ -9,8 +9,10 @@ description = "Djinn's private desktop Mere access window"
 [dependencies]
 cambium.workspace = true
 cambium-desktop.workspace = true
-mere-overmap.workspace = true
+chirograph.workspace = true
+mere-overmap = { workspace = true, features = ["view"] }
 mere-view = { workspace = true, features = ["front-canvas"] }
+pandect.workspace = true
 serde_json.workspace = true
 sprigging.workspace = true
 

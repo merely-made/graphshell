@@ -3,13 +3,83 @@
 
 use super::{Logic, State, View};
 use cambium::el;
-use mere_overmap::owner_window::{Focus, SavedGraph, SavedNode};
+use mere_overmap::owner_window::{Focus, SavedGraph, SavedNode, graph_records};
+use mere_overmap::route_session::MereRouteSession;
 use mere_view::{
-    DEFAULT_LAYOUT, GraphModel, MereView, MereViewModel, MereViewRequest, MereViewState, NodeEntry,
-    NodeState, Provenance, RelationEntry, SessionEntry, SessionStep, StatusNote, ViewStatus,
+    DEFAULT_LAYOUT, GraphModel, GraphSource, MereView, MereViewModel, MereViewRequest,
+    MereViewState, NodeEntry, NodeState, Provenance, RelationEntry, SessionEntry, SessionStep,
+    StatusNote, ViewStatus,
 };
+use pandect::SessionId;
 
 const GRAPH_LEAF: u64 = 1;
+
+/// One reading of a mere's session, from the owner route's hydrated graph or
+/// from an invited reservoir's saved graph.
+pub(super) struct Reading {
+    sessions: Vec<(SessionId, String)>,
+    selected: Option<SessionId>,
+    records: Vec<SavedNode>,
+    graph: GraphModel,
+    source: Option<GraphSource>,
+    /// The arrangements offered and the one to open on.
+    layouts: Option<(Vec<(String, String)>, String)>,
+}
+
+impl Reading {
+    /// An invited reservoir's reading, which carries no graph.
+    pub fn saved(saved: SavedGraph) -> Self {
+        let graph = GraphModel {
+            nodes: saved
+                .nodes
+                .iter()
+                .map(|node| NodeEntry {
+                    key: node.key.clone(),
+                    label: node.title.clone(),
+                    state: NodeState::Available,
+                })
+                .collect(),
+            relations: saved
+                .relations
+                .into_iter()
+                .enumerate()
+                .map(|(i, (from, to, kind))| RelationEntry {
+                    key: format!("{from}>{to}:{kind}:{i}"),
+                    from,
+                    to,
+                    provenance: Provenance::Other(kind),
+                })
+                .collect(),
+        };
+        Self {
+            sessions: saved.sessions,
+            selected: saved.selected,
+            records: saved.nodes,
+            graph,
+            source: None,
+            layouts: None,
+        }
+    }
+
+    /// The owner route's reading of `attached`, once its graph has arrived.
+    pub fn route(session: &MereRouteSession, attached: Option<SessionId>) -> Option<Self> {
+        let source = session.source()?.clone();
+        let model = session.model();
+        Some(Self {
+            sessions: model
+                .sessions
+                .iter()
+                .filter(|s| !s.trashed)
+                .map(|s| (s.id, s.name.clone()))
+                .collect(),
+            selected: attached,
+            records: graph_records(&source.graph),
+            graph: source.graph_model(),
+            layouts: Some((model.layouts.clone(), session.default_layout().into())),
+            source: Some(source),
+        })
+    }
+}
 
 pub(super) struct Browser {
     pub(super) focus: Focus,
@@ -23,7 +93,7 @@ pub(super) struct Browser {
 }
 
 impl Browser {
-    pub fn receive(current: &mut Option<Self>, focus: Focus, reading: Result<SavedGraph, String>) {
+    pub fn receive(current: &mut Option<Self>, focus: Focus, reading: Result<Reading, String>) {
         let mut model = MereViewModel {
             title: focus
                 .domain
@@ -44,6 +114,10 @@ impl Browser {
         let mut records = Vec::new();
         let selected = match reading {
             Ok(saved) => {
+                if let Some((layouts, layout)) = saved.layouts {
+                    model.layouts = layouts;
+                    model.layout = layout;
+                }
                 model.sessions = saved
                     .sessions
                     .into_iter()
@@ -60,28 +134,9 @@ impl Browser {
                         },
                     })
                     .collect();
-                records = saved.nodes;
-                model.graph = GraphModel {
-                    nodes: records
-                        .iter()
-                        .map(|node| NodeEntry {
-                            key: node.key.clone(),
-                            label: node.title.clone(),
-                            state: NodeState::Available,
-                        })
-                        .collect(),
-                    relations: saved
-                        .relations
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, (from, to, kind))| RelationEntry {
-                            key: format!("{from}>{to}:{kind}:{i}"),
-                            from,
-                            to,
-                            provenance: Provenance::Other(kind),
-                        })
-                        .collect(),
-                };
+                records = saved.records;
+                model.graph = saved.graph;
+                model.source = saved.source;
                 if records.is_empty() {
                     model.status = ViewStatus::Empty(StatusNote {
                         message: if saved.selected.is_some() {
@@ -112,7 +167,9 @@ impl Browser {
                     && b.model.sessions.iter().find(|s| s.attached).map(|s| s.id) == selected
             })
             .map(|b| {
-                model.layout = b.model.layout;
+                if model.layouts.iter().any(|(id, _)| *id == b.model.layout) {
+                    model.layout = b.model.layout;
+                }
                 (b.view, b.selected_record, b.overview_view)
             })
             .unwrap_or_default();

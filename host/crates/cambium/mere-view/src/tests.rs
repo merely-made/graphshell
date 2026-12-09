@@ -536,6 +536,9 @@ mod tier_cards;
 #[path = "tests/tier_actions.rs"]
 mod tier_actions;
 
+#[path = "tests/source.rs"]
+mod source;
+
 // Desktop embedders navigate a private view even when their source is read-only.
 #[cfg(feature = "front-canvas")]
 #[test]

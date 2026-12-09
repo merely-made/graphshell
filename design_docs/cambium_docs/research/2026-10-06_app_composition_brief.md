@@ -9,6 +9,33 @@ target. Turnstone's unusual-protocols lane owns the session-seam work and E1
 (Turnstone U15). A read-only lane wrote the brief under fork U8 of that plan;
 no code changed and nothing was built or run.
 
+**Revised 2026-12-08 against graphshell host code.** The findings keep their
+source dates and line numbers. Paths were checked, one archive citation now
+names Mere's archive, and Mesquite is noted as `mandrake`. State of what the
+brief left open, read from source with nothing run:
+
+- **E1b** is still owed. Its probe is
+  `host/crates/cambium/cambium-winit-a11y/examples/e1b_two_sessions.rs`.
+  Turnstone carries the walks in
+  `turnstone/design_docs/2026-11-02_browser_surface_implementation_plan.md`; the
+  unusual-protocols plan cited below as owner is archived, and its successor is
+  `turnstone/design_docs/2026-11-02_unusual_protocols_browser_plan.md`.
+- **AC10's frame-size probe:** no run and no owner found (unverified
+  2026-12-08).
+- **AC11** is not built. `OwnedLayout::new` still calls
+  `StyleSet::cambium(sheets)`, now at
+  `cambium-rootstock/src/owned_layout/construction.rs:40`.
+- **AC12** is not built. `RetainedMount`
+  (`host/crates/cambium/cambium/src/retained_mount.rs`) neither attaches nor
+  exposes a shadow root.
+- **The forest mount** is still reserved and has no consumer. The AC7 probe
+  remains as `cambium-rootstock/src/mount_probe_tests.rs`.
+- **F2's session contract** has gained `published_record`, which returns a
+  `SurfaceRecord` (`host/crates/cambium/cambium/src/surface.rs`), under
+  `graphshell_synthesis D4` and `D7` in
+  `turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md`. The four
+  gaps F2 lists were not re-checked.
+
 The initial assessment and the E1 progress below retain their source dates.
 The [current reconciliation](#11-current-consumers-and-design-direction-2026-10-09)
 links the design language, actual consumer progress, ambient-context proposal
@@ -252,7 +279,7 @@ netrender's `PaintEnvelope` is the "Wire shape for transporting a `PaintList`
 across IPC, fixture files, or any boundary"
 (`netrender/paint_list_api/src/lib.rs`, lines 307 to 341). It is serde: the
 commands, the viewport, a generation, and the font and image resources the
-commands use. Mesquite already writes it as postcard sidecars
+commands use. Mesquite (now `mandrake`) already writes it as postcard sidecars
 ([Cambium architecture](../technical_architecture/2026-09-03_cambium_architecture.md),
 Mesquite paragraph). So a guest process could send paint lists rather than
 textures, with no GPU sharing and the same code on all three systems. What does
@@ -959,7 +986,7 @@ many bytes a real frame takes. Two existing plans bear on this:
   (`turnstone/design_docs/2026-07-28_turnstone_peer_web_reframe.md`, P4).
 - The Commons calls plan makes screen sharing a later product, and its first
   slice "must not create abstractions for them"
-  (`archive_docs/2026-10-28/2026-07-27_commons_calls_plan.md`).
+  (`mere/design_docs/archive_docs/2026-10-28/2026-07-27_commons_calls_plan.md`).
 
 **F17. Prior art.** *Reading, not ruled.* B2 corresponds to the iframe and B3
 to a custom element with a shadow root. The web made this choice once already,

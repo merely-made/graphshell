@@ -14,7 +14,7 @@ use std::ops::{Deref, DerefMut};
 
 use mere::model::{EdgePayload, RelationSelector};
 use mere::profile::intern::TermId;
-use portolan::{Classified, Predicated, RelationClass};
+use periplus::{Classified, Predicated, RelationClass};
 use rkyv::{Archive, Deserialize, Serialize};
 
 use super::traversal::{EdgeMetrics, Traversal, TraversalData};

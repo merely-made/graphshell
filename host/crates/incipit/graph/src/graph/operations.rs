@@ -11,12 +11,12 @@ impl Graph {
     pub fn new() -> Self {
         Self {
             runtime_input_keys: [GraphInputKey::new_source(); 4],
-            inner: portolan::Graph::new(),
+            inner: periplus::Graph::new(),
             surface_node_lifetimes: HashMap::new(),
             resources: mere::model::ResourceStore::new(),
             shown_resources: BTreeMap::new().into(),
             resource_surfaces: Default::default(),
-            facets: portolan::FacetStore::new(),
+            facets: periplus::FacetStore::new(),
             url_to_nodes: Default::default(),
             import_records: Vec::new().into(),
             fields: BTreeMap::new(),
@@ -218,7 +218,7 @@ impl Graph {
         _position: Point2D<f32>,
     ) -> (NodeKey, bool) {
         let primary_address = address_from_url(&url);
-        let mut container = portolan::Container::with_identity(id)
+        let mut container = periplus::Container::with_identity(id)
             .with_address_record(primary_address)
             .with_title(url.clone());
         container.media_type = detect_mime(&url, None);

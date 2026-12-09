@@ -145,8 +145,12 @@ pub struct PairingFacts {
 }
 
 /// Compute this device's pairing facts without opening the store.
+///
+/// A graph that opens listed (persona document D84) pairs by its carrier key
+/// and its listed seat's pre-key (D80).
 pub fn pairing_facts<P: IdentityProvider + ?Sized>(
     identity: &P,
+    listed: Option<&crate::sync::listed_device::ListedCustody>,
     app_dir: &Path,
     profile: &ProfileId,
     data_root: Option<&Path>,
@@ -156,6 +160,12 @@ pub fn pairing_facts<P: IdentityProvider + ?Sized>(
         return Ok(None);
     };
     let graph = personal_graph_id(&sync.graph);
+    let store = data_root.map(|root| graph_store_path(root, &sync, graph));
+    if let (Some(custody), Some(store)) = (listed, &store)
+        && let Some(device) = custody.open(graph, store)?
+    {
+        return listed_facts(&device, graph, store).map(Some);
+    }
     let transport_key = identity
         .derive_keypair(&incipit_session::personal_sync::personal_graph_identity_salt(
             graph,
@@ -166,9 +176,9 @@ pub fn pairing_facts<P: IdentityProvider + ?Sized>(
     // Read from the session this device already has rather than minting one:
     // creating a second session would orphan the first, and this device's seat
     // is whichever one the lane has heard of.
-    let prekey = match data_root {
-        Some(root) => {
-            let key_root = key_group_root(root, &sync, graph);
+    let prekey = match store {
+        Some(store) => {
+            let key_root = store.with_extension("keys");
             match crate::sync::graph_keys::GraphKeyGroup::open(identity, graph, &key_root) {
                 Ok(opened) => hex(opened.group.published_bundle()),
                 Err(error) => {
@@ -190,21 +200,47 @@ pub fn pairing_facts<P: IdentityProvider + ?Sized>(
     }))
 }
 
-/// Where the key group's sealed session lives, which is beside the graph
-/// store and named for the same graph.
-fn key_group_root(
+/// The listed facts: carrier key, persona, and the listed seat's pre-key,
+/// read from the seat beside the store, made there if new as `start` would.
+fn listed_facts(
+    device: &crate::sync::listed_device::ListedDevice,
+    graph: [u8; 32],
+    store: &Path,
+) -> Result<PairingFacts, DeviceSyncError> {
+    let writer = device.writer()?;
+    let seat = crate::sync::graph_keys::GraphKeyGroup::open_listed(
+        &writer,
+        &device.agreement()?,
+        graph,
+        &store.with_extension("listed-keys"),
+    );
+    let prekey = match seat {
+        Ok(opened) => hex(opened.group.published_bundle()),
+        Err(error) => {
+            tracing::warn!(%error, "could not read this device's listed pre-key");
+            String::new()
+        },
+    };
+    Ok(PairingFacts {
+        graph,
+        node_id: personae::CarrierKeypair::keypair(&device.carrier()?).public_key().to_bytes(),
+        root: device.master(),
+        prekey,
+    })
+}
+
+/// The graph's store, as `start` finds it; the key group's sealed sessions
+/// live beside it and are named for the same graph.
+fn graph_store_path(
     data_root: &Path,
     sync: &owner_settings::SyncSettings,
     graph: [u8; 32],
 ) -> std::path::PathBuf {
-    sync.store_path
-        .clone()
-        .unwrap_or_else(|| {
-            data_root
-                .join("personal-sync")
-                .join(format!("{}.redb", owner_settings::hex32(&graph)))
-        })
-        .with_extension("keys")
+    sync.store_path.clone().unwrap_or_else(|| {
+        data_root
+            .join("personal-sync")
+            .join(format!("{}.redb", owner_settings::hex32(&graph)))
+    })
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -489,5 +525,50 @@ mod tests {
             stored.paired_devices[0].last_endpoint.as_deref(),
             Some("ticket-for-qpc")
         );
+    }
+
+    /// D80: a graph that opens listed pairs by its carrier key and its
+    /// listed seat's pre-key; the root stays the persona master.
+    #[test]
+    fn a_listed_graph_pairs_by_its_carrier_key() {
+        use crate::sync::graph_keys::GraphKeyGroup;
+        use crate::sync::listed_device::ListedCustody;
+        use crate::sync::listed_device::tests::{custody, publish_elsewhere};
+        let directory = tempfile::tempdir().unwrap();
+        let path = configured(directory.path());
+        let data = directory.path().join("data");
+        let (host, wallet) = custody(&directory.path().join("custody"));
+        let listed = ListedCustody {
+            custody: host.clone(),
+            wallet: wallet.clone(),
+        };
+        let facts = || {
+            pairing_facts(host.as_ref(), Some(&listed), directory.path(), &profile(), Some(&data))
+                .unwrap()
+                .unwrap()
+        };
+        let attested = facts();
+        publish_elsewhere(&host, &wallet);
+        let listed_facts = facts();
+        let sync = OwnerSettings::load(&path).unwrap().sync.unwrap();
+        let store = graph_store_path(&data, &sync, listed_facts.graph);
+        let device = listed.open(listed_facts.graph, &store).unwrap().unwrap();
+        let carrier = personae::CarrierKeypair::keypair(&device.carrier().unwrap()).public_key();
+        assert_eq!(listed_facts.node_id, carrier.to_bytes());
+        assert_ne!(listed_facts.node_id, attested.node_id);
+        assert_eq!(listed_facts.root, attested.root);
+        let writer = device.writer().unwrap();
+        let seat = GraphKeyGroup::open_listed(
+            &writer,
+            &device.agreement().unwrap(),
+            listed_facts.graph,
+            &store.with_extension("listed-keys"),
+        )
+        .unwrap();
+        assert!(seat.publish.is_none(), "the facts made the seat the host opens");
+        assert_eq!(listed_facts.prekey, hex(seat.group.published_bundle()));
+        let bundle = stickleback::GroupPrekeyBundle::from_bytes(seat.group.published_bundle());
+        let listed_seat = bundle.unwrap().listed_seat().unwrap().unwrap();
+        assert_eq!(listed_seat.author, writer.public_key());
     }
 }

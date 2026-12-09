@@ -10,7 +10,7 @@
 
 use mere::model::{Attributed, CoverageNote, ResourceStore};
 use mere::session::{OnRefusal, Recorder, ReplayRefused, SessionGraph};
-use portolan::FacetStore;
+use periplus::FacetStore;
 use uuid::Uuid;
 
 use super::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
