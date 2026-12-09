@@ -73,6 +73,10 @@ pub fn writer_authority(proof: &insigne::DerivedKeyAttestation) -> Result<Vec<u8
     Ok(bytes)
 }
 
+/// A listed writer's journal authority: one version byte, the graph's
+/// presented documents saying whose key it is (persona document D76, D86).
+pub const LISTED_AUTHORITY: u8 = 2;
+
 fn writer_proof(bytes: &[u8]) -> Result<insigne::DerivedKeyAttestation, String> {
     if bytes.len() != 129 || bytes[0] != 1 {
         return Err("inference writer has no valid root attestation".into());
@@ -103,6 +107,27 @@ struct Protection {
     seals: PersonalGraphSeals,
 }
 
+impl Protection {
+    /// The root a journal writer stands for: its attested root, or the
+    /// persona the graph's documents list it under, which a named persona
+    /// must match.
+    fn writer_root(&self, writer: [u8; 32], address: &RunExt) -> Result<[u8; 32], String> {
+        if address.authority == [LISTED_AUTHORITY] {
+            let root = self
+                .seals
+                .listed_root(&writer)
+                .ok_or("inference writer is not listed in the personal graph's documents")?;
+            if address.persona.is_some_and(|named| named != root) {
+                return Err("inference writer names another persona than its documents".into());
+            }
+            return Ok(root);
+        }
+        let proof = writer_proof(&address.authority)?;
+        stickleback::stable_writer_subject(writer, Some(&proof), &writer_salt(self.graph))
+            .map_err(|error| error.to_string())
+    }
+}
+
 impl RunGroupProtection for Protection {
     fn can_write(&self) -> bool {
         self.seals.can_write()
@@ -124,10 +149,7 @@ impl RunGroupProtection for Protection {
     }
 
     fn admit(&self, writer: [u8; 32], address: &RunExt, sealed: &[u8]) -> Result<Vec<u8>, String> {
-        let proof = writer_proof(&address.authority)?;
-        let root =
-            stickleback::stable_writer_subject(writer, Some(&proof), &writer_salt(self.graph))
-                .map_err(|error| error.to_string())?;
+        let root = self.writer_root(writer, address)?;
         let envelope = serde_json::from_slice(sealed).map_err(|error| error.to_string())?;
         if !self.seals.admits(&root, &envelope) {
             return Err(
@@ -141,9 +163,7 @@ impl RunGroupProtection for Protection {
         if address.space != inference_space(self.graph) {
             return Err("inference checkpoint belongs to another personal graph".into());
         }
-        let proof = writer_proof(&address.authority)?;
-        stickleback::stable_writer_subject(writer, Some(&proof), &writer_salt(self.graph))
-            .map_err(|error| error.to_string())?;
+        self.writer_root(writer, address)?;
         let sealed = serde_json::from_slice(sealed).map_err(|error| error.to_string())?;
         let clear = Zeroizing::new(self.seals.open(&sealed)?);
         let mut protected: Protected =
@@ -167,13 +187,32 @@ pub fn open<P: IdentityProvider + ?Sized>(
     local_key: [u8; 32],
 ) -> Result<Arc<PersonaRunJournal<RedbBackend>>, String> {
     let graph = host.graph();
-    let author = identity
-        .derive_keypair(&writer_salt(graph))
-        .map_err(|error| error.to_string())?;
-    let proof = identity
-        .attest_derived_key(&writer_salt(graph))
-        .map_err(|error| error.to_string())?;
-    let authority = writer_authority(&proof)?;
+    // Listed, the graph's author key signs its journal too (D76).
+    let (author, authority) = match host.listed_writer() {
+        Some(writer) => {
+            let persona = writer
+                .persona()
+                .ok_or("a listed writer names its persona")?;
+            let signer = writer.clone();
+            let sign = move |bytes: &[u8]| signer.sign(bytes).map_err(|error| error.to_string());
+            (
+                mesh::MeshAuthor::elsewhere(writer.public_key(), persona, sign),
+                vec![LISTED_AUTHORITY],
+            )
+        },
+        None => {
+            let author = identity
+                .derive_keypair(&writer_salt(graph))
+                .map_err(|error| error.to_string())?;
+            let proof = identity
+                .attest_derived_key(&writer_salt(graph))
+                .map_err(|error| error.to_string())?;
+            (
+                mesh::MeshAuthor::in_process(&author),
+                writer_authority(&proof)?,
+            )
+        },
+    };
     let backend = RedbBackend::open(root.join(format!(
         "inference-personal-{}.redb",
         crate::settings::hex32(&graph)
@@ -182,7 +221,7 @@ pub fn open<P: IdentityProvider + ?Sized>(
     Ok(Arc::new(PersonaRunJournal::for_group(
         backend,
         inference_space(graph),
-        mesh::MeshAuthor::in_process(&author),
+        author,
         local.device().to_string(),
         local_key,
         authority,
@@ -250,5 +289,53 @@ mod tests {
         let mut future = bytes;
         future[0] = 2;
         assert!(writer_proof(&future).is_err());
+    }
+
+    /// D76, D86: a listed writer's journal authority is one byte; the
+    /// graph's documents say whose key it is, and a named persona must match.
+    #[tokio::test]
+    async fn a_listed_writer_stands_for_the_persona_its_documents_name() {
+        use crate::sync::graph_seats::tests::{GRAPH, listed, presented};
+        use crate::sync::personal_seals::SealingState;
+        let (writer, persona_document, device_document) = listed(0x77, 0x78);
+        let persona = writer.persona().unwrap();
+        let roster = incipit_session::personal_sync::SyncRoster::new([persona]);
+        let writers = presented(writer.clone(), persona_document, device_document, roster).await;
+        let state = SealingState {
+            keys: None,
+            current_roots: Default::default(),
+            historical_roots: Default::default(),
+            can_write: false,
+            revision: 0,
+            writers,
+        };
+        let protection = Protection {
+            graph: GRAPH,
+            seals: PersonalGraphSeals(Arc::new(std::sync::RwLock::new(state))),
+        };
+        let address = |persona| RunExt {
+            space: inference_space(GRAPH),
+            device: [0x79; 32],
+            run: [0x7a; 32],
+            authority: vec![LISTED_AUTHORITY],
+            persona,
+        };
+        let author = writer.public_key();
+        assert_eq!(
+            protection.writer_root(author, &address(Some(persona))),
+            Ok(persona)
+        );
+        assert_eq!(protection.writer_root(author, &address(None)), Ok(persona));
+        assert!(
+            protection
+                .writer_root(author, &address(Some([0x7b; 32])))
+                .is_err()
+        );
+        assert!(
+            protection
+                .writer_root([0x7c; 32], &address(Some(persona)))
+                .is_err(),
+            "a key the documents do not list stands for no one"
+        );
     }
 }

@@ -23,7 +23,7 @@ use stickleback::Writer;
 use super::*;
 use crate::sync::graph_keys::GraphKeyGroup;
 
-const GRAPH: [u8; 32] = [0xb1; 32];
+pub(crate) const GRAPH: [u8; 32] = [0xb1; 32];
 const CREATED: &str = "2026-12-09T00:00:00Z";
 
 fn key(seed: u8) -> Ed25519Keypair {
@@ -40,7 +40,7 @@ fn signer(seed: u8) -> impl FnOnce(&[u8; 64]) -> Result<[u8; 64], Infallible> {
 
 /// Persona `master` listing one device whose author key (`author`) and
 /// carrier key sit under this graph's label: its writer and two documents.
-fn listed(master: u8, author: u8) -> (Writer, String, String) {
+pub(crate) fn listed(master: u8, author: u8) -> (Writer, String, String) {
     let label = personal_graph_device_label(GRAPH);
     let listing = PersonaDocument::new(public(master))
         .with_device("aaaaaaaaaaaaaaaa", public(author ^ 0x40))
@@ -63,7 +63,7 @@ fn listed(master: u8, author: u8) -> (Writer, String, String) {
 }
 
 /// The graph's writers once `writer` has presented its documents in its log.
-async fn presented(
+pub(crate) async fn presented(
     writer: Writer,
     persona: String,
     device: String,

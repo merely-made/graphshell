@@ -148,4 +148,4 @@ pub(crate) fn sealing_roots(
 
 #[cfg(test)]
 #[path = "graph_seats_tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -168,8 +168,8 @@ pub struct PersonalSyncHost {
     sibling_topics: Mutex<Vec<[u8; 32]>>,
     /// The door every lane on this graph's space joins behind (D64).
     door: super::personal_door::PersonalGraphDoor,
-    /// Whether this device writes the graph listed under its persona (D84).
-    listed: bool,
+    /// This device's writer when it writes the graph listed (D84).
+    listed_writer: Option<stickleback::Writer>,
     /// An upgrading device's old attested seat, kept only until its listed
     /// seat holds the key, to seat it (D85).
     retiring: Mutex<Option<GraphKeyGroup>>,
@@ -519,6 +519,7 @@ impl PersonalSyncHost {
                 historical_roots,
                 can_write,
                 revision: 0,
+                writers,
             },
         )));
         let host = Self {
@@ -537,7 +538,7 @@ impl PersonalSyncHost {
             seals,
             sibling_topics: Mutex::new(Vec::new()),
             door,
-            listed: listed.is_some(),
+            listed_writer: writer,
             retiring: Mutex::new(retiring),
             #[cfg(test)]
             fail_next_key_author: std::sync::atomic::AtomicBool::new(false),
@@ -1009,7 +1010,13 @@ impl PersonalSyncHost {
     /// Whether this device writes the graph listed under its persona, rather
     /// than attested (D84).
     pub fn is_listed(&self) -> bool {
-        self.listed
+        self.listed_writer.is_some()
+    }
+
+    /// The writer whose key signs this graph's log, when listed; it signs
+    /// the graph's inference journal too (D76).
+    pub fn listed_writer(&self) -> Option<&stickleback::Writer> {
+        self.listed_writer.as_ref()
     }
 
     /// Whether this device can read sealed operations on this graph.
@@ -1344,11 +1351,11 @@ impl PersonalSyncHost {
                 group.member(),
             )
         };
-        let seats = {
+        let (seats, writers) = {
             let store = self.replica.lock().await.sync_store();
             let steps = incipit_session::personal_sync::key_agreement(&store, self.graph).await?;
             let writers = incipit_session::personal_sync::graph_writers(&store, self.graph).await?;
-            Seats::read(self.graph, &steps, &writers)
+            (Seats::read(self.graph, &steps, &writers), writers)
         };
         let (current_roots, historical_roots) =
             sealing_roots(&seats, &members, mine, self.own_root);
@@ -1363,7 +1370,9 @@ impl PersonalSyncHost {
             != keyring.as_ref().map(|keys| keys.epoch_ids());
         state.keys = keyring;
         let can_write = state.keys.is_some() && members.contains(&mine);
+        let relisted = !state.writers.device_texts().eq(writers.device_texts());
         if changed
+            || relisted
             || state.can_write != can_write
             || state.current_roots != current_roots
             || state.historical_roots != historical_roots
@@ -1373,6 +1382,7 @@ impl PersonalSyncHost {
         state.can_write = can_write;
         state.current_roots = current_roots;
         state.historical_roots = historical_roots;
+        state.writers = writers;
         Ok(())
     }
 

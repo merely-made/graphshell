@@ -14,6 +14,7 @@ use std::{
     sync::{Arc, RwLock},
 };
 
+use incipit_session::personal_sync::GraphWriters;
 use stickleback::{DataKeyring, GroupCiphertext};
 
 pub(crate) struct SealingState {
@@ -22,6 +23,8 @@ pub(crate) struct SealingState {
     pub historical_roots: BTreeSet<[u8; 32]>,
     pub can_write: bool,
     pub revision: u64,
+    /// Who the graph's presented documents list (persona document D73).
+    pub writers: GraphWriters,
 }
 
 #[cfg(test)]
@@ -39,6 +42,7 @@ mod tests {
             historical_roots: BTreeSet::from([root]),
             can_write: true,
             revision: 1,
+            writers: GraphWriters::default(),
         }));
         let seals = PersonalGraphSeals(state.clone());
         assert!(seals.current_reader(&root));
@@ -74,6 +78,11 @@ impl PersonalGraphSeals {
                 .is_some_and(|keys| keys.current_epoch().is_some())
             && state.current_roots.contains(root)
     }
+    /// The persona the graph's documents list `author` under, while they do.
+    pub fn listed_root(&self, author: &[u8; 32]) -> Option<[u8; 32]> {
+        self.0.read().unwrap().writers.master_of(author)
+    }
+
     /// Changes with installed epochs and group membership.
     pub fn revision(&self) -> u64 {
         self.0.read().unwrap().revision
