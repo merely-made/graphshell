@@ -582,7 +582,15 @@ impl ResidentDistillery {
         let facts = host_facts(composed_gpu)?;
 
         let mut resident = authority
-            .bind_resident(mesh_id, store, resident_settings(&lane, bind), move |space| {
+            // The personal mesh admits this persona's own devices only:
+            // Distillery always keeps the opener's persona, and no other is
+            // listed until the resident has a setting for it.
+            .bind_resident(
+                mesh_id,
+                store,
+                resident_settings(&lane, bind),
+                mesh::Accepted::default(),
+                move |space| {
                 let mut config = distillery::mesh_host::HostConfig::supervised(space);
                 config.policy = policy;
                 config.conditions = sensor;

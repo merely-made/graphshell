@@ -1709,6 +1709,14 @@ fn observe_distillery(receipt: &ResidentReceipt) {
         ResidentReceipt::SupervisorFailed { error } => {
             tracing::error!(%error, "Distillery supervisor failed")
         },
+        ResidentReceipt::DoorActivity {
+            refused_at_door,
+            closed_by_rejudge,
+        } => tracing::info!(
+            refused_at_door,
+            closed_by_rejudge,
+            "Distillery mesh door refused peers or closed sessions"
+        ),
         ResidentReceipt::StopRequested => tracing::info!("Distillery works stopping"),
     }
 }
