@@ -240,15 +240,15 @@ impl DjinnResident {
             None
         };
         let journal = if library.is_some() {
-            let key = identity
-                .derive_keypair(resident_inference::INFERENCE_DATA_SALT)
-                .map_err(|error| error.to_string())?
-                .to_seed();
+            // A secret release: the same bytes the seed once was (persona
+            // document D93).
+            let key = *identity
+                .derive_secret(resident_inference::INFERENCE_DATA_SALT)
+                .map_err(|error| error.to_string())?;
             let local =
                 works.inference_journal(identity.master_public_key().to_bytes(), key)?;
             Some(match personal.as_ref() {
                 Some(host) => resident_inference::personal::open(
-                    identity,
                     works.inference_root(),
                     host,
                     local,

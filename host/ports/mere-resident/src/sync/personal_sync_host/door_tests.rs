@@ -25,7 +25,7 @@ async fn host(
     roster: SyncRoster,
     tickets: Vec<String>,
 ) -> PersonalSyncHost {
-    PersonalSyncHost::open(
+    PersonalSyncHost::open_for(
         identity,
         PersonalSyncHostConfig {
             graph: GRAPH,

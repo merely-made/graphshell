@@ -79,6 +79,38 @@ pub fn open_vault(
     )
 }
 
+/// `open_vault`'s persona as in-process custody with a wallet, where its
+/// personal graphs open listed (dramatis persona document D58).
+pub fn open_custody(
+    root: &Path,
+) -> (
+    std::sync::Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
+    PathBuf,
+) {
+    let (_, vault) = open_vault(root);
+    let master = personae::IdentityProvider::master_public_key(&vault).to_bytes();
+    let wallet = root.join("wallet");
+    castellan::custody::os_kek::install_memory_os_kek(&wallet);
+    let chain = personae::carry::PersonaChainRoot(master);
+    castellan::custody::wallet::ensure_wallet_state(&wallet, chain, "resident test").unwrap();
+    let host = castellan::authority::PersonaeHost::new(
+        vault,
+        None,
+        dramatis::view::VaultProtectionView::OsProtected,
+    );
+    // Custody mints this machine's device identity, publishing nothing.
+    let persona = personae::PersonaId::for_master(&master);
+    dramatis_resident::custody_host::ResidentCustody::device_carrier_key(
+        &host,
+        &wallet,
+        persona,
+        Some("test device"),
+        b"mint",
+    )
+    .unwrap();
+    (std::sync::Arc::new(host), wallet)
+}
+
 /// A lending posture whose one enabled rule is idle time.
 ///
 /// Every other check is switched off *by the owner*, and each `0` here is a

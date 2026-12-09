@@ -251,13 +251,13 @@ mod attached {
             bind: transport::BindIps::LOOPBACK,
             mdns: None,
         };
-        let owner_sync = PersonalSyncHost::open(
+        let owner_sync = PersonalSyncHost::open_for(
             &owner,
             sync_config(directory.path().join("owner.redb"), Vec::new()),
         )
         .await
         .unwrap();
-        let sibling_sync = PersonalSyncHost::open(
+        let sibling_sync = PersonalSyncHost::open_for(
             &sibling,
             sync_config(
                 directory.path().join("sibling.redb"),

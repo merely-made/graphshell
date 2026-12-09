@@ -59,7 +59,7 @@ impl DomainTransport {
             };
             let started = match crate::personal_sync::start(
                 host.as_ref(),
-                Some(listed),
+                listed,
                 &app_dir,
                 &options.shared_root,
                 &profile,

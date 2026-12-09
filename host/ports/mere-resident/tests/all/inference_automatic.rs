@@ -13,7 +13,7 @@ mod common;
 mod fixture;
 
 use common::inference_door::{endpoint_name, intent, keeper_host, open_served, read_runs};
-use common::{lane, lending, open_vault, owner, profile, write_device_settings};
+use common::{lane, lending, open_custody, owner, profile, write_device_settings};
 use distillery::inference::{ASK_INTENT, AskRequestV1, GenerationCheckpoint, RunStateV1};
 use distillery::inference_protocol::AutomaticStageSettings;
 use mere_resident::sync::personal_sync_host::{PersonalSyncHost, PersonalSyncHostConfig};
@@ -118,13 +118,13 @@ async fn exercise_inner(native: bool) {
     for root in &roots {
         std::fs::create_dir_all(root).unwrap();
     }
-    let vaults: Vec<_> = roots.iter().map(|root| open_vault(root)).collect();
+    let vaults: Vec<_> = roots.iter().map(|root| open_custody(root)).collect();
     let graph_name = "automatic-inference";
     let graph = mere_resident::personal_sync::personal_graph_id(graph_name);
     let roster = SyncRoster::new(
         vaults
             .iter()
-            .map(|(_, id)| id.master_public_key().to_bytes()),
+            .map(|(id, _)| id.master_public_key().to_bytes()),
     );
     let mut devices = Vec::new();
     let mut hosts: Vec<Arc<PersonalSyncHost>> = Vec::new();
@@ -210,7 +210,7 @@ async fn exercise_inner(native: bool) {
         // Round-trip through the production JSON shape before composition.
         let settings: mere_resident::settings::OwnerSettings =
             serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
-        let (_, identity) = &vaults[i];
+        let (identity, wallet) = &vaults[i];
         if i == 0 {
             let mut prior = settings.clone();
             prior.sync = None;
@@ -283,9 +283,17 @@ async fn exercise_inner(native: bool) {
             .bind_scope(transport::BlobScope::new(graph))
             .await
             .unwrap();
+        // Listed under its own persona (persona document D58).
+        let device = mere_resident::sync::listed_device::ListedDevice::open(
+            Arc::clone(identity),
+            wallet.clone(),
+            graph,
+        )
+        .unwrap();
         let host = Arc::new(
-            PersonalSyncHost::open_with_blob_custody(
-                identity,
+            PersonalSyncHost::open_listed_with_blob_custody(
+                identity.as_ref(),
+                &device,
                 PersonalSyncHostConfig {
                     graph,
                     store_path: root.join("personal.redb"),
@@ -320,8 +328,8 @@ async fn exercise_inner(native: bool) {
     }
     let row = row.unwrap();
     assert_ne!(
-        vaults[0].1.master_public_key(),
-        vaults[1].1.master_public_key()
+        vaults[0].0.master_public_key(),
+        vaults[1].0.master_public_key()
     );
     assert!(
         devices
@@ -342,7 +350,7 @@ async fn exercise_inner(native: bool) {
             .contains("keyed reader")
     );
     hosts[0].enable_encryption().await.unwrap();
-    for (_, identity) in &vaults[1..] {
+    for (identity, _) in &vaults[1..] {
         hosts[0]
             .admit_reader(identity.master_public_key().to_bytes(), "worker")
             .await

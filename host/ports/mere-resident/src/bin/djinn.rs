@@ -836,8 +836,7 @@ fn report_pairing_facts(args: &Args) -> Result<String, String> {
         wallet: custody.host.wallet_dir().unwrap_or_else(|| data_root.clone()),
     };
     let facts = pairing::pairing_facts(
-        custody.host.as_ref(),
-        Some(&listed),
+        &listed,
         &app_dir,
         &profile_id,
         Some(&data_root),
@@ -1250,7 +1249,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         #[cfg(feature = "personal-sync")]
         let started = match device_sync::start(
             personae.as_ref(),
-            Some(listed),
+            listed,
             &app_dir,
             &args.vault_dir,
             &profile_id,

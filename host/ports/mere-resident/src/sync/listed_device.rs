@@ -10,7 +10,7 @@
 //! under, all under the graph's own label, and the two signed documents
 //! that list the first two.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use castellan_client::custody::{CustodyRefusal, DeviceEntry, PersonaDocuments};
@@ -32,14 +32,9 @@ pub enum ListedError {
     Refused(#[from] CustodyRefusal),
     #[error("custody published this graph's entries and holds no document listing them")]
     Unlisted,
-    #[error("record that this graph opened listed at {}: {error}", path.display())]
-    Marker {
-        path: PathBuf,
-        error: std::io::Error,
-    },
 }
 
-/// A device's custody host and wallet, where its graphs may open listed.
+/// A device's custody host and wallet, where its graphs open listed.
 #[derive(Clone)]
 pub struct ListedCustody {
     pub custody: Arc<dyn ResidentCustody>,
@@ -47,18 +42,9 @@ pub struct ListedCustody {
 }
 
 impl ListedCustody {
-    /// [`ListedDevice::open`] for `graph`, whose store is at `store_path`.
-    pub fn open(
-        &self,
-        graph: [u8; 32],
-        store_path: &Path,
-    ) -> Result<Option<ListedDevice>, ListedError> {
-        ListedDevice::open(
-            Arc::clone(&self.custody),
-            self.wallet.clone(),
-            graph,
-            store_path,
-        )
+    /// [`ListedDevice::open`] for `graph`.
+    pub fn open(&self, graph: [u8; 32]) -> Result<ListedDevice, ListedError> {
+        ListedDevice::open(Arc::clone(&self.custody), self.wallet.clone(), graph)
     }
 }
 
@@ -71,22 +57,16 @@ pub struct ListedDevice {
     label: String,
 }
 
-/// Beside the graph's store, written the first time the graph opens listed.
-pub fn listed_marker(store_path: &Path) -> PathBuf {
-    store_path.with_extension("listed")
-}
-
 impl ListedDevice {
-    /// How `graph` opens here (D84): listed once custody's wallet holds the
-    /// persona's documents, and listed for good once it has. `None` opens
-    /// it attested. A graph that has opened listed and whose keys or
-    /// documents custody now refuses is an error, never attested again.
+    /// This device as a listed writer of `graph`, its entries published
+    /// when custody's documents do not list them yet, as Knot's and
+    /// Distillery's are. Every graph opens listed since P5 (persona document
+    /// D58); a refusal from custody is an error, never an attested open.
     pub fn open(
         custody: Arc<dyn ResidentCustody>,
         wallet: PathBuf,
         graph: [u8; 32],
-        store_path: &Path,
-    ) -> Result<Option<Self>, ListedError> {
+    ) -> Result<Self, ListedError> {
         let master = custody.master_public_key().to_bytes();
         let device = Self {
             keys: ResidentDeviceKeys::new(custody, wallet, None),
@@ -94,32 +74,8 @@ impl ListedDevice {
             master,
             label: personal_graph_device_label(graph),
         };
-        let marker = listed_marker(store_path);
-        if marker.is_file() {
-            device.documents()?;
-            return Ok(Some(device));
-        }
-        let held = device
-            .keys
-            .host()
-            .documents(device.keys.wallet(), Some(device.persona))
-            .is_ok_and(|held| held.persona.is_some());
-        if !held {
-            return Ok(None);
-        }
-        if let Err(error) = device.documents() {
-            tracing::warn!(%error, "custody holds this persona's documents but did not list this graph; it opens attested");
-            return Ok(None);
-        }
-        let written = marker
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&marker, crate::settings::hex32(&master)));
-        written.map_err(|error| ListedError::Marker {
-            path: marker,
-            error,
-        })?;
-        Ok(Some(device))
+        device.documents()?;
+        Ok(device)
     }
 
     /// The persona's master key.

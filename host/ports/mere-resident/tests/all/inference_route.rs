@@ -348,6 +348,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     use distillery::inference::{InferenceDevice, RunJournal, load_library_session};
     use incipit_session::personal_sync::{SyncRoster, SyncSelection};
     use mere_resident::sync::personal_sync_host::{PersonalSyncHost, PersonalSyncHostConfig};
+    use mere_resident::sync::listed_device::ListedDevice;
     use p2panda_core::{Body, Header, Operation, SigningKey};
     use personae::IdentityProvider;
 
@@ -356,8 +357,8 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     let root_b = temp.path().join("b");
     std::fs::create_dir_all(&root_a).unwrap();
     std::fs::create_dir_all(&root_b).unwrap();
-    let (_, identity_a) = open_vault(&root_a);
-    let (_, identity_b) = open_vault(&root_b);
+    let (identity_a, wallet_a) = common::open_custody(&root_a);
+    let (identity_b, wallet_b) = common::open_custody(&root_b);
     assert_ne!(
         identity_a.master_public_key(),
         identity_b.master_public_key()
@@ -382,7 +383,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         ..owner(Some(lane()))
     };
     let local = DjinnResident::open(
-        &identity_a,
+        identity_a.as_ref(),
         &data_a,
         &profile(),
         settings.clone(),
@@ -410,7 +411,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     assert_eq!(local_finished.state, RunStateV1::Finished);
     local.shutdown().await.unwrap();
     let mut a = DjinnResident::open_deferred_inference(
-        &identity_a,
+        identity_a.as_ref(),
         &data_a,
         &profile(),
         settings.clone(),
@@ -420,7 +421,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     .await
     .unwrap();
     let mut b = DjinnResident::open_deferred_inference(
-        &identity_b,
+        identity_b.as_ref(),
         &data_b,
         &profile(),
         settings.clone(),
@@ -460,9 +461,13 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         .bind_scope(transport::BlobScope::new(graph))
         .await
         .unwrap();
+    // Each device listed under its own persona (persona document D58).
+    let device_a = ListedDevice::open(identity_a.clone(), wallet_a, graph).unwrap();
+    let device_b = ListedDevice::open(identity_b.clone(), wallet_b, graph).unwrap();
     let host_a = Arc::new(
-        PersonalSyncHost::open_with_blob_custody(
-            &identity_a,
+        PersonalSyncHost::open_listed_with_blob_custody(
+            identity_a.as_ref(),
+            &device_a,
             config(&root_a, vec![]),
             custody_a.blobs(),
             custody_a.authorizer(),
@@ -471,8 +476,9 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         .unwrap(),
     );
     let host_b = Arc::new(
-        PersonalSyncHost::open_with_blob_custody(
-            &identity_b,
+        PersonalSyncHost::open_listed_with_blob_custody(
+            identity_b.as_ref(),
+            &device_b,
             config(&root_b, vec![host_a.ticket().await.unwrap()]),
             custody_b.blobs(),
             custody_b.authorizer(),
@@ -485,10 +491,10 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     assert_ne!(host_a.node_id(), host_b.node_id());
     // Register the private topic before pairing A's peer, exercising the live
     // append path as well as B's already-known ticket path.
-    a.start_inference(&identity_a, Some(host_a.clone()))
+    a.start_inference(identity_a.as_ref(), Some(host_a.clone()))
         .await
         .unwrap();
-    b.start_inference(&identity_b, Some(host_b.clone()))
+    b.start_inference(identity_b.as_ref(), Some(host_b.clone()))
         .await
         .unwrap();
     host_a.pair_node(host_b.node_id()).await.unwrap();
@@ -651,16 +657,12 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     host_a
         .set_roster(SyncRoster::new([identity_a.master_public_key().to_bytes()]))
         .await;
-    let sibling_key = SigningKey::from_bytes(
-        &identity_b
-            .derive_keypair(&{
-                let mut salt = b"mere.djinn/personal-inference/writer/v1/".to_vec();
-                salt.extend_from_slice(&graph);
-                salt
-            })
-            .unwrap()
-            .to_seed(),
-    );
+    // Each graph's listed writer signs its journal (D76).
+    let owner = host_a.listed_writer().unwrap().clone();
+    let sibling = host_b.listed_writer().unwrap().clone();
+    let signed_by = |op: &Operation<_>, writer: &stickleback::Writer| {
+        *op.header.verifying_key.as_bytes() == writer.public_key()
+    };
     // The journal rejects an operation whose checkpoint parent it has not
     // seen, so carry the sibling's whole chain in order, not only its tip.
     let sibling_operations: Vec<_> = journal_b
@@ -668,7 +670,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         .await
         .unwrap()
         .into_iter()
-        .filter(|op| op.header.verifying_key == sibling_key.verifying_key())
+        .filter(|op| signed_by(op, &sibling))
         .collect();
     assert!(!sibling_operations.is_empty(), "the sibling wrote nothing");
     for operation in &sibling_operations {
@@ -685,7 +687,6 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     .await;
     let mut salt = b"mere.djinn/personal-inference/writer/v1/".to_vec();
     salt.extend_from_slice(&graph);
-    let owner_key = SigningKey::from_bytes(&identity_a.derive_keypair(&salt).unwrap().to_seed());
     let run_hash = *p2panda_core::Hash::digest(b"across").as_bytes();
     let operation = journal_a
         .operations()
@@ -694,14 +695,14 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         .into_iter()
         .filter(|op| {
             op.header.extensions.run == run_hash
-                && op.header.verifying_key == owner_key.verifying_key()
+                && signed_by(op, &owner)
         })
         .last()
         .unwrap();
     let mut ext = operation.header.extensions.clone();
     ext.space = [0x68; 32];
     let body = operation.body.as_ref().unwrap().as_bytes();
-    let header = Header::builder().body(body).build(&owner_key, ext);
+    let header = stickleback::header_by(&owner, Header::builder().body(body), ext).unwrap();
     let wrong_graph = Operation {
         hash: header.hash(),
         header,
@@ -753,7 +754,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     // A valid signer also cannot transplant an envelope to another ask.
     let mut ext = operation.header.extensions.clone();
     ext.run = [0x6a; 32];
-    let header = Header::builder().body(body).build(&owner_key, ext);
+    let header = stickleback::header_by(&owner, Header::builder().body(body), ext).unwrap();
     let transplanted = Operation {
         hash: header.hash(),
         header,
@@ -771,9 +772,12 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
         .seals()
         .open(&serde_json::from_slice(body).unwrap())
         .unwrap();
-    let header = Header::builder()
-        .body(&plaintext)
-        .build(&owner_key, operation.header.extensions.clone());
+    let header = stickleback::header_by(
+        &owner,
+        Header::builder().body(&plaintext),
+        operation.header.extensions.clone(),
+    )
+    .unwrap();
     let unsealed = Operation {
         hash: header.hash(),
         header,
@@ -790,7 +794,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
             .unwrap(),
     )
     .unwrap();
-    let header = Header::builder().body(body).build(&owner_key, ext);
+    let header = stickleback::header_by(&owner, Header::builder().body(body), ext).unwrap();
     let wrong_domain = Operation {
         hash: header.hash(),
         header,
@@ -817,9 +821,12 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
             .unwrap(),
     )
     .unwrap();
-    let header = Header::builder()
-        .body(&cross_body)
-        .build(&owner_key, operation.header.extensions.clone());
+    let header = stickleback::header_by(
+        &owner,
+        Header::builder().body(&cross_body),
+        operation.header.extensions.clone(),
+    )
+    .unwrap();
     let cross_run = Operation {
         hash: header.hash(),
         header,
@@ -850,7 +857,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     }) {
         assert!(journal_b.accept(op).await.unwrap_err().contains("locked"));
     }
-    holder.unlock(&identity_b).unwrap();
+    holder.unlock(identity_b.as_ref()).unwrap();
     wait_run(
         &lane_b,
         "during-lock",
@@ -903,14 +910,13 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     let local = Arc::new(distillery::inference::durable::PersonaRunJournal::new(
         muniment::RedbBackend::open(late_root.join("local.redb")).unwrap(),
         [0x70; 32],
-        mesh::MeshAuthor::in_process(&identity_a.derive_keypair(&salt).unwrap()),
+        owner_author(&owner),
         identity_a.master_public_key().to_bytes(),
         mesh::Writers::default(),
         "late-view".into(),
         [0x71; 32],
     ));
     let late = mere_resident::resident_inference::personal::open(
-        &identity_a,
         &late_root,
         &host_a,
         local,
@@ -920,7 +926,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     let history = journal_b.operations().await.unwrap();
     let orphan = history
         .iter()
-        .find(|op| op.header.verifying_key != owner_key.verifying_key() && op.header.seq_num == 0)
+        .find(|op| !signed_by(op, &owner) && op.header.seq_num == 0)
         .unwrap();
     assert!(
         late.accept(orphan)
@@ -950,15 +956,17 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     );
     let former = history
         .iter()
-        .find(|op| op.header.verifying_key != owner_key.verifying_key())
+        .find(|op| !signed_by(op, &owner))
         .unwrap();
     let frame = serde_json::from_slice(former.body.as_ref().unwrap().as_bytes()).unwrap();
     let clear = host_a.seals().open(&frame).unwrap();
     let current_body = serde_json::to_vec(&host_a.seals().seal(&clear).unwrap()).unwrap();
-    let former_key = SigningKey::from_bytes(&identity_b.derive_keypair(&salt).unwrap().to_seed());
-    let header = Header::builder()
-        .body(&current_body)
-        .build(&former_key, former.header.extensions.clone());
+    let header = stickleback::header_by(
+        &sibling,
+        Header::builder().body(&current_body),
+        former.header.extensions.clone(),
+    )
+    .unwrap();
     let forbidden_current = Operation {
         hash: header.hash(),
         header,
@@ -977,7 +985,7 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     let collision_source = Arc::new(distillery::inference::durable::PersonaRunJournal::new(
         muniment::RedbBackend::open(late_root.join("collision-local.redb")).unwrap(),
         [0x70; 32],
-        mesh::MeshAuthor::in_process(&identity_a.derive_keypair(&salt).unwrap()),
+        owner_author(&owner),
         identity_a.master_public_key().to_bytes(),
         mesh::Writers::default(),
         "another-device".into(),
@@ -1005,7 +1013,6 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     let conflicting = serde_json::from_value(conflicting).unwrap();
     collision_source.append(&conflicting).unwrap();
     let collision = mere_resident::resident_inference::personal::open(
-        &identity_a,
         &late_root,
         &host_a,
         collision_source.clone(),
@@ -1066,6 +1073,16 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     if let Some(path) = std::env::var_os("DJINN_PERSONAL_INFERENCE_RECEIPT") {
         std::fs::write(path, serde_json::to_vec_pretty(&receipt).unwrap()).unwrap();
     }
+}
+
+/// A local journal's author signing as the graph's listed writer does.
+fn owner_author(writer: &stickleback::Writer) -> mesh::MeshAuthor {
+    let signer = writer.clone();
+    mesh::MeshAuthor::elsewhere(
+        writer.public_key(),
+        writer.persona().expect("a listed writer names its persona"),
+        move |bytes: &[u8]| signer.sign(bytes).map_err(|error| error.to_string()),
+    )
 }
 
 async fn wait_run(
