@@ -170,6 +170,9 @@ pub struct PersonalSyncHost {
     door: super::personal_door::PersonalGraphDoor,
     /// Whether this device writes the graph listed under its persona (D84).
     listed: bool,
+    /// An upgrading device's old attested seat, kept only until its listed
+    /// seat holds the key, to seat it (D85).
+    retiring: Mutex<Option<GraphKeyGroup>>,
     /// Deterministic failure injection for key-transition rollback tests.
     #[cfg(test)]
     fail_next_key_author: std::sync::atomic::AtomicBool,
@@ -360,6 +363,15 @@ impl PersonalSyncHost {
                 Err(error) => tracing::warn!(%error, "could not read the graph's key agreement"),
             }
         }
+        // Upgrading, the old seat is opened as before, to seat the listed
+        // one; once that holds the key it is never opened again (D85).
+        let retiring = match listed {
+            Some(_) if !key_group.is_keyed() => {
+                GraphKeyGroup::open_existing(identity, config.graph, &key_root)
+                    .map_err(key_error)?
+            },
+            _ => None,
+        };
         let keyring = key_group
             .keyring()
             .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
@@ -526,6 +538,7 @@ impl PersonalSyncHost {
             sibling_topics: Mutex::new(Vec::new()),
             door,
             listed: listed.is_some(),
+            retiring: Mutex::new(retiring),
             #[cfg(test)]
             fail_next_key_author: std::sync::atomic::AtomicBool::new(false),
         };
@@ -1070,6 +1083,7 @@ impl PersonalSyncHost {
     /// device has been given, and add any device whose pre-key has arrived and
     /// which is not a member yet. Returns how many devices it added.
     pub async fn key_paired_devices(&self) -> Result<usize, PersonalSyncHostError> {
+        self.seat_from_retiring().await?;
         // Match author_key_change's lock order: group, then replica. Keep the
         // roster stable through the decision to absorb a peer's key agreement.
         let (steps, writers, keyed) = {
@@ -1110,15 +1124,16 @@ impl PersonalSyncHost {
         let prekeys = Seats::read(self.graph, &steps, &writers);
 
         let mut changes = 0;
-        for member in seated {
+        for &member in &seated {
             if member == mine {
                 continue;
             }
             // A seat whose root the graph no longer admits, or which no
             // pre-key on the lane accounts for, is a seat nothing justifies;
-            // so is a listed seat whose writer the documents dropped (D78).
+            // so is a listed seat whose writer the documents dropped (D78),
+            // and an attested seat its root's listed seat replaced (D85).
             let justified = prekeys
-                .root_of(&member)
+                .standing(&member, &seated)
                 .is_some_and(|root| readers.contains_key(&root));
             if justified {
                 continue;
@@ -1132,7 +1147,10 @@ impl PersonalSyncHost {
         // Each device of an admitted root, attested or listed (D78). A root
         // with none is admitted and not yet published: ordinary for a device
         // paired a moment ago; it seats itself on a later pass.
-        for member in readers.keys().flat_map(|root| prekeys.seats_of(root)) {
+        for member in readers
+            .keys()
+            .flat_map(|root| prekeys.seats_of(root, &seated))
+        {
             if member == mine {
                 continue;
             }
@@ -1155,6 +1173,51 @@ impl PersonalSyncHost {
             );
         }
         Ok(changes)
+    }
+
+    /// While this device's listed seat waits for the key, its old attested
+    /// seat, if a member, seats it (D85). The reconciliation after removes
+    /// the old seat with a key turn; its state stays, unopened, for history.
+    async fn seat_from_retiring(&self) -> Result<(), PersonalSyncHostError> {
+        let mut retiring = self.retiring.lock().await;
+        let Some(old) = retiring.as_mut() else {
+            return Ok(());
+        };
+        let (mine, keyed) = {
+            let group = self.key_group.lock().await;
+            (group.member(), group.is_keyed())
+        };
+        if keyed {
+            *retiring = None;
+            return Ok(());
+        }
+        let (steps, writers, roster) = {
+            let replica = self.replica.lock().await;
+            let store = replica.sync_store();
+            let steps = incipit_session::personal_sync::key_agreement(&store, self.graph).await?;
+            let writers = incipit_session::personal_sync::graph_writers(&store, self.graph).await?;
+            (steps, writers, replica.roster().clone())
+        };
+        old.absorb_admitted(&steps, &roster, &writers)
+            .map_err(key_error)?;
+        let admitted = Seats::read(self.graph, &steps, &writers)
+            .root_of(&mine)
+            .is_some_and(|root| roster.admits(&root));
+        if !admitted || !old.is_keyed() || old.has_member(mine).map_err(key_error)? {
+            return Ok(());
+        }
+        let checkpoint = old.checkpoint().map_err(key_error)?;
+        let added = old.add(mine).map_err(key_error)?;
+        if let Err(error) = self.author(vec![added]).await {
+            if let Err(rollback) = old.restore(&checkpoint) {
+                return Err(PersonalSyncHostError::Transport(format!(
+                    "{error}; old seat's rollback also failed: {rollback}"
+                )));
+            }
+            return Err(error);
+        }
+        tracing::info!(graph = %hex(&self.graph), "this device's old seat seated its listed seat");
+        Ok(())
     }
 
     /// Drop a device from the key group and turn the epoch.

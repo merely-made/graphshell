@@ -36,7 +36,8 @@ pub fn seat_root(bundle: &GroupPrekeyBundle, writers: &GraphWriters) -> Option<[
 pub(crate) struct Seats {
     /// Root → its seats, keyed by the listed writer (`None` when attested).
     seats_of_root: BTreeMap<[u8; 32], BTreeMap<Option<[u8; 32]>, GroupRecipientId>>,
-    root_of_seat: BTreeMap<GroupRecipientId, [u8; 32]>,
+    /// Seat → its root and listed writer.
+    root_of_seat: BTreeMap<GroupRecipientId, ([u8; 32], Option<[u8; 32]>)>,
 }
 
 impl Seats {
@@ -68,32 +69,61 @@ impl Seats {
                 .entry(root)
                 .or_default()
                 .insert(writer, bundle.recipient);
-            seats.root_of_seat.insert(bundle.recipient, root);
+            seats.root_of_seat.insert(bundle.recipient, (root, writer));
         }
         seats
     }
 
-    /// The seats a root's devices hold now, one per device.
-    pub(crate) fn seats_of(&self, root: &[u8; 32]) -> impl Iterator<Item = GroupRecipientId> + '_ {
+    /// The seats a root's devices should hold, one per device: its listed
+    /// seats, and its attested seat until one of those is in `members`.
+    pub(crate) fn seats_of<'a>(
+        &'a self,
+        root: &[u8; 32],
+        members: &'a [GroupRecipientId],
+    ) -> impl Iterator<Item = GroupRecipientId> + 'a {
+        let retired = self.retired(root, members);
         self.seats_of_root
             .get(root)
             .into_iter()
-            .flat_map(|seats| seats.values().copied())
+            .flat_map(|seats| seats.iter())
+            .filter(move |(writer, _)| writer.is_some() || !retired)
+            .map(|(_, seat)| *seat)
     }
 
     /// The root a seat stands for, earlier pre-keys included.
     pub(crate) fn root_of(&self, seat: &GroupRecipientId) -> Option<[u8; 32]> {
-        self.root_of_seat.get(seat).copied()
+        self.root_of_seat.get(seat).map(|(root, _)| *root)
+    }
+
+    /// The root a seat stands for while it should hold one: an attested seat
+    /// stops standing once a listed seat of its root is a member (D85).
+    pub(crate) fn standing(
+        &self,
+        seat: &GroupRecipientId,
+        members: &[GroupRecipientId],
+    ) -> Option<[u8; 32]> {
+        let (root, writer) = self.root_of_seat.get(seat)?;
+        (writer.is_some() || !self.retired(root, members)).then_some(*root)
+    }
+
+    /// Whether `root`'s attested seat is retired: one of its listed seats is
+    /// a member.
+    fn retired(&self, root: &[u8; 32], members: &[GroupRecipientId]) -> bool {
+        self.seats_of_root.get(root).is_some_and(|seats| {
+            seats
+                .iter()
+                .any(|(writer, seat)| writer.is_some() && members.contains(seat))
+        })
     }
 
     /// Every root a pre-key stands for, and the seated ones among them.
     fn roots(&self, members: &[GroupRecipientId]) -> (BTreeSet<[u8; 32]>, BTreeSet<[u8; 32]>) {
-        let historical = self.root_of_seat.values().copied().collect();
+        let historical = self.root_of_seat.values().map(|(root, _)| *root).collect();
         let current = self
             .root_of_seat
             .iter()
             .filter(|(seat, _)| members.contains(seat))
-            .map(|(_, root)| *root)
+            .map(|(_, (root, _))| *root)
             .collect();
         (current, historical)
     }

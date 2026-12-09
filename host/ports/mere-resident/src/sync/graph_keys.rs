@@ -58,6 +58,10 @@ impl From<stickleback::GroupSessionError> for GraphKeyError {
     }
 }
 
+fn session_record(graph: [u8; 32]) -> PathBuf {
+    PathBuf::from("graphshell/group-sessions").join(format!("{}.session", hex(&graph)))
+}
+
 /// What opening produced, and what the caller must publish because of it.
 pub struct OpenedKeyGroup {
     pub group: GraphKeyGroup,
@@ -99,6 +103,20 @@ impl GraphKeyGroup {
         })
     }
 
+    /// This device's attested seat for `graph` if it has one, never made
+    /// here: an upgrading device's old seat (D85).
+    pub fn open_existing<P: IdentityProvider + ?Sized>(
+        identity: &P,
+        graph: [u8; 32],
+        root: &Path,
+    ) -> Result<Option<Self>, GraphKeyError> {
+        if !root.exists() {
+            return Ok(None);
+        }
+        let storage = SealedRecordStorage::open_with_key(root, storage_key(identity, graph)?);
+        Ok(Self::load(storage, graph)?.ok())
+    }
+
     /// Open a listed device's seat for `graph` (D79, D83): its state sealed
     /// under a key made from the device's agreement secret for the graph,
     /// a new seat's pre-key signed by `writer`, which names its persona.
@@ -115,28 +133,42 @@ impl GraphKeyGroup {
         })
     }
 
+    /// The session `storage` holds for `graph`, or `storage` back if none.
+    fn load(
+        storage: SealedRecordStorage,
+        graph: [u8; 32],
+    ) -> Result<Result<Self, SealedRecordStorage>, GraphKeyError> {
+        let record = session_record(graph);
+        let Some(bytes) = storage.load_record::<Vec<u8>>(&record)? else {
+            return Ok(Err(storage));
+        };
+        let bundle = storage
+            .load_record::<Vec<u8>>(&record.with_extension("prekey"))?
+            .unwrap_or_default();
+        Ok(Ok(Self {
+            session: GroupSession::from_bytes(&bytes)?,
+            storage,
+            record,
+            bundle,
+        }))
+    }
+
     fn open_with(
         storage: SealedRecordStorage,
         graph: [u8; 32],
         create: impl FnOnce() -> Result<(GroupSession, GroupPrekeyBundle), GroupSessionError>,
     ) -> Result<OpenedKeyGroup, GraphKeyError> {
-        let record =
-            PathBuf::from("graphshell/group-sessions").join(format!("{}.session", hex(&graph)));
+        let storage = match Self::load(storage, graph)? {
+            Ok(group) => {
+                return Ok(OpenedKeyGroup {
+                    group,
+                    publish: None,
+                });
+            },
+            Err(storage) => storage,
+        };
+        let record = session_record(graph);
         let bundle_record = record.with_extension("prekey");
-        if let Some(bytes) = storage.load_record::<Vec<u8>>(&record)? {
-            let bundle = storage
-                .load_record::<Vec<u8>>(&bundle_record)?
-                .unwrap_or_default();
-            return Ok(OpenedKeyGroup {
-                group: Self {
-                    session: GroupSession::from_bytes(&bytes)?,
-                    storage,
-                    record,
-                    bundle,
-                },
-                publish: None,
-            });
-        }
         let (session, bundle) = create()?;
         let bundle_bytes = bundle.to_bytes()?;
         let group = Self {

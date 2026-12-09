@@ -132,3 +132,66 @@ async fn a_listed_device_syncs_and_is_keyed_beside_an_attested_one() {
     owner.close().await.unwrap();
     sibling.close().await.unwrap();
 }
+
+/// D85 on a sole device: its old seat seats its listed seat, which then
+/// retires the old seat with a key turn and still reads what it sealed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_upgrading_sole_device_keeps_its_sealed_history() {
+    let directory = tempfile::tempdir().unwrap();
+    let (custodian, wallet) = custody(&directory.path().join("custody"));
+    let roster = SyncRoster::new([custodian.master_public_key().to_bytes()]);
+    let attested = PersonalSyncHost::open(
+        custodian.as_ref(),
+        config(&directory, "device", roster.clone(), Vec::new()),
+    )
+    .await
+    .unwrap();
+    attested.enable_encryption().await.unwrap();
+    let old_seat = attested.key_group.lock().await.member();
+    let sealed_before = Uuid::from_u128(0xc7);
+    add(&attested, sealed_before, "sealed-before").await;
+    assert!(holds(&attested, sealed_before).await);
+    attested.close().await.unwrap();
+
+    publish_elsewhere(&custodian, &wallet);
+    let listed_config = config(&directory, "device", roster, Vec::new());
+    let store = listed_config.store_path.clone();
+    let device = ListedDevice::open(custodian.clone(), wallet.clone(), GRAPH, &store)
+        .unwrap()
+        .expect("custody holds the persona's documents");
+    let listed = PersonalSyncHost::open_listed(custodian.as_ref(), &device, listed_config)
+        .await
+        .unwrap();
+    assert!(!listed.is_keyed().await, "a new seat holds no key yet");
+    let mine = listed.key_group.lock().await.member();
+    let mut members = Vec::new();
+    for _ in 0..50 {
+        listed.key_paired_devices().await.unwrap();
+        members = listed.key_group_members().await.unwrap();
+        if listed.is_keyed().await && !members.contains(&old_seat) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(
+        listed.is_keyed().await,
+        "the old seat seated the listed one"
+    );
+    assert_eq!(members, vec![mine], "and was removed with a key turn");
+    assert!(
+        holds(&listed, sealed_before).await,
+        "sealed history stays readable"
+    );
+    let sealed_after = Uuid::from_u128(0xc8);
+    add(&listed, sealed_after, "sealed-after").await;
+    assert!(holds(&listed, sealed_after).await);
+    assert!(
+        store.with_extension("keys").is_dir(),
+        "the old state is kept"
+    );
+    listed.close().await.unwrap();
+
+    // Reopened, it stays listed and the old state is not opened again.
+    let reopened = ListedDevice::open(custodian.clone(), wallet, GRAPH, &store);
+    assert!(matches!(reopened, Ok(Some(_))), "{:?}", reopened.err());
+}

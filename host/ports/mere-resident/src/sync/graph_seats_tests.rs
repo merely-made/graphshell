@@ -148,7 +148,7 @@ async fn an_attested_device_seats_a_listed_one_its_documents_name() {
     let seats = Seats::read(GRAPH, &steps, &writers);
     assert_eq!(seats.root_of(&device.member()), Some(persona));
     assert_eq!(
-        seats.seats_of(&persona).collect::<Vec<_>>(),
+        seats.seats_of(&persona, &[]).collect::<Vec<_>>(),
         vec![device.member()]
     );
     assert_eq!(seats.root_of(&owner.member()), Some(owner_root));
