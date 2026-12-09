@@ -120,6 +120,17 @@ link-inspection = [
     "dep:serde",
     "dep:uuid",
 ]
+# The rule-set draft a presentation editor saves (`node_presentation`).
+presentation-editor = ["link-inspection", "scenograph/editor"]
+# Projection compile, comparison and save over a projection dataset, and the
+# editing session over them (synthesis plan P0). Wasm-clean.
+projection = ["dep:scenomise", "scenomise/authoring", "dep:scenograph"]
+# Dynamics previews for a projection comparison. With `physics-engine` it
+# validates a slot through the canvas's preview adapter.
+projection-dynamics = ["projection", "dep:cartography", "cartography/canvas"]
+# The pure half of the reference app's product operations: facet names,
+# transfer types, and the graph reads and edit builders (synthesis plan P0).
+product = ["mere-host", "incipit/graph"]
 # The board's repulsion on the host's device (physics catalog, P5c).
 board-gpu = ["board", "cartography/gpu"]
 # The mere endpoint closure, below the app and the resident (engine split
@@ -217,6 +228,8 @@ sporran = { workspace = true, optional = true }
 mere-overmap = { workspace = true, optional = true }
 url = { version = "2", optional = true }
 scenograph = { workspace = true, optional = true }
+# The projection compiler and its authoring reducer (`projection`).
+scenomise = { workspace = true, optional = true }
 cambium = { workspace = true, optional = true }
 eidetic-search = { workspace = true, optional = true }
 esp = { workspace = true, optional = true }
@@ -235,6 +248,8 @@ transport = { workspace = true, features = ["notochord"], optional = true }
 getrandom = { version = "0.4", features = ["wasm_js"], optional = true }
 
 [dev-dependencies]
+# `node_presentation`'s tests save a rule-set draft.
+scenograph = { workspace = true, features = ["editor"] }
 # The kernel's test graph builders (`graph::fixtures`), dev-only.
 kernel = { workspace = true, features = ["fixtures"] }
 incipit-session.workspace = true

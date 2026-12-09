@@ -42,6 +42,10 @@
 //! | `mere-host` | [`mere_host`], [`coupling_edit`], [`handlers`], [`session_item`], [`resident_host`] (the mere endpoint closure, engine split D68) |
 //! | `pinned-shacl` | [`pinned_shacl`] (native kept-source validation and evidence revision check) |
 //! | `clip` | [`clip`] (graph insertion for a Fleece clip, engine split D100) |
+//! | `link-inspection` | [`access_inspection`], [`field_inspection`], [`link_inspection`], [`presentation_binding`], [`node_presentation`], [`promoted_links`] (read-only inspection over the kernel graph; synthesis plan P0) |
+//! | `projection` | [`projection_compile`], [`projection_compare`], [`projection_save`], [`local_projection`] (projection compile, comparison and save over a dataset) |
+//! | `projection-dynamics` | `projection_dynamics_compare` (with `physics-engine`; dynamics previews over the canvas) |
+//! | `product` | [`product`], [`local_locations`] (the pure half of the product operations, on top of `mere-host`) |
 //! | `test-support` | `mere_host::placement_test_graph`, for products' tests (a dev-dependency feature only) |
 //!
 //! The default build, `admission` and no features at all build for
@@ -99,6 +103,30 @@ pub mod invitation;
 pub mod lifecycle;
 #[cfg(feature = "link-inspection")]
 pub mod link_inspection;
+/// The one rule that withholds local file locations from an export.
+#[cfg(feature = "product")]
+pub mod local_locations;
+/// Executable projection editing without a browser or widget owner.
+#[cfg(feature = "projection")]
+pub mod local_projection;
+#[cfg(feature = "link-inspection")]
+pub mod node_presentation;
+#[cfg(feature = "link-inspection")]
+pub mod presentation_binding;
+/// The pure half of the reference app's product operations (synthesis plan P0).
+#[cfg(feature = "product")]
+pub mod product;
+#[cfg(feature = "projection")]
+pub mod projection_compare;
+#[cfg(feature = "projection")]
+pub mod projection_compile;
+#[cfg(all(feature = "projection-dynamics", feature = "physics-engine"))]
+pub mod projection_dynamics_compare;
+#[cfg(feature = "projection")]
+pub mod projection_save;
+/// Promoted link Resources: the read-only half.
+#[cfg(feature = "link-inspection")]
+pub mod promoted_links;
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub mod wire;
 /// A mounted remote scene as Pictograph's board (stack lift plan, P10).

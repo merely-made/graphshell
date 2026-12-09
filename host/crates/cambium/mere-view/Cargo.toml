@@ -16,7 +16,7 @@ front-canvas = ["cartography/canvas", "cartography/meaning"]
 # Subgraph derivation (moved from `mere`, D54) needs incipit's forme and Serde;
 # off, mere-view's cone stays free of taffy and petgraph.
 subgraph = ["incipit/arrangement", "dep:serde", "dep:serde_json"]
-query = ["subgraph", "mere/query", "mere/bundled-contexts"]
+query = ["subgraph", "mere/query", "mere/bundled-contexts", "dep:sceno"]
 # Editable query UI is absent from ordinary mere views and the site viewer.
 query-editor = ["query"]
 workbench-editor = ["dep:platen", "platen/workspace-editor"]
@@ -49,6 +49,8 @@ mere.workspace = true
 sprigging = { workspace = true }
 uuid = { workspace = true }
 serde = { workspace = true, optional = true }
+# The link key and marks a presented query link carries (`query::presented`).
+sceno = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 accesskit = { workspace = true, optional = true }
 inker = { workspace = true, optional = true }

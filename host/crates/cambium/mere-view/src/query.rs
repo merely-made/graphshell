@@ -16,6 +16,8 @@ use uuid::Uuid;
 pub mod editor;
 mod projection;
 pub use projection::*;
+mod presented;
+pub use presented::{PresentedLink, QueryFreezeCorrelation, presented_links};
 mod stroke;
 pub use stroke::{StrokePart, stroke_parts};
 #[cfg(test)]
