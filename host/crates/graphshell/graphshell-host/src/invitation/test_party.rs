@@ -13,7 +13,7 @@ use std::convert::Infallible;
 use insigne::document::Role;
 use insigne::document::device::DeviceDocument;
 use insigne::document::persona::PersonaDocument;
-use personae::{DeviceKeyProvider, Ed25519Keypair, IdentityProvider, InMemoryDeviceKeys, PersonaId};
+use personae::{DeviceKeyProvider, IdentityProvider, InMemoryDeviceKeys, PersonaId};
 
 use super::contact::InvitationParty;
 

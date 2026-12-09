@@ -270,7 +270,7 @@ async fn i2p_session(sam: Option<SocketAddr>, publish: bool) -> Result<transport
 
 #[cfg(feature = "reticulum")]
 async fn reticulum(
-    key: &personae::DerivedKeypair,
+    key: &personae::DeviceKeypair,
     interface: transport::ReticulumInterface,
 ) -> Result<transport::ReticulumTransport> {
     use std::time::Duration;

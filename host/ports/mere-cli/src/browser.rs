@@ -21,8 +21,7 @@ use graphshell_host::signaling::{Reply, SignalingConfig, SignalingHooks, serve_s
 use graphshell_host::webrtc_door::{InviteTerms, issue_invite};
 use graphshell_host::webrtc_session::HostedInvite;
 use notochord::{NetworkId, RequestedAction};
-use insigne::DerivedKeyAttestation;
-use personae::{Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider};
+use personae::IdentityProvider;
 use serde::Serialize;
 use tokio::sync::Mutex;
 use webrtc_carrier::ReleaseRefV1;
@@ -54,22 +53,6 @@ struct BrowserInvite {
     page: String,
 }
 
-/// The door takes a sized provider; the CLI holds its identity behind a trait
-/// object.
-struct Provider(Identity);
-
-impl IdentityProvider for Provider {
-    fn master_public_key(&self) -> Ed25519PublicKey {
-        self.0.master_public_key()
-    }
-    fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
-        self.0.derive_keypair(salt)
-    }
-    fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
-        self.0.attest_derived_key(salt)
-    }
-}
-
 pub struct Browser {
     pub listen: SocketAddr,
     pub uses: u32,
@@ -84,7 +67,9 @@ pub struct Browser {
 /// admitted browsers until the process stops.
 pub async fn serve(browser: Browser, identity: Identity, host: ResidentProjectionHost) -> Result<()> {
     let root = identity.master_public_key().to_bytes();
-    let provider = Arc::new(Provider(identity));
+    // The door takes a sized provider: the shared identity is one, and it
+    // forwards signing to custody, where the key stays (persona document D92).
+    let provider = Arc::new(identity);
     let issue = issue_invite(
         provider.as_ref(),
         &InviteTerms {

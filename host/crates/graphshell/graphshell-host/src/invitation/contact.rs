@@ -11,7 +11,6 @@
 
 use insigne::document::Role;
 use insigne::document::directory::Directory;
-use personae::Ed25519Keypair;
 use serde::{Deserialize, Serialize};
 
 /// What a saved version 1 contact, invitation or card is answered with.
