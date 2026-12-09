@@ -209,7 +209,7 @@ mod tests {
         let reply = Reply {
             data: owner.owner_data(),
             contact: Card {
-                version: 1,
+                version: crate::invitation::VERSION,
                 session: *graph.as_uuid(),
                 owner: Contact::create(&a, &TERMS).unwrap(),
                 ticket: "unused in this control test".into(),

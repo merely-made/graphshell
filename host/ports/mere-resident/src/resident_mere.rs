@@ -154,6 +154,8 @@ struct Routes {
     causal_served: Mutex<BTreeMap<String, Arc<crate::sync::domain_graph::GraphReplica<Protected<RedbBackend>>>>>,
     configured_vaults: domain_vaults::ConfiguredVaults,
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
+    /// The wallet co-op's device keys live in (D94).
+    coop_wallet: PathBuf,
     coop_relays: Vec<transport::RelayUrl>,
     shared_root: PathBuf,
     persona: PersonaId,
@@ -323,6 +325,7 @@ impl MereRoutes {
                 domain_transport: None,
                 causal_served: Default::default(),
                 coop_custody: None,
+                coop_wallet: PathBuf::new(),
                 coop_relays: Vec::new(),
                 shared_root,
                 persona,
@@ -370,13 +373,15 @@ impl MereRoutes {
 
     /// Compose the resident's custodian for admitted local co-op commands.
     /// An embedded mere without this authority serves no owner controls.
+    /// `data_root` is the wallet when the custody names none of its own.
     pub fn with_coop_custody(
         mut self,
         custody: Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
+        data_root: &std::path::Path,
     ) -> Self {
-        Arc::get_mut(&mut self.inner)
-            .expect("compose custody before serving")
-            .coop_custody = Some(custody);
+        let inner = Arc::get_mut(&mut self.inner).expect("compose custody before serving");
+        inner.coop_wallet = crate::resident_mere_coop_identity::wallet_root(custody.as_ref(), data_root);
+        inner.coop_custody = Some(custody);
         self
     }
 
@@ -595,6 +600,7 @@ impl MereRoutes {
         let shared = Arc::new(MereShared {
             domain: domain.clone(),
             coop_custody: self.inner.coop_custody.clone(),
+            coop_wallet: self.inner.coop_wallet.clone(),
             handlers: self.inner.handlers.clone(),
             turnstone_view_handoff: self.inner.turnstone_view_handoff,
             attention_write: Mutex::new(()),
@@ -944,6 +950,7 @@ type SharedHost = Arc<Mutex<MereHost<Protected<DirectoryBackend>>>>;
 /// attached to.
 struct MereShared {
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
+    coop_wallet: PathBuf,
     handlers: HandlerRegistry,
     turnstone_view_handoff: bool,
     /// Device attention is stored by root graph, which sessions may share.

@@ -33,8 +33,8 @@ pub fn identity() -> Result<Arc<CustodyIdentity>, String> {
         .map_err(|e| format!("identity pending: {e}"))
 }
 /// Bind a real run's carrier: every interface, no relay.
-pub async fn bind(identity: &dyn IdentityProvider) -> Result<Arc<IrohTransport>, String> {
-    bind_with_relays(identity, &[], BindIps::WILDCARD).await
+pub async fn bind(party: &dyn InvitationParty) -> Result<Arc<IrohTransport>, String> {
+    bind_with_relays(party, &[], BindIps::WILDCARD).await
 }
 
 /// Bind with relays explicitly selected by the holder. Reachability never
@@ -42,13 +42,12 @@ pub async fn bind(identity: &dyn IdentityProvider) -> Result<Arc<IrohTransport>,
 /// `bind` is [`BindIps::WILDCARD`] for a real run and
 /// [`BindIps::LOOPBACK`] for a single-host test (long-runs D1).
 pub async fn bind_with_relays(
-    identity: &dyn IdentityProvider,
+    party: &dyn InvitationParty,
     relays: &[transport::RelayUrl],
     bind: BindIps,
 ) -> Result<Arc<IrohTransport>, String> {
-    let key = identity
-        .derived_keypair(TRANSPORT_SALT)
-        .map_err(|e| e.to_string())?;
+    // This device's carrier under co-op's label, the key its contact lists.
+    let key = party.carrier(TERMS.label)?;
     let mut builder = IrohTransport::builder_for(&key)
         .alpns(vec![projection_alpn()])
         .bind_ips(bind);
@@ -83,14 +82,14 @@ pub async fn bind_with_relays(
     Ok(transport)
 }
 pub async fn card(
-    identity: &dyn IdentityProvider,
+    party: &dyn InvitationParty,
     graph: SessionId,
     transport: &IrohTransport,
 ) -> Result<Card, String> {
     Ok(Card {
-        version: 1,
+        version: crate::invitation::VERSION,
         session: *graph.as_uuid(),
-        owner: Contact::create(identity, &TERMS)?,
+        owner: Contact::create(party, &TERMS)?,
         ticket: transport.ticket().await.map_err(|e| e.to_string())?,
     })
 }
@@ -181,22 +180,23 @@ impl Guest {
     /// Transport and host accept tasks remain asynchronous.
     pub fn connect(
         runtime: &tokio::runtime::Runtime,
-        identity: &dyn IdentityProvider,
+        party: &dyn InvitationParty,
         invitation: Invitation,
         card: Card,
     ) -> Result<Self, String> {
         card.check(&TERMS, &invitation)?;
-        if identity.master_public_key().to_bytes() != invitation.guest.root() {
+        let carrier = party.carrier(TERMS.label)?.public_key().to_bytes();
+        if carrier != invitation.guest.peer() {
             return Err("contact or invitation belongs to another graph or person".into());
         }
-        let transport = runtime.block_on(bind(identity))?;
+        let transport = runtime.block_on(bind(party))?;
         let peer = runtime
             .block_on(transport.add_peer_ticket(&card.ticket))
             .map_err(|e| e.to_string())?;
         if peer.to_bytes() != card.owner.peer() {
             return Err("contact ticket names another holder".into());
         }
-        let hello = invitation.hello(&TERMS, identity, profile(), transport.local_peer_id())?;
+        let hello = invitation.hello(&TERMS, party, profile(), transport.local_peer_id())?;
         let stream = runtime
             .block_on(async {
                 tokio::time::timeout(
@@ -473,7 +473,7 @@ mod tests {
         let peer = runtime
             .block_on(wrong_transport.add_peer_ticket(&contact.ticket))
             .unwrap();
-        let key = wrong.derive_keypair(TRANSPORT_SALT).unwrap();
+        let key = wrong.carrier(TERMS.label).unwrap();
         let signing = personae::InMemoryProvider::from_seed(key.to_seed());
         let hello = open_session_for(
             &signing,
@@ -501,7 +501,7 @@ mod tests {
                 .unwrap()
                 .is_err()
         );
-        let key = b.derive_keypair(TRANSPORT_SALT).unwrap();
+        let key = b.carrier(TERMS.label).unwrap();
         let signing = personae::InMemoryProvider::from_seed(key.to_seed());
         let hello = open_session_for(
             &signing,

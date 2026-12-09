@@ -143,7 +143,7 @@ pub async fn serve(args: ServeArgs, identity: Identity) -> Result<()> {
     let path = args.invite.clone();
     carriers::serve(via, &identity, listen, &mut host, move |ticket, route| {
         let card = Card {
-            version: 1,
+            version: graphshell_host::invitation::VERSION,
             session,
             owner,
             ticket,

@@ -38,8 +38,13 @@ pub fn declaration() -> AppDeclaration {
                 Op::Attest,
                 Op::Sign,
                 Op::Payload,
+                // Co-op's carrier: this device's, listed under its label (D94).
+                Op::DeviceCarrierKey,
+                Op::Documents,
+                Op::PublishDeviceEntries,
             ]
             .into(),
+            device_labels: vec![NamePattern::exact("coop")],
             salts: vec![
                 SaltUse::persona(SaltPattern::Prefix("graphshell/endpoint-session/".into())),
                 SaltUse::persona(SaltPattern::Prefix("graphshell.personal-graph.writer.v1/".into())),

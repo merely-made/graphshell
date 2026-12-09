@@ -9,9 +9,11 @@
 //! The first-party application door serves a mere on `mere/<domain>` and
 //! `ambient/mere/<domain>` to applications on this machine. This host serves
 //! the same routes to a peer that dials the resident over a transport, on a
-//! key of its own (transport agnosticism note, T7): derived from the persona
-//! with [`RESIDENT_PROJECTION_SALT`], which neither personal sync's per-graph
-//! keys nor places' keys share.
+//! key of its own (transport agnosticism note, T7): this device's carrier
+//! under [`RESIDENT_PROJECTION_LABEL`], which neither personal sync's per-graph
+//! keys nor places' keys share. It is bound by the tickets the resident hands
+//! out and not listed in the persona's documents (dramatis persona document
+//! D96).
 //!
 //! What a remote session may open is its admission, set out in the [remote
 //! mere route admission note][note]: the requested path names the route and
@@ -44,8 +46,8 @@ use notochord::{
 };
 use transport::Transport;
 
-/// The derivation salt of the dialable host's transport key.
-pub const RESIDENT_PROJECTION_SALT: &[u8] = b"mere.djinn/resident-projection/v1";
+/// The device-key label of the dialable host's carrier (D96).
+pub const RESIDENT_PROJECTION_LABEL: &[u8] = b"resident-projection";
 
 /// How often a remote mere route's notices are polled, as the door's are.
 const REMOTE_NOTICE_POLL: Duration = Duration::from_millis(50);
@@ -115,21 +117,19 @@ pub fn select_mere_route(
     })
 }
 
-/// Bind the dialable host's own transport: an iroh carrier, on the
-/// key `identity` derives with [`RESIDENT_PROJECTION_SALT`], accepting only
+/// Bind the dialable host's own transport: an iroh carrier on this device's
+/// key for `persona` under [`RESIDENT_PROJECTION_LABEL`], accepting only
 /// Graphshell's projection ALPN. A dialler addresses the resident by this
 /// key's peer id, which no other lane of the resident answers to. `bind` is
 /// [`transport::BindIps::WILDCARD`] for a real run and
 /// [`transport::BindIps::LOOPBACK`] for a single-host test (long-runs D1).
-pub async fn bind_dial_transport<P>(
-    identity: &P,
+pub async fn bind_dial_transport(
+    keys: &dyn personae::DeviceKeyProvider,
+    persona: personae::PersonaId,
     bind: transport::BindIps,
-) -> Result<transport::IrohTransport, String>
-where
-    P: personae::IdentityProvider + ?Sized,
-{
-    let key = identity
-        .derived_keypair(RESIDENT_PROJECTION_SALT)
+) -> Result<transport::IrohTransport, String> {
+    let key = keys
+        .device_carrier(persona, RESIDENT_PROJECTION_LABEL)
         .map_err(|error| error.to_string())?;
     transport::IrohTransport::builder_for(&key)
         .alpns(vec![graphshell_host::carrier::projection_alpn()])

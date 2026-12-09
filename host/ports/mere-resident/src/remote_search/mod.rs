@@ -5,7 +5,7 @@
 //! exchanged out of band; pairing and the local application door are unrelated.
 use dramatis_resident::custody_host::ResidentCustody;
 use graphshell_host::coop::{hex, now_ms};
-use graphshell_host::invitation::{Card, Contact, Invitation, InvitationTerms};
+use graphshell_host::invitation::{Card, Contact, Invitation, InvitationParty, InvitationTerms};
 use mere_overmap::owner_window::{Focus, RemoteStatus, SavedGraph, SearchHit};
 use pandect::{DomainId, MereId, MereRecord, SessionId};
 use personae::PersonaId;
@@ -25,7 +25,7 @@ mod network;
 
 pub(crate) const TERMS: InvitationTerms = InvitationTerms {
     domain: "mere.graphshell",
-    salt: b"graphshell/endpoint-session/mere-search/v1",
+    label: "remote-search",
     network_label: b"djinn/mere-search/v1",
     path_root: "/services/projection/djinn/mere-search",
 };
@@ -84,6 +84,8 @@ pub struct RemoteSearch {
     routes: MereRoutes,
     reader: Arc<dyn Fn() -> Option<ResidentReservoir> + Send + Sync>,
     custody: Arc<dyn ResidentCustody>,
+    /// The wallet this device's keys live in (D94).
+    wallet: PathBuf,
     master: [u8; 32],
     root: PathBuf,
     listener: Mutex<Option<Listener>>,
@@ -101,12 +103,17 @@ impl RemoteSearch {
         Arc::new(Self {
             routes,
             reader: Arc::new(reader),
+            wallet: crate::resident_mere_coop_identity::wallet_root(custody.as_ref(), root),
             custody,
             master,
             root: root.join("remote-search").join(hex(&master)),
             listener: Mutex::new(None),
             bind,
         })
+    }
+    /// This device as an invitation party (persona document D94).
+    fn party(&self) -> crate::resident_mere_coop_identity::ResidentParty {
+        crate::resident_mere_coop_identity::ResidentParty::new(self.custody.clone(), self.wallet.clone())
     }
     fn current(&self) -> Result<(), String> {
         if self.custody.is_locked()
@@ -230,7 +237,7 @@ impl RemoteSearch {
     }
     pub fn contact(&self) -> Result<Vec<u8>, String> {
         self.current()?;
-        serde_json::to_vec_pretty(&Contact::create(self.custody.as_ref(), &TERMS)?)
+        serde_json::to_vec_pretty(&Contact::create(&self.party(), &TERMS)?)
             .map_err(|e| e.to_string())
     }
     pub fn import(&self, bytes: &[u8]) -> Result<(), String> {
@@ -251,7 +258,7 @@ impl RemoteSearch {
             .as_ref()
             .ok_or("Enable remote search before inviting a reader.")?
             .transport;
-        let identity = OwnerIdentity::for_search(self.custody.clone(), row.id.0)?;
+        let identity = OwnerIdentity::for_search(self.custody.clone(), self.wallet.clone(), row.id.0)?;
         let now = now_ms();
         let invitation = Invitation::issue(
             &identity,
@@ -263,7 +270,7 @@ impl RemoteSearch {
             now + 7 * 24 * 60 * 60 * 1000,
         )?;
         let card = Card {
-            version: 1,
+            version: graphshell_host::invitation::VERSION,
             session: row.id.0,
             owner: invitation.owner.clone(),
             ticket: t.ticket().await.map_err(|e| e.to_string())?,

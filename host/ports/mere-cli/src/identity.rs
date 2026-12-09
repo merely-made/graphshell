@@ -26,21 +26,31 @@ pub const DOMAIN: &str = "mere.query";
 /// What a CLI invitation names: one query below one serve session (D7).
 pub const TERMS: InvitationTerms = InvitationTerms {
     domain: DOMAIN,
-    salt: b"mere-cli/endpoint-session/v1",
+    label: "mere-cli",
     network_label: b"mere-cli/v1",
     path_root: "/services/projection/mere-query",
 };
 
-/// The CLI's declaration to the custodian: its transport key salt and the one
-/// delegation scope it signs, nothing of Graphshell's (D15).
+/// The CLI's declaration to the custodian: its device carrier label and the
+/// one delegation scope it signs, nothing of Graphshell's (D15, D94).
 pub fn declaration() -> AppDeclaration {
     use CustodyOperation as Op;
     AppDeclaration {
         routes: vec![NamePattern::exact("custody"), NamePattern::exact("identity")],
         custody: CustodyUse {
-            operations: [Op::Status, Op::Release, Op::Attest, Op::Sign].into(),
+            // Its carrier is this device's, listed under its label (D94).
+            operations: [
+                Op::Status,
+                Op::Release,
+                Op::Attest,
+                Op::Sign,
+                Op::DeviceCarrierKey,
+                Op::Documents,
+                Op::PublishDeviceEntries,
+            ]
+            .into(),
+            device_labels: vec![NamePattern::exact("mere-cli")],
             salts: vec![
-                SaltUse::persona(SaltPattern::Prefix("mere-cli/".into())),
                 // The WebRTC door signs its invites and challenges with this
                 // salt's key, whichever app runs the door.
                 SaltUse::persona(SaltPattern::Exact(

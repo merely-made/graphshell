@@ -188,9 +188,8 @@ fn view_item(snapshot: &ProjectionSnapshot) -> InstanceId {
 
 fn turnstone_coop_declaration(domain: &str) -> ostiary::declaration::AppDeclaration {
     use ostiary::declaration::{
-        AppDeclaration, CustodyOperation, CustodyUse, NamePattern, SaltPattern, SaltUse,
+        AppDeclaration, CustodyOperation, CustodyUse, NamePattern,
     };
-    let salt = std::str::from_utf8(graphshell_host::coop::TRANSPORT_SALT).unwrap();
     AppDeclaration {
         routes: vec![
             NamePattern::exact(castellan_client::custody::CUSTODY_ROUTE),
@@ -198,14 +197,16 @@ fn turnstone_coop_declaration(domain: &str) -> ostiary::declaration::AppDeclarat
             NamePattern::exact(format!("coop/{domain}")),
         ],
         custody: CustodyUse {
+            // Its carrier is this device's under co-op's label (D94).
             operations: [
                 CustodyOperation::Status,
                 CustodyOperation::WatchLock,
-                CustodyOperation::Release,
-                CustodyOperation::Attest,
+                CustodyOperation::DeviceCarrierKey,
+                CustodyOperation::Documents,
+                CustodyOperation::PublishDeviceEntries,
             ]
             .into(),
-            salts: vec![SaltUse::persona(SaltPattern::Exact(salt.into()))],
+            device_labels: vec![NamePattern::exact(graphshell_host::coop::LABEL)],
             ..Default::default()
         },
         ..Default::default()
@@ -226,9 +227,10 @@ fn turnstone_fixture_grants_only_this_mere_and_its_peer_transport() {
         json!([{"exact": "custody"}, {"exact": "mere/acceptance"}, {"exact": "coop/acceptance"}])
     );
     assert!(grant.custody.acts.is_empty());
+    assert!(grant.custody.salts.is_empty(), "the carrier is a device key, no salt");
     assert_eq!(
-        serde_json::to_value(&grant.custody.salts).unwrap(),
-        json!([{"source": "persona", "name": {"exact": "graphshell/endpoint-session/coop/v1"}}])
+        serde_json::to_value(&grant.custody.device_labels).unwrap(),
+        json!([{"exact": "coop"}])
     );
 }
 

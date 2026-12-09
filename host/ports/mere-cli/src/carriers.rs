@@ -69,9 +69,10 @@ pub async fn serve(
     host: &mut ResidentProjectionHost,
     ready: impl FnOnce(String, Option<String>) -> Result<()>,
 ) -> Result<()> {
+    // This device's carrier under the CLI's label, the key its contact lists (D94).
     let key = identity
-        .derived_keypair(TERMS.salt)
-        .map_err(|error| anyhow::anyhow!("derive the transport key: {error}"))?;
+        .carrier(TERMS.label)
+        .map_err(|error| anyhow::anyhow!("this device's carrier: {error}"))?;
     let alpn = graphshell_host::carrier::projection_alpn();
     let _ = (&key, &alpn, &listen);
     match via {
@@ -147,9 +148,10 @@ pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, reach:
         identity.master_public_key().to_bytes() == invite.invitation.guest.root(),
         "this invitation was issued to another persona"
     );
+    // This device's carrier under the CLI's label, the key its contact lists (D94).
     let key = identity
-        .derived_keypair(TERMS.salt)
-        .map_err(|error| anyhow::anyhow!("derive the transport key: {error}"))?;
+        .carrier(TERMS.label)
+        .map_err(|error| anyhow::anyhow!("this device's carrier: {error}"))?;
     let owner = PeerID::from_bytes(&invite.card.owner.peer())?;
     let alpn = graphshell_host::carrier::projection_alpn();
     let _ = (&key, &alpn, &owner, &sam);

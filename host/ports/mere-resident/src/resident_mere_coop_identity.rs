@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 pub(crate) struct OwnerIdentity {
     custody: Arc<dyn ResidentCustody>,
+    wallet: std::path::PathBuf,
     scope_id: uuid::Uuid,
     terms: coop::InvitationTerms,
     allow_edit: bool,
@@ -28,20 +29,23 @@ pub(crate) struct OwnerIdentity {
 impl OwnerIdentity {
     pub(crate) fn bind(
         custody: Arc<dyn ResidentCustody>,
+        wallet: std::path::PathBuf,
         graph: SessionId,
     ) -> Result<Self, String> {
-        Self::scoped(custody, *graph.as_uuid(), coop::TERMS, true)
+        Self::scoped(custody, wallet, *graph.as_uuid(), coop::TERMS, true)
     }
 
     pub(crate) fn for_search(
         custody: Arc<dyn ResidentCustody>,
+        wallet: std::path::PathBuf,
         mere: uuid::Uuid,
     ) -> Result<Self, String> {
-        Self::scoped(custody, mere, crate::remote_search::TERMS, false)
+        Self::scoped(custody, wallet, mere, crate::remote_search::TERMS, false)
     }
 
     fn scoped(
         custody: Arc<dyn ResidentCustody>,
+        wallet: std::path::PathBuf,
         scope_id: uuid::Uuid,
         terms: coop::InvitationTerms,
         allow_edit: bool,
@@ -52,6 +56,7 @@ impl OwnerIdentity {
         let master = custody.master_public_key();
         let identity = Self {
             custody,
+            wallet,
             scope_id,
             terms,
             allow_edit,
@@ -106,16 +111,73 @@ impl OwnerIdentity {
         Ok((attestation, signature))
     }
 
-    fn check_transport(&self, salt: &[u8]) -> Result<(), IdentityError> {
-        if salt != self.terms.salt {
-            return Err(IdentityError::DerivationFailed(
-                "not this invitation transport salt".into(),
-            ));
+    /// This device as a party, for this invitation's label only.
+    fn party_for(&self, label: &str) -> Result<ResidentParty, String> {
+        if label != self.terms.label {
+            return Err("not this invitation's label".into());
         }
         if !self.current() {
-            return Err(IdentityError::Locked);
+            return Err("Unlock the identity before using invitations".into());
         }
-        Ok(())
+        Ok(ResidentParty::new(Arc::clone(&self.custody), self.wallet.clone()))
+    }
+}
+
+/// The wallet a resident's device keys live in: the custody's own, or the
+/// data root beside it (persona document D24). A custodian reads no path.
+pub(crate) fn wallet_root(
+    custody: &dyn ResidentCustody,
+    data_root: &std::path::Path,
+) -> std::path::PathBuf {
+    custody.wallet_dir().unwrap_or_else(|| data_root.to_path_buf())
+}
+
+/// This device as an invitation party over the resident's custody: the
+/// carrier under a label from its device keys, and its documents listing it
+/// (persona document D94).
+pub(crate) struct ResidentParty {
+    custody: Arc<dyn ResidentCustody>,
+    wallet: std::path::PathBuf,
+}
+
+impl ResidentParty {
+    pub(crate) fn new(custody: Arc<dyn ResidentCustody>, wallet: std::path::PathBuf) -> Self {
+        Self { custody, wallet }
+    }
+
+    fn wallet(&self) -> std::path::PathBuf {
+        self.wallet.clone()
+    }
+
+    fn persona(&self) -> personae::PersonaId {
+        personae::PersonaId::for_master(&self.custody.master_public_key().to_bytes())
+    }
+}
+
+impl coop::InvitationParty for ResidentParty {
+    fn documents(&self, label: &str) -> Result<(String, String), String> {
+        let entry = castellan_client::custody::DeviceEntry {
+            label: label.into(),
+            author: false,
+            carrier: true,
+            agree: false,
+            services: Vec::new(),
+        };
+        let published = (self.custody)
+            .publish_device_entries(&self.wallet(), self.persona(), None, &[entry])
+            .map_err(|refusal| format!("publish this device's carrier: {refusal}"))?;
+        graphshell_host::invitation::this_device(published.persona, published.devices, published.tag)
+    }
+
+    fn carrier(&self, label: &str) -> Result<personae::DeviceKeypair, String> {
+        use personae::DeviceKeyProvider;
+        let keys = dramatis_resident::custody_host::ResidentDeviceKeys::new(
+            Arc::clone(&self.custody),
+            self.wallet(),
+            None,
+        );
+        (keys.device_carrier(self.persona(), label.as_bytes()))
+            .map_err(|error| format!("this device's carrier: {error}"))
     }
 }
 
@@ -124,18 +186,28 @@ impl IdentityProvider for OwnerIdentity {
         self.master
     }
 
-    fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
-        self.check_transport(salt)?;
-        let key = self.custody.derive_keypair(salt)?;
-        self.check_transport(salt)?;
-        Ok(key)
+    /// The owner releases no key: its carrier comes from this device's keys.
+    fn derive_keypair(&self, _salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
+        Err(IdentityError::DerivationFailed(
+            "an invitation owner releases no key (persona document D92)".into(),
+        ))
     }
 
-    fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
-        self.check_transport(salt)?;
-        let attestation = self.custody.attest_derived_key(salt)?;
-        self.check_transport(salt)?;
-        Ok(attestation)
+    fn attest_derived_key(&self, _salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
+        Err(IdentityError::DerivationFailed(
+            "an invitation owner attests no carrier (persona document D94)".into(),
+        ))
+    }
+}
+
+/// The owner presents this device, its carrier under the terms' label.
+impl coop::InvitationParty for OwnerIdentity {
+    fn documents(&self, label: &str) -> Result<(String, String), String> {
+        self.party_for(label)?.documents(label)
+    }
+
+    fn carrier(&self, label: &str) -> Result<personae::DeviceKeypair, String> {
+        self.party_for(label)?.carrier(label)
     }
 }
 
