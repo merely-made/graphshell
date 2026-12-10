@@ -134,6 +134,11 @@ impl Contact {
         self.peer
     }
 
+    /// The persona's document and the device's, as signed.
+    pub fn documents(&self) -> (&str, &str) {
+        (&self.persona, &self.device)
+    }
+
     /// Whether `other` names the same persona and carrier.
     pub fn same_party(&self, other: &Self) -> bool {
         self.root == other.root && self.peer == other.peer && self.label == other.label
