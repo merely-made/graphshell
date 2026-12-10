@@ -40,7 +40,8 @@ const HOME: [u8; 32] = [0x32; 32];
 fn mesh_grants() -> serde_json::Value {
     let mut grants = manage_grants();
     let list = grants.as_array_mut().unwrap();
-    list.push(json!({"operation": "release", "profile": "current", "salts": [{"exact": "mesh-author"}, {"exact": "distillery-personal-mesh"}, {"prefix": "holder/"}], "consent": "none"}));
+    list.push(json!({"operation": "release", "profile": "current", "salts": [{"prefix": "holder/"}], "consent": "none"}));
+    list.push(json!({"operation": "sign", "profile": "current", "purpose": {"purpose": "derived", "salts": [{"exact": "mesh-author"}, {"exact": "distillery-personal-mesh"}]}, "consent": "none"}));
     list.push(json!({"operation": "sign", "profile": "current", "purpose": {"purpose": "delegation", "audience": "mere.graphshell"}, "consent": "none"}));
     grants
 }
@@ -80,17 +81,25 @@ fn delegation(master: [u8; 32]) -> DelegationCertificate {
 }
 
 #[test]
-fn the_distillery_mesh_author_is_released_by_the_custodian_for_exactly_its_salts() {
+fn the_distillery_mesh_author_signs_in_the_custodian_for_exactly_its_salts() {
     let custodian = custodian();
     let remote = unlocked(&custodian);
     let salts = distillery::InstalledAuthority::release_salts();
-    let released = remote.retained_keys(&salts).unwrap();
+    let kept = remote.retained_keys(&salts).unwrap();
     let direct = custodian.direct("work");
-    assert_eq!(released.master_public_key(), direct.master_public_key());
+    assert_eq!(kept.master_public_key(), direct.master_public_key());
     for salt in &salts {
-        assert_eq!(released.derive_keypair(salt).unwrap().to_seed(), direct.derive_keypair(salt).unwrap().to_seed());
+        assert_eq!(kept.sign_derived(salt, b"m").unwrap(), direct.sign_derived(salt, b"m").unwrap());
+        assert!(kept.derive_keypair(salt).is_err(), "the key stays in the custodian (D92)");
     }
-    assert!(released.derive_keypair(b"mesh-author-adjacent").is_err(), "only what was released");
+    assert!(
+        matches!(kept.sign_derived(b"mesh-author-adjacent", b"m"), Err(IdentityError::Locked)),
+        "only what was kept"
+    );
+    assert!(
+        matches!(remote.release(KeySource::Persona, None, &salts), Err(CustodyRefusal::NotReleasable)),
+        "an author is never released"
+    );
     let other = [b"graphshell/endpoint-session/x".to_vec()];
     assert!(matches!(remote.release(KeySource::Persona, None, &other), Err(CustodyRefusal::NotReleasable)));
     let home = ProfileId("home".into());
@@ -173,7 +182,7 @@ impl LockHolder for Holder {
         *self.key.lock().unwrap() = None;
     }
     fn unlock(&self, vault: &dyn IdentityProvider) -> Result<(), IdentityError> {
-        *self.key.lock().unwrap() = Some(vault.derive_keypair(b"holder/records")?.to_seed());
+        *self.key.lock().unwrap() = Some(*vault.derive_secret(b"holder/records")?);
         Ok(())
     }
 }
@@ -197,7 +206,7 @@ fn holders_forget_on_the_custodians_lock_and_rederive_through_it_on_unlock() {
     remote.register_lock_holder(holder.clone());
     assert_eq!(*remote.lock_state().borrow(), VaultLockView::Locked);
     remote.unlock_with_passphrase(PASSPHRASE.as_bytes()).unwrap();
-    let expected = custodian.direct("work").derive_keypair(b"holder/records").unwrap().to_seed();
+    let expected = *custodian.direct("work").derive_secret(b"holder/records").unwrap();
     assert_eq!(*holder.key.lock().unwrap(), Some(expected));
     assert_eq!(*remote.lock_state().borrow(), VaultLockView::Unlocked);
 

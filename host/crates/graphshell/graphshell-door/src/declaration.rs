@@ -45,11 +45,10 @@ pub fn declaration() -> AppDeclaration {
             ]
             .into(),
             device_labels: vec![NamePattern::exact("coop")],
-            salts: vec![
+            // Session and writer keys sign in custody (persona document D92).
+            acts: vec![
                 SaltUse::persona(SaltPattern::Prefix("graphshell/endpoint-session/".into())),
                 SaltUse::persona(SaltPattern::Prefix("graphshell.personal-graph.writer.v1/".into())),
-            ],
-            acts: vec![
                 SaltUse::persona(SaltPattern::DelegationScope("mere.graphshell".into())),
                 SaltUse::persona(SaltPattern::DelegationScope("mere.denizen".into())),
             ],

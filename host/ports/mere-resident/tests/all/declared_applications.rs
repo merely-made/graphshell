@@ -302,7 +302,7 @@ async fn declared_salts_release_and_sign_only_within_declaration_and_grant() {
     grant.routes = vec![NamePattern::exact("custody")];
     grant.custody.operations =
         [CustodyOperation::Release, CustodyOperation::Sign, CustodyOperation::Attest].into();
-    grant.custody.salts = vec![SaltUse::persona(SaltPattern::Prefix("salted.".into()))];
+    grant.custody.secrets = vec![SaltUse::persona(SaltPattern::Prefix("salted.".into()))];
     grant.custody.acts = vec![SaltUse::persona(SaltPattern::Prefix("salted-acts/".into()))];
     let endpoint = serve(wallet.path(), vec![grant], AppEndpointCatalog::default()).await;
     let mut declaration = AppDeclaration {
@@ -311,7 +311,7 @@ async fn declared_salts_release_and_sign_only_within_declaration_and_grant() {
     };
     declaration.custody.operations =
         [CustodyOperation::Release, CustodyOperation::Sign, CustodyOperation::Attest].into();
-    declaration.custody.salts = vec![
+    declaration.custody.secrets = vec![
         SaltUse::persona(SaltPattern::Prefix("salted.place.".into())),
         SaltUse::persona(SaltPattern::Exact("undeclared-by-grant".into())),
     ];
@@ -319,11 +319,11 @@ async fn declared_salts_release_and_sign_only_within_declaration_and_grant() {
     let mut client = open(&endpoint, "salted-app", Some(declaration)).await.unwrap();
 
     // Released within both, and not from the label policy, which names none of these.
-    let released = client
+    let mut released = client
         .release(KeySource::Persona, vec![b"salted.place.one".to_vec()])
         .await
-        .expect("a declared, granted salt is released");
-    assert_eq!(released.keys[0].0, b"salted.place.one");
+        .expect("a declared, granted secret is released");
+    assert!(released.take(b"salted.place.one").is_some());
     // Signed with, never released.
     let act = [b"salted-acts/".as_slice(), &[0xff, 0x01]].concat();
     client
@@ -345,7 +345,7 @@ async fn declared_salts_release_and_sign_only_within_declaration_and_grant() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn turnstone_releases_its_place_and_scope_keys_within_the_default_grant() {
+async fn turnstone_releases_its_secrets_and_signs_its_keys_within_the_default_grant() {
     use castellan_client::custody::KeySource;
     use ostiary::declaration::{SaltPattern, SaltUse, delegation_scope_prefix};
     let wallet = tempfile::tempdir().unwrap();
@@ -354,32 +354,40 @@ async fn turnstone_releases_its_place_and_scope_keys_within_the_default_grant() 
         routes: vec![NamePattern::exact("custody")],
         ..AppDeclaration::default()
     };
-    declaration.custody.operations =
-        [CustodyOperation::Status, CustodyOperation::Release, CustodyOperation::Attest].into();
-    declaration.custody.salts = vec![
-        SaltUse::persona(SaltPattern::Prefix("turnstone.place.".into())),
+    declaration.custody.operations = [
+        CustodyOperation::Status,
+        CustodyOperation::Release,
+        CustodyOperation::Attest,
+        CustodyOperation::Sign,
+    ]
+    .into();
+    declaration.custody.secrets = vec![SaltUse::persona(SaltPattern::Prefix("turnstone.place.secrets.v1/".into()))];
+    declaration.custody.acts = vec![
+        SaltUse::persona(SaltPattern::Prefix("turnstone.place.founding.v1/".into())),
         SaltUse::persona(SaltPattern::DelegationScope("moot".into())),
         SaltUse::persona(SaltPattern::DelegationScope("mere.graphshell".into())),
     ];
     let mut client = open(&endpoint, "turnstone", Some(declaration)).await.unwrap();
     client
-        .release(KeySource::Persona, vec![b"turnstone.place.transport.v1/moot".to_vec()])
+        .release(KeySource::Persona, vec![b"turnstone.place.secrets.v1/moot".to_vec()])
         .await
-        .expect("a place key is released");
+        .expect("a place's sealing secret is released");
     let scope = |domain: &str| [delegation_scope_prefix(domain), vec![4, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4]].concat();
     client
-        .release(KeySource::Persona, vec![scope("moot")])
+        .sign(KeySource::Persona, scope("moot"), b"m".to_vec())
         .await
-        .expect("a Moot's delegation scope key is released");
-    // The owner grants a place's Graphshell guest scope as an act only.
+        .expect("a Moot's delegation scope key signs");
     client
         .attest(KeySource::Persona, scope("mere.graphshell"))
         .await
         .expect("the Graphshell guest scope is attested");
-    assert!(matches!(
-        refusal(client.release(KeySource::Persona, vec![scope("mere.graphshell")]).await),
-        CustodyRefusal::NotGranted { .. }
-    ));
+    // A key signed with is never released (persona document D92).
+    for salt in [scope("moot"), b"turnstone.place.founding.v1/moot".to_vec()] {
+        assert!(matches!(
+            refusal(client.release(KeySource::Persona, vec![salt]).await),
+            CustodyRefusal::Undeclared { .. }
+        ));
+    }
     // Turnstone's label without its declaration is refused at the door.
     assert!(open(&endpoint, "turnstone", None).await.is_err());
 }

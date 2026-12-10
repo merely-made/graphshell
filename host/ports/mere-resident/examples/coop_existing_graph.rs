@@ -227,7 +227,7 @@ fn turnstone_fixture_grants_only_this_mere_and_its_peer_transport() {
         json!([{"exact": "custody"}, {"exact": "mere/acceptance"}, {"exact": "coop/acceptance"}])
     );
     assert!(grant.custody.acts.is_empty());
-    assert!(grant.custody.salts.is_empty(), "the carrier is a device key, no salt");
+    assert!(grant.custody.secrets.is_empty(), "the carrier is a device key, no salt");
     assert_eq!(
         serde_json::to_value(&grant.custody.device_labels).unwrap(),
         json!([{"exact": "coop"}])

@@ -89,7 +89,7 @@ async fn main() {
                     Op::ChooseProfile,
                 ]
                 .into(),
-                salts: vec![SaltUse::persona(SaltPattern::Exact(
+                secrets: vec![SaltUse::persona(SaltPattern::Exact(
                     "woodshed.practice-session.seal.v1".into(),
                 ))],
                 ..CustodyUse::default()
@@ -112,7 +112,7 @@ async fn main() {
             routes: vec![NamePattern::exact("custody")],
             custody: CustodyUse {
                 operations: operations.into_iter().collect(),
-                salts: namespaces
+                secrets: namespaces
                     .iter()
                     .map(|namespace| SaltUse::wallet(SaltPattern::Prefix((*namespace).into())))
                     .collect(),

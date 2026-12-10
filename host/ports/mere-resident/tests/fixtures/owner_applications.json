@@ -48,13 +48,40 @@
         "watch_lock",
         "release",
         "attest",
+        "sign",
         "payload"
       ],
-      "salts": [
+      "secrets": [
         {
           "source": "persona",
           "name": {
-            "prefix": "turnstone."
+            "prefix": "turnstone.place.secrets.v1/"
+          }
+        },
+        {
+          "source": "persona",
+          "name": {
+            "prefix": "personae/gemini-client-identity/v1/"
+          }
+        }
+      ],
+      "acts": [
+        {
+          "source": "persona",
+          "name": {
+            "prefix": "turnstone.place.founding.v1/"
+          }
+        },
+        {
+          "source": "persona",
+          "name": {
+            "prefix": "turnstone.place.delegation.v1/"
+          }
+        },
+        {
+          "source": "persona",
+          "name": {
+            "prefix": "turnstone.place.protected-catalogue-id.v1/"
           }
         },
         {
@@ -66,13 +93,7 @@
         {
           "source": "persona",
           "name": {
-            "prefix": "personae/gemini-client-identity/v1/"
-          }
-        },
-        {
-          "source": "persona",
-          "name": {
-            "exact": "mere/knot-publish/reader/v1"
+            "exact": "turnstone.clip-edition.v1"
           }
         },
         {
@@ -104,9 +125,7 @@
           "name": {
             "delegation_scope": "mere.knot"
           }
-        }
-      ],
-      "acts": [
+        },
         {
           "source": "persona",
           "name": {

@@ -53,7 +53,7 @@ fn resident_host() -> Arc<PersonaeHost<InMemoryStorage>> {
     ))
 }
 
-/// The fixture application: identity reads, the mesh author released, the
+/// The fixture application: identity reads, a sealing secret released, the
 /// per-session endpoint keys signed with, and the Reticulum station roots.
 fn app_declaration() -> AppDeclaration {
     use CustodyOperation as Op;
@@ -61,8 +61,8 @@ fn app_declaration() -> AppDeclaration {
         routes: vec![NamePattern::exact("custody")],
         custody: CustodyUse {
             operations: [Op::Status, Op::Roster, Op::Release, Op::Attest, Op::Sign].into(),
-            salts: vec![
-                SaltUse::persona(SaltPattern::Exact("mesh-author".into())),
+            secrets: vec![
+                SaltUse::persona(SaltPattern::Exact("fixture.seal".into())),
                 SaltUse::wallet(SaltPattern::Prefix("mere.castellan.reticulum.station/v1".into())),
             ],
             acts: vec![SaltUse::persona(SaltPattern::Prefix("graphshell/endpoint-session/".into()))],
@@ -146,17 +146,15 @@ async fn an_app_reads_and_releases_through_djinn_and_nothing_else_leaves() {
     assert_eq!(roster.chosen, ProfileId("default".into()));
     assert_eq!(roster.entries.len(), 1);
 
-    // The released key is the vault's own derivation, and only it.
-    let released = client
-        .release(KeySource::Persona, vec![mesh::MESH_AUTHOR_SALT.to_vec()])
+    // The released secret is the vault's own bytes for its salt, and only
+    // them (persona document D93).
+    let mut released = client
+        .release(KeySource::Persona, vec![b"fixture.seal".to_vec()])
         .await
         .unwrap();
-    assert_eq!(released.keys.len(), 1);
     assert_eq!(
-        released.keys[0].1.to_seed(),
-        host.derive_keypair(mesh::MESH_AUTHOR_SALT)
-            .unwrap()
-            .to_seed()
+        *released.take(b"fixture.seal").unwrap(),
+        *host.derive_secret(b"fixture.seal").unwrap()
     );
     assert_eq!(released.master, host.master_public_key());
 

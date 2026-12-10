@@ -16,8 +16,9 @@
 //! ## Through djinn (dramatis repo plan, D5, D11, D12)
 //!
 //! Graphshell opens no vault. Its session keys are namespaced derived keys
-//! djinn releases on the custody route, each with the master's attestation;
-//! the master never leaves djinn. With djinn absent or Locked the identity is
+//! djinn keeps and signs with on the custody route, each with the master's
+//! attestation; neither they nor the master leave djinn (persona document
+//! D92, D95). With djinn absent or Locked the identity is
 //! pending ([`castellan_client::custody_client::CustodyClientError::is_pending`]),
 //! never a key of Graphshell's own: a peer pins the key it reached, and a
 //! silently different one is indistinguishable from an impostor. The vault
@@ -34,10 +35,14 @@
 use dramatis::view::VaultProtectionView;
 use insigne::DerivedKeyAttestation;
 use personae::vault::ProfileId;
-use personae::{Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider, RetainedKeys};
+use std::sync::Arc;
 
-use castellan_client::custody::{CustodyRefusal, KeySource};
-use castellan_client::custody_client::{CustodyClient, CustodyClientError};
+use personae::{
+    Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider, RetainedKeys,
+    RetainedSigner,
+};
+
+use castellan_client::custody_identity::CustodyIdentity;
 
 // This public client contract uses Dramatis's profile selection implementation.
 pub use dramatis::authentication::{PROFILE_ENV, env_profile};
@@ -56,25 +61,27 @@ pub struct GraphshellIdentity {
 }
 
 impl GraphshellIdentity {
-    /// Ask djinn for the persona in use and the session keys of `sessions`.
-    /// A pending identity (djinn absent or Locked) is an error the caller
-    /// shows as pending, never a reason to mint a key of its own.
-    pub async fn from_djinn(
-        client: &mut CustodyClient,
+    /// The persona `identity` speaks as, with the session keys of
+    /// `sessions`, which sign in djinn. A pending identity (djinn absent or
+    /// Locked) is an error the caller shows as pending, never a reason to
+    /// mint a key of its own.
+    pub fn from_custody(
+        identity: Arc<CustodyIdentity>,
         sessions: &[&str],
-    ) -> Result<Self, CustodyClientError> {
-        let status = client.status().await?;
-        let profile = status
-            .profile
-            .ok_or(CustodyClientError::Refused(CustodyRefusal::Locked))?;
-        let salts = sessions
+    ) -> Result<Self, IdentityError> {
+        let status = identity.connected_status();
+        let profile = status.profile.clone().ok_or(IdentityError::Locked)?;
+        let protection = status.protection;
+        let attested = sessions
             .iter()
-            .map(|session| session_salt(session))
-            .collect();
-        let keys = (client.release(KeySource::Persona, salts).await?)
-            .into_retained()
-            .map_err(CustodyClientError::Release)?;
-        Ok(Self::from_keys(keys, profile, status.protection))
+            .map(|session| {
+                let salt = session_salt(session);
+                identity.attest_derived_key(&salt).map(|proof| (salt, proof))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let master = identity.master_public_key();
+        let keys = RetainedKeys::kept_elsewhere(master, attested, Arc::new(SignsInCustody(identity)))?;
+        Ok(Self::from_keys(keys, profile, protection))
     }
 
     /// Wrap keys already released, for a host that asked for them itself.
@@ -169,6 +176,15 @@ impl IdentityProvider for GraphshellIdentity {
         message: &[u8],
     ) -> Result<([u8; 32], [u8; 64]), IdentityError> {
         self.keys.sign_derived(salt, message)
+    }
+}
+
+/// A session key signs where djinn keeps it.
+struct SignsInCustody(Arc<CustodyIdentity>);
+
+impl RetainedSigner for SignsInCustody {
+    fn sign_retained(&self, salt: &[u8], message: &[u8]) -> Result<[u8; 64], IdentityError> {
+        self.0.sign_derived(salt, message).map(|(_, signature)| signature)
     }
 }
 

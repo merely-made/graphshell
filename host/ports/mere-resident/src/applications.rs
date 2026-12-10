@@ -102,7 +102,7 @@ pub fn grant_for(app: &AppId, declaration: &AppDeclaration, peer: Option<&peer_f
         custody: CustodyGrant {
             operations: custody.operations.clone(),
             epoch: custody.epoch.iter().map(|used| NamePattern::exact(&used.context)).collect(),
-            salts: custody.salts.clone(),
+            secrets: custody.secrets.clone(),
             acts: custody.acts.clone(),
             payload_scope: custody.payload_scope.clone(),
             device_labels: custody.device_labels.clone(),
@@ -299,7 +299,7 @@ pub fn describe(grant: &AppGrant) -> String {
         grant.custody.operations.iter().map(|operation| operation.name().to_string()).collect(),
     );
     section("Epoch keys", names(&grant.custody.epoch));
-    section("Keys released", salts(&grant.custody.salts));
+    section("Secrets released", salts(&grant.custody.secrets));
     section("Keys signed with", salts(&grant.custody.acts));
     section(
         "Seals content under",
@@ -364,7 +364,7 @@ mod tests {
             custody: CustodyUse {
                 operations: [CustodyOperation::Status].into_iter().collect(),
                 epoch: vec![EpochUse::secret("app.key", false)],
-                salts: vec![SaltUse::persona(SaltPattern::Prefix("app/".into()))],
+                secrets: vec![SaltUse::persona(SaltPattern::Prefix("app/".into()))],
                 acts: Vec::new(),
                 payload_scope: None,
                 device_labels: Vec::new(),
@@ -379,15 +379,15 @@ mod tests {
         let grant = grant_for(&AppId::new("app"), &declaration, Some(&windows));
         assert_eq!(grant.routes, declaration.routes);
         assert_eq!(grant.custody.epoch, vec![NamePattern::exact("app.key")]);
-        assert_eq!(grant.custody.salts, declaration.custody.salts);
+        assert_eq!(grant.custody.secrets, declaration.custody.secrets);
         assert!(grant.identity.as_ref().and_then(|pin| pin.windows.as_ref()).is_some_and(|w| w.matches("c:/APP.exe")));
         let unix = peer_facts::Peer::Unix { uid: 1, gid: 1, pid: Some(2) };
         assert!(grant_for(&AppId::new("app"), &declaration, Some(&unix)).identity.is_none());
         assert!(describe(&grant).contains("custody"));
     }
 
-    /// Turnstone's declaration, copied from its `src/identity.rs:55`
-    /// (`app_declaration`) at 469b29ca, constants written out.
+    /// Turnstone's declaration, from its `src/identity.rs` (`app_declaration`)
+    /// as P5 leaves it, constants written out.
     fn turnstone() -> AppDeclaration {
         use CustodyOperation as Op;
         let exact = |text: &str| SaltUse::persona(SaltPattern::Exact(text.into()));
@@ -403,11 +403,16 @@ mod tests {
                 NamePattern::exact("inference.ask"),
             ],
             custody: CustodyUse {
-                operations: [Op::Status, Op::WatchLock, Op::Release, Op::Attest, Op::Payload].into(),
-                salts: vec![
-                    exact("graphshell/endpoint-session/coop/v1"),
-                    prefix("turnstone.place."),
+                operations: [Op::Status, Op::WatchLock, Op::Release, Op::Attest, Op::Sign, Op::Payload].into(),
+                secrets: vec![
+                    prefix("turnstone.place.secrets.v1/"),
                     prefix("personae/gemini-client-identity/v1/"),
+                ],
+                acts: vec![
+                    prefix("turnstone.place.founding.v1/"),
+                    prefix("turnstone.place.delegation.v1/"),
+                    prefix("turnstone.place.protected-catalogue-id.v1/"),
+                    prefix("turnstone/projection-endpoint/"),
                     exact("turnstone.clip-edition.v1"),
                     exact("mere/knot-publish/reader/v1"),
                     prefix("mere.gemot.membership.v1/"),
@@ -427,19 +432,19 @@ mod tests {
         }
     }
 
-    /// Isocosm's largest declaration, a host that keeps records, copied from
-    /// its `crates/isocosm-genet/src/peer_custody.rs:9` at 5a554eb5.
+    /// Isocosm's largest declaration, a host that keeps records, from its
+    /// `crates/isocosm-genet/src/peer_custody.rs` as P5 leaves it.
     fn isocosm() -> AppDeclaration {
         use CustodyOperation as Op;
         AppDeclaration {
             routes: vec![NamePattern::exact("custody")],
             custody: CustodyUse {
-                operations: [Op::Status, Op::WatchLock, Op::Release, Op::Attest, Op::Sign].into(),
-                salts: vec![
-                    SaltUse::persona(SaltPattern::Exact("isocosm/table/v1".into())),
+                operations: [Op::Status, Op::WatchLock, Op::Attest, Op::Sign, Op::DeviceCarrierKey].into(),
+                device_labels: vec![NamePattern::exact("isocosm")],
+                acts: vec![
                     SaltUse::persona(SaltPattern::Exact("isocosm/table/records/v1".into())),
+                    SaltUse::persona(SaltPattern::DelegationScope("mere.graphshell".into())),
                 ],
-                acts: vec![SaltUse::persona(SaltPattern::DelegationScope("mere.graphshell".into()))],
                 ..CustodyUse::default()
             },
             ..AppDeclaration::default()

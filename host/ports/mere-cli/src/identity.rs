@@ -50,14 +50,14 @@ pub fn declaration() -> AppDeclaration {
             ]
             .into(),
             device_labels: vec![NamePattern::exact("mere-cli")],
-            salts: vec![
+            acts: vec![
                 // The WebRTC door signs its invites and challenges with this
-                // salt's key, whichever app runs the door.
+                // salt's key in custody, whichever app runs the door.
                 SaltUse::persona(SaltPattern::Exact(
                     "mere.graphshell/webrtc-host-signing/v1".into(),
                 )),
+                SaltUse::persona(SaltPattern::DelegationScope(DOMAIN.into())),
             ],
-            acts: vec![SaltUse::persona(SaltPattern::DelegationScope(DOMAIN.into()))],
             ..CustodyUse::default()
         },
         ..AppDeclaration::default()
