@@ -15,6 +15,7 @@ impl Canvas {
         key: NodeKey,
         pos: PortablePoint,
         grammar: &Option<GrammarFrame>,
+        label_under: bool,
     ) -> Option<(String, String)> {
         let body = self.node_billboard_at(key, pos)?;
         let bounds = body.screen_rect();
@@ -68,6 +69,12 @@ impl Canvas {
                 )
             },
             None => format!("{state_class}{shape_class}{representation_class}"),
+        };
+        // A density-planned label overrides the grammar's quiet and sits under the body.
+        let class = if label_under {
+            format!("{}{}", class.replace(" gnode-quiet", ""), " gnode-label-under")
+        } else {
+            class
         };
         Some((style, class))
     }

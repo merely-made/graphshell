@@ -467,5 +467,7 @@ mod tests;
 
 #[path = "frame/gnode.rs"]
 mod gnode;
+pub(in crate::canvas) mod label_density;
+mod label_plan;
 #[path = "frame/render_loop.rs"]
 mod render_loop;

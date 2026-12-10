@@ -42,6 +42,7 @@ mod grammar_view;
 mod grouped;
 mod home_at_budget_end;
 mod host_lifetimes;
+mod label_density;
 mod layout_and_drag;
 mod link_suggestions;
 mod live_physics;

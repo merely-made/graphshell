@@ -202,6 +202,9 @@ impl Canvas {
             }
         }
 
+        // Density-adaptive labels: with few nodes in view every node is captioned
+        // under its body, dropped only on collision (label_density.rs).
+        let label_under = self.plan_node_labels(&on_screen, chosen_set.as_ref());
         // The graph grammar, when the host presents by it: who is loud, who is
         // labelled, each node's category.
         let grammar = self.grammar_frame();
@@ -306,7 +309,7 @@ impl Canvas {
                 let Some(slot) = self.node_tier.assigner.slot(key) else { continue };
                 let pos = positions.get(&key).copied().unwrap_or_default();
                 let element = &self.node_tier.dom[slot];
-                let Some((style, class)) = self.gnode_presentation(key, pos, &grammar) else {
+                let Some((style, class)) = self.gnode_presentation(key, pos, &grammar, label_under.contains(&key)) else {
                     if !element.hidden {
                         gnode_updates.push((element.gnode, "display: none;".to_string(), None));
                         self.node_tier.dom[slot].hidden = true;
@@ -337,7 +340,7 @@ impl Canvas {
                     continue;
                 }
                 let pos = positions.get(&key).copied().unwrap_or_default();
-                match self.gnode_presentation(key, pos, &grammar) {
+                match self.gnode_presentation(key, pos, &grammar, label_under.contains(&key)) {
                     Some((style, class)) => gnode_updates.push((gnode, style, Some(class))),
                     None => gnode_updates.push((gnode, "display: none;".to_string(), None)),
                 }

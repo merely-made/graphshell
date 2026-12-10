@@ -51,6 +51,9 @@ fn grammar_canvas() -> (Canvas, [NodeKey; 5]) {
         canvas.view.set_position(*key, PortablePoint::new(x, y));
     }
     canvas.set_physics_paused(true);
+    // These tests read the grammar's own labelling rule, which is what holds
+    // above the density limit (tests/label_density.rs covers the rest).
+    canvas.set_label_limit(0);
     canvas.cursor_moved(-10_000.0, -10_000.0);
     (canvas, keys)
 }

@@ -32,6 +32,7 @@ use crate::signals::{BridgeNodes, ClusterSet};
 use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
 
 use crate::canvas::NodeShape;
+use crate::canvas::frame::label_density::{LABEL_GAP_PX, LABEL_MAX_WIDTH_PX};
 use crate::canvas::palette;
 
 /// The geometry every `.gnode` color class repeats; only the fill/label differ.
@@ -113,6 +114,13 @@ fn build_node_sheet() -> Vec<String> {
         ".gcaption { position: absolute; left: 42px; top: 8px; white-space: nowrap; \
             color: var(--node-caption-fg); font-size: 14px; }"
             .to_string(),
+        // Density-adaptive label (frame/label_density.rs): one line centred under
+        // the body, LABEL_MAX_WIDTH_PX wide at most, ending in an ellipsis.
+        format!(
+            ".gnode-label-under .gcaption {{ left: 50%; top: 100%; width: {w}px; margin-left: -{h}px; margin-top: {g}px; \
+             text-align: center; overflow: hidden; text-overflow: ellipsis; }}",
+            w = LABEL_MAX_WIDTH_PX, h = LABEL_MAX_WIDTH_PX / 2.0, g = LABEL_GAP_PX,
+        ),
         // A fold stand-in's "+N" (mer3ly site plan, Ruling 166): a pill on the
         // stage, centred on its stand-in's top-right corner each frame.
         ".gbadge { position: absolute; left: 0; top: 0; height: 18px; padding: 0 6px; \
