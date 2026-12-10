@@ -106,13 +106,16 @@ fn build_node_sheet() -> Vec<String> {
         ".gnode-mark-ring { background-color: transparent; border: 2px solid var(--node-caption-fg); }"
             .to_string(),
         ".gnode-mark-word .gcaption { display: block; }".to_string(),
-        // The node's display label, riding beside the tile (not inside the 36px box):
-        // absolutely positioned just right of the square so a long name reads in full on
-        // the canvas instead of overflowing the tile. It is a child of the `.gnode`, so
-        // the per-frame transform carries it along. (Node legibility.)
-        ".gcaption { position: absolute; left: 42px; top: 8px; white-space: nowrap; \
-            color: var(--node-caption-fg); font-size: 14px; }"
+        // The node's display label, one line centred under the tile, cut to
+        // `CAPTION_MAX_CHARS` (`frame/labels.rs`, which also sizes this box to
+        // keep captions from overlapping). It is a child of the `.gnode`, so the
+        // per-frame transform carries it along. (Node legibility.)
+        ".gcaption { position: absolute; top: 100%; margin-top: 2px; left: 50%; width: 180px; \
+            margin-left: -90px; text-align: center; white-space: nowrap; overflow: hidden; \
+            color: var(--node-caption-fg); font-size: 14px; line-height: 18px; }"
             .to_string(),
+        // Density: a caption that lost its place this frame. After the mark rules, so it wins.
+        ".gnode-unlabelled .gcaption { display: none; }".to_string(),
         // A fold stand-in's "+N" (mer3ly site plan, Ruling 166): a pill on the
         // stage, centred on its stand-in's top-right corner each frame.
         ".gbadge { position: absolute; left: 0; top: 0; height: 18px; padding: 0 6px; \
@@ -283,7 +286,9 @@ pub(crate) fn build_pool_dom(
         // the 36px square. (Node legibility.)
         let caption = dom.create_element(qual("div"));
         dom.set_attribute(caption, qual("class"), "gcaption");
-        let label = dom.create_text(&graph.node_display_label(key));
+        let label = dom.create_text(&crate::canvas::frame::labels::caption_text(
+            &graph.node_display_label(key),
+        ));
         dom.append_child(caption, label);
         dom.append_child(gnode, caption);
         dom.append_child(stage, gnode);

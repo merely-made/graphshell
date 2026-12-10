@@ -921,3 +921,12 @@ face.
   exercised placement, triggers, save and reopen, local viewer commands, and
   a signed Wasm applet action before and after revocation.
   [X receipt](../../archive_docs/receipts/2026-11-14_primitive_representations_plan_receipts.md#2026-11-18-x-context-scenes).
+- 2026-12-08: Map captions thin by overlap, not by zoom alone (a Turnstone synthesis plan
+  follow-on; `canvas/frame/labels.rs`). Up to a host-set budget, 40 by default
+  (`Canvas::set_label_budget`), every gnode in view shows its caption; selected, pinned or
+  hovered nodes go first, then the nearest the centre, and a caption whose estimated box
+  would overlap a better one's is hidden with `gnode-unlabelled`. Captions are cut at 24
+  characters and centred under the body. The grammar's own label set and glyph faces still
+  decide first. Claude's readings, not ruled: the budget value, the priority order, and an
+  estimated caption box rather than measured text. Tails' label density (off, terse, full)
+  per scene is still owed and would sit above this.

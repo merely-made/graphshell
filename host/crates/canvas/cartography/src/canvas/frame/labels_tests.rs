@@ -1,0 +1,145 @@
+// Copyright 2026 Mark Alan Boykin
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+// SPDX-License-Identifier: MPL-2.0
+
+use euclid::default::{Box2D, Point2D};
+use kernel::geometry::PortablePoint;
+use kernel::graph::{Graph, NodeKey, apply};
+
+use super::*;
+
+fn key(i: u32) -> NodeKey {
+    NodeKey::new(i as usize)
+}
+
+fn candidate(i: u32, x: f32, priority: bool, dist2: f32) -> LabelCandidate {
+    LabelCandidate {
+        key: key(i),
+        rect: Box2D::new(Point2D::new(x, 0.0), Point2D::new(x + 100.0, 18.0)),
+        priority,
+        dist2,
+    }
+}
+
+#[test]
+fn a_caption_is_cut_to_one_short_line() {
+    assert_eq!(caption_text("example.test"), "example.test");
+    let long = "a page title that runs well past any caption";
+    let cut = caption_text(long);
+    assert_eq!(cut.chars().count(), CAPTION_MAX_CHARS);
+    assert!(cut.ends_with('…') && long.starts_with(cut.trim_end_matches('…')));
+}
+
+#[test]
+fn overlap_drops_the_worse_caption_and_the_budget_caps_the_rest() {
+    // 0 and 1 overlap; 1 is nearer the centre but 0 is selected.
+    let mut candidates = vec![
+        candidate(0, 0.0, true, 900.0),
+        candidate(1, 50.0, false, 10.0),
+        candidate(2, 200.0, false, 20.0),
+        candidate(3, 400.0, false, 30.0),
+    ];
+    let labelled = choose_labels(&mut candidates, 40);
+    assert_eq!(
+        labelled,
+        [key(0), key(2), key(3)]
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>()
+    );
+    let labelled = choose_labels(&mut candidates, 2);
+    assert_eq!(
+        labelled,
+        [key(0), key(2)]
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>()
+    );
+}
+
+/// Nodes on a grid `spacing` world units apart, the bounded tier forced on.
+fn grid(count: usize, spacing: f32) -> (Canvas, Vec<NodeKey>) {
+    let mut graph = Graph::new();
+    let at = |i: usize| PortablePoint::new((i % 6) as f32 * spacing, (i / 6) as f32 * spacing);
+    let keys: Vec<NodeKey> = (0..count)
+        .map(|i| apply::add_node(&mut graph, None, format!("mere://n/{i}"), at(i)))
+        .collect();
+    let mut canvas = Canvas::with_graph(graph);
+    canvas.resize(1000, 800);
+    canvas.reseed();
+    canvas.node_tier.forced = true;
+    canvas.set_physics_paused(true);
+    let placed: Vec<_> = keys
+        .iter()
+        .enumerate()
+        .map(|(i, key)| (*key, at(i)))
+        .collect();
+    canvas.land_paused_positions(&placed);
+    (canvas, keys)
+}
+
+fn shown(canvas: &Canvas) -> Vec<bool> {
+    canvas
+        .node_tier
+        .assigner
+        .holders()
+        .map(|(_, slot)| {
+            canvas
+                .node_document
+                .rendered_visible(canvas.node_tier.dom[slot].caption)
+        })
+        .collect()
+}
+
+#[test]
+fn sparse_nodes_are_all_labelled_under_their_bodies() {
+    let (mut canvas, _) = grid(12, 220.0);
+    canvas.fit_visible();
+    canvas.frame(1000, 800);
+    canvas.frame(1000, 800);
+    let shown = shown(&canvas);
+    assert_eq!(shown.len(), 12);
+    assert!(shown.iter().all(|shown| *shown), "{shown:?}");
+    let (_, slot) = canvas.node_tier.assigner.holders().next().unwrap();
+    let element = &canvas.node_tier.dom[slot];
+    let body = canvas.node_document.fragment_rect(element.gnode).unwrap();
+    let caption = canvas.node_document.fragment_rect(element.caption).unwrap();
+    let centre = |rect: [f32; 4]| rect[0] + rect[2] * 0.5;
+    assert!(
+        (centre(caption) - centre(body)).abs() < 1.0,
+        "{body:?} {caption:?}"
+    );
+    assert!(
+        (caption[1] - (body[1] + body[3] + 2.0)).abs() < 1.0,
+        "{body:?} {caption:?}"
+    );
+}
+
+#[test]
+fn crowded_nodes_keep_one_caption_where_they_would_overlap() {
+    let (mut canvas, keys) = grid(12, 4.0);
+    canvas.fit_visible();
+    canvas.select_only(keys[11]);
+    canvas.frame(1000, 800);
+    canvas.frame(1000, 800);
+    let shown = shown(&canvas);
+    assert!(shown.iter().any(|shown| *shown));
+    assert!(shown.iter().any(|shown| !*shown), "{shown:?}");
+    let slot = canvas.node_tier.assigner.slot(keys[11]).unwrap();
+    assert!(
+        canvas
+            .node_document
+            .rendered_visible(canvas.node_tier.dom[slot].caption),
+        "the selected node keeps its caption"
+    );
+}
+
+#[test]
+fn the_budget_bounds_how_many_captions_show() {
+    let (mut canvas, _) = grid(12, 220.0);
+    canvas.set_label_budget(5);
+    canvas.fit_visible();
+    canvas.frame(1000, 800);
+    canvas.frame(1000, 800);
+    assert_eq!(shown(&canvas).iter().filter(|shown| **shown).count(), 5);
+}

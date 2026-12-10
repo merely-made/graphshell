@@ -469,3 +469,5 @@ mod tests;
 mod gnode;
 #[path = "frame/render_loop.rs"]
 mod render_loop;
+#[path = "frame/labels.rs"]
+pub(crate) mod labels;

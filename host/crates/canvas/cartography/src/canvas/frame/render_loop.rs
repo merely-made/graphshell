@@ -302,19 +302,24 @@ impl Canvas {
                     element.hidden = true;
                 }
             }
+            let labelled =
+                self.labelled_nodes(&choice.chosen, |key| positions.get(&key).copied(), &grammar, (w, h));
             for &key in &choice.chosen {
                 let Some(slot) = self.node_tier.assigner.slot(key) else { continue };
                 let pos = positions.get(&key).copied().unwrap_or_default();
                 let element = &self.node_tier.dom[slot];
-                let Some((style, class)) = self.gnode_presentation(key, pos, &grammar) else {
+                let Some((style, mut class)) = self.gnode_presentation(key, pos, &grammar) else {
                     if !element.hidden {
                         gnode_updates.push((element.gnode, "display: none;".to_string(), None));
                         self.node_tier.dom[slot].hidden = true;
                     }
                     continue;
                 };
+                if !labelled.contains(&key) {
+                    class.push_str(labels::UNLABELLED);
+                }
                 gnode_updates.push((element.gnode, style, Some(class)));
-                let label = self.graph.node_display_label(key);
+                let label = labels::caption_text(&self.graph.node_display_label(key));
                 let element = &mut self.node_tier.dom[slot];
                 element.hidden = false;
                 if element.label != label {
@@ -329,6 +334,13 @@ impl Canvas {
                 self.gnode_of.iter().map(|(&k, &g)| (k, g)).collect()
             };
             gnode_updates.reserve(gnodes.len());
+            let shown: Vec<NodeKey> = gnodes
+                .iter()
+                .map(|(key, _)| *key)
+                .filter(|key| node_visible(*key) && on_screen.contains(key))
+                .collect();
+            let labelled =
+                self.labelled_nodes(&shown, |key| positions.get(&key).copied(), &grammar, (w, h));
             for (key, gnode) in gnodes {
                 // Scope lens: hide a non-scoped node's DOM child (the underlay already
                 // excludes it), so a scoped canvas shows only its subset. (Curated canvas.)
@@ -338,7 +350,12 @@ impl Canvas {
                 }
                 let pos = positions.get(&key).copied().unwrap_or_default();
                 match self.gnode_presentation(key, pos, &grammar) {
-                    Some((style, class)) => gnode_updates.push((gnode, style, Some(class))),
+                    Some((style, mut class)) => {
+                        if !labelled.contains(&key) {
+                            class.push_str(labels::UNLABELLED);
+                        }
+                        gnode_updates.push((gnode, style, Some(class)));
+                    },
                     None => gnode_updates.push((gnode, "display: none;".to_string(), None)),
                 }
             }
