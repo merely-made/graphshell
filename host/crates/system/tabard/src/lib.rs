@@ -28,7 +28,7 @@ pub mod theme;
 pub mod theme_styles;
 pub mod typography;
 pub mod workshop;
-pub use measures::{Density, Measures, Motion, Roundness};
+pub use measures::{Density, MeasureChoice, Measures, Motion, Roundness};
 pub use theme_styles::{ThemeFontStyle, Typography};
 mod reading;
 pub use reading::{ReadingAnchor, ReadingPreferences, ReadingProjections, ReadingTrail};
@@ -118,6 +118,9 @@ pub struct Theme {
     /// each is still gated to 3:1 on bg and surface. Empty = fully derived.
     #[serde(default, skip_serializing_if = "CategoryOverrides::is_empty")]
     pub categories: CategoryOverrides,
+    /// Density, roundness and motion; absent reads as regular.
+    #[serde(default, skip_serializing_if = "Measures::is_default")]
+    pub measures: Measures,
 }
 
 /// Per-theme overrides for the five category colours (index 0 is
@@ -160,6 +163,7 @@ impl Theme {
             mode_sheets: BTreeMap::new(),
             typography: Typography::default(),
             categories: CategoryOverrides::default(),
+            measures: Measures::default(),
         }
     }
 
@@ -208,12 +212,15 @@ impl Theme {
     /// contrast-gated roles (--tabard-color-accent, -focus, -border,
     /// -border-strong, -category-1 … -category-5); then the syntax roles as
     /// --tabard-syntax-keyword and the like. A host may append
-    /// ordinary author rules which use them through var().
+    /// ordinary author rules which use them through var(). The theme's
+    /// measures follow as --tabard-space-*, -radius-*, -control-* and
+    /// -motion-*.
     pub fn css_custom_properties(&self) -> String {
         format!(
-            "{}{}",
+            "{}{}{}",
             custom_properties(self.palette(), self.syntax_palette(), &self.categories),
-            self.typography.css_custom_properties()
+            self.typography.css_custom_properties(),
+            self.measures.css_custom_properties()
         )
     }
 

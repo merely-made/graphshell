@@ -145,8 +145,9 @@ regular density). A host that does not publish them sees none.
 
 ## Not covered yet
 
-- Measures are not stored in `Theme` or `ThemeChoice` and no host publishes
-  them.
+- No settings page sets a person's measures yet. `Theme::measures` and
+  `ThemeChoice::measures` store them and every theme stylesheet publishes
+  them; the workshop preview's token set does not carry them.
 - No settings rows are generated from the token list. `surface-api` setting
   values have no colour or length kind.
 - Control tokens are not in the DTCG export.

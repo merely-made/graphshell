@@ -32,6 +32,9 @@ pub struct ModePalette {
     pub syntax: SyntaxPalette,
     pub typography: crate::Typography,
     pub categories: crate::CategoryOverrides,
+    /// The measures published with this mode: the theme's, or a person's
+    /// choice over them.
+    pub measures: crate::Measures,
 }
 
 impl ModePalette {
@@ -46,10 +49,11 @@ impl ModePalette {
     /// the exact palette for its current seeds, harmony and selected mode.
     pub fn css_custom_properties(&self) -> String {
         format!(
-            "/* Tabard derived mode: {}; harmony applied; Tinct explicit-mode base and syntax palettes. */\n{}{}",
+            "/* Tabard derived mode: {}; harmony applied; Tinct explicit-mode base and syntax palettes. */\n{}{}{}",
             self.mode.as_key(),
             custom_properties(self.palette, self.syntax, &self.categories),
             self.typography.css_custom_properties(),
+            self.measures.css_custom_properties(),
         )
     }
 }
@@ -138,6 +142,7 @@ impl Theme {
             syntax: tinct::derive_syntax_palette_with(&effective_seeds, profile),
             typography: self.typography.clone(),
             categories: self.categories,
+            measures: self.measures,
         })
     }
 

@@ -127,6 +127,34 @@ pub struct Measures {
     pub motion: Motion,
 }
 
+/// The measure seeds a person set for themselves. An unset seed follows the
+/// theme, so a choice stores only what the person changed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasureChoice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub density: Option<Density>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roundness: Option<Roundness>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<Motion>,
+}
+
+impl MeasureChoice {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The theme's measures with each seed this choice sets put over them.
+    pub fn over(&self, theme: Measures) -> Measures {
+        Measures {
+            density: self.density.unwrap_or(theme.density),
+            roundness: self.roundness.unwrap_or(theme.roundness),
+            motion: self.motion.unwrap_or(theme.motion),
+        }
+    }
+}
+
 impl Measures {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
@@ -216,6 +244,25 @@ mod tests {
             })
             .unwrap(),
             r#"{"density":"roomy","roundness":"regular","motion":"full"}"#
+        );
+    }
+
+    #[test]
+    fn a_choice_overrides_only_the_seeds_it_sets() {
+        let theme = Measures {
+            density: Density::Roomy,
+            roundness: Roundness::Round,
+            motion: Motion::Full,
+        };
+        assert_eq!(MeasureChoice::default().over(theme), theme);
+        assert_eq!(serde_json::to_string(&MeasureChoice::default()).unwrap(), "{}");
+        let choice: MeasureChoice = serde_json::from_str(r#"{"motion":"none"}"#).unwrap();
+        assert_eq!(
+            choice.over(theme),
+            Measures {
+                motion: Motion::None,
+                ..theme
+            }
         );
     }
 

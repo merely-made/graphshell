@@ -32,6 +32,10 @@ pub struct ThemeChoice {
         skip_serializing_if = "crate::typography::FontPreferences::is_empty"
     )]
     pub fonts: crate::typography::FontPreferences,
+    /// The person's own density, roundness and motion; an unset seed follows
+    /// the theme.
+    #[serde(default, skip_serializing_if = "crate::MeasureChoice::is_empty")]
+    pub measures: crate::MeasureChoice,
 }
 
 impl ThemeChoice {
@@ -40,6 +44,7 @@ impl ThemeChoice {
             theme_id: theme_id.into(),
             theme_mode,
             fonts: Default::default(),
+            measures: Default::default(),
         }
     }
 

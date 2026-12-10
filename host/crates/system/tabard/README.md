@@ -109,8 +109,14 @@ them. `Measures::css_custom_properties` emits them as `--tabard-space-1` to
 `-7`, `--tabard-control-1` to `-3`, `--tabard-radius-1` to `-4` and
 `--tabard-motion-1` and `-2`. Cambium's control tokens name these steps as
 their defaults, so one seed moves every control. Absent fields read as
-regular. Measures are not stored in `Theme` or `ThemeChoice` yet; a host
-appends the sheet itself.
+regular.
+
+A theme carries its measures (`Theme::measures`) and every theme stylesheet
+publishes them after the colours and fonts. A person's own seeds are a
+`MeasureChoice` on `ThemeChoice::measures`; an unset seed follows the theme.
+`resolve_theme_choice` puts the choice over the theme and reports the result
+as `ResolvedThemeChoice::measures`. Under an authored mode stylesheet the
+measures go in as a leading sheet when they differ from regular.
 
 ## Authoring workspace
 
