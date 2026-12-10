@@ -37,14 +37,8 @@ pub type StatusView<State, Action> = Box<dyn AnyView<State, Action, GenetCtx, Ge
 
 /// The structural sheet for the bar itself; the chips' popovers take
 /// [`POPOVER_CSS`](crate::POPOVER_CSS). No colour; the host's sheet adds weight.
-pub const STATUS_BAR_CSS: &str = "\
-    .status-bar { display: flex; align-items: center; min-width: 0; } \
-    .status-message { flex-grow: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } \
-    .status-chips { display: flex; align-items: center; flex: none; } \
-    .status-chip { position: relative; z-index: 52; white-space: nowrap; } \
-    .status-bar[data-status-collapsed=true] .status-chip { max-width:calc(100vw - 84px); overflow:hidden; } \
-    .status-chips .popover { max-width:calc(100vw - 24px); box-sizing:border-box; } \
-    .status-overflow-content { max-height:70vh; overflow:auto; white-space:normal; min-width:0; padding:8px; border:1px solid currentColor; box-sizing:border-box; }";
+/// Its sizes are control tokens.
+pub const STATUS_BAR_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/status_bar.css"));
 
 // Reserved for the component's controlled overflow popover, never a fact key.
 const OVERFLOW_KEY: &str = "__status-overflow";

@@ -2,18 +2,24 @@
 
 ## Unreleased
 
-- Add control tokens (`cambium::control_tokens`). `SHELL_CSS`, `TITLE_BAR_CSS`
-  and `INSTRUMENT_CSS` now read one `--cambium-<control>-<part>` property for
-  each colour, font and size they use (224 tokens, listed as data in
-  `CONTROL_TOKENS`). An unset token falls back to the older `--shell-*`,
-  `--workspace-*`, `--titlebar-*` or `--scope-field-*` variable where one
+- Add control tokens (`cambium::control_sheets`, over the new `control-tokens`
+  crate, which holds the model, the rule and the build step so any crate can
+  check its own sheets). `SHELL_CSS`, `TITLE_BAR_CSS`,
+  `INSTRUMENT_CSS`, `COMMAND_MENU_BAR_CSS`, `STATUS_BAR_CSS`,
+  `BACKDROP_SCENE_CSS`, `FRISKET_CSS`, `GRAPH_CANVAS_SWATCH_CSS` and
+  `PROJECTION_TABLE_CSS` now read one `--cambium-<control>-<part>` property for
+  each colour, font and size they use (279 tokens, listed as data in
+  `CONTROL_SHEETS`, one table per sheet). An unset token falls back to the older `--shell-*`,
+  `--workspace-*`, `--titlebar-*`, `--scope-field-*` or `--menu-*` variable where one
   existed, then to a Tabard theme value, then to the literal the sheet used
   before, so a host that sets nothing new looks the same. Two visible
-  changes: shell surfaces that fell back to fixed dark colours now follow
+  changes: shell, menu and frisket surfaces that used fixed colours now follow
   `--tabard-color-*` when a host publishes them, and sizes follow Tabard's
   measure scales (`--tabard-space-*`, `-radius-*`, `-control-*`) when a host
   publishes those. The build script refuses a raw colour, a raw length in a
-  sized property, a theme value or a legacy variable in the three sheets.
+  sized property, a theme value or a legacy variable in those sheets. `POPOVER_CSS`,
+  `RESIZE_HANDLE_CSS`, `FOLD_ROWS_CSS` and `WORKSPACE_CSS` hold layout only
+  and stay as they were.
   `control_token_overrides` writes the override rule for an app or a person.
 - Add `InputVector::changed_since`, the dependencies new or changed against a
   previous vector (by source, owner incarnation and domain), and

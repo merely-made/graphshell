@@ -8,8 +8,9 @@
 //! seed moves the shell, the title bar and the workspace controls; with no
 //! theme sheet they keep their earlier sizes; an override wins over both.
 
-use cambium::control_tokens::control_token_overrides;
-use cambium::{INSTRUMENT_CSS, SHELL_CSS, TITLE_BAR_CSS, TitleBarSlot, el, title_bar};
+use cambium::{
+    INSTRUMENT_CSS, SHELL_CSS, TITLE_BAR_CSS, TitleBarSlot, control_token_overrides, el, title_bar,
+};
 use cambium_genet_winit_host::Harness;
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use layout_dom_api::{LayoutDom, LocalName, Namespace};

@@ -1,7 +1,8 @@
 # Control tokens and theme measures
 
-**Written 2026-12-10** with the first slice (graphshell `21f7f83f`). Covers the
-shell, title bar and workspace stylesheets. Other sheets are listed under
+**Written 2026-12-10** with the first slice (graphshell `21f7f83f`); revised the
+same day when the model moved to the `control-tokens` crate. Covers the shell,
+title bar and workspace stylesheets. Other sheets are listed under
 "Not covered yet".
 
 A control token is one named value for one thing a control paints or measures:
@@ -18,7 +19,7 @@ A value is taken from the first layer that sets it.
    rule and refuses names outside the table and values that are not a single
    CSS value.
 2. **Old variable.** Where a sheet already read `--shell-*`, `--workspace-*`,
-   `--titlebar-*` or `--scope-field-*`, that variable still sets the token.
+   `--titlebar-*`, `--scope-field-*` or `--menu-*`, that variable still sets the token.
    Hosts written before control tokens keep working unchanged.
 3. **Theme value.** The token's default is a Tabard value: a colour
    (`--tabard-color-*`), a font (`--tabard-font-*`) or a measure
@@ -41,48 +42,70 @@ is published as
 
 ## The token list is data
 
-`cambium::CONTROL_TOKENS` holds every token: name, sheet, kind (colour,
-length, number, font family), old variables, and default. The source is
-`host/crates/cambium/cambium/src/control_tokens/table.rs`, one line per token:
+The `control-tokens` crate (`host/crates/cambium/control-tokens`, `std` only)
+holds the model: `ControlToken` (name, kind, old variables, default) and
+`ControlSheet` (a stylesheet file, the prefix its tokens carry, its tokens).
+Any crate that owns stylesheets can declare sheets and use it.
+
+Cambium's sheets are `cambium::CONTROL_SHEETS`, declared under
+`host/crates/cambium/cambium/src/control_sheets/`: `sheets.rs` lists them, and
+each sheet has its own table file (`shell.rs`, `title_bar.rs`, `workspace.rs`, `command_menu_bar.rs`,
+`status_bar.rs`, `backdrop_scene.rs`, `frisket.rs`, `graph_canvas.rs`,
+`projection_table.rs`),
+one line per token:
 
 ```text
-Shell Length "shell-control-min-height" ["--shell-control-size"] => "var(--tabard-control-2, 28px)";
+Length "shell-control-min-height" ["--shell-control-size"] => "var(--tabard-control-2, 28px)";
 ```
 
-`ControlToken::property()` gives the custom property name, `unset_value()` the
-old-variable and theme chain, `reference()` the full `var(...)`. Settings rows
-and a DTCG export are meant to be generated from this list; neither exists yet.
+`ControlSheet::property(token)` gives the custom property name,
+`ControlToken::unset_value()` the old-variable and theme chain,
+`ControlSheet::reference(token)` the full `var(...)`. `cambium::control_token`
+finds a token across sheets. Settings rows and a DTCG export are meant to be
+generated from these tables; neither exists yet.
+
+## Prefixes
+
+A token carries its owner's prefix. Cambium's controls use `--cambium-`. A
+sheet owned by an app or a port uses that owner's name, for example
+`--turnstone-<control>-<part>`. The prefix is a field of the sheet.
 
 ## The rule, and where it is enforced
 
-A control stylesheet names control tokens only. `cambium`'s build script
-(`build.rs`, sharing `src/control_tokens/model.rs` with the crate) fails the
-build when one of the three sheets holds:
+A control stylesheet names its own control tokens only. A crate's build script
+calls `control_tokens::build_sheets(src, out, sheets)`, which fails the build
+when a sheet holds:
 
 - a raw colour (`#rrggbb`, `rgb()`, `hsl()`, `oklch()` and the like);
 - a raw length in `font-size`, `padding`, `gap`, `min-height` or
   `border-radius`;
-- a `--tabard-*` value or a read of an old variable;
-- a `--cambium-*` reference that is not in the table, that carries its own
-  fallback, or a table entry no sheet uses;
-- a declaration that sets a `--cambium-*` token (controls never set their own
-  tokens).
+- a `--tabard-*` value or a read of one of the sheet's old variable families;
+- a token reference that is not in the sheet's table, that carries its own
+  fallback, or a table entry the sheet does not use;
+- a declaration that sets one of the sheet's tokens (controls never set their
+  own tokens).
 
 Allowed on purpose: declaring an old variable as an alias other sheets still
-read (the `--workspace-*` block in `instrument.css`); corner radii of drawn
-marks (icon parts, checkbox, toggle, radio); and `width`, `height`, `margin`
-and positions, which are not checked yet.
+read (the `--workspace-*` block in `instrument.css`); corner radii under the
+sheet's drawn-mark selectors (icon parts, checkbox, toggle, radio); and
+`width`, `height`, `margin` and positions, which are not checked yet.
 
-The script then writes the expanded sheets to `OUT_DIR`, and `SHELL_CSS`,
+`build_sheets` then writes the expanded sheets to `OUT_DIR`, and `SHELL_CSS`,
 `TITLE_BAR_CSS` and `INSTRUMENT_CSS` include those.
 
 ## Adding or changing a token
 
 1. Use `var(--cambium-<control>-<part>)` in the sheet, with no fallback.
-2. Add its line to `table.rs`, in stylesheet order. Give a theme value with a
+2. Add its line to the sheet's table file, in stylesheet order. Give a theme value with a
    literal fallback as the default, and list an old variable only if hosts
    already set one.
 3. Build. The check reports anything that breaks the rule.
+
+To bring a new stylesheet under the rule: move its CSS into a `.css` file under
+the crate's `src/`, add a table file and a `ControlSheet` constant, list it in
+the crate's sheet list, and include the expanded file from `OUT_DIR`. A crate
+other than Cambium also needs `control-tokens` as a dependency and build
+dependency, and a `build.rs` that calls `build_sheets`.
 
 Names are plain: the control as its users call it, then the part (`text`,
 `background`, `border`, `radius`, `padding`, `gap`, `font-size`, `min-height`).
@@ -109,9 +132,10 @@ regular density). A host that does not publish them sees none.
 
 ## Evidence
 
-- `cambium` unit tests in `control_tokens.rs`: the published sheets equal the
-  expanded sources, the rule refuses each thing it names, overrides refuse
-  injection.
+- `control-tokens` unit tests: the rule refuses each thing it names, overrides
+  refuse injection, the build step writes the expanded sheet.
+- `cambium` unit tests in `control_sheets.rs`: the published sheets equal the
+  expanded sources and token names are unique across sheets.
 - `cambium-desktop` `tests/control_tokens.rs`, through real layout: the
   density seed changes the title bar, shell control and workspace button
   heights; with no theme sheet they keep 36 px and 28 px; an old variable
@@ -126,9 +150,13 @@ regular density). A host that does not publish them sees none.
 - No settings rows are generated from the token list. `surface-api` setting
   values have no colour or length kind.
 - Control tokens are not in the DTCG export.
-- Controls whose styles live in Rust strings, `component_catalog.css`
+- `highlight.rs` (syntax colours), the view crates, `component_catalog.css`
   (`--catalog-*`), `mere-panel`'s `panel.css`, and Turnstone's `--gs-*`
   variables.
-- The motion scale has no reader in the three sheets.
-- `table.rs` and the rewritten sheets were produced once by a script that is
+- The motion scale has no reader in any sheet.
+- Layout-only sheets (`POPOVER_CSS`, `RESIZE_HANDLE_CSS`, `FOLD_ROWS_CSS`,
+  `WORKSPACE_CSS`) hold no colour, font or spacing and are not control sheets.
+- The graph swatch's translucent greys and the menu shadow default to their
+  old literals; no Tabard value fits them yet.
+- The table files and the rewritten sheets were produced once by a script that is
   not in the repository; from here they are edited by hand.

@@ -15,21 +15,9 @@ use crate::{
 type BarView = Box<dyn AnyView<CommandMenuBarState, CommandEvent, GenetCtx, GenetElement>>;
 
 /// Styles for a bar placed inside a client-drawn titlebar. The bar and every
-/// menu control carve a `no-drag` region out of a draggable titlebar.
-pub const COMMAND_MENU_BAR_CSS: &str = r#"
-.command-menu-bar { --app-region: no-drag; display: inline-flex; align-items: stretch; position: relative; }
-.command-menu-bar-item { --app-region: no-drag; position: relative; padding: 5px 10px; cursor: default; }
-.command-menu-bar-item:focus-visible, .command-menu-bar-item.open { outline: 2px solid currentColor; outline-offset: -2px; }
-.command-menu-bar-menu { --app-region: no-drag; position: absolute; z-index: 100; left: 0; top: 100%; min-width: 190px; padding: 4px; background: var(--menu-background, #242833); color: var(--menu-foreground, #f5f5f5); box-shadow: 0 8px 24px #0006; }
-.command-menu-bar-row { --app-region: no-drag; position: relative; display: flex; gap: 12px; align-items: center; min-height: 28px; padding: 2px 8px; white-space: nowrap; cursor: default; }
-.command-menu-bar-row.selected { background: var(--menu-selection, #40546f); }
-.command-menu-bar-row[aria-disabled="true"] { opacity: .62; }
-.command-menu-bar-shortcut { margin-left: auto; opacity: .72; }
-.command-menu-bar-reason { font-size: .85em; opacity: .72; }
-.command-menu-bar-submenu { left: 100%; top: 0; }
-.command-menu-bar-compact { box-sizing: border-box; width: 198px; min-width: 0; max-width: calc(100vw - 24px); max-height: 70vh; overflow: auto; }
-.command-menu-bar-compact .command-menu-bar-row { white-space: normal; }
-"#;
+/// menu control carve a `no-drag` region out of a draggable titlebar. Its colours
+/// and sizes are control tokens.
+pub const COMMAND_MENU_BAR_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/command_menu_bar.css"));
 
 /// Retained focus and disclosure state. `open_path` addresses the parent whose
 /// children form the deepest open menu; `selected_path` holds each level's

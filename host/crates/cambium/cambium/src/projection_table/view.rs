@@ -19,27 +19,8 @@ use super::{CellContent, ProjectionTable, TableBandView};
 const OVERSCAN: usize = 2;
 
 /// Structural styles for the table; colour belongs to the host's sheet.
-pub const PROJECTION_TABLE_CSS: &str = "\
-.projection-table { display: flex; flex-direction: column; gap: 6px; } \
-.table-caption { font-weight: bold; } \
-.grid-header-cell { padding: 4px 8px; box-sizing: border-box; overflow: hidden; } \
-.grid-sort { display: inline-block; width: 0; height: 0; margin-left: 6px; } \
-.grid-sort-asc { border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 6px solid currentColor; } \
-.grid-sort-desc { border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 6px solid currentColor; } \
-.grid-key-priority { margin-left: 3px; font-size: 11px; } \
-.grid-group-on { display: inline-block; width: 8px; height: 2px; margin-left: 5px; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; } \
-.grid-heading-cell { display: flex; align-items: center; gap: 6px; box-sizing: border-box; font-weight: bold; white-space: nowrap; overflow: hidden; } \
-.grid-heading-count { font-weight: normal; } \
-.grid-heading-mark { display: inline-block; width: 0; height: 0; } \
-.grid-heading-open { border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 6px solid currentColor; } \
-.grid-heading-closed { border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 6px solid currentColor; } \
-.grid-cell { padding: 2px 8px; box-sizing: border-box; overflow: hidden; white-space: nowrap; } \
-.cell-content { display: flex; align-items: center; gap: 6px; height: 100%; } \
-.cell-chip { padding: 0 6px; border-radius: 8px; } \
-.cell-bar { display: flex; align-items: center; gap: 6px; } \
-.cell-bar-track { height: 8px; } \
-.cell-bar-fill { height: 8px; } \
-.cell-check { display: inline-block; width: 12px; height: 12px; box-sizing: border-box; }";
+/// Its colours and sizes are control tokens (`--cambium-<control>-<part>`).
+pub const PROJECTION_TABLE_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/projection_table.css"));
 
 /// What one cell's view reads: equal inputs keep its row unbuilt (D82).
 #[derive(Clone, Debug, PartialEq)]

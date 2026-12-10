@@ -433,7 +433,7 @@ where
 }
 
 /// Presentation only. Every colour and size is a control token
-/// ([`crate::control_tokens`]): set `--cambium-shell-*` to override one, or let
+/// ([`crate::control_sheets`]): set `--cambium-shell-*` to override one, or let
 /// the theme's values drive them. The older `--shell-*` variables still work.
 pub const SHELL_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/shell.css"));
 

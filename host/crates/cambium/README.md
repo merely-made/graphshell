@@ -46,9 +46,10 @@ or slot styles for the application's ornament. The title and ornament reserve
 the native title-bar inset and form a drag region; interactive content belongs
 in actions or captions, which exclude dragging. There is no second theme model.
 
-Every colour, font and size in `SHELL_CSS`, `TITLE_BAR_CSS` and
-`INSTRUMENT_CSS` is a control token, `--cambium-<control>-<part>`, listed as
-data in `cambium::CONTROL_TOKENS`. Set a token on any ancestor to override it
+Every colour, font and size in the shell, title bar, workspace, menu bar,
+status bar, backdrop scene, frisket, graph swatch and projection table sheets
+is a control token, `--cambium-<control>-<part>`, listed as
+data in `cambium::CONTROL_SHEETS`. Set a token on any ancestor to override it
 (`control_token_overrides` writes the rule). Unset, it follows the older
 `--shell-*`, `--workspace-*`, `--titlebar-*` or `--scope-field-*` variable if a
 host sets one, then the Tabard theme value, then the literal used before

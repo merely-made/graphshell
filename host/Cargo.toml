@@ -19,6 +19,7 @@ members = [
     "crates/cambium/cambium-rootstock",
     "crates/cambium/cambium-winit",
     "crates/cambium/cambium-winit-a11y",
+    "crates/cambium/control-tokens",
     "crates/cambium/dramatis-pane",
     "crates/cambium/mandrake",
     "crates/cambium/mere-overmap",
@@ -219,6 +220,7 @@ cambium-a11y = { version = ">=0.3.0", path = "crates/cambium/cambium-winit-a11y"
 cambium-web = { version = "0.1.0", path = "crates/cambium/cambium-genet-web-host" }
 hest = { version = ">=0.3.0", path = "../crates/hest" }
 backstep = { version = ">=0.2.1", path = "crates/cambium/backstep" }
+control-tokens = { version = ">=0.1.0", path = "crates/cambium/control-tokens" }
 meristem = { version = ">=0.3.0", path = "crates/cambium/meristem" }
 sprigging = { version = ">=0.4.0", path = "crates/cambium/sprigging" }
 sheet-leaf = { version = ">=0.0.1", path = "crates/cambium/sheet-leaf" }

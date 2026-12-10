@@ -1,0 +1,15 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+.backdrop-scene-workspace { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; }
+.backdrop-scene-bar { display:flex; flex-wrap:wrap; gap:var(--cambium-backdrop-scene-bar-gap); align-items:center; padding:var(--cambium-backdrop-scene-bar-padding); border-bottom:1px solid var(--cambium-backdrop-scene-bar-border-bottom); }
+.backdrop-scene-body { display:flex; flex-direction:row; min-width:0; }
+.backdrop-scene-stage { min-width:0; max-width:100%; flex:0 0 auto; overflow-x:auto; }
+.backdrop-scene-stages { display:flex; flex-direction:column; min-width:0; flex:1 1 auto; }
+.backdrop-scene-reading { width:240px; flex:none; padding:var(--cambium-backdrop-scene-reading-padding); border-left:1px solid var(--cambium-backdrop-scene-reading-border-left); overflow-wrap:anywhere; }
+.backdrop-scene-reading h3 { font-size:var(--cambium-backdrop-scene-reading-heading-font-size); font-weight:500; margin:4px 0 8px; }
+.backdrop-scene-reading p { font-size:var(--cambium-backdrop-scene-reading-paragraph-font-size); margin:6px 0; }
+.backdrop-scene-reading button { display:block; width:100%; text-align:left; margin:4px 0; padding:var(--cambium-backdrop-scene-reading-button-padding); background:transparent; color:inherit; border:1px solid var(--cambium-backdrop-scene-reading-button-border); }
+.backdrop-scene-reading .scene-selection { font-family:var(--cambium-backdrop-scene-selection-font); font-size:var(--cambium-backdrop-scene-selection-font-size); }
+.backdrop-scene-reading .scene-diagnostic { color:var(--cambium-backdrop-scene-diagnostic-text); }
+@media(max-width:720px) { .backdrop-scene-body { flex-direction:column; } .backdrop-scene-reading { width:100%; border-left:0; border-top:1px solid var(--cambium-backdrop-scene-reading-stacked-border-top); } }
