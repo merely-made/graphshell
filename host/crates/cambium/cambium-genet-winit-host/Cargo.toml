@@ -51,6 +51,8 @@ genet-presenter = { workspace = true, features = ["classic-vello"] }
 winit = ">=0.31.0-beta.4"
 
 [dev-dependencies]
+# Measure seeds for the control-token layout test.
+tabard = { workspace = true }
 taproot = { workspace = true, features = ["estimated-probe-fixtures"] }
 workbench = { workspace = true }
 serde_json = { workspace = true }

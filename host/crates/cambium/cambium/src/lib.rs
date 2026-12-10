@@ -36,7 +36,12 @@ mod command_surface;
 mod component;
 pub mod composition;
 pub mod composition_scheduler;
+pub mod control_tokens;
 pub mod reactive_diagnostics;
+pub use control_tokens::{
+    CONTROL_TOKENS, ControlSheet, ControlToken, ControlTokenKind, control_token,
+    control_token_overrides, control_tokens_of,
+};
 pub use backdrop_scene::{BACKDROP_SCENE_CSS, BackdropSceneEvent, backdrop_scene_reading};
 pub use block_editor::{BlockEditor, EditOutcome, EditorFactory};
 mod context;

@@ -20,12 +20,12 @@
     --app-region: drag;
     display: flex;
     align-items: center;
-    gap: var(--titlebar-gap, 10px);
+    gap: var(--cambium-title-bar-gap);
     box-sizing: border-box;
     width: 100%;
-    min-height: max(var(--titlebar-area-height, 0px), var(--titlebar-min-height, 36px));
-    padding-left: calc(var(--titlebar-area-x, 0px) + var(--titlebar-padding, 12px));
-    padding-right: calc(100% - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100%) + var(--titlebar-padding, 12px));
+    min-height: max(var(--cambium-title-bar-area-height), var(--cambium-title-bar-min-height));
+    padding-left: calc(var(--cambium-title-bar-area-x) + var(--cambium-title-bar-padding));
+    padding-right: calc(100% - var(--cambium-title-bar-area-x) - var(--cambium-title-bar-area-width) + var(--cambium-title-bar-padding));
     flex-shrink: 0;
 }
 .title-bar-ornament,
@@ -47,12 +47,12 @@
 .title-bar-actions,
 .title-bar-captions {
     --app-region: no-drag;
-    gap: var(--titlebar-action-gap, 8px);
+    gap: var(--cambium-title-bar-actions-gap);
 }
 .title-bar-captions button {
     min-width: 32px;
-    min-height: 30px;
-    padding: 4px 8px;
+    min-height: var(--cambium-title-bar-caption-min-height);
+    padding: var(--cambium-title-bar-caption-padding);
 }
 .window-caption-controls button {
     box-sizing: border-box;
@@ -61,7 +61,7 @@
     border: 1px solid transparent;
 }
 .window-caption-controls button:hover {
-    background-color: var(--titlebar-control-hover, var(--tabard-color-surface-2, transparent));
+    background-color: var(--cambium-title-bar-caption-hover-background);
     border-color: currentColor;
 }
 .window-caption-controls button:focus-visible {

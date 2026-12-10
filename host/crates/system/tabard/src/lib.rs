@@ -21,12 +21,14 @@
 pub mod appearance;
 pub mod artifact;
 pub mod library;
+pub mod measures;
 pub mod portable;
 pub mod smolweb;
 pub mod theme;
 pub mod theme_styles;
 pub mod typography;
 pub mod workshop;
+pub use measures::{Density, Measures, Motion, Roundness};
 pub use theme_styles::{ThemeFontStyle, Typography};
 mod reading;
 pub use reading::{ReadingAnchor, ReadingPreferences, ReadingProjections, ReadingTrail};

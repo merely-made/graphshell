@@ -432,9 +432,10 @@ where
     )
 }
 
-/// Presentation only. Hosts set theme variables and can scale the row through
-/// `--shell-control-size`, `--shell-row-height` and `--shell-font-size`.
-pub const SHELL_CSS: &str = include_str!("shell.css");
+/// Presentation only. Every colour and size is a control token
+/// ([`crate::control_tokens`]): set `--cambium-shell-*` to override one, or let
+/// the theme's values drive them. The older `--shell-*` variables still work.
+pub const SHELL_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/shell.css"));
 
 #[cfg(test)]
 mod tests;

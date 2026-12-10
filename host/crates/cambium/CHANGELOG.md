@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Add control tokens (`cambium::control_tokens`). `SHELL_CSS`, `TITLE_BAR_CSS`
+  and `INSTRUMENT_CSS` now read one `--cambium-<control>-<part>` property for
+  each colour, font and size they use (224 tokens, listed as data in
+  `CONTROL_TOKENS`). An unset token falls back to the older `--shell-*`,
+  `--workspace-*`, `--titlebar-*` or `--scope-field-*` variable where one
+  existed, then to a Tabard theme value, then to the literal the sheet used
+  before, so a host that sets nothing new looks the same. Two visible
+  changes: shell surfaces that fell back to fixed dark colours now follow
+  `--tabard-color-*` when a host publishes them, and sizes follow Tabard's
+  measure scales (`--tabard-space-*`, `-radius-*`, `-control-*`) when a host
+  publishes those. The build script refuses a raw colour, a raw length in a
+  sized property, a theme value or a legacy variable in the three sheets.
+  `control_token_overrides` writes the override rule for an app or a person.
 - Add `InputVector::changed_since`, the dependencies new or changed against a
   previous vector (by source, owner incarnation and domain), and
   `CompositionInputQueue::has_gap`, true once mutation records were dropped or
