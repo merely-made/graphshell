@@ -32,6 +32,7 @@ impl DomainTransport {
         let settings_file = crate::settings::settings_path(&app_dir, &profile);
         let owner =
             crate::settings::OwnerSettings::load(&settings_file).map_err(|e| e.to_string())?;
+        host.name_device(owner.device_label.clone());
         let routes = MereRoutes::new(
             options.shared_root.clone(),
             options.persona,
@@ -59,7 +60,7 @@ impl DomainTransport {
             };
             let started = match crate::personal_sync::start(
                 host.as_ref(),
-                Some(listed),
+                listed,
                 &app_dir,
                 &options.shared_root,
                 &profile,

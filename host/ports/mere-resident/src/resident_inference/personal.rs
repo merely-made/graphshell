@@ -14,7 +14,6 @@ use distillery::inference::{
     durable::{PersonaRunJournal, RunExt, RunGroupProtection},
 };
 use muniment::RedbBackend;
-use personae::IdentityProvider;
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -179,40 +178,27 @@ impl RunGroupProtection for Protection {
 
 /// Prepare a journal before starting its actor. The graph host retains every
 /// group key; the journal gets a live, non-exporting protection handle.
-pub fn open<P: IdentityProvider + ?Sized>(
-    identity: &P,
+pub fn open(
     root: &Path,
     host: &PersonalSyncHost,
     local: Arc<PersonaRunJournal<RedbBackend>>,
     local_key: [u8; 32],
 ) -> Result<Arc<PersonaRunJournal<RedbBackend>>, String> {
     let graph = host.graph();
-    // Listed, the graph's author key signs its journal too (D76).
-    let (author, authority) = match host.listed_writer() {
-        Some(writer) => {
-            let persona = writer
-                .persona()
-                .ok_or("a listed writer names its persona")?;
-            let signer = writer.clone();
-            let sign = move |bytes: &[u8]| signer.sign(bytes).map_err(|error| error.to_string());
-            (
-                mesh::MeshAuthor::elsewhere(writer.public_key(), persona, sign),
-                vec![LISTED_AUTHORITY],
-            )
-        },
-        None => {
-            let author = identity
-                .derive_keypair(&writer_salt(graph))
-                .map_err(|error| error.to_string())?;
-            let proof = identity
-                .attest_derived_key(&writer_salt(graph))
-                .map_err(|error| error.to_string())?;
-            (
-                mesh::MeshAuthor::in_process(&author),
-                writer_authority(&proof)?,
-            )
-        },
-    };
+    // The graph's author key signs its journal too (D76); no journal is
+    // written attested since P5 (persona document D58).
+    let writer = host
+        .listed_writer()
+        .ok_or("this graph has no listed writer to sign its journal")?;
+    let persona = writer
+        .persona()
+        .ok_or("a listed writer names its persona")?;
+    let signer = writer.clone();
+    let sign = move |bytes: &[u8]| signer.sign(bytes).map_err(|error| error.to_string());
+    let (author, authority) = (
+        mesh::MeshAuthor::elsewhere(writer.public_key(), persona, sign),
+        vec![LISTED_AUTHORITY],
+    );
     let backend = RedbBackend::open(root.join(format!(
         "inference-personal-{}.redb",
         crate::settings::hex32(&graph)
@@ -255,6 +241,7 @@ pub async fn join(
 
 #[cfg(test)]
 mod tests {
+    use personae::IdentityProvider;
     use super::*;
     #[test]
     fn compact_attestation_round_trips_through_the_real_header_codec() {

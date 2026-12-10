@@ -41,8 +41,8 @@ fn relation() -> pandect::personal_sync::RelationClaim {
 }
 
 async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, String) {
-    let alice = InMemoryProvider::from_seed([0xa1; 32]);
-    let bob = InMemoryProvider::from_seed([0xb2; 32]);
+    let alice = Arc::new(InMemoryProvider::from_seed([0xa1; 32]));
+    let bob = Arc::new(InMemoryProvider::from_seed([0xb2; 32]));
     let roots = [
         alice.master_public_key().to_bytes(),
         bob.master_public_key().to_bytes(),
@@ -51,13 +51,13 @@ async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, St
     let mut replica = PersonalGraphReplica::for_identity(
         MemoryBackend::new(),
         GRAPH,
-        &alice,
+        alice.clone(),
         roster.clone(),
         selection(),
     )
     .unwrap();
     let mut peer =
-        PersonalGraphReplica::for_identity(MemoryBackend::new(), GRAPH, &bob, roster, selection())
+        PersonalGraphReplica::for_identity(MemoryBackend::new(), GRAPH, bob.clone(), roster, selection())
             .unwrap();
     let seed = replica
         .author(vec![
@@ -277,7 +277,7 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
     let mut alice = PersonalGraphReplica::for_identity(
         MemoryBackend::new(),
         GRAPH,
-        alice_identity.as_ref(),
+        alice_identity.clone(),
         roster.clone(),
         selection(),
     )
@@ -285,7 +285,7 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
     let mut bob = PersonalGraphReplica::for_identity(
         MemoryBackend::new(),
         GRAPH,
-        bob_identity.as_ref(),
+        bob_identity.clone(),
         roster.clone(),
         selection(),
     )

@@ -37,10 +37,7 @@ fn profile() -> ProfileRef {
 }
 
 pub(super) async fn bind(service: &RemoteSearch, server: bool) -> Result<IrohTransport, String> {
-    let key = service
-        .custody
-        .derived_keypair(TERMS.salt)
-        .map_err(|e| e.to_string())?;
+    let key = service.party().carrier(TERMS.label)?;
     let port = if server {
         match std::fs::read_to_string(service.root.join("port")) {
             Ok(s) => Some(
@@ -93,7 +90,7 @@ pub(super) async fn listen(service: Weak<RemoteSearch>, transport: Arc<IrohTrans
                 let key = hex(&id);
                 let h = service.load("issued", &key)?;
                 let i = &h.invitation;
-                let auth = OwnerIdentity::for_search(service.custody.clone(), i.session)?;
+                let auth = OwnerIdentity::for_search(service.custody.clone(), service.wallet.clone(), i.session)?;
                 let mut policy =
                     LocalNetworkPolicy::closed(NetworkId(TERMS.network(i.owner.root(), i.session)));
                 policy.trusted_roots = vec![TrustedRoot {
@@ -229,7 +226,7 @@ pub(super) async fn ask(service: &RemoteSearch, h: &Handoff, op: Read) -> Result
             .map_err(|e| e.to_string())?;
         let hello = h.invitation.hello_bound(
             &TERMS,
-            service.custody.as_ref(),
+            &service.party(),
             profile(),
             &session.proof_binding(),
         )?;

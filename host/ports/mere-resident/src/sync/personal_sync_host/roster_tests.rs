@@ -19,7 +19,7 @@ async fn roster_host(
 ) -> (tempfile::TempDir, PersonalSyncHost) {
     let directory = tempfile::tempdir().unwrap();
     let identity = InMemoryProvider::from_seed([seed; 32]);
-    let host = PersonalSyncHost::open(
+    let host = PersonalSyncHost::open_for(
         &identity,
         PersonalSyncHostConfig {
             graph,
@@ -48,7 +48,7 @@ async fn authored_add_node(
     let mut replica = PersonalGraphReplica::for_identity(
         MemoryBackend::new(),
         graph,
-        writer,
+        Arc::new(InMemoryProvider::from_seed(writer.master_keypair().to_seed())),
         roster,
         SyncSelection::default(),
     )

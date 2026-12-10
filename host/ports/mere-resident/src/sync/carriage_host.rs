@@ -30,7 +30,7 @@ use muniment::RedbBackend;
 use murm_sync::overlay::MdnsDiscoveryMode;
 use murm_sync::{IrohOverlay, JoinedSpace, sync_overlay_topic};
 use p2panda_core::{Body, Hash, Header, Operation, SigningKey, Topic, VerifyingKey};
-use personae::IdentityProvider;
+use personae::{DeviceKeyProvider, PersonaId};
 use sporran::BlindedSlotId;
 use stickleback::{MunimentStore, OperationProcessor, lane_id};
 use tokio::sync::RwLock;
@@ -103,13 +103,12 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// This device's carriage writer identity, derived per graph like the graph
-/// lane's own, under a distinct salt so the two writers cannot be confused.
-fn carriage_identity_salt(graph: [u8; 32]) -> Vec<u8> {
-    let mut salt = Vec::with_capacity(64);
-    salt.extend_from_slice(b"graphshell.carriage.writer.v1/");
-    salt.extend_from_slice(&graph);
-    salt
+/// This device's carriage key for one graph: a device carrier under a
+/// per-graph label, bound by tickets and listed in no document (dramatis
+/// persona document D96). It also signs this device's carriage log.
+fn carriage_label(graph: [u8; 32]) -> Vec<u8> {
+    let hex: String = graph.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("carriage-{hex}").into_bytes()
 }
 
 /// Rebuild the held-slot view from the store, newest issue per slot.
@@ -158,8 +157,9 @@ async fn scan_held(
 }
 
 impl CarriageHost {
-    pub async fn open<P: IdentityProvider + ?Sized>(
-        identity: &P,
+    pub async fn open(
+        keys: &dyn DeviceKeyProvider,
+        persona: PersonaId,
         config: CarriageHostConfig,
     ) -> Result<Self, CarriageHostError> {
         if let Some(parent) = config.store_path.parent() {
@@ -170,7 +170,7 @@ impl CarriageHost {
         let store: MunimentStore<RedbBackend, CarriageExt> = MunimentStore::new(backend);
         let held = Arc::new(RwLock::new(scan_held(&store, config.graph).await?));
 
-        let transport_key = identity.derived_keypair(&carriage_identity_salt(config.graph))?;
+        let transport_key = keys.device_carrier(persona, &carriage_label(config.graph))?;
         let writer = SigningKey::from_bytes(&transport_key.to_seed());
         let carrier = IrohTransport::builder_for(&transport_key)
             .bind_ips(config.bind)
@@ -240,12 +240,13 @@ impl CarriageHost {
     /// This is the fold the module header used to rule out: it became
     /// possible when `add_topics` landed as the append form of `set_topics`,
     /// so the carriage overlay tag no longer clobbers the graph lane's. The
-    /// writer identity stays carriage's own derivation; only the wire is
+    /// writer identity stays carriage's own device key; only the wire is
     /// shared. Peers reach an attached host through the sync host's ticket
     /// and pairing, which is the layering ruling made physical: the pairing
     /// list routes, and it routes both lanes at once.
-    pub async fn attach<P: IdentityProvider + ?Sized>(
-        identity: &P,
+    pub async fn attach(
+        keys: &dyn DeviceKeyProvider,
+        persona: PersonaId,
         sync: &super::personal_sync_host::PersonalSyncHost,
         store_path: PathBuf,
         trusted_roots: Vec<[u8; 32]>,
@@ -260,7 +261,7 @@ impl CarriageHost {
         let backend = RedbBackend::open(&store_path)?;
         let store: MunimentStore<RedbBackend, CarriageExt> = MunimentStore::new(backend);
         let held = Arc::new(RwLock::new(scan_held(&store, graph).await?));
-        let transport_key = identity.derive_keypair(&carriage_identity_salt(graph))?;
+        let transport_key = keys.device_carrier(persona, &carriage_label(graph))?;
         let writer = SigningKey::from_bytes(&transport_key.to_seed());
 
         let overlay = sync_overlay_topic(carriage_topic(graph));

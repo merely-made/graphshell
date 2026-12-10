@@ -87,11 +87,13 @@ pub struct GraphKeyGroup {
 }
 
 impl GraphKeyGroup {
-    /// Open this device's session for `graph`, creating it on first use.
+    /// An older build's attested seat for `graph`, made on first use. Only
+    /// tests make one since P5 (persona document D58, D85).
     ///
     /// Creating a *session* is not creating the *group*: a fresh session is a
     /// device holding its own keys and no membership. It can read nothing
     /// until somebody adds it, which is the correct starting state.
+    #[cfg(test)]
     pub fn open<P: IdentityProvider + ?Sized>(
         identity: &P,
         graph: [u8; 32],
@@ -455,12 +457,14 @@ fn decode_dispatch(bytes: &[u8]) -> Result<GroupSessionDispatch, GraphKeyError> 
 }
 
 /// Lets a `&P` where `P` may be unsized reach an API that wants `&dyn`.
+#[cfg(test)]
 ///
 /// The resident host is generic over `?Sized` providers, and a `&P` cannot be
 /// coerced to a trait object without knowing `P: Sized`. Wrapping is cheaper
 /// than narrowing that bound across the host, which nothing else needs.
 struct BorrowedProvider<'a, P: ?Sized>(&'a P);
 
+#[cfg(test)]
 impl<P: IdentityProvider + ?Sized> IdentityProvider for BorrowedProvider<'_, P> {
     fn master_public_key(&self) -> personae::Ed25519PublicKey {
         self.0.master_public_key()
@@ -481,7 +485,9 @@ impl<P: IdentityProvider + ?Sized> IdentityProvider for BorrowedProvider<'_, P> 
     }
 }
 
-/// A key that protects session state on this disk and nowhere else.
+/// A key that protects an attested seat's state on this disk and nowhere
+/// else, made from the secret custody releases for the seat's salt, the
+/// same bytes as the seed it once released (persona document D93).
 fn storage_key<P: IdentityProvider + ?Sized>(
     identity: &P,
     graph: [u8; 32],
@@ -489,11 +495,8 @@ fn storage_key<P: IdentityProvider + ?Sized>(
     let mut salt = Vec::with_capacity(SESSION_IDENTITY_CONTEXT.len() + 32);
     salt.extend_from_slice(SESSION_IDENTITY_CONTEXT);
     salt.extend_from_slice(&graph);
-    let keypair = identity.derive_keypair(&salt)?;
-    Ok(blake3::derive_key(
-        SESSION_STORAGE_CONTEXT,
-        &keypair.to_seed(),
-    ))
+    let secret = identity.derive_secret(&salt)?;
+    Ok(blake3::derive_key(SESSION_STORAGE_CONTEXT, &*secret))
 }
 
 fn hex(bytes: &[u8; 32]) -> String {

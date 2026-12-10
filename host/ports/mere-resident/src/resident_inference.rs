@@ -392,7 +392,7 @@ mod lane {
             vault: &dyn personae::IdentityProvider,
         ) -> Result<(), personae::IdentityError> {
             if let Some(journal) = &self.journal {
-                journal.unlock(vault.derive_keypair(super::INFERENCE_DATA_SALT)?.to_seed());
+                journal.unlock(*vault.derive_secret(super::INFERENCE_DATA_SALT)?);
             }
             if let Err(error) = self.lane.refresh_retained_runs() {
                 tracing::error!(%error, "inference retained runs could not reopen");

@@ -52,6 +52,19 @@ pub(crate) fn retained_persona() -> PersonaId {
 
 /// A real custodian host with a wallet and a staged epoch under `root`,
 /// reopened if it is already there, and the sealing that uses it.
+/// A wallet at `dir` holding `master`'s persona and this device, as the
+/// resident keeps beside its vault: co-op lists its carrier there (D94).
+pub(crate) fn seed_device_wallet(dir: &std::path::Path, master: [u8; 32]) {
+    castellan::custody::os_kek::install_memory_os_kek(dir);
+    castellan::custody::wallet::ensure_wallet_state(
+        dir,
+        personae::carry::PersonaChainRoot(master),
+        "Fixture device",
+    )
+    .unwrap();
+    castellan::custody::wallet::ensure_local_device_identity(dir, "fixture-device").unwrap();
+}
+
 pub(crate) fn retained_custody(
     root: &std::path::Path,
 ) -> (Arc<RetainedHost>, crate::retained_custody::RetainedSealing) {
@@ -195,8 +208,13 @@ pub(super) async fn fixture_inner(
         None,
         dramatis::view::VaultProtectionView::Ephemeral,
     ));
+    let wallet = root.path().join("coop-wallet");
+    // A reopen is in this process, so the key store installed first serves it.
+    if !wallet.exists() {
+        seed_device_wallet(&wallet, personae::IdentityProvider::master_public_key(owner.as_ref()).to_bytes());
+    }
     let routes = routes
-        .with_coop_custody(owner.clone())
+        .with_coop_custody(owner.clone(), &wallet)
         .with_profile_subject_authority(owner);
     // Mere links no application's authority (cycle breaks P3). A fixture that names no
     // validator gets Mere's defaults and, for its domain, a stand-in that refuses a

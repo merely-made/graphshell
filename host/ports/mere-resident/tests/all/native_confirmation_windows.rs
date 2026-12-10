@@ -218,7 +218,7 @@ fn hostile() -> AppDeclaration {
             NamePattern::prefix("a\\n\\nAllow\u{202e}it'`"),
         ],
         custody: CustodyUse {
-            salts: vec![SaltUse::persona(SaltPattern::Prefix("salt\"\\".into()))],
+            secrets: vec![SaltUse::persona(SaltPattern::Prefix("salt\"\\".into()))],
             payload_scope: Some("scope'".into()),
             ..CustodyUse::default()
         },
@@ -253,7 +253,7 @@ fn the_owner_reads_what_an_application_asks_for() {
             "Name: x[U+0022][U+0020]asks[U+0020]for[U+0020]nothing.[U+000A]allow[U+0020]it?",
             "",
             "Routes: [U+0022]custody[U+0022], b[U+002C][U+0020]c[U+0020][U+0028]any[U+0020]ending[U+0029], a[U+005C]n[U+005C]nAllow[U+202E]it[U+0027][U+0060] (any ending)",
-            "Keys released: persona salt[U+0022][U+005C] (any ending)",
+            "Secrets released: persona salt[U+0022][U+005C] (any ending)",
             "Seals content under: scope[U+0027]",
             "Identity: not pinned (development mode): any program may use this name.",
             "",

@@ -133,11 +133,12 @@ pub struct PersonalSyncStarted {
 }
 
 /// Start personal sync for a profile, or return `None` when the owner has not
-/// enabled it. With `listed`, the graph opens listed whenever that custody
-/// holds this persona's documents, and stays listed (persona document D84).
+/// enabled it. The graph opens listed under `listed`'s custody (persona
+/// document D58, D84); a custody refusal is an error the caller may run on
+/// past (D87).
 pub async fn start<P: IdentityProvider + ?Sized>(
     identity: &P,
-    listed: Option<crate::sync::listed_device::ListedCustody>,
+    listed: crate::sync::listed_device::ListedCustody,
     app_dir: &Path,
     vault_dir: &Path,
     profile: &ProfileId,
@@ -166,15 +167,8 @@ pub async fn start<P: IdentityProvider + ?Sized>(
             .join("personal-sync")
             .join(format!("{}.redb", owner_settings::hex32(&graph)))
     });
-    let device = match listed {
-        Some(custody) => custody.open(graph, &store_path)?,
-        None => None,
-    };
-    tracing::info!(
-        listed = device.is_some(),
-        "personal graph opens {}",
-        if device.is_some() { "listed" } else { "attested" }
-    );
+    let device = listed.open(graph)?;
+    tracing::info!("personal graph opens listed");
     let blob_scope = transport::BlobScope::new(graph);
     // The graph's scope is the resident's own: no door application may claim it.
     blob_custody
@@ -272,15 +266,12 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         mdns: Some(murm_sync::overlay::MdnsDiscoveryMode::Active),
     };
     let (blobs, authorizer) = (blob_custody.blobs(), blob_custody.authorizer());
-    let host = Arc::new(match &device {
-        Some(device) => {
-            PersonalSyncHost::open_listed_with_blob_custody(
-                identity, device, config, blobs, authorizer,
-            )
-            .await?
-        },
-        None => PersonalSyncHost::open_with_blob_custody(identity, config, blobs, authorizer).await?,
-    });
+    let host = Arc::new(
+        PersonalSyncHost::open_listed_with_blob_custody(
+            identity, &device, config, blobs, authorizer,
+        )
+        .await?,
+    );
     // A first device can serve an encrypted domain as soon as startup returns.
     // The pairing watcher runs later. Devices with peers retain the normal
     // reconciliation window to discover the existing group before creating one.
@@ -1205,7 +1196,7 @@ mod tests {
     async fn receipt_host() -> (tempfile::TempDir, PersonalSyncHost) {
         let directory = tempfile::tempdir().unwrap();
         let identity = personae::InMemoryProvider::from_seed([0x83; 32]);
-        let host = PersonalSyncHost::open(
+        let host = PersonalSyncHost::open_for(
             &identity,
             PersonalSyncHostConfig {
                 graph: [0x84; 32],

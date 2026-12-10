@@ -7,7 +7,7 @@
 //! Graphshell host's; Pandect owns the graph journal and acknowledged writes.
 //! This module never opens a vault or accepts an author from an edit payload.
 use crate::GraphSession;
-pub use crate::invitation::{Card, Contact, Invitation, InvitationTerms, Signer};
+pub use crate::invitation::{Card, Contact, Invitation, InvitationParty, InvitationTerms, Signer};
 use crate::lifecycle::AdmittedEndpointContext;
 use chirograph::*;
 use graphshell_endpoint::{
@@ -33,7 +33,8 @@ use uuid::Uuid;
 
 pub mod control;
 pub mod network;
-pub const TRANSPORT_SALT: &[u8] = b"graphshell/endpoint-session/coop/v1";
+/// The device-key label co-op's carrier is listed under (persona document D94).
+pub const LABEL: &str = "coop";
 pub const DOMAIN: &str = "mere.graphshell";
 pub const EDIT_INTENT: &str = "graphshell.coop.edit/v1";
 pub const EDIT_SCHEMA: &str = "graphshell.coop/Edit/v1";
@@ -52,7 +53,7 @@ pub fn hex(bytes: &[u8]) -> String {
 /// Co-op's invitation terms over the lifted invitation (case 1060).
 pub const TERMS: InvitationTerms = InvitationTerms {
     domain: DOMAIN,
-    salt: TRANSPORT_SALT,
+    label: LABEL,
     network_label: b"graphshell.coop/v1",
     path_root: "/services/projection/coop",
 };
@@ -74,6 +75,9 @@ struct Saved {
     epoch: u64,
     invitation: Option<Invitation>,
     revocation: Option<SignedDelegationRevocation>,
+    /// A version 1 invitation was refused at load (D94): invite again.
+    #[serde(skip)]
+    refused: bool,
 }
 fn slot(graph: SessionId) -> String {
     format!("graphshell/coop/v1/{}", graph.as_uuid())
@@ -142,6 +146,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
             epoch: 0,
             invitation: None,
             revocation: None,
+            refused: false,
         });
         saved.epoch = saved.epoch.checked_add(1).ok_or("co-op epoch exhausted")?;
         slots
@@ -219,7 +224,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         if self.saved.revocation.is_none()
             && let Some(existing) = &self.saved.invitation
         {
-            if existing.guest.binding == guest.binding
+            if existing.guest == guest
                 && existing.write == write
                 && existing
                     .grant
@@ -320,6 +325,8 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
                     .is_some_and(|end| now_ms() > end)
             }) {
                 "expired"
+            } else if self.saved.invitation.is_none() && self.saved.refused {
+                "invite-again"
             } else {
                 self.saved
                     .invitation

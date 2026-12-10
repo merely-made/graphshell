@@ -19,13 +19,23 @@ pub(super) async fn read_saved<B: muniment::Backend>(
     graph: SessionId,
     owner: [u8; 32],
 ) -> Result<Option<Saved>, String> {
-    let Some(saved) = slots
-        .load::<Saved>(&slot(graph))
+    let Some(mut value) = slots
+        .load::<serde_json::Value>(&slot(graph))
         .await
         .map_err(|e| e.to_string())?
     else {
         return Ok(None);
     };
+    // A version 1 invitation is refused (persona document D94): it and its
+    // revocation are dropped, and the owner is told to invite again.
+    let version = value.pointer("/invitation/version").and_then(serde_json::Value::as_u64);
+    let refused = version.is_some_and(|v| v != u64::from(crate::invitation::VERSION));
+    if refused {
+        value["invitation"] = serde_json::Value::Null;
+        value["revocation"] = serde_json::Value::Null;
+    }
+    let mut saved: Saved = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    saved.refused = refused;
     if saved.version != 1 || saved.owner != owner || saved.graph != graph {
         return Err("co-op owner or graph does not match this store".into());
     }

@@ -30,6 +30,10 @@ struct Cli {
     /// A file holding a 32-byte hex seed to speak as, in place of the custodian.
     #[arg(long, global = true, hide = true)]
     identity_seed: Option<PathBuf>,
+    /// This machine's name for custody; it names the device identity the
+    /// first time any app asks (persona document D97).
+    #[arg(long, global = true)]
+    device_label: Option<String>,
     #[command(subcommand)]
     command: Command,
 }
@@ -78,6 +82,7 @@ enum Command {
 async fn main() -> Result<()> {
     let cli = Cli::parse();
     let seed = cli.identity_seed.as_deref();
+    let named = cli.device_label.as_deref();
     match cli.command {
         Command::Query {
             graph,
@@ -91,7 +96,7 @@ async fn main() -> Result<()> {
                 (Some(path), None) => local::query(&local::dataset(&path)?, &query)?,
                 (None, Some(path)) => {
                     let invite: InviteFile = read_json(&path)?;
-                    carriers::ask(&identity::identity(seed)?, &invite, query, carriers::Reach { sam, connect }).await?
+                    carriers::ask(&identity::identity(seed, named)?, &invite, query, carriers::Reach { sam, connect }).await?
                 },
                 _ => unreachable!("clap requires exactly one source"),
             };
@@ -99,12 +104,12 @@ async fn main() -> Result<()> {
             println!();
         },
         Command::Contact { out } => {
-            let contact = Contact::create(identity::identity(seed)?.as_ref(), &identity::TERMS)
+            let contact = Contact::create(identity::identity(seed, named)?.as_ref(), &identity::TERMS)
                 .map_err(anyhow::Error::msg)?;
             write_new(&out, &contact)?;
         },
         Command::Serve(args) => {
-            let identity = identity::identity(seed)?;
+            let identity = identity::identity(seed, named)?;
             tokio::select! {
                 result = serve::serve(args, identity) => result?,
                 signal = tokio::signal::ctrl_c() => signal?,
@@ -117,7 +122,7 @@ async fn main() -> Result<()> {
             let file: InviteFile = read_json(&invite)?;
             let revocation = file
                 .invitation
-                .revoke(identity::identity(seed)?.as_ref(), carriers::now_ms())
+                .revoke(identity::identity(seed, named)?.as_ref(), carriers::now_ms())
                 .map_err(anyhow::Error::msg)?;
             let dir = revocations.unwrap_or_else(|| files::revocations_beside(&invite));
             std::fs::create_dir_all(&dir)?;

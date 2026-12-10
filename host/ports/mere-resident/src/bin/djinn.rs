@@ -824,6 +824,9 @@ fn report_pairing_facts(args: &Args) -> Result<String, String> {
     let custody = cli_custody(args)?;
     let profile_id = custody.host.current_profile_id();
     let app_dir = owner_settings::default_app_dir();
+    let owner = owner_settings::OwnerSettings::load(&owner_settings::settings_path(&app_dir, &profile_id))
+        .map_err(|error| error.to_string())?;
+    custody.host.name_device(owner.device_label);
     // The data root is where the key group's sealed session lives, so passing
     // it is what makes the pre-key appear in these facts. Resolving it the
     // same way the resident host does keeps the two from disagreeing about
@@ -836,8 +839,7 @@ fn report_pairing_facts(args: &Args) -> Result<String, String> {
         wallet: custody.host.wallet_dir().unwrap_or_else(|| data_root.clone()),
     };
     let facts = pairing::pairing_facts(
-        custody.host.as_ref(),
-        Some(&listed),
+        &listed,
         &app_dir,
         &profile_id,
         Some(&data_root),
@@ -1129,6 +1131,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         device_sync::resolve_data_root(&app_dir, &args.vault_dir, args.data_root.clone())?;
     let owner =
         owner_settings::OwnerSettings::load(&owner_settings::settings_path(&app_dir, &profile_id))?;
+    personae.name_device(owner.device_label.clone());
     // Declared applications receive what their declaration names and these
     // grants allow (capability door plan, M1).
     let application_grants = owner.application_grants()?;
@@ -1168,8 +1171,11 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         &data_root,
         &profile_id,
         owner,
-        // The lane's mesh author: exactly its two release salts, from custody.
-        mere_resident::resident::MeshAuthor::Custody(Arc::clone(&personae)),
+        // The lane's mesh keys: this device's, in custody (persona document D98).
+        mere_resident::resident::MeshAuthor::Custody(mere_resident::sync::listed_device::ListedCustody {
+            custody: Arc::clone(&personae),
+            wallet: personae.wallet_dir().unwrap_or_else(|| data_root.clone()),
+        }),
         transport::BindIps::WILDCARD,
     )
     .await?;
@@ -1250,7 +1256,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         #[cfg(feature = "personal-sync")]
         let started = match device_sync::start(
             personae.as_ref(),
-            Some(listed),
+            listed,
             &app_dir,
             &args.vault_dir,
             &profile_id,
@@ -1366,7 +1372,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                 .with_installed_domain_vaults(domain_vaults.clone())
                 .with_handlers(address_handlers.clone())
                 .with_turnstone_view_handoff(turnstone_view_handoff)
-                .with_coop_custody(personae.clone())
+                .with_coop_custody(personae.clone(), &data_root)
                 .with_coop_relays(coop_relays.clone())
                 .with_profile_subject_authority(personae.clone())
                 .with_resident_defaults()

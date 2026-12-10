@@ -16,8 +16,9 @@
 //! ## Through djinn (dramatis repo plan, D5, D11, D12)
 //!
 //! Graphshell opens no vault. Its session keys are namespaced derived keys
-//! djinn releases on the custody route, each with the master's attestation;
-//! the master never leaves djinn. With djinn absent or Locked the identity is
+//! djinn keeps and signs with on the custody route, each with the master's
+//! attestation; neither they nor the master leave djinn (persona document
+//! D92, D95). With djinn absent or Locked the identity is
 //! pending ([`castellan_client::custody_client::CustodyClientError::is_pending`]),
 //! never a key of Graphshell's own: a peer pins the key it reached, and a
 //! silently different one is indistinguishable from an impostor. The vault
@@ -34,10 +35,14 @@
 use dramatis::view::VaultProtectionView;
 use insigne::DerivedKeyAttestation;
 use personae::vault::ProfileId;
-use personae::{Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider, RetainedKeys};
+use std::sync::Arc;
 
-use castellan_client::custody::{CustodyRefusal, KeySource};
-use castellan_client::custody_client::{CustodyClient, CustodyClientError};
+use personae::{
+    Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider, RetainedKeys,
+    RetainedSigner,
+};
+
+use castellan_client::custody_identity::CustodyIdentity;
 
 // This public client contract uses Dramatis's profile selection implementation.
 pub use dramatis::authentication::{PROFILE_ENV, env_profile};
@@ -56,23 +61,27 @@ pub struct GraphshellIdentity {
 }
 
 impl GraphshellIdentity {
-    /// Ask djinn for the persona in use and the session keys of `sessions`.
-    /// A pending identity (djinn absent or Locked) is an error the caller
-    /// shows as pending, never a reason to mint a key of its own.
-    pub async fn from_djinn(
-        client: &mut CustodyClient,
+    /// The persona `identity` speaks as, with the session keys of
+    /// `sessions`, which sign in djinn. A pending identity (djinn absent or
+    /// Locked) is an error the caller shows as pending, never a reason to
+    /// mint a key of its own.
+    pub fn from_custody(
+        identity: Arc<CustodyIdentity>,
         sessions: &[&str],
-    ) -> Result<Self, CustodyClientError> {
-        let status = client.status().await?;
-        let profile = status
-            .profile
-            .ok_or(CustodyClientError::Refused(CustodyRefusal::Locked))?;
-        let salts = sessions
+    ) -> Result<Self, IdentityError> {
+        let status = identity.connected_status();
+        let profile = status.profile.clone().ok_or(IdentityError::Locked)?;
+        let protection = status.protection;
+        let attested = sessions
             .iter()
-            .map(|session| session_salt(session))
-            .collect();
-        let keys = client.release(KeySource::Persona, salts).await?;
-        Ok(Self::from_keys(keys, profile, status.protection))
+            .map(|session| {
+                let salt = session_salt(session);
+                identity.attest_derived_key(&salt).map(|proof| (salt, proof))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let master = identity.master_public_key();
+        let keys = RetainedKeys::kept_elsewhere(master, attested, Arc::new(SignsInCustody(identity)))?;
+        Ok(Self::from_keys(keys, profile, protection))
     }
 
     /// Wrap keys already released, for a host that asked for them itself.
@@ -109,13 +118,23 @@ impl GraphshellIdentity {
         session_salt(session)
     }
 
-    /// A per-session endpoint keypair, derived from the profile identity.
+    /// A session's endpoint key, derived from the profile identity.
     ///
     /// The same shape Turnstone's projection endpoint uses: a session acts
     /// under its own key rather than the master, so a compromised session key
-    /// is not the profile. Locked for a session djinn did not release.
-    pub fn session_key(&self, session: &str) -> Result<Ed25519Keypair, IdentityError> {
-        self.keys.derive_keypair(&session_salt(session))
+    /// is not the profile. The key signs where it is kept and is never handed
+    /// out (persona document D95). Locked for a session djinn did not release.
+    pub fn session_key(&self, session: &str) -> Result<Ed25519PublicKey, IdentityError> {
+        self.keys.derived_public_key(&session_salt(session))
+    }
+
+    /// Sign `message` with a session's key: its public half and the signature.
+    pub fn sign_as_session(
+        &self,
+        session: &str,
+        message: &[u8],
+    ) -> Result<([u8; 32], [u8; 64]), IdentityError> {
+        self.keys.sign_derived(&session_salt(session), message)
     }
 
     /// **The endpoint-key proof.** A master-signed attestation that this
@@ -145,6 +164,27 @@ impl IdentityProvider for GraphshellIdentity {
 
     fn attest_derived_key(&self, salt: &[u8]) -> Result<DerivedKeyAttestation, IdentityError> {
         self.keys.attest_derived_key(salt)
+    }
+
+    fn derived_public_key(&self, salt: &[u8]) -> Result<Ed25519PublicKey, IdentityError> {
+        self.keys.derived_public_key(salt)
+    }
+
+    fn sign_derived(
+        &self,
+        salt: &[u8],
+        message: &[u8],
+    ) -> Result<([u8; 32], [u8; 64]), IdentityError> {
+        self.keys.sign_derived(salt, message)
+    }
+}
+
+/// A session key signs where djinn keeps it.
+struct SignsInCustody(Arc<CustodyIdentity>);
+
+impl RetainedSigner for SignsInCustody {
+    fn sign_retained(&self, salt: &[u8], message: &[u8]) -> Result<[u8; 64], IdentityError> {
+        self.0.sign_derived(salt, message).map(|(_, signature)| signature)
     }
 }
 
@@ -186,27 +226,23 @@ mod tests {
         let first = identity.session_key("s1").unwrap();
         let again = identity.session_key("s1").unwrap();
         let other = identity.session_key("s2").unwrap();
+        assert_eq!(first, again, "the same session derives the same key");
+        assert_ne!(first, other, "a different session is a different key");
         assert_eq!(
-            first.public_key().to_bytes(),
-            again.public_key().to_bytes(),
-            "the same session derives the same key"
-        );
-        assert_ne!(
-            first.public_key().to_bytes(),
-            other.public_key().to_bytes(),
-            "a different session is a different key"
-        );
-        assert_eq!(
-            first.to_seed(),
-            full.derive_keypair(&session_salt("s1")).unwrap().to_seed(),
+            identity.sign_as_session("s1", b"m").unwrap(),
+            full.sign_derived(&session_salt("s1"), b"m").unwrap(),
             "the released key is the vault's own derivation"
+        );
+        assert!(
+            identity.derive_keypair(&session_salt("s1")).is_err(),
+            "the session key is never handed out"
         );
 
         // The proof binds that key to this profile's master.
         let attestation = identity.attest_session_key("s1").unwrap();
         let master = identity.master_public_key();
         let proved = verify_session_key(&attestation, master, "s1").expect("the proof verifies");
-        assert_eq!(proved.to_bytes(), first.public_key().to_bytes());
+        assert_eq!(proved.to_bytes(), first.to_bytes());
 
         // It does not verify for another session...
         assert!(

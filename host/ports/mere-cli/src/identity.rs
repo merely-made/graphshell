@@ -26,28 +26,38 @@ pub const DOMAIN: &str = "mere.query";
 /// What a CLI invitation names: one query below one serve session (D7).
 pub const TERMS: InvitationTerms = InvitationTerms {
     domain: DOMAIN,
-    salt: b"mere-cli/endpoint-session/v1",
+    label: "mere-cli",
     network_label: b"mere-cli/v1",
     path_root: "/services/projection/mere-query",
 };
 
-/// The CLI's declaration to the custodian: its transport key salt and the one
-/// delegation scope it signs, nothing of Graphshell's (D15).
+/// The CLI's declaration to the custodian: its device carrier label and the
+/// one delegation scope it signs, nothing of Graphshell's (D15, D94).
 pub fn declaration() -> AppDeclaration {
     use CustodyOperation as Op;
     AppDeclaration {
         routes: vec![NamePattern::exact("custody"), NamePattern::exact("identity")],
         custody: CustodyUse {
-            operations: [Op::Status, Op::Release, Op::Attest, Op::Sign].into(),
-            salts: vec![
-                SaltUse::persona(SaltPattern::Prefix("mere-cli/".into())),
+            // Its carrier is this device's, listed under its label (D94).
+            operations: [
+                Op::Status,
+                Op::Release,
+                Op::Attest,
+                Op::Sign,
+                Op::DeviceCarrierKey,
+                Op::Documents,
+                Op::PublishDeviceEntries,
+            ]
+            .into(),
+            device_labels: vec![NamePattern::exact("mere-cli")],
+            acts: vec![
                 // The WebRTC door signs its invites and challenges with this
-                // salt's key, whichever app runs the door.
+                // salt's key in custody, whichever app runs the door.
                 SaltUse::persona(SaltPattern::Exact(
                     "mere.graphshell/webrtc-host-signing/v1".into(),
                 )),
+                SaltUse::persona(SaltPattern::DelegationScope(DOMAIN.into())),
             ],
-            acts: vec![SaltUse::persona(SaltPattern::DelegationScope(DOMAIN.into()))],
             ..CustodyUse::default()
         },
         ..AppDeclaration::default()
@@ -57,7 +67,7 @@ pub fn declaration() -> AppDeclaration {
 pub type Identity = Arc<dyn Signer + Send + Sync>;
 
 /// The custodian's persona, or the seed file a test build names.
-pub fn identity(seed: Option<&Path>) -> Result<Identity> {
+pub fn identity(seed: Option<&Path>, device_label: Option<&str>) -> Result<Identity> {
     if let Some(path) = seed {
         return seeded(path);
     }
@@ -67,7 +77,7 @@ pub fn identity(seed: Option<&Path>) -> Result<Identity> {
         Duration::from_secs(10),
     )
     .map_err(|error| anyhow::anyhow!("the custodian is not available: {error}"))?;
-    Ok(Arc::new(identity))
+    Ok(Arc::new(identity.with_device_label(device_label.map(str::to_owned))))
 }
 
 #[cfg(feature = "test-identity")]

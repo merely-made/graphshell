@@ -155,6 +155,9 @@ async fn remote_search_requires_the_issued_mere_and_the_invited_reader() {
     let guest_id = PersonaId::for_master(&bob.master_public_key().to_bytes());
     let a = fixture(owner_id.as_uuid().as_u128(), "notes").await;
     let b = fixture(guest_id.as_uuid().as_u128(), "notes").await;
+    // Each device keeps its wallet beside its data root (D94).
+    crate::resident_mere::fixture::seed_device_wallet(a._root.path(), alice.master_public_key().to_bytes());
+    crate::resident_mere::fixture::seed_device_wallet(b._root.path(), bob.master_public_key().to_bytes());
     let server = make(&a, alice.clone());
     let client = make(&b, bob.clone());
     let row = a.reservoir.meres().await.unwrap().remove(0);

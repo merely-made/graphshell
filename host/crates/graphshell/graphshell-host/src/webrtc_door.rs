@@ -376,11 +376,10 @@ pub fn issue_invite<P: IdentityProvider>(
     )?;
 
     let signer = provider.attest_derived_key(WEBRTC_HOST_SIGNING_SALT)?;
-    let signature = provider
-        .derive_keypair(WEBRTC_HOST_SIGNING_SALT)?
-        .sign(&invite.signing_bytes())
-        .to_bytes()
-        .to_vec();
+    // Signed where the provider keeps the key (persona document D92).
+    let (_, signature) =
+        provider.sign_derived(WEBRTC_HOST_SIGNING_SALT, &invite.signing_bytes())?;
+    let signature = signature.to_vec();
 
     Ok(InviteIssue {
         descriptor: SignedInviteDescriptor {
@@ -406,11 +405,11 @@ pub fn sign_challenge<P: IdentityProvider>(
     challenge: &LinkChallenge,
 ) -> Result<HostChallengeSignature, DoorError> {
     let signer = provider.attest_derived_key(WEBRTC_HOST_SIGNING_SALT)?;
-    let signature = provider
-        .derive_keypair(WEBRTC_HOST_SIGNING_SALT)?
-        .sign(&challenge_signature_bytes(challenge))
-        .to_bytes()
-        .to_vec();
+    let (_, signature) = provider.sign_derived(
+        WEBRTC_HOST_SIGNING_SALT,
+        &challenge_signature_bytes(challenge),
+    )?;
+    let signature = signature.to_vec();
     Ok(HostChallengeSignature { signer, signature })
 }
 

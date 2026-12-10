@@ -65,7 +65,7 @@ use mesh::spec::JobSpec;
 use mesh::{AvailabilityPolicy, DevicePolicy, ErasurePolicy, JobBoard, MeshRetentionPolicy};
 use muniment::RedbBackend;
 use notochord::LocalNetworkPolicy;
-use personae::{Ed25519Keypair, ProfileId};
+use personae::ProfileId;
 use tokio::sync::Mutex;
 
 use crate::conditions::{DeviceConditionSensor, StatedConditions, validate_policy_coverage};
@@ -116,6 +116,18 @@ impl dramatis_resident::custody_host::LockHolder for StageVaultLock {
 }
 
 /// One resident Distillery works, bound to this profile's personal mesh.
+/// Where a lane's mesh keys come from.
+pub enum LaneKeys {
+    /// Derived and attested: tests, fixtures, and reading old boards (D58).
+    Attested(Arc<dyn personae::IdentityProvider>),
+    /// This device's `mesh` keys in custody (D98). `former` is the derived
+    /// key a store's past checkpoints may name (D102).
+    Listed {
+        custody: Arc<dyn distillery::mesh_custody::MeshCustody>,
+        former: Option<[u8; 32]>,
+    },
+}
+
 pub struct ResidentDistillery {
     resident: ResidentAuthority<RedbBackend>,
     /// The read-only projection materialized from the actual board this
@@ -131,11 +143,9 @@ pub struct ResidentDistillery {
     /// together for each observation tick.
     chronicle_revision: ChronicleRevision,
     /// Retained because on a single device the poster and the runner are the
-    /// same process: this resident authors its own job posts as itself. The
-    /// key is already resident inside the supervisor for the lane's whole
-    /// life, so keeping the handle exposes nothing the composition did not
-    /// already hold.
-    author: Ed25519Keypair,
+    /// same process: this resident authors its own job posts as itself. In
+    /// custody it signs there (persona document D98).
+    author: mesh::MeshAuthor,
     mesh_id: [u8; 32],
     /// The mesh door's personas, and those the owner named (D57).
     #[cfg(feature = "inference-stages")]
@@ -177,10 +187,13 @@ impl ResidentDistillery {
         row: &str,
         device: crate::settings::InferenceDeviceSettings,
         limits: distillery::inference_protocol::AutomaticStageSettings,
-        proof: insigne::DerivedKeyAttestation,
     ) -> Result<Arc<distillery::inference_stage::StageChainFactory>, String> {
         use distillery::inference_stage::{automatic::StagePlanner, library_stage_catalog};
         limits.validate()?;
+        // Peers find this device by its listed `mesh` keys (D98).
+        if self.author.persona().is_none() {
+            return Err("automatic inference needs this device's mesh keys in custody".into());
+        }
         if self.mesh_id != super::resident_inference::compute_space(personal.graph()) {
             return Err("automatic inference graph differs from the configured graph".into());
         }
@@ -197,14 +210,8 @@ impl ResidentDistillery {
                 take(&changes.borrow_and_update());
             }
         });
-        self.resident
-            .authority()
-            .host()
-            .announce(proof.clone())
-            .await
-            .map_err(|e| e.to_string())?;
         let seals = personal.seals();
-        let local = self.author.public_key().to_bytes();
+        let local = self.author.public_key();
         self.resident
             .authority_mut()
             .host_mut()
@@ -275,7 +282,7 @@ impl ResidentDistillery {
         let planner = StagePlanner::new(
             transport,
             self.mesh_id,
-            mesh::MeshAuthor::in_process(&self.author),
+            self.author.clone(),
             Arc::new(distillery::mesh_host::SystemClock),
             mesh::LeasePolicy::default(),
             crate::resident_inference::personal::stage_readers(personal),
@@ -288,7 +295,6 @@ impl ResidentDistillery {
             super::resident_inference::mesh_discovery::StageNetwork::open(
                 personal.clone(),
                 self.resident.transport().clone(),
-                proof,
                 self.author.clone(),
                 &limits,
             )
@@ -332,7 +338,7 @@ impl ResidentDistillery {
         );
         let policy = self.resident.authority().host().policy();
         let resource =
-            distillery::inference_stage::stage_resource(self.author.public_key().to_bytes());
+            distillery::inference_stage::stage_resource(self.author.public_key());
         if (!policy.allowed_resources.is_empty() && !policy.allowed_resources.contains(&resource))
             || (!policy.accepted_checkpoints.is_empty()
                 && !policy
@@ -380,12 +386,12 @@ impl ResidentDistillery {
     pub async fn open(
         data_root: &Path,
         profile: &ProfileId,
-        identity: Arc<dyn personae::IdentityProvider>,
+        keys: LaneKeys,
         protection: String,
         lane: DistilleryLaneSettings,
         bind: transport::BindIps,
     ) -> Result<Self, String> {
-        Self::open_mesh(data_root, profile, identity, protection, lane, None, bind).await
+        Self::open_mesh(data_root, profile, keys, protection, lane, None, bind).await
     }
 
     /// Automatic inference names a common graph compute space even when the
@@ -393,7 +399,7 @@ impl ResidentDistillery {
     pub async fn open_mesh(
         data_root: &Path,
         profile: &ProfileId,
-        identity: Arc<dyn personae::IdentityProvider>,
+        keys: LaneKeys,
         protection: String,
         lane: DistilleryLaneSettings,
         mesh: Option<[u8; 32]>,
@@ -464,8 +470,17 @@ impl ResidentDistillery {
 
         // The works receive their two derived keys; neither Distillery nor
         // this lane opens a vault (dramatis repo plan, D5; custody plan §5.1).
-        let authority = InstalledAuthority::open(data_root, identity.clone(), protection)
-            .map_err(|error| format!("open the Distillery works: {error}"))?;
+        let (authority, former) = match keys {
+            LaneKeys::Attested(identity) => {
+                (InstalledAuthority::open(data_root, identity, protection), None)
+            },
+            LaneKeys::Listed { custody, former } => (
+                InstalledAuthority::open_custody(data_root, custody, protection),
+                former,
+            ),
+        };
+        let authority =
+            authority.map_err(|error| format!("open the Distillery works: {error}"))?;
         let personal_mesh = authority
             .personal_mesh_id()
             .map_err(|error| format!("derive the personal mesh id: {error}"))?;
@@ -491,15 +506,14 @@ impl ResidentDistillery {
             )
         })?;
 
-        // The attested open signs in process with the key derived under the
-        // mesh author salt, the key `mesh_author` wraps. The run journal and
-        // stage discovery still take that keypair; mesh calls take a MeshAuthor.
-        let author = identity
-            .derive_keypair(mesh::MESH_AUTHOR_SALT)
-            .map_err(|error| format!("derive the mesh author: {error}"))?;
+        // In custody the author signs there; attested, in process.
+        let author = authority
+            .mesh_author()
+            .map_err(|error| format!("the mesh author: {error}"))?;
+        let retired = checkpoint_authorities(paths.root(), author.public_key(), former)?;
         let store = mesh::MeshStore::at_path_with_retention(
             paths.mesh_store_path(),
-            retention_policy(&lane, author.public_key().to_bytes())?,
+            retention_policy(&lane, author.public_key(), retired)?,
         )
         .map_err(|error| {
             format!(
@@ -706,7 +720,7 @@ impl ResidentDistillery {
 
     /// This device's mesh author key, as the ring sees it.
     pub fn author(&self) -> [u8; 32] {
-        self.author.public_key().to_bytes()
+        self.author.public_key()
     }
 
     /// The persona-scoped library shared by the trainer and inference,
@@ -768,7 +782,7 @@ impl ResidentDistillery {
         let journal = Arc::new(distillery::inference::durable::PersonaRunJournal::new(
             backend,
             self.inference_space,
-            mesh::MeshAuthor::in_process(&self.author),
+            self.author.clone(),
             persona,
             writers,
             device,
@@ -872,7 +886,7 @@ impl ResidentDistillery {
             .host()
             .synced()
             .author(
-                &mesh::MeshAuthor::in_process(&self.author),
+                &self.author,
                 &mesh::MeshEvent::JobPostedV2 {
                     spec: Box::new(spec),
                     nonce,
@@ -1148,13 +1162,41 @@ fn resident_settings(lane: &DistilleryLaneSettings, bind: transport::BindIps) ->
 /// author. On a single device the owner's works govern their own retention, and
 /// a typed key here could only ever hand that governance to somebody else by
 /// accident.
+/// Every checkpoint authority this store has had, kept beside it; all but
+/// `current` are retired and validate stored checkpoints only (persona
+/// document D102). A store first opened by an older build has no record:
+/// `former` names the key it checkpointed under.
+fn checkpoint_authorities(
+    root: &Path,
+    current: [u8; 32],
+    former: Option<[u8; 32]>,
+) -> Result<Vec<[u8; 32]>, String> {
+    let path = root.join("checkpoint-authorities.json");
+    let mut known: Vec<[u8; 32]> = match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|error| format!("read {}: {error}", path.display()))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            former.into_iter().collect()
+        },
+        Err(error) => return Err(format!("read {}: {error}", path.display())),
+    };
+    known.retain(|key| *key != current);
+    let retired = known.clone();
+    known.push(current);
+    let bytes = serde_json::to_vec(&known).map_err(|error| error.to_string())?;
+    std::fs::write(&path, bytes).map_err(|error| format!("write {}: {error}", path.display()))?;
+    Ok(retired)
+}
+
 fn retention_policy(
     lane: &DistilleryLaneSettings,
     checkpoint_authority: [u8; 32],
+    retired_authorities: Vec<[u8; 32]>,
 ) -> Result<MeshRetentionPolicy, String> {
     Ok(MeshRetentionPolicy {
         revision: mesh::PolicyRevision(lane.retention_revision_bytes()?),
         checkpoint_authority,
+        retired_authorities,
         availability: AvailabilityPolicy {
             promised_floor: parse_keep_bound(&lane.promised_floor, "distillery.promised_floor")?,
         },
@@ -1448,7 +1490,7 @@ mod tests {
     #[test]
     fn the_retention_policy_carries_the_owners_revision_and_self_authority() {
         let author = [0x7c; 32];
-        let policy = retention_policy(&lane(), author).unwrap();
+        let policy = retention_policy(&lane(), author, Vec::new()).unwrap();
         assert_eq!(policy.revision, mesh::PolicyRevision([0x2a; 32]));
         assert_eq!(
             policy.checkpoint_authority, author,
@@ -1557,5 +1599,29 @@ mod tests {
     fn a_build_that_cannot_measure_memory_refuses_to_advertise_one() {
         assert!(host_facts(false).is_err());
         assert!(host_facts(true).is_err());
+    }
+
+    #[test]
+    fn a_store_keeps_every_checkpoint_authority_it_has_had() {
+        let root = tempfile::tempdir().unwrap();
+        let (former, first, second) = ([1; 32], [2; 32], [3; 32]);
+        assert_eq!(
+            checkpoint_authorities(root.path(), first, Some(former)).unwrap(),
+            vec![former],
+            "a store with no record retires the key it was checkpointed under"
+        );
+        assert_eq!(
+            checkpoint_authorities(root.path(), first, Some([9; 32])).unwrap(),
+            vec![former],
+            "a record, once written, is what counts"
+        );
+        assert_eq!(
+            checkpoint_authorities(root.path(), second, None).unwrap(),
+            vec![former, first]
+        );
+        assert_eq!(
+            checkpoint_authorities(root.path(), first, None).unwrap(),
+            vec![former, second]
+        );
     }
 }

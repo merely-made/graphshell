@@ -85,7 +85,7 @@ impl Activities {
                 .coop_custody
                 .as_ref()
                 .ok_or("co-op custody is not composed")?;
-            let identity = Arc::new(OwnerIdentity::bind(Arc::clone(custody), graph)?);
+            let identity = Arc::new(OwnerIdentity::bind(Arc::clone(custody), shared.coop_wallet.clone(), graph)?);
             let host = run(shared.host(graph))?;
             let mut owner = run(Owner::attach(
                 shared.backend.clone(),

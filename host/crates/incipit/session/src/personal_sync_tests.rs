@@ -8,6 +8,7 @@
 //! incipit-graph: it calls the fold's `retract_legacy`, which is this
 //! module's (engine split D272). Its fixture is `tests/personal_sync.rs`'s.
 
+use std::sync::Arc;
 use super::*;
 use identity::{IdentityProvider, InMemoryProvider};
 use mere::model::author::Author;
@@ -30,8 +31,8 @@ fn relation() -> pandect::personal_sync::RelationClaim {
 }
 
 async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, String) {
-    let alice = InMemoryProvider::from_seed([0xa1; 32]);
-    let bob = InMemoryProvider::from_seed([0xb2; 32]);
+    let alice = Arc::new(InMemoryProvider::from_seed([0xa1; 32]));
+    let bob = Arc::new(InMemoryProvider::from_seed([0xb2; 32]));
     let roots = [
         alice.master_public_key().to_bytes(),
         bob.master_public_key().to_bytes(),
@@ -40,13 +41,13 @@ async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, St
     let mut replica = PersonalGraphReplica::for_identity(
         MemoryBackend::new(),
         GRAPH,
-        &alice,
+        alice.clone(),
         roster.clone(),
         selection(),
     )
     .unwrap();
     let mut peer =
-        PersonalGraphReplica::for_identity(MemoryBackend::new(), GRAPH, &bob, roster, selection())
+        PersonalGraphReplica::for_identity(MemoryBackend::new(), GRAPH, bob.clone(), roster, selection())
             .unwrap();
     let seed = replica
         .author(vec![

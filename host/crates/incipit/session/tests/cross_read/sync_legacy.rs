@@ -6,6 +6,8 @@
 
 //! A personal-sync projection, and a stored legacy translation receipt refused.
 
+use std::sync::Arc;
+
 use super::*;
 
 /// The replica the kernel's host synced holds events signed before L7, so
@@ -24,7 +26,7 @@ fn a_personal_sync_replica_and_its_session_written_before_l7_are_refused_by_name
     pollster::block_on(async {
         let kernel = expected("sync");
         // The replica's identity, roster and selection, as the kernel's had.
-        let identity = InMemoryProvider::from_seed([0x5d; 32]);
+        let identity = Arc::new(InMemoryProvider::from_seed([0x5d; 32]));
         let roster = SyncRoster::new([identity.master_public_key().to_bytes()]);
         let selection = SyncSelection::default()
             .with_facets(["cross.note"])
@@ -33,7 +35,7 @@ fn a_personal_sync_replica_and_its_session_written_before_l7_are_refused_by_name
         let replica = PersonalGraphReplica::for_identity(
             store("sync/replica.bin").await,
             GRAPH,
-            &identity,
+            identity.clone(),
             roster,
             selection,
         )

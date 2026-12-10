@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 const TERMS: InvitationTerms = InvitationTerms {
     domain: "mere.query",
-    salt: b"test/mere-query/v1",
+    label: "test-mere-query",
     network_label: b"test.mere-query/v1",
     path_root: "/services/projection/mere-query",
 };

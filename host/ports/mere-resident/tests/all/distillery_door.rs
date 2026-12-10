@@ -109,6 +109,7 @@ async fn host(
     let retention = MeshRetentionPolicy {
         revision: PolicyRevision(mesh_id),
         checkpoint_authority: author,
+        retired_authorities: Vec::new(),
         availability: AvailabilityPolicy {
             promised_floor: KeepBound::Forever,
         },
@@ -189,7 +190,9 @@ async fn the_personal_mesh_admits_the_owners_persona_and_refuses_another() {
     let resident = ResidentDistillery::open_mesh(
         &data_root,
         &profile(),
-        Arc::new(InMemoryProvider::from_seed([OWNER; 32])),
+        mere_resident::resident_distillery::LaneKeys::Attested(Arc::new(
+            InMemoryProvider::from_seed([OWNER; 32]),
+        )),
         "seed in process".into(),
         lane(),
         Some(mesh_id),

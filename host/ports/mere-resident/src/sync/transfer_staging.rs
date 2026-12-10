@@ -384,7 +384,7 @@ mod tests {
                 .with_blob_availability(true)
         };
 
-        let source_sync = PersonalSyncHost::open(
+        let source_sync = PersonalSyncHost::open_for(
             &source_identity,
             PersonalSyncHostConfig {
                 graph,
@@ -401,7 +401,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let destination_sync = PersonalSyncHost::open(
+        let destination_sync = PersonalSyncHost::open_for(
             &destination_identity,
             PersonalSyncHostConfig {
                 graph,
@@ -520,7 +520,7 @@ mod tests {
     async fn offering_without_the_blob_lane_is_refused_before_any_byte_is_staged() {
         let directory = tempfile::tempdir().unwrap();
         let identity = InMemoryProvider::from_seed([0xa6; 32]);
-        let sync = PersonalSyncHost::open(
+        let sync = PersonalSyncHost::open_for(
             &identity,
             PersonalSyncHostConfig {
                 graph: [0xa7; 32],

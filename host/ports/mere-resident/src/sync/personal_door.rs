@@ -12,20 +12,20 @@
 
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
-use incipit_session::personal_sync::{
-    SyncRoster, personal_graph_identity_salt, personal_graph_proof, personal_graph_proof_admits,
-};
+use incipit_session::personal_sync::SyncRoster;
 use murm_sync::{Directory, DocumentGate, Offered, Uuid};
-use personae::{IdentityError, IdentityProvider};
 use tokio::sync::watch;
 
 type Follower = Box<dyn Fn() -> bool + Send + Sync>;
 
-/// An attested device's offer at `graph`'s door: its attestation.
-pub(crate) fn attested_offer<P: IdentityProvider + ?Sized>(
+/// An older build's attested offer at `graph`'s door, which no door takes
+/// since P5 (persona document D58, D66); made only by the tests of that.
+#[cfg(test)]
+pub(crate) fn attested_offer<P: personae::IdentityProvider + ?Sized>(
     identity: &P,
     graph: [u8; 32],
-) -> Result<Offered, IdentityError> {
+) -> Result<Offered, personae::IdentityError> {
+    use incipit_session::personal_sync::{personal_graph_identity_salt, personal_graph_proof};
     let attestation = identity.attest_derived_key(&personal_graph_identity_salt(graph))?;
     Ok(Offered::Proof(personal_graph_proof(&attestation)))
 }
@@ -39,19 +39,16 @@ pub(crate) struct PersonalGraphDoor {
 }
 
 impl PersonalGraphDoor {
-    /// The door for `graph`: personas `roster` admits, with `offer` as this
-    /// device's: its attestation, or its persona's documents when listed.
-    pub(crate) fn open(offer: Offered, graph: [u8; 32], roster: SyncRoster) -> Self {
+    /// The door: personas `roster` admits, by their documents, with `offer`
+    /// as this device's. An attested peer's proof is refused since P5
+    /// (persona document D58, D66).
+    pub(crate) fn open(offer: Offered, roster: SyncRoster) -> Self {
         let live = Arc::new(RwLock::new(roster.clone()));
-        let (rule, proof) = (Arc::clone(&live), Arc::clone(&live));
+        let rule = Arc::clone(&live);
         let accepts = move |id: &Uuid, master: &[u8; 32]| {
             *id == insigne::persona_uuid(master) && read(&rule).admits(master)
         };
-        let gate = DocumentGate::new(Directory::new(), accepts, move || offer.clone()).with_proof(
-            move |peer, bytes| {
-                personal_graph_proof_admits(graph, &read(&proof), peer.to_bytes(), bytes)
-            },
-        );
+        let gate = DocumentGate::new(Directory::new(), accepts, move || offer.clone());
         Self {
             roster: live,
             gate: Arc::new(gate),

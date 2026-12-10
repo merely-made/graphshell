@@ -39,6 +39,7 @@ webrtc-join = [
 # host, and the owner's policy file.
 native = [
     "admission",
+    "insigne/document",
     "webrtc-join",
     "dep:ostiary",
     "graphshell-endpoint/network",

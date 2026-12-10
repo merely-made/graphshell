@@ -359,6 +359,12 @@ required-features = ["custody-receipt-host"]
 name = "retained_wallet"
 required-features = ["in-process-custody"]
 
+# Its graphs open listed under an in-process custody (dramatis persona
+# document D58), whose wallet keys sit in memory.
+[[example]]
+name = "iroh_endpoint_cost"
+required-features = ["test-fixtures"]
+
 [[example]]
 name = "private_workshop_fixture"
 required-features = ["custody-receipt-host"]

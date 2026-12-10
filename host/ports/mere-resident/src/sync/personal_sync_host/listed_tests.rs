@@ -4,9 +4,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! A listed device beside an attested one on one graph (persona document
-//! D72, D73, D78, D84): each past the other's door, each other's writes
-//! admitted, and the listed device keyed off the lane.
+//! A listed device beside an older build's attested one (persona document
+//! D58, D66, D85): the attested device refused at the listed one's door,
+//! and an upgrading device's old seat seating its listed seat.
 
 use std::time::Duration;
 
@@ -14,7 +14,7 @@ use personae::{IdentityProvider, InMemoryProvider};
 use uuid::Uuid;
 
 use super::*;
-use crate::sync::listed_device::tests::{custody, publish_elsewhere};
+use crate::sync::listed_device::tests::listed_for;
 
 const GRAPH: [u8; 32] = [0xc1; 32];
 
@@ -59,39 +59,29 @@ async fn add(host: &PersonalSyncHost, id: Uuid, title: &str) {
     .unwrap();
 }
 
-async fn arrives(host: &PersonalSyncHost, id: Uuid, what: &str) {
-    tokio::time::timeout(Duration::from_secs(90), async {
-        while !holds(host, id).await {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("{what} arrives"));
-}
-
+/// Since P5 an older build's attested device is refused at a listed
+/// device's door, and its writes stay out (persona document D58, D66).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_listed_device_syncs_and_is_keyed_beside_an_attested_one() {
+async fn a_listed_device_refuses_an_attested_one_at_its_door() {
     let directory = tempfile::tempdir().unwrap();
-    let owner_identity = InMemoryProvider::from_seed([0xc2; 32]);
-    let (custodian, wallet) = custody(&directory.path().join("custody"));
-    publish_elsewhere(&custodian, &wallet);
-    let persona = custodian.master_public_key().to_bytes();
-    let roster = SyncRoster::new([owner_identity.master_public_key().to_bytes(), persona]);
-
-    let owner = PersonalSyncHost::open(
-        &owner_identity,
-        config(&directory, "owner", roster.clone(), Vec::new()),
-    )
-    .await
-    .unwrap();
-    let ticket = owner.ticket().await.unwrap();
-    let sibling_config = config(&directory, "sibling", roster, vec![ticket]);
-    let device = ListedDevice::open(custodian.clone(), wallet, GRAPH, &sibling_config.store_path)
-        .unwrap()
-        .expect("custody holds the persona's documents");
+    let older_build: Arc<dyn IdentityProvider> = Arc::new(InMemoryProvider::from_seed([0xc2; 32]));
+    let identity = InMemoryProvider::from_seed([0xca; 32]);
+    let roster = SyncRoster::new([
+        older_build.master_public_key().to_bytes(),
+        identity.master_public_key().to_bytes(),
+    ]);
+    let sibling_config = config(&directory, "sibling", roster.clone(), Vec::new());
+    let (custodian, device) = listed_for(&identity, &sibling_config.store_path, GRAPH);
     let sibling = PersonalSyncHost::open_listed(custodian.as_ref(), &device, sibling_config)
         .await
         .unwrap();
+    let ticket = sibling.ticket().await.unwrap();
+    let owner = PersonalSyncHost::open_attested(
+        &older_build,
+        config(&directory, "owner", roster, vec![ticket]),
+    )
+    .await
+    .unwrap();
     assert!(sibling.is_listed() && !owner.is_listed());
     let carrier = device.carrier().unwrap().keypair().public_key().to_bytes();
     assert_eq!(
@@ -99,36 +89,20 @@ async fn a_listed_device_syncs_and_is_keyed_beside_an_attested_one() {
         carrier,
         "the transport binds the listed carrier key"
     );
-    owner.pair_node(sibling.node_id()).await.unwrap();
 
-    // Past each other's door, each admits the other's writes.
-    let (from_owner, from_sibling) = (Uuid::from_u128(0xc3), Uuid::from_u128(0xc4));
+    let from_owner = Uuid::from_u128(0xc3);
     add(&owner, from_owner, "from-owner").await;
-    add(&sibling, from_sibling, "from-sibling").await;
-    arrives(&sibling, from_owner, "the attested owner's node").await;
-    arrives(&owner, from_sibling, "the listed sibling's node").await;
-
-    // Admitted as a reader, the listed seat is seated off the lane alone.
-    owner.enable_encryption().await.unwrap();
-    owner.admit_reader(persona, "listed sibling").await.unwrap();
-    let mut keyed = false;
-    for _ in 0..150 {
-        owner.key_paired_devices().await.unwrap();
-        sibling.key_paired_devices().await.unwrap();
-        keyed = sibling.is_keyed().await;
-        if keyed {
-            break;
+    let refused = tokio::time::timeout(Duration::from_secs(60), async {
+        while sibling.sync_status().refused_at_door == 0 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
-    assert!(keyed, "the listed sibling was keyed");
-
-    // Sealed both ways.
-    let (sealed_out, sealed_back) = (Uuid::from_u128(0xc5), Uuid::from_u128(0xc6));
-    add(&owner, sealed_out, "sealed-out").await;
-    arrives(&sibling, sealed_out, "the owner's sealed node").await;
-    add(&sibling, sealed_back, "sealed-back").await;
-    arrives(&owner, sealed_back, "the listed sibling's sealed node").await;
+    })
+    .await;
+    assert!(
+        refused.is_ok(),
+        "the attested device reached the door and was refused"
+    );
+    assert!(!holds(&sibling, from_owner).await);
     owner.close().await.unwrap();
     sibling.close().await.unwrap();
 }
@@ -138,10 +112,11 @@ async fn a_listed_device_syncs_and_is_keyed_beside_an_attested_one() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_upgrading_sole_device_keeps_its_sealed_history() {
     let directory = tempfile::tempdir().unwrap();
-    let (custodian, wallet) = custody(&directory.path().join("custody"));
-    let roster = SyncRoster::new([custodian.master_public_key().to_bytes()]);
-    let attested = PersonalSyncHost::open(
-        custodian.as_ref(),
+    let identity = InMemoryProvider::from_seed([0xc9; 32]);
+    let older_build: Arc<dyn IdentityProvider> = Arc::new(InMemoryProvider::from_seed([0xc9; 32]));
+    let roster = SyncRoster::new([identity.master_public_key().to_bytes()]);
+    let attested = PersonalSyncHost::open_attested(
+        &older_build,
         config(&directory, "device", roster.clone(), Vec::new()),
     )
     .await
@@ -153,12 +128,10 @@ async fn an_upgrading_sole_device_keeps_its_sealed_history() {
     assert!(holds(&attested, sealed_before).await);
     attested.close().await.unwrap();
 
-    publish_elsewhere(&custodian, &wallet);
-    let listed_config = config(&directory, "device", roster, Vec::new());
+    // The same persona, its custody now holding the key the old build held.
+    let listed_config = config(&directory, "device", roster.clone(), Vec::new());
     let store = listed_config.store_path.clone();
-    let device = ListedDevice::open(custodian.clone(), wallet.clone(), GRAPH, &store)
-        .unwrap()
-        .expect("custody holds the persona's documents");
+    let (custodian, device) = listed_for(&identity, &store, GRAPH);
     let listed = PersonalSyncHost::open_listed(custodian.as_ref(), &device, listed_config)
         .await
         .unwrap();
@@ -191,7 +164,15 @@ async fn an_upgrading_sole_device_keeps_its_sealed_history() {
     );
     listed.close().await.unwrap();
 
-    // Reopened, it stays listed and the old state is not opened again.
-    let reopened = ListedDevice::open(custodian.clone(), wallet, GRAPH, &store);
-    assert!(matches!(reopened, Ok(Some(_))), "{:?}", reopened.err());
+    // Reopened, its listed seat holds the key and the old state stays shut.
+    let reopened = PersonalSyncHost::open_listed(
+        custodian.as_ref(),
+        &device,
+        config(&directory, "device", roster, Vec::new()),
+    )
+    .await
+    .unwrap();
+    assert!(reopened.is_keyed().await);
+    assert!(reopened.retiring.lock().await.is_none());
+    reopened.close().await.unwrap();
 }

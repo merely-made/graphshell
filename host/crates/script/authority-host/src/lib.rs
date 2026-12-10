@@ -108,6 +108,26 @@ pub struct Budget {
     pub candidate_bytes: usize,
 }
 
+impl Budget {
+    /// The least fuel an owner may give a domain's calls: 1e8, about 5 ms of guest time.
+    pub const MIN_FUEL: u64 = 100_000_000;
+    /// The most: 2e11, about 10 s of guest time on every save.
+    pub const MAX_FUEL: u64 = 200_000_000_000;
+
+    /// The default budget with `fuel` per call instead, within [`Self::MIN_FUEL`] and
+    /// [`Self::MAX_FUEL`].
+    pub fn with_fuel(fuel: u64) -> Result<Self, String> {
+        if !(Self::MIN_FUEL..=Self::MAX_FUEL).contains(&fuel) {
+            return Err(format!(
+                "fuel per call runs from {} to {}, not {fuel}",
+                Self::MIN_FUEL,
+                Self::MAX_FUEL
+            ));
+        }
+        Ok(Self { fuel, ..Self::default() })
+    }
+}
+
 impl Default for Budget {
     fn default() -> Self {
         Self {

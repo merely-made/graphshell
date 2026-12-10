@@ -4,9 +4,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Exchange attested compute endpoints over the existing personal graph link.
+//! Exchange compute endpoints over the existing personal graph link.
 //! Endpoint hints follow proof of current graph authority in both directions.
+//!
+//! Version 2 (persona document D98): a packet carries no attestation. The
+//! receiver finds the dialling carrier's device among the graph's listed
+//! devices and checks the signature under that device's `mesh` author, and
+//! the endpoint against its `mesh` carrier.
 
+use crate::sync::personal_seals::ListedKeys;
 use crate::sync::personal_sync_host::PersonalSyncHost;
 use murm_sync::IrohOverlay;
 use serde::{Deserialize, Serialize};
@@ -14,7 +20,7 @@ use std::{sync::Arc, time::Duration};
 use tokio::io::AsyncWriteExt;
 use transport::{Alpn, PeerID, Transport};
 
-const ALPN: &str = "mere/personal-inference-mesh/v1";
+const ALPN: &str = "mere/personal-inference-mesh/v2";
 const LIMIT: u32 = 16 * 1024;
 
 #[derive(Serialize, Deserialize)]
@@ -30,34 +36,31 @@ struct Identity {
 #[serde(deny_unknown_fields)]
 struct Packet {
     identity: Identity,
-    proof: insigne::DerivedKeyAttestation,
     signature: Vec<u8>,
 }
 
 impl Packet {
-    fn signed(
-        identity: Identity,
-        proof: &insigne::DerivedKeyAttestation,
-        key: &personae::Ed25519Keypair,
-    ) -> Result<Self, String> {
+    fn signed(identity: Identity, author: &mesh::MeshAuthor) -> Result<Self, String> {
         let bytes = Self::signing_bytes(&identity)?;
+        let signature = author.sign(&bytes).map_err(|e| e.to_string())?;
         Ok(Self {
             identity,
-            proof: proof.clone(),
-            signature: key.sign(&bytes).to_bytes().to_vec(),
+            signature: signature.to_vec(),
         })
     }
     fn signing_bytes(identity: &Identity) -> Result<Vec<u8>, String> {
-        let mut bytes = b"mere.djinn/inference-mesh-discovery/v1\0".to_vec();
+        let mut bytes = b"mere.djinn/inference-mesh-discovery/v2\0".to_vec();
         bytes.extend(serde_json::to_vec(identity).map_err(|e| e.to_string())?);
         Ok(bytes)
     }
-    fn verify(&self, host: &PersonalSyncHost, peer: PeerID) -> Result<[u8; 32], String> {
+    fn verify(&self, host: &PersonalSyncHost, peer: PeerID) -> Result<ListedKeys, String> {
+        let seals = host.seals();
         self.verify_facts(
             super::compute_space(host.graph()),
             host.node_id(),
             peer,
-            &|root| host.seals().current_reader(root),
+            &|carrier| seals.listed_keys(carrier, distillery::mesh_custody::MESH_DEVICE_LABEL),
+            &|root| seals.current_reader(root),
         )
     }
     fn verify_facts(
@@ -65,16 +68,18 @@ impl Packet {
         mesh: [u8; 32],
         local: [u8; 32],
         peer: PeerID,
+        listed: &dyn Fn(&[u8; 32]) -> Option<ListedKeys>,
         current_reader: &dyn Fn(&[u8; 32]) -> bool,
-    ) -> Result<[u8; 32], String> {
+    ) -> Result<ListedKeys, String> {
         if self.identity.mesh != mesh
             || self.identity.source != peer.to_bytes()
             || self.identity.target != local
         {
             return Err("compute discovery carrier or graph mismatch".into());
         }
-        let author = *self.proof.derived();
-        if !mesh::attests(author, &self.proof) || !current_reader(self.proof.master()) {
+        let keys = listed(&peer.to_bytes())
+            .ok_or("compute discovery peer lists no mesh keys on this graph")?;
+        if !current_reader(&keys.master) {
             return Err("compute discovery root is not a current keyed reader".into());
         }
         let bytes: [u8; 64] = self
@@ -82,26 +87,27 @@ impl Packet {
             .as_slice()
             .try_into()
             .map_err(|_| "compute discovery signature size")?;
-        let key = personae::Ed25519PublicKey::from_bytes(&author).map_err(|e| e.to_string())?;
+        let key =
+            personae::Ed25519PublicKey::from_bytes(&keys.author).map_err(|e| e.to_string())?;
         if !key.verify(
             &Self::signing_bytes(&self.identity)?,
             &personae::Ed25519Signature::from_bytes(&bytes),
         ) {
             return Err("compute discovery signature invalid".into());
         }
-        Ok(author)
+        Ok(keys)
     }
 }
 
 struct Bridge {
     host: Arc<PersonalSyncHost>,
     transport: Arc<IrohOverlay>,
-    proof: insigne::DerivedKeyAttestation,
-    signer: personae::Ed25519Keypair,
+    master: [u8; 32],
+    signer: mesh::MeshAuthor,
 }
 impl Bridge {
     async fn packet(&self, target: PeerID, include_endpoint: bool) -> Result<Packet, String> {
-        if !self.host.seals().current_reader(self.proof.master()) {
+        if !self.host.seals().current_reader(&self.master) {
             return Err("compute discovery local graph key unavailable".into());
         }
         let ticket = if include_endpoint {
@@ -116,12 +122,11 @@ impl Bridge {
                 target: target.to_bytes(),
                 ticket,
             },
-            &self.proof,
             &self.signer,
         )
     }
     async fn import(&self, packet: &Packet, peer: PeerID) -> Result<(), String> {
-        let author = packet.verify(&self.host, peer)?;
+        let keys = packet.verify(&self.host, peer)?;
         let ticket = packet
             .identity
             .ticket
@@ -132,8 +137,8 @@ impl Bridge {
             .add_peer_ticket(ticket)
             .await
             .map_err(|e| e.to_string())?;
-        if remote.to_bytes() != author {
-            return Err("compute endpoint differs from attested author".into());
+        if remote.to_bytes() != keys.carrier {
+            return Err("compute endpoint differs from the device's mesh carrier".into());
         }
         self.transport
             .add_topics(
@@ -161,9 +166,6 @@ impl Bridge {
         }
         write(&mut stream, &self.packet(peer, true).await?).await?;
         let ack = read(&mut stream).await?;
-        if ack.proof != packet.proof {
-            return Err("compute discovery author changed".into());
-        }
         self.import(&ack, peer).await?;
         stream.shutdown().await.map_err(|e| e.to_string())
     }
@@ -205,13 +207,12 @@ impl StageNetwork {
     pub(crate) async fn open(
         host: Arc<PersonalSyncHost>,
         transport: Arc<IrohOverlay>,
-        proof: insigne::DerivedKeyAttestation,
-        signer: personae::Ed25519Keypair,
+        signer: mesh::MeshAuthor,
         settings: &distillery::inference_protocol::AutomaticStageSettings,
     ) -> Result<Self, String> {
-        if !mesh::attests(signer.public_key().to_bytes(), &proof) {
-            return Err("compute author attestation mismatch".into());
-        }
+        let master = signer
+            .persona()
+            .ok_or("compute discovery needs this device's mesh keys in custody")?;
         let timeout = Duration::from_millis(settings.discovery_timeout_ms);
         host.stage_transport()
             .register_bounded_alpn(Alpn::new(ALPN), 4, timeout)
@@ -219,7 +220,7 @@ impl StageNetwork {
         let bridge = Arc::new(Bridge {
             host: host.clone(),
             transport,
-            proof,
+            master,
             signer,
         });
         let accepting = bridge.clone();
@@ -285,17 +286,23 @@ impl Drop for StageNetwork {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use personae::{Ed25519Keypair, IdentityProvider, InMemoryProvider};
+    use personae::Ed25519Keypair;
 
     #[test]
-    fn discovery_proof_binds_current_reader_carriers_graph_and_endpoint() {
-        let identity = InMemoryProvider::from_seed([91; 32]);
-        let signer = identity.derive_keypair(mesh::MESH_AUTHOR_SALT).unwrap();
-        let proof = identity.attest_derived_key(mesh::MESH_AUTHOR_SALT).unwrap();
+    fn discovery_binds_the_listed_mesh_author_current_reader_graph_and_endpoint() {
+        let author = Ed25519Keypair::from_seed([91; 32]);
+        let master = [95; 32];
+        let signer = mesh::MeshAuthor::in_process(&author);
         let source = Ed25519Keypair::from_seed([92; 32]).public_key().to_bytes();
         let target = Ed25519Keypair::from_seed([93; 32]).public_key().to_bytes();
         let peer = PeerID::from_bytes(&source).unwrap();
         let mesh = super::super::compute_space([94; 32]);
+        let keys = ListedKeys {
+            master,
+            author: author.public_key().to_bytes(),
+            carrier: [96; 32],
+        };
+        let listed = |carrier: &[u8; 32]| (*carrier == source).then_some(keys);
         let mut packet = Packet::signed(
             Identity {
                 mesh,
@@ -303,30 +310,52 @@ mod tests {
                 target,
                 ticket: Some("endpoint-a".into()),
             },
-            &proof,
             &signer,
         )
         .unwrap();
-        let reader = |root: &[u8; 32]| *root == *proof.master();
+        let reader = |root: &[u8; 32]| *root == master;
         assert_eq!(
-            packet.verify_facts(mesh, target, peer, &reader).unwrap(),
-            signer.public_key().to_bytes()
+            packet.verify_facts(mesh, target, peer, &listed, &reader).unwrap(),
+            keys
         );
         assert!(
-            packet.verify_facts(mesh, target, peer, &|_| false).is_err(),
+            packet.verify_facts(mesh, target, peer, &listed, &|_| false).is_err(),
             "retirement must take effect on the next exchange"
         );
-        assert!(packet.verify_facts([0; 32], target, peer, &reader).is_err());
-        assert!(packet.verify_facts(mesh, source, peer, &reader).is_err());
+        assert!(
+            packet.verify_facts(mesh, target, peer, &|_| None, &reader).is_err(),
+            "a device listing no mesh keys is not found"
+        );
+        let other = ListedKeys {
+            author: Ed25519Keypair::from_seed([97; 32]).public_key().to_bytes(),
+            ..keys
+        };
+        assert!(
+            packet.verify_facts(mesh, target, peer, &|_| Some(other), &reader).is_err(),
+            "only the listed mesh author signs"
+        );
+        assert!(packet.verify_facts([0; 32], target, peer, &listed, &reader).is_err());
+        assert!(packet.verify_facts(mesh, source, peer, &listed, &reader).is_err());
         assert!(
             packet
-                .verify_facts(mesh, target, PeerID::from_bytes(&target).unwrap(), &reader)
+                .verify_facts(mesh, target, PeerID::from_bytes(&target).unwrap(), &listed, &reader)
                 .is_err()
         );
         packet.identity.ticket = Some("endpoint-b".into());
         assert!(
-            packet.verify_facts(mesh, target, peer, &reader).is_err(),
+            packet.verify_facts(mesh, target, peer, &listed, &reader).is_err(),
             "a hint cannot change under the old signature"
         );
+    }
+
+    #[test]
+    fn a_version_one_packet_is_refused() {
+        let zero = [0u8; 32];
+        let v1 = serde_json::json!({
+            "identity": {"mesh": zero, "source": zero, "target": zero, "ticket": null},
+            "proof": {},
+            "signature": [],
+        });
+        assert!(serde_json::from_value::<Packet>(v1).is_err());
     }
 }
