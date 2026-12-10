@@ -78,6 +78,12 @@ pub use actions::{
     SurfaceActionSubmission, SurfaceActions,
 };
 
+mod controls;
+pub use controls::{
+    STALE_CONTROLS, SurfaceControl, SurfaceControlKind, SurfaceControlOption,
+    SurfaceControlSubmission, SurfaceControlValue, SurfaceControls,
+};
+
 /// The catalog identity the pane actually read, and its attached graph when known.
 /// A domain alone is not proof of the same mere after a change of persona.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -154,6 +160,16 @@ pub trait RetainedSurfaceSession {
     /// Validate and submit to the owner. Success means queued, not accepted.
     fn submit_action(&mut self, _submission: SurfaceActionSubmission) -> Result<(), String> {
         Err("This surface does not accept record actions.".into())
+    }
+
+    /// Controls the owner offers to following panes (plan D46). Default: none.
+    fn published_controls(&self) -> Option<SurfaceControls> {
+        None
+    }
+
+    /// Submit one control. Refused, with a reason, when its revision is stale.
+    fn submit_control(&mut self, _submission: SurfaceControlSubmission) -> Result<(), String> {
+        Err("This surface does not accept controls.".into())
     }
 }
 
@@ -562,6 +578,14 @@ impl<S: RetainedSurfaceSession> RetainedSurfaceSession for ContainedSession<S> {
                 Err("The surface is unavailable.".into())
             },
         }
+    }
+
+    fn published_controls(&self) -> Option<SurfaceControls> {
+        self.read("published_controls", None, |session| session.published_controls())
+    }
+
+    fn submit_control(&mut self, submission: SurfaceControlSubmission) -> Result<(), String> {
+        self.submit_control_contained(submission)
     }
 }
 

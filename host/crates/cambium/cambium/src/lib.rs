@@ -271,8 +271,9 @@ pub use status_bar::{
 pub use surface::{
     ContainedSession, MereFocus, ResolvedSurfaceEvent, RetainedSurfaceSession, RunnerSurfaceSession,
     SessionFailure, SurfaceActionChoice, SurfaceActionField, SurfaceActionInput,
-    SurfaceActionOffer, SurfaceActionSubmission, SurfaceActions, SurfaceEffect, SurfaceRecord,
-    SurfaceViewport,
+    SurfaceActionOffer, SurfaceActionSubmission, SurfaceActions, SurfaceControl,
+    SurfaceControlKind, SurfaceControlOption, SurfaceControlSubmission, SurfaceControlValue,
+    SurfaceControls, SurfaceEffect, SurfaceRecord, SurfaceViewport, STALE_CONTROLS,
 };
 pub use tabs::{
     TabAccentColors, TabBar, TabBarNames, TabItem, TabMark, TabStrip, TabStripPolicy, tab_bar_view,

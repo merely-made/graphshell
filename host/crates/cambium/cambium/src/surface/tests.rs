@@ -458,3 +458,33 @@ fn sessions_keep_their_own_leaves_under_a_shared_key() {
         "control: a shared registry lets the second session's leaf replace the first's"
     );
 }
+
+#[test]
+fn a_session_that_publishes_no_controls_offers_none_and_refuses_a_submission() {
+    fn session() -> impl RetainedSurfaceSession {
+        RunnerSurfaceSession::new(
+            descriptor("example.controls"),
+            GenetAppRunner::new(
+                fresh_dom(),
+                first_view as fn(&First) -> FirstView,
+                First { count: 0, width: 0.0 },
+            ),
+            |_state: &First| SurfaceAvailability::Available,
+            |_state: &mut First, _viewport| {},
+            |_action: ()| Vec::new(),
+        )
+    }
+    let submission = || SurfaceControlSubmission {
+        revision: "r1".into(),
+        id: "layout".into(),
+        value: "grid".into(),
+    };
+    let mut bare = session();
+    assert_eq!(bare.published_controls(), None);
+    assert!(bare.submit_control(submission()).is_err());
+
+    let mut contained = ContainedSession::new(session());
+    assert_eq!(contained.published_controls(), None);
+    assert!(contained.submit_control(submission()).is_err());
+    assert_eq!(contained.failure(), None, "a refusal is not a failure");
+}
