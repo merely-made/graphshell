@@ -61,6 +61,14 @@ mod tests {
     }
 }
 
+/// A listed device's keys under one label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ListedKeys {
+    pub master: [u8; 32],
+    pub author: [u8; 32],
+    pub carrier: [u8; 32],
+}
+
 /// Live graph protection. Retained epochs have exactly the personal graph's
 /// history semantics; retiring a reader cannot revoke bytes it already read.
 #[derive(Clone)]
@@ -81,6 +89,20 @@ impl PersonalGraphSeals {
     /// The persona the graph's documents list `author` under, while they do.
     pub fn listed_root(&self, author: &[u8; 32]) -> Option<[u8; 32]> {
         self.0.read().unwrap().writers.master_of(author)
+    }
+
+    /// The persona, and the author and carrier under `label`, of the listed
+    /// device whose carrier on this graph is `carrier` (persona document D98).
+    pub fn listed_keys(&self, carrier: &[u8; 32], label: &str) -> Option<ListedKeys> {
+        let state = self.0.read().unwrap();
+        state.writers.author_of_carrier(carrier)?;
+        let listed = state.writers.documents().carrier(carrier).ok()?;
+        let key = |role| listed.device().keys(role).get(label).copied();
+        Some(ListedKeys {
+            master: *listed.master(),
+            author: key(insigne::document::Role::Author)?,
+            carrier: key(insigne::document::Role::Carrier)?,
+        })
     }
 
     /// Changes with installed epochs and group membership.

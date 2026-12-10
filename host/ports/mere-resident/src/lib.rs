@@ -48,6 +48,7 @@ pub mod resident;
 pub mod resident_blob_door;
 pub mod resident_blobs;
 pub mod resident_devices;
+pub mod listed_mesh;
 pub mod resident_distillery;
 pub mod resident_events;
 pub mod resident_inference;

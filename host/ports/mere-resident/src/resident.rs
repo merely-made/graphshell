@@ -23,7 +23,7 @@ use transport::BlobScope;
 
 use crate::mesh_author_release::HeldRelease;
 use crate::resident_blobs::ResidentBlobCustody;
-use crate::resident_distillery::ResidentDistillery;
+use crate::resident_distillery::{LaneKeys, ResidentDistillery};
 use crate::resident_inference::{self, ResidentInference};
 use crate::supervisor::AppSupervisor;
 use crate::resident_mere::MereRoutes;
@@ -64,28 +64,57 @@ pub struct DjinnResident {
 pub enum MeshAuthor {
     /// Captured from the identity the resident was given.
     Resident,
-    /// Custody itself: the independently launched custodian in production.
-    Custody(Arc<dyn dramatis_resident::custody_host::ResidentCustody>),
+    /// This device's `mesh` keys in custody (persona document D98).
+    Custody(crate::sync::listed_device::ListedCustody),
+}
+
+/// A blocking custody call on a thread of its own inside a runtime, which
+/// every flavour and a `LocalSet` allow.
+fn lend_worker<T: Send>(call: impl FnOnce() -> T + Send) -> T {
+    if tokio::runtime::Handle::try_current().is_err() {
+        return call();
+    }
+    std::thread::scope(|scope| match scope.spawn(call).join() {
+        Ok(value) => value,
+        Err(panic) => std::panic::resume_unwind(panic),
+    })
 }
 
 impl MeshAuthor {
-    fn identity<P: IdentityProvider + ?Sized>(
+    fn keys<P: IdentityProvider + ?Sized>(
         &self,
         resident: &P,
-        _profile: &ProfileId,
-    ) -> Result<(Arc<dyn IdentityProvider>, String), String> {
-        let salts = distillery::InstalledAuthority::release_salts();
-        let (captured, protection) = match self {
-            Self::Resident => (HeldRelease::capture(resident, &salts), "derived keys captured from the resident's identity"),
+        profile: &ProfileId,
+    ) -> Result<(LaneKeys, String), String> {
+        let refused = |error: &dyn std::fmt::Display| format!("the Distillery mesh author: {error}");
+        match self {
+            Self::Resident => {
+                let salts = distillery::InstalledAuthority::release_salts();
+                let keys = HeldRelease::capture(resident, &salts).map_err(|e| refused(&e))?;
+                let protection = "derived keys captured from the resident's identity";
+                Ok((LaneKeys::Attested(Arc::new(keys)), protection.into()))
+            },
             // A consent petition may wait on the owner; the worker is lent.
-            Self::Custody(host) => (
-                tokio::task::block_in_place(|| HeldRelease::capture(host.as_ref(), &salts)),
-                "derived keys released by the custodian",
-            ),
-        };
-        captured
-            .map(|keys| (Arc::new(keys) as Arc<dyn IdentityProvider>, protection.to_string()))
-            .map_err(|error| format!("the Distillery mesh author: {error}"))
+            Self::Custody(listed) => lend_worker(|| {
+                let mesh = crate::listed_mesh::ListedMesh::open(listed).map_err(|e| refused(&e))?;
+                // The key a store's past checkpoints name (D102), while
+                // custody still attests it.
+                let former = listed
+                    .custody
+                    .attest(
+                        castellan_client::custody::KeySource::Persona,
+                        Some(profile),
+                        mesh::MESH_AUTHOR_SALT,
+                    )
+                    .ok()
+                    .map(|attestation| *attestation.derived());
+                let keys = LaneKeys::Listed {
+                    custody: Arc::new(mesh),
+                    former,
+                };
+                Ok((keys, "this device's mesh keys in custody".into()))
+            }),
+        }
     }
 }
 
@@ -174,12 +203,12 @@ impl DjinnResident {
         };
         let distillery = match owner.distillery {
             Some(lane) => {
-                let opened = match mesh_author.identity(identity, profile) {
-                    Ok((author, protection)) => {
+                let opened = match mesh_author.keys(identity, profile) {
+                    Ok((keys, protection)) => {
                         ResidentDistillery::open_mesh(
                             data_root,
                             profile,
-                            author,
+                            keys,
                             protection,
                             lane,
                             automatic_mesh,
@@ -278,9 +307,6 @@ impl DjinnResident {
                         row,
                         *device,
                         stages.clone(),
-                        identity
-                            .attest_derived_key(mesh::MESH_AUTHOR_SALT)
-                            .map_err(|e| e.to_string())?,
                     )
                     .await?,
             )

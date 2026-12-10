@@ -1171,8 +1171,11 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         &data_root,
         &profile_id,
         owner,
-        // The lane's mesh author: exactly its two release salts, from custody.
-        mere_resident::resident::MeshAuthor::Custody(Arc::clone(&personae)),
+        // The lane's mesh keys: this device's, in custody (persona document D98).
+        mere_resident::resident::MeshAuthor::Custody(mere_resident::sync::listed_device::ListedCustody {
+            custody: Arc::clone(&personae),
+            wallet: personae.wallet_dir().unwrap_or_else(|| data_root.clone()),
+        }),
         transport::BindIps::WILDCARD,
     )
     .await?;

@@ -273,7 +273,13 @@ async fn exercise_inner(native: bool) {
             &data,
             &profile(),
             settings,
-            mere_resident::resident::MeshAuthor::Resident,
+            // This device's mesh keys, which discovery finds listed (D98).
+            mere_resident::resident::MeshAuthor::Custody(
+                mere_resident::sync::listed_device::ListedCustody {
+                    custody: Arc::clone(identity),
+                    wallet: wallet.clone(),
+                },
+            ),
             transport::BindIps::LOOPBACK,
         )
         .await

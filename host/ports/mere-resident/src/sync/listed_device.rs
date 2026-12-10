@@ -67,13 +67,22 @@ impl ListedDevice {
         wallet: PathBuf,
         graph: [u8; 32],
     ) -> Result<Self, ListedError> {
+        Self::open_label(custody, wallet, personal_graph_device_label(graph))
+    }
+
+    /// This device under `label`, as [`Self::open`] for a graph's.
+    pub fn open_label(
+        custody: Arc<dyn ResidentCustody>,
+        wallet: PathBuf,
+        label: String,
+    ) -> Result<Self, ListedError> {
         let master = custody.master_public_key().to_bytes();
         let named = custody.device_label();
         let device = Self {
             keys: ResidentDeviceKeys::new(custody, wallet, named),
             persona: PersonaId::for_master(&master),
             master,
-            label: personal_graph_device_label(graph),
+            label,
         };
         device.documents()?;
         Ok(device)
@@ -142,10 +151,19 @@ impl ListedDevice {
             .ok_or(ListedError::Unlisted)
     }
 
-    fn author(&self) -> Result<[u8; 32], ListedError> {
+    /// The author key under the label.
+    pub fn author(&self) -> Result<[u8; 32], ListedError> {
         Ok(self
             .keys
             .author_public_key(self.persona, self.label.as_bytes())?
+            .to_bytes())
+    }
+
+    /// A signature over `bytes` by the author key, made in custody.
+    pub fn author_sign(&self, bytes: &[u8]) -> Result<[u8; 64], ListedError> {
+        Ok(self
+            .keys
+            .author_sign(self.persona, self.label.as_bytes(), bytes)?
             .to_bytes())
     }
 
