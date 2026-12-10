@@ -537,3 +537,28 @@ fn the_overmap_band_wraps_and_stops_at_its_share() {
         "no sessions, no band"
     );
 }
+
+fn bar_has_text(model: MereViewModel, label: &str) -> bool {
+    let (dom, runner) = runner(Host::new(model, 900, 600));
+    let dom = dom.borrow();
+    text(&dom, runner.root()).contains(label)
+}
+
+#[test]
+fn a_bar_with_no_layouts_draws_no_layout_group() {
+    let mut empty = model();
+    empty.layouts.clear();
+    let (dom, bare) = runner(Host::new(empty, 900, 600));
+    assert!(find(&dom.borrow(), bare.root(), "aria-label", "Layout").is_none());
+    let (dom, full) = runner(Host::new(model(), 900, 600));
+    assert!(find(&dom.borrow(), full.root(), "aria-label", "Layout").is_some());
+}
+
+#[cfg(feature = "front-canvas")]
+#[test]
+fn the_fit_button_is_drawn_unless_the_host_withholds_it() {
+    assert!(bar_has_text(model(), "Fit graph"));
+    let mut withheld = model();
+    withheld.hide_fit = true;
+    assert!(!bar_has_text(withheld, "Fit graph"));
+}

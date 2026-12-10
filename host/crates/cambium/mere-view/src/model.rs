@@ -20,6 +20,9 @@ pub struct MereViewModel {
     /// Hide the duplicate graph when the host's editing canvas shows it.
     /// Session and archive controls still mount in this same component.
     pub hide_graph: bool,
+    /// Withhold the bar's `Fit graph` button: the host publishes it as a
+    /// control of its own. Off draws the button as before.
+    pub hide_fit: bool,
     /// Archive readings and operations advertised by the host, if available.
     pub archive: Option<ArchiveModel>,
     /// Where the sessions and archives show: beside the graph, as an overmap

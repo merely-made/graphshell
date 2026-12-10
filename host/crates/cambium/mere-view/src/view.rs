@@ -483,7 +483,7 @@ where
 
     let mut actions: Vec<MereViewElement<State, Action>> = Vec::new();
     #[cfg(feature = "front-canvas")]
-    if !model.hide_graph && !model.graph.nodes.is_empty() {
+    if !model.hide_graph && !model.hide_fit && !model.graph.nodes.is_empty() {
         actions.push(Box::new(button("Fit graph", move |s: &mut State, _| _change(s, MereViewEvent::Fit))));
     }
     for action in &model.actions {
@@ -515,14 +515,16 @@ where
             )
         })
         .collect();
-    let layouts = el::<_, State, Action>("div", layouts)
-        .attr("class", "mere-view-layouts")
-        .attr("role", "group")
-        .attr("aria-label", "Layout");
-
-    Box::new(
-        el::<_, State, Action>("div", (title, actions, layouts)).attr("class", "mere-view-bar"),
-    )
+    let mut bar: Vec<MereViewElement<State, Action>> = vec![Box::new(title), Box::new(actions)];
+    if !layouts.is_empty() {
+        bar.push(Box::new(
+            el::<_, State, Action>("div", layouts)
+                .attr("class", "mere-view-layouts")
+                .attr("role", "group")
+                .attr("aria-label", "Layout"),
+        ));
+    }
+    Box::new(el::<_, State, Action>("div", bar).attr("class", "mere-view-bar"))
 }
 
 #[cfg(feature = "front-canvas")]
