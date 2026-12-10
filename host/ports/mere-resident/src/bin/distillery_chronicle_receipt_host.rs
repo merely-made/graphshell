@@ -136,7 +136,7 @@ fn chronicle_binding_receipt(observer: &ChronicleObserver) -> Result<String, Str
         .map_err(|error| format!("read Distillery W0 fixture: {error}"))?;
     let fixture_board = JobBoard::fold_from_snapshot(
         [0xd1; 32],
-        &JobBoardSnapshot { jobs: fixture.jobs },
+        &JobBoardSnapshot { jobs: fixture.jobs, devices: None },
         std::iter::empty(),
     );
     let distillery = ChronicleEndpoint::new_at_tick(
