@@ -46,6 +46,15 @@ or slot styles for the application's ornament. The title and ornament reserve
 the native title-bar inset and form a drag region; interactive content belongs
 in actions or captions, which exclude dragging. There is no second theme model.
 
+Every colour, font and size in `SHELL_CSS`, `TITLE_BAR_CSS` and
+`INSTRUMENT_CSS` is a control token, `--cambium-<control>-<part>`, listed as
+data in `cambium::CONTROL_TOKENS`. Set a token on any ancestor to override it
+(`control_token_overrides` writes the rule). Unset, it follows the older
+`--shell-*`, `--workspace-*`, `--titlebar-*` or `--scope-field-*` variable if a
+host sets one, then the Tabard theme value, then the literal used before
+tokens. The build refuses raw colours and sizes in those sheets. See the
+control tokens doc (`graphshell/design_docs/cambium_docs/technical_architecture/control-tokens.md`).
+
 Desktop products use `platform_window_frame()` for a themed row on Windows, Linux
 and macOS. An independent event loop can use `frame_window_attributes(frame)`
 to open a matching native window. For a native app frame, pass `platform_caption_controls(&commands, &labels)`
