@@ -13,6 +13,7 @@ pub const SHELL: ControlSheet = ControlSheet {
     prefix: CAMBIUM_PREFIX,
     legacy_prefixes: &LEGACY_PREFIXES,
     drawn_selectors: &DRAWN_SELECTORS,
+    measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
         Length "shell-toolbar-gap" [] => "var(--tabard-space-1, 2px)";
         Length "shell-toolbar-padding" [] => "var(--tabard-space-2, 3px) var(--tabard-space-3, 6px)";

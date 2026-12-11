@@ -13,6 +13,7 @@ pub const WORKSPACE: ControlSheet = ControlSheet {
     prefix: CAMBIUM_PREFIX,
     legacy_prefixes: &LEGACY_PREFIXES,
     drawn_selectors: &DRAWN_SELECTORS,
+    measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
         Color "workspace-text" ["--workspace-ink"] => "var(--tabard-color-text)";
         Color "workspace-background" ["--workspace-canvas"] => "var(--tabard-color-bg)";

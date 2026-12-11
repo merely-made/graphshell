@@ -13,6 +13,7 @@ pub mod native_host;
 #[cfg(feature = "host-previews")]
 pub mod preview_bindings;
 
+pub mod control_sheets;
 pub mod fonts;
 mod graph;
 mod interchange;
@@ -55,7 +56,7 @@ pub fn workshop_stylesheet_with_frame(frame_stylesheet: &str) -> String {
         WORKSHOP_CSS,
         frame_stylesheet,
         cambium::INSTRUMENT_CSS,
-        include_str!("instrument.css")
+        include_str!(concat!(env!("OUT_DIR"), "/instrument.css"))
     )
 }
 

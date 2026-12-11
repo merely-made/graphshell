@@ -13,6 +13,7 @@ pub const GRAPH_CANVAS: ControlSheet = ControlSheet {
     prefix: CAMBIUM_PREFIX,
     legacy_prefixes: &LEGACY_PREFIXES,
     drawn_selectors: &DRAWN_SELECTORS,
+    measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
         Color "graph-swatch-background" [] => "rgba(127, 127, 127, 0.06)";
         Color "graph-swatch-border" [] => "rgba(127, 127, 127, 0.28)";

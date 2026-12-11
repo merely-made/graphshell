@@ -19,7 +19,7 @@ A value is taken from the first layer that sets it.
    rule and refuses names outside the table and values that are not a single
    CSS value.
 2. **Old variable.** Where a sheet already read `--shell-*`, `--workspace-*`,
-   `--titlebar-*`, `--scope-field-*` or `--menu-*`, that variable still sets the token.
+   `--titlebar-*`, `--scope-field-*`, `--menu-*` or `--syntax-*`, that variable still sets the token.
    Hosts written before control tokens keep working unchanged.
 3. **Theme value.** The token's default is a Tabard value: a colour
    (`--tabard-color-*`), a font (`--tabard-font-*`) or a measure
@@ -51,7 +51,7 @@ Cambium's sheets are `cambium::CONTROL_SHEETS`, declared under
 `host/crates/cambium/cambium/src/control_sheets/`: `sheets.rs` lists them, and
 each sheet has its own table file (`shell.rs`, `title_bar.rs`, `workspace.rs`, `command_menu_bar.rs`,
 `status_bar.rs`, `backdrop_scene.rs`, `frisket.rs`, `graph_canvas.rs`,
-`projection_table.rs`),
+`projection_table.rs`, `highlight.rs`),
 one line per token:
 
 ```text
@@ -69,6 +69,22 @@ generated from these tables; neither exists yet.
 A token carries its owner's prefix. Cambium's controls use `--cambium-`. A
 sheet owned by an app or a port uses that owner's name, for example
 `--turnstone-<control>-<part>`. The prefix is a field of the sheet.
+
+Owners so far: `--cambium-` (Cambium, ten sheets), `--mere-view-` (mere-view),
+`--dramatis-pane-` (the Dramatis pane), `--mere-panel-` (the Mere panel port)
+and `--workshop-` (the Tabard workshop port; a prefix may not begin with
+`--tabard-`, which is reserved for theme values). Each owner has its own
+`src/control_sheets/sheets.rs`, a `build.rs` that calls
+`control_tokens::build_sheets`, and, for libraries, a public `control_sheets`
+module with `CONTROL_SHEETS`.
+
+## Measured selectors
+
+Some spacing is arithmetic, not style: mere-view's Rust code computes card,
+container and popover heights from the same paddings and gaps its sheet
+declares. A token there would let an override break the layout. A sheet lists
+such selectors in `measured_selectors`; padding, gap and minimum height stay
+raw under them. Font sizes and corner radii are still tokens.
 
 ## The rule, and where it is enforced
 
@@ -151,10 +167,12 @@ regular density). A host that does not publish them sees none.
 - No settings rows are generated from the token list. `surface-api` setting
   values have no colour or length kind.
 - Control tokens are not in the DTCG export.
-- `highlight.rs` (syntax colours), the view crates, `component_catalog.css`
-  (`--catalog-*`), `mere-panel`'s `panel.css`, and Turnstone's `--gs-*`
-  variables.
+- `component_catalog.css` (`--catalog-*`; it is to load the real sheets
+  instead) and Turnstone's own sheets.
 - The motion scale has no reader in any sheet.
+- `highlighted_code` still sets `--syntax-<role>` inline from the palette it
+  derives, so its colours do not follow the theme sheet. Other users of
+  `SYNTAX_HIGHLIGHT_CSS` follow `--tabard-syntax-<role>` when they set nothing.
 - Layout-only sheets (`POPOVER_CSS`, `RESIZE_HANDLE_CSS`, `FOLD_ROWS_CSS`,
   `WORKSPACE_CSS`) hold no colour, font or spacing and are not control sheets.
 - The graph swatch's translucent greys and the menu shadow default to their

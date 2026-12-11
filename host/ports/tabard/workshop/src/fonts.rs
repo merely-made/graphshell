@@ -251,7 +251,8 @@ pub fn font_role_view(state: &FontRoleEditor) -> FontRoleView {
             .attr("aria-label", "Font roles"),
     )
 }
-pub const FONT_ROLE_CSS: &str = ".tabard-font-role { display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0; } .tabard-font-role > span { width:90px; } .tabard-font-family-input { display:block;min-width:160px;min-height:30px;padding:5px 8px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit; }";
+/// The font-role editor sheet. Its sizes are control tokens (`--workshop-*`).
+pub const FONT_ROLE_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/font_role.css"));
 
 #[cfg(test)]
 mod tests {

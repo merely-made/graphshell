@@ -11,8 +11,8 @@
 pub const CAMBIUM_PREFIX: &str = "--cambium-";
 
 /// Variable prefixes from before control tokens.
-pub const LEGACY_PREFIXES: [&str; 5] =
-    ["--shell-", "--workspace-", "--titlebar-", "--scope-field-", "--menu-"];
+pub const LEGACY_PREFIXES: [&str; 6] =
+    ["--shell-", "--workspace-", "--titlebar-", "--scope-field-", "--menu-", "--syntax-"];
 
 /// Selectors whose corner radii draw a mark and are not design decisions.
 pub const DRAWN_SELECTORS: [&str; 7] = [
@@ -25,6 +25,9 @@ pub const DRAWN_SELECTORS: [&str; 7] = [
     ".radio-indicator",
 ];
 
+/// Selectors whose padding and gaps this crate's layout code counts with.
+pub const MEASURED_SELECTORS: [&str; 0] = [];
+
 include!("shell.rs");
 include!("title_bar.rs");
 include!("workspace.rs");
@@ -34,6 +37,7 @@ include!("backdrop_scene.rs");
 include!("frisket.rs");
 include!("graph_canvas.rs");
 include!("projection_table.rs");
+include!("highlight.rs");
 
 /// Every control stylesheet of this crate.
 pub const CONTROL_SHEETS: &[&ControlSheet] = &[
@@ -46,4 +50,5 @@ pub const CONTROL_SHEETS: &[&ControlSheet] = &[
     &FRISKET,
     &GRAPH_CANVAS,
     &PROJECTION_TABLE,
+    &HIGHLIGHT,
 ];

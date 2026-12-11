@@ -13,6 +13,7 @@ pub const FRISKET: ControlSheet = ControlSheet {
     prefix: CAMBIUM_PREFIX,
     legacy_prefixes: &LEGACY_PREFIXES,
     drawn_selectors: &DRAWN_SELECTORS,
+    measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
         Length "frisket-tabbar-padding" [] => "var(--tabard-space-2, 4px) var(--tabard-space-1, 2px) 0 var(--tabard-space-1, 2px)";
         Color "frisket-tabbar-background" [] => "var(--tabard-color-surface, #33333a)";

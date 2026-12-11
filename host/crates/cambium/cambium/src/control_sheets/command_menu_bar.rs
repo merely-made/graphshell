@@ -13,6 +13,7 @@ pub const COMMAND_MENU_BAR: ControlSheet = ControlSheet {
     prefix: CAMBIUM_PREFIX,
     legacy_prefixes: &LEGACY_PREFIXES,
     drawn_selectors: &DRAWN_SELECTORS,
+    measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
         Length "menu-bar-item-padding" [] => "var(--tabard-space-3, 5px) var(--tabard-space-5, 10px)";
         Length "menu-bar-menu-padding" [] => "var(--tabard-space-2, 4px)";

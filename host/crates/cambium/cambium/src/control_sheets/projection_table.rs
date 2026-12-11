@@ -13,6 +13,7 @@ pub const PROJECTION_TABLE: ControlSheet = ControlSheet {
     prefix: CAMBIUM_PREFIX,
     legacy_prefixes: &LEGACY_PREFIXES,
     drawn_selectors: &DRAWN_SELECTORS,
+    measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
         Length "projection-table-gap" [] => "var(--tabard-space-3, 6px)";
         Length "projection-table-header-cell-padding" [] => "var(--tabard-space-2, 4px) var(--tabard-space-4, 8px)";

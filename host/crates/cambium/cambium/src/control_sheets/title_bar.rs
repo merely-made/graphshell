@@ -13,6 +13,7 @@ pub const TITLE_BAR: ControlSheet = ControlSheet {
     prefix: CAMBIUM_PREFIX,
     legacy_prefixes: &LEGACY_PREFIXES,
     drawn_selectors: &DRAWN_SELECTORS,
+    measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
         Length "title-bar-gap" ["--titlebar-gap"] => "var(--tabard-space-5, 10px)";
         Length "title-bar-area-height" ["--titlebar-area-height"] => "0px";

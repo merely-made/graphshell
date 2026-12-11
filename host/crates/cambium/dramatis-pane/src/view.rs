@@ -201,17 +201,6 @@ where
     hooks
 }
 
-/// The pane's stylesheet. Hosts append it to their own.
-pub const SHEET: &str = r#"
-.dramatis-pane { padding: 16px; }
-.dramatis-pane .contents { max-width: 820px; margin: 0 auto; }
-.dramatis-pane h2 { font-size: 20px; margin: 8px 0 12px; }
-.dramatis-pane h3 { font-size: 17px; margin: 0 0 8px; }
-.dramatis-pane p { line-height: 1.5; margin: 8px 0; overflow-wrap: anywhere; }
-.dramatis-pane button { margin: 6px 10px 6px 0; padding: 10px 16px; border: 1px solid #76766b; border-radius: 6px; }
-.dramatis-pane button:focus-visible { outline: 3px solid #315e75; outline-offset: 2px; }
-.dramatis-pane button[aria-disabled="true"] { opacity: 0.6; }
-.dramatis-pane button[aria-pressed="true"] { border-color: #8cb4de; }
-.dramatis-pane .card { border: 1px solid #c6c6b6; border-radius: 8px; padding: 16px; margin: 12px 0; }
-.dramatis-pane .dramatis-refusal { color: #f0b35a; }
-"#;
+/// The pane's stylesheet. Hosts append it to their own. Its colours and sizes
+/// are control tokens, `--dramatis-pane-<control>-<part>`.
+pub const SHEET: &str = include_str!(concat!(env!("OUT_DIR"), "/dramatis_pane.css"));

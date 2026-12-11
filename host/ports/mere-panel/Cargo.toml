@@ -16,5 +16,8 @@ pandect.workspace = true
 serde_json.workspace = true
 sprigging.workspace = true
 
+[build-dependencies]
+control-tokens = { workspace = true }
+
 [lints]
 workspace = true

@@ -1,0 +1,6 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+.tabard-font-role { display: flex; flex-wrap: wrap; align-items: center; gap: var(--workshop-font-role-gap); margin: 8px 0; }
+.tabard-font-role > span { width:90px; }
+.tabard-font-family-input { display: block; min-width: 160px; min-height: var(--workshop-font-family-input-min-height); padding: var(--workshop-font-family-input-padding); border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; }

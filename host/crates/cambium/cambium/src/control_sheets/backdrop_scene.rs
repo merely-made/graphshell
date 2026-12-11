@@ -13,6 +13,7 @@ pub const BACKDROP_SCENE: ControlSheet = ControlSheet {
     prefix: CAMBIUM_PREFIX,
     legacy_prefixes: &LEGACY_PREFIXES,
     drawn_selectors: &DRAWN_SELECTORS,
+    measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
         Length "backdrop-scene-bar-gap" [] => "var(--tabard-space-3, 6px)";
         Length "backdrop-scene-bar-padding" [] => "var(--tabard-space-4, 8px) var(--tabard-space-5, 12px)";

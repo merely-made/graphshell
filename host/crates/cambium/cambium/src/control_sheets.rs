@@ -4,9 +4,8 @@
 
 //! Cambium's control stylesheets and their tokens.
 //!
-//! Every colour, font and size in [`SHELL_CSS`](crate::SHELL_CSS),
-//! [`TITLE_BAR_CSS`](crate::TITLE_BAR_CSS) and
-//! [`INSTRUMENT_CSS`](crate::INSTRUMENT_CSS) is a control token,
+//! Every colour, font and size in Cambium's control stylesheets is a control
+//! token,
 //! `--cambium-<control>-<part>`, listed as data in [`CONTROL_SHEETS`]. The
 //! model, the rule and the build step are the `control_tokens` crate's; the
 //! build script runs them over these sheets.
@@ -65,7 +64,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 279);
+        assert_eq!(seen.len(), 296);
     }
 
     #[test]

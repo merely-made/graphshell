@@ -11,6 +11,7 @@ const SHEET: ControlSheet = ControlSheet {
     prefix: "--demo-",
     legacy_prefixes: &["--old-"],
     drawn_selectors: &[".card-mark"],
+    measured_selectors: &[".card-measured"],
     tokens: control_tokens![
         Color "card-background" ["--old-surface"] => "var(--tabard-color-surface, #17232b)";
         Length "card-padding" [] => "var(--tabard-space-2, 3px) var(--tabard-space-3, 6px)";
@@ -72,6 +73,16 @@ fn drawn_marks_legacy_aliases_and_unsized_properties_are_allowed() {
          .x {{ --old-ink: var(--tabard-color-text); padding:0; margin:4px; color:currentColor; }}"
     );
     assert_eq!(check_control_stylesheet(&allowed, &SHEET), Ok(()));
+}
+
+#[test]
+fn measured_selectors_keep_raw_spacing_but_not_raw_type_or_corners() {
+    let measured = format!("{CSS} .card-measured {{ padding:8px; gap:4px; min-height:30px; }}");
+    assert_eq!(check_control_stylesheet(&measured, &SHEET), Ok(()));
+    for property in ["font-size:12px", "border-radius:4px"] {
+        let refused = format!("{CSS} .card-measured {{ {property}; }}");
+        assert!(check_control_stylesheet(&refused, &SHEET).is_err(), "{property}");
+    }
 }
 
 #[test]

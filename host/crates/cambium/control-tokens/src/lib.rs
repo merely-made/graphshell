@@ -93,6 +93,10 @@ pub struct ControlSheet {
     pub legacy_prefixes: &'static [&'static str],
     /// Selectors whose corner radii draw a mark and are not design decisions.
     pub drawn_selectors: &'static [&'static str],
+    /// Selectors whose padding, gap and minimum height the crate's own code
+    /// computes layout with. A token there would let an override break that
+    /// arithmetic, so those lengths stay raw.
+    pub measured_selectors: &'static [&'static str],
     /// Its tokens, in stylesheet order.
     pub tokens: &'static [ControlToken],
 }
@@ -270,6 +274,7 @@ fn check_declarations(
     errors: &mut Vec<String>,
 ) {
     let drawn = sheet.drawn_selectors.iter().any(|mark| selector.contains(mark));
+    let measured = sheet.measured_selectors.iter().any(|mark| selector.contains(mark));
     let selector = selector.split_whitespace().collect::<Vec<_>>().join(" ");
     let start = sheet.reference_start();
     for declaration in body.split(';') {
@@ -306,7 +311,9 @@ fn check_declarations(
                 ));
             }
         }
-        let sized = SIZED_PROPERTIES.contains(&property) && !(drawn && property == "border-radius");
+        let exempt = (drawn && property == "border-radius")
+            || (measured && property != "border-radius" && property != "font-size");
+        let sized = SIZED_PROPERTIES.contains(&property) && !exempt;
         if sized && has_raw_length(value, &start) {
             errors.push(format!("{selector}: {property} holds a raw length ({value})"));
         }

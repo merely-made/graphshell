@@ -39,6 +39,7 @@ gloss = [
 ]
 
 [dependencies]
+control-tokens = { workspace = true }
 platen = { path = "../../platen/platen", default-features = false, optional = true }
 cambium = { workspace = true }
 # Graph-only layouts by strategy id, over a kernel graph built from the model,
@@ -77,6 +78,9 @@ cambium-desktop = { workspace = true }
 genet-scripted-dom = { workspace = true }
 taproot = { workspace = true, features = ["image-decode"] }
 layout_dom_api = { workspace = true }
+
+[build-dependencies]
+control-tokens = { workspace = true }
 
 [lints]
 workspace = true

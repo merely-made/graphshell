@@ -7,10 +7,10 @@
   check its own sheets). `SHELL_CSS`, `TITLE_BAR_CSS`,
   `INSTRUMENT_CSS`, `COMMAND_MENU_BAR_CSS`, `STATUS_BAR_CSS`,
   `BACKDROP_SCENE_CSS`, `FRISKET_CSS`, `GRAPH_CANVAS_SWATCH_CSS` and
-  `PROJECTION_TABLE_CSS` now read one `--cambium-<control>-<part>` property for
-  each colour, font and size they use (279 tokens, listed as data in
+  `PROJECTION_TABLE_CSS` and `SYNTAX_HIGHLIGHT_CSS` now read one `--cambium-<control>-<part>` property for
+  each colour, font and size they use (296 tokens, listed as data in
   `CONTROL_SHEETS`, one table per sheet). An unset token falls back to the older `--shell-*`,
-  `--workspace-*`, `--titlebar-*`, `--scope-field-*` or `--menu-*` variable where one
+  `--workspace-*`, `--titlebar-*`, `--scope-field-*`, `--menu-*` or `--syntax-*` variable where one
   existed, then to a Tabard theme value, then to the literal the sheet used
   before, so a host that sets nothing new looks the same. Two visible
   changes: shell, menu and frisket surfaces that used fixed colours now follow
@@ -21,6 +21,10 @@
   `RESIZE_HANDLE_CSS`, `FOLD_ROWS_CSS` and `WORKSPACE_CSS` hold layout only
   and stay as they were.
   `control_token_overrides` writes the override rule for an app or a person.
+- `control-tokens`: `ControlSheet::measured_selectors` names selectors whose
+  padding, gap and minimum height the owner's code computes with; those stay
+  raw. mere-view, the Dramatis pane, the Mere panel and the Tabard workshop
+  declare their own sheets under their own prefixes.
 - Add `InputVector::changed_since`, the dependencies new or changed against a
   previous vector (by source, owner incarnation and domain), and
   `CompositionInputQueue::has_gap`, true once mutation records were dropped or
