@@ -40,7 +40,7 @@ pub use provider::{
 };
 
 #[cfg(feature = "goal-surface-view")]
-pub use fleece::retained_traversal::RetainedTraversalReceipt;
+pub use gather::retained_traversal::RetainedTraversalReceipt;
 #[cfg(feature = "goal-surface-view")]
 pub use model::{
     Budgets, CONTEXT_CHARS, GoalRunView, MAX_SNIPPETS, ModelPick, ModelRun, ModelVisit, Outcome,

@@ -56,7 +56,7 @@ scripted = [
     "dep:genet-scripted",
     "dep:genet-runtime", "dep:script-engine-api",
     "dep:genet-bole",
-    "dep:fleece",
+    "dep:gather",
 ]
 # Compatibility feature spelling; the scripted route is already Livery/Buckram.
 livery-scripted = ["scripted", "genet-documents/livery-scripted"]
@@ -162,7 +162,7 @@ paint_list_render = { workspace = true, optional = true }
 
 # The render-free extraction lane: extract a PageExtract from the live post-JS DOM
 # (the headless-scripted-DOM scrape path for SPAs). Depends only on layout-dom-api.
-fleece = { workspace = true, optional = true }
+gather = { workspace = true, optional = true }
 genet-winit = { workspace = true, optional = true }
 # Spec `data:` URL decoding for the LocalFetcher (percent-encoded + base64 bodies).
 

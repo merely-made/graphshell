@@ -31,9 +31,9 @@ flip = ["dep:inker"]
 https-blobs = ["dep:eidetic", "dep:ureq"]
 iroh-blobs = ["dep:eidetic", "dep:transport"]
 # Fleece's crawl seam over the single-hop crawler transport (engine split P1).
-fleece-crawl = ["dep:fleece", "fleece/crawl"]
+fleece-crawl = ["dep:gather", "gather/crawl"]
 # Explicit single-page capture for a host that submits kept text to a resident.
-kept-page = ["dep:fleece", "fleece/article", "dep:eidetic"]
+kept-page = ["dep:gather", "gather/article", "dep:eidetic"]
 
 peer-editions = ["actor", "dep:mere-ipfs-reader", "dep:genet-document-resources", "dep:genet-static-dom", "dep:serde"]
 
@@ -76,7 +76,7 @@ workspace = true
 bytes = "1"
 ureq = { version = "3.5", default-features = false, features = ["rustls"], optional = true }
 transport = { workspace = true, optional = true }
-fleece = { workspace = true, optional = true }
+gather = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 transport = { workspace = true, features = ["test-identity"] }

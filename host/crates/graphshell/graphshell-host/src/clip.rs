@@ -12,7 +12,7 @@
 //! `ClippedFrom` belongs to the clip and source resources and is projected onto
 //! their browsing surfaces by the graph's public relation read APIs.
 
-use fleece::clip::{ClipFragment, clip_title};
+use gather::clip::{ClipFragment, clip_title};
 use incipit::forme::GraphMemberId;
 use kernel::graph::{Graph, NodeKey};
 use kernel::types::{ImageRef, ImageRole};
@@ -89,7 +89,7 @@ mod tests {
     fn clip_insertion_keeps_receiving_format_relation_and_thumbnail() {
         let mut graph = Graph::new();
         let source = graph.add_node("gemini://example.test/post".to_string(), Default::default());
-        let clip = fleece::clip::fragment_from_text(
+        let clip = gather::clip::fragment_from_text(
             "gemini://example.test/post",
             Some("Interesting bit".into()),
             "A useful paragraph.",

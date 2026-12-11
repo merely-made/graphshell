@@ -10,7 +10,7 @@
 use super::model::{ModelPick, ModelVisit};
 use eidetic::models::recall::RecallSourceId;
 use eidetic_search::goal_model::{ModelAssessRule, ModelAssessment, ModelSelection, ModelStatus, SelectionWinner};
-use fleece::retained_traversal::SelectionTrace;
+use gather::retained_traversal::SelectionTrace;
 
 /// A cosine in thousandths as a decimal, `0.312`.
 pub fn score(milli: i16) -> String {

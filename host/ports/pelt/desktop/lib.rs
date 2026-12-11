@@ -150,6 +150,6 @@ pub use script_runtime_api::CookieProvider;
 // The headless-scripted-DOM scrape (`ScriptedDocument::extract`) returns these; re-export
 // so the host names the post-JS extract without exposing its scripted runtime. (Phase 4.)
 #[cfg(feature = "scripted")]
-pub use fleece::{Article, Block as ArticleBlock, Heading, Inline, Link, Metadata, PageExtract};
+pub use gather::{Article, Block as ArticleBlock, Heading, Inline, Link, Metadata, PageExtract};
 #[cfg(all(feature = "present", feature = "scripted"))]
 pub use scripted_viewer::run_scripted_viewer;

@@ -198,14 +198,14 @@ registry = { package = "mere-registry", path = "crates/system/registry", default
 # The engine-management family moved to genet 2026-07-10, came back on
 # 2026-09-03 under the platform boundary plan's P3, and left for
 # merely-made/inker on 2026-11-07 (engine split plan, P1), with the smolweb
-# lane, knot-editor-host, the document lanes, page-load, fleece and script-didge.
+# lane, knot-editor-host, the document lanes, page-load, gather and script-didge.
 inker = { version = ">=0.1.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
 document-canvas = { version = "0.1.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 # `default-features = false` belongs on this declaration: the external
 # knot-editor opts back into `html-fragment` explicitly.
 nematic = { version = ">=0.1.1", git = "https://github.com/merely-made/inker.git", branch = "main", default-features = false }
 fleece-extract = { package = "fleece", version = "0.5.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
-fleece = { package = "mere-fleece", version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
+gather = { package = "mere-gather", version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
 genet-text = { version = ">=0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 illume = { version = ">=0.0.3", git = "https://github.com/merely-made/inker.git", branch = "main" }
 # ─── Landed from genet 2026-09-03 (platform boundary plan, P2) ──────────────

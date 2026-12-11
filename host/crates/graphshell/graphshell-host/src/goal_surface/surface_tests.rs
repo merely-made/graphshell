@@ -10,7 +10,7 @@ use crate::goal_surface::{RetainedPages, resource_of, source_id};
 use periplus::resource_id;
 use eidetic::models::recall::{RecallSourceId, RecallSourceKind};
 use eidetic_search::goal::GoalVerdict;
-use fleece::retained_traversal::{RetainedProvider, RetainedStop};
+use gather::retained_traversal::{RetainedProvider, RetainedStop};
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use layout_dom_api::{LayoutDom, LocalName, Namespace};
 use std::{cell::RefCell, rc::Rc};
@@ -145,7 +145,7 @@ fn ordinary_path_needs_no_model_and_a_run_changes_nothing() {
 
 #[test]
 fn a_named_version_is_cited_and_an_unheld_one_is_reported_as_mismatch() {
-    use fleece::retained_traversal::{RetainedLimits, RetainedSeed, run_retained_traversal};
+    use gather::retained_traversal::{RetainedLimits, RetainedSeed, run_retained_traversal};
     let pages = pages();
     let v1 = eidetic::Hash::of(STARTER_V1.as_bytes()).to_hex();
     let run = |version: &str| {

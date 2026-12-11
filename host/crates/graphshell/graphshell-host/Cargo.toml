@@ -89,8 +89,8 @@ coop = [
 goal-surface = [
     "dep:eidetic",
     "dep:periplus",
-    "dep:fleece",
-    "fleece/retained-traversal",
+    "dep:gather",
+    "gather/retained-traversal",
     "dep:kernel",
     "dep:muniment",
     "dep:uuid",
@@ -161,8 +161,8 @@ pinned-shacl = [
 # Graph insertion for a Fleece clip (engine split D100): `clip::write_clip_node`
 # records the clip and its relation to the source node. Beside the goal surface.
 clip = [
-    "dep:fleece",
-    "fleece/clip",
+    "dep:gather",
+    "gather/clip",
     "dep:incipit",
     "incipit/arrangement",
     "dep:kernel",
@@ -200,7 +200,7 @@ eidetic = { workspace = true, optional = true }
 graphshell-door = { workspace = true, optional = true }
 kernel = { workspace = true, optional = true }
 periplus = { workspace = true, optional = true }
-fleece = { workspace = true, optional = true }
+gather = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
 muniment = { workspace = true, optional = true }
 pollster = { version = "1", optional = true }
