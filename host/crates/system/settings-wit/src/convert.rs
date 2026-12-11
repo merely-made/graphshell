@@ -9,7 +9,8 @@
 use mere_surface_api::settings::{
     CommittedSettingsWrite, RevisionedSettingSpec, RevisionedSettingsSnapshot,
     RevisionedSettingsWriteRequest, RevisionedWriteOutcome, SettingControl, SettingMovement,
-    SettingMutability, SettingOption, SettingScope, SettingSecurity, SettingSpec, SettingValue,
+    SettingColor, SettingLength, SettingLengthUnit, SettingMutability, SettingOption, SettingScope,
+    SettingSecurity, SettingSpec, SettingValue,
     SettingsDomainRevision, SettingsOwnerIncarnation, SettingsRevisionDomain,
     SettingsRevisionGuard, SettingsStorageFailure, SettingsUnavailable, SettingsValidationFailure,
 };
@@ -97,6 +98,35 @@ fn value(v: &SettingValue) -> w::Value {
         SettingValue::Integer(i) => w::Value::Integer(*i),
         SettingValue::Number(n) => w::Value::Number(*n),
         SettingValue::Text(t) => w::Value::Text(t.clone()),
+        SettingValue::Color(c) => w::Value::Color(w::Color {
+            red: c.red,
+            green: c.green,
+            blue: c.blue,
+            alpha: c.alpha,
+        }),
+        SettingValue::Length(l) => w::Value::Length(w::Length {
+            value: l.value,
+            unit: unit(l.unit),
+        }),
+        SettingValue::Unset => w::Value::Unset,
+    }
+}
+
+fn unit(u: SettingLengthUnit) -> w::LengthUnit {
+    match u {
+        SettingLengthUnit::Px => w::LengthUnit::Px,
+        SettingLengthUnit::Rem => w::LengthUnit::Rem,
+        SettingLengthUnit::Em => w::LengthUnit::Em,
+        SettingLengthUnit::Percent => w::LengthUnit::Percent,
+    }
+}
+
+fn native_unit(u: w::LengthUnit) -> SettingLengthUnit {
+    match u {
+        w::LengthUnit::Px => SettingLengthUnit::Px,
+        w::LengthUnit::Rem => SettingLengthUnit::Rem,
+        w::LengthUnit::Em => SettingLengthUnit::Em,
+        w::LengthUnit::Percent => SettingLengthUnit::Percent,
     }
 }
 
@@ -106,6 +136,17 @@ fn native_value(v: w::Value) -> SettingValue {
         w::Value::Integer(i) => SettingValue::Integer(i),
         w::Value::Number(n) => SettingValue::Number(n),
         w::Value::Text(t) => SettingValue::Text(t),
+        w::Value::Color(c) => SettingValue::Color(SettingColor {
+            red: c.red,
+            green: c.green,
+            blue: c.blue,
+            alpha: c.alpha,
+        }),
+        w::Value::Length(l) => SettingValue::Length(SettingLength {
+            value: l.value,
+            unit: native_unit(l.unit),
+        }),
+        w::Value::Unset => SettingValue::Unset,
     }
 }
 
@@ -127,6 +168,18 @@ fn control(c: &SettingControl) -> w::Control {
             step: *step,
         }),
         SettingControl::Text => w::Control::Text,
+        SettingControl::Color => w::Control::Color,
+        SettingControl::Length {
+            min,
+            max,
+            step,
+            units,
+        } => w::Control::Length(w::LengthRange {
+            min: *min,
+            max: *max,
+            step: *step,
+            units: units.iter().copied().map(unit).collect(),
+        }),
     }
 }
 
@@ -148,6 +201,13 @@ fn native_control(c: w::Control) -> SettingControl {
             step: r.step,
         },
         w::Control::Text => SettingControl::Text,
+        w::Control::Color => SettingControl::Color,
+        w::Control::Length(r) => SettingControl::Length {
+            min: r.min,
+            max: r.max,
+            step: r.step,
+            units: r.units.into_iter().map(native_unit).collect(),
+        },
     }
 }
 
@@ -338,5 +398,40 @@ pub fn native_outcome(o: w::WriteOutcome) -> RevisionedWriteOutcome {
                 message: format!("denied: {}", r.message),
             },
         },
+    }
+}
+
+#[cfg(test)]
+mod typed_tests {
+    use super::*;
+
+    #[test]
+    fn colour_length_and_unset_cross_the_wire_unchanged() {
+        for v in [
+            SettingValue::Color(SettingColor {
+                red: 0x17,
+                green: 0x23,
+                blue: 0x2b,
+                alpha: 0x80,
+            }),
+            SettingValue::Length(SettingLength {
+                value: 0.5,
+                unit: SettingLengthUnit::Rem,
+            }),
+            SettingValue::Unset,
+        ] {
+            assert_eq!(native_value(value(&v)), v);
+        }
+        for c in [
+            SettingControl::Color,
+            SettingControl::Length {
+                min: Some(0.0),
+                max: None,
+                step: Some(0.25),
+                units: SettingLengthUnit::ALL.to_vec(),
+            },
+        ] {
+            assert_eq!(native_control(control(&c)), c);
+        }
     }
 }

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Settings rows edit colours and lengths. `setting_row` and
+  `setting_row_managed` show a text field for `SettingControl::Color`
+  (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) and `SettingControl::Length` (a
+  number and a unit; a bare number takes the control's first unit). Empty
+  text is `SettingValue::Unset`, shown with the hint "Follows the theme".
+  Text the control does not admit is never recorded or applied: the row
+  keeps the value it had. Needs `mere-surface-api` 0.3.0.
 - Add control tokens (`cambium::control_sheets`, over the new `control-tokens`
   crate, which holds the model, the rule and the build step so any crate can
   check its own sheets). `SHELL_CSS`, `TITLE_BAR_CSS`,

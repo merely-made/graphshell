@@ -51,6 +51,17 @@ macro_rules! bridge {
                         t::Value::Integer(i) => w::Value::Integer(i),
                         t::Value::Number(n) => w::Value::Number(n),
                         t::Value::Text(s) => w::Value::Text(s),
+                        t::Value::Color(c) => w::Value::Color(w::Color {
+                            red: c.red,
+                            green: c.green,
+                            blue: c.blue,
+                            alpha: c.alpha,
+                        }),
+                        t::Value::Length(l) => w::Value::Length(w::Length {
+                            value: l.value,
+                            unit: unit(l.unit),
+                        }),
+                        t::Value::Unset => w::Value::Unset,
                     }
                 }
                 pub fn control(c: t::Control) -> w::Control {
@@ -70,6 +81,21 @@ macro_rules! bridge {
                             step: r.step,
                         }),
                         t::Control::Text => w::Control::Text,
+                        t::Control::Color => w::Control::Color,
+                        t::Control::Length(r) => w::Control::Length(w::LengthRange {
+                            min: r.min,
+                            max: r.max,
+                            step: r.step,
+                            units: r.units.into_iter().map(unit).collect(),
+                        }),
+                    }
+                }
+                pub fn unit(u: t::LengthUnit) -> w::LengthUnit {
+                    match u {
+                        t::LengthUnit::Px => w::LengthUnit::Px,
+                        t::LengthUnit::Rem => w::LengthUnit::Rem,
+                        t::LengthUnit::Em => w::LengthUnit::Em,
+                        t::LengthUnit::Percent => w::LengthUnit::Percent,
                     }
                 }
                 pub fn guard(g: t::Guard) -> w::Guard {
@@ -168,6 +194,17 @@ macro_rules! bridge {
                         w::Value::Integer(i) => t::Value::Integer(i),
                         w::Value::Number(n) => t::Value::Number(n),
                         w::Value::Text(s) => t::Value::Text(s),
+                        w::Value::Color(c) => t::Value::Color(t::Color {
+                            red: c.red,
+                            green: c.green,
+                            blue: c.blue,
+                            alpha: c.alpha,
+                        }),
+                        w::Value::Length(l) => t::Value::Length(t::Length {
+                            value: l.value,
+                            unit: unit(l.unit),
+                        }),
+                        w::Value::Unset => t::Value::Unset,
                     }
                 }
                 pub fn control(c: w::Control) -> t::Control {
@@ -187,6 +224,21 @@ macro_rules! bridge {
                             step: r.step,
                         }),
                         w::Control::Text => t::Control::Text,
+                        w::Control::Color => t::Control::Color,
+                        w::Control::Length(r) => t::Control::Length(t::LengthRange {
+                            min: r.min,
+                            max: r.max,
+                            step: r.step,
+                            units: r.units.into_iter().map(unit).collect(),
+                        }),
+                    }
+                }
+                pub fn unit(u: w::LengthUnit) -> t::LengthUnit {
+                    match u {
+                        w::LengthUnit::Px => t::LengthUnit::Px,
+                        w::LengthUnit::Rem => t::LengthUnit::Rem,
+                        w::LengthUnit::Em => t::LengthUnit::Em,
+                        w::LengthUnit::Percent => t::LengthUnit::Percent,
                     }
                 }
                 pub fn guard(g: w::Guard) -> t::Guard {

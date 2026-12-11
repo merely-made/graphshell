@@ -583,11 +583,36 @@ interface settings {
         secret-reference,
     }
 
+    /// An sRGB colour, eight bits a channel, straight alpha.
+    record color {
+        red: u8,
+        green: u8,
+        blue: u8,
+        alpha: u8,
+    }
+
+    enum length-unit {
+        px,
+        rem,
+        em,
+        percent,
+    }
+
+    record length {
+        value: f64,
+        unit: length-unit,
+    }
+
+    /// `unset` means the setting holds no value of its own and follows what
+    /// sits beneath it, such as the theme. Written, it clears the setting.
     variant value {
         boolean(bool),
         integer(s64),
         number(f64),
         text(string),
+        color(color),
+        length(length),
+        unset,
     }
 
     /// One entry of a choice control.
@@ -602,12 +627,24 @@ interface settings {
         step: option<f64>,
     }
 
-    /// The control a renderer may use.
+    /// Bounds in the value's own unit. An empty `units` allows every unit;
+    /// otherwise the first is the unit a bare number takes.
+    record length-range {
+        min: option<f64>,
+        max: option<f64>,
+        step: option<f64>,
+        units: list<length-unit>,
+    }
+
+    /// The control a renderer may use. `color` and `length` rows may hold
+    /// `unset`.
     variant control {
         toggle,
         choice(list<choice-option>),
         number(number-range),
         text,
+        color,
+        length(length-range),
     }
 
     record spec {

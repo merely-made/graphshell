@@ -580,3 +580,7 @@ fn adjacent_managed_controls_keep_distinct_session_identity() {
 #[cfg(test)]
 #[path = "setting_row_managed_review_tests.rs"]
 mod review_tests;
+
+#[cfg(test)]
+#[path = "setting_row_managed_typed_tests.rs"]
+mod typed_tests;

@@ -14,6 +14,7 @@ use meristem::View;
 
 use crate::component::{ComponentView, component};
 use crate::setting_row_session::{SettingRowPhase, SettingRowSession, SettingRowSnapshot};
+use crate::setting_row_typed::{is_typed, read_typed, typed_text, visible_value};
 use crate::{
     Action, GenetCtx, GenetElement, OptionalAction, PointerClick, RadioGroup, Slider, TextInput,
     button, el,
@@ -82,6 +83,8 @@ enum ManagedControl {
     Number(Slider),
     Toggle(bool),
     Choice(RadioGroup),
+    /// A colour or a length, edited as text.
+    Typed(TextInput),
     Unsupported,
 }
 
@@ -145,6 +148,9 @@ fn control_for(spec: &SettingSpec, value: &SettingValue) -> ManagedControl {
                 .unwrap_or(0);
             ManagedControl::Choice(RadioGroup::new(selected).with_label(spec.label.clone()))
         },
+        (control, value) if is_typed(control, value) => {
+            ManagedControl::Typed(TextInput::new(typed_text(value)))
+        },
         _ => ManagedControl::Unsupported,
     }
 }
@@ -171,6 +177,11 @@ fn control_value(spec: &SettingSpec, control: &ManagedControl) -> SettingValue {
                     .unwrap_or_default(),
             ),
             _ => spec.value.clone(),
+        },
+        // Text the control does not admit reads as the baseline value, so a
+        // half-typed colour is never recorded as an edit.
+        ManagedControl::Typed(input) => {
+            read_typed(&spec.control, input.text()).unwrap_or_else(|| spec.value.clone())
         },
         ManagedControl::Unsupported => spec.value.clone(),
     }
@@ -202,15 +213,6 @@ fn discard_button(
     button("Discard edit", action)
         .attr("class", "setting-discard")
         .attr("data-setting", setting_id)
-}
-
-fn visible_value(value: &SettingValue) -> String {
-    match value {
-        SettingValue::Text(value) => value.clone(),
-        SettingValue::Integer(value) => value.to_string(),
-        SettingValue::Number(value) => value.to_string(),
-        SettingValue::Boolean(value) => value.to_string(),
-    }
 }
 
 fn row_body(

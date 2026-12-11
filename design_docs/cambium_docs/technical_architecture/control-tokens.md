@@ -179,3 +179,23 @@ regular density). A host that does not publish them sees none.
   old literals; no Tabard value fits them yet.
 - The table files and the rewritten sheets were produced once by a script that is
   not in the repository; from here they are edited by hand.
+
+## Setting kinds for tokens
+
+The settings contract (`mere-surface-api` 0.3.0, mirrored in the `settings`
+interface of `mere:script`) carries what a token row needs:
+
+- `SettingValue::Color` is an sRGB colour, eight bits a channel with alpha.
+  Its text form is `#rrggbb` or `#rrggbbaa`.
+- `SettingValue::Length` is a finite number with a unit: `px`, `rem`, `em`
+  or `%`.
+- `SettingValue::Unset` means the setting holds no value of its own and
+  follows what sits beneath it. Written, it clears the setting. A provider
+  that cannot clear a setting refuses it as an invalid value.
+- `SettingControl::Color` and `SettingControl::Length { min, max, step,
+  units }` edit those values. `SettingControl::admits` says whether a value
+  fits a control.
+
+Cambium's rows edit both as text. Empty text is `Unset`. Not done yet: rows
+built from the token tables, and a wide-gamut colour form (Tinct works in
+OKLCH; the contract carries sRGB).

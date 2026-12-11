@@ -99,6 +99,7 @@ mod selection_bar;
 mod setting_row;
 mod setting_row_managed;
 mod setting_row_session;
+mod setting_row_typed;
 mod shell;
 mod slider;
 mod splice;
