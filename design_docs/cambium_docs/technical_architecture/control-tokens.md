@@ -51,7 +51,7 @@ Cambium's sheets are `cambium::CONTROL_SHEETS`, declared under
 `host/crates/cambium/cambium/src/control_sheets/`: `sheets.rs` lists them, and
 each sheet has its own table file (`shell.rs`, `title_bar.rs`, `workspace.rs`, `command_menu_bar.rs`,
 `status_bar.rs`, `backdrop_scene.rs`, `frisket.rs`, `graph_canvas.rs`,
-`projection_table.rs`, `highlight.rs`),
+`projection_table.rs`, `highlight.rs`, `controls.rs`),
 one line per token:
 
 ```text
@@ -70,7 +70,7 @@ A token carries its owner's prefix. Cambium's controls use `--cambium-`. A
 sheet owned by an app or a port uses that owner's name, for example
 `--turnstone-<control>-<part>`. The prefix is a field of the sheet.
 
-Owners so far: `--cambium-` (Cambium, ten sheets), `--mere-view-` (mere-view),
+Owners so far: `--cambium-` (Cambium, eleven sheets), `--mere-view-` (mere-view),
 `--dramatis-pane-` (the Dramatis pane), `--mere-panel-` (the Mere panel port)
 and `--workshop-` (the Tabard workshop port; a prefix may not begin with
 `--tabard-`, which is reserved for theme values). Each owner has its own
@@ -167,8 +167,8 @@ regular density). A host that does not publish them sees none.
 - No settings rows are generated from the token list. `surface-api` setting
   values have no colour or length kind.
 - Control tokens are not in the DTCG export.
-- `component_catalog.css` (`--catalog-*`; it is to load the real sheets
-  instead) and Turnstone's own sheets.
+- Turnstone's own sheets. Buttons have no Cambium class yet, so
+  `CONTROLS_CSS` has no button tokens; the catalog styles its own.
 - The motion scale has no reader in any sheet.
 - `highlighted_code` still sets `--syntax-<role>` inline from the palette it
   derives, so its colours do not follow the theme sheet. Other users of

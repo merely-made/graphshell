@@ -8,7 +8,7 @@
   `INSTRUMENT_CSS`, `COMMAND_MENU_BAR_CSS`, `STATUS_BAR_CSS`,
   `BACKDROP_SCENE_CSS`, `FRISKET_CSS`, `GRAPH_CANVAS_SWATCH_CSS` and
   `PROJECTION_TABLE_CSS` and `SYNTAX_HIGHLIGHT_CSS` now read one `--cambium-<control>-<part>` property for
-  each colour, font and size they use (296 tokens, listed as data in
+  each colour, font and size they use (401 tokens, listed as data in
   `CONTROL_SHEETS`, one table per sheet). An unset token falls back to the older `--shell-*`,
   `--workspace-*`, `--titlebar-*`, `--scope-field-*`, `--menu-*` or `--syntax-*` variable where one
   existed, then to a Tabard theme value, then to the literal the sheet used
@@ -21,6 +21,11 @@
   `RESIZE_HANDLE_CSS`, `FOLD_ROWS_CSS` and `WORKSPACE_CSS` hold layout only
   and stay as they were.
   `control_token_overrides` writes the override rule for an app or a person.
+- Add `CONTROLS_CSS`, a stylesheet for the base widgets (settings rows, text
+  fields, lists, choices, sliders, overlays, data grids), promoted from the
+  component catalog's private theme: 105 control tokens that default to Tabard
+  roles with the catalog's colours as fallbacks. The catalog example loads it
+  and keeps only page layout of its own; its `--catalog-*` palette is gone.
 - `control-tokens`: `ControlSheet::measured_selectors` names selectors whose
   padding, gap and minimum height the owner's code computes with; those stay
   raw. mere-view, the Dramatis pane, the Mere panel and the Tabard workshop

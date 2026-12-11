@@ -43,7 +43,14 @@ use workbench::{
     ContentSource, DocumentRef, TabStack, Tile, TileBranch, TileEvent, TileId, TileTree,
 };
 
-const THEME: &str = include_str!("component_catalog.css");
+/// The page stylesheet: Cambium's control sheet, then the catalog's own layout.
+fn theme() -> String {
+    format!(
+        "{}\n{}",
+        cambium::CONTROLS_CSS,
+        include_str!("component_catalog.css")
+    )
+}
 
 const SWATCH_KEY: u64 = 101;
 const GRAPH_KEY: u64 = 102;
@@ -2034,8 +2041,9 @@ fn assert_initial_surface(dom: &ScriptedDom, root: NodeId, width: CatalogWidth) 
         node_text(dom, find_id(dom, root, "catalog-knob-value")),
         "62%"
     );
-    assert!(THEME.contains("--catalog-accent"));
-    assert!(THEME.contains(":focus-visible"));
+    let theme = theme();
+    assert!(theme.contains("--cambium-selection-item-"));
+    assert!(theme.contains(":focus-visible"));
 }
 
 fn run_interactions(runner: &mut CatalogRunner) {
@@ -2709,8 +2717,9 @@ fn receipt_html(width: CatalogWidth) -> String {
     let runner = catalog_runner(width);
     let markup = runner.dom().borrow().outer_html(runner.root());
     let (viewport_width, _) = width.viewport();
+    let theme = theme();
     format!(
-        "<!doctype html>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Cambium component catalog: {name}</title>\n<style>\nhtml {{ background: #dfe4ec; }}\nbody {{ margin: 0; min-width: {viewport_width}px; }}\n{THEME}\n</style>\n{markup}\n",
+        "<!doctype html>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Cambium component catalog: {name}</title>\n<style>\nhtml {{ background: #dfe4ec; }}\nbody {{ margin: 0; min-width: {viewport_width}px; }}\n{theme}\n</style>\n{markup}\n",
         name = width.name(),
     )
 }

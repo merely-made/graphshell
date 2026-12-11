@@ -143,10 +143,6 @@ path = "host/crates/cambium/cambium-winit-a11y/tests/e1a_sessions.rs"
 reason = "Experiment E1a, the session half: two retained Cambium sessions, each with its own state type and document, laid out and projected on their own, then joined under one host as. Existing source-size debt; a responsibility split must preserve Notes, Counter, NotesView and existing module visibility."
 
 [[exception]]
-path = "host/crates/cambium/cambium/examples/component_catalog.css"
-reason = "Component catalog. Existing source-size debt; a responsibility split must preserve existing entry points, fixture identity and module visibility."
-
-[[exception]]
 path = "host/crates/cambium/cambium/examples/component_catalog.rs"
 reason = "Cambium's executable component acceptance surface. Existing source-size debt; a responsibility split must preserve CatalogView, CatalogLogic, CatalogRunner and existing module visibility."
 
@@ -205,14 +201,6 @@ reason = "Neutral roster snapshot vocabulary and pure helpers, shared by host da
 [[exception]]
 path = "host/crates/platen/platen/src/workspace/session.rs"
 reason = "The host's scoped Forme editing session. Existing source-size debt; a responsibility split must preserve DropEffect, DropProposal, LayoutState and existing module visibility."
-
-[[exception]]
-path = "host/crates/cambium/cambium/tests/fixtures/component_catalog_narrow.html"
-reason = "Byte-exact generated HTML golden relocated from the documentation receipts; edits belong in the catalog generator and explicit fixture writer, not a split of the captured document."
-
-[[exception]]
-path = "host/crates/cambium/cambium/tests/fixtures/component_catalog_regular.html"
-reason = "Byte-exact generated HTML golden relocated from the documentation receipts; edits belong in the catalog generator and explicit fixture writer, not a split of the captured document."
 
 [[exception]]
 path = "host/crates/graphshell/graphshell-host/src/coop/mod.rs"

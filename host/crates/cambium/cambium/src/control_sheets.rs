@@ -15,6 +15,11 @@ pub use control_tokens::{ControlSheet, ControlToken, ControlTokenKind};
 
 include!("control_sheets/sheets.rs");
 
+/// The base widgets' stylesheet: settings rows, text fields, lists, choices,
+/// sliders, overlays, data grids and the rest. An app appends it to its own
+/// sheet; every colour and size in it is a control token.
+pub const CONTROLS_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/controls.css"));
+
 /// The sheet and token named `name`, with or without the `--cambium-` prefix.
 pub fn control_token(name: &str) -> Option<(&'static ControlSheet, &'static ControlToken)> {
     CONTROL_SHEETS
@@ -64,7 +69,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 296);
+        assert_eq!(seen.len(), 401);
     }
 
     #[test]

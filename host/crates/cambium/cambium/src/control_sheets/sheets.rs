@@ -38,6 +38,7 @@ include!("frisket.rs");
 include!("graph_canvas.rs");
 include!("projection_table.rs");
 include!("highlight.rs");
+include!("controls.rs");
 
 /// Every control stylesheet of this crate.
 pub const CONTROL_SHEETS: &[&ControlSheet] = &[
@@ -51,4 +52,5 @@ pub const CONTROL_SHEETS: &[&ControlSheet] = &[
     &GRAPH_CANVAS,
     &PROJECTION_TABLE,
     &HIGHLIGHT,
+    &CONTROLS,
 ];

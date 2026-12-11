@@ -39,7 +39,7 @@ pub mod composition_scheduler;
 pub mod control_sheets;
 pub mod reactive_diagnostics;
 pub use control_sheets::{
-    CONTROL_SHEETS, ControlSheet, ControlToken, ControlTokenKind, control_token,
+    CONTROL_SHEETS, CONTROLS_CSS, ControlSheet, ControlToken, ControlTokenKind, control_token,
     control_token_overrides,
 };
 pub use backdrop_scene::{BACKDROP_SCENE_CSS, BackdropSceneEvent, backdrop_scene_reading};
