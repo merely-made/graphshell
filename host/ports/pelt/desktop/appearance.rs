@@ -110,7 +110,7 @@ impl<S: ThemeChoiceStore> SettingsProvider for AppearanceSettingsProvider<S> {
         if reference.0 != APPEARANCE_REFERENCE {
             return Err(SettingsError::UnsupportedReference(reference.clone()));
         }
-        Ok(vec![SettingSpec {
+        let mut specs = vec![SettingSpec {
             id: CHROME_THEME_SETTING.into(),
             label: "Chrome theme".into(),
             scope: SettingScope::Application,
@@ -130,7 +130,9 @@ impl<S: ThemeChoiceStore> SettingsProvider for AppearanceSettingsProvider<S> {
                 ],
             },
             value: SettingValue::Text(AppearanceTheme::of(self.store.choice()).as_str().into()),
-        }])
+        }];
+        specs.extend(crate::appearance_measures::measure_specs(&self.store.choice().measures));
+        Ok(specs)
     }
 
     fn apply(
@@ -141,6 +143,18 @@ impl<S: ThemeChoiceStore> SettingsProvider for AppearanceSettingsProvider<S> {
     ) -> Result<(), SettingsError> {
         if reference.0 != APPEARANCE_REFERENCE {
             return Err(SettingsError::UnsupportedReference(reference.clone()));
+        }
+        let mut measures = self.store.choice().measures;
+        if let Some(applied) =
+            crate::appearance_measures::apply_measure(&mut measures, setting_id, &value)
+        {
+            applied?;
+            let mut choice = self.store.choice().clone();
+            choice.measures = measures;
+            return self
+                .store
+                .set_choice(choice)
+                .map_err(|error| SettingsError::Storage(error.to_string()));
         }
         if setting_id != CHROME_THEME_SETTING {
             return Err(SettingsError::UnknownSetting(setting_id.into()));
@@ -159,6 +173,7 @@ impl<S: ThemeChoiceStore> SettingsProvider for AppearanceSettingsProvider<S> {
         };
         let mut choice = theme.choice();
         choice.fonts = self.store.choice().fonts.clone();
+        choice.measures = self.store.choice().measures;
         self.store
             .set_choice(choice)
             .map_err(|error| SettingsError::Storage(error.to_string()))

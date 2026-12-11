@@ -9,6 +9,7 @@
 //! above `genet-host-api` and below the UI chrome crate.
 
 mod appearance;
+mod appearance_measures;
 #[cfg(feature = "livery")]
 mod appearance_editor;
 #[cfg(feature = "livery")]
