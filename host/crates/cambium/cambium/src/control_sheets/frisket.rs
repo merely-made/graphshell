@@ -17,7 +17,7 @@ pub const FRISKET: ControlSheet = ControlSheet {
     tokens: control_tokens! [
         Length "frisket-tabbar-padding" [] => "var(--tabard-space-2, 4px) var(--tabard-space-1, 2px) 0 var(--tabard-space-1, 2px)";
         Color "frisket-tabbar-background" [] => "var(--tabard-color-surface, #33333a)";
-        Length "frisket-tab-padding" [] => "var(--tabard-space-4, 8px) var(--tabard-space-5, 10px)";
+        Length "frisket-tab-padding" [] => "var(--tabard-space-4, 8px) 10px";
         Length "frisket-tab-font-size" [] => "var(--tabard-font-interface-size, 15px)";
         Color "frisket-tab-text" [] => "var(--tabard-color-text, #cccccc)";
         Color "frisket-tab-background" [] => "var(--tabard-color-bg, #2a2a30)";

@@ -15,14 +15,14 @@ pub const TITLE_BAR: ControlSheet = ControlSheet {
     drawn_selectors: &DRAWN_SELECTORS,
     measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
-        Length "title-bar-gap" ["--titlebar-gap"] => "var(--tabard-space-5, 10px)";
+        Length "title-bar-gap" ["--titlebar-gap"] => "10px";
         Length "title-bar-area-height" ["--titlebar-area-height"] => "0px";
         Length "title-bar-min-height" ["--titlebar-min-height"] => "var(--tabard-control-3, 36px)";
         Length "title-bar-area-x" ["--titlebar-area-x"] => "0px";
         Length "title-bar-padding" ["--titlebar-padding"] => "var(--tabard-space-5, 12px)";
         Length "title-bar-area-width" ["--titlebar-area-width"] => "100%";
         Length "title-bar-actions-gap" ["--titlebar-action-gap"] => "var(--tabard-space-4, 8px)";
-        Length "title-bar-caption-min-height" [] => "var(--tabard-control-2, 30px)";
+        Length "title-bar-caption-min-height" [] => "30px";
         Length "title-bar-caption-padding" [] => "var(--tabard-space-2, 4px) var(--tabard-space-4, 8px)";
         Color "title-bar-caption-hover-background" ["--titlebar-control-hover"] => "var(--tabard-color-surface-2, transparent)";
     ],

@@ -199,3 +199,16 @@ interface of `mere:script`) carries what a token row needs:
 Cambium's rows edit both as text. Empty text is `Unset`. Not done yet: rows
 built from the token tables, and a wide-gamut colour form (Tinct works in
 OKLCH; the contract carries sRGB).
+
+## Sizes and the scale
+
+A token default may name a scale step (`--tabard-space-N`, `-radius-N`,
+`-control-N`) only when that step, at regular density, equals the value the
+sheet had written. Otherwise the default is the written literal, and the
+size does not follow density. Converting a sheet must not move the default
+look; changing a size is its own decision, made where someone can see it.
+
+On 2026-12-12 the tables broke this: 115 of 267 size defaults had been
+mapped to the nearest step and differed from the written value by 1 to 10
+px. They were restored. Font-size defaults that name a Tabard font role
+have not been checked the same way.

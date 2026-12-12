@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Sizes that were never on Tabard's spacing scale keep their written values.
+  The control token tables had mapped every padding, gap, radius and control
+  height to the nearest scale step, and 115 of 267 did not equal the value
+  the sheet had before (the activity rail control went from 46 to 36 px, the
+  title bar gap from 10 to 12). Those defaults are the written literal again
+  and do not follow density; the 152 that sit on the scale still do.
 - Settings rows edit colours and lengths. `setting_row` and
   `setting_row_managed` show a text field for `SettingControl::Color`
   (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) and `SettingControl::Length` (a
