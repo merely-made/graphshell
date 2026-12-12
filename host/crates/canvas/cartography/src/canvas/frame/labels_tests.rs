@@ -9,6 +9,7 @@ use kernel::geometry::PortablePoint;
 use kernel::graph::{Graph, NodeKey, apply};
 
 use super::*;
+use layout_dom_api::LayoutDom;
 
 fn key(i: u32) -> NodeKey {
     NodeKey::new(i as usize)
@@ -142,4 +143,48 @@ fn the_budget_bounds_how_many_captions_show() {
     canvas.frame(1000, 800);
     canvas.frame(1000, 800);
     assert_eq!(shown(&canvas).iter().filter(|shown| **shown).count(), 5);
+}
+
+#[test]
+fn grammar_labels_at_rest_caption_every_site() {
+    let (mut canvas, _) = grid(12, 220.0);
+    canvas.set_graph_grammar(true);
+    canvas.set_grammar_labels_at_rest(true);
+    canvas.fit_visible();
+    canvas.frame(1000, 800);
+    canvas.frame(1000, 800);
+    let shown = shown(&canvas);
+    eprintln!("zoom {} shown {shown:?}", canvas.camera.zoom);
+    for (_, slot) in canvas.node_tier.assigner.holders().take(2) {
+        let element = &canvas.node_tier.dom[slot];
+        eprintln!(
+            "body {:?} caption {:?}",
+            canvas.node_document.fragment_rect(element.gnode),
+            canvas.node_document.fragment_rect(element.caption)
+        );
+    }
+    assert!(shown.iter().all(|shown| *shown), "{shown:?}");
+}
+
+#[test]
+fn grammar_labels_at_rest_without_the_tier() {
+    let (mut canvas, keys) = grid(12, 220.0);
+    canvas.node_tier.forced = false;
+    canvas.set_graph_grammar(true);
+    canvas.set_grammar_labels_at_rest(true);
+    canvas.fit_visible();
+    canvas.frame(1000, 800);
+    canvas.frame(1000, 800);
+    let mut shown = Vec::new();
+    for key in &keys {
+        let gnode = canvas.gnode_of[key];
+        let caption = canvas.node_document.dom().dom_children(gnode).next().unwrap();
+        let class = canvas
+            .node_document
+            .dom()
+            .attribute(gnode, &layout_dom_api::Namespace::from(""), &layout_dom_api::LocalName::from("class"));
+        eprintln!("class {class:?} caption {:?}", canvas.node_document.fragment_rect(caption));
+        shown.push(canvas.node_document.rendered_visible(caption));
+    }
+    assert!(shown.iter().all(|shown| *shown), "{shown:?}");
 }
