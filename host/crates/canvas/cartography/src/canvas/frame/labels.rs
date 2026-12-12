@@ -133,6 +133,36 @@ impl Canvas {
     pub fn label_budget(&self) -> usize {
         self.node_tier.label_budget
     }
+
+    /// A one-line account of what the caption layer drew last frame: zoom,
+    /// tier, and per node its class, caption visibility and caption box. For
+    /// a host chasing captions it cannot see.
+    pub fn caption_report(&self) -> String {
+        use layout_dom_api::{LayoutDom, LocalName, Namespace};
+        let dom = self.node_document.dom();
+        let mut out = format!(
+            "zoom={} tier={} as_dom={} grammar={} at_rest={}",
+            self.camera.zoom,
+            self.gpu_node_tier_active(),
+            self.render_gnodes_as_dom,
+            self.graph_grammar,
+            self.grammar_labels_at_rest
+        );
+        for (key, gnode) in self.gnode_of.iter().take(6) {
+            let caption = dom.dom_children(*gnode).next();
+            let class = dom
+                .attribute(*gnode, &Namespace::from(""), &LocalName::from("class"))
+                .unwrap_or_default();
+            out.push_str(&format!(
+                " | {} [{}] visible={:?} box={:?}",
+                self.graph.node_display_label(*key),
+                class,
+                caption.map(|c| self.node_document.rendered_visible(c)),
+                caption.and_then(|c| self.node_document.fragment_rect(c)),
+            ));
+        }
+        out
+    }
 }
 
 #[cfg(test)]
