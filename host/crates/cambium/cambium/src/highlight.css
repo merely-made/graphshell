@@ -1,0 +1,20 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+.syntax-highlight { white-space: pre; font-family: var(--cambium-syntax-font); }
+.syntax-highlight .syntax-heading { color: var(--cambium-syntax-heading); }
+.syntax-highlight .syntax-emphasis { color: var(--cambium-syntax-emphasis); }
+.syntax-highlight .syntax-strong { color: var(--cambium-syntax-strong); }
+.syntax-highlight .syntax-link { color: var(--cambium-syntax-link); }
+.syntax-highlight .syntax-quote { color: var(--cambium-syntax-quote); }
+.syntax-highlight .syntax-verbatim { color: var(--cambium-syntax-verbatim); }
+.syntax-highlight .syntax-keyword { color: var(--cambium-syntax-keyword); }
+.syntax-highlight .syntax-type { color: var(--cambium-syntax-type); }
+.syntax-highlight .syntax-function { color: var(--cambium-syntax-function); }
+.syntax-highlight .syntax-string { color: var(--cambium-syntax-string); }
+.syntax-highlight .syntax-number { color: var(--cambium-syntax-number); }
+.syntax-highlight .syntax-comment { color: var(--cambium-syntax-comment); }
+.syntax-highlight .syntax-punctuation { color: var(--cambium-syntax-punctuation); }
+.syntax-highlight .syntax-url { color: var(--cambium-syntax-url); }
+.syntax-highlight .syntax-mention { color: var(--cambium-syntax-mention); }
+.syntax-highlight .syntax-tag { color: var(--cambium-syntax-tag); }

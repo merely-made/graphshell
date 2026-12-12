@@ -1,7 +1,8 @@
 # tabard
 
-Tabard is Mere's shared theme-authoring library, consumed by platform crates
-and application ports.
+Tabard is the family's shared theme-authoring library, part of Graphshell's
+host layer since the engine split, consumed by platform crates and application
+ports.
 
 A tabard is the garment that displays a household's livery. This library is where
 a household's livery gets authored: seeds in, liveries out. It composes what
@@ -10,7 +11,7 @@ palette from a few seed colours, [illume](https://crates.io/crates/illume)
 emits syntax spans that the derived syntax palette colours, and palette-aware
 icons can recolour at render time.
 
-Tabard lives in `crates/system/tabard`: the shared theme model, palettes and
+Tabard lives in `host/crates/system/tabard`: the shared theme model, palettes and
 persistence are platform capabilities. Dependencies continue to flow from ports
 into crates, with no exception for Tabard.
 
@@ -98,6 +99,24 @@ roles as --tabard-syntax-* properties.
 
 Icon policy, imports, a DTCG resolver and a Geopard exporter are not here yet;
 the host theme model and its persistence arrived with the theme module.
+
+## Measures
+
+`measures::Measures` holds three seeds, `density` (compact, regular, roomy),
+`roundness` (square, regular, round) and `motion` (full, reduced, none), and
+derives the spacing, control-height, corner-radius and duration scales from
+them. `Measures::css_custom_properties` emits them as `--tabard-space-1` to
+`-7`, `--tabard-control-1` to `-3`, `--tabard-radius-1` to `-4` and
+`--tabard-motion-1` and `-2`. Cambium's control tokens name these steps as
+their defaults, so one seed moves every control. Absent fields read as
+regular.
+
+A theme carries its measures (`Theme::measures`) and every theme stylesheet
+publishes them after the colours and fonts. A person's own seeds are a
+`MeasureChoice` on `ThemeChoice::measures`; an unset seed follows the theme.
+`resolve_theme_choice` puts the choice over the theme and reports the result
+as `ResolvedThemeChoice::measures`. Under an authored mode stylesheet the
+measures go in as a leading sheet when they differ from regular.
 
 ## Authoring workspace
 

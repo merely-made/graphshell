@@ -17,6 +17,7 @@
 //!
 //! The surface runs in the host's process here. Running it as a stdio child
 //! waits for that carrier to authenticate its peer.
+pub mod control_sheets;
 mod pane;
 mod view;
 

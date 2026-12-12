@@ -432,6 +432,7 @@ pub fn builtin_defs() -> Vec<Theme> {
             mode_sheets: Default::default(),
             typography: Default::default(),
             categories: Default::default(),
+            measures: Default::default(),
         },
         Theme {
             id: THEME_ID_DARK.to_string(),
@@ -453,6 +454,7 @@ pub fn builtin_defs() -> Vec<Theme> {
             mode_sheets: Default::default(),
             typography: Default::default(),
             categories: Default::default(),
+            measures: Default::default(),
         },
         Theme {
             id: THEME_ID_LIGHT.to_string(),
@@ -474,6 +476,7 @@ pub fn builtin_defs() -> Vec<Theme> {
             mode_sheets: Default::default(),
             typography: Default::default(),
             categories: Default::default(),
+            measures: Default::default(),
         },
         Theme {
             id: THEME_ID_HIGH_CONTRAST.to_string(),
@@ -495,6 +498,7 @@ pub fn builtin_defs() -> Vec<Theme> {
             mode_sheets: Default::default(),
             typography: Default::default(),
             categories: Default::default(),
+            measures: Default::default(),
         },
         Theme {
             id: THEME_ID_MERELY.to_string(),
@@ -516,6 +520,7 @@ pub fn builtin_defs() -> Vec<Theme> {
             mode_sheets: Default::default(),
             typography: Default::default(),
             categories: Default::default(),
+            measures: Default::default(),
         },
         Theme {
             id: THEME_ID_GRAPHSHELL_NIGHT.to_string(),
@@ -537,6 +542,7 @@ pub fn builtin_defs() -> Vec<Theme> {
             mode_sheets: Default::default(),
             typography: Default::default(),
             categories: Default::default(),
+            measures: Default::default(),
         },
     ]
 }

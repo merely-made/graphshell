@@ -7,10 +7,10 @@
 //! Fleece's crawl seam over this crate's single-hop crawler transport.
 //!
 //! Fleece owns the generic gathering runtime; the transport is the host's. This
-//! adapter (moved from `mere-fleece` under the engine split plan, P1) lowers
+//! adapter (moved from `mere-fleece`, now `mere-gather`, under the engine split plan, P1) lowers
 //! [`crate::crawler`] results onto Fleece's [`CrawlFetchError`] receipts.
 
-use fleece::crawl::{CrawlFetchError, CrawlRequest};
+use gather::crawl::{CrawlFetchError, CrawlRequest};
 
 use crate::Fetched;
 

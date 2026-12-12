@@ -9,6 +9,7 @@ description = "The Dramatis pane: a host's view of Dramatis's projection surface
 publish = false
 
 [dependencies]
+control-tokens = { workspace = true }
 cambium.workspace = true
 cambium-desktop.workspace = true
 cambium-rootstock.workspace = true
@@ -22,6 +23,9 @@ sceno.workspace = true
 dramatis.workspace = true
 personae.workspace = true
 taproot = { workspace = true, features = ["estimated-probe-fixtures"] }
+
+[build-dependencies]
+control-tokens = { workspace = true }
 
 [lints]
 workspace = true

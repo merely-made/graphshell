@@ -111,6 +111,7 @@ fn user_theme_crud_fork_rename_remove_add() {
         mode_sheets: Default::default(),
         typography: Default::default(),
         categories: Default::default(),
+        measures: Default::default(),
     };
     reg.add_user_theme(def)
         .expect("user theme passes validation");
@@ -145,6 +146,7 @@ fn locked_harmony_rotates_accents_to_primary_plus_offset_and_validates() {
         mode_sheets: Default::default(),
         typography: Default::default(),
         categories: Default::default(),
+        measures: Default::default(),
     };
 
     // The accents' hue is the primary's hue plus the locked offset; each accent

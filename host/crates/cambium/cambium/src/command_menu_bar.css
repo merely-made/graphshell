@@ -1,0 +1,15 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+.command-menu-bar { --app-region: no-drag; display: inline-flex; align-items: stretch; position: relative; }
+.command-menu-bar-item { --app-region: no-drag; position: relative; padding: var(--cambium-menu-bar-item-padding); cursor: default; }
+.command-menu-bar-item:focus-visible, .command-menu-bar-item.open { outline: 2px solid currentColor; outline-offset: -2px; }
+.command-menu-bar-menu { --app-region: no-drag; position: absolute; z-index: 100; left: 0; top: 100%; min-width: 190px; padding: var(--cambium-menu-bar-menu-padding); background: var(--cambium-menu-bar-menu-background); color: var(--cambium-menu-bar-menu-text); box-shadow: var(--cambium-menu-bar-menu-shadow); }
+.command-menu-bar-row { --app-region: no-drag; position: relative; display: flex; gap: var(--cambium-menu-bar-row-gap); align-items: center; min-height: var(--cambium-menu-bar-row-min-height); padding: var(--cambium-menu-bar-row-padding); white-space: nowrap; cursor: default; }
+.command-menu-bar-row.selected { background: var(--cambium-menu-bar-row-selected-background); }
+.command-menu-bar-row[aria-disabled="true"] { opacity: .62; }
+.command-menu-bar-shortcut { margin-left: auto; opacity: .72; }
+.command-menu-bar-reason { font-size: var(--cambium-menu-bar-reason-font-size); opacity: .72; }
+.command-menu-bar-submenu { left: 100%; top: 0; }
+.command-menu-bar-compact { box-sizing: border-box; width: 198px; min-width: 0; max-width: calc(100vw - 24px); max-height: 70vh; overflow: auto; }
+.command-menu-bar-compact .command-menu-bar-row { white-space: normal; }

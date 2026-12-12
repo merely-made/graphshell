@@ -202,9 +202,9 @@ impl Canvas {
             }
         }
 
-        // Density-adaptive labels: with few nodes in view every node is captioned
-        // under its body, dropped only on collision (label_density.rs).
-        let label_under = self.plan_node_labels(&on_screen, chosen_set.as_ref());
+        // With no more nodes in view than the label budget, every node may
+        // show its caption, whatever the grammar labels (frame/labels.rs).
+        let label_all = self.labels_all_in_view(on_screen.len());
         // The graph grammar, when the host presents by it: who is loud, who is
         // labelled, each node's category.
         let grammar = self.grammar_frame();
@@ -305,19 +305,22 @@ impl Canvas {
                     element.hidden = true;
                 }
             }
+            let labelled =
+                self.labelled_nodes(&choice.chosen, |key| positions.get(&key).copied(), &grammar, (w, h), label_all);
             for &key in &choice.chosen {
                 let Some(slot) = self.node_tier.assigner.slot(key) else { continue };
                 let pos = positions.get(&key).copied().unwrap_or_default();
                 let element = &self.node_tier.dom[slot];
-                let Some((style, class)) = self.gnode_presentation(key, pos, &grammar, label_under.contains(&key)) else {
+                let Some((style, class)) = self.gnode_presentation(key, pos, &grammar) else {
                     if !element.hidden {
                         gnode_updates.push((element.gnode, "display: none;".to_string(), None));
                         self.node_tier.dom[slot].hidden = true;
                     }
                     continue;
                 };
+                let class = labels::caption_class(class, labelled.contains(&key));
                 gnode_updates.push((element.gnode, style, Some(class)));
-                let label = self.graph.node_display_label(key);
+                let label = labels::caption_text(&self.graph.node_display_label(key));
                 let element = &mut self.node_tier.dom[slot];
                 element.hidden = false;
                 if element.label != label {
@@ -332,6 +335,13 @@ impl Canvas {
                 self.gnode_of.iter().map(|(&k, &g)| (k, g)).collect()
             };
             gnode_updates.reserve(gnodes.len());
+            let shown: Vec<NodeKey> = gnodes
+                .iter()
+                .map(|(key, _)| *key)
+                .filter(|key| node_visible(*key) && on_screen.contains(key))
+                .collect();
+            let labelled =
+                self.labelled_nodes(&shown, |key| positions.get(&key).copied(), &grammar, (w, h), label_all);
             for (key, gnode) in gnodes {
                 // Scope lens: hide a non-scoped node's DOM child (the underlay already
                 // excludes it), so a scoped canvas shows only its subset. (Curated canvas.)
@@ -340,8 +350,11 @@ impl Canvas {
                     continue;
                 }
                 let pos = positions.get(&key).copied().unwrap_or_default();
-                match self.gnode_presentation(key, pos, &grammar, label_under.contains(&key)) {
-                    Some((style, class)) => gnode_updates.push((gnode, style, Some(class))),
+                match self.gnode_presentation(key, pos, &grammar) {
+                    Some((style, class)) => {
+                        let class = labels::caption_class(class, labelled.contains(&key));
+                        gnode_updates.push((gnode, style, Some(class)));
+                    },
                     None => gnode_updates.push((gnode, "display: none;".to_string(), None)),
                 }
             }

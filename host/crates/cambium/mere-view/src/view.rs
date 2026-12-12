@@ -55,73 +55,13 @@ const OVERMAP_SHARE: f32 = 0.6;
 /// top of the graph's area rather than beside the controls, and fits the
 /// graph to that area without a border of its own. Relation kinds are told
 /// apart by the lines the paint leaf draws, not by this sheet. No colour: the
-/// host's sheet adds it, keyed on the `data-*` tokens the view sets.
+/// host's sheet adds it, keyed on the `data-*` tokens the view sets. Its
+/// sizes that are design decisions are control tokens, `--mere-view-<control>-<part>`.
 ///
 /// `.mere-view-main` carries no overflow clip: under the renderer pinned at
 /// netrender `aba7d837`, a clipped box holding the self-clipping graph and the
 /// positioned notice blanked the whole frame.
-pub const MERE_VIEW_CSS: &str = "\
-    .mere-view { position: relative; display: flex; flex-direction: column; overflow: hidden; } \
-    .mere-view-bar { display: flex; flex-wrap: nowrap; align-items: center; height: 40px; overflow-x: auto; overflow-y: hidden; white-space: nowrap; box-sizing: border-box; flex-shrink: 0; } \
-    .mere-view-title { flex-grow: 1; min-width: 0; margin: 0; font-size: 1em; overflow: hidden; text-overflow: ellipsis; } \
-    .mere-view-actions, .mere-view-layouts { display: flex; flex-wrap: nowrap; flex-shrink: 0; } \
-    .mere-view-body { position: relative; display: flex; flex-direction: row; min-height: 0; } \
-    .mere-view[data-width=\"narrow\"] .mere-view-bar { flex-wrap: wrap; align-content: center; height: 64px; } \
-    .mere-view[data-width=\"narrow\"] .mere-view-layouts { flex-basis: 100%; } \
-    .mere-view[data-width=\"narrow\"] .mere-view-body { flex-direction: column; } \
-    .mere-view-main { position: relative; flex-shrink: 0; } \
-    .mere-view-notice { position: absolute; left: 8px; right: 8px; top: 8px; margin: 0; z-index: 2; } \
-    .mere-view-sessions { list-style: none; margin: 0; padding: 0; overflow: auto; flex-shrink: 0; box-sizing: border-box; } \
-    .mere-view-session { display: flex; flex-direction: column; } \
-    .mere-view-session-steps { display: flex; flex-wrap: wrap; } \
-    .mere-view-archive { display:flex; flex-direction:column; } \
-    .mere-view-archive-steps { display:flex; flex-wrap:wrap; } \
-    .mere-view[data-graph=\"hidden\"] .mere-view-body { flex-direction:column; flex:1; } \
-    .mere-view[data-graph=\"hidden\"] .mere-view-sessions { width:100%; flex:1; min-height:0; max-height:none; } \
-    .mere-view[data-graph=\"hidden\"] .mere-view-main { width:100%; height:32px; } \
-    .mere-view-graph { position: relative; } \
-    .mere-view .graph-canvas-swatch { border: 0; border-radius: 0; } \
-    .mere-view-overmap { display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: 8px; padding: 8px; box-sizing: border-box; overflow-x: hidden; overflow-y: auto; } \
-    .mere-view-container { display: flex; flex-direction: column; flex-shrink: 0; box-sizing: border-box; padding: 8px; overflow: hidden; border: 1px solid currentColor; border-radius: 10px; } \
-    .mere-view-container[data-attached=\"true\"] { border-width: 2px; } \
-    .mere-view-container[data-container=\"mint\"] { border-style: dashed; } \
-    .mere-view-container-title, .mere-view-container .mere-view-session-name, .mere-view-container .mere-view-session-state, .mere-view-container .mere-view-archive-name { height: 20px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; } \
-    .mere-view-container-title, .mere-view-container .mere-view-session-name { font-weight: bold; } \
-    .mere-view-container .mere-view-session-steps, .mere-view-container .mere-view-archive-steps { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 4px; } \
-    .mere-view-container .mere-view-session-steps > button { flex: 1 1 40%; } \
-    .mere-view-container .mere-view-archive-steps > button { flex: 1 1 auto; white-space: nowrap; } \
-    .mere-view-container-archives { list-style: none; margin: 0; padding: 0; } \
-    .mere-view-container .mere-view-archive { display: flex; flex-direction: column; } \
-    .mere-view-tier-rule { position: absolute; left: 0; height: 0; border-top: 1px solid currentColor; opacity: 0.35; pointer-events: none; } \
-    .mere-view-tier-controls { position: absolute; display: flex; flex-direction: column; gap: 4px; z-index: 2; } \
-    .mere-view-card { position: absolute; z-index: 3; border-width: 2px; padding: 8px; box-sizing: border-box; } \
-    .mere-view-card > * { flex-shrink: 0; margin: 0; } \
-    .mere-view-card-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; height: 34px; } \
-    .mere-view-card-head .mere-view-session-name { flex: 1 1 auto; min-width: 0; } \
-    .mere-view-card .mere-view-card-close { height: 28px; line-height: 26px; margin: 0; padding-top: 0; padding-bottom: 0; box-sizing: border-box; } \
-    .mere-view-card .mere-view-session-state { height: 20px; line-height: 20px; } \
-    .mere-view-card .mere-view-session-steps { gap: 4px; padding: 0 0 4px 0; } \
-    .mere-view-card .mere-view-session-steps > button { height: 30px; line-height: 28px; margin: 0; padding-top: 0; padding-bottom: 0; box-sizing: border-box; } \
-    .mere-view-card .mere-view-archive { height: 28px; } \
-    .mere-view-archive-chip { height: 24px; line-height: 22px; margin: 0; padding-top: 0; padding-bottom: 0; box-sizing: border-box; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } \
-    .mere-view-popover-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; } \
-    .mere-view-popover-layer .overlay-surface-panel { box-sizing: border-box; overflow: hidden; border: 1px solid currentColor; border-radius: 8px; } \
-    .mere-view-popover-layer .detail-popover-preview > *, .mere-view-popover-layer .detail-popover-content > * { margin: 0; } \
-    .mere-view-popover-layer .detail-popover-preview, .mere-view-popover-layer .detail-popover-content { display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; } \
-    .mere-view-popover-layer .mere-view-archive-name, .mere-view-popover-layer .mere-view-archive-from, .mere-view-popover-layer .mere-view-archive-detail { height: 20px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; } \
-    .mere-view-popover-layer .mere-view-archive-name { font-weight: bold; } \
-    .mere-view-popover-layer .mere-view-archive-steps { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 0 0; flex-shrink: 0; } \
-    .mere-view-popover-layer .mere-view-archive-steps > button { height: 30px; line-height: 28px; margin: 0; padding-top: 0; padding-bottom: 0; box-sizing: border-box; flex-shrink: 0; } \
-    .mere-view-merge { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 8px; box-sizing: border-box; overflow-x: hidden; overflow-y: auto; border: 2px solid currentColor; border-radius: 10px; } \
-    .mere-view-merge > * { flex-shrink: 0; margin: 0; } \
-    .mere-view-merge-title { font-size: 1em; font-weight: bold; } \
-    .mere-view-merge-conflicts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; } \
-    .mere-view-merge-conflict { display: flex; flex-direction: column; gap: 2px; } \
-    .mere-view-merge-conflict > p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } \
-    .mere-view-merge-part { font-weight: bold; } \
-    .mere-view-merge-dropped { margin: 0; padding-left: 16px; } \
-    .mere-view-merge-choices, .mere-view-merge-actions { display: flex; flex-wrap: wrap; gap: 4px; } \
-    .mere-view-merge-hand { border: 1px solid currentColor; padding: 2px 4px; min-height: 24px; box-sizing: border-box; white-space: pre; overflow-x: auto; overflow-y: hidden; }";
+pub const MERE_VIEW_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/mere_view.css"));
 
 /// What the person asked for. The host carries it out or declines it. More
 /// requests may come, so a host matching on them keeps a wildcard arm that

@@ -13,7 +13,7 @@ use eidetic::models::recall::{PassageSelector, RecallSourceId};
 use eidetic_search::goal::{GoalAssessment, GoalVerdict, SelectionChoice, SelectionRule};
 use super::model_view::{model_pick, model_selection_reason, model_visit};
 use eidetic_search::goal_model::{ModelAssessRule, ModelStatus, SelectionWinner};
-use fleece::retained_traversal::{
+use gather::retained_traversal::{
     RetainedFailure, RetainedStop, RetainedTraversalReport, recall_source,
 };
 
@@ -342,7 +342,7 @@ impl GoalRunView {
         pages: &RetainedPages,
         budgets: Budgets,
     ) -> Self {
-        let source_of = |r: &fleece::traversal::ContentRef| recall_source(r);
+        let source_of = |r: &gather::traversal::ContentRef| recall_source(r);
         let visits = &report.traversal.visits;
         let failures = &report.traversal.failures;
         let (mut next_visit, mut next_failure) = (vec![false; visits.len()], vec![false; failures.len()]);
@@ -369,9 +369,9 @@ impl GoalRunView {
                     next_visit[i] = true;
                     let content = &v.observation.content;
                     let decided = match v.goal {
-                        fleece::traversal::GoalDecision::Continue => GoalVerdict::Continue,
-                        fleece::traversal::GoalDecision::Match => GoalVerdict::Match,
-                        fleece::traversal::GoalDecision::Satisfied => GoalVerdict::Satisfied,
+                        gather::traversal::GoalDecision::Continue => GoalVerdict::Continue,
+                        gather::traversal::GoalDecision::Match => GoalVerdict::Match,
+                        gather::traversal::GoalDecision::Satisfied => GoalVerdict::Satisfied,
                     };
                     let seen = model.and_then(|m| m.assessments.get(i)).map(|a| model_visit(a, threshold));
                     (

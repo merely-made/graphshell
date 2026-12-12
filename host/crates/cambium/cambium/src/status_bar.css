@@ -1,0 +1,10 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+.status-bar { display: flex; align-items: center; min-width: 0; }
+.status-message { flex-grow: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.status-chips { display: flex; align-items: center; flex: none; }
+.status-chip { position: relative; z-index: 52; white-space: nowrap; }
+.status-bar[data-status-collapsed=true] .status-chip { max-width:calc(100vw - 84px); overflow:hidden; }
+.status-chips .popover { max-width:calc(100vw - 24px); box-sizing:border-box; }
+.status-overflow-content { max-height:70vh; overflow:auto; white-space:normal; min-width:0; padding:var(--cambium-status-bar-overflow-padding); border:1px solid currentColor; box-sizing:border-box; }

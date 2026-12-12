@@ -304,7 +304,7 @@ fn main() {
                     cambium::TITLE_BAR_CSS,
                     cambium::GRAPH_CANVAS_SWATCH_CSS,
                     mere_view::MERE_VIEW_CSS,
-                    include_str!("panel.css")
+                    include_str!(concat!(env!("OUT_DIR"), "/panel.css"))
                 ),
                 fonts: Vec::new(),
                 images: Vec::new(),

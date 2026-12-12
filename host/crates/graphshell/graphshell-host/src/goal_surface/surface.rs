@@ -20,8 +20,8 @@ use super::model_path;
 use super::{Budgets, GoalRunView, RetainedPages, RetainedTraversalReceipt};
 use cambium::TextInput;
 use eidetic_search::goal::GoalSettings;
-use fleece::retained_traversal::{RetainedLimits, RetainedSeed, run_retained_traversal};
-use fleece::traversal::TraversalPolicy;
+use gather::retained_traversal::{RetainedLimits, RetainedSeed, run_retained_traversal};
+use gather::traversal::TraversalPolicy;
 use std::rc::Rc;
 
 /// Where a run begins.

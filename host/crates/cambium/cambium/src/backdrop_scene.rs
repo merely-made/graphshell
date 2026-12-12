@@ -180,19 +180,8 @@ where
         .attr("aria-label", "Scene selection and occurrences")
 }
 
-pub const BACKDROP_SCENE_CSS: &str = "\
- .backdrop-scene-workspace { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; } \
- .backdrop-scene-bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--workspace-rule, #444d3e); } \
- .backdrop-scene-body { display:flex; flex-direction:row; min-width:0; } \
- .backdrop-scene-stage { min-width:0; max-width:100%; flex:0 0 auto; overflow-x:auto; } \
- .backdrop-scene-stages { display:flex; flex-direction:column; min-width:0; flex:1 1 auto; } \
- .backdrop-scene-reading { width:240px; flex:none; padding:12px; border-left:1px solid var(--workspace-rule, #444d3e); overflow-wrap:anywhere; } \
- .backdrop-scene-reading h3 { font-size:13px; font-weight:500; margin:4px 0 8px; } \
- .backdrop-scene-reading p { font-size:12px; margin:6px 0; } \
- .backdrop-scene-reading button { display:block; width:100%; text-align:left; margin:4px 0; padding:5px; background:transparent; color:inherit; border:1px solid var(--workspace-rule, #444d3e); } \
- .backdrop-scene-reading .scene-selection { font-family:var(--tabard-font-reading, Roboto),sans-serif; font-size:18px; } \
- .backdrop-scene-reading .scene-diagnostic { color:var(--tabard-color-danger, #dca494); } \
- @media(max-width:720px) { .backdrop-scene-body { flex-direction:column; } .backdrop-scene-reading { width:100%; border-left:0; border-top:1px solid var(--workspace-rule, #444d3e); } }";
+/// Its colours and sizes are control tokens (`--cambium-<control>-<part>`).
+pub const BACKDROP_SCENE_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/backdrop_scene.css"));
 
 #[cfg(test)]
 mod tests {

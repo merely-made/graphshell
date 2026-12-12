@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use eidetic_search::{DocumentIndex, DocumentIndexConfig, SearchDocument};
-use fleece::eidetic_bridge::{
+use gather::eidetic_bridge::{
     CaptureIdentity, FLEECE_ANNOTATION_SCHEMA_ID, FleeceAnnotationRecord,
 };
 use gemot::moot::{FaunaEntry, MootRoster};
@@ -177,14 +177,14 @@ mod tests {
     }
 
     fn record(source: &str, html: &str, raw_tag: u8) -> FleeceAnnotationRecord {
-        let document = fleece::extract_document(&StaticDocument::parse(html));
+        let document = gather::extract_document(&StaticDocument::parse(html));
         let exact = "shared passage";
         let byte_start = document.page.text.find(exact).expect("fixture passage");
         let start = document.page.text[..byte_start].chars().count() as u64;
         let end = start + exact.chars().count() as u64;
-        let anchor = fleece::anchor_for_range(
+        let anchor = gather::anchor_for_range(
             &document.page.text,
-            fleece::TextPositionSelector { start, end },
+            gather::TextPositionSelector { start, end },
             document.contract.quote_context,
         )
         .expect("fixture anchor");

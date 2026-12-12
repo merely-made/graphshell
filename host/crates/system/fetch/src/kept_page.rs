@@ -28,7 +28,7 @@ pub fn capture_kept_page(address: &str) -> Result<(KeptPage, FetchRecordV1), Str
     let body = <NetFetch as Fetch>::read_all(&net, address, Some("text/html"), MAX_HTML_BYTES)
         .map_err(|error| format!("Could not read that page: {error}"))?;
     let html = String::from_utf8_lossy(&body.bytes);
-    let (_, text) = fleece::page_text_from_html(body.facts.content_type.as_deref(), &html)
+    let (_, text) = gather::page_text_from_html(body.facts.content_type.as_deref(), &html)
         .ok_or("That address did not return an HTML page.")?;
     let mut text = text.trim().to_owned();
     if text.is_empty() {

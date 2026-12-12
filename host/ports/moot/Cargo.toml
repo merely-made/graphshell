@@ -44,7 +44,7 @@ commons-chat = ["dep:commons-spine", "dep:muniment"]
 captured-web = [
     "dep:gemot",
     "dep:servitor",
-    "dep:fleece",
+    "dep:gather",
     "dep:eidetic-search",
 ]
 
@@ -59,7 +59,7 @@ commons-spine = { workspace = true, optional = true }
 muniment = { workspace = true, optional = true }
 gemot = { workspace = true, optional = true }
 servitor = { workspace = true, optional = true }
-fleece = { workspace = true, optional = true, features = ["eidetic-bridge"] }
+gather = { workspace = true, optional = true, features = ["eidetic-bridge"] }
 eidetic-search = { workspace = true, optional = true }
 # The coop lifecycle contract is data plus a harness: serde only, never gated.
 serde = { workspace = true }
@@ -68,7 +68,7 @@ serde = { workspace = true }
 proofs.workspace = true
 serde_json = { workspace = true }
 eidetic = { workspace = true, features = ["pack-signing"] }
-fleece = { workspace = true }
+gather = { workspace = true }
 genet-static-dom = { workspace = true }
 genet-scripted-dom.workspace = true
 layout_dom_api.workspace = true

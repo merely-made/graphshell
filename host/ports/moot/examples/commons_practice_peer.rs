@@ -414,7 +414,7 @@ impl Peer {
         let root = identity.master_public_key().to_bytes();
         let backend =
             RedbBackend::open(store.join("commons.redb")).map_err(|error| error.to_string())?;
-        let replica = Replica::for_identity(backend, container, &identity)
+        let replica = Replica::for_identity(backend, container, std::sync::Arc::new(identity))
             .map_err(|error| error.to_string())?;
         let lane = MootDelegationFileStore::open(store.join("delegations.redb"), MOOT)
             .map_err(|error| error.to_string())?;

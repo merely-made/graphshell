@@ -69,6 +69,8 @@ pub struct ResolvedThemeChoice {
     pub requested: ThemeChoice,
     pub resolved: ThemeChoice,
     pub theme: Theme,
+    /// The measures in effect: the theme's, with the choice's seeds over them.
+    pub measures: crate::Measures,
     pub presentation: ThemePresentation,
     pub diagnostics: Vec<ThemeChoiceDiagnostic>,
 }
@@ -78,6 +80,17 @@ impl Theme {
     /// Attached CSS takes authority even for canonical modes. Custom modes
     /// without a sheet remain explicit errors; no calculator is invented.
     pub fn presentation_for_mode(&self, mode: &Mode) -> Result<ThemePresentation, ModeExportError> {
+        self.presentation_with_measures(mode, self.measures)
+    }
+
+    /// [`Theme::presentation_for_mode`] with `measures` in place of the
+    /// theme's own, for a person's choice. An authored stylesheet gets them as
+    /// a leading sheet when they differ from regular; its own rules still win.
+    pub fn presentation_with_measures(
+        &self,
+        mode: &Mode,
+        measures: crate::Measures,
+    ) -> Result<ThemePresentation, ModeExportError> {
         if let Some(rules) = self.mode_sheet(mode) {
             validate_definition(self).map_err(ModeExportError::InvalidTheme)?;
             let mut sheets = Vec::new();
@@ -85,13 +98,17 @@ impl Theme {
             if !fonts.is_empty() {
                 sheets.push(fonts);
             }
+            if !measures.is_default() {
+                sheets.push(measures.css_custom_properties());
+            }
             sheets.extend(rules.clone());
             return Ok(ThemePresentation::AuthoredStylesheet(sheets));
         }
         if matches!(mode, Mode::Custom(_)) {
             validate_definition(self).map_err(ModeExportError::InvalidTheme)?;
         }
-        self.palette_for_mode(mode).map(ThemePresentation::Derived)
+        self.palette_for_mode(mode)
+            .map(|palette| ThemePresentation::Derived(ModePalette { measures, ..palette }))
     }
 }
 
@@ -131,14 +148,17 @@ pub fn resolve_theme_choice(
         });
         mode = default;
     }
-    let presentation = theme.presentation_for_mode(&mode)?;
+    let measures = choice.measures.over(theme.measures);
+    let presentation = theme.presentation_with_measures(&mode, measures)?;
     Ok(ResolvedThemeChoice {
         requested: choice.clone(),
         resolved: ThemeChoice {
             fonts: choice.fonts.clone(),
+            measures: choice.measures,
             ..ThemeChoice::new(theme.id.clone(), Some(mode))
         },
         theme,
+        measures,
         presentation,
         diagnostics,
     })

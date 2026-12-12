@@ -22,6 +22,8 @@ hodograph = { workspace = true }
 serde_json = { workspace = true }
 # The generic undo History; EditHistory is the text field's instance of it.
 backstep = { workspace = true }
+# The control-token model and rule; the build script runs them over the sheets.
+control-tokens = { workspace = true }
 # The command set, the person's choices and a palette's state (SE45 to SE48).
 hest = { workspace = true }
 meristem = { version = ">=0.3.0", path = "../meristem" }
@@ -50,6 +52,9 @@ tinct = { workspace = true, optional = true }
 # The roster's plain types, which an application reads from djinn (DR-C).
 dramatis = { workspace = true, optional = true }
 identity = { workspace = true, optional = true }
+
+[build-dependencies]
+control-tokens = { workspace = true }
 
 [lints]
 workspace = true

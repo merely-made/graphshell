@@ -1,0 +1,14 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+.dramatis-pane { padding: var(--dramatis-pane-root-padding); }
+.dramatis-pane .contents { max-width: 820px; margin: 0 auto; }
+.dramatis-pane h2 { font-size: var(--dramatis-pane-heading-font-size); margin: 8px 0 12px; }
+.dramatis-pane h3 { font-size: var(--dramatis-pane-subheading-font-size); margin: 0 0 8px; }
+.dramatis-pane p { line-height: 1.5; margin: 8px 0; overflow-wrap: anywhere; }
+.dramatis-pane button { margin: 6px 10px 6px 0; padding: var(--dramatis-pane-button-padding); border: 1px solid var(--dramatis-pane-button-border); border-radius: var(--dramatis-pane-button-radius); }
+.dramatis-pane button:focus-visible { outline: 3px solid var(--dramatis-pane-button-focus-outline); outline-offset: 2px; }
+.dramatis-pane button[aria-disabled="true"] { opacity: 0.6; }
+.dramatis-pane button[aria-pressed="true"] { border-color: var(--dramatis-pane-button-pressed-border); }
+.dramatis-pane .card { border: 1px solid var(--dramatis-pane-card-border); border-radius: var(--dramatis-pane-card-radius); padding: var(--dramatis-pane-tier-card-padding); margin: 12px 0; }
+.dramatis-pane .dramatis-refusal { color: var(--dramatis-pane-refusal-text); }

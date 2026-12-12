@@ -1,0 +1,12 @@
+[package]
+name = "control-tokens"
+version = "0.1.0"
+description = "Control tokens for stylesheets: a token table as data, the rule that keeps a sheet to its tokens, and the build step that checks and expands it"
+edition.workspace = true
+rust-version = "1.97.1"
+license = "MPL-2.0"
+repository.workspace = true
+publish = true
+
+[lints]
+workspace = true

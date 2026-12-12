@@ -232,6 +232,9 @@ impl ThemeDraft {
             if !fonts.is_empty() {
                 sheets.push(fonts);
             }
+            if !self.draft.measures.is_default() {
+                sheets.push(self.draft.measures.css_custom_properties());
+            }
             sheets.extend(rules.clone());
             return Ok(Preview::Stylesheet(sheets));
         }

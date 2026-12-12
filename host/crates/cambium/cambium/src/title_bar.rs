@@ -16,7 +16,7 @@ pub type TitleBarSlot<State> = Box<dyn AnyView<State, (), GenetCtx, GenetElement
 /// Layout and drag-region rules for [`title_bar`], without product colors.
 /// Append these to the host stylesheet. Native hosts populate the caption-area
 /// variables; other hosts use the zero inset and the default spacing.
-pub const TITLE_BAR_CSS: &str = include_str!("title_bar.css");
+pub const TITLE_BAR_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/title_bar.css"));
 
 /// Compose a titlebar from four application-owned slots.
 ///

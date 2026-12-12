@@ -4,40 +4,40 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  * SPDX-License-Identifier: MPL-2.0 */
 
-.tabard-workshop.instrument-workspace { background: var(--workspace-canvas); }
-.tabard-workshop.instrument-workspace h1 { font-size: 18px; font-weight: 500; }
-.tabard-workshop.instrument-workspace h2 { font-size: 15px; font-weight: 500; }
-.tabard-workshop.instrument-workspace h3 { font-size: 13px; font-weight: 500; }
-.tabard-workshop.instrument-workspace .brand-title p, .tabard-workshop.instrument-workspace .save-state { color: var(--workspace-muted); }
-.tabard-workshop.instrument-workspace .tabard-mark { width: 26px; height: 30px; border-radius: 0; font-size: 20px; font-weight: 500; background: var(--workspace-accent); color: var(--workspace-accent-ink); }
-.tabard-workshop.instrument-workspace .theme-editor { width: 276px; padding: 0 14px 16px; background: var(--workspace-surface); border-color: var(--workspace-rule); }
+.tabard-workshop.instrument-workspace { background: var(--workshop-instrument-canvas-background); }
+.tabard-workshop.instrument-workspace h1 { font-size: var(--workshop-instrument-heading-1-font-size); font-weight: 500; }
+.tabard-workshop.instrument-workspace h2 { font-size: var(--workshop-instrument-heading-2-font-size); font-weight: 500; }
+.tabard-workshop.instrument-workspace h3 { font-size: var(--workshop-instrument-heading-3-font-size); font-weight: 500; }
+.tabard-workshop.instrument-workspace .brand-title p, .tabard-workshop.instrument-workspace .save-state { color: var(--workshop-instrument-subtitle-text); }
+.tabard-workshop.instrument-workspace .tabard-mark { width: 26px; height: 30px; border-radius: 0; font-size: var(--workshop-instrument-mark-font-size); font-weight: 500; background: var(--workshop-instrument-mark-background); color: var(--workshop-instrument-mark-text); }
+.tabard-workshop.instrument-workspace .theme-editor { width: 276px; padding: var(--workshop-instrument-theme-editor-padding); background: var(--workshop-instrument-theme-editor-background); border-color: var(--workshop-instrument-theme-editor-border); }
 .tabard-workshop.instrument-workspace .theme-editor > .workspace-pane-header { padding-left: 0; padding-right: 0; margin-bottom: 16px; }
-.tabard-workshop.instrument-workspace .preview-area { padding: 0; background: var(--workspace-canvas); }
+.tabard-workshop.instrument-workspace .preview-area { padding: 0; background: var(--workshop-instrument-preview-area-background); }
 .tabard-workshop.instrument-workspace .preview-area > .workspace-pane-header { margin-bottom: 12px; }
-.tabard-workshop.instrument-workspace .mode-picker { gap: 4px; }
+.tabard-workshop.instrument-workspace .mode-picker { gap: var(--workshop-instrument-mode-picker-gap); }
 .tabard-workshop.instrument-workspace .specimen-grid { gap: 0; }
-.tabard-workshop.instrument-workspace .specimen-card { width: 50%; min-width: 245px; padding: 0 12px 12px; }
-.tabard-workshop.instrument-workspace .specimen-card > .workspace-pane-header { padding-left: 0; padding-right: 0; margin-bottom: 0; background: var(--workspace-canvas); }
-.tabard-workshop.instrument-workspace .specimen { border-radius: 0; border: 1px solid var(--workspace-rule); }
-.tabard-workshop.instrument-workspace .muted, .tabard-workshop.instrument-workspace .field-label, .tabard-workshop.instrument-workspace .channel-label, .tabard-workshop.instrument-workspace .control-note, .tabard-workshop.instrument-workspace .footer-note { color: var(--workspace-muted); font-size: 12px; }
-.tabard-workshop.instrument-workspace .channel-value, .tabard-workshop.instrument-workspace .hex-value { color: var(--workspace-ink); }
+.tabard-workshop.instrument-workspace .specimen-card { width: 50%; min-width: 245px; padding: var(--workshop-instrument-specimen-card-padding); }
+.tabard-workshop.instrument-workspace .specimen-card > .workspace-pane-header { padding-left: 0; padding-right: 0; margin-bottom: 0; background: var(--workshop-instrument-specimen-card-header-background); }
+.tabard-workshop.instrument-workspace .specimen { border-radius: 0; border: 1px solid var(--workshop-instrument-specimen-border); }
+.tabard-workshop.instrument-workspace .muted, .tabard-workshop.instrument-workspace .field-label, .tabard-workshop.instrument-workspace .channel-label, .tabard-workshop.instrument-workspace .control-note, .tabard-workshop.instrument-workspace .footer-note { color: var(--workshop-instrument-muted-text); font-size: var(--workshop-instrument-muted-font-size); }
+.tabard-workshop.instrument-workspace .channel-value, .tabard-workshop.instrument-workspace .hex-value { color: var(--workshop-instrument-value-text); }
 .tabard-workshop.instrument-workspace .name-control { margin-bottom: 14px; }
 .tabard-workshop.instrument-workspace .control-group { margin-top: 14px; }
-.tabard-workshop.instrument-workspace .seed-button { padding: 6px 8px; }
-.tabard-workshop.instrument-workspace .seed-value { border-radius: 0; border-color: var(--workspace-rule); padding: 6px; }
-.tabard-workshop.instrument-workspace .large-swatch, .tabard-workshop.instrument-workspace .palette-swatch { border-radius: 0; border-color: var(--workspace-rule); }
-.tabard-workshop.instrument-workspace .tabard-text-input, .tabard-workshop.instrument-workspace .tabard-stylesheet-input { background: var(--workspace-control); color: var(--workspace-ink); border-color: var(--workspace-rule); border-radius: 0; font-family: var(--tabard-font-interface, sans-serif); }
-.tabard-workshop.instrument-workspace .tabard-stylesheet-input, .tabard-workshop.instrument-workspace .seed-value .tabard-text-input { font-family: var(--tabard-font-code, monospace); }
-.tabard-workshop.instrument-workspace .slider-track { background: var(--workspace-control); border-color: var(--workspace-rule); }
-.tabard-workshop.instrument-workspace .slider-thumb { background: var(--workspace-accent); border-color: var(--workspace-surface); }
-.tabard-workshop.instrument-workspace .application-canvas { border-radius: 0; border-color: var(--workspace-rule); }
-.tabard-workshop.instrument-workspace .stylesheet-panel, .tabard-workshop.instrument-workspace .palette-section { margin: 12px; padding-top: 12px; border-color: var(--workspace-rule); }
-.tabard-workshop.instrument-workspace .palette-section h3, .tabard-workshop.instrument-workspace .palette-item, .tabard-workshop.instrument-workspace .palette-hex { color: var(--workspace-muted); }
-.tabard-workshop.instrument-workspace .palette-hex { font-size: 11px; }
-.tabard-workshop.instrument-workspace .workshop-footer { padding: 8px 14px; color: var(--workspace-muted); background: var(--workspace-surface); border-color: var(--workspace-rule); }
-.tabard-workshop.instrument-workspace .typography-controls button[aria-pressed=true] { background: var(--workspace-selected); color: var(--workspace-selected-ink); }
+.tabard-workshop.instrument-workspace .seed-button { padding: var(--workshop-instrument-seed-button-padding); }
+.tabard-workshop.instrument-workspace .seed-value { border-radius: 0; border-color: var(--workshop-instrument-seed-value-border); padding: var(--workshop-instrument-seed-value-padding); }
+.tabard-workshop.instrument-workspace .large-swatch, .tabard-workshop.instrument-workspace .palette-swatch { border-radius: 0; border-color: var(--workshop-instrument-swatch-border); }
+.tabard-workshop.instrument-workspace .tabard-text-input, .tabard-workshop.instrument-workspace .tabard-stylesheet-input { background: var(--workshop-instrument-text-input-background); color: var(--workshop-instrument-text-input-text); border-color: var(--workshop-instrument-text-input-border); border-radius: 0; font-family: var(--workshop-instrument-text-input-font); }
+.tabard-workshop.instrument-workspace .tabard-stylesheet-input, .tabard-workshop.instrument-workspace .seed-value .tabard-text-input { font-family: var(--workshop-instrument-code-input-font); }
+.tabard-workshop.instrument-workspace .slider-track { background: var(--workshop-instrument-slider-track-background); border-color: var(--workshop-instrument-slider-track-border); }
+.tabard-workshop.instrument-workspace .slider-thumb { background: var(--workshop-instrument-slider-thumb-background); border-color: var(--workshop-instrument-slider-thumb-border); }
+.tabard-workshop.instrument-workspace .application-canvas { border-radius: 0; border-color: var(--workshop-instrument-application-canvas-border); }
+.tabard-workshop.instrument-workspace .stylesheet-panel, .tabard-workshop.instrument-workspace .palette-section { margin: 12px; padding-top: var(--workshop-instrument-stylesheet-panel-padding-top); border-color: var(--workshop-instrument-stylesheet-panel-border); }
+.tabard-workshop.instrument-workspace .palette-section h3, .tabard-workshop.instrument-workspace .palette-item, .tabard-workshop.instrument-workspace .palette-hex { color: var(--workshop-instrument-palette-text-text); }
+.tabard-workshop.instrument-workspace .palette-hex { font-size: var(--workshop-instrument-palette-hex-font-size); }
+.tabard-workshop.instrument-workspace .workshop-footer { padding: var(--workshop-instrument-footer-padding); color: var(--workshop-instrument-footer-text); background: var(--workshop-instrument-footer-background); border-color: var(--workshop-instrument-footer-border); }
+.tabard-workshop.instrument-workspace .typography-controls button[aria-pressed=true] { background: var(--workshop-instrument-typography-pressed-background); color: var(--workshop-instrument-typography-pressed-text); }
 @media (max-width: 720px) {
-    .tabard-workshop.instrument-workspace .theme-editor { width: 100%; border-right: 0; border-bottom: 1px solid var(--workspace-rule); }
+    .tabard-workshop.instrument-workspace .theme-editor { width: 100%; border-right: 0; border-bottom: 1px solid var(--workshop-instrument-theme-editor-narrow-border-bottom); }
     .tabard-workshop.instrument-workspace .specimen-card { width: 100%; }
     .tabard-workshop.instrument-workspace .seed-button { flex-basis: 44%; }
 }

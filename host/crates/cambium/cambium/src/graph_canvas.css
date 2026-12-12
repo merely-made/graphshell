@@ -1,0 +1,17 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+.graph-canvas-swatch { background-color: var(--cambium-graph-swatch-background); border: 1px solid var(--cambium-graph-swatch-border); border-radius: var(--cambium-graph-swatch-radius); }
+.graph-canvas-swatch-node { background-color: transparent; border: 0; border-radius: var(--cambium-graph-swatch-node-radius); cursor: pointer; padding: 0; touch-action: none; user-select: none; }
+.graph-canvas-swatch-node:focus-visible { outline: 1px solid currentColor; outline-offset: 1px; }
+.graph-canvas-swatch-relation { background: transparent; border: 0; cursor: pointer; padding: 0; touch-action: manipulation; }
+.graph-canvas-swatch-relation:focus-visible { outline: 1px solid currentColor; outline-offset: 1px; }
+.graph-canvas-swatch-relation.emphasized::after { background-color: currentColor; content: ""; height: 3px; left: 0; opacity: 0.72; position: absolute; top: 50%; transform: translateY(-50%); width: 100%; }
+.graph-canvas-swatch-label { display: block; font-size: var(--cambium-graph-swatch-label-font-size); line-height: 1; white-space: nowrap; opacity: 0.85; pointer-events: none; z-index: 1; }
+.graph-canvas-swatch-labels, .graph-canvas-swatch-relation-targets, .graph-canvas-swatch-targets { pointer-events: none; }
+/* A relation cell spans its whole segment and its rotation makes it a stacking context, so it would win the press at both endpoint nodes. Node targets stack above the cells; a press on a node's centre is the node's. */
+.graph-canvas-swatch-targets { z-index: 1; }
+.graph-canvas-swatch-relation, .graph-canvas-swatch-node { pointer-events: auto; }
+.graph-canvas-swatch-label.selected { font-weight: bold; opacity: 1; }
+.graph-canvas-swatch-label.focused, .graph-canvas-swatch-label.hovered { opacity: 1; }
+.graph-canvas-swatch-expand { background-color: var(--cambium-graph-swatch-expand-background); border: 0; border-radius: var(--cambium-graph-swatch-expand-radius); cursor: pointer; font-size: var(--cambium-graph-swatch-expand-font-size); padding: var(--cambium-graph-swatch-expand-padding); }

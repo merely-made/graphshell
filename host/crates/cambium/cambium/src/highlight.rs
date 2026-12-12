@@ -77,7 +77,14 @@ fn syntax_role(kind: SyntaxKind) -> Option<SyntaxRole> {
     })
 }
 
-// Keep role classes and the local palette stylesheet in one vocabulary.
+/// Palette rules for [`highlighted_code`]. Append this to the host stylesheet.
+/// Each colour is a control token (`--cambium-syntax-<role>`): a code view
+/// that sets `--syntax-<role>` itself still wins, and an unset role follows
+/// the theme's `--tabard-syntax-<role>`.
+pub const SYNTAX_HIGHLIGHT_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/highlight.css"));
+
+// Role classes. `highlight.css` and its token table name the same roles, and
+// a test holds them together.
 macro_rules! syntax_classes {
     ($($role:ident => $name:literal),+ $(,)?) => {
         /// The CSS class a host stylesheet themes for `role`.
@@ -87,13 +94,6 @@ macro_rules! syntax_classes {
             }
         }
 
-        /// Local palette rules for [`highlighted_code`]. Append this to the host
-        /// stylesheet; each code view supplies its own inherited color variables.
-        pub const SYNTAX_HIGHLIGHT_CSS: &str = concat!(
-            ".syntax-highlight { white-space: pre; font-family: monospace; }\n",
-            $(".syntax-highlight .syntax-", $name,
-              " { color: var(--syntax-", $name, "); }\n",)+
-        );
     };
 }
 
@@ -396,10 +396,10 @@ mod tests {
                 color.g,
                 color.b
             )));
+            let class = role_class(role);
             assert!(SYNTAX_HIGHLIGHT_CSS.contains(&format!(
-                ".syntax-highlight .{} {{ color: var(--{}); }}",
-                role_class(role),
-                role_class(role)
+                ".syntax-highlight .{class} {{ color: var(--cambium-{class}, var(--{class}, var(--tabard-syntax-{}, currentColor))); }}",
+                role.name()
             )));
         }
         let mut rendered = String::new();

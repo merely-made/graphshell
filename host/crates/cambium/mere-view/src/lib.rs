@@ -57,6 +57,7 @@ pub mod gloss;
 pub mod glossary;
 
 pub mod access_panel;
+pub mod control_sheets;
 mod folds;
 pub use folds::fold_node_key;
 mod layout;

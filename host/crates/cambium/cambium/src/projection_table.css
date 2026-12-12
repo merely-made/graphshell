@@ -1,0 +1,23 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+.projection-table { display: flex; flex-direction: column; gap: var(--cambium-projection-table-gap); }
+.table-caption { font-weight: bold; }
+.grid-header-cell { padding: var(--cambium-projection-table-header-cell-padding); box-sizing: border-box; overflow: hidden; }
+.grid-sort { display: inline-block; width: 0; height: 0; margin-left: 6px; }
+.grid-sort-asc { border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 6px solid currentColor; }
+.grid-sort-desc { border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 6px solid currentColor; }
+.grid-key-priority { margin-left: 3px; font-size: var(--cambium-projection-table-key-priority-font-size); }
+.grid-group-on { display: inline-block; width: 8px; height: 2px; margin-left: 5px; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; }
+.grid-heading-cell { display: flex; align-items: center; gap: var(--cambium-projection-table-heading-cell-gap); box-sizing: border-box; font-weight: bold; white-space: nowrap; overflow: hidden; }
+.grid-heading-count { font-weight: normal; }
+.grid-heading-mark { display: inline-block; width: 0; height: 0; }
+.grid-heading-open { border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 6px solid currentColor; }
+.grid-heading-closed { border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 6px solid currentColor; }
+.grid-cell { padding: var(--cambium-projection-table-cell-padding); box-sizing: border-box; overflow: hidden; white-space: nowrap; }
+.cell-content { display: flex; align-items: center; gap: var(--cambium-projection-table-cell-content-gap); height: 100%; }
+.cell-chip { padding: var(--cambium-projection-table-chip-padding); border-radius: var(--cambium-projection-table-chip-radius); }
+.cell-bar { display: flex; align-items: center; gap: var(--cambium-projection-table-bar-gap); }
+.cell-bar-track { height: 8px; }
+.cell-bar-fill { height: 8px; }
+.cell-check { display: inline-block; width: 12px; height: 12px; box-sizing: border-box; }

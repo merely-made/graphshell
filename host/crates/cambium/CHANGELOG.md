@@ -2,10 +2,39 @@
 
 ## Unreleased
 
+- Add control tokens (`cambium::control_sheets`, over the new `control-tokens`
+  crate, which holds the model, the rule and the build step so any crate can
+  check its own sheets). `SHELL_CSS`, `TITLE_BAR_CSS`,
+  `INSTRUMENT_CSS`, `COMMAND_MENU_BAR_CSS`, `STATUS_BAR_CSS`,
+  `BACKDROP_SCENE_CSS`, `FRISKET_CSS`, `GRAPH_CANVAS_SWATCH_CSS` and
+  `PROJECTION_TABLE_CSS` and `SYNTAX_HIGHLIGHT_CSS` now read one `--cambium-<control>-<part>` property for
+  each colour, font and size they use (408 tokens, listed as data in
+  `CONTROL_SHEETS`, one table per sheet). An unset token falls back to the older `--shell-*`,
+  `--workspace-*`, `--titlebar-*`, `--scope-field-*`, `--menu-*` or `--syntax-*` variable where one
+  existed, then to a Tabard theme value, then to the literal the sheet used
+  before, so a host that sets nothing new looks the same. Two visible
+  changes: shell, menu and frisket surfaces that used fixed colours now follow
+  `--tabard-color-*` when a host publishes them, and sizes follow Tabard's
+  measure scales (`--tabard-space-*`, `-radius-*`, `-control-*`) when a host
+  publishes those. The build script refuses a raw colour, a raw length in a
+  sized property, a theme value or a legacy variable in those sheets. `POPOVER_CSS`,
+  `RESIZE_HANDLE_CSS`, `FOLD_ROWS_CSS` and `WORKSPACE_CSS` hold layout only
+  and stay as they were.
+  `control_token_overrides` writes the override rule for an app or a person.
+- Add `CONTROLS_CSS`, a stylesheet for the base widgets (settings rows, text
+  fields, lists, choices, sliders, overlays, data grids), promoted from the
+  component catalog's private theme: 105 control tokens that default to Tabard
+  roles with the catalog's colours as fallbacks. The catalog example loads it
+  and keeps only page layout of its own; its `--catalog-*` palette is gone.
+- `control-tokens`: `ControlSheet::measured_selectors` names selectors whose
+  padding, gap and minimum height the owner's code computes with; those stay
+  raw. mere-view, the Dramatis pane, the Mere panel and the Tabard workshop
+  declare their own sheets under their own prefixes.
 - Add `ReadIdentity` and `read_toolbar_with_identity`: a reading header led by
   the page's mark, title and host (`.read-identity`), ahead of Aa, Find and the
   host's trailing controls. The identity takes the header's free width and
   truncates first; `read_toolbar_with_trailing` is unchanged.
+  Its sizes and colours are control tokens (`read-identity-*`).
 - Add `InputVector::changed_since`, the dependencies new or changed against a
   previous vector (by source, owner incarnation and domain), and
   `CompositionInputQueue::has_gap`, true once mutation records were dropped or

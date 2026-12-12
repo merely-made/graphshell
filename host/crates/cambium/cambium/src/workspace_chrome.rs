@@ -17,7 +17,7 @@ use crate::el;
 /// A font-limited host sets `--workspace-font-interface` to its admitted default
 /// face. It is retained at the end of each family list even when an authored
 /// family is unavailable; the host's existing font engine chooses the face.
-pub const INSTRUMENT_CSS: &str = include_str!("instrument.css");
+pub const INSTRUMENT_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/instrument.css"));
 
 /// Independent host-reported pane states. Selection is attention to material;
 /// active identifies the working pane. Neither one implies keyboard focus,

@@ -20,7 +20,8 @@ pub type WorkshopView = Box<dyn AnyView<WorkshopState, (), GenetCtx, GenetElemen
 /// The workshop frame stays neutral while each specimen receives the draft's
 /// derived appearance. This is the frame sheet; hosts mount
 /// [`crate::workshop_stylesheet`] to include the shared component sheets.
-pub const WORKSHOP_CSS: &str = include_str!("workshop.css");
+/// Its colours and sizes are control tokens (`--workshop-*`).
+pub const WORKSHOP_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/workshop.css"));
 
 pub const WORKSHOP_CODE_SAMPLE: &str = "// A little colour, everywhere\nfn garden() {\n    let season = \"spring\";\n    grow(season, 24);\n}";
 

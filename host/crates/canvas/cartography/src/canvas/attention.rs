@@ -38,8 +38,6 @@ pub(crate) struct GrammarState {
     pub(crate) offered: Vec<(NodeKey, String)>,
     /// Unvisited links offered by the pages they appear on (`link_suggestions.rs`).
     pub(crate) links: super::link_suggestions::LinkSuggestions,
-    /// The host's label limit (frame/label_plan.rs); None is the default.
-    pub(crate) label_limit: Option<usize>,
 }
 
 impl GrammarState {

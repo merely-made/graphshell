@@ -4,7 +4,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-//! Density-adaptive labels through a frame: the class each gnode carries.
+//! Captions under the graph grammar, through a frame: the class each gnode
+//! carries (`frame/labels.rs`).
 
 use super::*;
 
@@ -35,68 +36,55 @@ fn row(count: usize, spacing: f32) -> (Canvas, Vec<NodeKey>) {
     (canvas, keys)
 }
 
-fn under(canvas: &Canvas, key: NodeKey) -> bool {
-    class_of(canvas, key).contains("gnode-label-under")
+fn hidden(canvas: &Canvas, key: NodeKey) -> bool {
+    class_of(canvas, key).contains("gnode-unlabelled")
 }
 
 #[test]
-fn a_fifteen_node_map_labels_every_non_overlapping_node() {
-    let (mut canvas, keys) = row(15, 130.0);
+fn few_nodes_in_view_are_all_labelled_whatever_the_grammar_labels() {
+    let (mut canvas, keys) = row(5, 200.0);
     canvas.frame(1200, 800);
     for key in keys {
         let class = class_of(&canvas, key);
-        assert!(class.contains("gnode-label-under"), "{class}");
-        assert!(!class.contains("gnode-quiet"), "{class}");
+        assert!(!class.contains("gnode-quiet") && !class.contains("gnode-unlabelled"), "{class}");
     }
 }
 
 #[test]
-fn the_default_limit_is_forty_and_the_host_can_change_it() {
-    let (mut canvas, _) = row(1, 130.0);
-    assert_eq!(canvas.label_limit(), Canvas::DEFAULT_LABEL_LIMIT);
-    assert_eq!(canvas.label_limit(), 40);
-    canvas.set_label_limit(7);
-    assert_eq!(canvas.label_limit(), 7);
+fn the_default_budget_is_forty_and_the_host_can_change_it() {
+    let (mut canvas, _) = row(1, 200.0);
+    assert_eq!(canvas.label_budget(), Canvas::DEFAULT_LABEL_BUDGET);
+    assert_eq!(canvas.label_budget(), 40);
+    canvas.set_label_budget(7);
+    assert_eq!(canvas.label_budget(), 7);
 }
 
 #[test]
-fn more_nodes_in_view_than_the_limit_keep_the_grammar_rule() {
-    let (mut canvas, keys) = row(15, 130.0);
-    canvas.set_label_limit(14);
+fn more_nodes_in_view_than_the_budget_keep_the_grammar_rule() {
+    let (mut canvas, keys) = row(5, 200.0);
+    canvas.set_label_budget(4);
     canvas.frame(1200, 800);
     for key in keys {
         let class = class_of(&canvas, key);
-        assert!(class.contains("gnode-quiet") && !class.contains("gnode-label-under"), "{class}");
+        assert!(class.contains("gnode-quiet") && class.contains("gnode-unlabelled"), "{class}");
     }
 }
 
 #[test]
-fn limit_zero_never_labels_all() {
-    let (mut canvas, keys) = row(3, 130.0);
-    canvas.set_label_limit(0);
+fn budget_zero_shows_no_caption() {
+    let (mut canvas, keys) = row(3, 200.0);
+    canvas.set_label_budget(0);
     canvas.frame(1200, 800);
-    assert!(keys.iter().all(|&key| !under(&canvas, key)));
+    assert!(keys.iter().all(|&key| hidden(&canvas, key)));
 }
 
 #[test]
-fn without_the_grammar_the_caption_stays_beside_the_tile() {
-    let (mut canvas, keys) = row(3, 130.0);
-    canvas.set_graph_grammar(false);
-    canvas.frame(1200, 800);
-    assert!(keys.iter().all(|&key| !under(&canvas, key)));
-}
-
-#[test]
-fn on_a_collision_the_selected_node_keeps_its_label() {
-    // 10px apart: the labels meet, and the selected node outranks its neighbour.
+fn on_a_collision_the_selected_node_keeps_its_caption() {
+    // 10px apart: the captions meet, and the selected node outranks its neighbour.
     let (mut canvas, keys) = row(2, 10.0);
     let selected = canvas.graph().get_node(keys[1]).unwrap().id;
     canvas.select_member(selected);
     canvas.frame(1200, 800);
-    assert!(under(&canvas, keys[1]), "the focused node is labelled");
-    assert!(!under(&canvas, keys[0]), "the colliding label is dropped");
-    assert!(
-        class_of(&canvas, keys[0]).contains("gnode-quiet"),
-        "a dropped label falls back to the grammar's rule"
-    );
+    assert!(!hidden(&canvas, keys[1]), "the selected node is labelled");
+    assert!(hidden(&canvas, keys[0]), "the colliding caption is hidden");
 }
