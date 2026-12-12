@@ -52,6 +52,16 @@ impl Canvas {
         self.graph_grammar
     }
 
+    /// Caption every node at rest (a host showing a small, named set, such as
+    /// a project map), or only the nodes that hold attention (the default).
+    pub fn set_grammar_labels_at_rest(&mut self, on: bool) {
+        self.grammar_labels_at_rest = on;
+    }
+
+    pub fn grammar_labels_at_rest(&self) -> bool {
+        self.grammar_labels_at_rest
+    }
+
     /// Colour categories (sites and their territory) with the theme's
     /// category colours, in order; an empty set restores the canvas's own.
     pub fn set_category_colors(&mut self, colors: impl IntoIterator<Item = [u8; 3]>) {
@@ -124,6 +134,9 @@ impl Canvas {
                 .map(|(key, _)| key)
                 .filter(|key| self.attention_of_key(*key) == Attention::Retained),
         );
+        if self.grammar_labels_at_rest {
+            labelled.extend(self.graph.nodes().map(|(key, _)| key));
+        }
         let category = self.site_categories();
         Some(GrammarFrame {
             loud,

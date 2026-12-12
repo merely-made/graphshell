@@ -531,6 +531,10 @@ pub struct Canvas {
     territory_field: bool,
     /// Whether nodes and links are presented by the graph grammar (`grammar_view.rs`).
     graph_grammar: bool,
+    /// Whether the grammar captions every node at rest, not only the ones
+    /// that hold attention (`grammar_view.rs`). The label budget and the
+    /// overlap check still decide which captions fit.
+    grammar_labels_at_rest: bool,
     /// The read-through Identity arrangement the fallback underlay projects,
     /// with the node set (structural key, count) it was built for.
     identity_arrangement: Option<(
