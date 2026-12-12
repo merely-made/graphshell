@@ -1610,6 +1610,20 @@ impl WorkspaceApp {
                 .take()
                 .unwrap_or_else(|| Box::new(InMemoryThemeChoiceStore::default())),
         );
+        // The person's control token values live beside the appearance choice.
+        let appearance = match config
+            .appearance_store_path
+            .as_deref()
+            .map(crate::appearance_tokens::token_store_path)
+            .map(crate::appearance_tokens::TokenOverrideFile::load)
+        {
+            Some(Ok(tokens)) => appearance.with_tokens(tokens),
+            Some(Err(error)) => {
+                eprintln!("[pelt-appearance] control tokens not loaded: {error}");
+                appearance
+            },
+            None => appearance,
+        };
         let theme_catalog = ThemeCatalog::new(config.theme_library.clone());
         let applied_theme =
             tabard::resolve_theme_choice(&theme_catalog.registry, appearance.store().choice())
@@ -1837,7 +1851,8 @@ impl WorkspaceApp {
                             )
                         },
                     };
-                    self.frisket.set_chrome_stylesheet(Some(sheet));
+                    let tokens = self.appearance.tokens().css();
+                    self.frisket.set_chrome_stylesheet(Some(format!("{sheet}\n{tokens}")));
                 },
                 Err(error) => {
                     self.chrome_status = ChromeStatus::Error(error.to_string());

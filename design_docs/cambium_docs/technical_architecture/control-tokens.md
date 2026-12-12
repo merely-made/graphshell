@@ -232,6 +232,16 @@ what a person can change is listed once.
   `css(":root")` after its sheets. Tokens of owners that are not loaded
   survive a load and save.
 
-Not done: Pelt does not show these rows yet; nothing stores overrides; 692
-rows in flat lists need search or grouping by control before they are
-pleasant to use.
+Pelt is the first owner to use it (`ports/pelt/desktop/appearance_tokens.rs`).
+Each Cambium sheet is a settings reference under `pelt/appearance/tokens/`,
+served by `AppearanceSettingsProvider`. What is set is kept beside the
+appearance choice as `control-tokens.txt` and appended to the chrome
+stylesheet after the theme. A file with a line that is not an override is
+refused and left untouched, and Pelt runs with no overrides.
+
+Not done: no Pelt surface lists these references yet, so the rows are
+reachable through the provider only; a write reaches the chrome at its next
+refresh, and only when a theme library is loaded; other owners' sheets
+(mere-view, the Dramatis pane, the Mere panel) are not offered; 692 rows in
+flat lists need search or grouping by control before they are pleasant to
+use.
