@@ -212,3 +212,26 @@ On 2026-12-12 the tables broke this: 115 of 267 size defaults had been
 mapped to the nearest step and differed from the written value by 1 to 10
 px. They were restored. Font-size defaults that name a Tabard font role
 have not been checked the same way.
+
+## Settings rows from the tables
+
+`cambium::control_token_settings` turns a token table into settings rows, so
+what a person can change is listed once.
+
+- One row per token. Its id is `token.` plus the custom property without the
+  leading dashes (`token.cambium-shell-popup-radius`). Rows for one sheet sit
+  under one settings reference, `<base>/tokens/<owner>/<sheet>`.
+- The control follows the token: a colour control for a colour, a length
+  control for a token whose default ends in a single length, a text field for
+  everything else. A stored value the typed control cannot show (a colour
+  written as `oklch(...)`) is shown as text; a row never reads as unset when
+  it is set.
+- Unset, or empty text, clears the token, and the theme applies again.
+- `ControlTokenOverrides` is the override layer as data: custom property to
+  CSS value. The owner stores it as `property: value` lines and appends
+  `css(":root")` after its sheets. Tokens of owners that are not loaded
+  survive a load and save.
+
+Not done: Pelt does not show these rows yet; nothing stores overrides; 692
+rows in flat lists need search or grouping by control before they are
+pleasant to use.

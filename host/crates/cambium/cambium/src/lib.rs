@@ -37,6 +37,7 @@ mod component;
 pub mod composition;
 pub mod composition_scheduler;
 pub mod control_sheets;
+pub mod control_token_settings;
 pub mod reactive_diagnostics;
 pub use control_sheets::{
     CONTROL_SHEETS, CONTROLS_CSS, ControlSheet, ControlToken, ControlTokenKind, control_token,

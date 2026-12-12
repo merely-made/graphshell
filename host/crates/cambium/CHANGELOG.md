@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Settings rows come from the control token tables
+  (`cambium::control_token_settings`). `token_setting_specs` gives one row
+  per token of a sheet: a colour control for a colour, a length control for
+  a single length, a text field for the rest (numbers, font stacks, shadows,
+  paddings of several lengths). `apply_token_setting` takes a row's write,
+  and `ControlTokenOverrides` holds what was set, writes it as one CSS rule
+  to append after the sheets, and round-trips as `property: value` lines. An
+  unset row follows the theme. Any owner's sheets work, not only Cambium's.
 - Sizes that were never on Tabard's spacing scale keep their written values.
   The control token tables had mapped every padding, gap, radius and control
   height to the nearest scale step, and 115 of 267 did not equal the value
