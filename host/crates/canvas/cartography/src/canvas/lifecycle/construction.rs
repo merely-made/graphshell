@@ -252,6 +252,7 @@ impl Canvas {
             mosaic: Default::default(),
             territory_field: false,
             graph_grammar: false,
+            grammar_labels_at_rest: false,
             identity_arrangement: None,
             grammar_categories: None,
             withdraw_policy: None,
