@@ -178,13 +178,59 @@ fn grammar_labels_at_rest_without_the_tier() {
     let mut shown = Vec::new();
     for key in &keys {
         let gnode = canvas.gnode_of[key];
-        let caption = canvas.node_document.dom().dom_children(gnode).next().unwrap();
-        let class = canvas
+        let caption = canvas
             .node_document
             .dom()
-            .attribute(gnode, &layout_dom_api::Namespace::from(""), &layout_dom_api::LocalName::from("class"));
-        eprintln!("class {class:?} caption {:?}", canvas.node_document.fragment_rect(caption));
+            .dom_children(gnode)
+            .next()
+            .unwrap();
+        let class = canvas.node_document.dom().attribute(
+            gnode,
+            &layout_dom_api::Namespace::from(""),
+            &layout_dom_api::LocalName::from("class"),
+        );
+        eprintln!(
+            "class {class:?} caption {:?}",
+            canvas.node_document.fragment_rect(caption)
+        );
         shown.push(canvas.node_document.rendered_visible(caption));
     }
     assert!(shown.iter().all(|shown| *shown), "{shown:?}");
+}
+
+#[test]
+fn zoomed_out_captions_counter_scale_to_a_readable_size() {
+    assert_eq!(caption_scale(0.3, None), 1.0);
+    assert_eq!(caption_scale(1.0, Some(12.0)), 1.0);
+    assert_eq!(caption_scale(0.3, Some(12.0)), 2.85);
+    assert_eq!(caption_scale(0.01, Some(12.0)), 4.0);
+    let (mut canvas, keys) = grid(12, 220.0);
+    canvas.node_tier.forced = false;
+    canvas.set_graph_grammar(true);
+    canvas.set_grammar_labels_at_rest(true);
+    canvas.set_caption_min_px(Some(12.0));
+    canvas.fit_visible();
+    let offset = canvas.camera().offset;
+    canvas.set_camera(crate::canvas::CameraView { offset, zoom: 0.3 });
+    canvas.frame(1000, 800);
+    let gnode = canvas.gnode_of[&keys[0]];
+    let caption = canvas
+        .node_document
+        .dom()
+        .dom_children(gnode)
+        .next()
+        .unwrap();
+    let style = canvas
+        .node_document
+        .dom()
+        .attribute(
+            caption,
+            &layout_dom_api::Namespace::from(""),
+            &layout_dom_api::LocalName::from("style"),
+        )
+        .map(str::to_string);
+    assert_eq!(
+        style.as_deref(),
+        Some("transform: scale(2.85); transform-origin: 50% 0;")
+    );
 }
