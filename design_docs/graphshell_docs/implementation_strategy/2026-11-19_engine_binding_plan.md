@@ -150,6 +150,19 @@ path. Compare scoped query bindings, findings, independent withdrawal and
 history after fresh RDF import. Expose format limitations before export,
 including graph declarations a quad-only route cannot preserve.
 
+D17–D22: show uncertain file matches for confirmation. Do not infer
+continuity from the same path or matching bytes. When retention remains
+full after permitted thinning, surface the owner's successful guarded file
+write as “Saved, version not kept” with recovery actions. Distinguish that
+from pending capture and a failed write. Display which claim is being
+released. Never promise physical deletion of shared bytes.
+
+Show both decisions and any applied receipt for concurrent disagreement.
+Keep reconciliation distinct from a compensating edit. Expose the domain's
+capture, thinning and evidence presets without hardcoding them in the host.
+Test both device arrival orders, two surviving claimants, a dirty close
+without a file write and recovery after quota becomes available.
+
 **Done when:** two producers of different formats share the same host actions.
 Change a binding during capture, advance the live graph during inspection,
 refuse a first edit, then accept one. Verify correct attribution, consistent
