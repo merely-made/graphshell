@@ -1,0 +1,100 @@
+# Cambium split: local rehearsal
+
+[Plan](../../cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md).
+These are isolated trial results. The synthetic commits are not Graphshell releases.
+
+## 2026-12-13: integration and export
+
+- Inputs: Graphshell main `49633f0f` and hosting-contract `34585392`.
+  The merge preview returned six content conflicts, fourteen file-location
+  conflicts and one rename/rename. Kept the identical archive at its newer
+  location. Six files outside the conflict list still used the old Rust
+  import in Cambium or Pelt.
+- In an isolated checkout, joined both histories, kept version 0.3.0 for
+  the API and the old-name re-export, and lifted curation. A first generated
+  manifest also inserted rows in comments containing the workspace section
+  name. The TOML parser caught it. Corrected the edit to match the header.
+- `cargo test --offline --workspace --all-features` at the combined contract
+  root: 465 passed. This includes the original subgraph and fold wire tests.
+  It does not exercise the separate host workspace.
+- Exported only main's selected paths using Git history filtering. An initial
+  filename callback failed on an already-excluded path. The next export
+  passed Git processing but failed comparison with the selected source:
+  `host/crates/cambium/cambium-rootstock/src/owned_layout/incremental_tests.rs`
+  had blob `0a4c47ed` instead of `f785a87f`. Restored the exact source blob
+  in a follow-up commit in the local export. Compared all 1,003 selected
+  entries (mode, object ID and path) before layout edits: zero differences.
+  `git fsck --no-dangling` passed. The corrected filtered history had 1,185
+  commits, included the earlier Cambium, Uxtree, Mesquite and Scenomise paths,
+  and had zero changes outside the selection. Excluded the four view
+  directories and the old nested workflow. This tests the history available
+  in Graphshell, not reconstruction from outside repositories.
+
+## 2026-12-13: Cargo sources and negative control
+
+Isolated checkouts under `Code/testing/graphshell/cambium-split/`. Cargo
+1.100.0, Windows x86-64, stable. The Git cache used local objects and isolated
+branch refs at the real dependency URLs. A fresh lock means
+`cargo generate-lockfile --offline` starting without a lock, using the cached
+registry and Git inputs. It does **not** test remote publication, an empty
+registry cache or a future main. Existing worktrees and the ordinary Cargo
+home were not switched to rehearsal revisions.
+
+| Repository | Input main | Affected manifests | Cargo roots |
+| --- | --- | ---: | ---: |
+| Distillery | `3a287a73` | 2 | 2 |
+| Retinue | `addfc3db` | 1 | 1 |
+| Turnstone | `23e7089e` | 3 | 2 |
+| Knot Editor | `a1f1bcd2` | 2 | 2 |
+| Cleromancy | `60005a40` | 2 | 2 |
+| Isocosm | `1a8aa607` | 6 | 6 |
+| Woodshed | `b7d19284` | 6 | 5 |
+| merelyllc.com | `c29a1e11` | 2 | 2 |
+
+- Integrated host resolution passed. Exported workspace: 22 members including
+  the re-export, plus the excluded dialog fork. Standalone lock: 993 packages,
+  eight packages from Graphshell, all in the contract workspace. No Incipit
+  or Mere Git source. The retired Graphshell source also resolved with
+  Cambium as a consumer of its contract root.
+- Negative control: switched Graphshell to the retirement tree while leaving
+  Distillery unchanged. Cargo exited 101: the Graphshell Git patch location
+  no longer contained `cambium`. Restored the combined Graphshell tree;
+  Distillery resolved. Both Distillery and Athanor then resolved against
+  Cambium with the temporary redirects.
+- Reversed the direction for the still-local Graphshell host: an already
+  migrated Distillery plus the host's temporary Cambium-to-path patch
+  resolved to one local toolkit. Host resolution after retirement also passed.
+- Mixed-source check: all 22 sibling roots resolved with direct and registry
+  rows switched and a root patch redirecting residual Graphshell requests
+  for moved packages to Cambium. In each lock the moved packages came from
+  Cambium and contract packages from Graphshell, once per name. This checked
+  each switched root, not every already-switched dependent after every
+  hypothetical push.
+- Final-source check: 164 Git URL rows across 24 affected manifests
+  (152 distinct manifest/section-kind/package combinations, counting
+  repeated declaration sites once). All 22 roots resolved again after
+  removal of the old package sources and temporary redirects. All 44
+  consumer locks passed the source and duplicate-name checks. Each root
+  selected the same set of moved packages before and after retirement.
+  Compared the final manifests with a direct URL-only change using parsed
+  TOML. All were equivalent.
+
+## 2026-12-13: exported workspace
+
+- `cargo check -p cambium --lib` passed both by default and with
+  `--features frozen-table` (warnings). Normal/build `cargo tree` contained
+  graphshell-client only with the feature enabled; neither tree had Incipit.
+- `cargo test -p surface-api -p mere-surface-api -p control-tokens -p scenomise --lib --test span_edits`:
+  286 passed, including three span-edit tests using local template fixtures.
+  The old-name crate compiled; it has zero unit tests.
+- `cargo test -p scenograph --lib`: 107 passed. `cargo test -p cambium --lib`:
+  495 passed, including the frozen projection tests.
+- `cargo check -p cambium --lib --target wasm32-unknown-unknown` passed.
+  The host's `cargo check -p incipit --lib` also passed against the
+  re-export. The workspace checks emitted warnings.
+- Local evidence: `Code/testing/graphshell/cambium-split/review/`.
+  Verified the standalone Cambium Git bundle and the nine incremental
+  bundles against their base histories. The source matrix and export
+  commit map stay there. These are rehearsal objects, not publishable tips.
+  The full host, native window, browser and eight application build/test
+  suites were outside this dependency rehearsal.

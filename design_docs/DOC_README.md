@@ -12,6 +12,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Cambium family (`cambium_docs/`)
 
+- [Cambium repository split](cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md): toolkit ownership, contract boundary, history export and fresh-resolution handoff.
 - [Mere in desktop title bars](cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md) records the focused-pane, local browsing and owner-only access rulings.
 
 - [incremental_relayout_adoption_plan](cambium_docs/implementation_strategy/2026-10-17_incremental_relayout_adoption_plan.md): **in progress, 2026-12-08**: P0 and P1 landed; P2 and P3 exist as text-edit and scroll-batch routes; later work is in the table projection plan.
