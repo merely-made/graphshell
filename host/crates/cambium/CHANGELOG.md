@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Pelt's appearance drawer has a Controls section over the control token
+  rows: pick a sheet, search by label or id, show changed rows only, and type
+  a value into a row. Enter applies and saves it; empty text clears the token
+  so it follows the theme; text the row does not admit is refused and nothing
+  changes. At most 40 rows of one sheet are shown at a time.
 - Settings rows come from the control token tables
   (`cambium::control_token_settings`). `token_setting_specs` gives one row
   per token of a sheet: a colour control for a colour, a length control for
