@@ -106,7 +106,7 @@ The scene envelope and its intent routing remain in E1 and E2.
 
 ### E6. Bind a document checkpoint to one showing (2026-12-13, open)
 
-Receive D1–D8 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Receive D1–D12 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Expose capture and historical reopen as a producer capability beside
 `EditableTextV1`. A text edit token is opaque, not a durable source revision.
 A binary, multipart or graph-native producer supplies its own immutable
@@ -129,13 +129,23 @@ relationship differences are separate choices. Bind the preview to the live
 revisions. Report partial recovery distinctly if a write was interrupted.
 Never infer write scope from the set of visible statements.
 
+D9–D12: an observational open need not have a durable ID. Ask the owner to
+establish it with the first accepted edit, and return new lineage on Save As.
+Distinguish durable Save with capture pending, capture failure after a write,
+and a verified kept version. Carry request ID and accepted generation through
+each response. Closing a tile detaches its subscription, not the durable job.
+Hosts expose domain settings for automatic history and evidence selection;
+release a retention claim through its owner, never by deleting a blob.
+
 **Done when:** two producers of different formats share the same host actions.
 Change a binding during capture, advance the live graph during inspection,
 refuse a first edit, then accept one. Verify correct attribution, consistent
 historical context, the surviving dirty live buffer, and a distinct saved but
 not checkpointed outcome on retention failure. Refuse a stale restore
 preview, preserve an independent relationship edit, and reopen with a recorded
-interpretation but without its original producer installed.
+interpretation but without its original producer installed. Close the
+tile after Save acknowledgement; verify restart completes that version
+once and a subsequently opened showing never receives its stale result.
 
 ## Decisions
 
