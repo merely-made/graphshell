@@ -122,11 +122,17 @@ pub struct TextInput {
 impl TextInput {
     /// A field holding `text`, with the caret collapsed at the end.
     pub fn new(text: impl Into<String>) -> Self {
+        Self::new_draft(text, None)
+    }
+
+    /// Open a saved draft without adding an undo step. The optional bytes are
+    /// opaque to the field, and subsequent edits preserve them in the journal.
+    pub fn new_draft(text: impl Into<String>, facets: Option<Arc<[u8]>>) -> Self {
         let text = text.into();
         let caret = segments(&text, BoundaryKind::ExtendedGrapheme).count();
         Self {
             text,
-            draft_facets: None,
+            draft_facets: facets,
             caret,
             caret_affinity: CaretAffinity::Downstream,
             anchor: caret,

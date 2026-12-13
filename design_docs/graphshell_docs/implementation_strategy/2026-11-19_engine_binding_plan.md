@@ -149,6 +149,12 @@ an undo step. Replacing the draft does not advance a saved baseline. The
 producer and its domain still own the review guard, dirty state, and separate
 Save, including acknowledging only the facets the domain accepted.
 
+D30: “Save publishes the owned facet edit through the document owner,
+independently of automatic history. If custody is locked, save the file and
+leave those facets dirty.” Opening a saved draft can initialize its opaque
+facets without recording an edit. Later saves acknowledge the submitted facets
+through the owner; the field does not publish them.
+
 D9–D12: an observational open need not have a durable ID. Ask the owner to
 establish it with the first accepted edit or explicit Keep, and return
 new lineage on Save As.

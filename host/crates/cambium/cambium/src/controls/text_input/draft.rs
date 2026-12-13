@@ -56,6 +56,18 @@ mod tests {
     use crate::{CaretAffinity, CaretPosition, CaretSelection, TextCommand};
 
     #[test]
+    fn opening_saved_facets_does_not_create_an_undo_step() {
+        let facets = Some(Arc::from(&b"saved"[..]));
+        let mut input = TextInput::new_draft("original", facets.clone());
+        assert_eq!(input.draft_facets(), facets.as_ref());
+        assert!(!input.apply(TextCommand::Undo));
+        assert!(input.replace_draft("original".into(), None).unwrap());
+        assert!(input.apply(TextCommand::Undo));
+        assert_eq!(input.draft_facets(), facets.as_ref());
+        assert!(!input.can_undo());
+    }
+
+    #[test]
     fn facet_only_edit_distinguishes_explicit_empty_and_preserves_redo_on_noop() {
         let mut input = TextInput::new("same");
         let facets = Some(Arc::from(&b""[..]));
