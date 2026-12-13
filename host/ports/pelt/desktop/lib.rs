@@ -11,6 +11,8 @@
 mod appearance;
 mod appearance_measures;
 #[cfg(feature = "livery")]
+mod appearance_controls;
+#[cfg(feature = "livery")]
 mod appearance_tokens;
 #[cfg(feature = "livery")]
 pub use appearance_tokens::{

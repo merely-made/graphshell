@@ -239,9 +239,19 @@ appearance choice as `control-tokens.txt` and appended to the chrome
 stylesheet after the theme. A file with a line that is not an override is
 refused and left untouched, and Pelt runs with no overrides.
 
-Not done: no Pelt surface lists these references yet, so the rows are
-reachable through the provider only; a write reaches the chrome at its next
-refresh, and only when a theme library is loaded; other owners' sheets
-(mere-view, the Dramatis pane, the Mere panel) are not offered; 692 rows in
-flat lists need search or grouping by control before they are pleasant to
-use.
+Pelt now has a surface for these rows: the appearance drawer has a Controls
+button that opens a section with the control sheets (one selected at a time),
+a search box (label or id, any case), a Changed only switch, and the rows of
+the selected sheet as text fields. An empty field clears the token so it
+follows the theme; text the row does not admit is refused with a message in
+the status line and the old value stays. At most 40 rows are built, with a
+line saying how many matched. A write goes through the provider, is saved to
+`control-tokens.txt`, and is in the chrome stylesheet at once, with or
+without a theme library. The fields are drawn the way the address bar is
+(the drawer has no native text input), not with Cambium's row widgets, so
+they share the rows and the typed-text rules but not the widget code.
+
+Not done: the fields apply on Enter only (no blur-apply, no colour or
+length pickers, no caret movement); other owners' sheets (mere-view, the
+Dramatis pane, the Mere panel) are not offered; rows are a flat list per
+sheet, so grouping by control would still help.

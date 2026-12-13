@@ -104,6 +104,29 @@ On 2026-12-01 a fresh offline process reopened cursor 1 and its `river` block. R
 selected cursor 2. [Turnstone native receipt](https://github.com/merely-made/turnstone/blob/575558bbb0d3993ba15aa87cc7538d57a8075808/design_docs/2026-10-28_graphshell_host_plan.md#l1-a-pages-claims-to-a-shacl-finding)
 The scene envelope and its intent routing remain in E1 and E2.
 
+### E6. Bind a document checkpoint to one showing (2026-12-12, open)
+
+Receive D1–D3 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Expose capture and historical reopen as a producer capability beside
+`EditableTextV1`. A text edit token is opaque, not a durable source revision.
+A binary, multipart or graph-native producer supplies its own immutable
+representation. The host coordinates the binding and outcome; the owner
+performs Save and the resident admits the attributed retention operation.
+
+Bind document, showing, producer generation, source revision and context
+witness together. On navigation or producer replacement, discard stale UI
+completions without misreporting a completed write. Present historical source
+and inspector from the same retained set. Keep attention local. Mark a missing
+part, denied open or unavailable producer explicitly rather than looking up
+the live resource. Editing from history preserves the checkpoint and forks
+only on an accepted mutation.
+
+**Done when:** two producers of different formats share the same host actions.
+Change a binding during capture, advance the live graph during inspection,
+refuse a first edit, then accept one. Verify correct attribution, consistent
+historical context, the surviving dirty live buffer, and a distinct saved but
+not checkpointed outcome on retention failure.
+
 ## Decisions
 
 - **D1. The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23):** Mere exposes `PinnedView::resource_digest` (`mere:engine-split D192`, D194), computed lazily once per pin at about 3 s for 100k nodes (D191), and no Graphshell host code reports it yet. "Host accessor (Recommended)": `MereHost` returns the digest with its algorithm id and version on request, the asker paying the lazy cost once per pin, and snapshots stay as cheap as they are; against an optional snapshot field filled only when the pin has already computed it, whose presence would depend on who asked first, and a digest in every snapshot, which breaks D161's 100 ms edit target. Outcome: *New.*
