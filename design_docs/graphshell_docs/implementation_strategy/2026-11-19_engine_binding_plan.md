@@ -104,9 +104,22 @@ On 2026-12-01 a fresh offline process reopened cursor 1 and its `river` block. R
 selected cursor 2. [Turnstone native receipt](https://github.com/merely-made/turnstone/blob/575558bbb0d3993ba15aa87cc7538d57a8075808/design_docs/2026-10-28_graphshell_host_plan.md#l1-a-pages-claims-to-a-shacl-finding)
 The scene envelope and its intent routing remain in E1 and E2.
 
-### E6. Bind a document checkpoint to one showing (2026-12-13, open)
+### E6. Bind a document checkpoint to one showing (2026-12-13, in progress)
 
-Receive D1–D16 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+The `mere-host` module `document_checkpoint` binds a producer snapshot to
+the domain, document, tile instance and generation. It checks the route on
+both sides of context selection and passes owned bytes to the domain. A
+stale showing refuses admission. The host does not gain storage authority.
+For D27, preserve a permitted guarded file write while personal custody is
+locked; report “Saved, version not kept”. Keep version itself needs custody.
+
+The focused host test passed for multipart binary capture, navigation
+during selection and a stale generation (local Mere and Eidetic changes).
+Cambium's opt-in retained surface poll lets the host check for a periodic
+capture or a retired binding even when there is no new input. Idle polls
+return no effects. A tick is not itself a request to keep a version.
+
+Receive D1–D27 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Expose capture and historical reopen as a producer capability beside
 `EditableTextV1`. A text edit token is opaque, not a durable source revision.
 A binary, multipart or graph-native producer supplies its own immutable

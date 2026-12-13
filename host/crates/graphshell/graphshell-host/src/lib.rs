@@ -89,6 +89,8 @@ pub mod clip;
 #[cfg(feature = "mere-host")]
 pub mod coupling_edit;
 #[cfg(feature = "mere-host")]
+pub mod document_checkpoint;
+#[cfg(feature = "mere-host")]
 pub mod handlers;
 #[cfg(feature = "goal-surface")]
 pub mod goal_surface;
