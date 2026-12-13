@@ -106,7 +106,7 @@ The scene envelope and its intent routing remain in E1 and E2.
 
 ### E6. Bind a document checkpoint to one showing (2026-12-13, open)
 
-Receive D1–D12 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Receive D1–D16 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Expose capture and historical reopen as a producer capability beside
 `EditableTextV1`. A text edit token is opaque, not a durable source revision.
 A binary, multipart or graph-native producer supplies its own immutable
@@ -130,12 +130,25 @@ revisions. Report partial recovery distinctly if a write was interrupted.
 Never infer write scope from the set of visible statements.
 
 D9–D12: an observational open need not have a durable ID. Ask the owner to
-establish it with the first accepted edit, and return new lineage on Save As.
+establish it with the first accepted edit or explicit Keep, and return
+new lineage on Save As.
 Distinguish durable Save with capture pending, capture failure after a write,
 and a verified kept version. Carry request ID and accepted generation through
 each response. Closing a tile detaches its subscription, not the durable job.
 Hosts expose domain settings for automatic history and evidence selection;
 release a retention claim through its owner, never by deleting a blob.
+
+D13–D16: the host presents the person's replicated review queue separately
+from committed content. Resolve current and historical access through the
+owner. Never execute native declarations on historical open. Decode the
+kept context through Mere's RDF model so queries, Inspector and shape
+validation address the same graph and revision. Host projection counters
+and CBOR digests are not substitutes for statement or graph identity.
+
+Repeat the P7 parallel-relation control above through D16's kept-context
+path. Compare scoped query bindings, findings, independent withdrawal and
+history after fresh RDF import. Expose format limitations before export,
+including graph declarations a quad-only route cannot preserve.
 
 **Done when:** two producers of different formats share the same host actions.
 Change a binding during capture, advance the live graph during inspection,
