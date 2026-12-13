@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- A surface can publish a search (Turnstone synthesis plan D56: a pane publishes
+  a search and the Omnibar reads it). `RetainedSurfaceSession` gains
+  `published_search`, `search` and `activate_search_row`, all with provided
+  defaults (no search; both calls refused), so this is additive to v1. The owner
+  stamps what it publishes with a `revision` (`SurfaceSearch`,
+  `SurfaceSearchRows`), the follower echoes it (`SurfaceSearchQuery`,
+  `SurfaceSearchActivation`), and `admit` refuses a stale one with
+  `STALE_SEARCH`. `ContainedSession` forwards the three calls and retires the
+  session on a panic. The `ContainedSession` trait impl moved to
+  `surface/contained.rs` to keep `surface.rs` under the line limit; no public
+  path changed.
 - Add control tokens (`cambium::control_sheets`, over the new `control-tokens`
   crate, which holds the model, the rule and the build step so any crate can
   check its own sheets). `SHELL_CSS`, `TITLE_BAR_CSS`,

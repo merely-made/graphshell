@@ -278,7 +278,9 @@ pub use surface::{
     SessionFailure, SurfaceActionChoice, SurfaceActionField, SurfaceActionInput,
     SurfaceActionOffer, SurfaceActionSubmission, SurfaceActions, SurfaceControl,
     SurfaceControlKind, SurfaceControlOption, SurfaceControlSubmission, SurfaceControlValue,
-    SurfaceControls, SurfaceEffect, SurfaceRecord, SurfaceViewport, STALE_CONTROLS,
+    SurfaceControls, SurfaceEffect, SurfaceRecord, SurfaceSearch, SurfaceSearchActivation,
+    SurfaceSearchQuery, SurfaceSearchRow, SurfaceSearchRows, SurfaceViewport, STALE_CONTROLS,
+    STALE_SEARCH,
 };
 pub use tabs::{
     TabAccentColors, TabBar, TabBarNames, TabItem, TabMark, TabStrip, TabStripPolicy, tab_bar_view,
