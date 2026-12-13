@@ -110,6 +110,26 @@ fn the_distillery_mesh_author_signs_in_the_custodian_for_exactly_its_salts() {
     assert!(remote.derive_keypair(b"").is_err(), "the master's place is never released");
 }
 
+/// The request passes both the app's declaration and the owner's grant
+/// before the custodian checks the statement. No key release is declared.
+fn delegation_authority() -> ostiary::declaration::AppAuthority {
+    use ostiary::declaration::{
+        AppAuthority, AppDeclaration, AppGrant, CustodyOperation, NamePattern, SaltPattern, SaltUse,
+    };
+    let mut declaration = AppDeclaration {
+        routes: vec![NamePattern::exact("custody")],
+        ..AppDeclaration::default()
+    };
+    declaration.custody.operations.insert(CustodyOperation::Sign);
+    declaration.custody.acts = vec![SaltUse::persona(SaltPattern::DelegationScope("mere.graphshell".into()))];
+    declaration.validate().unwrap();
+    let mut grant = AppGrant::new(AppId::new("graphshell"));
+    grant.routes = declaration.routes.clone();
+    grant.custody.operations = declaration.custody.operations.clone();
+    grant.custody.acts = declaration.custody.acts.clone();
+    AppAuthority::new(declaration, grant)
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_graphshell_delegation_is_signed_by_the_custodian_not_by_djinn() {
     let custodian = custodian();
@@ -122,7 +142,11 @@ async fn a_graphshell_delegation_is_signed_by_the_custodian_not_by_djinn() {
         salt: salt.clone(),
         message: statement.signing_bytes(),
     };
-    let answer = keeper.clone().custody(AppId::new("graphshell"), None, call).await.unwrap();
+    assert!(matches!(
+        keeper.clone().custody(AppId::new("graphshell"), None, call.clone()).await,
+        Err(CustodyRefusal::Undeclared { .. })
+    ));
+    let answer = keeper.clone().custody(AppId::new("graphshell"), Some(delegation_authority()), call).await.unwrap();
     let CustodyAnswer::Signature { public_key, signature } = answer else {
         panic!("not a signature")
     };
@@ -138,7 +162,7 @@ async fn a_graphshell_delegation_is_signed_by_the_custodian_not_by_djinn() {
         salt: delegation_signing_salt(&foreign.scope),
         message: foreign.signing_bytes(),
     };
-    let refused = keeper.clone().custody(AppId::new("graphshell"), None, call).await;
+    let refused = keeper.clone().custody(AppId::new("graphshell"), Some(delegation_authority()), call).await;
     assert!(matches!(refused, Err(CustodyRefusal::Refused { reason }) if reason.contains("issuer-not-profile")));
 }
 
@@ -155,7 +179,10 @@ async fn a_locked_or_lost_custodian_leaves_the_identity_pending_with_no_fallback
     };
     remote.lock_vault().unwrap();
     assert!(keeper.is_locked());
-    assert!(matches!(keeper.clone().custody(AppId::new("graphshell"), None, call()).await, Err(CustodyRefusal::Locked)));
+    assert!(matches!(
+        keeper.clone().custody(AppId::new("graphshell"), Some(delegation_authority()), call()).await,
+        Err(CustodyRefusal::Locked)
+    ));
     let salts = distillery::InstalledAuthority::release_salts();
     assert!(matches!(remote.retained_keys(&salts), Err(IdentityError::Locked)));
 
@@ -287,11 +314,18 @@ fn a_custodian_without_a_grant_refuses_every_release() {
     let salts = distillery::InstalledAuthority::release_salts();
     assert!(matches!(remote.release(KeySource::Persona, None, &salts), Err(CustodyRefusal::NotReleasable)));
     assert!(matches!(remote.sign(KeySource::Persona, None, b"holder/x", b"m"), Err(CustodyRefusal::NotReleasable)));
-    // With a grant, a derived signature is made where the key is.
+    // A release grant makes this a secret, even with an overlapping signing grant.
     let custodian = TestCustodian::start(PASSPHRASE, &[("work", WORK)], grants_with(json!([{"prefix": "app/"}])));
     let remote = unlocked(&custodian);
-    let (public_key, _) = remote.sign(KeySource::Persona, None, b"app/act", b"message").unwrap();
-    assert_eq!(public_key, custodian.direct("work").derive_keypair(b"app/act").unwrap().public_key().to_bytes());
+    assert!(matches!(
+        remote.sign(KeySource::Persona, None, b"app/act", b"message"),
+        Err(CustodyRefusal::NotReleasable)
+    ));
+    // Signing without a release grant keeps the key in custody.
+    let signing = TestCustodian::start(PASSPHRASE, &[("work", WORK)], mesh_grants());
+    let remote = unlocked(&signing);
+    let (public_key, _) = remote.sign(KeySource::Persona, None, b"mesh-author", b"message").unwrap();
+    assert_eq!(public_key, signing.direct("work").derive_keypair(b"mesh-author").unwrap().public_key().to_bytes());
 }
 
 #[test]

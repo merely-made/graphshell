@@ -20,6 +20,10 @@ use uuid::Uuid;
 #[path = "domain_attachment_tests.rs"]
 mod attachment;
 
+#[cfg(unix)]
+#[path = "../../tests/custodian_fixture/mod.rs"]
+mod custodian_fixture;
+
 fn signer(seed: u8) -> Arc<dyn ResidentCustody> {
     use castellan::custody::{IdentityStorage, IdentityVault, InMemoryStorage, Profile};
     let store = InMemoryStorage::new();
@@ -123,14 +127,27 @@ pub(crate) async fn exercise_domains(
         enrolled(&dir.join("first-reservoir"), Some(&first_vault), 2).await;
     let (second, reservoir_b, record_b, catalog_b) =
         enrolled(&dir.join("second-reservoir"), Some(&second_vault), 1).await;
+    // The writing resident goes through the real Djinn socket policy on
+    // Unix. Only the fixture's consent prompts are unattended. The writer
+    // key stays in the custodian, independently of the domain vault.
+    #[cfg(unix)]
+    let custodian = custodian_fixture::TestCustodian::start(
+        "domain writer fixture",
+        &[("local", [0xc2; 32])],
+        djinn_custodian::policy::djinn_grants("none", "none"),
+    );
+    #[cfg(unix)]
+    let writer = custodian.remote();
+    #[cfg(not(unix))]
+    let writer = signer(0xc2);
     let first = first
-        .with_domain_transport(Some(owner.clone()), signer(0xc2))
+        .with_domain_transport(Some(owner.clone()), writer.clone())
         .with_domain_blobs(owner_blobs);
     let second = second
         .with_domain_transport(Some(sibling.clone()), signer(0xc3))
         .with_domain_blobs(sibling_blobs);
     let a = first
-        .replicate_domain(&reservoir_a, "music", owner, signer(0xc2))
+        .replicate_domain(&reservoir_a, "music", owner, writer.clone())
         .await
         .unwrap();
     second_host.lock_vault().unwrap();
@@ -146,14 +163,20 @@ pub(crate) async fn exercise_domains(
         .await
         .unwrap();
     let line = SessionId::new();
-    let mint = a
-        .author(GraphRecord {
-            line,
-            bases: vec![],
-            event: GraphLineEvent::Mint,
-        })
-        .await
-        .unwrap();
+    let create = || GraphRecord {
+        line,
+        bases: vec![],
+        event: GraphLineEvent::Mint,
+    };
+    #[cfg(unix)]
+    {
+        writer.lock_vault().unwrap();
+        let error = a.author(create()).await.unwrap_err();
+        assert!(error.contains("domain writer attestation") && error.contains("Locked"), "{error}");
+        assert!(a.log.operations().await.unwrap().is_empty());
+        writer.unlock_with_passphrase(custodian.passphrase.as_bytes()).unwrap();
+    }
+    let mint = a.author(create()).await.unwrap();
     // A synthetic PCM take crosses multiple custody request frames.
     let samples: Vec<u8> = (0..600_000u32).map(|i| i.wrapping_mul(139) as u8).collect();
     let body = samples.as_slice();
@@ -305,6 +328,32 @@ pub(crate) async fn exercise_domains(
     })
     .await
     .expect("both devices see the explicit branch resolution");
+
+    // Reachability and a valid group key are not admission. Withdraw the
+    // sibling while the *domain* lane is live, without unpairing its node.
+    // Count that lane's own closure and refusal, not the personal graph's.
+    let status = a.joined.lock().unwrap().as_ref().unwrap().status_handle();
+    let previous = status.lock().unwrap().clone();
+    let roster = a.transport.roster().await;
+    let owner_root = personae::IdentityProvider::master_public_key(
+        &personae::InMemoryProvider::from_seed([0xc2; 32]),
+    )
+    .to_bytes();
+    a.transport
+        .set_roster(incipit_session::personal_sync::SyncRoster::new([owner_root]))
+        .await;
+    assert!(
+        status.lock().unwrap().closed_by_rejudge > previous.closed_by_rejudge,
+        "the domain lane closed the removed sibling's live session"
+    );
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while status.lock().unwrap().refused_at_door == previous.refused_at_door {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the removed sibling is refused before domain reconciliation");
+    a.transport.set_roster(roster).await;
     a.close().await.unwrap();
     b.close().await.unwrap();
     // Reopen the same history through the public application door. The
@@ -495,3 +544,7 @@ pub(crate) async fn exercise_domains(
     first.close_domains().await.unwrap();
     second.close_domains().await.unwrap();
 }
+
+#[cfg(unix)]
+#[path = "domain_fleet_tests.rs"]
+mod fleet;

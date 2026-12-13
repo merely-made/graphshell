@@ -13,7 +13,7 @@ use catchment::replica::{DomainHeader, DomainLog, DomainOperation, DomainSigner,
 use dramatis_resident::custody_host::ResidentCustody;
 use kernel::graph::{CapturedDelta, Graph};
 use muniment::Backend;
-use murm_sync::JoinedSpace;
+use murm_sync::{JoinedSpace, SyncHooksList};
 use p2panda_core::cbor::{decode_cbor_strict, encode_cbor};
 use pandect::domain_graph::{GraphGrammar, GraphLine, GraphLineEvent, GraphLineRecord};
 use std::sync::{
@@ -76,7 +76,7 @@ pub struct GraphReplica<B: Backend> {
     author_admission: Option<crate::GraphAdmissionValidator>,
     authoring: Arc<Mutex<()>>,
     generation: Arc<AtomicU64>,
-    joined: std::sync::Mutex<Option<JoinedSpace<DomainHeader>>>,
+    joined: Arc<std::sync::Mutex<Option<JoinedSpace<DomainHeader>>>>,
 }
 
 impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
@@ -109,7 +109,9 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             }
         })
         .await?;
-        let joined = JoinedSpace::join::<_, u64, _, _>(
+        // Domain operations have their own writer checks. The peer asking
+        // for the log must also pass the personal graph's door (D57, D64).
+        let joined = JoinedSpace::join_gated::<_, u64, _, _, _>(
             &endpoint,
             &gossip,
             stickleback::lane_id("mere/domain-log/v1", log.topic),
@@ -137,9 +139,25 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
                     }
                 }
             },
+            SyncHooksList::<p2panda_core::Topic>::new(),
+            transport.gate(),
         )
         .await
         .map_err(|e| e.to_string())?;
+        let joined = Arc::new(std::sync::Mutex::new(Some(joined)));
+        // A roster change must also close existing sessions. Never keep
+        // the domain store alive through the longer-lived graph host.
+        let weak = Arc::downgrade(&joined);
+        let rejudge = move || {
+            let Some(lane) = weak.upgrade() else { return false };
+            let guard = lane.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(space) = guard.as_ref() else { return false };
+            space.rejudge();
+            true
+        };
+        transport.follow(rejudge.clone());
+        // A peer can dial between joining and registering the follower.
+        rejudge();
         transport
             .register_sibling_topic(overlay)
             .await
@@ -152,7 +170,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             grammar: TimedGrammar(GraphGrammar::new(validate)),
             author_admission,
             authoring,
-            joined: std::sync::Mutex::new(Some(joined)),
+            joined,
             generation,
         })
     }

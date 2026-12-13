@@ -99,4 +99,5 @@ fn a_resident_with_a_custodian_opens_no_vault_and_follows_its_lock() {
         json!({ "ok": exit.is_some_and(|s| s.success()) }),
         exit.is_some_and(|s| s.success()),
     );
+    run.finish();
 }
