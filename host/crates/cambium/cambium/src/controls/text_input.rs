@@ -29,6 +29,7 @@
 mod clipboard;
 mod command;
 mod core;
+mod draft;
 mod multiline;
 mod word_motion;
 

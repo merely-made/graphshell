@@ -6,6 +6,8 @@
 //! basic (non-line-aware) caret motion. [`super::multiline`] and
 //! [`super::word_motion`] add more `impl TextInput` blocks over this same type.
 
+use std::sync::Arc;
+
 use genet_text::{BoundaryKind, segments};
 
 use super::TextCommand;
@@ -55,6 +57,7 @@ pub struct Composition {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TextSnapshot {
     text: String,
+    draft_facets: Option<Arc<[u8]>>,
     caret: usize,
     anchor: usize,
     caret_affinity: CaretAffinity,
@@ -78,6 +81,7 @@ pub(crate) struct TextSnapshot {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TextInput {
     pub(super) text: String,
+    pub(super) draft_facets: Option<Arc<[u8]>>,
     /// The caret — the *moving* end of the selection (where the caret paints and
     /// where insertion happens once collapsed). A grapheme index.
     pub(super) caret: usize,
@@ -122,6 +126,7 @@ impl TextInput {
         let caret = segments(&text, BoundaryKind::ExtendedGrapheme).count();
         Self {
             text,
+            draft_facets: None,
             caret,
             caret_affinity: CaretAffinity::Downstream,
             anchor: caret,
@@ -530,6 +535,7 @@ impl TextInput {
     pub(crate) fn snapshot(&self) -> TextSnapshot {
         TextSnapshot {
             text: self.text.clone(),
+            draft_facets: self.draft_facets.clone(),
             caret: self.caret,
             anchor: self.anchor,
             caret_affinity: self.caret_affinity,
@@ -539,6 +545,7 @@ impl TextInput {
 
     pub(crate) fn restore(&mut self, snapshot: TextSnapshot) {
         self.text = snapshot.text;
+        self.draft_facets = snapshot.draft_facets;
         self.caret = snapshot.caret;
         self.anchor = snapshot.anchor;
         self.caret_affinity = snapshot.caret_affinity;
@@ -560,30 +567,5 @@ impl TextInput {
 }
 
 #[cfg(test)]
-mod boundary_tests {
-    use super::TextInput;
-
-    #[test]
-    fn byte_positions_snap_to_complete_graphemes() {
-        let mut input = TextInput::new("🇺🇸e\u{301}👩‍🚀");
-        assert_eq!(input.caret(), 3);
-        for byte in 0..8 {
-            assert_eq!(input.grapheme_of_byte(byte), 0);
-            input.set_caret_byte(byte, false);
-            assert_eq!(input.caret(), 0, "byte {byte} is within the flag");
-        }
-        for byte in 8..11 {
-            assert_eq!(input.grapheme_of_byte(byte), 1);
-            input.set_caret_byte(byte, false);
-            assert_eq!(
-                input.caret(),
-                1,
-                "byte {byte} is within the combining cluster"
-            );
-        }
-        input.set_caret_byte(11, false);
-        assert_eq!(input.caret(), 2);
-        input.set_caret_byte(usize::MAX, false);
-        assert_eq!(input.caret(), 3);
-    }
-}
+#[path = "core_tests.rs"]
+mod boundary_tests;

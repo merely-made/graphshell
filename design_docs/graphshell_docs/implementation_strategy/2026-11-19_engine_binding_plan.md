@@ -119,7 +119,7 @@ Cambium's opt-in retained surface poll lets the host check for a periodic
 capture or a retired binding even when there is no new input. Idle polls
 return no effects. A tick is not itself a request to keep a version.
 
-Receive D1–D27 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Receive D1–D28 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Expose capture and historical reopen as a producer capability beside
 `EditableTextV1`. A text edit token is opaque, not a durable source revision.
 A binary, multipart or graph-native producer supplies its own immutable
@@ -141,6 +141,13 @@ preview from the owner: source and document-owned facets form one change,
 relationship differences are separate choices. Bind the preview to the live
 revisions. Report partial recovery distinctly if a write was interrupted.
 Never infer write scope from the set of visible statements.
+
+D28 refines D8: “restore should be an undoable edit to the working draft and
+its facets. Save to disk separately.” Cambium's retained `TextInput` journals
+source, caret, and optional opaque facets together; changing facets alone is
+an undo step. Replacing the draft does not advance a saved baseline. The
+producer and its domain still own the review guard, dirty state, and separate
+Save, including acknowledging only the facets the domain accepted.
 
 D9–D12: an observational open need not have a durable ID. Ask the owner to
 establish it with the first accepted edit or explicit Keep, and return
