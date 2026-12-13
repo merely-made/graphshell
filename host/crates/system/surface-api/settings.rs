@@ -12,6 +12,8 @@
 use workbench::SettingsRef;
 
 mod revisioned;
+mod typed;
+pub use typed::{SettingColor, SettingLength, SettingLengthUnit};
 pub use revisioned::{
     CommittedSettingsWrite, RevisionedSettingSpec, RevisionedSettingsProvider,
     RevisionedSettingsSnapshot, RevisionedSettingsWriteRequest, RevisionedWriteOutcome,
@@ -63,6 +65,12 @@ pub enum SettingValue {
     Integer(i64),
     Number(f64),
     Text(String),
+    Color(SettingColor),
+    Length(SettingLength),
+    /// The setting holds no value of its own and follows whatever sits
+    /// beneath it, such as the theme. As a write it clears the setting. A
+    /// provider that cannot clear a setting refuses it as an invalid value.
+    Unset,
 }
 
 /// One selectable value for a [`SettingControl::Choice`].
@@ -85,6 +93,52 @@ pub enum SettingControl {
         step: Option<f64>,
     },
     Text,
+    /// Edits a [`SettingValue::Color`]; the row may also be
+    /// [`SettingValue::Unset`].
+    Color,
+    /// Edits a [`SettingValue::Length`]; the row may also be
+    /// [`SettingValue::Unset`]. `min`, `max` and `step` are numbers in the
+    /// value's own unit. An empty `units` list allows every unit; otherwise
+    /// the first one is the unit a bare number takes.
+    Length {
+        min: Option<f64>,
+        max: Option<f64>,
+        step: Option<f64>,
+        units: Vec<SettingLengthUnit>,
+    },
+}
+
+impl SettingControl {
+    /// Whether `value` is one this control can show and write.
+    ///
+    /// A number must be finite, a length must be finite, inside the range and
+    /// in an allowed unit, and a choice must name one of its options. Only
+    /// colour and length controls take [`SettingValue::Unset`].
+    #[must_use]
+    pub fn admits(&self, value: &SettingValue) -> bool {
+        match (self, value) {
+            (Self::Toggle, SettingValue::Boolean(_)) | (Self::Text, SettingValue::Text(_)) => true,
+            (Self::Choice { options }, SettingValue::Text(value)) => {
+                options.iter().any(|option| option.value == *value)
+            },
+            (Self::Number { .. }, SettingValue::Integer(_)) => true,
+            (Self::Number { .. }, SettingValue::Number(value)) => value.is_finite(),
+            (Self::Color, SettingValue::Color(_) | SettingValue::Unset) => true,
+            (Self::Length { .. }, SettingValue::Unset) => true,
+            (
+                Self::Length {
+                    min, max, units, ..
+                },
+                SettingValue::Length(length),
+            ) => {
+                length.value.is_finite()
+                    && min.is_none_or(|min| length.value >= min)
+                    && max.is_none_or(|max| length.value <= max)
+                    && (units.is_empty() || units.contains(&length.unit))
+            },
+            _ => false,
+        }
+    }
 }
 
 /// A provider-described setting row.

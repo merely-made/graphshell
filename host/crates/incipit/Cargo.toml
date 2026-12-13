@@ -47,9 +47,9 @@ sceno = { workspace = true, optional = true }
 hest = { workspace = true, optional = true }
 muniment = { workspace = true, optional = true }
 # Split-pane layout only (`forme/tree/layout.rs`); no taffy type is persisted.
-# 0.15 is the line servo-layout takes, so Turnstone builds one taffy
+# Match servo-layout 0.9 so Turnstone builds one upstream Taffy
 # (Eidetic's convergence plan D11).
-taffy = { version = "0.15", optional = true }
+taffy = { version = "0.16", optional = true }
 # `forme::derive_topology` walks a petgraph graph. Every arrangement consumer
 # already builds petgraph 0.8 through the kernel, so it is not gated further.
 petgraph = { version = "0.8", features = ["serde-1"], optional = true }

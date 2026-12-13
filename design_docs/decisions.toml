@@ -224,6 +224,24 @@ title = "The dialog fork publishes as `cambium-dialog` (Mark, 2026-11-21)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-05_cambium_publish_plan.md"
 summary = "cambium-desktop's patched light-file-dialog publishes as cambium-dialog."
 
+[decisions."cambium-split D1"]
+title = "Hosting contract first (Mark, 2026-12-13, new)"
+source = "design_docs/cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md"
+area = "cambium"
+summary = "Integrate the full hosting contract before export"
+
+[decisions."cambium-split D2"]
+title = "Curation is a contract (Mark, 2026-12-13, new)"
+source = "design_docs/cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md"
+area = "cambium"
+summary = "Scenograph takes curation below the host workspace"
+
+[decisions."cambium-split D3"]
+title = "Toolkit ownership (Mark, 2026-12-13, new)"
+source = "design_docs/cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md"
+area = "cambium"
+summary = "Move the toolkit, its ports, probes and dialog fork together"
+
 [decisions."command-packs D1"]
 title = "A pack declares its commands in the existing `mod.toml` (Mark, 2026-11-24)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-24_command_packs_plan.md"

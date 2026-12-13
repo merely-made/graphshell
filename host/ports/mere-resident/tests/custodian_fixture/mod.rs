@@ -84,8 +84,7 @@ pub fn manage_grants() -> Value {
         {"operation": "status"}, {"operation": "lock"}, {"operation": "unlock"}, {"operation": "snapshot"},
         {"operation": "manage", "consent": "none"},
         {"operation": "wallet", "consent": "none"},
-        {"operation": "payload", "consent": "none"},
-        {"operation": "credentials", "consent": "none"}
+        {"operation": "payload", "consent": "none"}
     ])
 }
 

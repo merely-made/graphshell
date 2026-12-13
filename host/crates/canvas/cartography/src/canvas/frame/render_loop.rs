@@ -375,6 +375,19 @@ impl Canvas {
         let stage_node = self.stage_node;
         let stage_style = self.stage_style.as_str();
         let mut badge_nodes = std::mem::take(&mut self.fold_badge_nodes);
+        // Captions counter-scale as one when the camera's zoom crosses a step.
+        let caption_scale = labels::caption_scale(self.camera.zoom, self.caption_min_px);
+        let caption_styles = if (caption_scale - self.caption_scale).abs() > f32::EPSILON {
+            self.caption_scale = caption_scale;
+            self.caption_nodes()
+        } else {
+            Vec::new()
+        };
+        let caption_style = if caption_scale == 1.0 {
+            String::new()
+        } else {
+            format!("transform: scale({caption_scale}); transform-origin: 50% 0;")
+        };
         observer.mark(3);
         let (_, restyle) = self.node_document.mutate_dom(|dom| {
             set_style(dom, stage_node, stage_style);
@@ -386,6 +399,9 @@ impl Canvas {
             }
             for (caption, label) in &caption_updates {
                 dom.set_text_content(*caption, label);
+            }
+            for caption in &caption_styles {
+                set_style(dom, *caption, &caption_style);
             }
             place_fold_badges(dom, stage_node, &mut badge_nodes, &badges);
         });

@@ -179,3 +179,79 @@ regular density). A host that does not publish them sees none.
   old literals; no Tabard value fits them yet.
 - The table files and the rewritten sheets were produced once by a script that is
   not in the repository; from here they are edited by hand.
+
+## Setting kinds for tokens
+
+The settings contract (`mere-surface-api` 0.3.0, mirrored in the `settings`
+interface of `mere:script`) carries what a token row needs:
+
+- `SettingValue::Color` is an sRGB colour, eight bits a channel with alpha.
+  Its text form is `#rrggbb` or `#rrggbbaa`.
+- `SettingValue::Length` is a finite number with a unit: `px`, `rem`, `em`
+  or `%`.
+- `SettingValue::Unset` means the setting holds no value of its own and
+  follows what sits beneath it. Written, it clears the setting. A provider
+  that cannot clear a setting refuses it as an invalid value.
+- `SettingControl::Color` and `SettingControl::Length { min, max, step,
+  units }` edit those values. `SettingControl::admits` says whether a value
+  fits a control.
+
+Cambium's rows edit both as text. Empty text is `Unset`. Not done yet: rows
+built from the token tables, and a wide-gamut colour form (Tinct works in
+OKLCH; the contract carries sRGB).
+
+## Sizes and the scale
+
+A token default may name a scale step (`--tabard-space-N`, `-radius-N`,
+`-control-N`) only when that step, at regular density, equals the value the
+sheet had written. Otherwise the default is the written literal, and the
+size does not follow density. Converting a sheet must not move the default
+look; changing a size is its own decision, made where someone can see it.
+
+On 2026-12-12 the tables broke this: 115 of 267 size defaults had been
+mapped to the nearest step and differed from the written value by 1 to 10
+px. They were restored. Font-size defaults that name a Tabard font role
+have not been checked the same way.
+
+## Settings rows from the tables
+
+`cambium::control_token_settings` turns a token table into settings rows, so
+what a person can change is listed once.
+
+- One row per token. Its id is `token.` plus the custom property without the
+  leading dashes (`token.cambium-shell-popup-radius`). Rows for one sheet sit
+  under one settings reference, `<base>/tokens/<owner>/<sheet>`.
+- The control follows the token: a colour control for a colour, a length
+  control for a token whose default ends in a single length, a text field for
+  everything else. A stored value the typed control cannot show (a colour
+  written as `oklch(...)`) is shown as text; a row never reads as unset when
+  it is set.
+- Unset, or empty text, clears the token, and the theme applies again.
+- `ControlTokenOverrides` is the override layer as data: custom property to
+  CSS value. The owner stores it as `property: value` lines and appends
+  `css(":root")` after its sheets. Tokens of owners that are not loaded
+  survive a load and save.
+
+Pelt is the first owner to use it (`ports/pelt/desktop/appearance_tokens.rs`).
+Each Cambium sheet is a settings reference under `pelt/appearance/tokens/`,
+served by `AppearanceSettingsProvider`. What is set is kept beside the
+appearance choice as `control-tokens.txt` and appended to the chrome
+stylesheet after the theme. A file with a line that is not an override is
+refused and left untouched, and Pelt runs with no overrides.
+
+Pelt now has a surface for these rows: the appearance drawer has a Controls
+button that opens a section with the control sheets (one selected at a time),
+a search box (label or id, any case), a Changed only switch, and the rows of
+the selected sheet as text fields. An empty field clears the token so it
+follows the theme; text the row does not admit is refused with a message in
+the status line and the old value stays. At most 40 rows are built, with a
+line saying how many matched. A write goes through the provider, is saved to
+`control-tokens.txt`, and is in the chrome stylesheet at once, with or
+without a theme library. The fields are drawn the way the address bar is
+(the drawer has no native text input), not with Cambium's row widgets, so
+they share the rows and the typed-text rules but not the widget code.
+
+Not done: the fields apply on Enter only (no blur-apply, no colour or
+length pickers, no caret movement); other owners' sheets (mere-view, the
+Dramatis pane, the Mere panel) are not offered; rows are a flat list per
+sheet, so grouping by control would still help.

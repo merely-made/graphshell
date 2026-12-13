@@ -16,7 +16,7 @@ pub const FONT_ROLE: ControlSheet = ControlSheet {
     measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
         Length "font-role-gap" [] => "var(--tabard-space-4, 8px)";
-        Length "font-family-input-min-height" [] => "var(--tabard-control-2, 30px)";
-        Length "font-family-input-padding" [] => "var(--tabard-space-3, 5px) var(--tabard-space-4, 8px)";
+        Length "font-family-input-min-height" [] => "30px";
+        Length "font-family-input-padding" [] => "5px var(--tabard-space-4, 8px)";
     ],
 };

@@ -173,6 +173,28 @@ fn erased_sessions_retain_distinct_runner_state_and_dispatch_independently() {
 /// focusable as an effect, so the host can move on; with exits off it
 /// wraps, as standalone apps expect.
 #[test]
+fn contained_poll_updates_when_due_and_stays_idle_afterwards() {
+    let runner = GenetAppRunner::new(
+        fresh_dom(),
+        first_view as fn(&First) -> FirstView,
+        First { count: 0, width: 0.0 },
+    );
+    let mut session = ContainedSession::new(
+        RunnerSurfaceSession::new(
+            descriptor("example.poll"),
+            runner,
+            |_: &First| SurfaceAvailability::Available,
+            |_: &mut First, _| {},
+            |_action: ()| Vec::new(),
+        )
+        .with_poll(|state| state.count == 0, |state| state.count += 1),
+    );
+    assert_eq!(session.poll(), vec![SurfaceEffect::Redraw]);
+    assert!(session.poll().is_empty());
+    assert!(session.failure().is_none());
+}
+
+#[test]
 fn a_session_publishes_a_record_from_its_state_only_when_asked_to() {
     fn counting(dom: &DomHandle) -> GenetAppRunner<First, fn(&First) -> FirstView, FirstView, ()>
     {

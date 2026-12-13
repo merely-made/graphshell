@@ -22,6 +22,7 @@ use mere_surface_api::settings::{SettingControl, SettingOption, SettingSpec, Set
 use meristem::{MessageResult, View, lens, map_message_result};
 
 use crate::component::{ComponentView, component};
+use crate::setting_row_typed::{UNSET_HINT, is_typed, read_typed, typed_text};
 use crate::{
     Action, GenetCtx, GenetElement, OptionalAction, PointerClick, RadioGroup, Slider, TextInput,
     button, el, radio_group, slider, text_field_typed, toggle,
@@ -45,6 +46,8 @@ enum SettingDraft {
     Number(Slider),
     Toggle(bool),
     Choice(RadioGroup),
+    /// A colour or a length, edited as text.
+    Typed(TextInput),
     Unsupported,
 }
 
@@ -88,6 +91,9 @@ fn draft_for(spec: &SettingSpec) -> SettingDraft {
                 .position(|option| option.value == *value)
                 .unwrap_or(0);
             SettingDraft::Choice(RadioGroup::new(selected).with_label(spec.label.clone()))
+        },
+        (control, value) if is_typed(control, value) => {
+            SettingDraft::Typed(TextInput::new(typed_text(value)))
         },
         _ => SettingDraft::Unsupported,
     }
@@ -238,6 +244,38 @@ fn row_body(props: &RowProps, draft: &SettingDraft) -> ComponentView<SettingDraf
                         .map(|option| option.value.clone())
                         .unwrap_or_default();
                     SettingValue::Text(value)
+                },
+            )
+        },
+        SettingDraft::Typed(_) => {
+            let aria_label = props.label.clone();
+            let shown = props.spec.control.clone();
+            let applied = props.spec.control.clone();
+            let kept = props.spec.value.clone();
+            editor_row(
+                props,
+                lens(
+                    move |input: &mut TextInput| {
+                        let invalid = read_typed(&shown, input.text()).is_none();
+                        text_field_typed(input)
+                            .attr("aria-label", aria_label.clone())
+                            .attr("placeholder", UNSET_HINT)
+                            .attr("aria-invalid", if invalid { "true" } else { "false" })
+                    },
+                    |draft: &mut SettingDraft| {
+                        let SettingDraft::Typed(input) = draft else {
+                            unreachable!("typed draft routes to a text editor");
+                        };
+                        input
+                    },
+                ),
+                move |draft| {
+                    let SettingDraft::Typed(input) = draft else {
+                        unreachable!("typed draft routes to a typed apply");
+                    };
+                    // Text the control does not admit applies the value the
+                    // row already had, so a bad edit never leaves the row.
+                    read_typed(&applied, input.text()).unwrap_or_else(|| kept.clone())
                 },
             )
         },

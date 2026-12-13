@@ -127,6 +127,11 @@ pub trait RetainedSurfaceSession {
     fn sync_viewport(&mut self, viewport: SurfaceViewport) -> Vec<SurfaceEffect>;
     fn dispatch(&mut self, event: ResolvedSurfaceEvent) -> Vec<SurfaceEffect>;
 
+    /// Service product work on a host tick, independently of input and layout.
+    fn poll(&mut self) -> Vec<SurfaceEffect> {
+        Vec::new()
+    }
+
     /// Stop focus traversal at the session's edges and report
     /// [`SurfaceEffect::FocusExit`] there, instead of wrapping inside the
     /// session. A host showing the session beside other content turns this on
@@ -200,11 +205,8 @@ pub trait RetainedSurfaceSession {
     }
 }
 
-/// A generic retained-session wrapper around one concrete [`GenetAppRunner`].
-///
-/// Availability, viewport synchronization, and action effects remain
-/// product-owned closures. The host observes their results but does not author
-/// product availability or actions.
+/// One [`GenetAppRunner`] with product-owned availability, viewport,
+/// polling and action callbacks. The host observes their results.
 pub struct RunnerSurfaceSession<State, Logic, V, Action, ViewportSync, ActionEffects>
 where
     State: 'static,
@@ -222,6 +224,12 @@ where
     action_effects: ActionEffects,
     leaves: Option<LeafRegistry<u64>>,
     record: Option<Box<dyn Fn(&State) -> Option<SurfaceRecord>>>,
+    poll: Option<RunnerPoll<State>>,
+}
+
+struct RunnerPoll<State> {
+    ready: fn(&State) -> bool,
+    run: fn(&mut State),
 }
 
 impl<State, Logic, V, Action, ViewportSync, ActionEffects>
@@ -250,6 +258,7 @@ where
             action_effects,
             leaves: None,
             record: None,
+            poll: None,
         }
     }
 
@@ -267,6 +276,12 @@ where
         record: impl Fn(&State) -> Option<SurfaceRecord> + 'static,
     ) -> Self {
         self.record = Some(Box::new(record));
+        self
+    }
+
+    /// Opt in to host ticks. An idle predicate avoids rebuilding the view.
+    pub fn with_poll(mut self, ready: fn(&State) -> bool, run: fn(&mut State)) -> Self {
+        self.poll = Some(RunnerPoll { ready, run });
         self
     }
 
@@ -351,6 +366,16 @@ where
         let viewport_sync = &mut self.viewport_sync;
         self.runner.update(|state| viewport_sync(state, viewport));
         vec![SurfaceEffect::Redraw]
+    }
+
+    fn poll(&mut self) -> Vec<SurfaceEffect> {
+        if let Some(poll) = &self.poll
+            && (poll.ready)(self.runner.state())
+        {
+            self.runner.update(poll.run);
+            return vec![SurfaceEffect::Redraw];
+        }
+        Vec::new()
     }
 
     fn dispatch(&mut self, event: ResolvedSurfaceEvent) -> Vec<SurfaceEffect> {

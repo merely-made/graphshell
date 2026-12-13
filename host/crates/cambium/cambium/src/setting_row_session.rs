@@ -409,6 +409,7 @@ fn value_matches_control(control: &SettingControl, value: &SettingValue) -> bool
         | (SettingControl::Toggle, SettingValue::Boolean(_)) => true,
         (SettingControl::Number { .. }, SettingValue::Number(value)) => value.is_finite(),
         (SettingControl::Number { .. }, SettingValue::Integer(_)) => true,
+        (SettingControl::Color | SettingControl::Length { .. }, _) => control.admits(value),
         _ => false,
     }
 }

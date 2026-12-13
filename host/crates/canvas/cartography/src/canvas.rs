@@ -531,6 +531,18 @@ pub struct Canvas {
     territory_field: bool,
     /// Whether nodes and links are presented by the graph grammar (`grammar_view.rs`).
     graph_grammar: bool,
+    /// Whether the grammar captions every node at rest, not only the ones
+    /// that hold attention (`grammar_view.rs`). The label budget and the
+    /// overlap check still decide which captions fit.
+    grammar_labels_at_rest: bool,
+    /// The face node captions shape with, bound to the CSS generics; a host
+    /// without system fonts (the web) supplies it or captions shape empty.
+    node_font: Option<Vec<u8>>,
+    /// The smallest on-screen caption size, px; `None` scales captions with
+    /// the camera like their bodies.
+    caption_min_px: Option<f32>,
+    /// The caption scale last written to the node document.
+    caption_scale: f32,
     /// The read-through Identity arrangement the fallback underlay projects,
     /// with the node set (structural key, count) it was built for.
     identity_arrangement: Option<(

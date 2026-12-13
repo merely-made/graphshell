@@ -51,6 +51,15 @@ pub(super) fn editor(local: &ManagedLocal) -> ComponentView<ManagedLocal, Settin
                 },
             ))
         },
+        ManagedControl::Typed(_) => Box::new(lens(
+            |input: &mut crate::TextInput| {
+                text_field_typed(input).attr("placeholder", crate::setting_row_typed::UNSET_HINT)
+            },
+            |local: &mut ManagedLocal| match &mut local.control {
+                ManagedControl::Typed(input) => input,
+                _ => unreachable!("typed control retained its text editor"),
+            },
+        )),
         ManagedControl::Unsupported => Box::new(crate::el::<_, ManagedLocal, ()>(
             "div",
             "Unsupported control/value pair",

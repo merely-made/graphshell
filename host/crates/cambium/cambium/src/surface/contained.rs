@@ -82,6 +82,10 @@ impl<S: RetainedSurfaceSession> RetainedSurfaceSession for ContainedSession<S> {
         self.drive("sync_viewport", |session| session.sync_viewport(viewport))
     }
 
+    fn poll(&mut self) -> Vec<SurfaceEffect> {
+        self.drive("poll", |session| session.poll())
+    }
+
     fn dispatch(&mut self, event: ResolvedSurfaceEvent) -> Vec<SurfaceEffect> {
         self.drive("dispatch", |session| session.dispatch(event))
     }

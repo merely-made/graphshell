@@ -16,18 +16,18 @@ pub const MERE_VIEW: ControlSheet = ControlSheet {
     measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
         Length "title-font-size" [] => "1em";
-        Length "container-radius" [] => "var(--tabard-radius-4, 10px)";
+        Length "container-radius" [] => "10px";
         Length "tier-controls-gap" [] => "var(--tabard-space-2, 4px)";
         Length "popover-radius" [] => "var(--tabard-radius-4, 8px)";
         Length "merge-gap" [] => "var(--tabard-space-2, 4px)";
         Length "merge-padding" [] => "var(--tabard-space-4, 8px)";
-        Length "merge-radius" [] => "var(--tabard-radius-4, 10px)";
+        Length "merge-radius" [] => "10px";
         Length "merge-title-font-size" [] => "1em";
         Length "merge-conflicts-gap" [] => "var(--tabard-space-4, 8px)";
         Length "merge-conflict-gap" [] => "var(--tabard-space-1, 2px)";
         Length "merge-dropped-padding" [] => "var(--tabard-space-6, 16px)";
         Length "merge-choices-gap" [] => "var(--tabard-space-2, 4px)";
         Length "merge-hand-padding" [] => "var(--tabard-space-1, 2px) var(--tabard-space-2, 4px)";
-        Length "merge-hand-min-height" [] => "var(--tabard-control-2, 24px)";
+        Length "merge-hand-min-height" [] => "24px";
     ],
 };

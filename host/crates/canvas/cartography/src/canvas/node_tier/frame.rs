@@ -71,6 +71,7 @@ impl Canvas {
         self.gnode_of = gnode_of;
         self.stage_node = stage;
         self.fold_badge_nodes.clear();
+        self.apply_node_font();
     }
 
     /// Switch the document when the tier turned on or off since it was built.

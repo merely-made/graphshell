@@ -58,16 +58,34 @@ pub(crate) fn caption_class(mut class: String, labelled: bool) -> String {
 }
 
 /// The screen box a caption of `chars` characters takes, centred under `body`.
-pub(crate) fn caption_rect(body: NodeBillboard, chars: usize) -> Box2D<f32> {
-    let half_width = (chars as f32 * CAPTION_CHAR_PX) * body.zoom * 0.5;
+/// `scale` is the caption's own counter-scale ([`caption_scale`]).
+pub(crate) fn caption_rect(body: NodeBillboard, chars: usize, scale: f32) -> Box2D<f32> {
+    let half_width = (chars as f32 * CAPTION_CHAR_PX) * body.zoom * scale * 0.5;
     let top = body.center.y + (body.local_side * 0.5 + CAPTION_GAP_PX) * body.zoom;
     Box2D::new(
         Point2D::new(body.center.x - half_width, top),
         Point2D::new(
             body.center.x + half_width,
-            top + CAPTION_LINE_PX * body.zoom,
+            top + CAPTION_LINE_PX * body.zoom * scale,
         ),
     )
+}
+
+/// The caption font size in the gnode's local pixels (the sheet's `.gcaption`).
+const CAPTION_FONT_PX: f32 = 14.0;
+/// The most a caption is enlarged against the camera.
+const CAPTION_MAX_SCALE: f32 = 4.0;
+
+/// How much a caption is enlarged so it reads at `min_px` on screen when the
+/// camera has zoomed out: 1 when it already does, or when no minimum is set.
+pub(crate) fn caption_scale(zoom: f32, min_px: Option<f32>) -> f32 {
+    let Some(min_px) = min_px else { return 1.0 };
+    let on_screen = CAPTION_FONT_PX * zoom;
+    if !(on_screen > 0.0) || on_screen >= min_px {
+        return 1.0;
+    }
+    // Quantized, so a slow zoom rewrites the captions a few times, not each frame.
+    ((min_px / on_screen).min(CAPTION_MAX_SCALE) * 20.0).round() / 20.0
 }
 
 /// One caption that might show.
@@ -144,7 +162,7 @@ impl Canvas {
                     .count();
                 Some(LabelCandidate {
                     key,
-                    rect: caption_rect(body, chars),
+                    rect: caption_rect(body, chars, caption_scale(body.zoom, self.caption_min_px)),
                     priority: self.selected.contains(&key)
                         || self.pinned_nodes.contains(&key)
                         || body.contains_screen(cursor),
@@ -162,6 +180,90 @@ impl Canvas {
 
     pub fn label_budget(&self) -> usize {
         self.node_tier.label_budget
+    }
+
+    /// Keep captions at least `min_px` tall on screen when the camera zooms
+    /// out (`None`, the default, scales them with their bodies).
+    pub fn set_caption_min_px(&mut self, min_px: Option<f32>) {
+        self.caption_min_px = min_px.filter(|px| px.is_finite() && *px > 0.0);
+    }
+
+    pub fn caption_min_px(&self) -> Option<f32> {
+        self.caption_min_px
+    }
+
+    /// The face captions shape with. A host with no system fonts must give
+    /// one; it is bound to `sans-serif`, the user-agent default family captions use.
+    pub fn set_node_font(&mut self, bytes: Vec<u8>) {
+        self.node_font = Some(bytes);
+        self.apply_node_font();
+    }
+
+    pub fn has_node_font(&self) -> bool {
+        self.node_font.is_some()
+    }
+
+    /// Bind the node font into the current node document (also after the
+    /// document is rebuilt), and have the next frame rewrite caption scales.
+    pub(crate) fn apply_node_font(&mut self) {
+        self.caption_scale = 1.0;
+        let Some(bytes) = self.node_font.clone() else {
+            return;
+        };
+        if let Err(error) = self
+            .node_document
+            .replace_generic_font_resources([("sans-serif".to_string(), bytes)])
+        {
+            tracing::warn!(?error, "canvas: node font refused");
+        }
+    }
+
+    /// Every caption element in the node document.
+    pub(crate) fn caption_nodes(&self) -> Vec<genet_scripted_dom::NodeId> {
+        use layout_dom_api::LayoutDom;
+        if !self.node_tier.dom.is_empty() {
+            return self
+                .node_tier
+                .dom
+                .iter()
+                .map(|element| element.caption)
+                .collect();
+        }
+        let dom = self.node_document.dom();
+        self.gnode_of
+            .values()
+            .filter_map(|gnode| dom.dom_children(*gnode).next())
+            .collect()
+    }
+
+    /// A one-line account of what the caption layer drew last frame: zoom,
+    /// tier, and per node its class, caption visibility and caption box. For
+    /// a host chasing captions it cannot see.
+    pub fn caption_report(&self) -> String {
+        use layout_dom_api::{LayoutDom, LocalName, Namespace};
+        let dom = self.node_document.dom();
+        let mut out = format!(
+            "zoom={} tier={} as_dom={} grammar={} at_rest={}",
+            self.camera.zoom,
+            self.gpu_node_tier_active(),
+            self.render_gnodes_as_dom,
+            self.graph_grammar,
+            self.grammar_labels_at_rest
+        );
+        for (key, gnode) in self.gnode_of.iter().take(6) {
+            let caption = dom.dom_children(*gnode).next();
+            let class = dom
+                .attribute(*gnode, &Namespace::from(""), &LocalName::from("class"))
+                .unwrap_or_default();
+            out.push_str(&format!(
+                " | {} [{}] visible={:?} box={:?}",
+                self.graph.node_display_label(*key),
+                class,
+                caption.map(|c| self.node_document.rendered_visible(c)),
+                caption.and_then(|c| self.node_document.fragment_rect(c)),
+            ));
+        }
+        out
     }
 }
 

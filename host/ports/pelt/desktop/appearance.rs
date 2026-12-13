@@ -89,11 +89,29 @@ impl AppearanceTheme {
 
 pub struct AppearanceSettingsProvider<S> {
     store: S,
+    #[cfg(feature = "livery")]
+    tokens: crate::appearance_tokens::TokenOverrideFile,
 }
 
 impl<S> AppearanceSettingsProvider<S> {
     pub fn new(store: S) -> Self {
-        Self { store }
+        Self {
+            store,
+            #[cfg(feature = "livery")]
+            tokens: Default::default(),
+        }
+    }
+
+    /// Keep the person's control token values in `tokens`.
+    #[cfg(feature = "livery")]
+    pub fn with_tokens(mut self, tokens: crate::appearance_tokens::TokenOverrideFile) -> Self {
+        self.tokens = tokens;
+        self
+    }
+
+    #[cfg(feature = "livery")]
+    pub fn tokens(&self) -> &crate::appearance_tokens::TokenOverrideFile {
+        &self.tokens
     }
 
     pub fn store(&self) -> &S {
@@ -107,6 +125,10 @@ impl<S> AppearanceSettingsProvider<S> {
 
 impl<S: ThemeChoiceStore> SettingsProvider for AppearanceSettingsProvider<S> {
     fn describe(&self, reference: &SettingsRef) -> Result<Vec<SettingSpec>, SettingsError> {
+        #[cfg(feature = "livery")]
+        if let Some(specs) = self.tokens.describe(reference) {
+            return Ok(specs);
+        }
         if reference.0 != APPEARANCE_REFERENCE {
             return Err(SettingsError::UnsupportedReference(reference.clone()));
         }
@@ -141,6 +163,10 @@ impl<S: ThemeChoiceStore> SettingsProvider for AppearanceSettingsProvider<S> {
         setting_id: &str,
         value: SettingValue,
     ) -> Result<(), SettingsError> {
+        #[cfg(feature = "livery")]
+        if let Some(applied) = self.tokens.apply(reference, setting_id, &value) {
+            return applied;
+        }
         if reference.0 != APPEARANCE_REFERENCE {
             return Err(SettingsError::UnsupportedReference(reference.clone()));
         }

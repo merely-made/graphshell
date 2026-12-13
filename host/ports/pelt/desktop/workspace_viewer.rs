@@ -69,6 +69,7 @@ use tabard::theme::choice::{InMemoryThemeChoiceStore, ThemeChoiceStore};
 
 mod accessibility;
 mod appearance_native;
+mod controls;
 mod receipts;
 #[cfg(test)]
 mod tests;
@@ -1254,6 +1255,9 @@ struct WorkspaceApp {
     chrome_inspector_open: bool,
     appearance: AppearanceSettingsProvider<Box<dyn ThemeChoiceStore>>,
     chrome_appearance_open: bool,
+    chrome_controls: crate::appearance_controls::ControlsState,
+    /// The chrome stylesheet in place is the person's control values alone.
+    token_only_stylesheet: bool,
     theme_catalog: ThemeCatalog,
     applied_theme: Result<tabard::ResolvedThemeChoice, String>,
     editor_requested: bool,
@@ -1610,6 +1614,20 @@ impl WorkspaceApp {
                 .take()
                 .unwrap_or_else(|| Box::new(InMemoryThemeChoiceStore::default())),
         );
+        // The person's control token values live beside the appearance choice.
+        let appearance = match config
+            .appearance_store_path
+            .as_deref()
+            .map(crate::appearance_tokens::token_store_path)
+            .map(crate::appearance_tokens::TokenOverrideFile::load)
+        {
+            Some(Ok(tokens)) => appearance.with_tokens(tokens),
+            Some(Err(error)) => {
+                eprintln!("[pelt-appearance] control tokens not loaded: {error}");
+                appearance
+            },
+            None => appearance,
+        };
         let theme_catalog = ThemeCatalog::new(config.theme_library.clone());
         let applied_theme =
             tabard::resolve_theme_choice(&theme_catalog.registry, appearance.store().choice())
@@ -1654,6 +1672,8 @@ impl WorkspaceApp {
             chrome_inspector_open: false,
             appearance,
             chrome_appearance_open: false,
+            chrome_controls: Default::default(),
+            token_only_stylesheet: false,
             theme_catalog,
             applied_theme,
             editor_requested: false,
@@ -1689,6 +1709,7 @@ impl WorkspaceApp {
         let mut view =
             ChromeAppearance::basic(self.chrome_theme(), self.appearance.store().is_persistent());
         view.notice = self.config.appearance_error.clone();
+        view.controls = self.chrome_controls.view(self.appearance.tokens());
         if self.theme_catalog.path.is_some() {
             view.builtin_selected = self
                 .applied_theme
@@ -1837,11 +1858,23 @@ impl WorkspaceApp {
                             )
                         },
                     };
-                    self.frisket.set_chrome_stylesheet(Some(sheet));
+                    let tokens = self.appearance.tokens().css();
+                    self.frisket.set_chrome_stylesheet(Some(format!("{sheet}\n{tokens}")));
                 },
                 Err(error) => {
                     self.chrome_status = ChromeStatus::Error(error.to_string());
                 },
+            }
+        } else {
+            // No theme library: the person's control values are the only layer.
+            // Leave a stylesheet someone else set (a preview receipt) alone
+            // unless there are values to show or ours is the one in place.
+            let tokens = self.appearance.tokens().css();
+            if !tokens.is_empty() {
+                self.frisket.set_chrome_stylesheet(Some(tokens));
+                self.token_only_stylesheet = true;
+            } else if std::mem::take(&mut self.token_only_stylesheet) {
+                self.frisket.set_chrome_stylesheet(None);
             }
         }
     }
@@ -1883,6 +1916,7 @@ impl WorkspaceApp {
 
     fn clear_chrome_appearance(&mut self) {
         self.chrome_appearance_open = false;
+        self.blur_controls();
     }
 
     fn chrome_inspector(&self, tile: TileId) -> ChromeInspector {
@@ -2329,6 +2363,9 @@ impl WorkspaceApp {
         if action != ChromeAction::Address {
             self.clear_chrome_address();
         }
+        if !controls::is_controls_action(action) {
+            self.blur_controls();
+        }
         if !matches!(
             action,
             ChromeAction::ToggleEngineMenu | ChromeAction::ChooseEngine(_)
@@ -2342,7 +2379,8 @@ impl WorkspaceApp {
                 | ChromeAction::ChooseSavedTheme(_)
                 | ChromeAction::ChooseThemeMode(_)
                 | ChromeAction::EditThemes
-        ) {
+        ) && !controls::is_controls_action(action)
+        {
             self.clear_chrome_appearance();
         }
         match action {
@@ -2392,6 +2430,11 @@ impl WorkspaceApp {
             ChromeAction::ChooseTheme(theme) => self.choose_chrome_theme(theme),
             ChromeAction::ChooseSavedTheme(index) => self.choose_saved_appearance(index, false),
             ChromeAction::ChooseThemeMode(index) => self.choose_saved_appearance(index, true),
+            ChromeAction::ToggleControls
+            | ChromeAction::ControlSheet(_)
+            | ChromeAction::ControlSearch
+            | ChromeAction::ControlChangedOnly
+            | ChromeAction::ControlRow(_) => self.apply_controls_action(action),
             ChromeAction::EditThemes => {
                 self.editor_requested =
                     self.theme_catalog.path.is_some() && self.theme_catalog.error.is_none();
@@ -2401,6 +2444,9 @@ impl WorkspaceApp {
     }
 
     fn handle_chrome_key(&mut self, key: &Key, state: ElementState) -> bool {
+        if self.chrome_controls.has_focus() {
+            return self.handle_controls_key(key, state);
+        }
         if self.chrome_address.is_none() || state != ElementState::Pressed {
             return false;
         }
@@ -2426,6 +2472,9 @@ impl WorkspaceApp {
     }
 
     fn handle_chrome_ime(&mut self, ime: &winit::event::Ime) -> bool {
+        if self.chrome_controls.has_focus() {
+            return self.handle_controls_ime(ime);
+        }
         if self.chrome_address.is_none() {
             return false;
         }

@@ -27,6 +27,8 @@ use workbench::{TileId, TilePath, TileTree};
 
 use crate::appearance::AppearanceTheme;
 
+mod controls;
+
 type FrameView = Box<dyn AnyView<FrameState, (), GenetCtx, GenetElement>>;
 type FrameLogic = fn(&FrameState) -> FrameView;
 
@@ -333,6 +335,12 @@ pub(crate) enum ChromeAction {
     ChooseSavedTheme(usize),
     ChooseThemeMode(usize),
     EditThemes,
+    /// The Controls section of the appearance drawer.
+    ToggleControls,
+    ControlSheet(usize),
+    ControlSearch,
+    ControlChangedOnly,
+    ControlRow(usize),
     /// CSD caption verbs. Present only when the host asked the chrome to
     /// draw window controls (an undecorated Windows workspace window).
     Minimize,
@@ -417,6 +425,8 @@ pub(crate) struct ChromeAppearance {
     pub saved_themes: Vec<(String, bool)>,
     pub modes: Vec<(String, bool)>,
     pub editor_available: bool,
+    /// The Controls section, when it is open.
+    pub controls: Option<crate::appearance_controls::ControlsView>,
     pub notice: Option<String>,
 }
 
@@ -429,6 +439,7 @@ impl ChromeAppearance {
             saved_themes: Vec::new(),
             modes: Vec::new(),
             editor_available: false,
+            controls: None,
             notice: None,
         }
     }
@@ -546,6 +557,7 @@ fn appearance_view(appearance: &ChromeAppearance) -> FrameView {
                 .attr(ATTR_CHROME_ACTION, "edit-themes"),
         ));
     }
+    rows.extend(controls::controls_rows(appearance.controls.as_ref()));
     if let Some(notice) = &appearance.notice {
         rows.push(Box::new(
             el::<_, FrameState, ()>("div", notice.clone())
@@ -1186,6 +1198,7 @@ fn chrome_action(dom: &ScriptedDom, hit: NodeId) -> Option<ChromeAction> {
                 "appearance-dark" => Some(ChromeAction::ChooseTheme(AppearanceTheme::Dark)),
                 "appearance-light" => Some(ChromeAction::ChooseTheme(AppearanceTheme::Light)),
                 "edit-themes" => Some(ChromeAction::EditThemes),
+                value if value.starts_with("controls") => controls::controls_action(value),
                 value if value.starts_with("appearance-saved-") => value
                     ["appearance-saved-".len()..]
                     .parse()
@@ -1291,6 +1304,8 @@ const PELT_CHROME_CSS: &str = "\
     .pelt-appearance-option-selected { color: var(--pelt-chrome-selection-text); background: var(--pelt-chrome-selection-surface); border-color: var(--pelt-chrome-selection-border); } \
     .pelt-appearance-scope { flex-grow: 0; flex-shrink: 0; margin-top: 18px; color: var(--pelt-chrome-entry); font-size: 13px; } \
     .pelt-appearance-note { flex-grow: 0; flex-shrink: 0; margin-top: 8px; color: var(--pelt-chrome-muted); font-size: 12px; } \
+    .pelt-control-field { flex: none; margin-top: 4px; text-align: left; } \
+    .pelt-control-unset { color: var(--pelt-chrome-muted); } \
     .pelt-diagnostic { position: absolute; z-index: 2; display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 0; padding: 24px; overflow: hidden; pointer-events: none; border: 1px solid var(--pelt-chrome-diagnostic-border); } \
     .pelt-diagnostic-loading { color: var(--pelt-chrome-loading-text); background: var(--pelt-chrome-loading-surface); border-color: var(--pelt-chrome-loading-border); } \
     .pelt-diagnostic-error { color: var(--pelt-chrome-error-text); background: var(--pelt-chrome-error-surface); border-color: var(--pelt-chrome-error-border); } \

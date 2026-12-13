@@ -13,6 +13,32 @@
   session on a panic. The `ContainedSession` trait impl moved to
   `surface/contained.rs` to keep `surface.rs` under the line limit; no public
   path changed.
+- Pelt's appearance drawer has a Controls section over the control token
+  rows: pick a sheet, search by label or id, show changed rows only, and type
+  a value into a row. Enter applies and saves it; empty text clears the token
+  so it follows the theme; text the row does not admit is refused and nothing
+  changes. At most 40 rows of one sheet are shown at a time.
+- Settings rows come from the control token tables
+  (`cambium::control_token_settings`). `token_setting_specs` gives one row
+  per token of a sheet: a colour control for a colour, a length control for
+  a single length, a text field for the rest (numbers, font stacks, shadows,
+  paddings of several lengths). `apply_token_setting` takes a row's write,
+  and `ControlTokenOverrides` holds what was set, writes it as one CSS rule
+  to append after the sheets, and round-trips as `property: value` lines. An
+  unset row follows the theme. Any owner's sheets work, not only Cambium's.
+- Sizes that were never on Tabard's spacing scale keep their written values.
+  The control token tables had mapped every padding, gap, radius and control
+  height to the nearest scale step, and 115 of 267 did not equal the value
+  the sheet had before (the activity rail control went from 46 to 36 px, the
+  title bar gap from 10 to 12). Those defaults are the written literal again
+  and do not follow density; the 152 that sit on the scale still do.
+- Settings rows edit colours and lengths. `setting_row` and
+  `setting_row_managed` show a text field for `SettingControl::Color`
+  (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) and `SettingControl::Length` (a
+  number and a unit; a bare number takes the control's first unit). Empty
+  text is `SettingValue::Unset`, shown with the hint "Follows the theme".
+  Text the control does not admit is never recorded or applied: the row
+  keeps the value it had. Needs `mere-surface-api` 0.3.0.
 - Add control tokens (`cambium::control_sheets`, over the new `control-tokens`
   crate, which holds the model, the rule and the build step so any crate can
   check its own sheets). `SHELL_CSS`, `TITLE_BAR_CSS`,
