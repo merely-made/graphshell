@@ -1354,6 +1354,19 @@ title = "the card's address is the default entry, and a reader may name another"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
 summary = "The reader joins Reticulum at the card's address by default; --connect joins through another transport node."
 
+[decisions."mere-title-bar D1"]
+title = "Two histories (Mark, 2026-12-13)"
+source = "design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md"
+area = "navigation"
+summary = "distinguish page and Trail steps in the compass"
+draws_on = ["turnstone:user-agent-taxonomy D19"]
+
+[decisions."mere-title-bar D2"]
+title = "Compass position (Mark, 2026-12-13)"
+source = "design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md"
+area = "navigation"
+summary = "compass leads its owning row after native controls or branding"
+
 [decisions."mod-projects D1"]
 title = "The host checks; building is an adapter (Mark, 2026-11-25)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-25_mod_projects_plan.md"

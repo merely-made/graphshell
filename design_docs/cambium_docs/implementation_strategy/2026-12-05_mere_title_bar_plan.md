@@ -1,5 +1,19 @@
 # Mere in desktop title bars
 
+**Status (2026-12-13):** Compass history cues implemented in Cambium.
+
+## Decisions
+
+- **D1. Two histories (Mark, 2026-12-13).** Refines Turnstone user-agent taxonomy D19: "Single chevron for page history, accent double chevron for Trail, mirrored on Forward." A host with one history can keep its ordinary destination labels. A host with both supplies the next step's kind separately from its title. Keep Up/Down structural.
+  Links: area navigation · draws on turnstone:user-agent-taxonomy D19 · summary distinguish page and Trail steps in the compass
+
+- **D2. Compass position (Mark, 2026-12-13).** New. "Left of the owning row, after native controls or app mark. Move Knot and Woodshed; keep the owner graph’s compass in its graph row." Keep the same order for keyboard and pointer, including when a toolbar is docked below the document. This is a placement rule for existing compasses, not a requirement to add one.
+  Links: area navigation · summary compass leads its owning row after native controls or branding
+
+## Compass phase
+
+Done when the same button changes shape, theme color, tooltip and accessible name with its target in either direction. Disabled buttons must lose the cue. A document titled "Previous page" must still be identifiable as a Trail destination.
+
 ## Rulings, 2026-12-05
 
 Refines the shared desktop title bar and the reservoir's existing access rules. Mark chose a compact panel for the focused pane, a link to the full Mere view, and a persistent button on local-only screens so the person can still browse their meres. The panel belongs to the owner. The calling app supplies focus and receives no list of people or applications.
@@ -64,3 +78,11 @@ Search contact and invitation files carry public attestations, not signing keys.
 - From a local-only screen, browse the owner's existing meres and open a selected full Mere view.
 - Compare explicit, ambient, read, and edit grants. Revoke the grant, expire an invitation, lock the vault and disconnect the resident. Previously visible entries clear when the owner can no longer verify them.
 - Check that the caller receives only the result of opening the panel and that neither opening nor refreshing it mutates the graph.
+
+## Findings
+
+- 2026-12-13: `host/crates/cambium/cambium/src/scope_navigation.rs` used the same arrow for each destination. The Mere owner window already leads `graph-nav-row` with the compass in `host/ports/mere-panel/src/navigation.rs`; that row belongs to the graph, not the calling application.
+
+## Progress
+
+- 2026-12-13: Added typed page and Trail targets, a theme token for the Trail mark, and focus, label and disabled-state coverage. Hosts with ordinary visit labels keep the single chevron.

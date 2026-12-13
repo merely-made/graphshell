@@ -116,6 +116,7 @@ pub const SHELL: ControlSheet = ControlSheet {
         Length "relationship-preview-kind-font-size" [] => "var(--tabard-font-label-size, 12px)";
         Length "relationship-preview-address-font-size" [] => "var(--tabard-font-label-size, 12px)";
         Length "relationship-preview-header-gap" [] => "var(--tabard-space-3, 6px)";
+        Color "scope-controls-trail" ["--shell-accent"] => "var(--tabard-color-accent, #d3b66c)";
         Color "scope-controls-border" ["--shell-rule"] => "var(--tabard-color-border, #637581)";
         Length "scope-controls-radius" [] => "7px";
         Color "scope-controls-background" ["--shell-background"] => "var(--tabard-color-surface, #17232b)";

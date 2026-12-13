@@ -143,48 +143,70 @@ pub enum ScopeCommand<T = ()> {
     EditLocation,
     Hint(Option<ScopeDirection>),
 }
-#[derive(Clone, Debug, Default)]
-pub struct ScopeControls {
-    pub back: Option<String>,
-    pub forward: Option<String>,
+/// A host with one history supplies plain labels. A host that chains
+/// histories names the next step explicitly, never by parsing its label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HistoryTarget {
+    Visit(String),
+    Page,
+    Trail(String),
+}
+
+impl From<String> for HistoryTarget {
+    fn from(label: String) -> Self {
+        Self::Visit(label)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ScopeControls<H = String> {
+    pub back: Option<H>,
+    pub forward: Option<H>,
     pub up: Option<String>,
     pub down: Option<String>,
     pub hint: Option<ScopeDirection>,
 }
+impl<H> Default for ScopeControls<H> {
+    fn default() -> Self {
+        Self { back: None, forward: None, up: None, down: None, hint: None }
+    }
+}
+
+/// Place first in the owning navigation row, after native insets or an app mark.
 pub fn scope_controls<S: 'static, A: 'static, T: 'static, O: OptionalAction<A> + 'static>(
-    controls: ScopeControls,
+    controls: ScopeControls<impl Into<HistoryTarget>>,
     handler: impl Fn(&mut S, ScopeCommand<T>) -> O + 'static,
 ) -> ShellSlot<S, A> {
     let handler = Rc::new(handler);
     let mut children = Vec::new();
     for (label, direction, destination) in [
-        ("Back", ScopeDirection::Back, controls.back),
-        ("Forward", ScopeDirection::Forward, controls.forward),
-        ("Up", ScopeDirection::Up, controls.up),
-        ("Down", ScopeDirection::Down, controls.down),
+        ("Back", ScopeDirection::Back, controls.back.map(Into::into)),
+        ("Forward", ScopeDirection::Forward, controls.forward.map(Into::into)),
+        ("Up", ScopeDirection::Up, controls.up.map(HistoryTarget::Visit)),
+        ("Down", ScopeDirection::Down, controls.down.map(HistoryTarget::Visit)),
     ] {
-        let name = destination
-            .as_ref()
-            .map(|d| format!("{label}: {d}"))
-            .unwrap_or_else(|| label.into());
+        let trail = matches!(destination, Some(HistoryTarget::Trail(_)));
+        let name = match &destination {
+            Some(HistoryTarget::Visit(d)) => format!("{label}: {d}"),
+            Some(HistoryTarget::Trail(d)) => format!("{label}: Trail to {d}"),
+            Some(HistoryTarget::Page) if direction == ScopeDirection::Back => "Back: Previous page".into(),
+            Some(HistoryTarget::Page) => "Forward: Next page".into(),
+            None => label.into(),
+        };
         let click = handler.clone();
         let hover = handler.clone();
-        let view = el(
-            "button",
-            el("span", ())
-                .attr("class", "scope-arrow")
-                .attr("aria-hidden", "true"),
-        )
-        .attr("class", "shell-control")
-        .attr("aria-label", name.clone())
-        .attr(
-            "aria-disabled",
-            if destination.is_none() {
-                "true"
-            } else {
-                "false"
-            },
-        );
+        let arrow = || el("span", ()).attr("class", "scope-arrow").attr("aria-hidden", "true");
+        let view = el("button", (arrow(), trail.then(arrow)))
+            .attr("class", if trail { "shell-control scope-trail-step" } else { "shell-control" })
+            .attr("aria-label", name.clone())
+            .attr(
+                "aria-disabled",
+                if destination.is_none() {
+                    "true"
+                } else {
+                    "false"
+                },
+            );
         let focus = handler.clone();
         let button: ShellSlot<S, A> = if destination.is_none() {
             Box::new(view.attr("disabled", ""))
@@ -265,7 +287,7 @@ pub fn scope_trail_with_location_edit<
     let mut children: Vec<ShellSlot<S, A>> = Vec::new();
     for (index, crumb) in crumbs.into_iter().enumerate() {
         if index > 0 {
-            children.push(Box::new(el("span", "›").attr("aria-hidden", "true")));
+            children.push(Box::new(el("span", "Ã¢â‚¬Âº").attr("aria-hidden", "true")));
         }
         if crumb.current && !editable {
             children.push(Box::new(
@@ -318,6 +340,8 @@ pub fn scope_location<
 }
 
 #[cfg(test)]
+mod compass_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
@@ -336,7 +360,7 @@ mod tests {
             dom.clone(),
             |s: &State| {
                 scope_controls(
-                    ScopeControls {
+                    ScopeControls::<String> {
                         up: Some("Owning Set".into()),
                         hint: s.hint,
                         ..Default::default()
