@@ -104,9 +104,9 @@ On 2026-12-01 a fresh offline process reopened cursor 1 and its `river` block. R
 selected cursor 2. [Turnstone native receipt](https://github.com/merely-made/turnstone/blob/575558bbb0d3993ba15aa87cc7538d57a8075808/design_docs/2026-10-28_graphshell_host_plan.md#l1-a-pages-claims-to-a-shacl-finding)
 The scene envelope and its intent routing remain in E1 and E2.
 
-### E6. Bind a document checkpoint to one showing (2026-12-12, open)
+### E6. Bind a document checkpoint to one showing (2026-12-13, open)
 
-Receive D1–D3 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Receive D1–D8 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Expose capture and historical reopen as a producer capability beside
 `EditableTextV1`. A text edit token is opaque, not a durable source revision.
 A binary, multipart or graph-native producer supplies its own immutable
@@ -121,11 +121,21 @@ part, denied open or unavailable producer explicitly rather than looking up
 the live resource. Editing from history preserves the checkpoint and forks
 only on an accepted mutation.
 
+D6–D8: distinguish a recorded reference, a kept version awaiting fetch and
+a verified offline copy. Present recorded interpretations with their original
+inputs and method, separately from any current evaluation. Request a restore
+preview from the owner: source and document-owned facets form one change,
+relationship differences are separate choices. Bind the preview to the live
+revisions. Report partial recovery distinctly if a write was interrupted.
+Never infer write scope from the set of visible statements.
+
 **Done when:** two producers of different formats share the same host actions.
 Change a binding during capture, advance the live graph during inspection,
 refuse a first edit, then accept one. Verify correct attribution, consistent
 historical context, the surviving dirty live buffer, and a distinct saved but
-not checkpointed outcome on retention failure.
+not checkpointed outcome on retention failure. Refuse a stale restore
+preview, preserve an independent relationship edit, and reopen with a recorded
+interpretation but without its original producer installed.
 
 ## Decisions
 
