@@ -383,14 +383,14 @@ fn an_old_relation_tag_reads_as_its_iri_and_saves_as_the_iri() {
     assert!(
         mere::model::relation::stored::stored_iri(workspace::iri(ws::FAMILY_TRAVERSAL)).is_some()
     );
-    // An IRI saved before D28 still reads; a UUID with no IRI that no core
-    // term has is refused, its well-formed twin read as the control.
+    // Unlike the numeric tags above, a pre-L7 text-only predicate is an
+    // explicitly refused form (long-runs D82). Its UUID + IRI twin still reads.
+    use mere::model::old_form;
     let iri_text = r#"{"from_id":"00000000-0000-0000-0000-000000000001","to_id":"00000000-0000-0000-0000-000000000002","relation":"urn:test:open"}"#;
+    let error = serde_json::from_str::<HiddenRelationRecord>(iri_text).unwrap_err();
     assert_eq!(
-        serde_json::from_str::<HiddenRelationRecord>(iri_text)
-            .unwrap()
-            .relation,
-        "urn:test:open"
+        old_form::form_in(&error.to_string()),
+        Some(old_form::PREDICATE_TEXT)
     );
     let open = HiddenRelationRecord::new(Uuid::from_u128(1), Uuid::from_u128(2), "urn:test:open");
     let mut saved = serde_json::to_value(&open).unwrap();
