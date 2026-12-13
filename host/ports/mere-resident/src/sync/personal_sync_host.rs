@@ -590,6 +590,16 @@ impl PersonalSyncHost {
         self.door.gate()
     }
 
+    pub(crate) fn private_persona_gate(
+        &self,
+        principal: [u8; 32],
+    ) -> Result<Arc<DocumentGate>, String> {
+        if principal != self.own_root {
+            return Err("private lane belongs to a different persona".into());
+        }
+        Ok(self.door.private_persona(principal))
+    }
+
     /// Have a sibling lane judge its sessions again when the roster changes.
     pub fn follow(&self, follower: impl Fn() -> bool + Send + Sync + 'static) {
         self.door.follow(follower);

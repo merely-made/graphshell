@@ -119,7 +119,7 @@ Cambium's opt-in retained surface poll lets the host check for a periodic
 capture or a retired binding even when there is no new input. Idle polls
 return no effects. A tick is not itself a request to keep a version.
 
-Receive D1–D28 from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
+Receive the host rulings from `mere/design_docs/mere_docs/implementation_strategy/2026-12-12_document_checkpoints_plan.md`.
 Expose capture and historical reopen as a producer capability beside
 `EditableTextV1`. A text edit token is opaque, not a durable source revision.
 A binary, multipart or graph-native producer supplies its own immutable
@@ -170,6 +170,21 @@ owner. Never execute native declarations on historical open. Decode the
 kept context through Mere's RDF model so queries, Inspector and shape
 validation address the same graph and revision. Host projection counters
 and CBOR digests are not substitutes for statement or graph identity.
+
+D31: “The owning device applies it as a guarded edit. Other devices can
+decide and show ‘Accepted, awaiting owner’ until it arrives.” The resident
+offers document review to the admitted Turnstone application at
+`mere/document-checkpoints/review`, separate from any mere's domain route.
+Its paired log takes listed devices for the same persona, independently
+of graph or Moot admission. The log carries the original petition, signed
+decisions and the owning device's receipt in the paired data epoch. Each
+resident seals its local store under its own wallet. The queue applies no
+edit and saves no file; the document owner revalidates the proposal against
+the live draft and sends the receipt only after the edit.
+The resident test runs the paired carrier on loopback with two listed
+devices and two wallets. It checks the route and its revocation, rejects a
+receipt from the deciding device, and reopens the owner's receipt on that
+device after the owner shuts down.
 
 Repeat the P7 parallel-relation control above through D16's kept-context
 path. Compare scoped query bindings, findings, independent withdrawal and

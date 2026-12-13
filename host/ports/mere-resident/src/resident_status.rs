@@ -306,7 +306,7 @@ fn route(id: &str) -> ResidentEndpointRoute {
     ResidentEndpointRoute::new(id, Duration::from_millis(50)).expect("resident route is valid")
 }
 
-fn request(session: &str) -> ProjectionRequest {
+pub(crate) fn request(session: &str) -> ProjectionRequest {
     ProjectionRequest {
         version: ProtocolVersion::V1,
         session: ProjectionSession(session.into()),
@@ -316,7 +316,7 @@ fn request(session: &str) -> ProjectionRequest {
 
 /// One card whose media is a typed JSON resource, as the device directory
 /// serves its own.
-fn card_snapshot(session: &str, label: &str, card_bytes: &[u8]) -> ProjectionSnapshot {
+pub(crate) fn card_snapshot(session: &str, label: &str, card_bytes: &[u8]) -> ProjectionSnapshot {
     let mut scene = Scene::new();
     let source = scene.intern_source(SourceRef::new(session, "status"));
     scene.items.push(ProjectedItem {

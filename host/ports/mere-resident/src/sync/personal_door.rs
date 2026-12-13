@@ -34,6 +34,7 @@ pub(crate) fn attested_offer<P: personae::IdentityProvider + ?Sized>(
 pub(crate) struct PersonalGraphDoor {
     roster: Arc<RwLock<SyncRoster>>,
     gate: Arc<DocumentGate>,
+    offer: Offered,
     followers: Mutex<Vec<Follower>>,
     changes: watch::Sender<SyncRoster>,
 }
@@ -48,10 +49,12 @@ impl PersonalGraphDoor {
         let accepts = move |id: &Uuid, master: &[u8; 32]| {
             *id == insigne::persona_uuid(master) && read(&rule).admits(master)
         };
-        let gate = DocumentGate::new(Directory::new(), accepts, move || offer.clone());
+        let shared_offer = offer.clone();
+        let gate = DocumentGate::new(Directory::new(), accepts, move || shared_offer.clone());
         Self {
             roster: live,
             gate: Arc::new(gate),
+            offer,
             followers: Mutex::new(Vec::new()),
             changes: watch::Sender::new(roster),
         }
@@ -59,6 +62,22 @@ impl PersonalGraphDoor {
 
     pub(crate) fn gate(&self) -> Arc<DocumentGate> {
         Arc::clone(&self.gate)
+    }
+
+    /// A private sibling lane must not inherit this graph's optional access
+    /// for other personas. Both gates use the same live reader removals.
+    pub(crate) fn private_persona(&self, principal: [u8; 32]) -> Arc<DocumentGate> {
+        let roster = self.roster.clone();
+        let offer = self.offer.clone();
+        Arc::new(DocumentGate::new(
+            Directory::new(),
+            move |id: &Uuid, master: &[u8; 32]| {
+                *master == principal
+                    && *id == insigne::persona_uuid(master)
+                    && read(&roster).admits(master)
+            },
+            move || offer.clone(),
+        ))
     }
 
     /// Take `roster` as the rule, tell the lanes, and say whether it changed.
