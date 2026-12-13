@@ -197,7 +197,20 @@ impl PersonalSyncHost {
         device: &ListedDevice,
         config: PersonalSyncHostConfig,
     ) -> Result<Self, PersonalSyncHostError> {
-        Self::open_owning(identity, Seat::Listed(device), config).await
+        Self::open_owning(identity, Seat::Listed(device), config, None).await
+    }
+
+    /// The physical review fixture reaches only the designated private
+    /// interface and must never request a router mapping or advertise itself.
+    #[cfg(test)]
+    pub(crate) async fn open_listed_lan_for_test<P: IdentityProvider + ?Sized>(
+        identity: &P,
+        device: &ListedDevice,
+        config: PersonalSyncHostConfig,
+    ) -> Result<Self, PersonalSyncHostError> {
+        let ip = config.bind.v4;
+        assert!(ip.is_private() && config.relay_urls.is_empty() && config.mdns.is_none());
+        Self::open_owning(identity, Seat::Listed(device), config, Some(ip.into())).await
     }
 
     /// An older build's attested device, for the tests of an upgrade (D85)
@@ -207,13 +220,14 @@ impl PersonalSyncHost {
         identity: &Arc<dyn IdentityProvider>,
         config: PersonalSyncHostConfig,
     ) -> Result<Self, PersonalSyncHostError> {
-        Self::open_owning(identity.as_ref(), Seat::Attested(identity), config).await
+        Self::open_owning(identity.as_ref(), Seat::Attested(identity), config, None).await
     }
 
     async fn open_owning<P: IdentityProvider + ?Sized>(
         identity: &P,
         seat: Seat<'_>,
         config: PersonalSyncHostConfig,
+        lan_only: Option<std::net::IpAddr>,
     ) -> Result<Self, PersonalSyncHostError> {
         let blob_root = config.store_path.with_extension("blobs");
         let blobs = Arc::new(
@@ -234,7 +248,7 @@ impl PersonalSyncHost {
             {
                 authority.retain(scope, hash);
             }
-            Self::open_as(identity, seat, config, blobs.clone(), authority).await
+            Self::open_as(identity, seat, config, blobs.clone(), authority, lan_only).await
         }
         .await;
         match opened {
@@ -262,7 +276,7 @@ impl PersonalSyncHost {
         blobs: Arc<BlobStore>,
         blob_authority: BlobReadAuthorizer,
     ) -> Result<Self, PersonalSyncHostError> {
-        Self::open_as(identity, Seat::Listed(device), config, blobs, blob_authority).await
+        Self::open_as(identity, Seat::Listed(device), config, blobs, blob_authority, None).await
     }
 
     /// Listed, the transport binds the graph's carrier key, the replica
@@ -275,6 +289,7 @@ impl PersonalSyncHost {
         config: PersonalSyncHostConfig,
         blobs: Arc<BlobStore>,
         blob_authority: BlobReadAuthorizer,
+        lan_only: Option<std::net::IpAddr>,
     ) -> Result<Self, PersonalSyncHostError> {
         let parent = config
             .store_path
@@ -416,6 +431,10 @@ impl PersonalSyncHost {
             TransportKey::Listed(key) => IrohTransport::builder_for(key),
         }
         .scoped_blobs(&blobs, blob_scope, blob_authority.clone());
+        let carrier = match lan_only {
+            Some(ip) => carrier.lan_only(ip),
+            None => carrier,
+        };
         let overlay = sync_overlay_topic(config.graph);
         let network = OverlayHost::bind(
             carrier,

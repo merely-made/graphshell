@@ -16,6 +16,8 @@ use pandect::document::{Source, profile::schema, review::paired::DraftEdit};
 use personae::{IdentityProvider, InMemoryProvider, PersonaId};
 use std::time::Duration;
 
+mod fleet;
+
 const GRAPH: [u8; 32] = [0x59; 32];
 
 async fn wait(stage: &str, mut ready: impl AsyncFnMut() -> bool) {

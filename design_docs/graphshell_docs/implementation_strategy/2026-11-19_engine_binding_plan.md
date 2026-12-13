@@ -113,8 +113,15 @@ stale showing refuses admission. The host does not gain storage authority.
 For D27, preserve a permitted guarded file write while personal custody is
 locked; report “Saved, version not kept”. Keep version itself needs custody.
 
-The focused host test passed for multipart binary capture, navigation
-during selection and a stale generation (local Mere and Eidetic changes).
+On 2026-12-13 the five `document_checkpoint::` host checks passed with
+`native,mere-host`. `DocumentParts` uses a producer-declared `SourceLayout`
+rather than treating the returned files as a complete inventory. After
+directory restart, the same read-only path reopened binary bytes, HTML and
+required CSS, an epoch-sealed vault revision and a typed RDF dataset. It
+refused missing CSS, another document, a wrong key, changed facets, assets
+or saved base during selection, navigation and stale generations. A
+metadata-only draft qualifies for dirty close. These are host and owner
+checks. They do not establish editor-specific UI support.
 Cambium's opt-in retained surface poll lets the host check for a periodic
 capture or a retired binding even when there is no new input. Idle polls
 return no effects. A tick is not itself a request to keep a version.
@@ -185,6 +192,34 @@ The resident test runs the paired carrier on loopback with two listed
 devices and two wallets. It checks the route and its revocation, rejects a
 receipt from the deciding device, and reopens the owner's receipt on that
 device after the owner shuts down.
+
+On 2026-12-13 a Windows reader and Fedora owner repeated review over a
+direct private QUIC path with Murm's D46 `lan_only` bind. Separate sealed
+wallets and resident App Broker routes carried the hold, decision, refusal
+of a non-owner acknowledgement and the owner's signed receipt. Both
+processes exited. A new offline reader with zero peers reopened the same
+operation. This is a resident test with a disposable draft, not a headed
+Turnstone file-write test.
+
+Build the same `host/` graph on both machines with
+`cargo test -p mere-resident --lib --features test-fixtures --no-run`.
+Pass the two test executables, private IPs, known Linux SSH host and two
+test directories to `ports/mere-resident/tests/document_fleet.py` (see
+`--help`). It exchanges disposable enrolment data and endpoint tickets
+through SSH. Review records travel through the resident carrier. The
+separate `--collection` case sends only the reviewed public test archive
+from Mere's browser run through a dedicated Murm test protocol and reopens
+the recipient after shutdown. Neither case uses normal user profiles.
+
+P6 passed on the same physical pair. The Windows sender carried the
+browser-returned collection over the direct connection, and Fedora
+verified the complete selection before acknowledging. A new Fedora process
+reopened the same root from a directory after both original processes
+exited. The first run verified the bytes but timed out on the reply because
+the test blocked the network runtime waiting for controller input. Moving
+that wait off the runtime allowed the sender to receive the acknowledgement.
+Both rebuilt roles passed. This is delivery of the portable public
+selection, independent of private review and of Place authorization.
 
 Repeat the P7 parallel-relation control above through D16's kept-context
 path. Compare scoped query bindings, findings, independent withdrawal and
