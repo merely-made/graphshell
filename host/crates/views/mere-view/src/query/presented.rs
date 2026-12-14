@@ -192,7 +192,7 @@ pub fn presented_links(projection: &QueryProjection) -> Vec<PresentedLink> {
 #[cfg(test)]
 mod grouping_tests {
     use super::*;
-    use crate::query::{QueryNode, QueryRelation};
+    use crate::query::{QueryNode, QueryRelation, QueryViewSpec};
     use mere::model::AssertionWithdrawal;
     use mere::model::GraphScope;
     use mere::model::SemanticStatement;
