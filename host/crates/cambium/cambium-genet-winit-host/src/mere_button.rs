@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Summon the owner's window without receiving a roster or opening a store.
-use cambium::{TitleBarSlot, button};
+use cambium::{TitleBarSlot, icon_button};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -17,7 +17,7 @@ pub fn mere_button_action<State: 'static>(
     activate: impl Fn(&mut State) + 'static,
 ) -> TitleBarSlot<State> {
     Box::new(
-        button("Mere", move |state: &mut State, _| activate(state))
+        icon_button("◎", "Mere", move |state: &mut State, _| activate(state))
             .attr("class", "mere-title-button")
             .attr("data-action", "open-mere-panel")
             .attr("aria-haspopup", "dialog"),

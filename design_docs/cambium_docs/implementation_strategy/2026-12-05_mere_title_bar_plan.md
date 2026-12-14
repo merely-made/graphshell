@@ -10,6 +10,18 @@
 - **D2. Compass position (Mark, 2026-12-13).** New. "Left of the owning row, after native controls or app mark. Move Knot and Woodshed; keep the owner graph’s compass in its graph row." Keep the same order for keyboard and pointer, including when a toolbar is docked below the document. This is a placement rule for existing compasses, not a requirement to add one.
   Links: area navigation · summary compass leads its owning row after native controls or branding
 
+- **D3. Window and navigation order (Mark, 2026-12-13).** Refines D2 across the desktop apps. “Keep the app mark left, after any traffic lights, then compass → omnibar → actions → native buttons where present. Hide the mark first under pressure.” Apply the order to the slots a host owns, including an independent graph or workspace row. Keep window controls in the frame when navigation moves.
+  Links: area navigation · summary preserve the platform controls and prioritize navigation over branding
+
+- **D4. Action and location pressure (Mark, 2026-12-13).** New. “Use icons throughout, with hover/focus labels and accessible names. Fold actions into a labeled overflow menu as space runs out.” Keep one row. “Collapse the omnibar to a search/address button that opens the full-width editor. Preserve a visible warning for insecure pages.”
+  Links: area navigation · summary preserve labeled access to commands and an editable address at narrow widths
+
+## Responsive row
+
+Done when the app mark yields before commands, commands remain reachable by name, navigation and native hit targets remain separate, and narrow address editing retains the same text, selection and trust information. Application actions retain their command IDs and targets when their presentation changes. A title without navigation can elide, but must leave its action and caption groups intact.
+
+Future direction, not a shipped setting: assign commands to positions by stable ID, keep personal order independent of temporary overflow, and allow navigation to dock at any edge. A catalog browser should expose more than a flat list. The grouping model is open.
+
 ## Compass phase
 
 Done when the same button changes shape, theme color, tooltip and accessible name with its target in either direction. Disabled buttons must lose the cue. A document titled "Previous page" must still be identifiable as a Trail destination.

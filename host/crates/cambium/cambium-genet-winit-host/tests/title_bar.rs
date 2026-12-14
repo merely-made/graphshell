@@ -7,7 +7,7 @@
 //! Shared titlebar slots and native caption commands exercised through the
 //! real retained host's layout, frame-aware pointer routing and keyboard path.
 
-use cambium::{TITLE_BAR_CSS, TitleBarSlot, button, el, title_bar};
+use cambium::{TITLE_BAR_CSS, TitleBarSlot, el, icon_button, title_bar};
 use cambium_genet_winit_host::{
     AppRegion, CaptionLabels, Harness, HostOptions, WindowCommand, WindowCommands,
     WindowFrame, caption_controls_for_frame, platform_caption_controls, platform_window_frame,
@@ -47,8 +47,7 @@ fn root(state: &App) -> Child {
                     Box::new(el("span", "T").attr("id", "ornament")),
                     Box::new(el("span", "Test title").attr("id", "title")),
                     Box::new(
-                        button("Save", |state: &mut App, _| state.save_clicks += 1)
-                            .attr("aria-label", "Save"),
+                        icon_button("▣", "Save", |state: &mut App, _| state.save_clicks += 1),
                     ),
                     captions,
                 ),
@@ -119,10 +118,10 @@ fn slot_content_keeps_drag_regions_and_controls_carve_out_no_drag() {
     host.release_at(x, y);
     assert_eq!(host.performed(), &[WindowCommand::Drag]);
     let (x, y) = host
-        .resolve(&Selector::role("button").containing("Save"))
+        .resolve(&Selector::role("button").with_attr("aria-label", "Save"))
         .unwrap();
     assert_eq!(host.app_region_at(x, y), AppRegion::NoDrag);
-    assert!(host.click_on(&Selector::role("button").containing("Save")));
+    assert!(host.click_on(&Selector::role("button").with_attr("aria-label", "Save")));
     assert_eq!(host.state().save_clicks, 1);
     assert_eq!(host.performed(), &[WindowCommand::Drag]);
     for action in ["minimize", "maximize", "close"] {

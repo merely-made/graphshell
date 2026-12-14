@@ -133,7 +133,7 @@ pub use atlas::{
 };
 pub use opened_link::{LinkMemberAction, LinkMemberTarget, OpenedLinkEvent, opened_link_swatch};
 // The command set lives in its own crate so hosts without Cambium share it (SE45 to SE48).
-pub use command_menu_bar::{COMMAND_MENU_BAR_CSS, CommandMenuBarState, command_menu_bar};
+pub use command_menu_bar::{COMMAND_MENU_BAR_CSS, CommandMenuBarState, command_menu_bar, command_menu_bar_with_icons};
 pub use command_surface::{
     CommandEvent, CommandItem, CommandState, CommandSurfaceKind, command_menu, command_palette,
     command_picker, command_surface,
@@ -261,7 +261,7 @@ pub use frisket::{
 pub use frisket_presentation::frisket_presented_with;
 pub use paged_list::{PagedWindow, shell_paged_list};
 pub use popover::{
-    POPOVER_CSS, Popover, PopoverEvent, PopoverPlacement, PopoverState, PopoverView, popover,
+    POPOVER_CSS, Popover, PopoverEvent, PopoverPlacement, PopoverState, PopoverView, popover, popover_with_icon,
 };
 pub use sectioned_list::{ListRow, ListRowKind, ListSection, sectioned_list};
 pub use shell::{
@@ -287,7 +287,7 @@ pub use tabs::{
 };
 pub use tags::*;
 pub use text::text;
-pub use title_bar::{TITLE_BAR_CSS, TitleBarSlot, title_bar};
+pub use title_bar::{TITLE_BAR_CSS, TitleBarSlot, icon_button, title_bar};
 pub use validation_finding::{ValidationEvidence, ValidationFinding, validation_finding_panel};
 pub use value::{OnValue, OnValueState, ValueEvent, on_value};
 pub use wheel::{OnWheel, WheelEvent, on_wheel};

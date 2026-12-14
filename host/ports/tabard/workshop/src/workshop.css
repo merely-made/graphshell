@@ -97,7 +97,7 @@ button[aria-pressed="true"] { background: var(--workshop-button-pressed-backgrou
 .footer-note { color: var(--workshop-footer-note-text); }
 .preview-notice { padding: var(--workshop-preview-notice-padding); margin-bottom: 16px; font-size: var(--workshop-preview-notice-font-size); line-height: var(--workshop-preview-notice-line-height); background: var(--workshop-preview-notice-background); color: var(--workshop-preview-notice-text); border: 1px solid var(--workshop-preview-notice-border); border-radius: var(--workshop-preview-notice-radius); }
 @media (max-width: 720px) {
-  .tabard-workshop > .cambium-title-bar { --titlebar-padding: var(--workshop-header-bar-narrow-padding); padding-top: var(--workshop-header-bar-narrow-padding-top); padding-bottom: var(--workshop-header-bar-narrow-padding-bottom); gap: var(--workshop-header-bar-narrow-gap); flex-wrap: wrap; }
+  .tabard-workshop > .cambium-title-bar { --titlebar-padding: var(--workshop-header-bar-narrow-padding); padding-top: var(--workshop-header-bar-narrow-padding-top); padding-bottom: var(--workshop-header-bar-narrow-padding-bottom); gap: var(--workshop-header-bar-narrow-gap); }
   .workshop-body { flex-direction: column; overflow-y: auto; }
   .theme-editor { width: 100%; overflow-y: visible; border-right: none; border-bottom: 1px solid var(--workshop-theme-editor-narrow-border-bottom); }
   .preview-area { overflow-y: visible; padding: var(--workshop-preview-area-narrow-padding); }
@@ -107,9 +107,9 @@ button[aria-pressed="true"] { background: var(--workshop-button-pressed-backgrou
   .footer-note { display: none; }
 }
 @media (max-width: 480px) {
-  .tabard-workshop > .cambium-title-bar > .title-bar-title { min-width: 140px; }
-  .tabard-workshop > .cambium-title-bar > .title-bar-actions { flex-basis: 100%; flex-wrap: wrap; }
-  .tabard-workshop .header-actions { flex-wrap: wrap; }
+  .tabard-workshop .brand-title { min-width: 0; overflow: hidden; white-space: nowrap; }
+  .tabard-workshop .brand-title p { display: none; }
+  .tabard-workshop .header-actions { gap: 0; }
 }
 
 .font-role-picker, .font-family-picker { display: flex; flex-wrap: wrap; gap: var(--workshop-font-picker-gap); margin: 8px 0; }

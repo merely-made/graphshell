@@ -68,3 +68,35 @@
     outline: 2px solid currentColor;
     outline-offset: -3px;
 }
+
+/* Keep the caption group intact. A document title may elide; an action
+ * must remain an entire target. Hide decorative identity before shrinking it. */
+.title-bar-title > * { min-width:0; }
+.title-bar-title > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width: 480px) {
+    .cambium-title-bar .title-bar-ornament { display:none; }
+    .cambium-title-bar { gap:0; }
+}
+button[data-icon-button=true] {
+    --app-region:no-drag;
+    position:relative; display:flex; align-items:center; justify-content:center;
+    box-sizing:border-box; flex:none; margin:0; padding:0;
+    width:var(--cambium-title-bar-command-size); min-width:0;
+    height:var(--cambium-title-bar-command-size); overflow:visible;
+}
+.title-command-face { display:flex; align-items:center; justify-content:center; }
+.title-command-mark { font-size:var(--cambium-title-bar-command-font-size); line-height:1; }
+.title-command-hint {
+    display:none; position:absolute; right:0; top:100%; z-index:200;
+    white-space:nowrap; pointer-events:none;
+    font-size:var(--cambium-title-bar-hint-font-size);
+    background:var(--cambium-title-bar-hint-background);
+    color:var(--cambium-title-bar-hint-text);
+    padding:var(--cambium-title-bar-hint-padding); border:1px solid currentColor;
+}
+button[data-icon-button=true]:hover .title-command-hint,
+button[data-icon-button=true]:focus .title-command-hint,
+.command-menu-bar-item:hover > .title-command-hint,
+.command-menu-bar-item:focus > .title-command-hint { display:block; }
+.command-menu-bar-item.open > .title-command-hint { display:none; }
+button[data-icon-button=true]:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }

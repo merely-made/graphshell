@@ -44,3 +44,40 @@ pub fn title_bar<State: 'static>(
         .attr("class", "cambium-title-bar"),
     )
 }
+
+/// Icon-only action with the same keyboard and pointer behavior as `button`.
+/// The mark is decorative. The caller keeps its own command ID and state;
+/// neither the icon nor the human-readable label participates in dispatch.
+pub fn icon_button<State, Action, OA, F>(
+    mark: &'static str,
+    label: impl Into<String>,
+    handler: F,
+) -> crate::Focusable<
+    crate::OnClick<crate::El<crate::ShellSlot<State, Action>, State, Action>, State, Action, F>,
+>
+where
+    State: 'static,
+    Action: 'static,
+    OA: crate::OptionalAction<Action>,
+    F: Fn(&mut State, crate::PointerClick) -> OA + 'static,
+{
+    let label = label.into();
+    let face: crate::ShellSlot<State, Action> = Box::new(
+        el(
+            "span",
+            (
+                el("span", mark)
+                    .attr("aria-hidden", "true")
+                    .attr("class", "title-command-mark"),
+                el("span", label.clone())
+                    .attr("aria-hidden", "true")
+                    .attr("class", "title-command-hint"),
+            ),
+        )
+        .attr("class", "title-command-face"),
+    );
+    crate::button_with(face, handler)
+        .attr("data-icon-button", "true")
+        .attr("aria-label", label.clone())
+        .attr("title", label)
+}

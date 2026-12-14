@@ -15,6 +15,12 @@ pub const TITLE_BAR: ControlSheet = ControlSheet {
     drawn_selectors: &DRAWN_SELECTORS,
     measured_selectors: &MEASURED_SELECTORS,
     tokens: control_tokens! [
+        Length "title-bar-command-size" [] => "30px";
+        Length "title-bar-command-font-size" [] => "17px";
+        Length "title-bar-hint-font-size" [] => "13px";
+        Length "title-bar-hint-padding" [] => "4px 7px";
+        Color "title-bar-hint-background" [] => "var(--tabard-color-surface, #242a30)";
+        Color "title-bar-hint-text" [] => "var(--tabard-color-text, #ffffff)";
         Length "title-bar-gap" ["--titlebar-gap"] => "10px";
         Length "title-bar-area-height" ["--titlebar-area-height"] => "0px";
         Length "title-bar-min-height" ["--titlebar-min-height"] => "var(--tabard-control-3, 36px)";

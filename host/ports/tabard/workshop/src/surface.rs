@@ -129,11 +129,11 @@ fn header_actions(state: &WorkshopState) -> WorkshopView {
             "div",
             (
                 el("span", save_text).attr("class", "save-state"),
-                button("Undo", |s: &mut WorkshopState, _: PointerClick| s.undo())
+                cambium::icon_button("↶", "Undo", |s: &mut WorkshopState, _: PointerClick| s.undo())
                     .attr("data-action", "undo"),
-                button("Redo", |s: &mut WorkshopState, _: PointerClick| s.redo())
+                cambium::icon_button("↷", "Redo", |s: &mut WorkshopState, _: PointerClick| s.redo())
                     .attr("data-action", "redo"),
-                button("Save theme", |s: &mut WorkshopState, _: PointerClick| {
+                cambium::icon_button("▣", "Save theme", |s: &mut WorkshopState, _: PointerClick| {
                     s.save()
                 })
                 .attr("data-action", "save")

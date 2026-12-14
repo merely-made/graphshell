@@ -20,7 +20,7 @@
 use meristem::AnyView;
 
 use crate::{
-    GenetCtx, GenetElement, Key, NamedKey, OverlayDismiss, PointerClick, button, el, on_click,
+    GenetCtx, GenetElement, Key, NamedKey, OverlayDismiss, PointerClick, el, on_click,
     on_key, request_focus,
 };
 
@@ -154,16 +154,39 @@ where
     Change: Fn(&mut State, PopoverEvent) + Clone + 'static,
     Body: FnOnce() -> Option<PopoverView<State, Action>>,
 {
+    popover_with_icon(popover, None, on_change, body)
+}
+
+/// An anchored dialog whose trigger may show a compact icon. Both trigger
+/// and dialog are named by the original label, independent of presentation.
+pub fn popover_with_icon<State, Action, Change, Body>(
+    popover: Popover<'_>,
+    mark: Option<&'static str>,
+    on_change: Change,
+    body: Body,
+) -> PopoverView<State, Action>
+where
+    State: 'static,
+    Action: 'static,
+    Change: Fn(&mut State, PopoverEvent) + Clone + 'static,
+    Body: FnOnce() -> Option<PopoverView<State, Action>>,
+{
     let body = if popover.open { body() } else { None };
     let open = body.is_some();
 
     let toggle = on_change.clone();
-    let mut trigger = button(
-        popover.label.to_string(),
+    let hint = mark.map(|_| el("span", popover.label.to_owned())
+        .attr("class", "title-command-hint").attr("aria-hidden", "true"));
+    let mut trigger = crate::button_with(
+        (mark.unwrap_or(popover.label).to_owned(), hint),
         move |app: &mut State, _: PointerClick| toggle(app, PopoverEvent::Toggle),
     )
     .attr("aria-haspopup", "dialog")
     .attr("aria-expanded", if open { "true" } else { "false" });
+    if mark.is_some() {
+        trigger = trigger.attr("data-icon-button", "true")
+            .attr("aria-label", popover.label.to_owned()).attr("title", popover.label.to_owned());
+    }
     for (name, value) in popover.trigger_attrs {
         trigger = trigger.attr(name, value);
     }
@@ -213,7 +236,7 @@ mod tests {
     use layout_dom_api::{LayoutDom, LocalName, Namespace};
 
     use super::*;
-    use crate::{DomHandle, GenetAppRunner, KeyEvent};
+    use crate::{DomHandle, GenetAppRunner, KeyEvent, button};
 
     #[derive(Default)]
     struct State {

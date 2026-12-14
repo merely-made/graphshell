@@ -149,6 +149,17 @@ pub fn command_menu_bar(
     items: &[CommandItem],
     compact: bool,
 ) -> impl View<CommandMenuBarState, CommandEvent, GenetCtx, Element = GenetElement> + use<> {
+    command_menu_bar_with_icons(state, items, compact, |_| None)
+}
+
+/// As [`command_menu_bar`], with an optional top-level mark keyed by group ID.
+/// The compact trigger has ID "menu". Submenus retain their full labels.
+pub fn command_menu_bar_with_icons(
+    state: &CommandMenuBarState,
+    items: &[CommandItem],
+    compact: bool,
+    icon: fn(&str) -> Option<&'static str>,
+) -> impl View<CommandMenuBarState, CommandEvent, GenetCtx, Element = GenetElement> + use<> {
     let mut normalized = state.clone();
     normalized.sync_mode(items, compact);
     let state = &normalized;
@@ -171,8 +182,13 @@ pub fn command_menu_bar(
             vec![index]
         };
         let popup = open.then(|| menu_view(state, items, compact, &popup_path));
+        let mark = icon(item.map_or("menu", |item| item.id.as_str()));
+        let hint = mark.map(|_| el("span", label.to_owned())
+            .attr("aria-hidden", "true").attr("class", "title-command-hint"));
         let mut top_item =
-            el::<_, CommandMenuBarState, CommandEvent>("div", (label.to_owned(), popup))
+            el::<_, CommandMenuBarState, CommandEvent>("div", (mark.unwrap_or(label).to_owned(), hint, popup))
+                .attr("aria-label", label.to_owned())
+                .attr("title", label.to_owned())
                 .attr("id", format!("{}-top-{index}", state.id))
                 .attr(
                     "class",

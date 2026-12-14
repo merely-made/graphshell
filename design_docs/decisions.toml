@@ -1375,6 +1375,18 @@ source = "design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title
 area = "navigation"
 summary = "compass leads its owning row after native controls or branding"
 
+[decisions."mere-title-bar D3"]
+title = "Window and navigation order (Mark, 2026-12-13)"
+source = "design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md"
+area = "navigation"
+summary = "preserve the platform controls and prioritize navigation over branding"
+
+[decisions."mere-title-bar D4"]
+title = "Action and location pressure (Mark, 2026-12-13)"
+source = "design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md"
+area = "navigation"
+summary = "preserve labeled access to commands and an editable address at narrow widths"
+
 [decisions."mod-projects D1"]
 title = "The host checks; building is an adapter (Mark, 2026-11-25)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-25_mod_projects_plan.md"
