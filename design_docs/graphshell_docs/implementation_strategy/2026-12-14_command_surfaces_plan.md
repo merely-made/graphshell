@@ -93,8 +93,7 @@ and [in-place composition](#c6a-compose-and-inspect-in-place).
 ## Findings
 
 **2026-12-14.** Source paths below are relative to Graphshell unless prefixed
-by another repository. Cambium paths describe the integrated tree before
-extraction. Follow the packages across the split.
+by another repository. Toolkit paths start with `cambium/`.
 
 - `crates/hest/src/catalogue.rs` declares 44 shared ID constants. Its promotion
   rule is a second host or a need in ux-events. Open host IDs already exist.
@@ -120,24 +119,24 @@ extraction. Follow the packages across the split.
   restricts symbols and preserves labels. Emblem is the vector codec;
   `emblem/crates/pictograph/src/{grammar,symbols}.rs` supplies contextual
   keys, separate grammar versions and eight authored symbols.
-- `host/crates/cambium/cambium/src/{command_surface,command_menu_bar,controls}.rs`
+- `cambium/crates/cambium/cambium/src/{command_surface,command_menu_bar,controls}.rs`
   already share menu data and provide reusable controls. Sprigging supplies
   custom paint leaves. The five contribution kinds in
   `host/crates/script/document-host/src/mod_loader/loader/contributes.rs`
   include commands and panes, but neither a widget definition nor a slot
   provider. A retained guest pane is not an editable control tree.
-- `host/crates/system/surface-api/settings.rs` separates scope from movement.
+- `cambium/crates/system/surface-api/settings.rs` separates scope from movement.
   `mere/crates/system/pandect/src/application_settings_store.rs` distinguishes
   a missing chord override from an explicitly empty one. Preserve both.
 
-- `host/crates/forme/uxtree/src/lib.rs` projects deterministic path-based
+- `cambium/crates/forme/uxtree/src/lib.rs` projects deterministic path-based
   AccessKit nodes. A path identifies a UI occurrence, not an operation.
-  `host/crates/cambium/cambium-winit-a11y/src/lib.rs` maps action requests.
-  `host/crates/cambium/cambium/src/controls/text_input/command.rs` already
+  `cambium/crates/cambium/cambium-winit-a11y/src/lib.rs` maps action requests.
+  `cambium/crates/cambium/cambium/src/controls/text_input/command.rs` already
   distinguishes grapheme moves, selection, preedit, commit and cancellation.
 - `genet/components/taproot/lib.rs` supports selectors and host-resolved
   geometry, including text drag endpoints. A surface family is not a pane ID.
-  `host/crates/cambium/mandrake/src/lib.rs` advances scenarios on presented
+  `cambium/crates/cambium/mandrake/src/lib.rs` advances scenarios on presented
   frames with product-specific snapshots and actions. In
   `host/crates/system/ux-events/src/ux_observability.rs`, counts and bounded
   recording exist but ActionDispatched takes a closed ActionId and is not a
@@ -203,7 +202,7 @@ says where a pack can appear. It does not identify the link or document an
 invocation will affect. An admitted class remains open to later commands in
 that class. Verify classifications when expanding the catalog.
 
-Follow the [Cambium split](../../cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md):
+Follow the [Cambium split](../../archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md):
 Hest and Chirograph are contracts below the hosts. Cambium may consume those
 contracts, never the Graphshell host implementation. Apps can supply local
 catalogs without embedding the resident or a script runtime. Keep UI drawing,

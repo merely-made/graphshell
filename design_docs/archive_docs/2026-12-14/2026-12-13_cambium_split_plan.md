@@ -1,14 +1,14 @@
 # Cambium repository split
 
-**Status: toolkit exported, consumers switched, 2026-12-14.** Graphshell
-now consumes Cambium from Git. Its contract workspace owns curation and
-fold; Incipit re-exports them. The temporary redirects in application
-roots can be removed when this host revision is public.
+**Status: landed, 2026-12-14.** Graphshell consumes Cambium from Git.
+All eight applications and suppliers use the new source. Both directions
+of the temporary redirects are gone. The host retains its own contract
+patches, including curation, which Incipit re-exports.
 
 The toolkit architecture is in
 `cambium/design_docs/cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md`.
 The repository cut is separate from the [publish plan](../../graphshell_docs/implementation_strategy/2026-11-05_cambium_publish_plan.md).
-[Rehearsal results](../../archive_docs/receipts/2026-12-13_cambium_split_plan_receipts.md)
+[Rehearsal and live results](../receipts/2026-12-13_cambium_split_plan_receipts.md)
 distinguish local tests from published changes.
 
 ## Decisions
@@ -264,3 +264,6 @@ patches and references are gone. Leave locks untracked.
   while Graphshell still served the old packages. The host now takes the
   toolkit and resident dialog from Cambium. The contract patches, scene
   runtime, application views and Cartography stay here.
+- 2026-12-14: Retired Graphshell's copies and removed the overlap patches
+  in all 22 consumer roots. The separate registry release plan tracks
+  the old-name re-export while consumers still use it.

@@ -1,7 +1,7 @@
-# Cambium split: local rehearsal
+# Cambium split: rehearsal and live cut
 
-[Plan](../../cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md).
-These are isolated trial results. The synthetic commits are not Graphshell releases.
+[Plan](../2026-12-14/2026-12-13_cambium_split_plan.md).
+The initial isolated trials used synthetic commits. Live revisions are identified separately below.
 
 ## 2026-12-13: integration and export
 
@@ -220,3 +220,32 @@ the app-host relay and settings tests passed. See
   `graphics-object` and `graphics-symbol`, which the resolved role table
   does not include. Compare `original-coastal.log`, `coastal.log` and
   `probe-control.json` in the local checks directory.
+
+### 2026-12-14: live cut complete
+
+Graphshell `1e65eaf9` consumes Cambium `3df74cbf`. The final consumer commits,
+after removing the temporary patches, were:
+
+| Repository | Revision | Independent roots |
+|---|---|---:|
+| turnstone | `98a4fd0e00` | 2 |
+| knot-editor | `0b3a3313c3` | 2 |
+| cleromancy | `097157ff36` | 2 |
+| isocosm | `47b601c826` | 6 |
+| woodshed | `7fdaa3a6aa` | 5 |
+| merelyllc.com | `a7822ce21a` | 2 |
+| retinue | `52782a77f9` | 1 |
+| distillery | `f240b26c9f` | 2 |
+
+All 164 declaration and registry-patch changes across 24 manifests preserve
+their other settings. Fresh resolution passed before and after redirect
+removal, then on the published tips. The 22 direct roots, Graphshell host,
+Cambium and three transitive roots each have one source per shared type.
+Uxtree now reaches wing integration via Cambium. The default toolkit tree
+excludes graphshell-client; `frozen-table` includes it. Neither includes
+Mere or Incipit.
+
+All 37 application groups passed `cargo check` again without redirects.
+These are native and wasm compile checks, distinct from the linked rehearsal.
+The pre-existing probe failures above and Isocosm's whole-tree ceiling
+findings remain. Both Isocosm fast-forwards preserved the staged diff.

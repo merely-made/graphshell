@@ -8,13 +8,9 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - The documents below moved here from Mere on 2026-11-11 as they were (engine split D107, D110, D111). The toolkit documentation moved to Cambium on 2026-12-14. The Scenograph and Graphshell areas are still unrevised; their relevance review is pending.
 - On hosts, guests, endpoints, carriers and nesting, [the hosting contract](graphshell_docs/technical_architecture/2026-12-06_hosting_contract.md) governs; correct a document that disagrees with it rather than the contract.
 - Documents cite Mere's documents by path, in the form `mere/design_docs/...` (core section 5). `PROJECT_DESCRIPTION.md` does not exist yet.
+- Toolkit architecture, controls, tests and licensing: `cambium/design_docs/DOC_README.md` and `cambium/LICENSES.md`. The [completed repository split](archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md) records the ownership boundary.
 
 ## Index of active documents
-
-### Cambium family (`cambium_docs/`)
-
-- [Cambium repository split](cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md): toolkit ownership, contract boundary, history export and fresh-resolution handoff.
-- Toolkit architecture, package catalog, controls, tests and licensing now live in `cambium/design_docs/DOC_README.md` and `cambium/LICENSES.md`.
 
 ### Scenograph (`scenograph_docs/`)
 

@@ -88,6 +88,11 @@ as a ladder, each repository after the one below it has really published (Findin
 
 ### Open after P2
 
+**Repository handoff, 2026-12-14.** The [split](../../archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md)
+moved the toolkit into `cambium.git`. Its `mere-surface-api` package
+still forwards to `surface-api`. Retire the old name in Cambium only
+when both the last import and the last downstream patch have gone.
+
 Found while finishing P1 and publishing, 2026-11-20 and 2026-11-21. The first five are closed by
 D12 to D15 and kept for their facts; the rest are open.
 
