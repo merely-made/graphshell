@@ -8,7 +8,8 @@
 //! view is labelled; the ones the person is working with go first, then the
 //! nearest the centre, and a caption that would overlap a better one's is
 //! dropped. Under the graph grammar only the nodes it labels are candidates,
-//! unless no more nodes are in view than the budget: then every node is.
+//! unless no more nodes are in view than the budget and the host keeps
+//! [`Canvas::set_labels_all_when_few`] on (the default): then every node is.
 
 use std::collections::HashSet;
 
@@ -126,10 +127,10 @@ impl Canvas {
     pub const DEFAULT_LABEL_BUDGET: usize = DEFAULT_LABEL_BUDGET;
 
     /// Whether every node in view is a caption candidate this frame: no more
-    /// of them than the budget. Above it, the grammar's own choice of who is
-    /// labelled stands.
+    /// of them than the budget, with the switch on. Above it, or with the
+    /// switch off, the grammar's own choice of who is labelled stands.
     pub(super) fn labels_all_in_view(&self, in_view: usize) -> bool {
-        in_view <= self.node_tier.label_budget
+        self.node_tier.labels_all_when_few && in_view <= self.node_tier.label_budget
     }
 
     /// The nodes among `keys` whose caption shows this frame. A node whose
@@ -180,6 +181,16 @@ impl Canvas {
 
     pub fn label_budget(&self) -> usize {
         self.node_tier.label_budget
+    }
+
+    /// Whether every node in view is captioned while no more are in view than
+    /// the budget (on by default). Off, the grammar's picks stand at any count.
+    pub fn set_labels_all_when_few(&mut self, on: bool) {
+        self.node_tier.labels_all_when_few = on;
+    }
+
+    pub fn labels_all_when_few(&self) -> bool {
+        self.node_tier.labels_all_when_few
     }
 
     /// Keep captions at least `min_px` tall on screen when the camera zooms

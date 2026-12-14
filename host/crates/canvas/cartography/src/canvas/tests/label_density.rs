@@ -60,6 +60,47 @@ fn the_default_budget_is_forty_and_the_host_can_change_it() {
 }
 
 #[test]
+fn labelling_every_node_when_few_is_on_by_default() {
+    let (mut canvas, _) = row(1, 200.0);
+    assert!(canvas.labels_all_when_few());
+    canvas.set_labels_all_when_few(false);
+    assert!(!canvas.labels_all_when_few());
+}
+
+#[test]
+fn switched_off_at_or_under_the_budget_only_the_grammar_labels() {
+    let (mut canvas, keys) = row(5, 200.0);
+    canvas.set_labels_all_when_few(false);
+    canvas.frame(1200, 800);
+    for key in keys {
+        let class = class_of(&canvas, key);
+        assert!(class.contains("gnode-quiet") && class.contains("gnode-unlabelled"), "{class}");
+    }
+}
+
+#[test]
+fn switched_off_above_the_budget_is_unchanged() {
+    let (mut canvas, keys) = row(5, 200.0);
+    canvas.set_label_budget(4);
+    canvas.set_labels_all_when_few(false);
+    canvas.frame(1200, 800);
+    for key in keys {
+        assert!(hidden(&canvas, key));
+    }
+}
+
+#[test]
+fn budget_zero_shows_no_caption_with_the_switch_either_way() {
+    for on in [true, false] {
+        let (mut canvas, keys) = row(3, 200.0);
+        canvas.set_label_budget(0);
+        canvas.set_labels_all_when_few(on);
+        canvas.frame(1200, 800);
+        assert!(keys.iter().all(|&key| hidden(&canvas, key)));
+    }
+}
+
+#[test]
 fn more_nodes_in_view_than_the_budget_keep_the_grammar_rule() {
     let (mut canvas, keys) = row(5, 200.0);
     canvas.set_label_budget(4);

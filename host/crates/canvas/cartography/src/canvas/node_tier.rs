@@ -113,6 +113,9 @@ pub(crate) struct NodeTier {
     pub(crate) max_dom: usize,
     /// How many captions show at once (`frame/labels.rs`).
     pub(crate) label_budget: usize,
+    /// Whether every node is a caption candidate while no more are in view
+    /// than the budget (`frame/labels.rs`).
+    pub(crate) labels_all_when_few: bool,
     pub(crate) assigner: SlotAssigner,
     pub(crate) dom: Vec<PoolDom>,
     pub(crate) mode: DomMode,
@@ -133,6 +136,7 @@ impl NodeTier {
             pixel_scale: 1.0,
             max_dom: DEFAULT_MAX_DOM_GNODES,
             label_budget: crate::canvas::frame::labels::DEFAULT_LABEL_BUDGET,
+            labels_all_when_few: true,
             assigner: SlotAssigner::default(),
             dom: Vec::new(),
             mode: DomMode::Full,
