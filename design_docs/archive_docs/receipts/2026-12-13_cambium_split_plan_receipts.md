@@ -98,3 +98,46 @@ home were not switched to rehearsal revisions.
   commit map stay there. These are rehearsal objects, not publishable tips.
   The full host, native window, browser and eight application build/test
   suites were outside this dependency rehearsal.
+
+## 2026-12-13: application builds after retirement
+
+The first pass built 30 of 37 groups unchanged. Seven passed only after
+diagnostic edits: resident, reservoir, caller-owned embed, Cleromancy,
+Turnstone with `full-services`, Hocket and standalone Isomere with `host`.
+Cleromancy and Hocket each exposed a second error during retries. The
+original failures and patches remain in
+`Code/testing/graphshell/cambium-split/builds/`.
+
+The rerun used one set of ten local Git revisions, with all six file edits
+committed before resolving the first root. Cambium stayed at `1506452415`.
+Distillery, Retinue, Knot Editor and merelyllc.com kept their original
+post-retirement revisions. The five incremental bundles restored onto the
+original kit reproduced the tested trees and all six edited blobs.
+
+| Rehearsal repository | Corrected tip | Change |
+| --- | --- | --- |
+| Graphshell | `7fb17a51f8` | Return a local refusal for the unsupported owner session plane. |
+| Turnstone | `c4049f7071` | Supply Murm's 600-second redial ceiling for this run, without deciding a permanent setting. |
+| Cleromancy | `231c12a4d5` | Carry Tabard measures through resolution and presentation. |
+| Woodshed | `c188cf6124` | Use the audio backend's default block size and carry Tabard measures in Hocket. |
+| Isocosm | `10833353e5` | Patch Isomere's registry dependency to Genet so both users share `document-session-api` 0.3.0. |
+
+- **37/37 passed on the first attempt**, repeating the same
+  `cargo build --offline --message-format=json-render-diagnostics` commands
+  on Windows x86-64 MSVC and wasm32, dev profile, `CARGO_PROFILE_DEV_DEBUG=0`
+  and `CARGO_INCREMENTAL=0`. Warnings remain.
+- All 24 roots (Cambium, Graphshell host and 22 consumer roots) started
+  without locks. After normalizing the changed Git revisions, all resolved
+  package records, checksums and dependency edges matched the prior graphs.
+  The comparison used the corrected single-source graph for Isomere and
+  the original graphs elsewhere. Cambium resolved eight Graphshell contract
+  packages and no host packages.
+- Verified 38 Windows executable outputs across 37 names, counting both
+  Turnstone configurations. Five browser modules passed `wasm-bindgen`
+  0.2.129 with `--target web`: Graphshell, its physics worker, Woodshed,
+  Redshank and the repository graph. Checked five WASI fixture binaries
+  including the projection relay.
+- Local matrix, commands, diagnostics, output digests, lock comparisons
+  and bundle links: `Code/testing/graphshell/cambium-split/corrected/RESULTS.md`.
+  These are build and link results for the recorded inputs, not runtime
+  tests, a rerun of the test suites or a build of current publication tips.

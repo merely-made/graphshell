@@ -1,6 +1,6 @@
 # Cambium repository split
 
-**Status: rehearsed locally, 2026-12-13.** The repository cut is not published.
+**Status: corrected split built locally, 2026-12-13.** The repository cut is not published.
 The target is a stand-alone Cambium toolkit
 consumed by Graphshell and the sibling applications. The extraction is distinct
 from a crates.io release. See [the current architecture](../technical_architecture/2026-09-03_cambium_architecture.md)
@@ -59,6 +59,10 @@ Merge both histories. Keep main's control token build dependency, typed settings
 and newer API together with the renamed package and the old-name re-export.
 Follow new files into the four moved views. Update old imports even in files
 Git merged cleanly. Preserve the current docs index and the hosting contract.
+With the relay changes in place, use `CarrierFailure::refused` for unsupported
+session requests in `host/ports/mere-resident/src/resident_mere/owner_route.rs`.
+This is a local refusal, not a lost session. The constructor is part of the
+hosting contract and does not exist on the original main branch.
 Test both the default consumer and `frozen-table`: Cambium's self dev-dependency
 enables the feature in tests and can mask a broken default library.
 
@@ -137,10 +141,11 @@ discoverable at its former Git URL.
    Retain contract unification, including curation. Remove temporary redirects
    from consumers and check the final sources again.
 
-For each lock, group packages by actual package name, version and Git source.
-Refuse simultaneous path, Git or registry identities for a shared type. Also
-check the resolved path of every Graphshell package in Cambium. An allowlist
-of the root's packages is stronger than testing the Git URL alone.
+For each lock, group all packages by actual name and version, then compare
+their sources. Filtering to moved packages or Git sources first hides
+registry copies of transitive types. Refuse simultaneous path, Git or
+registry identities for a shared type. Check the resolved path of every
+Graphshell package in Cambium against the contract workspace's package list.
 
 #### Recovery
 
@@ -181,9 +186,24 @@ patches and references are gone. Leave locks untracked.
   alone would leave that patch pointing at a missing package.
 - 2026-12-13: Fresh resolution worked in both directions during overlap:
   Cambium Git to local in the host, Graphshell Git to Cambium Git in switched
-  consumers. Both the overlap and the final roots had one source per shared
-  package. The ordinary toolkit build excludes graphshell-client; the opted-in
-  build includes it.
+  consumers. Both the overlap and the final roots had one source per
+  checked toolkit and contract package. The ordinary toolkit build excludes
+  graphshell-client; the opted-in build includes it.
+- 2026-12-13: Building the resident exposed a merge omission. The relay added
+  `kind` and `beyond` to `CarrierFailure` in `crates/chirograph/src/carrier.rs`.
+  The owner route still constructed it with only `message`. The same code
+  reached the embed example and Cleromancy through the host.
+- 2026-12-13: The other build failures came from the application inputs.
+  Turnstone's `src/distillery_installed_surface.rs` omitted the resident
+  redial ceiling. Hocket's `hocket-engine/src/lib.rs` omitted the native
+  audio block size. Hocket's `hocket-genet/src/appearance.rs` and Cleromancy's
+  `src/ui/native/appearance.rs` both needed to preserve the selected Tabard
+  measures and pass the effective measures to the presentation.
+- 2026-12-13: Isocosm built while standalone Isomere with `host` failed.
+  Webcue and Inker used the same version of `document-session-api` from
+  different sources. Mirroring the product's Genet patch in
+  `shared/isomere/Cargo.toml` unified the types. A parent workspace patch
+  cannot cover an independent root.
 
 ## What remains before publication
 
@@ -195,11 +215,12 @@ system with the toolkit and repair its index and links. Keep Graphshell's
 contract documentation with its owner. Check licensing and font provenance,
 workspace hooks and old source paths in scripts and examples.
 
-Run the changed host and application builds, including real relay, embed,
-desktop and web consumers, against the proposed publication tips. Verify
+Recheck the application fixes against current sources rather than applying
+the rehearsal patches wholesale. Repeat the host and application builds
+against the proposed publication tips. The corrected run covered the final
+state after retirement. The overlap checks covered resolution only. Verify
 type identity at the host boundary and repeat fresh resolution as each
-remote moves. A local Cargo graph checks source compatibility at resolution
-time, not whether an application compiles or a remote checkout succeeds.
+remote moves.
 
 ## Progress
 
@@ -210,3 +231,7 @@ time, not whether an application compiles or a remote checkout succeeds.
   mixed-source and retired-source lock matrices. Checked the exported
   library natively and on wasm, and exercised the toolkit and scene tests.
   Repository changes from the rehearsal remain local.
+- 2026-12-13: Folded the owner-route and consumer fixes into one local
+  revision set. All application build groups passed together, including
+  the resident, caller-owned embed, Turnstone with full services and the
+  independent Isomere host. The live repositories have not been cut over.
