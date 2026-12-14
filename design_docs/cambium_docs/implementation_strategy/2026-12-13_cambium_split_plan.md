@@ -222,8 +222,7 @@ system with the toolkit and repair its index and links. Keep Graphshell's
 contract documentation with its owner. Check licensing and font provenance,
 workspace hooks and old source paths in scripts and examples.
 
-Recheck the application fixes against current sources rather than applying
-the rehearsal patches wholesale. Repeat the host and application builds
+Repeat the host and application builds
 against the proposed publication tips. The corrected run covered the final
 state after retirement. The overlap checks covered resolution only. Verify
 type identity at the host boundary and repeat fresh resolution as each
@@ -246,3 +245,8 @@ remote moves.
   owner-route refusal, 0.3.0 settings types and re-export, control-token
   build dependency, four views and optional frozen table. Curation still
   belongs to Incipit and the toolkit remains in the host workspace.
+- 2026-12-13: Checked the four affected application roots against the merged
+  Graphshell before extraction. Cleromancy already preserved the measures.
+  Built Hocket's desktop and headless binaries, standalone Isomere with
+  `host` and Turnstone with `full-services`. The inference-only Distillery
+  tests also pass with Murm's own redial ceiling, independently of peers.

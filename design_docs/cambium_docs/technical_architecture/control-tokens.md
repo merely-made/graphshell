@@ -115,12 +115,15 @@ sheet's drawn-mark selectors (icon parts, checkbox, toggle, radio); and
 2. Add its line to the sheet's table file, in stylesheet order. Give a theme value with a
    literal fallback as the default, and list an old variable only if hosts
    already set one.
-3. Build. The check reports anything that breaks the rule.
+3. Build, then run Cambium's `control_sheets::tests`. The tests check names
+   across tables and compare each declared sheet with its expanded CSS.
+   The tables define the inventory; there is no separate token count to update.
 
 To bring a new stylesheet under the rule: move its CSS into a `.css` file under
 the crate's `src/`, add a table file and a `ControlSheet` constant, list it in
-the crate's sheet list, and include the expanded file from `OUT_DIR`. A crate
-other than Cambium also needs `control-tokens` as a dependency and build
+the crate's sheet list, and include the expanded file from `OUT_DIR`. In Cambium,
+pair the source and its published CSS in `published_sheets_are_the_expanded_sources`.
+Other crates also need `control-tokens` as a dependency and build
 dependency, and a `build.rs` that calls `build_sheets`.
 
 Names are plain: the control as its users call it, then the part (`text`,

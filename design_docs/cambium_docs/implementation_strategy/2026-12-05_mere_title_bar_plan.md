@@ -93,8 +93,10 @@ Search contact and invitation files carry public attestations, not signing keys.
 
 ## Findings
 
+- 2026-12-13: The command and hint styles added four lengths and two colours. All 408 names were unique, but the token test still expected 402.
 - 2026-12-13: `host/crates/cambium/cambium/src/scope_navigation.rs` used the same arrow for each destination. The Mere owner window already leads `graph-nav-row` with the compass in `host/ports/mere-panel/src/navigation.rs`; that row belongs to the graph, not the calling application.
 
 ## Progress
 
+- 2026-12-13: Replaced the fixed total with coverage of every declared sheet. The title-bar test checks all six names, their kinds and their expanded CSS references.
 - 2026-12-13: Added typed page and Trail targets, a theme token for the Trail mark, and focus, label and disabled-state coverage. Hosts with ordinary visit labels keep the single chevron.

@@ -46,8 +46,8 @@
   `INSTRUMENT_CSS`, `COMMAND_MENU_BAR_CSS`, `STATUS_BAR_CSS`,
   `BACKDROP_SCENE_CSS`, `FRISKET_CSS`, `GRAPH_CANVAS_SWATCH_CSS` and
   `PROJECTION_TABLE_CSS` and `SYNTAX_HIGHLIGHT_CSS` now read one `--cambium-<control>-<part>` property for
-  each colour, font and size they use (402 tokens, listed as data in
-  `CONTROL_SHEETS`, one table per sheet). An unset token falls back to the older `--shell-*`,
+  each colour, font and size they use. `CONTROL_SHEETS` lists the tokens in one
+  table per sheet. An unset token falls back to the older `--shell-*`,
   `--workspace-*`, `--titlebar-*`, `--scope-field-*`, `--menu-*` or `--syntax-*` variable where one
   existed, then to a Tabard theme value, then to the literal the sheet used
   before, so a host that sets nothing new looks the same. Two visible
