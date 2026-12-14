@@ -1,5 +1,7 @@
 # App composition brief: one Cambium application inside another
 
+> **Governed by [the hosting contract](../../graphshell_docs/technical_architecture/2026-12-06_hosting_contract.md) (2026-12-06).** Where this document disagrees with it about hosts, guests, endpoints, carriers or nesting, the contract wins.
+
 **Date:** 2026-10-06
 **Status (2026-10-09):** research, ruled. AC1 to AC6 are ruled (§9,
 "Rulings (2026-10-07)"): retained in-process sessions joined as AccessKit
@@ -364,7 +366,7 @@ The heads read pin five Mere revisions between them:
 
 Two Mere revisions in one graph give two copies of every type, so a guest
 compiled into a host must build at the host's revisions. Mere and Knot already
-move in lockstep for this reason. The frozen v1 contracts (`mere-surface-api`'s
+move in lockstep for this reason. The frozen v1 contracts (`surface-api`'s, then named `mere-surface-api`,
 descriptor, `host/crates/system/surface-api/surface.rs` line 11, and
 `RetainedSurfaceSession`) narrow what can break. But a guest still links
 Cambium and Genet themselves, so a breaking change moves every composed guest

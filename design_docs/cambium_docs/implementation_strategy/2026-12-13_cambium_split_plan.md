@@ -1,6 +1,7 @@
 # Cambium repository split
 
-**Status: corrected split built locally, 2026-12-13.** The repository cut is not published.
+**Status: hosting contract integrated, 2026-12-13.** The corrected split
+has built locally. The repository cut is not published.
 The target is a stand-alone Cambium toolkit
 consumed by Graphshell and the sibling applications. The extraction is distinct
 from a crates.io release. See [the current architecture](../technical_architecture/2026-09-03_cambium_architecture.md)
@@ -204,13 +205,19 @@ patches and references are gone. Leave locks untracked.
   different sources. Mirroring the product's Genet patch in
   `shared/isomere/Cargo.toml` unified the types. A parent workspace patch
   cannot cover an independent root.
+- 2026-12-13: The live merge also reached the newer document review
+  endpoint in `host/ports/mere-resident/src/sync/document_review/endpoint.rs`.
+  Its snapshot, resource and intent handlers implement `ResidentEndpoint`
+  directly. They now report local failures through `CarrierFailure` while
+  a rejected review command still returns `IntentResult::Rejected`.
 
 ## What remains before publication
 
-The findings apply to the recorded inputs. Refresh the merge against current
-main, including concurrent edits to the surface and document host. Reconcile
-the branch catalog with the merged source, including the control-token
-modules and the independent application roots above. Carry the design
+The rehearsal findings apply to the recorded inputs. Lift curation from
+the merged tree, then repeat the export and compare it to that source.
+Use the independent application roots above rather than treating the
+[family catalog](../technical_architecture/cambium-family-catalog.md) as
+a list of build roots. Carry the design
 system with the toolkit and repair its index and links. Keep Graphshell's
 contract documentation with its owner. Check licensing and font provenance,
 workspace hooks and old source paths in scripts and examples.
@@ -235,3 +242,7 @@ remote moves.
   revision set. All application build groups passed together, including
   the resident, caller-owned embed, Turnstone with full services and the
   independent Isomere host. The live repositories have not been cut over.
+- 2026-12-13: Integrated the full hosting contract into Graphshell with the
+  owner-route refusal, 0.3.0 settings types and re-export, control-token
+  build dependency, four views and optional frozen table. Curation still
+  belongs to Incipit and the toolkit remains in the host workspace.

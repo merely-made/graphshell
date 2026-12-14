@@ -11,8 +11,8 @@
 //! application half of `genet-host-api` until the platform boundary plan
 //! (mere `design_docs/mere_docs/implementation_strategy/`
 //! `2026-09-02_platform_boundary_and_repository_topology_plan.md`, P1) split
-//! that crate by authority; this crate is Mere's and lives here only until the
-//! plan moves it.
+//! that crate by authority. It was published as `mere-surface-api` until
+//! 2026-12-07; nothing in it is Mere-specific, so it is `surface-api` now.
 
 pub mod settings;
 pub mod surface;

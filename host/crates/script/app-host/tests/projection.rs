@@ -61,6 +61,7 @@ fn wire(f: wit::Failure) -> ps::Failure {
         wit::Failure::TooLarge(n) => ps::Failure::TooLarge(n),
         wit::Failure::Refused(s) => ps::Failure::Refused(s),
         wit::Failure::Malformed(s) => ps::Failure::Malformed(s),
+        wit::Failure::Disconnected(s) => ps::Failure::Disconnected(s),
     }
 }
 
@@ -138,6 +139,18 @@ impl ps::HostSession for Host {
         let s = self.session(&s);
         self.server.session_intent(&s, call).map_err(wire)
     }
+    fn query(&mut self, s: Resource<SessionRep>, request: Vec<u8>) -> Result<Vec<u8>, ps::Failure> {
+        let s = self.session(&s);
+        self.server.session_query(&s, request).map_err(wire)
+    }
+    fn retained_pages(
+        &mut self,
+        s: Resource<SessionRep>,
+        request: Vec<u8>,
+    ) -> Result<Vec<u8>, ps::Failure> {
+        let s = self.session(&s);
+        self.server.session_retained_pages(&s, request).map_err(wire)
+    }
     fn suspend(&mut self, s: Resource<SessionRep>) -> Result<(), ps::Failure> {
         let s = self.session(&s);
         self.server.session_suspend(&s).map_err(wire)
@@ -206,6 +219,7 @@ fn values_cross_wasmtime_unchanged() {
         ps::Failure::TooLarge(u64::MAX),
         ps::Failure::Refused("ä — ✓".into()),
         ps::Failure::Malformed("x".repeat(200)),
+        ps::Failure::Disconnected("guest gone".into()),
     ];
     for f in failures {
         let back = guest.call_echo_failure(&mut store, &f).unwrap();

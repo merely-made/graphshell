@@ -18,7 +18,7 @@ use cambium::control_sheets::{CONTROL_SHEETS, ControlSheet};
 use cambium::control_token_settings::{
     ControlTokenOverrides, apply_token_setting, token_setting_specs, token_sheet_reference,
 };
-use mere_surface_api::settings::{SettingSpec, SettingValue, SettingsError};
+use surface_api::settings::{SettingSpec, SettingValue, SettingsError};
 use workbench::SettingsRef;
 
 use crate::appearance::APPEARANCE_REFERENCE;
@@ -143,7 +143,7 @@ impl TokenOverrideFile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mere_surface_api::settings::{SettingLength, SettingLengthUnit};
+    use surface_api::settings::{SettingLength, SettingLengthUnit};
 
     const TITLE_BAR: &str = "pelt/appearance/tokens/cambium/title-bar";
     const MIN_HEIGHT: &str = "token.cambium-title-bar-min-height";

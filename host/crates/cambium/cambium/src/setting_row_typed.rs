@@ -8,7 +8,7 @@
 //! [`SettingValue::Unset`], so clearing the field hands the setting back to
 //! whatever it follows.
 
-use mere_surface_api::settings::{
+use surface_api::settings::{
     SettingColor, SettingControl, SettingLength, SettingLengthUnit, SettingValue,
 };
 

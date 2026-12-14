@@ -10,7 +10,7 @@
 //! tells the scenario lane what it holds. One scenario, headed:
 //!
 //! ```text
-//! MERE_VIEW_SCENARIO=crates/cambium/mere-view/examples/scenarios/<name>.scn \
+//! MERE_VIEW_SCENARIO=crates/views/mere-view/examples/scenarios/<name>.scn \
 //! MERE_VIEW_CAPTURE_DIR=<dir> MERE_VIEW_RECEIPT=<dir>/receipt.txt \
 //!   cargo run -p mere-view --example harness
 //! ```

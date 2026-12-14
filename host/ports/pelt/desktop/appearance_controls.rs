@@ -12,7 +12,7 @@
 //! theme again, and text the row's control does not admit is not applied
 //! and leaves the old value in place.
 
-use mere_surface_api::settings::{
+use surface_api::settings::{
     SettingColor, SettingControl, SettingLength, SettingLengthUnit, SettingSpec, SettingValue,
 };
 use workbench::SettingsRef;

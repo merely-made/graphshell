@@ -11,13 +11,16 @@ use std::fmt::Display;
 use std::time::Duration;
 
 use chirograph::{
-    ContentHash, IntentInvocation, Keyframe, ProjectionRequest, ProjectionSession, ResourceChunkRequest,
-    ResourceRequest, ResumeRequest, SessionOpen, SessionOpened,
+    CarrierFailure, CarrierNotice, ContentHash, FailureKind, IntentInvocation, Keyframe,
+    ProjectionRequest, ProjectionSession, ResourceChunkRequest, ResourceRequest, SessionOpen,
+    SessionOpened, SessionStatus,
 };
 use script_wire::Serve;
 
 use super::bindings::{Handler, Session, dispatch};
-use super::{Failure, IntentCall, Notice, ProjectionAsk, payload};
+use super::{
+    Failure, IntentCall, Notice, ProjectionAsk, QueryAsk, ResumeAsk, RetainedPagesAsk, payload,
+};
 use crate::{
     IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
     ResumableProjectionSource,
@@ -47,10 +50,11 @@ pub struct WitServer<E, G> {
     pub gate: G,
     sessions: BTreeMap<u64, Opened>,
     next: u64,
+    polls: u64,
 }
 
-/// How often [`Handler::session_wait_notice`] polls the endpoint, which
-/// offers no blocking wait of its own.
+/// How often [`Handler::session_wait_notice`] polls an endpoint that offers
+/// no blocking wait of its own.
 const NOTICE_POLL: Duration = Duration::from_millis(5);
 
 impl<E, G> WitServer<E, G> {
@@ -60,12 +64,18 @@ impl<E, G> WitServer<E, G> {
             gate,
             sessions: BTreeMap::new(),
             next: 1,
+            polls: 0,
         }
     }
 
     /// The sessions still open.
     pub fn open_sessions(&self) -> usize {
         self.sessions.len()
+    }
+
+    /// How many times a notice wait has slept for want of a blocking wait.
+    pub fn notice_polls(&self) -> u64 {
+        self.polls
     }
 }
 
@@ -84,8 +94,17 @@ where
     ended
 }
 
-fn refused(e: impl Display) -> Failure {
-    Failure::Refused(e.to_string())
+/// An endpoint's typed failure in WIT's terms: a lapse keeps its status
+/// (D20), and a disconnect beyond this server stays a disconnect.
+fn crossed(f: CarrierFailure) -> Failure {
+    match f.kind {
+        FailureKind::Lapsed(SessionStatus::Revoked) => Failure::Revoked,
+        FailureKind::Lapsed(SessionStatus::Expired) => Failure::Expired,
+        FailureKind::Disconnected | FailureKind::Lapsed(SessionStatus::Disconnected) => {
+            Failure::Disconnected(f.message)
+        },
+        FailureKind::Lapsed(_) | FailureKind::Refused => Failure::Refused(f.message),
+    }
 }
 
 impl<E, G> WitServer<E, G>
@@ -110,15 +129,23 @@ where
 
     /// Move the endpoint's notices into their sessions' queues.
     fn collect_notices(&mut self) -> Result<(), Failure> {
-        while let Some(n) = self.endpoint.poll_notice().map_err(refused)? {
-            if let Some(o) = self.sessions.values_mut().find(|o| o.id == n.session) {
-                o.notices.push_back(Notice {
-                    epoch: n.epoch.0,
-                    revision: n.revision.0,
-                });
-            }
+        while let Some(n) = self
+            .endpoint
+            .poll_notice()
+            .map_err(|e| crossed(<E as ProjectionNoticeSource>::failure(&e)))?
+        {
+            self.queue(n);
         }
         Ok(())
+    }
+
+    fn queue(&mut self, n: CarrierNotice) {
+        if let Some(o) = self.sessions.values_mut().find(|o| o.id == n.session) {
+            o.notices.push_back(Notice {
+                epoch: n.epoch.0,
+                revision: n.revision.0,
+            });
+        }
     }
 
     fn next_notice(&mut self, id: &ProjectionSession) -> Result<Option<Notice>, Failure> {
@@ -176,7 +203,7 @@ where
                 session,
                 score: ask.score,
             })
-            .map_err(refused)?;
+            .map_err(|e| crossed(<E as ProjectionSource>::failure(&e)))?;
         payload::encode(&Keyframe(snapshot))
     }
 
@@ -186,7 +213,7 @@ where
         let response = self
             .endpoint
             .resource(ResourceRequest { session, resource })
-            .map_err(refused)?;
+            .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?;
         payload::encode(&response)
     }
 
@@ -207,20 +234,17 @@ where
                 offset,
                 length,
             })
-            .map_err(refused)?;
+            .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?;
         payload::encode(&chunk)
     }
 
     fn session_resume(&mut self, this: &Session, request: Vec<u8>) -> Result<Vec<u8>, Failure> {
         let session = self.admit(this)?;
-        let request: ResumeRequest = payload::decode(&request)?;
-        if request.session != session {
-            return Err(Failure::Refused(format!(
-                "session {} is not this resource's",
-                request.session.0
-            )));
-        }
-        let reply = self.endpoint.resume(request).map_err(refused)?;
+        let request = payload::decode::<ResumeAsk>(&request)?.on(session);
+        let reply = self
+            .endpoint
+            .resume(request)
+            .map_err(|e| crossed(<E as ResumableProjectionSource>::failure(&e)))?;
         payload::encode(&reply)
     }
 
@@ -237,8 +261,34 @@ where
                 intent: call.intent,
                 payload: call.payload,
             })
-            .map_err(refused)?;
+            .map_err(|e| crossed(<E as IntentSink>::failure(&e)))?;
         payload::encode(&result)
+    }
+
+    fn session_query(&mut self, this: &Session, request: Vec<u8>) -> Result<Vec<u8>, Failure> {
+        let session = self.admit(this)?;
+        let request = payload::decode::<QueryAsk>(&request)?.on(session);
+        let page = self
+            .endpoint
+            .query(request)
+            .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?
+            .ok_or_else(|| Failure::Refused("this endpoint holds no dataset".into()))?;
+        payload::encode(&page)
+    }
+
+    fn session_retained_pages(
+        &mut self,
+        this: &Session,
+        request: Vec<u8>,
+    ) -> Result<Vec<u8>, Failure> {
+        let session = self.admit(this)?;
+        let request = payload::decode::<RetainedPagesAsk>(&request)?.on(session);
+        let pages = self
+            .endpoint
+            .retained_pages(request)
+            .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?
+            .ok_or_else(|| Failure::Refused("this endpoint retains no page text".into()))?;
+        payload::encode(&pages)
     }
 
     fn session_suspend(&mut self, this: &Session) -> Result<(), Failure> {
@@ -252,12 +302,24 @@ where
 
     fn session_wait_notice(&mut self, this: &Session) -> Result<Notice, Failure> {
         loop {
-            // Rechecked each round, so a revocation ends the wait.
+            // Rechecked each round, so a revocation ends the wait. A
+            // revocation that lands while the endpoint blocks shows when the
+            // endpoint returns.
             let id = self.admit(this)?;
             if let Some(n) = self.next_notice(&id)? {
                 return Ok(n);
             }
-            std::thread::sleep(NOTICE_POLL);
+            match self
+                .endpoint
+                .wait_notice(&id)
+                .map_err(|e| crossed(<E as ProjectionNoticeSource>::failure(&e)))?
+            {
+                Some(n) => self.queue(n),
+                None => {
+                    self.polls += 1;
+                    std::thread::sleep(NOTICE_POLL);
+                },
+            }
         }
     }
 

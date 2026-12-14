@@ -17,7 +17,7 @@ use cambium_rootstock::{
 };
 use genet_scripted_dom::ScriptedDom;
 use layout_dom_api::{LayoutDom, LocalName, Namespace};
-use mere_surface_api::SurfaceAvailability;
+use surface_api::SurfaceAvailability;
 use sprigging::LeafRegistry;
 use uxtree::tree_id_for_path;
 

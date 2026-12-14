@@ -8,11 +8,14 @@
 
 use chirograph::{
     Carrier, CarrierError, CarrierNotice, CarrierRequestBody, CarrierResponseBody,
-    EndpointDescriptor, IntentResult, Keyframe, ProjectionSession, ResourceChunkResponse,
-    ResourceResponse, ResumeReply, Revision, SceneEpoch, SessionOpened, SessionStatus,
+    EndpointDescriptor, IntentResult, Keyframe, ProjectionSession, QueryResponse,
+    ResourceChunkResponse, ResourceResponse, ResumeReply, RetainedPagesResponse, Revision,
+    SceneEpoch, SessionOpened, SessionStatus,
 };
 
-use super::{Failure, IntentCall, Notice, ProjectionAsk, payload};
+use super::{
+    Failure, IntentCall, Notice, ProjectionAsk, QueryAsk, ResumeAsk, RetainedPagesAsk, payload,
+};
 
 /// Why a call returned no answer: the provider declined it, or the channel
 /// is gone.
@@ -34,7 +37,14 @@ impl From<Fault> for CarrierError {
             // A lapse reaches the client as its status (D20).
             Fault::Refused(Failure::Revoked) => CarrierError::Lapsed(SessionStatus::Revoked),
             Fault::Refused(Failure::Expired) => CarrierError::Lapsed(SessionStatus::Expired),
-            Fault::Refused(f) => CarrierError::Refused(format!("{f:?}")),
+            Fault::Refused(Failure::Malformed(m)) => {
+                CarrierError::Refused(format!("malformed payload: {m}"))
+            },
+            Fault::Refused(Failure::TooLarge(length)) => {
+                CarrierError::Refused(format!("payload too large ({length} bytes)"))
+            },
+            Fault::Refused(Failure::Refused(message)) => CarrierError::Refused(message),
+            Fault::Refused(Failure::Disconnected(message)) => CarrierError::Disconnected(message),
             Fault::Disconnected(m) => CarrierError::Disconnected(m),
         }
     }
@@ -58,6 +68,8 @@ pub trait SessionCalls {
     ) -> Result<Vec<u8>, Fault>;
     fn resume(&mut self, s: &Self::Session, request: Vec<u8>) -> Result<Vec<u8>, Fault>;
     fn intent(&mut self, s: &Self::Session, call: Vec<u8>) -> Result<Vec<u8>, Fault>;
+    fn query(&mut self, s: &Self::Session, request: Vec<u8>) -> Result<Vec<u8>, Fault>;
+    fn retained_pages(&mut self, s: &Self::Session, request: Vec<u8>) -> Result<Vec<u8>, Fault>;
     fn suspend(&mut self, s: &Self::Session) -> Result<(), Fault>;
     fn take_notice(&mut self, s: &Self::Session) -> Result<Option<Notice>, Fault>;
     fn wait_notice(&mut self, s: &Self::Session) -> Result<Notice, Fault>;
@@ -183,7 +195,7 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
             },
             Q::Resume(request) => {
                 self.same(&request.session)?;
-                let request = encode(&request)?;
+                let request = encode(&ResumeAsk::of(request))?;
                 let bytes = self.call(|c, s| c.resume(s, request))?;
                 A::Resume(decode::<ResumeReply>(&bytes)?)
             },
@@ -204,15 +216,21 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
                 self.call(|c, s| c.suspend(s))?;
                 A::Suspended
             },
-            // The WIT interface has no page-text call; the door carries it.
-            Q::RetainedPages(_) => {
-                return Err(CarrierError::Refused(
-                    "this carrier has no retained page text read".into(),
-                ));
+            Q::RetainedPages(request) => {
+                self.same(&request.session)?;
+                let request = encode(&RetainedPagesAsk::of(request))?;
+                let bytes = self.call(|c, s| c.retained_pages(s, request))?;
+                let pages: RetainedPagesResponse = decode(&bytes)?;
+                self.same(&pages.session)?;
+                A::RetainedPages(Box::new(pages))
             },
-            // Nor a query call (graphshell:mere-cli D4); the door carries it.
-            Q::Query(_) => {
-                return Err(CarrierError::Refused("this carrier has no query call".into()));
+            Q::Query(request) => {
+                self.same(&request.session)?;
+                let request = encode(&QueryAsk::of(request))?;
+                let bytes = self.call(|c, s| c.query(s, request))?;
+                let page: QueryResponse = decode(&bytes)?;
+                self.same(&page.session)?;
+                A::Query(Box::new(page))
             },
             Q::Close => {
                 let session = self

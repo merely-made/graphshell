@@ -9,7 +9,7 @@
 //! Each row offers "Theme's own" plus the seed's steps. "Theme's own" clears
 //! the person's seed, so the chosen theme's measure applies again.
 
-use mere_surface_api::settings::{
+use surface_api::settings::{
     SettingControl, SettingMovement, SettingMutability, SettingOption, SettingScope,
     SettingSecurity, SettingSpec, SettingValue, SettingsError,
 };

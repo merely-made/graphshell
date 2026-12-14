@@ -51,9 +51,9 @@ that has Meaning today turns the feature on, so their behaviour doesn't change.
    `set_meaning_engine`, `*_similarity_field`, `MeaningEngine`, `meaning_*`).
    Cartography's own `tests/meaning_*.rs` are already `meaning-gpu`.
 7. Graphshell crates that turn on `canvas`:
-   - `host/crates/cambium/mere-view` (`front-canvas`, and the list at line 27).
+   - `host/crates/views/mere-view` (`front-canvas` and its Cartography feature list).
    - `host/crates/graphshell/graphshell-host` (`board`, and the lists at lines 116 and 139).
-   - `host/crates/cambium/sheet-leaf` (its dependency line).
+   - `host/crates/views/sheet-leaf` (its optional Cartography dependency).
 
    Outside the repository, `merely-made/merelyllc.com` (`Cargo.toml` and
    `crates/repo-graph`) and `merely-made/woodshed` depend on mere-cartography.

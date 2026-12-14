@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-use mere_surface_api::settings::{SettingColor, SettingLength, SettingLengthUnit};
+use surface_api::settings::{SettingColor, SettingLength, SettingLengthUnit};
 
 use super::*;
 

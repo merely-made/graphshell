@@ -1,5 +1,5 @@
 use super::*;
-use mere_surface_api::settings::{
+use surface_api::settings::{
     SettingMovement, SettingMutability, SettingScope, SettingSecurity,
 };
 

@@ -78,9 +78,9 @@ impl OwnerRoute {
         })
         .unwrap_or_else(|plane| CarrierResponse {
             id: plane.id,
-            body: Err(CarrierFailure {
-                message: "The owner window's pipe has no session plane.".into(),
-            }),
+            body: Err(CarrierFailure::refused(
+                "The owner window's pipe has no session plane.",
+            )),
         });
         chirograph::wire::encode(&CarrierOutput::Response(response)).map_err(|e| e.to_string())
     }

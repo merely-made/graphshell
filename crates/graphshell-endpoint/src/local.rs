@@ -46,10 +46,11 @@ pub struct LocalCarrier<E, F> {
     next_id: u64,
 }
 
-impl<E, F> LocalCarrier<E, F>
+impl<E, F, R> LocalCarrier<E, F>
 where
     E: CompleteEndpoint + ProjectionNoticeSource,
-    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, String>,
+    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, R>,
+    R: Into<chirograph::CarrierFailure>,
 {
     pub fn new(endpoint: E, resume: F) -> Self {
         Self {
@@ -86,14 +87,15 @@ where
     })
 }
 
-impl<E, F> Carrier for LocalCarrier<E, F>
+impl<E, F, R> Carrier for LocalCarrier<E, F>
 where
     E: CompleteEndpoint + ProjectionNoticeSource,
     <E as crate::ProjectionSource>::Error: Display,
     <E as crate::PresentationSource>::Error: Display,
     <E as crate::IntentSink>::Error: Display,
     <E as ProjectionNoticeSource>::Error: Display,
-    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, String>,
+    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, R>,
+    R: Into<chirograph::CarrierFailure>,
 {
     fn request(&mut self, body: CarrierRequestBody) -> Result<CarrierResponseBody, CarrierError> {
         let id = self.next_id;
@@ -112,7 +114,7 @@ where
         let response = through_the_wire(&response)?;
         match response.body {
             Ok(body) => Ok(body),
-            Err(failure) => Err(CarrierError::Refused(failure.message)),
+            Err(failure) => Err(failure.into_error()),
         }
     }
 
@@ -139,12 +141,10 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{IntentSink, PresentationSource, ProjectionCatalog, ProjectionSource};
     use chirograph::{
         EndpointDescriptor, IntentInvocation, IntentResult, ProjectionRequest, ProjectionSnapshot,
         ResourceRequest, ResourceResponse,
-    };
-    use crate::{
-        IntentSink, PresentationSource, ProjectionCatalog, ProjectionSource,
     };
 
     /// The smallest endpoint that answers discovery, so the carrier is what is
@@ -201,6 +201,33 @@ mod tests {
             CountingEndpoint::default(),
             |_: &mut CountingEndpoint, _| Err("resume is the endpoint's to answer".to_string()),
         )
+    }
+
+    #[test]
+    fn a_lapse_on_resume_arrives_as_a_lapse_not_a_refusal() {
+        // Resume is the one verb whose answer the caller supplies. Its failure
+        // must keep its kind across the carrier, or a host that should
+        // re-authenticate sees a plain "no" and gives up.
+        let lapse = chirograph::CarrierError::Lapsed(chirograph::SessionStatus::Expired);
+        let mut carrier = LocalCarrier::new(
+            CountingEndpoint::default(),
+            move |_: &mut CountingEndpoint, _| {
+                Err::<ResumeReply, _>(chirograph::CarrierFailure::of(&lapse, false))
+            },
+        );
+        let error = carrier
+            .request(CarrierRequestBody::Resume(ResumeRequest {
+                session: chirograph::ProjectionSession("counting".into()),
+                epoch: chirograph::SceneEpoch(1),
+                revision: chirograph::Revision(1),
+                engine_revision: None,
+            }))
+            .unwrap_err();
+        assert_eq!(
+            error.lapse(),
+            Some(chirograph::SessionStatus::Expired),
+            "{error}"
+        );
     }
 
     #[test]
@@ -272,6 +299,9 @@ mod tests {
             )))
             .unwrap_err();
         assert!(error.message().contains("holds no dataset"), "{error}");
-        assert!(!error.is_disconnected(), "a refusal leaves the session intact");
+        assert!(
+            !error.is_disconnected(),
+            "a refusal leaves the session intact"
+        );
     }
 }

@@ -20,7 +20,7 @@ repository (`docs/handoffs/2026-10-07_viewer_cone/`).
 
 ## The two documents
 
-- [Projection grammar catalog](2026-08-15_projection_grammar_catalog.md):
+- [Projection grammar catalog](../../graphshell_docs/research/2026-08-15_projection_grammar_catalog.md):
   the governing primitive vocabulary and promotion rules. Last reconciled
   2026-10-03, for arrangement roles.
 - Projection grammar adoption plan (`mere/design_docs/archive_docs/2026-10-28/2026-08-15_projection_grammar_adoption_plan.md`):

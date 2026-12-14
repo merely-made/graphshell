@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Breaking: cambium depends on `surface-api`, the new name of
+  `mere-surface-api` (the settings projection and surface descriptor; nothing
+  in it is Mere-specific). Code naming `mere_surface_api` keeps building
+  through `mere-surface-api` 0.3.0, a re-export of `surface-api` under the old
+  name, until it moves.
+- `mere-view`, `mere-overmap`, `sheet-leaf` and `graphshell-dramatis-pane`
+  moved from `host/crates/cambium/` to `host/crates/views/`: they use Cambium
+  and are not part of it. Package names are unchanged.
+- Breaking: `ProjectionTable::frozen` is behind the new `frozen-table`
+  feature, and `graphshell-client` is an optional dependency it enables. With
+  the feature off, cambium no longer depends on the graphshell contract
+  (hosting contract review, move 3).
 - Pelt's appearance drawer has a Controls section over the control token
   rows: pick a sheet, search by label or id, show changed rows only, and type
   a value into a row. Enter applies and saves it; empty text clears the token
@@ -27,14 +39,14 @@
   number and a unit; a bare number takes the control's first unit). Empty
   text is `SettingValue::Unset`, shown with the hint "Follows the theme".
   Text the control does not admit is never recorded or applied: the row
-  keeps the value it had. Needs `mere-surface-api` 0.3.0.
+  keeps the value it had. Needs `surface-api` 0.3.0.
 - Add control tokens (`cambium::control_sheets`, over the new `control-tokens`
   crate, which holds the model, the rule and the build step so any crate can
   check its own sheets). `SHELL_CSS`, `TITLE_BAR_CSS`,
   `INSTRUMENT_CSS`, `COMMAND_MENU_BAR_CSS`, `STATUS_BAR_CSS`,
   `BACKDROP_SCENE_CSS`, `FRISKET_CSS`, `GRAPH_CANVAS_SWATCH_CSS` and
   `PROJECTION_TABLE_CSS` and `SYNTAX_HIGHLIGHT_CSS` now read one `--cambium-<control>-<part>` property for
-  each colour, font and size they use (401 tokens, listed as data in
+  each colour, font and size they use (402 tokens, listed as data in
   `CONTROL_SHEETS`, one table per sheet). An unset token falls back to the older `--shell-*`,
   `--workspace-*`, `--titlebar-*`, `--scope-field-*`, `--menu-*` or `--syntax-*` variable where one
   existed, then to a Tabard theme value, then to the literal the sheet used

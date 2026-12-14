@@ -3,7 +3,7 @@
 
 use super::{PrivateReview, err};
 use chirograph::{
-    ContentHash, EndpointDescriptor, IntentInvocation, IntentResult, PortableCardV1,
+    CarrierFailure, ContentHash, EndpointDescriptor, IntentInvocation, IntentResult, PortableCardV1,
     ProjectionOffer, ProjectionRequest, ProjectionSnapshot, ResourceRequest, ResourceResponse,
 };
 use djinn::door::app_admission::AppRouteGrants;
@@ -83,7 +83,7 @@ impl ResidentEndpoint for Endpoint {
         }
     }
 
-    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
+    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, CarrierFailure> {
         self.check(&request.session)?;
         let listing = run(self.service.read())?;
         let mut card = PortableCardV1 {
@@ -109,7 +109,7 @@ impl ResidentEndpoint for Endpoint {
         Ok(snapshot)
     }
 
-    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, String> {
+    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, CarrierFailure> {
         self.check(&request.session)?;
         let bytes = self
             .disclosed
@@ -118,7 +118,7 @@ impl ResidentEndpoint for Endpoint {
         Ok(ResourceResponse::new(request.session, bytes.clone()))
     }
 
-    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
+    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, CarrierFailure> {
         self.check(&intent.session)?;
         if intent.intent != COMMAND
             || intent.target != sceno::InstanceId(0)

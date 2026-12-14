@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use control_tokens::{ControlSheet, ControlToken, ControlTokenKind};
-use mere_surface_api::settings::{
+use surface_api::settings::{
     SettingColor, SettingControl, SettingLength, SettingLengthUnit, SettingMovement,
     SettingMutability, SettingScope, SettingSecurity, SettingSpec, SettingValue, SettingsError,
 };

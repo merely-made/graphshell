@@ -186,6 +186,9 @@ interface projection-session {
         refused(string),
         /// A payload that did not decode.
         malformed(string),
+        /// The session cannot go on: something the provider depends on, such
+        /// as a guest it relays, is gone (hosting contract, R5).
+        disconnected(string),
     }
 
     /// A projection advanced. Carries no scene data: the consumer resumes.
@@ -202,11 +205,17 @@ interface projection-session {
         /// One slice of a resource; asking for the next acknowledges this one.
         /// `ResourceChunkResponse` out.
         chunk: func(address: payload, offset: u64, length: u32) -> result<payload, failure>;
-        /// `ResumeRequest` in; `ResumeReply` out, its keyframe and diffs in
+        /// `ResumeAsk` in; `ResumeReply` out, its keyframe and diffs in
         /// envelopes (engine split D218, D219).
         resume: func(request: payload) -> result<payload, failure>;
         /// `IntentCall` in, `IntentResult` out.
         intent: func(call: payload) -> result<payload, failure>;
+        /// `QueryAsk` in, one `QueryResponse` page out (graphshell:mere-cli
+        /// D4). An endpoint that holds no dataset refuses.
+        query: func(request: payload) -> result<payload, failure>;
+        /// `RetainedPagesAsk` in, `RetainedPagesResponse` out. An endpoint
+        /// that keeps no page text refuses.
+        retained-pages: func(request: payload) -> result<payload, failure>;
         /// Going away, but keep the session resumable.
         suspend: func() -> result<_, failure>;
         /// A queued notice, if any. Never blocks.
@@ -542,8 +551,16 @@ world projection-provider {
     export projection-session;
 }
 
+/// A projection relay (hosting contract, R7): a component that hosts the
+/// projection session it imports and offers it again, one guest session per
+/// host session. A guest that hosts a guest.
+world projection-relay {
+    import projection-session;
+    export projection-session;
+}
+
 /// A settings owner's revisioned contract (capability door K1, D22): the
-/// WIT form of `mere-surface-api`'s `RevisionedSettingsProvider`. A read is
+/// WIT form of `surface-api`'s `RevisionedSettingsProvider`. A read is
 /// one coherent snapshot of a settings reference with each setting's guard;
 /// a write names the guard it read and the owner commits it or says why
 /// not. The provider asks its gate on every call, and a caller outside its

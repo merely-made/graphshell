@@ -132,7 +132,9 @@ where
         WorkOperation::Request { request } => match sessions.get_mut(&work.session) {
             Some(endpoint) => {
                 match dispatch_common(endpoint, request, &mut |endpoint: &mut E, request| {
-                    endpoint.resume(request).map_err(|e| e.to_string())
+                    endpoint
+                        .resume(request)
+                        .map_err(|e| <E as ResumableProjectionSource>::failure(&e))
                 }) {
                     Ok(response) => WorkOutcome::Response { response },
                     Err(_) => failed("session-plane request belongs to host"),

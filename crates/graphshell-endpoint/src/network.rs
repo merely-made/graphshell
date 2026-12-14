@@ -139,7 +139,11 @@ async fn next_item<R: AsyncRead + Unpin>(
 ) -> std::io::Result<Option<Vec<u8>>> {
     let mut chunk = vec![0u8; 64 * 1024];
     loop {
-        if let Some(item) = incoming.items.next_item().map_err(chirograph::wire::invalid)? {
+        if let Some(item) = incoming
+            .items
+            .next_item()
+            .map_err(chirograph::wire::invalid)?
+        {
             return Ok(Some(item));
         }
         let read = incoming.reader.read(&mut chunk).await?;
@@ -160,7 +164,9 @@ where
         .map_err(|error| {
             CarrierError::Disconnected(format!("could not read carrier output: {error}"))
         })?
-        .ok_or_else(|| CarrierError::Disconnected("endpoint closed without an output frame".into()))?;
+        .ok_or_else(|| {
+            CarrierError::Disconnected("endpoint closed without an output frame".into())
+        })?;
     chirograph::wire::decode::<CarrierOutput>(&item)
         .map_err(|error| CarrierError::Disconnected(format!("invalid carrier output: {error}")))
 }
@@ -266,7 +272,7 @@ fn match_response(response: CarrierResponse, id: u64) -> Result<CarrierResponseB
     // The one place an endpoint's own answer arrives: the session is fine.
     response
         .body
-        .map_err(|failure| CarrierError::Refused(failure.message))
+        .map_err(chirograph::CarrierFailure::into_error)
 }
 
 #[cfg(test)]

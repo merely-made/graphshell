@@ -16,10 +16,10 @@ use std::collections::BTreeMap;
 use std::fmt::Display;
 
 use chirograph::{
-    CarrierNotice, EndpointDescriptor, IntentInvocation, IntentResult, ProjectionRequest,
-    ProjectionSnapshot, QueryRequest, QueryResponse, ResourceChunkRequest, ResourceChunkResponse,
-    ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest, RetainedPagesRequest,
-    RetainedPagesResponse,
+    CarrierFailure, CarrierNotice, EndpointDescriptor, IntentInvocation, IntentResult,
+    ProjectionRequest, ProjectionSnapshot, QueryRequest, QueryResponse, ResourceChunkRequest,
+    ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest,
+    RetainedPagesRequest, RetainedPagesResponse,
 };
 use graphshell_endpoint::{
     IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
@@ -52,13 +52,13 @@ pub trait ResidentEndpoint: Send {
         true
     }
     fn describe(&self) -> EndpointDescriptor;
-    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, String>;
-    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, String>;
+    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, CarrierFailure>;
+    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, CarrierFailure>;
 
     fn resource_chunk(
         &mut self,
         request: ResourceChunkRequest,
-    ) -> Result<ResourceChunkResponse, String> {
+    ) -> Result<ResourceChunkResponse, CarrierFailure> {
         let whole = self.resource(ResourceRequest {
             session: request.session,
             resource: request.resource,
@@ -70,35 +70,39 @@ pub trait ResidentEndpoint: Send {
         ))
     }
 
-    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, String>;
+    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, CarrierFailure>;
 
     /// The page text this endpoint has retained for the session the client
     /// holds. Defaulted: most endpoints keep none.
     fn retained_pages(
         &mut self,
         _request: RetainedPagesRequest,
-    ) -> Result<RetainedPagesResponse, String> {
-        Err("this endpoint retains no page text".to_string())
+    ) -> Result<RetainedPagesResponse, CarrierFailure> {
+        Err(CarrierFailure::refused("this endpoint retains no page text"))
     }
 
     /// A page of a SPARQL query's result (graphshell:mere-cli D4). Defaulted:
     /// most endpoints hold no dataset.
-    fn query(&mut self, _request: QueryRequest) -> Result<QueryResponse, String> {
-        Err("this endpoint holds no dataset".to_string())
+    fn query(&mut self, _request: QueryRequest) -> Result<QueryResponse, CarrierFailure> {
+        Err(CarrierFailure::refused("this endpoint holds no dataset"))
     }
 
     /// A product that does not emit revision bells remains a valid resident
     /// endpoint. A notifying registration overrides this through the typed
     /// adapter below.
-    fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, String> {
+    fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, CarrierFailure> {
         Ok(None)
     }
 
     /// Resume is product-specific. Registrations that need it can supply a
     /// hand-written [`ResidentEndpoint`] rather than make every endpoint claim
     /// a diff history it does not hold.
-    fn resume(&mut self, _request: ResumeRequest) -> Result<ResumeReply, String> {
-        Err("endpoint does not support projection resume".to_string())
+    ///
+    /// The failure keeps its kind, so a lapse reaches the host as a lapse.
+    fn resume(&mut self, _request: ResumeRequest) -> Result<ResumeReply, CarrierFailure> {
+        Err(CarrierFailure::refused(
+            "endpoint does not support projection resume",
+        ))
     }
 }
 
@@ -347,7 +351,7 @@ impl ResidentEndpointSession {
     pub fn cancellation(&self) -> Option<tokio::sync::watch::Receiver<bool>> {
         self.endpoint.cancellation()
     }
-    pub fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
+    pub fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, CarrierFailure> {
         self.endpoint.resume(request)
     }
 }
@@ -359,7 +363,11 @@ impl ProjectionCatalog for ResidentEndpointSession {
 }
 
 impl ProjectionSource for ResidentEndpointSession {
-    type Error = String;
+    type Error = CarrierFailure;
+
+    fn failure(error: &CarrierFailure) -> CarrierFailure {
+        error.clone()
+    }
 
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, Self::Error> {
         self.endpoint.snapshot(request)
@@ -367,7 +375,11 @@ impl ProjectionSource for ResidentEndpointSession {
 }
 
 impl PresentationSource for ResidentEndpointSession {
-    type Error = String;
+    type Error = CarrierFailure;
+
+    fn failure(error: &CarrierFailure) -> CarrierFailure {
+        error.clone()
+    }
 
     fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, Self::Error> {
         self.endpoint.resource(request)
@@ -393,7 +405,11 @@ impl PresentationSource for ResidentEndpointSession {
 }
 
 impl IntentSink for ResidentEndpointSession {
-    type Error = String;
+    type Error = CarrierFailure;
+
+    fn failure(error: &CarrierFailure) -> CarrierFailure {
+        error.clone()
+    }
 
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, Self::Error> {
         self.endpoint.invoke(intent)
@@ -401,7 +417,11 @@ impl IntentSink for ResidentEndpointSession {
 }
 
 impl ProjectionNoticeSource for ResidentEndpointSession {
-    type Error = String;
+    type Error = CarrierFailure;
+
+    fn failure(error: &CarrierFailure) -> CarrierFailure {
+        error.clone()
+    }
 
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, Self::Error> {
         self.endpoint.poll_notice()
@@ -410,7 +430,7 @@ impl ProjectionNoticeSource for ResidentEndpointSession {
 
 enum NoticeMode<E> {
     Silent,
-    Poll(fn(&mut E) -> Result<Option<CarrierNotice>, String>),
+    Poll(fn(&mut E) -> Result<Option<CarrierNotice>, CarrierFailure>),
 }
 
 struct TypedResidentEndpoint<E> {
@@ -423,7 +443,7 @@ struct TypedResidentEndpoint<E> {
 /// re-send whole snapshots.
 enum ResumeMode<E> {
     Unsupported,
-    Delegate(fn(&mut E, ResumeRequest) -> Result<ResumeReply, String>),
+    Delegate(fn(&mut E, ResumeRequest) -> Result<ResumeReply, CarrierFailure>),
 }
 
 impl<E> TypedResidentEndpoint<E> {
@@ -451,12 +471,17 @@ where
     }
 }
 
-fn resume_projection<E>(endpoint: &mut E, request: ResumeRequest) -> Result<ResumeReply, String>
+fn resume_projection<E>(
+    endpoint: &mut E,
+    request: ResumeRequest,
+) -> Result<ResumeReply, CarrierFailure>
 where
     E: ResumableProjectionSource,
     <E as ResumableProjectionSource>::Error: Display,
 {
-    endpoint.resume(request).map_err(|error| error.to_string())
+    endpoint
+        .resume(request)
+        .map_err(|error| <E as ResumableProjectionSource>::failure(&error))
 }
 
 impl<E> TypedResidentEndpoint<E>
@@ -473,12 +498,12 @@ where
     }
 }
 
-fn poll_notice<E>(endpoint: &mut E) -> Result<Option<CarrierNotice>, String>
+fn poll_notice<E>(endpoint: &mut E) -> Result<Option<CarrierNotice>, CarrierFailure>
 where
     E: ProjectionNoticeSource,
     E::Error: Display,
 {
-    endpoint.poll_notice().map_err(|error| error.to_string())
+    endpoint.poll_notice().map_err(|error| E::failure(&error))
 }
 
 impl<E> ResidentEndpoint for TypedResidentEndpoint<E>
@@ -492,62 +517,62 @@ where
         self.endpoint.describe()
     }
 
-    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
+    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, CarrierFailure> {
         self.endpoint
             .snapshot(request)
-            .map_err(|error| error.to_string())
+            .map_err(|error| <E as ProjectionSource>::failure(&error))
     }
 
-    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, String> {
+    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, CarrierFailure> {
         self.endpoint
             .resource(request)
-            .map_err(|error| error.to_string())
+            .map_err(|error| <E as PresentationSource>::failure(&error))
     }
 
     fn resource_chunk(
         &mut self,
         request: ResourceChunkRequest,
-    ) -> Result<ResourceChunkResponse, String> {
+    ) -> Result<ResourceChunkResponse, CarrierFailure> {
         self.endpoint
             .resource_chunk(request)
-            .map_err(|error| error.to_string())
+            .map_err(|error| <E as PresentationSource>::failure(&error))
     }
 
-    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
+    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, CarrierFailure> {
         self.endpoint
             .invoke(intent)
-            .map_err(|error| error.to_string())
+            .map_err(|error| <E as IntentSink>::failure(&error))
     }
 
     fn retained_pages(
         &mut self,
         request: RetainedPagesRequest,
-    ) -> Result<RetainedPagesResponse, String> {
+    ) -> Result<RetainedPagesResponse, CarrierFailure> {
         self.endpoint
             .retained_pages(request)
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| "this endpoint retains no page text".to_string())
+            .map_err(|error| <E as PresentationSource>::failure(&error))?
+            .ok_or_else(|| CarrierFailure::refused("this endpoint retains no page text"))
     }
 
-    fn query(&mut self, request: QueryRequest) -> Result<QueryResponse, String> {
+    fn query(&mut self, request: QueryRequest) -> Result<QueryResponse, CarrierFailure> {
         self.endpoint
             .query(request)
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| "this endpoint holds no dataset".to_string())
+            .map_err(|error| <E as PresentationSource>::failure(&error))?
+            .ok_or_else(|| CarrierFailure::refused("this endpoint holds no dataset"))
     }
 
-    fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, String> {
+    fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, CarrierFailure> {
         match &self.notices {
             NoticeMode::Silent => Ok(None),
             NoticeMode::Poll(poll) => poll(&mut self.endpoint),
         }
     }
 
-    fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
+    fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, CarrierFailure> {
         match &self.resume {
-            ResumeMode::Unsupported => {
-                Err("endpoint does not support projection resume".to_string())
-            },
+            ResumeMode::Unsupported => Err(CarrierFailure::refused(
+                "endpoint does not support projection resume",
+            )),
             ResumeMode::Delegate(resume) => resume(&mut self.endpoint, request),
         }
     }

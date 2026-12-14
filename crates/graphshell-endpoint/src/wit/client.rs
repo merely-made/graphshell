@@ -58,6 +58,12 @@ impl<T: Transport> SessionCalls for Calls<T> {
     fn intent(&mut self, s: &Session, call: Vec<u8>) -> Result<Vec<u8>, Fault> {
         Ok(self.0.session_intent(s, call).map_err(gone)??)
     }
+    fn query(&mut self, s: &Session, request: Vec<u8>) -> Result<Vec<u8>, Fault> {
+        Ok(self.0.session_query(s, request).map_err(gone)??)
+    }
+    fn retained_pages(&mut self, s: &Session, request: Vec<u8>) -> Result<Vec<u8>, Fault> {
+        Ok(self.0.session_retained_pages(s, request).map_err(gone)??)
+    }
     fn suspend(&mut self, s: &Session) -> Result<(), Fault> {
         Ok(self.0.session_suspend(s).map_err(gone)??)
     }

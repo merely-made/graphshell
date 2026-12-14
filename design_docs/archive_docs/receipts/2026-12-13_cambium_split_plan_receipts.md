@@ -141,3 +141,36 @@ original kit reproduced the tested trees and all six edited blobs.
   and bundle links: `Code/testing/graphshell/cambium-split/corrected/RESULTS.md`.
   These are build and link results for the recorded inputs, not runtime
   tests, a rerun of the test suites or a build of current publication tips.
+
+## 2026-12-13: hosting contract merge on Graphshell main
+
+Integrated `34585392` into `613759a9`, before the curation lift or export.
+All 100 view paths followed the move. Compared with main, only the example
+harness's scenario path changed inside those files. The four package names
+are unchanged. Both surface package names resolve locally at 0.3.0.
+The re-export let a Rust caller exchange `SettingValue` and `SurfaceDescriptor`
+between the two names without conversion. Substituting the previous
+independent `mere-surface-api` library produced two type mismatches.
+
+- The first host build caught three obsolete `String` signatures on the
+  new document review endpoint. After adapting them, paired review passed.
+  The owner-route test sent `Close`, received a refusal with the original
+  request ID and `beyond = false`, then read through that same route.
+- Cambium's count assertion still expected 401 tokens. Main's compass
+  change added `scope-controls-trail`; recounting the sheets found 402
+  distinct names. Updated the expectation and reran the host suite.
+- `cargo test --workspace --all-features` in the contract root: 456 passed.
+  The selected host library suite across 12 packages passed 1,358 tests,
+  including 373 resident and 501 Cambium tests. Scenomise's scene document
+  and span edit integration tests passed six more.
+- `cargo test --manifest-path host/Cargo.toml -p app-host -p settings-wit --tests`:
+  19 passed, including one settings unit test also in the library run.
+  The Wasm guest hosting another guest matched the native transcript.
+  Across these runs 1,838 distinct tests passed; four were ignored.
+- Cambium checked by default and with `frozen-table`. Normal/build trees
+  included `graphshell-client` only with that feature; Incipit remains in
+  both. Cambium and `cambium-web` checked for `wasm32-unknown-unknown`.
+- `mere-resident` with `saved-views` linked `graphshell_native_host`,
+  `djinn`, `djinn-devices` and `mere-reservoir-view` on Windows. The earlier
+  37 application builds used the separate split rehearsal. Merge logs:
+  `Code/testing/graphshell/hosting-contract-merge/`.

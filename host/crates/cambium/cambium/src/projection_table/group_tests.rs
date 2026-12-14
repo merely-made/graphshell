@@ -182,6 +182,7 @@ fn shift_adds_a_sort_key_a_plain_click_replaces_and_headers_show_priority() {
 }
 
 #[test]
+#[cfg(feature = "frozen-table")]
 fn a_filter_states_its_conditions_and_the_frozen_form_leaves_out_what_it_drops() {
     let mut table = open(30);
     table.apply_filter(
@@ -216,6 +217,7 @@ fn a_filter_states_its_conditions_and_the_frozen_form_leaves_out_what_it_drops()
 }
 
 #[test]
+#[cfg(feature = "frozen-table")]
 fn a_filter_or_grouping_change_reads_rows_as_a_fresh_compile_does() {
     let filters = [
         Vec::new(),
@@ -296,6 +298,7 @@ fn a_refused_filter_is_stepped_back_and_names_the_field() {
 }
 
 #[test]
+#[cfg(feature = "frozen-table")]
 fn a_grouped_field_s_header_shows_the_group_s_direction_and_no_rank() {
     let (dom, mut runner) = runner(open(20));
     runner.update(|table| {

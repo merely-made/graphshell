@@ -41,7 +41,7 @@ serde_json.workspace = true
 # sessions laid out, projected, grafted as AccessKit subtrees and read back
 # through the shared stable consumer used by the pinned platform adapters.
 cambium = { version = ">=0.7.0", path = "../cambium" }
-mere-surface-api = { workspace = true }
+surface-api = { workspace = true }
 accesskit_consumer.workspace = true
 # uxtree P0 reads a real document session's revision and owner-side admission.
 genet-documents = { workspace = true, features = ["livery"] }

@@ -18,7 +18,7 @@ testkit = []
 # this crate's build script as DEP_GRAPHSHELL_ENDPOINT_WIT (Cargo passes `links`
 # metadata from normal dependencies only). The crate itself is not used.
 graphshell-endpoint = { workspace = true }
-mere-surface-api = { workspace = true }
+surface-api = { workspace = true }
 script-wire = { workspace = true }
 workbench = { workspace = true }
 

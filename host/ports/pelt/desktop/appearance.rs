@@ -13,7 +13,7 @@
 //! engine. Pelt keeps how it presents the choice: its Dark and Light options,
 //! their labels, classes and action ids.
 
-use mere_surface_api::settings::{
+use surface_api::settings::{
     SettingControl, SettingMovement, SettingMutability, SettingOption, SettingScope,
     SettingSecurity, SettingSpec, SettingValue, SettingsError, SettingsProvider,
 };

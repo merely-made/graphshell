@@ -6,7 +6,7 @@
 [federated tree brief](2026-11-11_uxtree_federated_tree_brief.md) (same day), which reads the producers through, maps
 these nine forks onto six (its §6.7) and corrects two readings here: `stitch` concatenates subtrees and does not
 rehash them, and the canvas outputs Cambium producer semantics, not AccessKit.
-Followed by the [uxtree spine plan](../implementation_strategy/2026-11-11_uxtree_spine_plan.md) (same day), which records Mark's
+Followed by the [uxtree spine plan](2026-11-11_uxtree_spine_plan.md) (same day), which records Mark's
 rulings on the forks (D1 to D9) and lays out the phases.
 **Ruling carried:** engine split D53 (`mere/design_docs/mere_docs/implementation_strategy/2026-11-07_engine_split_plan.md`,
 Mark, 2026-11-09). Asked what to do with `uxtree`, Mark asked back: "Is there more that can be done with it to
@@ -26,7 +26,7 @@ as `<repo>.git <path>` or through the key below.
 `host/ports/pelt/desktop/`. `taproot/` is genet.git `components/taproot/`. `turnstone/` is turnstone.git `src/`.
 Other Mere documents are cited as `mere/design_docs/...` (DOC_POLICY core §5).
 **Related:** [app composition brief](../../cambium_docs/research/2026-10-06_app_composition_brief.md) (AC2, the graft
-join), [diagnostics and accessibility plan](../implementation_strategy/2026-10-28_diagnostics_and_accessibility_plan.md),
+join), [diagnostics and accessibility plan](../../graphshell_docs/implementation_strategy/2026-10-28_diagnostics_and_accessibility_plan.md),
 `mere/design_docs/2026-10-06_data_formats_brief.md`.
 
 *Reading, not ruled* marks this brief's own inference. Every other claim is a quotation, a file, a measured figure or

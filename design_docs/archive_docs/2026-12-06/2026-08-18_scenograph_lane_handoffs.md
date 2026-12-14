@@ -1,12 +1,14 @@
 # Scenograph Lane Handoffs
 
+> **Archived 2026-12-06.** Open, deferred and incomplete parts moved to [the follow-on doc](../../graphshell_docs/implementation_strategy/2026-12-06_scenograph_lane_follow_ons.md).
+
 *Written before the 2026-09-05 retirement of graphlet (TERMINOLOGY.md): read graphlet as subgraph. Identifiers such as GraphletId, GraphletRef, and SessionGraphlets are now SubgraphId, SubgraphRef, and SessionSubgraphs, and the graphlets crate is crates/graph/subgraph (code renamed 2026-09-12).*
 
 **Date**: 2026-08-18
 **Status (reconciled 2026-08-19)**: dispatch document, written at Mark's request after a review of
 what is deferred, forgotten, or open across the scenograph family and the
-threads this session opened. The [expansion brief](2026-08-10_scenograph_expansion_brief.md)
-is the map and the [content catalog](2026-08-18_scenograph_content_catalog.md)
+threads this session opened. The [expansion brief](../../graphshell_docs/research/2026-08-10_scenograph_expansion_brief.md)
+is the map and the [content catalog](../../graphshell_docs/research/2026-08-18_scenograph_content_catalog.md)
 is the material; this is the dispatch: verified entry state as of today,
 per-lane first acts, and the decision each lane waits on. Every lane keeps
 the family standard: a question is answered by the consumer that forces it,
@@ -15,7 +17,7 @@ and unforced surface does not ship.
 **Related**: the scene contract note
 (`design_docs/scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md`),
 projection_proofs_plan (`mere/design_docs/archive_docs/2026-10-06_completed_plans/2026-07-21_projection_proofs_plan.md`),
-[swatch_primitive_design](../design/2026-06-27_swatch_primitive_design.md),
+[swatch_primitive_design](../../graphshell_docs/design/2026-06-27_swatch_primitive_design.md),
 Woodshed's stage/set/tools plan (`woodshed/design_docs/archive_docs/2026-11-03/2026-07-11_stage_set_tools_plan.md`).
 
 ## Verified entry state (checked 2026-08-18, not inherited from docs)
