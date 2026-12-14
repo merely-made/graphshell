@@ -1,9 +1,12 @@
-# Commands, widgets and customizable surfaces across the stack
+# Commands, readings and customizable surfaces across the stack
 
 **Status: plan, 2026-12-14.** Design in discussion. This document describes
 work to build, not functionality shipped. Decisions distinguish rulings from
 design readings. The same operation should be usable from a button, menu,
-shortcut, omnibar or mod without reimplementing it for each.
+shortcut, omnibar or mod without reimplementing it for each. The composition
+proposal adds the other direction: independent readings, subjects and links
+between the parts of an interface. See [readings](#c1a-readings-and-context-bindings)
+and [in-place composition](#c6a-compose-and-inspect-in-place).
 
 ## Decisions
 
@@ -67,6 +70,10 @@ shortcut, omnibar or mod without reimplementing it for each.
 
 ## Open design questions
 
+- **Composition review.** Do readings get independent identities and each
+  subject role its own context rule? Which channels coordinate by default?
+  Is customization an explicit in-place mode, and how much local interaction
+  can an instrument supply? C1a and C6a are proposals, not user decisions.
 - **Nested spaces.** Which Presto reference applies? Where should a circuit
   execute, when should space participate in computation, and how should
   the editor expose nesting and multiple runtimes?
@@ -146,6 +153,38 @@ extraction. Follow the packages across the split.
   `crates/curation/src/fold.rs` describes presentation folds. Folding a view
   cannot establish a sandbox or make an edge executable.
 
+**2026-12-14, Inspector and composition review.** Cambium paths in this
+review refer to the standalone checkout. These are observed seams, not
+claims that the four design studies ship.
+
+- `turnstone/src/panes/blueprint.rs` distinguishes Fixed from FromContext;
+  Own, Follow, FocusedInOwnSpace and Application choose where context comes
+  from. Graph, Forme, Member and Session choose what to take from it. In
+  `turnstone/src/panes/blueprint/context.rs`, ContextIndex follows records
+  and actions and renews follower admission when the binding or source changes.
+  Extend this path per Turnstone synthesis D1, D4 and D7.
+- `cambium/crates/cambium/cambium/src/surface.rs` publishes an optional
+  record ID, title and detail sections. Its `cambium/crates/cambium/cambium/src/surface/actions.rs` offers
+  choices, fields, explanations and an opaque owner target. In
+  `turnstone/src/shell/shell_surface_plan.rs` the Inspector verifies the
+  current publisher, follower admission and target. The resident offer ID
+  is the enumerated index in `turnstone/src/resident_graph/actions.rs`.
+  That index only means something inside its offer. The static dispatch
+  path in `turnstone/src/app/command_invocation.rs` checks a session, pane,
+  graph and member observation but excludes contextual actions.
+- `turnstone/src/shell/research_notes.rs` also requires the original visible
+  Inspector and its current DOM admission before clipping. Copying a button's
+  callback to a margin would break this test. The offer is process-local.
+  `turnstone/src/app/node_arms/app_browser_command_target.rs` retains requested
+  scale separately because the engine can bound or quantize the applied value.
+- `cambium/crates/cambium/scenes/scenograph/src/lib.rs` already separates
+  SourceBinding from Reading (kind, key, value, sort, filter and group).
+  A projection query is one source for a live reading, not a generic
+  subscription or authorization protocol. In
+  `cambium/crates/cambium/sprigging/src/lib.rs`, Leaf has paint and semantic
+  hooks but LeafEvent and LeafAction are placeholders. Interactive custom
+  geometry needs input and semantic action routing as well as drawing.
+
 ## Boundaries
 
 The [hosting contract](../technical_architecture/2026-12-06_hosting_contract.md)
@@ -223,6 +262,68 @@ a translated name, and two controls can show one operation. Switching the
 default changes only followers. Test a missing pin, duplicate registration,
 schema drift, stronger effect, revoked grant and closed guest. Neither a
 placement nor a shortcut conveys permission.
+
+### C1a. Readings and context bindings
+
+**Design proposal from the four Turnstone studies.** Compose eight things:
+reading, command, context binding, preset, input binding, widget, surface and
+provider. A reading describes what can be observed. A context binding
+selects what it is about. An input binding maps an event to a request.
+An input device need not exist for a meter to follow its subject.
+
+| Lifetime | Reading | Command |
+| --- | --- | --- |
+| Declaration, durable | Qualified identity, subject type and cardinality, value schema, units or frame, update contract | Semantic ID, subject roles, arguments, result and effect from C1 |
+| Offer, live | Admitted publisher, subject, revision, supported cadence and disclosure | Current owner, subject, offer-local action, fields, eligibility and opaque target |
+| Use, transient | A snapshot or subscription yielding observations with revision, freshness and provenance | An invocation against witnessed subjects, validated by the owner |
+
+Share identity, schema references and resolution conventions with Hest.
+Keep observation separate from invoking a getter. Adapt Cambium's record
+and action publications at the host boundary. A record can group multiple
+readings and commands; a surface can also publish readings without any
+record actions. Do not infer a stable field from translated section text.
+An owner without stable declarations remains usable in the live Inspector;
+it must not accidentally make an offer index pinnable. A replacement menu
+changes presentation without rebinding the commands it presents.
+
+Keep three graphs distinguishable. The domain graph supplies subjects.
+The personal interface graph describes what follows, displays, offers,
+occupies or responds to what. A C8 execution graph is a validated program.
+Reusing Mere's editing and projection machinery does not merge their write
+scopes. A recipe can reference a domain subject through a local binding;
+it cannot make the subject part of an exported UI definition. Editing a
+coordination link is not a domain assertion or a new resident watch.
+
+Model each context binding as a named role, origin, selector, expected type,
+cardinality and sampling rule. Resolve subject, source and destination
+independently. Follow focus continuously for display, capture the subject
+at interaction start and revalidate before commit. Latch the pointer hit
+before a menu obscures it. Changing keyboard focus to the widget must not
+make the widget its own subject. A closed fixed pane is unavailable, not
+an instruction to use the nearest surviving pane.
+
+For zoom, bind the same compatible presentation to the current page,
+its graph camera, a fixed pane, the hit subject or a comparison group.
+Require compatible scale semantics or an explicit conversion. Show mixed
+values as mixed; freeze membership for a gesture and surface partial results
+per camera. Never treat equal numeric types as proof that two units agree.
+Show requested, pending and observed applied scale as distinct. An engine
+clamp is an observation, not a second request. A group cannot claim atomic
+success unless the owning host provides a transaction.
+
+A clock, presence indicator, waveform and reference count have different
+delivery needs. Distinguish snapshots, latest-value streams and ordered
+events. Support bounded sample windows for instruments and explicit gaps
+for missed events. Unsubscribe on rebind, disposal or revocation and discard
+late values from prior generations. Clear inaccessible cached data. Keep
+empty, loading, redacted, absent, failed, stale and zero distinguishable
+without disclosing the existence of a protected subject.
+
+**Done when:** one binding editor handles all five zoom contexts and
+independent clipping roles. Switch focus away and back during a gesture,
+replace the owner, reorder its action list, revoke a read, then deliver an
+old sample. Neither a stale write nor a previous subject's value survives.
+Display a read-only instrument without manufacturing a command.
 
 ### C2. Presets, composition and completion
 
@@ -430,6 +531,76 @@ page and selection menus still work. Break its schema, revoke its access,
 reload it while open and remove it. The built-in contextual route recovers;
 an explicitly pinned provider remains visibly unavailable.
 
+### C6a. Compose and inspect in place
+
+**Design proposal.** Customize mode selects a UI object without activating
+it. The same inspector can be opened from a keyboard, an accessibility
+action or the library. Ask what it shows, what it follows, what it can do,
+what other presentations fit and where else it is used. Show resolved
+examples alongside editable rules. Distinguish changing this placement
+from changing its reusable definition. A preview must be reversible and
+must not issue domain commands.
+
+**From Inspector to margin.** Take the declaration for clipping to Knot
+and place it beside the reading. Choose a source rule (such as the active
+selection) and a destination rule (the current research note, one pinned
+destination or ask each time). Show the resolved destination or why it is
+unavailable. Choose visibility, presentation, optional bookplate and chord
+independently. A shortcut can address the same recipe without depending
+on the original Inspector remaining open.
+
+Extract the shared owner validation, not the old Inspector admission.
+A new placement or chord must obtain a fresh offer for its own live
+invocation context. Preserve the Inspector's visibility checks on its
+path. Validate source selection, document session, source generation,
+destination admission and current permission again after any prompt.
+Refuse a stale offer instead of sending the clip elsewhere. The destination
+remains the authority on insertion. Export only reviewed definitions and
+parameter slots. Require the recipient to bind private destinations locally.
+Inspect the serialized export for note addresses, passage content, owner
+targets, session identifiers, recent activity, credentials and grants.
+
+**Coordination.** Represent links between published channels and receiving
+roles separately from layout. Give each link a source, destination,
+compatible transformation, lifetime and clear behavior. Keep attention,
+emphasis, filtering, selection, navigation and history distinct. Propagate
+one origin and revision through a change; suppress echoes and reject
+unresolved cycles. Withdraw only that link's contribution on disconnect.
+Apply presentation-only changes as a layer over the current source, not a
+saved copy to restore. If new work arrives while tuned, clearing the dial
+must reveal that work rather than undo it. A change to a projected layout
+must not become an input to an unrelated spatial circuit.
+A persistent arrangement can remember the link without remembering the
+person, selection or live signal last seen through it.
+
+| Study supplied by the design review | Reusable part | Observable behavior in the composed environment |
+| --- | --- | --- |
+| Landfall | Neighborhood and activity landscape | Hosts the composition. Contributor emphasis changes the projection without changing membership or stored positions. |
+| Concertina | Reading binding along the left edge | Keeps its reading position and history; marks relevant passages independently of navigation. |
+| Shortwave | Contributor dial | Publishes the tuned contributor to chosen receivers, without moving focus to that person's work. |
+| Loom | Relationship instrument | Opens between exactly two selected subjects. Uses the contributor signal to rank paths without asserting new relationships. |
+
+**Expression.** Preserve the behavior of a dial, a directly manipulated
+spatial object, an editorial reference, an ambient indicator and a checkbox.
+Do not force all five into one geometry. Use Cambium for semantic targets,
+focus, action routing and accessible names. Extend Sprigging's event and
+action bridge for custom hit regions, local capture, cancellation and
+semantic output. Keep animation, interpolation, raw motion and transient
+composition inside the instrument. D4 makes meaningful steps addressable;
+it does not turn every sample into a dispatch. An icon identity need not
+be drawn inside a typographic reference. Preserve C5 and the title-bar
+requirements on actual toolbar buttons.
+
+**Done when:** independently place the four parts. Tune to Jo and back;
+observe highlights, marks and path ranking change and clear. Compare the
+page, visit history, selection, stored coordinates and domain revisions
+before and after tuning. Disconnect one receiver and show the others
+still follow. Reduce the pair to one selection and retire the pair offer.
+Repeat from the keyboard with motion reduced. Move the clip action, close
+the original Inspector, change the note during a prompt and verify refusal.
+Import the recipe under another identity and verify that it cannot read
+the original selection or write to the original destination.
+
 ### C7. Package admission and lifecycle
 
 Extend the existing mod manifest with typed references between contributions.
@@ -577,3 +748,6 @@ examples. Update each adopting app's own settings and help at adoption.
 - 2026-12-14: D4 to D7 recorded. Extended binding, diagnostic, Mere and
   failure contracts; distinguished executable circuits from advisory
   procedures and view folds. Runtime work remains planned.
+- 2026-12-14: Compared the four-study proposal with the current Inspector,
+  scene readings, clipping and custom paint paths. C1a and C6a describe
+  the proposed composition contract and its acceptance checks.
