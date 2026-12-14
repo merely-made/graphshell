@@ -22,12 +22,7 @@ const GUESTS: &[(&str, &str, &[&str])] = &[
     ("guest", "app_core_guest.wasm", &[]),
     // The projection-session test guest (capability door C0, D18) runs the
     // shared call script through graphshell-endpoint's WIT carrier.
-    (
-        "guest-projection",
-        "projection_guest.wasm",
-        &[
-        ],
-    ),
+    ("guest-projection", "projection_guest.wasm", &[]),
     // The projection-relay test guest (hosting relay P4) serves the session
     // it imports through graphshell-endpoint's relay.
     ("guest-relay", "relay_guest.wasm", &[]),
@@ -36,9 +31,10 @@ const GUESTS: &[(&str, &str, &[&str])] = &[
     (
         "guest-settings",
         "settings_guest.wasm",
+        // surface-api is now a Git input tracked by the guest lock.
         &[
             "../../system/settings-wit/src",
-            "../../system/surface-api",
+            "../../system/settings-wit/Cargo.toml",
         ],
     ),
 ];

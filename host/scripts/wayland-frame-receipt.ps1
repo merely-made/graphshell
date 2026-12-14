@@ -18,30 +18,30 @@ App is undecorated, and both runs identify the Wayland backend.
 [CmdletBinding()]
 param(
     [string] $Target = 'markik@192.168.4.28',
-    [string] $RemotePath = '/home/markik/Code/repos/genet',
+    [string] $RemotePath = '/home/markik/Code/repos/cambium',
     [ValidateSet('release', 'debug')] [string] $CargoProfile = 'debug',
-    [string] $Out
+    [string] $Out,
+    [string] $RemoteReceipt = (Join-Path $PSScriptRoot '../../../genet/scripts/remote-receipt.ps1')
 )
 
 $ErrorActionPreference = 'Stop'
+$RemoteReceipt = (Resolve-Path -LiteralPath $RemoteReceipt).Path
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$codeRoot = Split-Path (Split-Path (Split-Path $repoRoot -Parent) -Parent) -Parent
+$codeRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../../..')).Path
 if (-not $Out) {
     $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
-    $Out = Join-Path $codeRoot "testing\mere\w3b-wayland-frame-$stamp"
+    $Out = Join-Path $codeRoot "testing\cambium\w3b-wayland-frame-$stamp"
 }
 $Out = [System.IO.Path]::GetFullPath($Out)
 if (Test-Path -LiteralPath $Out) {
     throw "output directory already exists: $Out"
 }
 
-$remoteReceipt = Join-Path $PSScriptRoot 'remote-receipt.ps1'
 $common = @{
     Target = $Target
-    Repo = 'genet'
+    Repo = 'cambium'
     RemotePath = $RemotePath
-    Package = 'cambium-genet-winit-host'
+    Package = 'cambium-desktop'
     Example = 'smoke'
     ScenarioEnv = 'HOST_SMOKE_SCENARIO'
     CaptureEnv = 'HOST_SMOKE_CAPTURE_DIR'
@@ -55,7 +55,7 @@ foreach ($mode in @('host', 'app')) {
     $expected = if ($mode -eq 'host') { 'true' } else { 'false' }
     $scenario = "crates/cambium/cambium-genet-winit-host/examples/smoke_wayland_${mode}_frame.scn"
     $modeOut = Join-Path $Out $mode
-    & $remoteReceipt @common -Scenario $scenario -Out $modeOut -ExtraEnv @{
+    & $RemoteReceipt @common -Scenario $scenario -Out $modeOut -ExtraEnv @{
         HOST_SMOKE_WINDOW_FRAME = $mode
         CAMBIUM_HOST_FRAME_TRACE = '1'
     }

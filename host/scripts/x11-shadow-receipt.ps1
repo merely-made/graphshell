@@ -34,18 +34,19 @@ SSH destination of the machine with the graphical session.
 [CmdletBinding()]
 param(
     [string] $Target = 'markik@192.168.4.28',
-    [string] $RemotePath = '/home/markik/Code/repos/genet',
+    [string] $RemotePath = '/home/markik/Code/repos/cambium',
     [ValidateSet('release', 'debug')] [string] $CargoProfile = 'debug',
-    [string] $Out
+    [string] $Out,
+    [string] $RemoteReceipt = (Join-Path $PSScriptRoot '../../../genet/scripts/remote-receipt.ps1')
 )
 
 $ErrorActionPreference = 'Stop'
+$RemoteReceipt = (Resolve-Path -LiteralPath $RemoteReceipt).Path
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$codeRoot = Split-Path (Split-Path (Split-Path $repoRoot -Parent) -Parent) -Parent
+$codeRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../../..')).Path
 if (-not $Out) {
     $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
-    $Out = Join-Path $codeRoot "testing\mere\w3c-x11-shadow-$stamp"
+    $Out = Join-Path $codeRoot "testing\cambium\w3c-x11-shadow-$stamp"
 }
 $Out = [System.IO.Path]::GetFullPath($Out)
 if (Test-Path -LiteralPath $Out) {
@@ -135,12 +136,11 @@ touch "$release"
 $probeEncoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($probeScript))
 
 Write-Host "==> Starting the headed X11 run" -ForegroundColor Cyan
-$remoteReceipt = Join-Path $PSScriptRoot 'remote-receipt.ps1'
 $runArgs = @{
     Target = $Target
-    Repo = 'genet'
+    Repo = 'cambium'
     RemotePath = $RemotePath
-    Package = 'cambium-genet-winit-host'
+    Package = 'cambium-desktop'
     Example = 'smoke'
     Scenario = 'crates/cambium/cambium-genet-winit-host/examples/smoke_x11_shadow.scn'
     ScenarioEnv = 'HOST_SMOKE_SCENARIO'
@@ -164,7 +164,7 @@ $runArgs = @{
 $run = Start-Job -ScriptBlock {
     param($script, $arguments)
     & $script @arguments 2>&1
-} -ArgumentList $remoteReceipt, $runArgs
+} -ArgumentList $RemoteReceipt, $runArgs
 
 Write-Host "==> Probing the live window from a second session" -ForegroundColor Cyan
 & ssh -o BatchMode=yes $Target "echo $probeEncoded | base64 -d > /tmp/w3c-probe.sh && bash /tmp/w3c-probe.sh" 2>&1 | Out-Null

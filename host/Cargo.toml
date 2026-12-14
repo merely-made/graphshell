@@ -58,11 +58,7 @@ djinn = { version = ">=0.0.3", git = "https://github.com/merely-made/armillary.g
 # OS peer facts shared with Djinn's door (capability door plan D7).
 peer-facts = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
 
-cue-netrender = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
 webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
-wgpu-cue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
-# The retained scene rasterizer moved from cue-netrender to Genet.
-genet-cue = { git = "https://github.com/merely-made/genet.git", branch = "main" }
 # ─── Workspace dependencies       ────────────────────────────────────────────
 # Every workspace member listed here; consumers do `dep.workspace = true`
 # so only the root Cargo.toml knows where each crate lives. Package names
@@ -178,13 +174,8 @@ registry = { package = "mere-registry", path = "crates/system/registry", default
 # lane, knot-editor-host, the document lanes, page-load, gather and script-didge.
 inker = { version = ">=0.1.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
 document-canvas = { version = "0.1.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
-# `default-features = false` belongs on this declaration: the external
-# knot-editor opts back into `html-fragment` explicitly.
-nematic = { version = ">=0.1.1", git = "https://github.com/merely-made/inker.git", branch = "main", default-features = false }
 fleece-extract = { package = "fleece", version = "0.5.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 gather = { package = "mere-gather", version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
-genet-text = { version = ">=0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
-illume = { version = ">=0.0.3", git = "https://github.com/merely-made/inker.git", branch = "main" }
 # ─── Landed from genet 2026-09-03 (platform boundary plan, P2) ──────────────
 # The toolkit comes from Cambium. Its Graphshell contracts resolve locally below.
 cambium = { version = ">=0.7.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
@@ -195,8 +186,7 @@ backstep = { version = ">=0.2.1", git = "https://github.com/merely-made/cambium.
 control-tokens = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 sprigging = { version = ">=0.4.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 sheet-leaf = { version = ">=0.0.1", path = "crates/views/sheet-leaf" }
-# The three engine adapters, unpublished, from merely-made/inker.
-scrying-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
+# The remaining engine adapters from merely-made/inker.
 graft-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 weld-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 
@@ -205,9 +195,6 @@ weld-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.g
 # silently forked the lineage. Stated once here; members inherit with
 # `foo.workspace = true` and add only their own features/optional flags.
 genet-scripted-dom = { version = ">=0.1.2", git = "https://github.com/merely-made/genet.git", branch = "main" }
-# Unpublished (0.0.0): native event dispatch plan, Phase 2 (cambium click, key and focus listeners).
-genet-events = { version = ">=0.0.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
-layout-dom-api = { version = ">=0.1.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
 layout_dom_api = { package = "layout-dom-api", version = ">=0.1.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
 genet-livery = { version = ">=0.0.4", git = "https://github.com/merely-made/genet.git", branch = "main", default-features = false }
 # Named genet-probe until genet 7baa554c (2026-09-14); same crate, new name.
@@ -244,47 +231,18 @@ netfetcher = { version = "0.1.1", git = "https://github.com/merely-made/genet.gi
 # ─── Landed from genet 2026-09-03 (platform boundary plan, P3) ───────────────
 # Tabard ships with the controls that use its measures.
 tabard = { version = "0.0.2", git = "https://github.com/merely-made/cambium.git", branch = "main" }
-mere-lanes = { version = "0.1.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 
 # Genet crates the landed ports reach. In genet these were relative paths into
 # `components/`; here they are git pins at the same single revision as every
 # other genet.git line in this file — the source-identity invariant (plan §8.7,
 # §9.4). Package names that differ from the key are spelled out.
 genet-host-api = { git = "https://github.com/merely-made/genet.git", branch = "main" }
-genet-documents = { git = "https://github.com/merely-made/genet.git", branch = "main", default-features = false }
 genet-document-resources = { git = "https://github.com/merely-made/genet.git", branch = "main" }
-genet-render = { version = ">=0.2.0", git = "https://github.com/merely-made/genet.git", branch = "main", default-features = false, features = ["livery", "accesskit"] }
-# The present core (wgpu boot, surface format, Scene rasterization) every host
-# stands on. Named here because the landed Cambium hosts reached it by relative
-# path inside genet and now reach genet.git like the rest of the family.
-# Default features off: Classic Vello is each member's opt-in (`classic-vello`),
-# so a WebGL2 browser artifact can leave it out.
-genet-presenter = { version = ">=0.2.0", git = "https://github.com/merely-made/genet.git", branch = "main", default-features = false }
-genet-winit = { version = ">=0.2.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
-genet-scripted = { git = "https://github.com/merely-made/genet.git", branch = "main", default-features = false }
-document-session-api = { version = ">=0.1.2", git = "https://github.com/merely-made/genet.git", branch = "main" }
 cambium-desktop = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
-genet-runtime = { git = "https://github.com/merely-made/genet.git", branch = "main" }
 script-engine-api = { version = ">=0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 # Deterministic maths for scripted rules (Scenograph editor plan, SE40, SE93). No
 # default features: the host functions must give the same bits on every target.
 libm = { version = "0.2", default-features = false }
-genet-bole = { git = "https://github.com/merely-made/genet.git", branch = "main" }
-genet-vano = { git = "https://github.com/merely-made/genet.git", branch = "main" }
-# `servo-paint` was retired in genet 5af76a0cb8c; its platform compositor half
-# (DXGI, CALayer, Wayland, HostWgpuContext, `default_compositor_for_window`)
-# is `genet-compositor` with the public names unchanged, so the `paint` key
-# and Pelt's `paint::` paths stay as they are.
-paint = { package = "genet-compositor", git = "https://github.com/merely-made/genet.git", branch = "main" }
-webgl_wgpu = { package = "genet-webgl", git = "https://github.com/merely-made/genet.git", branch = "main" }
-# Tabard's dev-dependency: the owned static CSS/layout engine it renders its
-# generated stylesheets through.
-livery = { version = ">=0.0.5", git = "https://github.com/merely-made/genet.git", branch = "main" }
-# The seed-palette engine, under its published name. `tincture` below is the
-# SAME package under mere's historical alias; both must stay on this one
-# source or the graph carries two incompatible `Tinct`s. Tinct lives in the
-# Graphshell contract root since 2026-11-07 (engine split plan, D19).
-tinct = { version = ">=0.3.0", path = "../crates/tinct" }
 
 # Lean by default (scene vocabulary and sparse CPU renderer); members opt into
 # `wgpu` and `classic-vello`. A native member with `wgpu` must take both.
@@ -376,27 +334,14 @@ script-witgen = { version = "0.0.1", path = "../crates/script-witgen" }
 settings-wit = { version = "0.0.1", path = "crates/system/settings-wit" }
 
 # ─── External pins ───────────────────────────────────────────────────────────
-# Linebender visual stack — both aliases use the same maintained Classic
-# package from crates.io, as Netrender does, preserving one concrete Scene
-# type across Sprigging, Pictograph and Netrender. The fork retains the owned
-# renderer repairs on the upstream 0.11 release.
-vello = { package = "netrender-vello", version = ">=0.11.1", default-features = false }
+# Use the same maintained Classic package as Netrender to share its Scene type.
 netrender_vello = { package = "netrender-vello", version = ">=0.11.1", default-features = false }
 # 30.0.1 at least: 30.0.0 decodes a successful WebGPU error-scope pop through
 # `JsOption`, which wasm-bindgen 0.2.126 and later read as an error, and panics
 # (burn plan 13.37, 13.38).
 wgpu = "30.0.2"
 welding-0-15 = { package = "welding", version = "0.15.0", git = "https://github.com/merely-made/wgpu-weld.git", branch = "main", default-features = false, features = ["wgpu-30"] }
-kurbo = "0.13"
 peniko = "0.6"
-# Genet's Parley fork, taken by git at the same revision genet-livery is pinned
-# to: livery reaches the fork by path inside that checkout, so a registry parley
-# beside it would put two copies of the same types in one graph. The key stays
-# `parley` so consumers' `parley::` paths and feature lists are unchanged; the
-# fork carries `AlignmentOptions::last_line_alignment` and
-# `StyleProperty::TabSize`, which published parley 0.10.0 lacks at the same
-# version number.
-parley = { package = "genet-parley", version = ">=0.10.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 skrifa = "0.42"
 color = "0.3"
 
@@ -406,13 +351,7 @@ accesskit_windows = "0.35.1"
 accesskit_unix = "0.24.0"
 accesskit_macos = "0.27.1"
 accesskit_winit = "0.34.1"
-accesskit_consumer = ">=0.39.1"
 ui-events = "0.3"
-dpi = "0.1.2"
-raw-window-handle = "0.6"
-winit = ">=0.31.0-beta.4"
-# The Win32 surface cambium-genet-winit-host reads snap and frame geometry
-# through. Genet's version, carried with the host.
 windows-sys = "0.61"
 
 # Cross-cutting utilities that benefit from one-version alignment.
@@ -424,8 +363,8 @@ uuid = { version = "1", features = ["serde", "v4"] }
 # Shared Merely seed-palette derivation engine (OKLCH). registry's theme module
 # derives the full ThemeTokenSet from a few seed colours via this. Published as
 # `tinct` on crates.io; kept under the local alias `tincture` (Cargo `package =`)
-# so consumers and every `use tincture::` stay unchanged. Same source as the
-# `tinct` key above: one source, two keys, one package.
+# so consumers keep the same imports. The graphshell.git patch below routes
+# it to the local contract in ../crates/tinct.
 tincture = { package = "tinct", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 
 # Off-grid mesh transport backend (optional, default-off). `retinue` is Mark's
@@ -501,9 +440,8 @@ muniment = { git = "https://github.com/merely-made/eidetic.git", branch = "main"
 # cue-netrender takes netrender from crates.io; one source keeps one set of types.
 netrender = { git = "https://github.com/merely-made/netrender.git", branch = "main" }
 netrender_device = { git = "https://github.com/merely-made/netrender.git", branch = "main" }
-# genet-cue takes webcue and wgpu-cue from crates.io; one source keeps one set of types.
+# Keep the registry and Git consumers of webcue on the same source.
 webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
-wgpu-cue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
 # rust-ipns 0.9.0 (its latest release) takes libp2p-identity 0.2, which holds
 # the elliptic-curve 0.13 / ed25519-dalek 2 / rand 0.8 stack. Upstream main
 # already takes libp2p-identity 0.3 (9e3dcb37); the row leaves when that releases.

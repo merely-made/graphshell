@@ -6,9 +6,10 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 
-"""Enforce the host layer's one-way dependency boundaries: ports into crates, and
-the toolkit into the document stack. (The Graphshell app's own checks are
-Turnstone's scripts/check_port_boundaries.py.)"""
+"""Host crates may not depend on ports, including in dev-dependencies.
+The toolkit's own checks now run in Cambium's scripts/check_port_boundaries.py.
+The Graphshell application's checks run in Turnstone.
+"""
 
 from __future__ import annotations
 
@@ -21,19 +22,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CRATES = (ROOT / "crates").resolve()
 PORTS = (ROOT / "ports").resolve()
-TOOLKIT = (CRATES / "cambium").resolve()
-# The document stack: content sessions, lanes, canvases, loaders and capture.
-# The toolkit renders what they produce; it does not link them.
-DOCUMENT_STACK_PACKAGES = {
-    "inker",
-    "document-canvas",
-    "mere-lanes",
-    "nematic",
-    "fleece",
-    "mere-pageload",
-    "mere-fetch",
-    "knot-editor-host",
-}
+
+
 def fail(message: str) -> None:
     print(f"port boundary failed: {message}", file=sys.stderr)
     raise SystemExit(1)
@@ -45,22 +35,6 @@ def is_beneath(path: pathlib.Path, parent: pathlib.Path) -> bool:
     except ValueError:
         return False
     return True
-
-
-def check_toolkit_document_links(packages: list[dict]) -> None:
-    for package in packages:
-        manifest = pathlib.Path(package["manifest_path"]).resolve()
-        if not is_beneath(manifest, TOOLKIT):
-            continue
-        for dependency in package["dependencies"]:
-            if dependency.get("kind") is not None or dependency.get("optional"):
-                continue
-            if dependency["name"] not in DOCUMENT_STACK_PACKAGES:
-                continue
-            fail(
-                f"toolkit crate {manifest.relative_to(ROOT)} links the document "
-                f"stack: {package['name']} -> {dependency['name']}"
-            )
 
 
 def main() -> None:
@@ -91,8 +65,7 @@ def main() -> None:
                 f"{dependency['name']} at {pathlib.Path(path).relative_to(ROOT)}"
             )
 
-    check_toolkit_document_links(packages)
-    print("Host port and toolkit dependency boundaries passed")
+    print("Host port dependency boundary passed")
 
 
 if __name__ == "__main__":

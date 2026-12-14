@@ -18,16 +18,17 @@ so native inspection does not race a guessed frame count.
 [CmdletBinding()]
 param(
     [string] $Out,
-    [string] $HostRoot = (Join-Path $PSScriptRoot '..')
+    [string] $HostRoot = (Join-Path $PSScriptRoot '../../../cambium'),
+    [string] $CargoTargetDir = (Join-Path $env:SystemDrive 't/cargo-targets/cambium')
 )
 
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = (Resolve-Path -LiteralPath $HostRoot).Path
-$codeRoot = Split-Path (Split-Path (Split-Path $repoRoot -Parent) -Parent) -Parent
+$codeRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../../..')).Path
 if (-not $Out) {
     $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
-    $Out = Join-Path $codeRoot "testing\mere\w3a-windows-maximized-$stamp"
+    $Out = Join-Path $codeRoot "testing\cambium\w3a-windows-maximized-$stamp"
 }
 $Out = [System.IO.Path]::GetFullPath($Out)
 if (Test-Path -LiteralPath $Out) {
@@ -138,6 +139,7 @@ $windowProcess = $null
 $nativeResult = 'missing'
 
 $envNames = @(
+    'CARGO_TARGET_DIR',
     'HOST_SMOKE_SCENARIO',
     'HOST_SMOKE_RECEIPT',
     'HOST_SMOKE_CAPTURE_DIR',
@@ -150,6 +152,7 @@ foreach ($name in $envNames) {
 }
 
 try {
+    $env:CARGO_TARGET_DIR = $CargoTargetDir
     $env:HOST_SMOKE_SCENARIO = $scenario
     $env:HOST_SMOKE_RECEIPT = $appReceipt
     $env:HOST_SMOKE_CAPTURE_DIR = $Out
@@ -158,7 +161,7 @@ try {
 
     $cargo = (Get-Command cargo -ErrorAction Stop).Source
     $cargoProcess = Start-Process -FilePath $cargo `
-        -ArgumentList @('run', '--locked', '-p', 'cambium-desktop', '--example', 'smoke') `
+        -ArgumentList @('run', '-p', 'cambium-desktop', '--example', 'smoke') `
         -WorkingDirectory $repoRoot -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 } finally {
@@ -238,7 +241,7 @@ $artifacts = @(Get-ChildItem -LiteralPath $Out -File | Where-Object Name -ne 'ma
     }
 })
 [ordered]@{
-    repo = 'graphshell'
+    repo = 'cambium'
     scenario = 'crates/cambium/cambium-genet-winit-host/examples/smoke_windows_maximized.scn'
     platform = 'windows'
     commit = $commit

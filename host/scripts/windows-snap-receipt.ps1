@@ -16,16 +16,18 @@ and captures the visible desktop before releasing the app-authored scenario.
 
 [CmdletBinding()]
 param(
-    [string] $Out
+    [string] $Out,
+    [string] $HostRoot = (Join-Path $PSScriptRoot '../../../cambium'),
+    [string] $CargoTargetDir = (Join-Path $env:SystemDrive 't/cargo-targets/cambium')
 )
 
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$codeRoot = Split-Path (Split-Path (Split-Path $repoRoot -Parent) -Parent) -Parent
+$repoRoot = (Resolve-Path -LiteralPath $HostRoot).Path
+$codeRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../../..')).Path
 if (-not $Out) {
     $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
-    $Out = Join-Path $codeRoot "testing\mere\w4-windows-snap-$stamp"
+    $Out = Join-Path $codeRoot "testing\cambium\w4-windows-snap-$stamp"
 }
 $Out = [System.IO.Path]::GetFullPath($Out)
 if (Test-Path -LiteralPath $Out) {
@@ -133,6 +135,7 @@ $windowProcess = $null
 $nativeResult = 'missing'
 
 $envNames = @(
+    'CARGO_TARGET_DIR',
     'HOST_SMOKE_WINDOW_FRAME',
     'HOST_SMOKE_SCENARIO',
     'HOST_SMOKE_RECEIPT',
@@ -147,6 +150,7 @@ foreach ($name in $envNames) {
 }
 
 try {
+    $env:CARGO_TARGET_DIR = $CargoTargetDir
     $env:HOST_SMOKE_WINDOW_FRAME = 'app'
     $env:HOST_SMOKE_SCENARIO = $scenario
     $env:HOST_SMOKE_RECEIPT = $appReceipt
@@ -157,7 +161,7 @@ try {
 
     $cargo = (Get-Command cargo -ErrorAction Stop).Source
     $cargoProcess = Start-Process -FilePath $cargo `
-        -ArgumentList @('run', '--offline', '-p', 'cambium-genet-winit-host', '--example', 'smoke') `
+        -ArgumentList @('run', '--offline', '-p', 'cambium-desktop', '--example', 'smoke') `
         -WorkingDirectory $repoRoot -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 } finally {
@@ -314,7 +318,7 @@ $artifacts = @(Get-ChildItem -LiteralPath $Out -File | Where-Object Name -ne 'ma
     }
 })
 [ordered]@{
-    repo = 'genet'
+    repo = 'cambium'
     scenario = 'crates/cambium/cambium-genet-winit-host/examples/smoke_windows_snap.scn'
     platform = 'windows'
     commit = $commit
