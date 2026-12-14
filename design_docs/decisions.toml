@@ -413,6 +413,13 @@ area = "The stack"
 summary = "Support optional steps and typed fallback values without assuming universal atomicity"
 amends = ["command-surfaces D2"]
 
+[decisions."command-surfaces D8"]
+title = "Browser action reference (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Use Opera Presto browser actions as the composition and binding reference"
+amends = ["command-surfaces D6"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"

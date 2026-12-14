@@ -68,13 +68,21 @@ and [in-place composition](#c6a-compose-and-inspect-in-place).
 
   Links: area The stack · amends command-surfaces D2 · summary Support optional steps and typed fallback values without assuming universal atomicity
 
+- **D8. Browser action reference (Mark, 2026-12-14).** Refines D6.
+  “oh lolll i meant like opera! opera presto, the browser action commands!”
+  The reference is Opera's Presto-era desktop action system. It informs
+  how a person assembles and binds actions, not how nested circuits execute.
+  This does not prescribe an INI parser or legacy syntax compatibility.
+
+  Links: area The stack · amends command-surfaces D6 · summary Use Opera Presto browser actions as the composition and binding reference
+
 ## Open design questions
 
 - **Composition review.** Do readings get independent identities and each
   subject role its own context rule? Which channels coordinate by default?
   Is customization an explicit in-place mode, and how much local interaction
   can an instrument supply? C1a and C6a are proposals, not user decisions.
-- **Nested spaces.** Which Presto reference applies? Where should a circuit
+- **Nested spaces.** Where should a circuit
   execute, when should space participate in computation, and how should
   the editor expose nesting and multiple runtimes?
 - **Authoring and replacement.** Decide the relationship between visual
@@ -221,6 +229,36 @@ tests; distinguish drafts, guidance and toolkit precedents from standards.
 | Accessibility | [WCAG 2.2](https://www.w3.org/TR/WCAG22/) for outcomes including keyboard access, visible focus, alternatives to dragging, name, role and value. [ARIA toolbar](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) and [menu patterns](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/) guide orientation, navigation, dismissal and focus return. Map equivalent semantics to AccessKit on native hosts. |
 | Operations | [Gio.Action](https://docs.gtk.org/gio/iface.Action.html) and [ActionGroup](https://docs.gtk.org/gio/iface.ActionGroup.html) as precedents for parameters, observable state and enabled changes. Preserve Hest's independent effect and destructive metadata. |
 | Diagnosis | [OpenTelemetry traces](https://opentelemetry.io/docs/specs/otel/trace/api/) for correlated spans, events and causal links; [Playwright Trace Viewer](https://playwright.dev/docs/trace-viewer) for action snapshots. The local evidence format does not require a network exporter. |
+
+### Opera Presto: one action vocabulary, several ways to compose it
+
+**Finding, 2026-12-14.** The [Opera 12.16 Linux distribution](https://get.opera.com/pub/opera/linux/1216/)
+ships four relevant files under `share/opera/ui/`: `standard_keyboard.ini`,
+`standard_mouse.ini`, `standard_menu.ini` and `standard_toolbar.ini`.
+Reload occurs across all four. The Windows/Unix keyboard entries distinguish
+F12 opening Quick Preferences by name from Shift+F10 requesting the context
+menu. The menu and keyboard files both compose marking a message read with
+selecting the previous unread message. The toolbar combines Back with a
+history menu. These are shipped configuration examples, not runtime tests.
+
+**Reading for C1, C2, C3 and C6.** Offer small editable combinations without
+requiring a script or opening a circuit editor. Operators below identify
+the historical examples; the proposed semantics are ours.
+
+| Opera pattern | Proposed representation |
+| --- | --- |
+| `A & B` | Sequence. Wait for the required outcome of A before B; use C2 for typed values and D7 for optional failures. |
+| `Stop \| Reload` | Ordered alternatives. Pick the applicable offer before dispatch. Label, icon, accessible name and activation must agree. |
+| `A > B > C` | Cycle. Derive the next choice from the current reading so changes made elsewhere remain visible. |
+| `Back + menu` | Primary action with an independently accessible secondary menu. Opening history must not also navigate. |
+
+Reuse one saved definition across placements. A direct binding can name a
+specific menu or request a context slot whose provider the person selects.
+Keep placement-specific gestures separate from the underlying command.
+Test a load ending between press and release: a stale Stop must not become
+Reload. Refusal or uncertain completion must never trigger the next
+alternative. Check the same composition from a key, gesture, menu and
+button wherever applicable.
 
 ## Contracts and phases
 
@@ -751,3 +789,5 @@ examples. Update each adopting app's own settings and help at adoption.
 - 2026-12-14: Compared the four-study proposal with the current Inspector,
   scene readings, clipping and custom paint paths. C1a and C6a describe
   the proposed composition contract and its acceptance checks.
+- 2026-12-14: D8 identifies Opera Presto. Checked the shipped keyboard,
+  gesture, menu and toolbar definitions and separated choice from recovery.
