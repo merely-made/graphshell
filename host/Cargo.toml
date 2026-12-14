@@ -516,6 +516,33 @@ script-witgen = { path = "../crates/script-witgen" }
 tinct = { path = "../crates/tinct" }
 vector-sheet = { path = "../crates/vector-sheet" }
 
+# During the move, incoming Cambium Git dependencies must use the same
+# toolkit as this workspace. Retire this table with the local members.
+[patch."https://github.com/merely-made/cambium.git"]
+backstep = { path = "crates/cambium/backstep" }
+cambium = { path = "crates/cambium/cambium" }
+cambium-web = { path = "crates/cambium/cambium-genet-web-host" }
+cambium-desktop = { path = "crates/cambium/cambium-genet-winit-host" }
+cambium-rootstock = { path = "crates/cambium/cambium-rootstock" }
+cambium-winit = { path = "crates/cambium/cambium-winit" }
+cambium-a11y = { path = "crates/cambium/cambium-winit-a11y" }
+control-tokens = { path = "crates/cambium/control-tokens" }
+mandrake = { path = "crates/cambium/mandrake" }
+meristem = { path = "crates/cambium/meristem" }
+scenograph = { path = "crates/cambium/scenes/scenograph" }
+scenomise = { path = "crates/cambium/scenes/scenomise" }
+sprigging = { path = "crates/cambium/sprigging" }
+workbench = { path = "crates/cambium/workbench" }
+uxtree = { path = "crates/forme/uxtree" }
+mere-surface-api = { path = "crates/system/mere-surface-api" }
+surface-api = { path = "crates/system/surface-api" }
+tabard = { path = "crates/system/tabard" }
+pelt-core = { path = "ports/pelt/core" }
+pelt-desktop = { path = "ports/pelt/desktop" }
+tabard-workshop = { path = "ports/tabard/workshop" }
+cambium-dialog = { path = "support/patches/light-file-dialog" }
+cambium-embed = { path = "testing/cambium-embed" }
+
 [patch.crates-io]
 # Published producer contracts share the host workspace's concrete types.
 sceno = { path = "../crates/sceno" }
