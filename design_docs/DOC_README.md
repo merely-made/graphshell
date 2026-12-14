@@ -58,6 +58,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [family_update_resident_plan](graphshell_docs/implementation_strategy/2026-10-28_family_update_resident_plan.md): **backlog cut 2026-10-28; update phases withdrawn 2026-12-04 (long-runs D90)**; the resident's remaining acceptance receipts.
 - [meaning_feature_plan](graphshell_docs/implementation_strategy/2026-12-07_meaning_feature_plan.md): **landed 2026-12-07**; the Meaning channel, canvas search and the similarity bridge behind a cartography `meaning` feature, so `canvas` no longer pulls in esp.
 - [mod_projects_plan](graphshell_docs/implementation_strategy/2026-11-25_mod_projects_plan.md): **plan, 2026-11-25**; wasm mod projects: admission, install records, the build adapter, reload, authoring.
+- [Commands, widgets and customizable surfaces](graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md): cross-stack command identity, bindings, icons, composition and mod-provided surfaces.
 - [command_packs_plan](graphshell_docs/implementation_strategy/2026-11-24_command_packs_plan.md): **landed 2026-11-24**; Lua command packs in the host's mod registry.
 - [graph_behaviors_plan](graphshell_docs/implementation_strategy/2026-10-28_graph_behaviors_plan.md): **backlog cut 2026-10-28**; Servitor behaviors and resident runs.
 - [graph_view_curation_plan](graphshell_docs/implementation_strategy/2026-10-28_graph_view_curation_plan.md): **backlog cut 2026-10-28**; folds, relation cells, the time scrubber, share records, swatch visibility and templates.

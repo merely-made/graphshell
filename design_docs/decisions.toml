@@ -369,6 +369,24 @@ summary = "A command pack's level and actions are buttons together in the settin
 amends = ["command-packs D15"]
 plans = ["command-packs"]
 
+[decisions."command-surfaces D1"]
+title = "Meaning and implementation (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Separate command meaning from the provider selected for a particular use"
+
+[decisions."command-surfaces D2"]
+title = "Authoring commands (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Author typed presets and sequences visually and use scripts for custom logic"
+
+[decisions."command-surfaces D3"]
+title = "Library and graph (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Browse and edit one command graph through search lists collections and relationships"
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"
