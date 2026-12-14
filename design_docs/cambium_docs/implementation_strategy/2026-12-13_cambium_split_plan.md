@@ -1,11 +1,13 @@
 # Cambium repository split
 
-**Status: contracts integrated, 2026-12-14.** Curation and fold live in
-Graphshell's contract workspace. Toolkit extraction is in progress.
-The target is a stand-alone Cambium toolkit
-consumed by Graphshell and the sibling applications. The extraction is distinct
-from a crates.io release. See [the current architecture](../technical_architecture/2026-09-03_cambium_architecture.md)
-and [the publish plan](../../graphshell_docs/implementation_strategy/2026-11-05_cambium_publish_plan.md).
+**Status: toolkit exported, consumers switched, 2026-12-14.** Graphshell
+now consumes Cambium from Git. Its contract workspace owns curation and
+fold; Incipit re-exports them. The temporary redirects in application
+roots can be removed when this host revision is public.
+
+The toolkit architecture is in
+`cambium/design_docs/cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md`.
+The repository cut is separate from the [publish plan](../../graphshell_docs/implementation_strategy/2026-11-05_cambium_publish_plan.md).
 [Rehearsal results](../../archive_docs/receipts/2026-12-13_cambium_split_plan_receipts.md)
 distinguish local tests from published changes.
 
@@ -86,7 +88,7 @@ Select historic paths as well as current ones, including the nested Cambium
 crates, edit-history, Mesquite, the old Uxtree path and the earlier Scenomise
 tree. Exclude the view paths even before their rename. Include
 the excluded dialog fork, embed probe, Cambium design system and relevant
-licenses. Preserve font fixtures for tests and examples. Make the two
+licenses. Preserve font fixtures for tests and examples. Make the three
 Scenomise template fixtures local to the tests, with their Cartography origin
 recorded; ownership of the product templates stays with Cartography.
 
@@ -210,23 +212,28 @@ patches and references are gone. Leave locks untracked.
   Its snapshot, resource and intent handlers implement `ResidentEndpoint`
   directly. They now report local failures through `CarrierFailure` while
   a rejected review command still returns `IntentResult::Rejected`.
+- 2026-12-14: Use the independent roots above for consumer checks. The
+  package catalog in
+  `cambium/design_docs/cambium_docs/technical_architecture/cambium-family-catalog.md`
+  describes the exported workspace, not its callers.
+- 2026-12-14: Scenomise uses three Cartography inputs across the span,
+  scene-document and catalog tests. The exported fixtures match the source
+  bytes. The reverse dependency also existed: host tests read Scenomise's
+  coastal map and site checkpoints. Each host test now keeps its own
+  byte-identical input. Cartography and Tabard Workshop share the Roboto
+  test font.
+- 2026-12-14: The capsule library proof must digest the toolkit source
+  Cargo resolves for the caller's web build. A sibling checkout is not
+  evidence of that resolution.
+- 2026-12-14: Three independent roots inherit moved dependencies without
+  naming them: Cleromancy's authority guest, Distillery's remote fixture
+  and Isocosm's wing integration. Check them after retirement too. During
+  overlap only Graphshell Host supplies Uxtree to wing integration.
 
-## What remains before publication
-
-The rehearsal findings apply to the recorded inputs. Export from the
-integrated tree and compare it to that source.
-Use the independent application roots above rather than treating the
-[family catalog](../technical_architecture/cambium-family-catalog.md) as
-a list of build roots. Carry the design
-system with the toolkit and repair its index and links. Keep Graphshell's
-contract documentation with its owner. Check licensing and font provenance,
-workspace hooks and old source paths in scripts and examples.
-
-Repeat the host and application builds
-against the proposed publication tips. The corrected run covered the final
-state after retirement. The overlap checks covered resolution only. Verify
-type identity at the host boundary and repeat fresh resolution as each
-remote moves.
+- 2026-12-14: In `graphshell-client-tests/tests/frozen.rs`, Taproot's
+  estimated probe does not recognize the two Graphics ARIA role tokens.
+  The same three selectors fail on the published pre-cut host and the
+  candidate. Keep role behavior outside this repository cut.
 
 ## Progress
 
@@ -253,3 +260,7 @@ remote moves.
 - 2026-12-14: Moved the subgraph and fold definitions into `crates/curation`.
   Scenograph now consumes that contract directly. Incipit re-exports it for
   existing host callers. The host patches the Git source to its local copy.
+- 2026-12-14: Published the verified export and switched all eight consumers
+  while Graphshell still served the old packages. The host now takes the
+  toolkit and resident dialog from Cambium. The contract patches, scene
+  runtime, application views and Cartography stay here.

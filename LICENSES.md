@@ -18,40 +18,11 @@ relicensed, and nothing here receives a Merely copyright line.
 
 | Path | License | Upstream | Notice files |
 |---|---|---|---|
-| `host/support/patches/light-file-dialog` | Zlib | [wengchengjian/light-file-dialog](https://github.com/wengchengjian/light-file-dialog), 3.21.3 with local dialog fixes | License and attribution in `README.md` and `Cargo.toml`, exact import and patch provenance in `UPSTREAM.json` |
-| `host/ports/pelt/examples/resources` | MPL-2.0 | [servo/servo](https://github.com/servo/servo) (`resources/`), by way of genet | Servo's |
+| `host/testing/assets/fonts/Roboto-Regular.ttf` | Apache-2.0 | Roboto 2.137, Copyright 2011 Google Inc. | Embedded name table; [license text](https://www.apache.org/licenses/LICENSE-2.0) |
 
-`host/ports/pelt/examples/resources` holds two Servo logo images that Pelt's
-example documents reference by URLs that climb to the repository root and
-descend again. They came with Pelt from genet on 2026-09-03, sat at the
-repository root until later the same day, and are Servo's work under the same
-MPL-2.0, so they keep Servo's copyright and take no Merely line; genet's own
-ledger carries the identical row. The directory's `README.md` is Mark's and
-carries the house header.
-
-These are vendored patch trees consumed through
-`[patch]`; they are upstream's work carrying upstream's terms.
-
-## Derivatives carrying MPL-2.0 with an upstream notice retained
-
-These are **not** skipped. Each file receives Exhibit A and Mark's copyright
-line, and every upstream copyright line above it is kept verbatim. Apply with
-`--retain-notice`, which preserves foreign copyright lines while replacing
-Mark's own.
-
-Ruled 2026-08-27, on the brief's substantial-derivative precedent: cambium and meristem go MPL-2.0 with the Apache
-notice retained. The Apache-2.0 sources are Linebender's `xilem_core` (all of
-meristem) and `xilem_web` (six cambium files: `splice.rs`, `optional_action.rs`,
-`text.rs`, `pod.rs`, `element.rs`, `event.rs`), each keeping `Copyright <year>
-the Xilem Authors`; the
-Xilem ledger (`design_docs/cambium_docs/technical_architecture/upstream-xilem.md`)
-lists the files and the audit base. Both MIT and Apache-2.0 permit relicensing a derivative so
-long as the notice travels with it.
-
-**This section is deliberately not the skip list.** The tool reads only the
-`## Retained licenses` and `## Frozen evidence` tables above. Adding a path
-here documents a disposition; it does not exempt the path from receiving a
-header.
+Cartography still uses Roboto for its backdrop receipt. The dialog fork,
+Pelt's example resources and the Xilem-derived toolkit sources moved with
+their notices to [Cambium's provenance ledger](https://github.com/merely-made/cambium/blob/main/LICENSES.md).
 
 ## Published grants that arrived with a crate
 

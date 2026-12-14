@@ -115,7 +115,7 @@ governs the first:
 
 - **Projection mounting** (this note): across a carrier, scenes and intents
   only, crash-isolated, any language that speaks the wire.
-- **Tree mounting** (`cambium_docs/research/2026-10-06_app_composition_brief.md`):
+- **Tree mounting** (`cambium/design_docs/cambium_docs/research/2026-10-06_app_composition_brief.md`):
   in process, a retained Cambium session joined as an AccessKit subtree, sharing
   focus and IME.
 
@@ -132,7 +132,7 @@ These documents describe parts of the contract. Each defers to this note:
 - [Guest blocks](2026-11-06_guest_blocks.md)
 - [Guest runtime plan](../implementation_strategy/2026-11-21_guest_runtime_plan.md)
 - [Mod projects plan](../implementation_strategy/2026-11-25_mod_projects_plan.md)
-- [App composition brief](../../cambium_docs/research/2026-10-06_app_composition_brief.md)
+- App composition brief (`cambium/design_docs/cambium_docs/research/2026-10-06_app_composition_brief.md`)
 
 The work for R1 to R7 is planned in
 [the hosting relay plan](../implementation_strategy/2026-12-06_hosting_relay_plan.md).

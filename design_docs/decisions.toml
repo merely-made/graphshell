@@ -124,27 +124,6 @@ source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_pla
 archived = true
 summary = "The row change stamp is out of Cambium; a stamp safe across recreated rows and exhaustion is intended later."
 
-[decisions."cambium-presentation D1"]
-title = "A tab carries fallback semantics (Mark, 2026-11-21)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md"
-area = "Surfaces"
-summary = "A workbench tab carries a label, role and advertised actions so an unrenderable supplier still shows what it is."
-draws_on = ["mere:surfaces.3"]
-
-[decisions."cambium-presentation D2"]
-title = "A multi-view supplier proposes and may also nest (Mark, 2026-11-21)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md"
-area = "Surfaces"
-summary = "A supplier proposes views the host places, and may nest an arrangement inside one frame; the host stays the single writer."
-draws_on = ["mere:surfaces.1"]
-
-[decisions."cambium-presentation D3"]
-title = "A supplier is told its keeping level (Mark, 2026-11-21)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md"
-area = "Surfaces"
-summary = "Workbench tells a supplier whether its tab is in focus, kept or ambient; state is kept at every level and rendering stops when ambient."
-draws_on = ["cambium-composition D2", "mere:surfaces.4"]
-
 [decisions."cambium-publish D1"]
 title = "Publish the app's GUI dependencies first (Mark, 2026-11-05)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-05_cambium_publish_plan.md"
@@ -1412,31 +1391,6 @@ summary = "A Reticulum InviteFile is version 2 and carries the owner's rns: rout
 title = "the card's address is the default entry, and a reader may name another"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_mere_cli_plan.md"
 summary = "The reader joins Reticulum at the card's address by default; --connect joins through another transport node."
-
-[decisions."mere-title-bar D1"]
-title = "Two histories (Mark, 2026-12-13)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md"
-area = "navigation"
-summary = "distinguish page and Trail steps in the compass"
-draws_on = ["turnstone:user-agent-taxonomy D19"]
-
-[decisions."mere-title-bar D2"]
-title = "Compass position (Mark, 2026-12-13)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md"
-area = "navigation"
-summary = "compass leads its owning row after native controls or branding"
-
-[decisions."mere-title-bar D3"]
-title = "Window and navigation order (Mark, 2026-12-13)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md"
-area = "navigation"
-summary = "preserve the platform controls and prioritize navigation over branding"
-
-[decisions."mere-title-bar D4"]
-title = "Action and location pressure (Mark, 2026-12-13)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md"
-area = "navigation"
-summary = "preserve labeled access to commands and an editable address at narrow widths"
 
 [decisions."mod-projects D1"]
 title = "The host checks; building is an adapter (Mark, 2026-11-25)"

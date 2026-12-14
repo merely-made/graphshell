@@ -209,7 +209,7 @@ contracts, never the Graphshell host implementation. Apps can supply local
 catalogs without embedding the resident or a script runtime. Keep UI drawing,
 settings stores, script execution and domain reducers outside Hest.
 
-Related work: [desktop title bars](../../cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md)
+Related work: desktop title bars (`cambium/design_docs/cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md`)
 D1 to D4, `turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md` D34,
 `mere/design_docs/mere_docs/implementation_strategy/2026-11-09_iconography_plan.md`
 and `mere/design_docs/archive_docs/2026-10-28/2026-10-20_hest_command_architecture_plan.md`.

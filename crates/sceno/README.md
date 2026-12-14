@@ -8,8 +8,8 @@ representation slots and emphasis channels. It depends on `serde` and
 `sceno` is part of the Graphshell protocol layer
 (`https://github.com/merely-made/graphshell`). The choreography compiler that
 realizes a score into an arranged scene (`scenomise`) and the authoring
-definitions (`scenograph`) live under this repository's
-host/crates/cambium/scenes directory. The runtime that
+definitions (`scenograph`) live in
+[Cambium](https://github.com/merely-made/cambium/tree/main/crates/cambium/scenes). The runtime that
 diffs, transitions and picks scenes is [`scenotime`](../scenotime).
 
 - `SourceRef` / `SourceIx`, `Space` / `SpaceId`, `InstanceId`, `Backdrop`,

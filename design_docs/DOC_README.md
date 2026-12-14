@@ -5,7 +5,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 ## Working principles
 
 - Read this file first, then [`DOC_POLICY.md`](DOC_POLICY.md), before starting work (core section 10).
-- The documents below moved here from Mere on 2026-11-11 as they were (engine split D107, D110, D111). The Cambium family was revised against the host code on 2026-12-08. The Scenograph and Graphshell areas are still unrevised; their relevance review is pending.
+- The documents below moved here from Mere on 2026-11-11 as they were (engine split D107, D110, D111). The toolkit documentation moved to Cambium on 2026-12-14. The Scenograph and Graphshell areas are still unrevised; their relevance review is pending.
 - On hosts, guests, endpoints, carriers and nesting, [the hosting contract](graphshell_docs/technical_architecture/2026-12-06_hosting_contract.md) governs; correct a document that disagrees with it rather than the contract.
 - Documents cite Mere's documents by path, in the form `mere/design_docs/...` (core section 5). `PROJECT_DESCRIPTION.md` does not exist yet.
 
@@ -14,22 +14,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 ### Cambium family (`cambium_docs/`)
 
 - [Cambium repository split](cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md): toolkit ownership, contract boundary, history export and fresh-resolution handoff.
-- [Mere in desktop title bars](cambium_docs/implementation_strategy/2026-12-05_mere_title_bar_plan.md) records the focused-pane, local browsing and owner-only access rulings.
-
-- [incremental_relayout_adoption_plan](cambium_docs/implementation_strategy/2026-10-17_incremental_relayout_adoption_plan.md): **in progress, 2026-12-08**: P0 and P1 landed; P2 and P3 exist as text-edit and scroll-batch routes; later work is in the table projection plan.
-- [cambium_presentation_plan](cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md): **in progress, revised 2026-12-08**: browser tenants, UA widgets, portable tiles, operator presence; holds the open items of the archived composition and raster retention plans.
-- [app_composition_brief](cambium_docs/research/2026-10-06_app_composition_brief.md): **research, ruled AC1 to AC12; status revised 2026-12-08**: E1b owed, AC11 and AC12 unbuilt, AC10 probe unrun.
-- [raster_retention_follow_ons](cambium_docs/implementation_strategy/2026-12-06_raster_retention_follow_ons.md): **plan, 2026-12-06; nothing built**; shared query data, GPU attribution and wing receiving, cut from the archived raster retention plan.
-- [Cambium family catalog](cambium_docs/technical_architecture/cambium-family-catalog.md): branch inventory, feature gates and consumer dependencies before the split.
-- [cambium_architecture](cambium_docs/technical_architecture/2026-09-03_cambium_architecture.md): ownership rule, where the family lives and its package names, surface and fragment lifetime, external viewport producers, scroll planes and requests, the Mandrake scenario lane; revised 2026-12-08.
-- [Shared device recovery owner](cambium_docs/technical_architecture/2026-10-11_shared_device_recovery_owner.md): ADR, one recovery owner and a detachment barrier for a shared render device; receipt paths not found 2026-12-08.
-- [control-tokens](cambium_docs/technical_architecture/control-tokens.md): **first slice landed 2026-12-10**: `--cambium-<control>-<part>` tokens for the shell, title bar and workspace sheets, the build check, Tabard measures, and what is not covered yet.
-- [component-catalog](cambium_docs/technical_architecture/component-catalog.md): coverage rule and covered contracts for the executable component catalog, run locally from `host/`.
-- [genet-compatibility](cambium_docs/technical_architecture/genet-compatibility.md): current Genet boundary (branch-tracked, untracked lock), Cambium package and version table, text-field, accessible-name, scroll-bound and custom-leaf contracts, direction rule; revised 2026-12-08.
-- [graph-canvas-swatch](cambium_docs/technical_architecture/graph-canvas-swatch.md): the bounded `GraphCanvas` swatch contract, its variants and fields.
-- [namespace-claims](cambium_docs/technical_architecture/namespace-claims.md): crates.io names claimed 2026-07 and the later published names.
-- [upstream-xilem](cambium_docs/technical_architecture/upstream-xilem.md): Xilem provenance and patch ledger for Meristem and the xilem_web-derived Cambium files.
-- [local-genet-development](cambium_docs/testing/local-genet-development.md): testing unpushed Genet changes under branch-tracked builds; rules for a local redirect; Graphshell's own procedure is open.
+- Toolkit architecture, package catalog, controls, tests and licensing now live in `cambium/design_docs/DOC_README.md` and `cambium/LICENSES.md`.
 
 ### Scenograph (`scenograph_docs/`)
 

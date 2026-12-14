@@ -16,10 +16,7 @@ use crate::reading::default_graph_reading_registry;
 /// Two real checkpoints of the site's repository authority, with the site's
 /// own reading of them; see the fixture's note.
 fn fixture() -> Value {
-    serde_json::from_str(include_str!(
-        "../../../../cambium/scenes/scenomise/fixtures/site_checkpoints.json"
-    ))
-    .unwrap()
+    serde_json::from_str(include_str!("../../fixtures/site_checkpoints.json")).unwrap()
 }
 
 /// The two checkpoints as one v2 history, parsed at the boundary.

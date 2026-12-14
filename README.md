@@ -2,13 +2,12 @@
 
 Graphshell is the host layer of the Mere family as a library: the contract between
 an application that shows other applications (a host) and an application that can
-be shown (a guest), and above it the toolkit a host is built from. Mere is the
-engine underneath; applications such as Turnstone sit on top.
+be shown (a guest), and the host implementations built on
+[Cambium](https://github.com/merely-made/cambium). Mere provides the engine;
+applications such as Turnstone sit on top.
 
 Using a desktop app? See [Browse and share a mere in Djinn](host/ports/mere-resident/mere-graph.md)
 to find saved records or invite someone to search one of your meres.
-
-<!-- Image slot: assets/screenshots/pelt-tiles.png, a current Pelt capture. Pelt lives in host/ports/pelt, and its only screenshots are in genet. -->
 
 The repository has two Cargo workspace roots, each with its own lock.
 
@@ -40,31 +39,30 @@ the production directory to dependent build scripts through Cargo `links` metada
 
 ## The host root (`host/`)
 
-The host toolkit and the resident assembly. The crates keep the subpaths they
-had in Mere. The root names the contract crates by path (`../crates/<name>`), the
+The host views and resident assembly use Cambium for controls, layout, the
+surface API, Uxtree, Tabard and scene authoring. Cambium depends only on
+the contract root here. The host unifies these contracts with its local
+copies through Cargo source patches.
+
+The root names the contracts by path (`../crates/<name>`), the
 engine's six crates (`mere`, `mere-ontology`, `mere-shacl`, `catchment`,
 `pandect`, `mere-facts`) from mere.git, `pictograph` and `emblem` from emblem.git, and
 Distillery's crates from distillery.git; nothing else comes from mere.git.
 
 | Path | Crates |
 |---|---|
-| `crates/cambium/` | `cambium`, `meristem`, `sprigging`, `backstep`, `workbench`, `mandrake`, `cambium-rootstock`, `cambium-desktop`, `cambium-web`, `cambium-winit`, `cambium-a11y`; `scenes/scenograph` and `scenes/scenomise` |
 | `crates/views/` | `mere-view`, `mere-overmap`, `sheet-leaf`, `graphshell-dramatis-pane`: views built on Cambium |
 | `crates/canvas/cartography` | `mere-cartography`, the canvas, with the backdrop studies it ships (`backdrops/`) |
-| `crates/forme/uxtree` | `uxtree` |
 | `crates/graphshell/` | `graphshell-door`, `graphshell-host`, `graphshell-rdf-trail`, `graphshell-client-tests` |
 | `crates/incipit`, `crates/platen/platen` | `incipit` (with `incipit-graph` and `incipit-session`), `platen` |
 | `crates/script/` | `app-host`, `authority-host`, `block-host`, `block-adapter`, `document-host`, `mod-host`: the component hosts over the WIT world; their test guests build for `wasm32-wasip2`. Also `mod-targets` and `command-packs` |
-| `crates/system/` | `djinn-testkit`, `mere-fetch` (with `mere-ipfs-reader`), `mere-registry`, `settings-wit`, `surface-api` (with `mere-surface-api`, its old name, re-exporting it), `tabard`, `ux-events` |
+| `crates/system/` | `djinn-testkit`, `mere-fetch` (with `mere-ipfs-reader`), `mere-registry`, `settings-wit`, `ux-events` |
 | `ports/mere-resident` | `mere-resident`, the resident assembly |
 | `ports/moot` | `mere-moot` |
 | `ports/mere-cli` | `mere-cli`, the query and serve command-line tool |
-| `ports/pelt/core`, `ports/pelt/desktop`, `ports/tabard/workshop` | `pelt-core`, `pelt-desktop`, `tabard-workshop` |
-| `testing/cambium-embed` | `cambium-embed` |
 
-Beside the members: `support/patches/` holds the patched `light-file-dialog`
-that the root's `[patch.crates-io]` table points at,
-and `support/run_resident_*.ps1` drive resident receipt runs.
+The resident takes `cambium-dialog` from Cambium. The scripts in
+`host/support/` drive resident receipt runs.
 
 For other repositories' tests, `block-host` exposes its fixture guest under its
 `test-support` feature (`block_host::test_support::fixture_guest_wasm()`), and
@@ -75,7 +73,8 @@ For other repositories' tests, `block-host` exposes its fixture guest under its
 Family repositories name these crates by git, on `main`, with no revision pin:
 
 ```toml
-cambium = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }
+incipit = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }
+cambium = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
 ```
 
 Cargo finds a package by its name anywhere in the repository, in either root;

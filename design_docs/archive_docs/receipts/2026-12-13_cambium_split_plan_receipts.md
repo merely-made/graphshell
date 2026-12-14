@@ -183,3 +183,40 @@ version refusal. Incipit's all-feature tests exercised the old import path
 against the contract types. The Scenograph and Scenomise library tests and
 the app-host relay and settings tests passed. See
 `Code/testing/graphshell/cambium-split/main-rehearsal/` for local checks.
+
+## 2026-12-14: live export and overlap
+
+- Exported Graphshell `4b92e20bc7`, reconciled the Rootstock test parent,
+  and checked all 1,012 selected paths, modes and blobs before relocation.
+  Cambium `2ce7e873` passed 1,649 library tests (23 ignored), plus the scene,
+  span and component catalog integration checks. Native and wasm checks passed.
+  `3df74cbf` carries the Windows line-ending rules for four fixture files.
+- Graphshell `bebd951567` redirected incoming toolkit sources to its local
+  members. Consumer switches: turnstone `081cd83cb0`, knot-editor `f9b0649be2`, cleromancy `9d30afd510`, isocosm `d8d32aa3af`, woodshed `c8ad8f0377`, merelyllc.com `c6bf5f8bad`, retinue `f2faf77859`, distillery `517802bf84`.
+- The 22 application roots, Graphshell host and Cambium resolved with
+  one source per shared package at the overlap. Local checks and source
+  mappings: `Code/testing/graphshell/cambium-split/main-rehearsal/`.
+- All 37 application groups passed `cargo check` across the handoff,
+  including the local Isocosm and Distillery candidates. These were compile
+  checks, distinct from the earlier linked rehearsal. The Matrix tests
+  passed after making resume refusal explicit. A test-only attested mesh
+  fixture restored Distillery's library tests and allocator residue proof
+  without changing production custody. Isocosm passed the all-feature,
+  all-target check and manifest hooks; its separate whole-tree hook
+  flagged three existing line-ceiling violations outside the change.
+
+### Retirement control
+
+- The resident, saved views, panel and relay checked against the public
+  toolkit. The relay, settings and shared curation type tests passed.
+  The host resolved 18 Cambium packages and all 12 local contracts.
+- Compared both host inputs to Scenomise's original Git blobs. Cartography
+  passed all three checkpoint tests. The frozen suite on the unmodified
+  `5496f5d8` archive and on the candidate each passed 25 of 28 tests with
+  Genet `95730592`. Test names and assertion messages match exactly:
+  `a_probe_can_reach_every_instance_by_carried_identity`,
+  `a_probe_resolves_an_instance_by_its_announced_name` and
+  `two_instances_sharing_a_name_stay_distinguishable`. The selectors use
+  `graphics-object` and `graphics-symbol`, which the resolved role table
+  does not include. Compare `original-coastal.log`, `coastal.log` and
+  `probe-control.json` in the local checks directory.
