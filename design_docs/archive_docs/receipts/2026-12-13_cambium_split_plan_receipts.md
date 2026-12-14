@@ -249,3 +249,47 @@ All 37 application groups passed `cargo check` again without redirects.
 These are native and wasm compile checks, distinct from the linked rehearsal.
 The pre-existing probe failures above and Isocosm's whole-tree ceiling
 findings remain. Both Isocosm fast-forwards preserved the staged diff.
+
+### 2026-12-14: linked live applications
+
+All 37 groups passed `cargo build --offline` in the dev profile on Windows
+x64. The 24 roots used the ten published tips: Cambium `42736a78`,
+Graphshell `4b759b56` and the eight consumer revisions above. The accepted
+runs matched the cutover lock hashes and output sets, without rehearsal
+redirects. Cargo reported each final artifact freshly built. The first
+Isocosm link dropped five unused patch records. The package and edge lists
+matched, and a repeat link preserved the lock.
+
+- 25 native groups produced 38 executable links under 37 names. Turnstone
+  default and full-services produced different executable hashes.
+- Four browser groups produced six Wasm files including the notation helper.
+  All five browser entry points passed `wasm-bindgen`. The eight groups
+  that emit only Rust archives also got linked test harnesses or, for
+  Cambium web, the accessibility example with its own browser binding.
+  Five WASI guest artifacts were checked separately.
+- Cambium passed 1,649 library tests (23 ignored) and three span-edit tests.
+  App-host passed 12 tests and its separately invoked timing test. This
+  checks linking and selected behavior, not interactive application startup.
+
+Follow-up checks, separate from the published snapshot:
+
+- Cambium `46c4c448`: the toolkit guard checks all 22 members at their
+  new home and rejected three broken controls. Graphshell `40b7d52e`:
+  the host kept all 1,595 resolved packages and their edges after removing
+  30 unused workspace entries and the unused wgpu-cue patch. All four host
+  groups rebuilt. The desktop smoke example linked; the four platform
+  drivers passed syntax and routing checks, not window-system trials.
+- Isocosm `eee78246`: the two GPU tests now check pixel identity and
+  independently verified face ties. Vulkan and DX12 each matched 95 picks.
+  Two broken controls failed. Isometer passed 500 tests (11 ignored).
+  The fast-forward left the staged changes intact.
+- Knot `4702a9b7`: tested the unsaved catalog state and used the desktop
+  Save command so the guarded write updates the binding before review
+  refresh. The desktop suite passed 396 tests (two ignored) and Knot relinked.
+
+Six session-lock warnings cleared on separate non-incremental reruns.
+The three frozen probe failures above matched the control again. The three
+existing Isocosm line-ceiling findings, the site's unused legacy surface
+patch and Turnstone's transitive `proc-macro-error2` future-compatibility
+warning remain. Commands, source and artifact hashes, failed runs and
+diagnostics: `Code/testing/graphshell/cambium-split/live-links/RESULTS.md`.
