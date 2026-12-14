@@ -287,7 +287,7 @@ pub fn scope_trail_with_location_edit<
     let mut children: Vec<ShellSlot<S, A>> = Vec::new();
     for (index, crumb) in crumbs.into_iter().enumerate() {
         if index > 0 {
-            children.push(Box::new(el("span", "Ã¢â‚¬Âº").attr("aria-hidden", "true")));
+            children.push(Box::new(el("span", "›").attr("aria-hidden", "true")));
         }
         if crumb.current && !editable {
             children.push(Box::new(
@@ -416,6 +416,8 @@ mod tests {
             Vec::new(),
         );
         assert!(dom.borrow().all_with_class(runner.root(), "scope-location-edit").is_empty());
+        let html = dom.borrow().outer_html(runner.root());
+        assert!(html.contains("\u{203a}"), "missing breadcrumb separator: {html}");
         let current = dom.borrow().all_with_class(runner.root(), "scope-location-current")[0];
         runner.dispatch_click(current, PointerClick::at((0.0, 0.0)));
         assert!(runner.state().is_empty());
