@@ -174,3 +174,12 @@ independent `mere-surface-api` library produced two type mismatches.
   `djinn`, `djinn-devices` and `mere-reservoir-view` on Windows. The earlier
   37 application builds used the separate split rehearsal. Merge logs:
   `Code/testing/graphshell/hosting-contract-merge/`.
+
+## 2026-12-14: contract lift
+
+The two Rust source blobs moved unchanged. The contract workspace passed
+with all features, including the subgraph wire tests, fold migration and
+version refusal. Incipit's all-feature tests exercised the old import path
+against the contract types. The Scenograph and Scenomise library tests and
+the app-host relay and settings tests passed. See
+`Code/testing/graphshell/cambium-split/main-rehearsal/` for local checks.

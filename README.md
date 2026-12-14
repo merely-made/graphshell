@@ -20,6 +20,7 @@ dependencies; `grep -c 'merely-made/mere' Cargo.lock` prints 0.
 | Crate | Role |
 |---|---|
 | `chirograph` | The projection contract: versioned, carrier-neutral messages by which an endpoint offers a scene, a resource or an action and a host asks for one |
+| `curation` | View-local subgraph specifications and versioned fold records. Incipit re-exports this contract as `incipit::curation`. |
 | `sceno` | Scene vocabulary: source references, spaces, footprints, persisted scores, scene instances |
 | `sceno-backdrops` | Backdrop scenes (metre, fretboard, terrain, templated sequences) compiled to `sceno` scenes |
 | `scenotime` | Scene runtime: epochs, idempotent diffs, host-clocked transitions, picking |

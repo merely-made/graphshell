@@ -144,6 +144,7 @@ esp-testkit = { version = "0.1.0", git = "https://github.com/merely-made/distill
 # The projection contract, executed in duplicate (was graphshell-protocol;
 # renamed 2026-08-14 because the contract is the family's, not the portal's).
 chirograph = { version = ">=0.1.0", path = "../crates/chirograph" }
+curation = { version = ">=0.1.0", path = "../crates/curation" }
 # The card vocabulary chirograph re-exports and castellan wants without the wire.
 graphshell-client = { version = ">=0.1.0", path = "../crates/graphshell-client" }
 graphshell-endpoint = { version = "0.0.4", path = "../crates/graphshell-endpoint" }
@@ -503,6 +504,7 @@ sprigging = { path = "crates/cambium/sprigging" }
 sheet-leaf = { path = "crates/views/sheet-leaf" }
 workbench = { path = "crates/cambium/workbench" }
 chirograph = { path = "../crates/chirograph" }
+curation = { path = "../crates/curation" }
 graphshell-client = { path = "../crates/graphshell-client" }
 graphshell-endpoint = { path = "../crates/graphshell-endpoint" }
 hest = { path = "../crates/hest" }

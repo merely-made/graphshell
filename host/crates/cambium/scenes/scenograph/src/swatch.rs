@@ -14,7 +14,7 @@
 //! scene with a space per cell. Only the view is portable here; editing
 //! inside a swatch waits for an interaction intent (SE65).
 
-use incipit::curation::SubgraphSpec;
+use curation::SubgraphSpec;
 use serde::{Deserialize, Serialize};
 
 use crate::{ValidationIssue, link::LinkKey};
@@ -225,7 +225,7 @@ impl Facet {
 
 #[cfg(test)]
 mod tests {
-    use incipit::curation::SubgraphKind;
+    use curation::SubgraphKind;
 
     use super::*;
 

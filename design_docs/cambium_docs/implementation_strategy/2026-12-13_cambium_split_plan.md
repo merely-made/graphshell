@@ -1,7 +1,7 @@
 # Cambium repository split
 
-**Status: hosting contract integrated, 2026-12-13.** The corrected split
-has built locally. The repository cut is not published.
+**Status: contracts integrated, 2026-12-14.** Curation and fold live in
+Graphshell's contract workspace. Toolkit extraction is in progress.
 The target is a stand-alone Cambium toolkit
 consumed by Graphshell and the sibling applications. The extraction is distinct
 from a crates.io release. See [the current architecture](../technical_architecture/2026-09-03_cambium_architecture.md)
@@ -213,8 +213,8 @@ patches and references are gone. Leave locks untracked.
 
 ## What remains before publication
 
-The rehearsal findings apply to the recorded inputs. Lift curation from
-the merged tree, then repeat the export and compare it to that source.
+The rehearsal findings apply to the recorded inputs. Export from the
+integrated tree and compare it to that source.
 Use the independent application roots above rather than treating the
 [family catalog](../technical_architecture/cambium-family-catalog.md) as
 a list of build roots. Carry the design
@@ -250,3 +250,6 @@ remote moves.
   Built Hocket's desktop and headless binaries, standalone Isomere with
   `host` and Turnstone with `full-services`. The inference-only Distillery
   tests also pass with Murm's own redial ceiling, independently of peers.
+- 2026-12-14: Moved the subgraph and fold definitions into `crates/curation`.
+  Scenograph now consumes that contract directly. Incipit re-exports it for
+  existing host callers. The host patches the Git source to its local copy.
