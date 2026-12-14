@@ -10,11 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { resolve, join, dirname } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
+import { toolkitSources } from './toolkit-sources.mjs';
 import { blake3 } from '@noble/hashes/blake3.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-// The applet runtime (worker, verify, wasi, runtime) is the app's, in its own
-// repository; it is passed in, so this script reads only Graphshell's files.
+// The app supplies web/applets. Its parent is the web Cargo workspace.
 if (!process.argv[2] || !process.argv[3]) {
   throw new Error('Pass the proof run’s site directory and the app’s applet runtime directory (web/applets)');
 }
@@ -47,17 +47,7 @@ for (const name of ['index.html', 'browser.mjs', 'worker.mjs', 'verify.mjs', 'wa
   await cp(join(source, name), join(site, name));
   host_sources[name] = digest(await readFile(join(source, name)));
 }
-// The toolkit sources the app's web host is built from live in this repository;
-// their digests go into the site, so the app's half of the proof (in Turnstone)
-// reads them from here rather than by a path into this repository.
-const repo = resolve(here, '../../../../..');
-const toolkit_sources = {};
-for (const path of [
-  'host/crates/cambium/cambium-genet-web-host/src/input.rs',
-  'host/crates/cambium/cambium-genet-web-host/src/lib.rs',
-  'host/crates/cambium/cambium-rootstock/src/lib.rs',
-  'host/crates/cambium/cambium-rootstock/src/owned_layout.rs',
-]) toolkit_sources[path] = digest(await readFile(join(repo, path)));
+const toolkit_sources = await toolkitSources(runtime, digest);
 const bindings = JSON.stringify({ jco: jco.version, component_hash: digest(component), files, host_sources, toolkit_sources }, null, 2);
 await writeFile(join(site, 'bindings.json'), bindings);
 fixture.browser_bindings_hash = digest(new TextEncoder().encode(bindings));

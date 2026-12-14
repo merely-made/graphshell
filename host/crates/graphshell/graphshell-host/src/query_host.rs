@@ -144,21 +144,21 @@ impl ResidentEndpoint for QueryEndpoint {
         }
     }
 
-    fn snapshot(&mut self, _: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
+    fn snapshot(&mut self, _: ProjectionRequest) -> Result<ProjectionSnapshot, chirograph::CarrierFailure> {
         Err(ONLY_QUERIES.into())
     }
 
-    fn resource(&mut self, _: ResourceRequest) -> Result<ResourceResponse, String> {
+    fn resource(&mut self, _: ResourceRequest) -> Result<ResourceResponse, chirograph::CarrierFailure> {
         Err(ONLY_QUERIES.into())
     }
 
-    fn invoke(&mut self, _: IntentInvocation) -> Result<IntentResult, String> {
+    fn invoke(&mut self, _: IntentInvocation) -> Result<IntentResult, chirograph::CarrierFailure> {
         Err(ONLY_QUERIES.into())
     }
 
-    fn query(&mut self, request: QueryRequest) -> Result<QueryResponse, String> {
+    fn query(&mut self, request: QueryRequest) -> Result<QueryResponse, chirograph::CarrierFailure> {
         if !request.text_within_bound() {
-            return Err(format!("query text exceeds {MAX_QUERY_TEXT_BYTES} bytes"));
+            return Err(format!("query text exceeds {MAX_QUERY_TEXT_BYTES} bytes").into());
         }
         if request.digest() != self.granted {
             return Err("query is not enabled by this invitation".into());
@@ -172,7 +172,7 @@ impl ResidentEndpoint for QueryEndpoint {
             .as_ref()
             .expect("computed above")
             .page(&request)
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string().into())
     }
 }
 

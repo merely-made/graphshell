@@ -76,13 +76,14 @@ fn folded_dependencies() -> Scene {
     scene
 }
 
-/// The P5 fixture, solved: a real scene rather than a hand-built stand-in.
+/// Scenomise's P5 fixture, kept with these wire tests across the repository split.
+fn coastal_score() -> Score {
+    serde_json::from_str(include_str!("fixtures/coastal_map.json"))
+        .expect("the coastal map fixture parses")
+}
+
 fn coastal() -> Scene {
-    let score: Score = serde_json::from_str(include_str!(
-        "../../../cambium/scenes/scenomise/fixtures/coastal_map.json"
-    ))
-    .expect("the coastal map fixture parses");
-    scenomise::solve(&score)
+    scenomise::solve(&coastal_score())
 }
 
 #[test]
@@ -187,10 +188,7 @@ fn a_v2_capture_freezes_without_the_compiler() {
     };
     use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 
-    let score: Score = serde_json::from_str(include_str!(
-        "../../../cambium/scenes/scenomise/fixtures/coastal_map.json"
-    ))
-    .expect("the coastal map fixture parses");
+    let score = coastal_score();
     let scene = scenomise::solve(&score);
     let names = named(&[("fixture.map", "harbor", "Harbor")]);
     let dense = FrozenScene::freeze(&scene, "Coastal map", &names);

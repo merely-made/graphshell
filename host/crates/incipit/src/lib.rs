@@ -21,8 +21,8 @@
 //! vocabulary with the pane model. The panes are now [`frisket`]; the ids are
 //! here.
 //!
-//! [`curation`] holds what a view chooses to show of a graph: subgraph
-//! specifications and folds.
+//! [`curation`] re-exports the contract for what a view chooses to show
+//! of a graph: subgraph specifications and folds.
 //!
 //! `forme`, behind the `arrangement` feature, is the workbench arrangement
 //! authority: what a workbench is, projected from graph members and edges.
@@ -35,7 +35,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub mod curation;
+pub use curation;
 // A pane's durable view state and its sidecar (engine split D78).
 #[cfg(feature = "view")]
 pub mod view;

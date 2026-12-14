@@ -12,11 +12,12 @@ use std::collections::VecDeque;
 
 use chirograph::{
     CachePolicy, CapabilityProfile, Carrier, CarrierNotice, CarrierRequestBody, ContentHash,
-    EndpointDescriptor, EngineRevision, IntentInvocation, IntentResult, PresentationCapability,
-    PresentationManifest, ProjectionAck, ProjectionOffer, ProjectionRequest, ProjectionSession,
-    ProjectionSnapshot, ProtocolVersion, ResourceChunkRequest, ResourceRequest, ResourceResponse,
-    ResumeReply, ResumeRequest, Revision, SceneEpoch, SceneSnapshot, SessionOpen, SessionOpened,
-    SessionStatus,
+    EndpointDescriptor, EngineRevision, IntentInvocation, IntentResult, PreparedQueryResult,
+    PresentationCapability, PresentationManifest, ProjectionAck, ProjectionOffer,
+    ProjectionRequest, ProjectionSession, ProjectionSnapshot, ProtocolVersion, QueryRequest,
+    QueryResponse, ResourceChunkRequest, ResourceRequest, ResourceResponse, ResumeReply,
+    ResumeRequest, RetainedPagesLimits, RetainedPagesRequest, Revision, SceneEpoch, SceneSnapshot,
+    SessionOpen, SessionOpened, SessionStatus,
 };
 use sceno::{Arrangement, InstanceId, Scene, Score, Spiral};
 
@@ -32,7 +33,7 @@ pub const CARD: &[u8] = b"card bytes for the projection session";
 pub const HUGE_LEN: usize = 2 * payload::MAX_PAYLOAD;
 /// Session calls the gate allows before revoking; the script's last calls
 /// land after it.
-pub const CALLS_BEFORE_REVOCATION: usize = 11;
+pub const CALLS_BEFORE_REVOCATION: usize = 13;
 
 fn huge() -> Vec<u8> {
     vec![0xa5; HUGE_LEN]
@@ -58,9 +59,23 @@ fn descriptor(session: &ProjectionSession) -> EndpointDescriptor {
 
 /// An endpoint with one card resource, one oversized one, and an intent
 /// that advances the scene and raises a notice.
+///
+/// Given a channel with [`FixtureEndpoint::signalled`], it also blocks for a
+/// notice: each `(epoch, revision)` sent is raised on the waiting session.
 #[derive(Default)]
 pub struct FixtureEndpoint {
     notices: VecDeque<CarrierNotice>,
+    signals: Option<std::sync::mpsc::Receiver<(u64, u64)>>,
+}
+
+impl FixtureEndpoint {
+    /// A fixture whose notice wait blocks on `signals`.
+    pub fn signalled(signals: std::sync::mpsc::Receiver<(u64, u64)>) -> Self {
+        Self {
+            notices: VecDeque::new(),
+            signals: Some(signals),
+        }
+    }
 }
 
 impl ProjectionCatalog for FixtureEndpoint {
@@ -94,6 +109,14 @@ impl PresentationSource for FixtureEndpoint {
             return Err("unknown resource".into());
         };
         Ok(ResourceResponse::new(request.session, bytes))
+    }
+
+    /// One variable, one row, whatever the query says.
+    fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, String> {
+        PreparedQueryResult::new(vec!["x".into()], vec![vec![Some("1".into())]])
+            .page(&request)
+            .map(Some)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -149,6 +172,21 @@ impl ProjectionNoticeSource for FixtureEndpoint {
     type Error = String;
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, String> {
         Ok(self.notices.pop_front())
+    }
+
+    fn wait_notice(
+        &mut self,
+        session: &ProjectionSession,
+    ) -> Result<Option<CarrierNotice>, String> {
+        let Some(signals) = &self.signals else {
+            return Ok(None);
+        };
+        // A closed channel cannot wake anyone: fall back to polling.
+        Ok(signals.recv().ok().map(|(epoch, revision)| CarrierNotice {
+            session: session.clone(),
+            epoch: SceneEpoch(epoch),
+            revision: Revision(revision),
+        }))
     }
 }
 
@@ -274,9 +312,18 @@ pub fn run(carrier: &mut impl Carrier) -> Transcript {
     t.push(("take-notice".into(), format!("{:?}", carrier.take_notice())));
     ask(&mut t, carrier, "intent.stale", intent(&id, 7, 8));
     let resume = CarrierRequestBody::Resume(
-        ResumeRequest::new(id.clone(), SceneEpoch(1), Revision(2)).with_engine(Some(fixture_engine())),
+        ResumeRequest::new(id.clone(), SceneEpoch(1), Revision(2))
+            .with_engine(Some(fixture_engine())),
     );
     ask(&mut t, carrier, "resume", resume);
+    let query = CarrierRequestBody::Query(QueryRequest::first(id.clone(), "SELECT ?x {}"));
+    ask(&mut t, carrier, "query", query);
+    // The fixture keeps no page text: the refusal crosses as one.
+    let retained = CarrierRequestBody::RetainedPages(RetainedPagesRequest {
+        session: id.clone(),
+        limits: RetainedPagesLimits::default(),
+    });
+    ask(&mut t, carrier, "retained-pages", retained);
     // Over the cap on the consumer side: refused before it is sent.
     ask(
         &mut t,
@@ -319,15 +366,28 @@ pub fn assert_outcomes(t: &Transcript) {
     assert!(get("open").starts_with("Ok(Opened("));
     assert!(get("snapshot").starts_with("Ok(Snapshot("));
     assert!(get("fetch").starts_with("Ok(Resource("));
-    assert!(get("fetch.huge").contains("TooLarge"));
+    assert!(get("fetch.huge").contains("too large"));
     assert!(get("chunk.0").starts_with("Ok(ResourceChunk("));
     assert_eq!(get("intent"), "Ok(Intent(Accepted))");
     assert!(get("wait-notice").contains("revision: Revision(2)"));
     assert_eq!(get("take-notice"), "None");
     assert!(get("intent.stale").contains("Stale"));
-    assert!(get("resume").starts_with("Ok(Resume(Snapshot("), "{}", get("resume"));
-    assert!(get("resume").contains("v2:fixture"), "the engine revision crossed");
-    assert!(get("intent.huge").contains("TooLarge"));
+    assert!(
+        get("resume").starts_with("Ok(Resume(Snapshot("),
+        "{}",
+        get("resume")
+    );
+    assert!(
+        get("resume").contains("v2:fixture"),
+        "the engine revision crossed"
+    );
+    assert!(get("query").starts_with("Ok(Query("), "{}", get("query"));
+    assert!(
+        get("retained-pages").contains("retains no page text"),
+        "{}",
+        get("retained-pages")
+    );
+    assert!(get("intent.huge").contains("too large"));
     assert_eq!(get("suspend"), "Ok(Suspended)");
     assert!(get("snapshot.other").contains("is not this carrier's"));
     assert_eq!(get("snapshot.revoked"), "Err(Lapsed(Revoked))");

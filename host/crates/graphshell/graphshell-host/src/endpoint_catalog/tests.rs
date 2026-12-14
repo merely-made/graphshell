@@ -94,13 +94,13 @@ fn session_exposes_preparation_and_liveness_of_its_endpoint() {
                 projections: vec![],
             }
         }
-        fn snapshot(&mut self, _: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
+        fn snapshot(&mut self, _: ProjectionRequest) -> Result<ProjectionSnapshot, chirograph::CarrierFailure> {
             Err("stopped".into())
         }
-        fn resource(&mut self, _: ResourceRequest) -> Result<ResourceResponse, String> {
+        fn resource(&mut self, _: ResourceRequest) -> Result<ResourceResponse, chirograph::CarrierFailure> {
             Err("stopped".into())
         }
-        fn invoke(&mut self, _: IntentInvocation) -> Result<IntentResult, String> {
+        fn invoke(&mut self, _: IntentInvocation) -> Result<IntentResult, chirograph::CarrierFailure> {
             Err("stopped".into())
         }
         fn prepare(&mut self) -> Result<(), String> {

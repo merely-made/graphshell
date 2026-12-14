@@ -124,27 +124,6 @@ source = "design_docs/archive_docs/2026-12-08/2026-10-29_cambium_composition_pla
 archived = true
 summary = "The row change stamp is out of Cambium; a stamp safe across recreated rows and exhaustion is intended later."
 
-[decisions."cambium-presentation D1"]
-title = "A tab carries fallback semantics (Mark, 2026-11-21)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md"
-area = "Surfaces"
-summary = "A workbench tab carries a label, role and advertised actions so an unrenderable supplier still shows what it is."
-draws_on = ["mere:surfaces.3"]
-
-[decisions."cambium-presentation D2"]
-title = "A multi-view supplier proposes and may also nest (Mark, 2026-11-21)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md"
-area = "Surfaces"
-summary = "A supplier proposes views the host places, and may nest an arrangement inside one frame; the host stays the single writer."
-draws_on = ["mere:surfaces.1"]
-
-[decisions."cambium-presentation D3"]
-title = "A supplier is told its keeping level (Mark, 2026-11-21)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-10-28_cambium_presentation_plan.md"
-area = "Surfaces"
-summary = "Workbench tells a supplier whether its tab is in focus, kept or ambient; state is kept at every level and rendering stops when ambient."
-draws_on = ["cambium-composition D2", "mere:surfaces.4"]
-
 [decisions."cambium-publish D1"]
 title = "Publish the app's GUI dependencies first (Mark, 2026-11-05)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-05_cambium_publish_plan.md"
@@ -226,19 +205,22 @@ summary = "cambium-desktop's patched light-file-dialog publishes as cambium-dial
 
 [decisions."cambium-split D1"]
 title = "Hosting contract first (Mark, 2026-12-13, new)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md"
+source = "design_docs/archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md"
+archived = true
 area = "cambium"
 summary = "Integrate the full hosting contract before export"
 
 [decisions."cambium-split D2"]
 title = "Curation is a contract (Mark, 2026-12-13, new)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md"
+source = "design_docs/archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md"
+archived = true
 area = "cambium"
 summary = "Scenograph takes curation below the host workspace"
 
 [decisions."cambium-split D3"]
 title = "Toolkit ownership (Mark, 2026-12-13, new)"
-source = "design_docs/cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md"
+source = "design_docs/archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md"
+archived = true
 area = "cambium"
 summary = "Move the toolkit, its ports, probes and dialog fork together"
 
@@ -368,6 +350,57 @@ area = "The stack"
 summary = "A command pack's level and actions are buttons together in the settings section."
 amends = ["command-packs D15"]
 plans = ["command-packs"]
+
+[decisions."command-surfaces D1"]
+title = "Meaning and implementation (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Separate command meaning from the provider selected for a particular use"
+
+[decisions."command-surfaces D2"]
+title = "Authoring commands (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Author typed presets and sequences visually and use scripts for custom logic"
+
+[decisions."command-surfaces D3"]
+title = "Library and graph (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Browse and edit one command graph through search lists collections and relationships"
+
+[decisions."command-surfaces D4"]
+title = "Bindable interaction (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Bind interaction steps as well as operations and leave raw replay to input drivers"
+
+[decisions."command-surfaces D5"]
+title = "Everyday diagnostics (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Keep bounded redacted history locally and arm detailed capture and replay explicitly"
+
+[decisions."command-surfaces D6"]
+title = "Editable graph ownership (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Use Mere for editable relationships while retaining host authority and separate settings layers"
+amends = ["command-surfaces D3"]
+
+[decisions."command-surfaces D7"]
+title = "Optional steps (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Support optional steps and typed fallback values without assuming universal atomicity"
+amends = ["command-surfaces D2"]
+
+[decisions."command-surfaces D8"]
+title = "Browser action reference (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Use Opera Presto browser actions as the composition and binding reference"
+amends = ["command-surfaces D6"]
 
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
@@ -593,6 +626,14 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_guest_r
 area = "The stack"
 summary = "No Canonical ABI layer is built for wasmi or Wasmer; our guests stay components on Wasmtime."
 plans = ["guest-runtime"]
+
+[decisions."hosting-relay D1"]
+title = "Where the mount reference lives"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-06_hosting_relay_plan.md"
+
+[decisions."hosting-relay D2"]
+title = "How a relay learns the chain"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-06_hosting_relay_plan.md"
 
 [decisions."key-lane D1"]
 title = "Prekeys travel on the lane (Mark, 2026-11-06)"
@@ -2538,7 +2579,8 @@ draws_on = ["table-projection D85"]
 
 [decisions."uxtree-spine D1"]
 title = "The spine is federated (Mark, 2026-11-11)"
-source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"
+source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
+archived = true
 area = "The stack"
 summary = "uxtree owns one envelope every producer fills beside its own AccessKit tree; AccessKit stays the node type; prototype first."
 draws_on = ["mere:engine-split D53"]
@@ -2546,7 +2588,8 @@ plans = ["uxtree-spine"]
 
 [decisions."uxtree-spine D2"]
 title = "The types live in uxtree; Genet stays out (Mark, 2026-11-11)"
-source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"
+source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
+archived = true
 area = "The stack"
 summary = "The envelope types live in uxtree; Genet's projection is unchanged and the host fills the envelope for Genet-backed nodes."
 draws_on = ["uxtree-spine D1", "mere:engine-split D53"]
@@ -2554,7 +2597,8 @@ plans = ["uxtree-spine"]
 
 [decisions."uxtree-spine D3"]
 title = "The address ends as `(TreeId, NodeId)` (Mark, 2026-11-11)"
-source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"
+source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
+archived = true
 area = "The stack"
 summary = "An address is (producer instance, local id) until its producer is grafted, then (TreeId, NodeId)."
 draws_on = ["uxtree-spine D1", "uxtree-spine D2", "mere:engine-split D53"]
@@ -2562,7 +2606,8 @@ plans = ["uxtree-spine"]
 
 [decisions."uxtree-spine D4"]
 title = "Four declared classes of id (Mark, 2026-11-11)"
-source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"
+source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
+archived = true
 area = "The stack"
 summary = "Ids carry a declared class: Life, Scoped, Derived with a uxtree-owned generation, or Authored; owners recheck every action."
 draws_on = ["uxtree-spine D1"]
@@ -2570,7 +2615,8 @@ plans = ["uxtree-spine"]
 
 [decisions."uxtree-spine D5"]
 title = "Automation addresses authored keys and role and name, and acts by action id (Mark, 2026-11-11)"
-source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"
+source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
+archived = true
 area = "The stack"
 summary = "Scenarios address an authored key, else role and name, and act by action id where one exists; pixel clicks only where nothing semantic exists."
 draws_on = ["uxtree-spine D1", "uxtree-spine D4"]
@@ -2579,7 +2625,8 @@ plans = ["uxtree-spine"]
 
 [decisions."uxtree-spine D6"]
 title = "A JSON snapshot for tooling, and no more (Mark, 2026-11-11)"
-source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"
+source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
+archived = true
 area = "The stack"
 summary = "The tree with envelopes can be dumped as JSON for tooling and a read-only MCP resource, with redaction; it is not a wire contract and the 2026-07-22 refusal stands."
 draws_on = ["uxtree-spine D1", "mere:engine-split D23"]
@@ -2587,7 +2634,8 @@ plans = ["uxtree-spine"]
 
 [decisions."uxtree-spine D7"]
 title = "The lint: structure plus labels, bounds and unrouted actions, as a library (Mark, 2026-11-11)"
-source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"
+source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
+archived = true
 area = "The stack"
 summary = "A side-effect-free lint library checks structure, labels, bounds, unrouted actions and missing envelopes, reports through a sink trait with the registry first, and does not gate publication."
 draws_on = ["uxtree-spine D1", "uxtree-spine D4", "mere:engine-split D26"]
@@ -2595,7 +2643,8 @@ plans = ["uxtree-spine"]
 
 [decisions."uxtree-spine D8"]
 title = "Events gain the address; the two dead pieces retire (Mark, 2026-11-11)"
-source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"
+source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
+archived = true
 area = "The stack"
 summary = "UxEvent gets an optional node address; incipit::forme::ux and the kernel's descriptor_for are deleted; ux-events and SurfaceId stay."
 draws_on = ["uxtree-spine D3", "mere:engine-split D39"]
@@ -2604,7 +2653,8 @@ plans = ["uxtree-spine"]
 
 [decisions."uxtree-spine D9"]
 title = "The generic a11y machinery is promoted into Cambium (Mark, 2026-11-11)"
-source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"
+source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
+archived = true
 area = "The stack"
 summary = "foreign_a11y and the bridge's generic parts move into cambium-winit-a11y as guest-tree support; one publication path and one id policy; headed checks."
 draws_on = ["uxtree-spine D3", "uxtree-spine D4", "mere:engine-split D102"]
@@ -2612,4 +2662,5 @@ plans = ["uxtree-spine"]
 
 [decisions."uxtree-spine D10"]
 title = "One shared generation map in uxtree (Mark, 2026-11-18)"
-source = "design_docs/graphshell_docs/implementation_strategy/2026-11-11_uxtree_spine_plan.md"
+source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
+archived = true

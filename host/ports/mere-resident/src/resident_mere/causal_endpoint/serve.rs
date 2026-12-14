@@ -8,6 +8,11 @@ impl MereRoutes {
     pub async fn close_domains(&self) -> Result<(), String> {
         let graphs = std::mem::take(&mut *self.inner.causal_served.lock().await);
         let mut errors = Vec::new();
+        if let Some(review) = self.inner.review.get()
+            && let Err(reason) = review.close().await
+        {
+            errors.push(format!("document review: {reason}"));
+        }
         for (domain, graph) in graphs {
             if let Err(reason) = graph.shutdown().await {
                 errors.push(format!("{domain}: {reason}"));

@@ -1,10 +1,13 @@
 # Guest blocks: Woodshed's progression and notation as a guest of the block pane
 
+> **Governed by [the hosting contract](2026-12-06_hosting_contract.md) (2026-12-06).** Where this document disagrees with it about hosts, guests, endpoints, carriers or nesting, the contract wins.
+
 **Status:** 2026-11-06: design; Mark ruled the eight first-round decisions the same day
 (recorded as cycle_breaks D13 (`mere/design_docs/mere_docs/implementation_strategy/2026-11-06_cycle_breaks_plan.md`), shown
 under "Rulings" below), and the view spike was run. **The spike fell short for painting (Spike); Mark answered R1 to R3
 (recorded as D16), and implementation follows the order of work.** Rulings 5 and 6 changed Delivery, What
-moves, Native and the Cycle check; those sections are rewritten. Nothing implemented. Written first,
+moves, Native and the Cycle check; those sections are rewritten. Nothing implemented at the time of
+writing; since then `block-adapter` and `block-host` exist under `host/crates/script/`. Written first,
 as P1 was, because cycle_breaks D12 (`mere/design_docs/mere_docs/implementation_strategy/2026-11-06_cycle_breaks_plan.md`)
 (Mark: "D: Woodshed as a guest") chose a new mechanism. Cited by the plan's P7.
 

@@ -152,6 +152,7 @@ struct Routes {
         Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
     )>,
     causal_served: Mutex<BTreeMap<String, Arc<crate::sync::domain_graph::GraphReplica<Protected<RedbBackend>>>>>,
+    review: OnceCell<Arc<crate::sync::document_review::PrivateReview>>,
     configured_vaults: domain_vaults::ConfiguredVaults,
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
     /// The wallet co-op's device keys live in (D94).
@@ -324,6 +325,7 @@ impl MereRoutes {
                 causal_domains: Default::default(),
                 domain_transport: None,
                 causal_served: Default::default(),
+                review: OnceCell::new(),
                 coop_custody: None,
                 coop_wallet: PathBuf::new(),
                 coop_relays: Vec::new(),
@@ -410,6 +412,28 @@ impl MereRoutes {
             access.insert((mere, app), decision);
         }
         self.inner.keys.get_or_init(|| reservoir.custody().clone());
+        drop(access);
+        if let Some((host, wallet)) = &self.inner.domain_transport {
+            let start = self
+                .inner
+                .review
+                .get_or_try_init(|| async {
+                    let catalog = self.inner.catalog.upgrade().ok_or("resident catalog has closed")?;
+                    let review = crate::sync::document_review::PrivateReview::open(
+                        &self.inner.shared_root,
+                        host,
+                        wallet.clone(),
+                        reservoir.custody(),
+                    )
+                    .await?;
+                    review.register(&catalog, self.inner.grants.clone()).await?;
+                    Ok::<_, String>(review)
+                })
+                .await;
+            if let Err(reason) = start {
+                tracing::warn!(%reason, "private document review is unavailable");
+            }
+        }
         Ok(())
     }
 
@@ -3173,7 +3197,7 @@ mod tests {
     }
 
     fn disclosed_graph(
-        session: &mut impl PresentationSource<Error = String>,
+        session: &mut impl PresentationSource<Error: std::fmt::Debug>,
         snapshot: &ProjectionSnapshot,
     ) -> session_item::SessionGraphV1 {
         let offer = &snapshot
@@ -3411,6 +3435,7 @@ mod tests {
                     resource: first_card.media[0]
                 })
                 .unwrap_err()
+                .message
                 .contains("another admitted application")
         );
         let first_data = disclosed_graph(&mut first, &saved);

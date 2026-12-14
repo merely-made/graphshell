@@ -1,5 +1,7 @@
 # Mod projects plan
 
+> **Governed by [the hosting contract](../technical_architecture/2026-12-06_hosting_contract.md) (2026-12-06).** Where this document disagrees with it about hosts, guests, endpoints, carriers or nesting, the contract wins.
+
 **Status:** 2026-11-26: landed; MP0 to MP8, MP7b and MP7c met. Cut from GB6 P2 to P5
 and their tails in `2026-10-28_graph_behaviors_plan.md`; P1 landed as
 `2026-11-24_command_packs_plan.md`. D1 to D63 settle building, admission, reload, `.cwasm`, the
@@ -964,7 +966,7 @@ None open.
    header; a refusal reaches it not at all.
 
 19. MP7b, 2026-11-26 (Graphshell `ae2e7c62` and `90412d1d`, dramatis `2e1c1a5`, Turnstone
-   `f4445991`): Graphshell's `host/crates/cambium/sheet-leaf` is the one `VectorSheet` painter,
+   `f4445991`): Graphshell's `host/crates/views/sheet-leaf` is the one `VectorSheet` painter,
    depending on sprigging and vector-sheet only, with its own `SheetTheme` (D50, D53); Turnstone's
    block pane, web tree and blocks example use it, and `ports/graphshell/src/sheet_theme.rs` is
    the one adapter from the surface theme, with the two contrast tests. authority-host's

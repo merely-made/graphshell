@@ -7,31 +7,14 @@
 [workspace]
 resolver = "2"
 members = [
-    "ports/tabard/workshop",
     "crates/script/document-host",
     "crates/system/ux-events",
     "crates/graphshell/graphshell-client-tests",
-    "ports/pelt/desktop",
-    "crates/cambium/backstep",
-    "crates/cambium/cambium",
-    "crates/cambium/cambium-genet-web-host",
-    "crates/cambium/cambium-genet-winit-host",
-    "crates/cambium/cambium-rootstock",
-    "crates/cambium/cambium-winit",
-    "crates/cambium/cambium-winit-a11y",
-    "crates/cambium/control-tokens",
-    "crates/cambium/dramatis-pane",
-    "crates/cambium/mandrake",
-    "crates/cambium/mere-overmap",
-    "crates/cambium/mere-view",
-    "crates/cambium/meristem",
-    "crates/cambium/scenes/scenograph",
-    "crates/cambium/scenes/scenomise",
-    "crates/cambium/sheet-leaf",
-    "crates/cambium/sprigging",
-    "crates/cambium/workbench",
+    "crates/views/dramatis-pane",
+    "crates/views/mere-overmap",
+    "crates/views/mere-view",
+    "crates/views/sheet-leaf",
     "crates/canvas/cartography",
-    "crates/forme/uxtree",
     "crates/graphshell/graphshell-door",
     "crates/graphshell/graphshell-host",
     "crates/graphshell/graphshell-rdf-trail",
@@ -51,17 +34,10 @@ members = [
     "crates/system/fetch/ipfs",
     "crates/system/registry",
     "crates/system/settings-wit",
-    "crates/system/surface-api",
-    "crates/system/tabard",
-    "testing/cambium-embed",
     "ports/mere-cli",
     "ports/mere-resident",
     "ports/mere-panel",
     "ports/moot",
-    "ports/pelt/core",
-]
-exclude = [
-    "support/patches/light-file-dialog",
 ]
 
 [workspace.package]
@@ -87,7 +63,7 @@ webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" 
 wgpu-cue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
 # The retained scene rasterizer moved from cue-netrender to Genet.
 genet-cue = { git = "https://github.com/merely-made/genet.git", branch = "main" }
-# ─── Workspace-internal path deps ────────────────────────────────────────────
+# ─── Workspace dependencies       ────────────────────────────────────────────
 # Every workspace member listed here; consumers do `dep.workspace = true`
 # so only the root Cargo.toml knows where each crate lives. Package names
 # below are the *current* names — rename passes (drop mere-* prefix etc.)
@@ -118,9 +94,9 @@ armillary = { version = "0.1.1", git = "https://github.com/merely-made/armillary
 # sceno scenes (the P2 consumption slice; projection_proofs_plan).
 sceno = { version = ">=0.1.0", path = "../crates/sceno" }
 sceno-backdrops = { version = ">=0.1.0", path = "../crates/sceno-backdrops" }
-scenomise = { version = ">=0.1.0", path = "crates/cambium/scenes/scenomise" }
+scenomise = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 scenotime = { version = ">=0.1.0", path = "../crates/scenotime" }
-scenograph = { version = ">=0.1.0", path = "crates/cambium/scenes/scenograph" }
+scenograph = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 # The remaining families absorbed 2026-07-23. Consumers keep using
 # `<dep>.workspace = true`, so only this block knows where each one lives.
 # The identity tier lives in merely-made/dramatis since DR-D (dramatis repo
@@ -143,6 +119,7 @@ esp-testkit = { version = "0.1.0", git = "https://github.com/merely-made/distill
 # The projection contract, executed in duplicate (was graphshell-protocol;
 # renamed 2026-08-14 because the contract is the family's, not the portal's).
 chirograph = { version = ">=0.1.0", path = "../crates/chirograph" }
+curation = { version = ">=0.1.0", path = "../crates/curation" }
 # The card vocabulary chirograph re-exports and castellan wants without the wire.
 graphshell-client = { version = ">=0.1.0", path = "../crates/graphshell-client" }
 graphshell-endpoint = { version = "0.0.4", path = "../crates/graphshell-endpoint" }
@@ -209,21 +186,15 @@ gather = { package = "mere-gather", version = ">=0.0.1", git = "https://github.c
 genet-text = { version = ">=0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 illume = { version = ">=0.0.3", git = "https://github.com/merely-made/inker.git", branch = "main" }
 # ─── Landed from genet 2026-09-03 (platform boundary plan, P2) ──────────────
-# Workspace members, so path deps. None of the eleven may appear in
-# .cargo/config.toml's genet patch table: patching a git source at a path that
-# is also a workspace member is a hard lockfile collision.
-cambium = { version = ">=0.7.0", path = "crates/cambium/cambium" }
-cambium-rootstock = { version = ">=0.1.0", path = "crates/cambium/cambium-rootstock", default-features = false }
-mandrake = { version = ">=0.1.0", path = "crates/cambium/mandrake" }
-cambium-winit = { version = ">=0.4.0", path = "crates/cambium/cambium-winit" }
-cambium-a11y = { version = ">=0.3.0", path = "crates/cambium/cambium-winit-a11y" }
-cambium-web = { version = "0.1.0", path = "crates/cambium/cambium-genet-web-host" }
+# The toolkit comes from Cambium. Its Graphshell contracts resolve locally below.
+cambium = { version = ">=0.7.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
+cambium-rootstock = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main", default-features = false }
+mandrake = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 hest = { version = ">=0.3.0", path = "../crates/hest" }
-backstep = { version = ">=0.2.1", path = "crates/cambium/backstep" }
-control-tokens = { version = ">=0.1.0", path = "crates/cambium/control-tokens" }
-meristem = { version = ">=0.3.0", path = "crates/cambium/meristem" }
-sprigging = { version = ">=0.4.0", path = "crates/cambium/sprigging" }
-sheet-leaf = { version = ">=0.0.1", path = "crates/cambium/sheet-leaf" }
+backstep = { version = ">=0.2.1", git = "https://github.com/merely-made/cambium.git", branch = "main" }
+control-tokens = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
+sprigging = { version = ">=0.4.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
+sheet-leaf = { version = ">=0.0.1", path = "crates/views/sheet-leaf" }
 # The three engine adapters, unpublished, from merely-made/inker.
 scrying-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 graft-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
@@ -246,11 +217,12 @@ genet-static-dom = { version = ">=0.1.1", git = "https://github.com/merely-made/
 # projection and the surface admission vocabulary. Genet's P1 split it out as
 # `mere-surface-api` (genet 57bcc38fdae, platform boundary plan §9.3), leaving
 # `genet-host-api` at 0.2.0 as the raw engine half, which mere does not
-# consume. The plan moved it here on 2026-09-03; it is a workspace member now.
-mere-surface-api = { version = ">=0.2.0", path = "crates/system/surface-api" }
-workbench = { version = ">=0.2.0", path = "crates/cambium/workbench" }
-mere-view = { version = "0.1.0", path = "crates/cambium/mere-view" }
-mere-overmap = { version = "0.1.0", path = "crates/cambium/mere-overmap", default-features = false }
+# consume. The surface contract now lives in Cambium.
+# Renamed from `mere-surface-api` on 2026-12-07: nothing in it is Mere-specific.
+surface-api = { version = ">=0.3.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
+workbench = { version = ">=0.2.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
+mere-view = { version = "0.1.0", path = "crates/views/mere-view" }
+mere-overmap = { version = "0.1.0", path = "crates/views/mere-overmap", default-features = false }
 errand = { version = "0.4.0", git = "https://github.com/merely-made/errand.git", branch = "main" }
 # Errand's wire layer: one spec-faithful crate per protocol, published under
 # names that belong to the protocols' communities rather than to the engine
@@ -270,10 +242,8 @@ finger-protocol = { version = "0.1.1", default-features = false, features = [
 ] }
 netfetcher = { version = "0.1.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
 # ─── Landed from genet 2026-09-03 (platform boundary plan, P3) ───────────────
-# Workspace members, so path deps. None of these may appear in
-# .cargo/config.toml's genet patch table.
-pelt-core = { path = "ports/pelt/core" }
-tabard = { version = "0.0.2", path = "crates/system/tabard" }
+# Tabard ships with the controls that use its measures.
+tabard = { version = "0.0.2", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 mere-lanes = { version = "0.1.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 
 # Genet crates the landed ports reach. In genet these were relative paths into
@@ -293,7 +263,7 @@ genet-presenter = { version = ">=0.2.0", git = "https://github.com/merely-made/g
 genet-winit = { version = ">=0.2.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 genet-scripted = { git = "https://github.com/merely-made/genet.git", branch = "main", default-features = false }
 document-session-api = { version = ">=0.1.2", git = "https://github.com/merely-made/genet.git", branch = "main" }
-cambium-desktop = { version = ">=0.1.0", path = "crates/cambium/cambium-genet-winit-host" }
+cambium-desktop = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 genet-runtime = { git = "https://github.com/merely-made/genet.git", branch = "main" }
 script-engine-api = { version = ">=0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 # Deterministic maths for scripted rules (Scenograph editor plan, SE40, SE93). No
@@ -322,7 +292,7 @@ netrender = { version = ">=0.2.0", git = "https://github.com/merely-made/netrend
 paint_list_api = { version = ">=0.2.0", git = "https://github.com/merely-made/netrender.git", branch = "main" }
 paint_list_render = { version = ">=0.2.0", git = "https://github.com/merely-made/netrender.git", branch = "main" }
 
-uxtree = { version = ">=0.1.0", path = "crates/forme/uxtree" }
+uxtree = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 
 platen = { version = "0.0.1", path = "crates/platen/platen" }
 site-model = { package = "gemot-site", version = "0.1.0", git = "https://github.com/merely-made/gemot.git", branch = "main" }
@@ -475,8 +445,6 @@ sha2 = "0.11"
 
 # Moved to this workspace in P3 slice 1 (D36, D37).
 ux-events = { path = "crates/system/ux-events" }
-pelt-desktop = { path = "ports/pelt/desktop", default-features = false }
-tabard-workshop = { path = "ports/tabard/workshop" }
 
 [workspace.lints.rust]
 unsafe_code = "warn"
@@ -490,17 +458,10 @@ undocumented_unsafe_blocks = "warn"
 too_many_lines = "warn"
 
 [patch."https://github.com/merely-made/graphshell.git"]
-mere-surface-api = { path = "crates/system/surface-api" }
-cambium = { path = "crates/cambium/cambium" }
 incipit = { path = "crates/incipit" }
-scenograph = { path = "crates/cambium/scenes/scenograph" }
-scenomise = { path = "crates/cambium/scenes/scenomise" }
-backstep = { path = "crates/cambium/backstep" }
-meristem = { path = "crates/cambium/meristem" }
-sprigging = { path = "crates/cambium/sprigging" }
-sheet-leaf = { path = "crates/cambium/sheet-leaf" }
-workbench = { path = "crates/cambium/workbench" }
+sheet-leaf = { path = "crates/views/sheet-leaf" }
 chirograph = { path = "../crates/chirograph" }
+curation = { path = "../crates/curation" }
 graphshell-client = { path = "../crates/graphshell-client" }
 graphshell-endpoint = { path = "../crates/graphshell-endpoint" }
 hest = { path = "../crates/hest" }
@@ -516,13 +477,13 @@ vector-sheet = { path = "../crates/vector-sheet" }
 # Published producer contracts share the host workspace's concrete types.
 sceno = { path = "../crates/sceno" }
 scenotime = { path = "../crates/scenotime" }
-scenograph = { path = "crates/cambium/scenes/scenograph" }
-scenomise = { path = "crates/cambium/scenes/scenomise" }
+scenograph = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
+scenomise = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
 graphshell-endpoint = { path = "../crates/graphshell-endpoint" }
 incipit = { path = "crates/incipit" }
 chirograph = { path = "../crates/chirograph" }
-mere-surface-api = { path = "crates/system/surface-api" }
-cambium = { path = "crates/cambium/cambium" }
+mere-surface-api = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
+cambium = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
 # The custody contract and resident use the same OS peer fact types.
 peer-facts = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
 # Registry custody clients and Git-hosted Djinn share the same door types.

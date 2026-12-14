@@ -42,7 +42,7 @@ use crate::session_loop::{SessionLoopError, SessionSummary, serve_admitted_sessi
 /// `poll_interval` sets the idle read timer. When it expires, the session
 /// polls the endpoint again as soon as the executor schedules it. The endpoint's
 /// own watcher keeps its own schedule.
-pub async fn serve_admitted_session_notifying<E, S, F, N>(
+pub async fn serve_admitted_session_notifying<E, S, F, N, RF>(
     session: &mut AdmittedSession<S>,
     authority: &SessionAuthority,
     revocations: &RwLock<RevocationLedger>,
@@ -62,7 +62,8 @@ where
     <E as IntentSink>::Error: Display,
     <E as ProjectionNoticeSource>::Error: Display,
     S: AsyncRead + AsyncWrite + Unpin,
-    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, String>,
+    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, RF>,
+    RF: Into<chirograph::CarrierFailure>,
     N: Fn() -> u64,
 {
     serve_admitted_session_with(
@@ -81,7 +82,7 @@ where
 }
 
 /// Serve a notifying session while checking the owner's live lease before dispatch and replies.
-pub async fn serve_admitted_session_notifying_checked<E, S, F, N, L>(
+pub async fn serve_admitted_session_notifying_checked<E, S, F, N, L, RF>(
     session: &mut AdmittedSession<S>,
     authority: &SessionAuthority,
     revocations: &RwLock<RevocationLedger>,
@@ -102,7 +103,8 @@ where
     <E as IntentSink>::Error: Display,
     <E as ProjectionNoticeSource>::Error: Display,
     S: AsyncRead + AsyncWrite + Unpin,
-    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, String>,
+    F: FnMut(&mut E, ResumeRequest) -> Result<ResumeReply, RF>,
+    RF: Into<chirograph::CarrierFailure>,
     N: Fn() -> u64,
     L: Fn(&E) -> bool,
 {

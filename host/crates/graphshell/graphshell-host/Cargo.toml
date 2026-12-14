@@ -138,6 +138,7 @@ board-gpu = ["board", "cartography/gpu"]
 # D68): MereHost, the handler registry, the session item and the resident
 # view. Native and wasm alike.
 mere-host = [
+    "dep:eidetic",
     "dep:periplus",
     "dep:incipit",
     "incipit/view",

@@ -20,6 +20,11 @@ pub struct Showing {
     pub instance: String,
 }
 
+mod parts;
+use parts::Witness;
+pub use parts::{DocumentParts, FrozenParts, SourceLayout};
+
+#[derive(Clone)]
 pub struct Revision {
     pub showing: Showing,
     pub working: Source,
@@ -30,6 +35,10 @@ pub struct Revision {
 
 pub trait Producer {
     fn snapshot(&self) -> Result<Revision, String>;
+    /// True for an unsaved owned facet or asset edit at the same generation.
+    fn metadata_dirty(&self) -> bool {
+        false
+    }
     /// Interpret the frozen source only; never resolve effects on open.
     type ReadOnly;
     fn historical(&self, kept: &Historical) -> Result<Self::ReadOnly, String>;
@@ -65,15 +74,25 @@ pub fn capture<A: Authority>(
     if revision.showing != *showing {
         return Err("document changed before capture".into());
     }
-    let dirty = !matches!(revision.baseline, Baseline::SameAsWorking);
+    let dirty = producer.metadata_dirty() || !matches!(revision.baseline, Baseline::SameAsWorking);
     if !triggers.due(reason, dirty, elapsed_ms) {
         return Ok(None);
     }
-    let digest = revision.working.digest()?;
+    let witness = Witness::new(
+        &revision.working,
+        &revision.baseline,
+        &revision.owned_facets,
+        &revision.assets,
+    )?;
     let selected = owner.select(revision)?;
     selected.validate()?;
     if selected.binding != showing.binding
-        || selected.working.digest()? != digest
+        || Witness::new(
+            &selected.working,
+            &selected.baseline,
+            &selected.owned_facets,
+            &selected.assets,
+        )? != witness
         || !owner.current(showing)
     {
         return Err("capture belongs to a different document revision".into());
@@ -100,6 +119,9 @@ impl Revision {
         Ok(capture)
     }
 }
+#[cfg(all(test, feature = "native"))]
+mod reopen;
+
 #[cfg(test)]
 mod tests {
     use super::*;

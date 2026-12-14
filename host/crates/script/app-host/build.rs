@@ -28,6 +28,9 @@ const GUESTS: &[(&str, &str, &[&str])] = &[
         &[
         ],
     ),
+    // The projection-relay test guest (hosting relay P4) serves the session
+    // it imports through graphshell-endpoint's relay.
+    ("guest-relay", "relay_guest.wasm", &[]),
     // The settings test guest (capability door K1, D22) runs settings-wit's
     // call script over the imported settings interface.
     (
@@ -64,6 +67,39 @@ fn materialize_wit() {
     let staged = target_dir.join(format!("world.wit.{}.tmp", std::process::id()));
     std::fs::write(&staged, &wanted).expect("stage the WIT world");
     std::fs::rename(&staged, &target).expect("place the WIT world");
+}
+
+/// The repository the guests name the contract crates by.
+const CONTRACT_GIT: &str = "https://github.com/merely-made/graphshell.git";
+
+/// The contract crates a guest may pull from [`CONTRACT_GIT`].
+const CONTRACT_CRATES: &[&str] = &[
+    "chirograph",
+    "graphshell-endpoint",
+    "hest",
+    "sceno",
+    "scenotime",
+    "script-wire",
+    "script-witgen",
+];
+
+/// Each contract crate in this checkout, by name and path, found beside
+/// graphshell-endpoint's own directory.
+fn contract_crates() -> Vec<(&'static str, String)> {
+    let wit = std::env::var("DEP_GRAPHSHELL_ENDPOINT_WIT")
+        .expect("graphshell-endpoint's build metadata names its wit directory");
+    let Some(crates) = Path::new(&wit).parent().and_then(Path::parent) else {
+        return Vec::new();
+    };
+    CONTRACT_CRATES
+        .iter()
+        .filter_map(|&name| {
+            let dir = crates.join(name);
+            dir.join("Cargo.toml").exists().then(|| {
+                (name, dir.display().to_string().replace('\\', "/"))
+            })
+        })
+        .collect()
 }
 
 fn main() {
@@ -106,6 +142,15 @@ fn build(root: &Path, dir: &str, artifact: &str, watch: &[&str]) {
         "wasm32-wasip2",
         "--release",
     ]);
+    // A guest names the contract crates by git; build it against the ones in
+    // this checkout, so a branch that changes the contract tests its guests
+    // against that change and not against `main`.
+    for (name, path) in contract_crates() {
+        println!("cargo::rerun-if-changed={path}/src");
+        cmd.arg("--config").arg(format!(
+            "patch.'{CONTRACT_GIT}'.{name}.path='{path}'"
+        ));
+    }
     for (key, _) in std::env::vars() {
         // Keep the caller's cache/config boundary and resource limit.
         if key == "CARGO_HOME" || key == "CARGO_BUILD_JOBS" {

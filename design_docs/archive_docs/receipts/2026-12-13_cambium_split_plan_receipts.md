@@ -1,7 +1,7 @@
-# Cambium split: local rehearsal
+# Cambium split: rehearsal and live cut
 
-[Plan](../../cambium_docs/implementation_strategy/2026-12-13_cambium_split_plan.md).
-These are isolated trial results. The synthetic commits are not Graphshell releases.
+[Plan](../2026-12-14/2026-12-13_cambium_split_plan.md).
+The initial isolated trials used synthetic commits. Live revisions are identified separately below.
 
 ## 2026-12-13: integration and export
 
@@ -98,3 +98,154 @@ home were not switched to rehearsal revisions.
   commit map stay there. These are rehearsal objects, not publishable tips.
   The full host, native window, browser and eight application build/test
   suites were outside this dependency rehearsal.
+
+## 2026-12-13: application builds after retirement
+
+The first pass built 30 of 37 groups unchanged. Seven passed only after
+diagnostic edits: resident, reservoir, caller-owned embed, Cleromancy,
+Turnstone with `full-services`, Hocket and standalone Isomere with `host`.
+Cleromancy and Hocket each exposed a second error during retries. The
+original failures and patches remain in
+`Code/testing/graphshell/cambium-split/builds/`.
+
+The rerun used one set of ten local Git revisions, with all six file edits
+committed before resolving the first root. Cambium stayed at `1506452415`.
+Distillery, Retinue, Knot Editor and merelyllc.com kept their original
+post-retirement revisions. The five incremental bundles restored onto the
+original kit reproduced the tested trees and all six edited blobs.
+
+| Rehearsal repository | Corrected tip | Change |
+| --- | --- | --- |
+| Graphshell | `7fb17a51f8` | Return a local refusal for the unsupported owner session plane. |
+| Turnstone | `c4049f7071` | Supply Murm's 600-second redial ceiling for this run, without deciding a permanent setting. |
+| Cleromancy | `231c12a4d5` | Carry Tabard measures through resolution and presentation. |
+| Woodshed | `c188cf6124` | Use the audio backend's default block size and carry Tabard measures in Hocket. |
+| Isocosm | `10833353e5` | Patch Isomere's registry dependency to Genet so both users share `document-session-api` 0.3.0. |
+
+- **37/37 passed on the first attempt**, repeating the same
+  `cargo build --offline --message-format=json-render-diagnostics` commands
+  on Windows x86-64 MSVC and wasm32, dev profile, `CARGO_PROFILE_DEV_DEBUG=0`
+  and `CARGO_INCREMENTAL=0`. Warnings remain.
+- All 24 roots (Cambium, Graphshell host and 22 consumer roots) started
+  without locks. After normalizing the changed Git revisions, all resolved
+  package records, checksums and dependency edges matched the prior graphs.
+  The comparison used the corrected single-source graph for Isomere and
+  the original graphs elsewhere. Cambium resolved eight Graphshell contract
+  packages and no host packages.
+- Verified 38 Windows executable outputs across 37 names, counting both
+  Turnstone configurations. Five browser modules passed `wasm-bindgen`
+  0.2.129 with `--target web`: Graphshell, its physics worker, Woodshed,
+  Redshank and the repository graph. Checked five WASI fixture binaries
+  including the projection relay.
+- Local matrix, commands, diagnostics, output digests, lock comparisons
+  and bundle links: `Code/testing/graphshell/cambium-split/corrected/RESULTS.md`.
+  These are build and link results for the recorded inputs, not runtime
+  tests, a rerun of the test suites or a build of current publication tips.
+
+## 2026-12-13: hosting contract merge on Graphshell main
+
+Integrated `34585392` into `613759a9`, before the curation lift or export.
+All 100 view paths followed the move. Compared with main, only the example
+harness's scenario path changed inside those files. The four package names
+are unchanged. Both surface package names resolve locally at 0.3.0.
+The re-export let a Rust caller exchange `SettingValue` and `SurfaceDescriptor`
+between the two names without conversion. Substituting the previous
+independent `mere-surface-api` library produced two type mismatches.
+
+- The first host build caught three obsolete `String` signatures on the
+  new document review endpoint. After adapting them, paired review passed.
+  The owner-route test sent `Close`, received a refusal with the original
+  request ID and `beyond = false`, then read through that same route.
+- Cambium's count assertion still expected 401 tokens. Main's compass
+  change added `scope-controls-trail`; recounting the sheets found 402
+  distinct names. Updated the expectation and reran the host suite.
+- `cargo test --workspace --all-features` in the contract root: 456 passed.
+  The selected host library suite across 12 packages passed 1,358 tests,
+  including 373 resident and 501 Cambium tests. Scenomise's scene document
+  and span edit integration tests passed six more.
+- `cargo test --manifest-path host/Cargo.toml -p app-host -p settings-wit --tests`:
+  19 passed, including one settings unit test also in the library run.
+  The Wasm guest hosting another guest matched the native transcript.
+  Across these runs 1,838 distinct tests passed; four were ignored.
+- Cambium checked by default and with `frozen-table`. Normal/build trees
+  included `graphshell-client` only with that feature; Incipit remains in
+  both. Cambium and `cambium-web` checked for `wasm32-unknown-unknown`.
+- `mere-resident` with `saved-views` linked `graphshell_native_host`,
+  `djinn`, `djinn-devices` and `mere-reservoir-view` on Windows. The earlier
+  37 application builds used the separate split rehearsal. Merge logs:
+  `Code/testing/graphshell/hosting-contract-merge/`.
+
+## 2026-12-14: contract lift
+
+The two Rust source blobs moved unchanged. The contract workspace passed
+with all features, including the subgraph wire tests, fold migration and
+version refusal. Incipit's all-feature tests exercised the old import path
+against the contract types. The Scenograph and Scenomise library tests and
+the app-host relay and settings tests passed. See
+`Code/testing/graphshell/cambium-split/main-rehearsal/` for local checks.
+
+## 2026-12-14: live export and overlap
+
+- Exported Graphshell `4b92e20bc7`, reconciled the Rootstock test parent,
+  and checked all 1,012 selected paths, modes and blobs before relocation.
+  Cambium `2ce7e873` passed 1,649 library tests (23 ignored), plus the scene,
+  span and component catalog integration checks. Native and wasm checks passed.
+  `3df74cbf` carries the Windows line-ending rules for four fixture files.
+- Graphshell `bebd951567` redirected incoming toolkit sources to its local
+  members. Consumer switches: turnstone `081cd83cb0`, knot-editor `f9b0649be2`, cleromancy `9d30afd510`, isocosm `d8d32aa3af`, woodshed `c8ad8f0377`, merelyllc.com `c6bf5f8bad`, retinue `f2faf77859`, distillery `517802bf84`.
+- The 22 application roots, Graphshell host and Cambium resolved with
+  one source per shared package at the overlap. Local checks and source
+  mappings: `Code/testing/graphshell/cambium-split/main-rehearsal/`.
+- All 37 application groups passed `cargo check` across the handoff,
+  including the local Isocosm and Distillery candidates. These were compile
+  checks, distinct from the earlier linked rehearsal. The Matrix tests
+  passed after making resume refusal explicit. A test-only attested mesh
+  fixture restored Distillery's library tests and allocator residue proof
+  without changing production custody. Isocosm passed the all-feature,
+  all-target check and manifest hooks; its separate whole-tree hook
+  flagged three existing line-ceiling violations outside the change.
+
+### Retirement control
+
+- The resident, saved views, panel and relay checked against the public
+  toolkit. The relay, settings and shared curation type tests passed.
+  The host resolved 18 Cambium packages and all 12 local contracts.
+- Compared both host inputs to Scenomise's original Git blobs. Cartography
+  passed all three checkpoint tests. The frozen suite on the unmodified
+  `5496f5d8` archive and on the candidate each passed 25 of 28 tests with
+  Genet `95730592`. Test names and assertion messages match exactly:
+  `a_probe_can_reach_every_instance_by_carried_identity`,
+  `a_probe_resolves_an_instance_by_its_announced_name` and
+  `two_instances_sharing_a_name_stay_distinguishable`. The selectors use
+  `graphics-object` and `graphics-symbol`, which the resolved role table
+  does not include. Compare `original-coastal.log`, `coastal.log` and
+  `probe-control.json` in the local checks directory.
+
+### 2026-12-14: live cut complete
+
+Graphshell `1e65eaf9` consumes Cambium `3df74cbf`. The final consumer commits,
+after removing the temporary patches, were:
+
+| Repository | Revision | Independent roots |
+|---|---|---:|
+| turnstone | `98a4fd0e00` | 2 |
+| knot-editor | `0b3a3313c3` | 2 |
+| cleromancy | `097157ff36` | 2 |
+| isocosm | `47b601c826` | 6 |
+| woodshed | `7fdaa3a6aa` | 5 |
+| merelyllc.com | `a7822ce21a` | 2 |
+| retinue | `52782a77f9` | 1 |
+| distillery | `f240b26c9f` | 2 |
+
+All 164 declaration and registry-patch changes across 24 manifests preserve
+their other settings. Fresh resolution passed before and after redirect
+removal, then on the published tips. The 22 direct roots, Graphshell host,
+Cambium and three transitive roots each have one source per shared type.
+Uxtree now reaches wing integration via Cambium. The default toolkit tree
+excludes graphshell-client; `frozen-table` includes it. Neither includes
+Mere or Incipit.
+
+All 37 application groups passed `cargo check` again without redirects.
+These are native and wasm compile checks, distinct from the linked rehearsal.
+The pre-existing probe failures above and Isocosm's whole-tree ceiling
+findings remain. Both Isocosm fast-forwards preserved the staged diff.

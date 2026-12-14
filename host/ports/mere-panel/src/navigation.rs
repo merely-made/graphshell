@@ -359,11 +359,10 @@ impl State {
                 (
                     compass,
                     field,
-                    button("☰", |s: &mut State, _| {
+                    cambium::icon_button("⋯", "Graph menu", |s: &mut State, _| {
                         s.nav.menu = !s.nav.menu;
                         s.nav.sessions = false;
                     })
-                    .attr("aria-label", "Graph menu")
                     .attr("aria-expanded", self.nav.menu.to_string()),
                 ),
             )

@@ -48,6 +48,23 @@ async fn the_owner_window_reads_the_sessions_graph_and_writes_nothing() {
         IntentResult::Accepted
     );
     let mut route = fixture.routes.owner_route(&mere, None).await.unwrap();
+    // The inherited pipe has no session plane. Refusing Close is local and
+    // leaves the same route usable for the reads below.
+    let close = chirograph::wire::encode(&chirograph::CarrierRequest {
+        id: 17,
+        body: chirograph::CarrierRequestBody::Close,
+    })
+    .unwrap();
+    let answer = route.answer(&close).unwrap();
+    let chirograph::CarrierOutput::Response(response) = chirograph::wire::decode(&answer).unwrap()
+    else {
+        panic!("expected a response to Close");
+    };
+    assert_eq!(response.id, 17);
+    let failure = response.body.unwrap_err();
+    assert_eq!(failure.kind, chirograph::FailureKind::Refused);
+    assert!(!failure.beyond);
+
     let offered: Vec<_> = route
         .describe()
         .projections

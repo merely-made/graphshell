@@ -20,14 +20,14 @@ mod native {
     use std::sync::mpsc;
     use std::time::Duration;
 
+    use crate::{
+        IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource,
+        ProjectionSource, ResumableProjectionSource,
+    };
     use chirograph::wire::ItemReader;
     use chirograph::{
         CarrierError, CarrierFailure, CarrierNotice, CarrierOutput, CarrierRequest,
         CarrierRequestBody, CarrierResponse, CarrierResponseBody,
-    };
-    use crate::{
-        IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource,
-        ProjectionSource, ResumableProjectionSource,
     };
 
     /// Serve discovery, snapshots, resources, and intents until the input
@@ -42,7 +42,7 @@ mod native {
         W: Write,
     {
         serve_with(endpoint, reader, writer, |_, _| {
-            Err("this endpoint does not support resume".into())
+            Err(String::from("this endpoint does not support resume"))
         })
     }
 
@@ -62,7 +62,9 @@ mod native {
         W: Write,
     {
         serve_with(endpoint, reader, writer, |endpoint, request| {
-            endpoint.resume(request).map_err(|error| error.to_string())
+            endpoint
+                .resume(request)
+                .map_err(|error| <E as ResumableProjectionSource>::failure(&error))
         })
     }
 
@@ -105,8 +107,11 @@ mod native {
             }
         });
         let mut writer = BufWriter::new(writer);
-        let mut resume =
-            |endpoint: &mut E, request| endpoint.resume(request).map_err(|error| error.to_string());
+        let mut resume = |endpoint: &mut E, request| {
+            endpoint
+                .resume(request)
+                .map_err(|error| <E as ResumableProjectionSource>::failure(&error))
+        };
         loop {
             match receive.recv_timeout(poll_interval) {
                 Ok(Ok(item)) => {
@@ -143,7 +148,7 @@ mod native {
         }
     }
 
-    fn serve_with<E, R, W, F>(
+    fn serve_with<E, R, W, F, RF>(
         endpoint: &mut E,
         reader: R,
         writer: W,
@@ -156,7 +161,8 @@ mod native {
         <E as IntentSink>::Error: Display,
         R: Read,
         W: Write,
-        F: FnMut(&mut E, chirograph::ResumeRequest) -> Result<chirograph::ResumeReply, String>,
+        F: FnMut(&mut E, chirograph::ResumeRequest) -> Result<chirograph::ResumeReply, RF>,
+        RF: Into<chirograph::CarrierFailure>,
     {
         let mut items = ItemReader::new(reader);
         let mut writer = BufWriter::new(writer);
@@ -182,9 +188,9 @@ mod native {
     fn parse_request(item: &[u8]) -> Result<CarrierRequest, CarrierResponse> {
         let invalid = |reason: String| CarrierResponse {
             id: 0,
-            body: Err(CarrierFailure {
-                message: format!("invalid carrier request: {reason}"),
-            }),
+            body: Err(CarrierFailure::refused(format!(
+                "invalid carrier request: {reason}"
+            ))),
         };
         chirograph::wire::decode::<CarrierRequest>(item).map_err(|error| invalid(error.to_string()))
     }
@@ -197,7 +203,7 @@ mod native {
     /// authenticated one, which is why they live here rather than in the
     /// shared dispatcher: an inherited pipe performs no key exchange, and no
     /// session survives the process.
-    fn dispatch<E, F>(
+    fn dispatch<E, F, RF>(
         endpoint: &mut E,
         request: CarrierRequest,
         resume: &mut F,
@@ -207,7 +213,8 @@ mod native {
         <E as ProjectionSource>::Error: Display,
         <E as PresentationSource>::Error: Display,
         <E as IntentSink>::Error: Display,
-        F: FnMut(&mut E, chirograph::ResumeRequest) -> Result<chirograph::ResumeReply, String>,
+        F: FnMut(&mut E, chirograph::ResumeRequest) -> Result<chirograph::ResumeReply, RF>,
+        RF: Into<chirograph::CarrierFailure>,
     {
         let session_plane = match crate::dispatch_common(endpoint, request, resume) {
             Ok(response) => return (response, false),
@@ -236,7 +243,7 @@ mod native {
         (
             CarrierResponse {
                 id,
-                body: body.map_err(|message| CarrierFailure { message }),
+                body: body.map_err(CarrierFailure::refused),
             },
             close,
         )
@@ -326,9 +333,7 @@ mod native {
                             )));
                         }
                         // The endpoint's own answer: the session is intact.
-                        return response
-                            .body
-                            .map_err(|failure| CarrierError::Refused(failure.message));
+                        return response.body.map_err(CarrierFailure::into_error);
                     },
                 }
             }
@@ -429,16 +434,16 @@ mod native {
         use std::io::{Cursor, Read};
         use std::time::Duration;
 
+        use crate::{
+            IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource,
+            ProjectionSource, ResumableProjectionSource,
+        };
         use chirograph::{
             CachePolicy, CapabilityProfile, CarrierNotice, CarrierOutput, CarrierRequest,
             CarrierRequestBody, CarrierResponse, CarrierResponseBody, EndpointDescriptor,
             IntentInvocation, IntentResult, ProjectionAck, ProjectionOffer, ProjectionRequest,
             ProjectionSession, ProjectionSnapshot, ProtocolVersion, ResourceRequest,
             ResourceResponse, ResumeReply, ResumeRequest, SessionOpen,
-        };
-        use crate::{
-            IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource,
-            ProjectionSource, ResumableProjectionSource,
         };
         use sceno::{Arrangement, Scene, Score, Spiral};
         use scenotime::{Revision, SceneEpoch, SceneSnapshot};

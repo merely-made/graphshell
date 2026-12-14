@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/chirograph",
+    "crates/curation",
     "crates/graphshell-client",
     "crates/graphshell-endpoint",
     "crates/hest",

@@ -344,16 +344,16 @@ mod tests {
             }
         }
 
-        fn snapshot(&mut self, _: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
-            Err("fixture has no projection".to_string())
+        fn snapshot(&mut self, _: ProjectionRequest) -> Result<ProjectionSnapshot, chirograph::CarrierFailure> {
+            Err("fixture has no projection".into())
         }
 
-        fn resource(&mut self, _: ResourceRequest) -> Result<ResourceResponse, String> {
-            Err("fixture has no resources".to_string())
+        fn resource(&mut self, _: ResourceRequest) -> Result<ResourceResponse, chirograph::CarrierFailure> {
+            Err("fixture has no resources".into())
         }
 
-        fn invoke(&mut self, _: IntentInvocation) -> Result<IntentResult, String> {
-            Err("fixture has no intents".to_string())
+        fn invoke(&mut self, _: IntentInvocation) -> Result<IntentResult, chirograph::CarrierFailure> {
+            Err("fixture has no intents".into())
         }
     }
 
