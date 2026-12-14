@@ -387,6 +387,32 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command
 area = "The stack"
 summary = "Browse and edit one command graph through search lists collections and relationships"
 
+[decisions."command-surfaces D4"]
+title = "Bindable interaction (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Bind interaction steps as well as operations and leave raw replay to input drivers"
+
+[decisions."command-surfaces D5"]
+title = "Everyday diagnostics (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Keep bounded redacted history locally and arm detailed capture and replay explicitly"
+
+[decisions."command-surfaces D6"]
+title = "Editable graph ownership (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Use Mere for editable relationships while retaining host authority and separate settings layers"
+amends = ["command-surfaces D3"]
+
+[decisions."command-surfaces D7"]
+title = "Optional steps (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Support optional steps and typed fallback values without assuming universal atomicity"
+amends = ["command-surfaces D2"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"

@@ -28,22 +28,48 @@ shortcut, omnibar or mod without reimplementing it for each.
 
   Links: area The stack · summary Browse and edit one command graph through search lists collections and relationships
 
+- **D4. Bindable interaction (Mark, 2026-12-14).** New.
+  “Make operations and interaction steps (focus, caret, drag, press, release) bindable. Keep raw samples recordable and replayable through input drivers. (Recommended)”
+  Mark's rationale: “i guess, i'd say think about playwright, diagnostics,
+  tracing, accessibility, ux... 2 makes sense to me, but being consistent
+  about how we do this has benefits in all these areas. what references
+  might we standardize our approach via?” See the reference model and C4.
+
+  Links: area The stack · summary Bind interaction steps as well as operations and leave raw replay to input drivers
+
+- **D5. Everyday diagnostics (Mark, 2026-12-14).** New.
+  “Keep a bounded local history of redacted steps and outcomes; explicitly arm detailed recording, snapshots and replay. (Recommended)”
+
+  Links: area The stack · summary Keep bounded redacted history locally and arm detailed capture and replay explicitly
+
+- **D6. Editable graph ownership (Mark, 2026-12-14).** Refines D3.
+  “1 my thought was that we could do something like, scripts, command
+  chains, functional command dag graphs/circuits, and make that a nested
+  graph within a sort of sandboxed wit/wasm/wasi thing, i think we talked
+  about this about servitor or something. hell, you could even do something
+  like spatial programming, using feeds, fields, and portals... but i think
+  it will require a better and more intuitive way to cultivate an understanding
+  of these interrelated and nested spaces with the additional runtimes of,
+  uh, physics and projections, i guess. there was also the presto reference!”
+  Option 1: Mere owns editable relationships and projections. Hosts own
+  live commands and grants. Separate personal, app, view and device layers.
+  The nested runtime and spatial design are questions, not implied by 1.
+
+  Links: area The stack · amends command-surfaces D3 · summary Use Mere for editable relationships while retaining host authority and separate settings layers
+
+- **D7. Optional steps (Mark, 2026-12-14).** Refines D2.
+  “if 3 is necessary, hmm, maybe. 2 sounds about right”
+  Option 2: authors can mark steps optional and supply fallback values.
+  Option 3, requiring every visual sequence to be atomic, is unnecessary.
+  A fallback handles a known missing result; it does not undo an effect.
+
+  Links: area The stack · amends command-surfaces D2 · summary Support optional steps and typed fallback values without assuming universal atomicity
+
 ## Open design questions
 
-- **Interaction granularity.** Mark, 2026-12-14: “i guess, i'd say think about playwright, diagnostics, tracing, accessibility, ux... 2 makes sense to me, but being consistent about how we do this has benefits in all these areas. what references might we standardize our approach via?”
-  Reading: make operations and interaction steps bindable, with raw samples
-  at the driver level for recording and replay. Decide whether raw events
-  should also be commands, or interaction steps restricted to tooling.
-- **Trace retention.** Decide between a bounded local redacted history with
-  separately armed captures, counters until armed, or persistent redacted
-  history. Recording a driver stream is distinct from replay permission.
-- **Graph authority.** D3 settles the experience. Decide whether editable
-  edges live in Mere with overlays, project existing stores with write-back,
-  or are portable graph documents. Preserve existing view intent and separate
-  device attention, application preferences and sharing policy.
-- **Sequence failure.** Decide whether to stop at first failure with partial
-  results, support explicit optional steps and defaults, or require an atomic
-  host. A script cannot make an external effect reversible.
+- **Nested spaces.** Which Presto reference applies? Where should a circuit
+  execute, when should space participate in computation, and how should
+  the editor expose nesting and multiple runtimes?
 - **Authoring and replacement.** Decide the relationship between visual
   authoring and source files, how far a mod may replace built-in surfaces,
   which icon tools ship, and whether a toolbar is unique or one of many.
@@ -102,6 +128,23 @@ extraction. Follow the packages across the split.
   recording exist but ActionDispatched takes a closed ActionId and is not a
   completion event. `host/crates/incipit/src/view.rs` already carries command
   choices in replicating view intent; attention remains local.
+
+- `eidetic/crates/servitor/src/run.rs` reduces recorded events. Its five
+  RunPhase variants are Ready, Awaiting, Paused, Reconciling and Terminal.
+  The older [graph behaviors plan](2026-10-28_graph_behaviors_plan.md)
+  describes deciding separately. Display the reducer's actual state.
+  `turnstone/src/resident_runs.rs` and its tests exercise the adapter.
+  GB1 identifies outstanding durable acknowledgement work; GB4 describes
+  advisory ProcedureGraphV1, not an implemented functional evaluator.
+- `crates/graphshell-endpoint/wit/world.wit` has parser and viewer guests,
+  not a command-circuit world. In `host/crates/script/mod-host/src/lib.rs`
+  the linker supplies WASI Preview 2, with a fresh context, memory limit and
+  epoch deadline per store. Admission, guest execution and host authority
+  are separate. These are reusable parts, not evidence that circuits run.
+- The [dynamics grammar plan](2026-10-28_dynamics_grammar_plan.md) leaves
+  spatial membership, overlap, nesting and boundary jitter open. Curation's
+  `crates/curation/src/fold.rs` describes presentation folds. Folding a view
+  cannot establish a sandbox or make an edge executable.
 
 ## Boundaries
 
@@ -193,16 +236,54 @@ Keep script-specific authority and existing restrictions on pack recursion.
 
 Add an optional, versioned result schema and value alongside completion;
 preserve unit results for existing commands. Bind downstream values only to
-successful, validated results, never to admission, queuing or display text.
+successful, validated results or explicitly marked D7 substitutes, never
+to admission, queuing or display text.
 Values retain disclosure limits across host and script boundaries. Extending
 a local result does not extend Chirograph's wire contract implicitly.
+
+**Failure policy (D7).** Check required dependencies and typed fallbacks
+before dispatch. A required failure stops dependent work and reports the
+completed prefix. An optional step names the recoverable outcomes it handles.
+Supply an explicit value of the output type or an absent value to an optional
+port. Mark the value as substituted in the inspector and trace. The default
+must itself be available and permitted. Never fabricate a host success,
+proceed on lost authority or treat cancellation as a recoverable miss.
+
+| Observation | What follows |
+| --- | --- |
+| Optional lookup has no match | Use the checked fallback, identify the source step and continue. |
+| Lookup would need a forbidden read | Respect the refusal. An optional wire conveys no authority. |
+| Confirmed edit, then a required step fails | Show what committed. Offer grouped undo or compensation only where the host declares support. |
+| Host disconnects after consequential dispatch | Suspend that run for reconciliation. Neither a fallback nor a replay can determine whether the effect happened. |
+| Host provides an atomic group | Confine commit or abort to that declared transaction. A group spanning independent hosts cannot claim this by composition. |
 
 **Done when:** construct, name, reopen, edit and run a sequence from the UI
 with a typed result consumed by another step. Reject invalid wiring before
 side effects. Exercise delayed results, cancellation, refusal after a
 successful step, permission loss and a provider replacement during execution.
+Reject an incompatible fallback before starting. Kill the caller after
+dispatch but before acknowledgement; reopening must not repeat the effect.
 
 ### C3. Library, settings and binding resolution
+
+**D6.** Mere persists the editable definitions and relationships. A host
+publishes a live projection of offers; joining by stable identity supplies
+current availability without copying grants into the graph. An edit is
+submitted to its owning layer and reprojected, never independently saved
+by the list, visual editor and graph browser. Keep any settings-store
+references to a graph revision distinct from the relationships it contains.
+
+| Layer | Examples of what the editor addresses |
+| --- | --- |
+| Personal | Collections, saved commands, icon preferences and portable recipes |
+| Application | Product-specific defaults, compatible providers and overrides |
+| View | An intentional arrangement for one view, distinct from the active focus |
+| Device | Hardware bindings, platform adaptations and device-local attention |
+
+Display the source layer, effective value and effect of clearing an override.
+Scope is not consent to sync. Replicate only what the existing movement
+policy admits. Importing an arrangement on another device cannot install a
+provider, acquire a grant or revive an armed recorder.
 
 Give each operation, provider, preset, sequence, widget, placement, surface,
 slot, binding and collection a stable key. Type the edges: implements, invokes,
@@ -245,7 +326,25 @@ the skipped observations. Distinguish origin (person, assistive technology,
 test, script) from route (driver, control action, direct request).
 One drag may have many updates but only one committed edit.
 
-Record the route, window and mount, control occurrence, semantic operation,
+**D4.** Register interaction steps with target roles, permitted phases and
+preconditions. A caret move takes a unit, direction and selection policy. A
+drag session has an owner and begin, update, commit or cancel steps. Expose
+these in the command library and binding editor. A release without a matching
+press must not affect an unrelated capture. Drivers translate raw samples to
+steps; during replay choose one entry level, then observe the lower levels
+rather than injecting the same operation twice.
+
+**D5.** Keep a bounded, device-local ring of redacted steps and outcomes.
+Redact before insertion, including free text, composition, URLs, argument
+values, secrets and private names. Show eviction and dropped events.
+Detailed recording, snapshots and replay each require explicit arming;
+display scope and an active indicator, offer stop and clear, and reopen
+disarmed. Trace inspection does not dispatch. Explicit driver replay uses
+a test context or fresh host checks for real actions. The local history
+is distinct from a durable effect journal: clearing it cannot make a
+previously dispatched request safe to send again.
+
+In the appropriate capture tier record the route, window and mount, control occurrence, semantic operation,
 resolved provider, binding decision, target revision, outcome and timings
 under a common trace. Use child spans for sequence steps and causal links
 for deferred effects. Explain where dispatch stopped, including ambiguous,
@@ -266,7 +365,9 @@ IME cancel and commit, stale focus, split panes and capture loss. Cover a
 button with an overlay: pointer testing must fail even when direct invocation
 succeeds. Break the accessible name and ensure the semantic test fails even
 when coordinates still work. Verify trace redaction with seeded sensitive
-values and a deferred operation that never completes.
+values and a deferred operation that never completes. Overflow the ring,
+clear it and restart. Check that no unarmed snapshots, raw samples or
+replays occur and that paired steps retain their original control.
 
 ### C5. Icons and recognizable custom commands
 
@@ -353,6 +454,85 @@ a reserved surface, request undisclosed state, smuggle a second action into
 one authorized click or retain access after unload. Verify a failed reload,
 an unsupported host, rollback and recovery without losing personal edits.
 
+### C8. Nested programs and their spaces
+
+**Reading from D6, not a new language ruling.** A command can have a
+program behind it. A chain is the linear case of a functional circuit.
+A script has declared ports even when its internals are opaque to the editor.
+A compound node exposes a small signature at its boundary. Opening it shows
+the definition or a particular invocation; make the distinction conspicuous.
+
+| Record | Identity and contents | What can change it |
+| --- | --- | --- |
+| Definition | Program ID, immutable revision, typed input and output ports, nodes, wires, fallback policy and referenced child revisions | An authored edit creates a new revision. |
+| Execution plan | Definition revision, resolved schemas, explicit data dependencies, effect order, required capabilities and resource bounds | Validation and lowering, not camera position or display order |
+| Instance | Parent run, call site, instance path, pinned revision, activation and step correlations, per-instance state | An admitted invocation, host results and cancellation |
+| Spatial observation | Source, coordinate frame, field or feed revision, tick or cursor, value and validity | A declared source publishes a new sample. |
+| Projection | View and instance path, visible members, folds, layout, selected time and overlays | Viewer edits; camera and focus remain local. |
+
+A Mere relation does not execute merely by existing. Lower only declared
+program nodes and typed wires. Resolve child signatures and expand their
+dependencies before detecting cycles, including those hidden across a
+boundary. Reject zero-delay cycles and recursive expansion without a bound.
+An event arriving on a later tick is a new activation, not a back edge in
+the current DAG. Give external effects an explicit ordering dependency.
+Reuse pure results only with matching input revisions, scope and authority.
+A redraw, a cache miss or an inspector request must never schedule a write.
+
+For resident execution use Servitor's run identity and gate at the host,
+rather than importing a scheduler into Hest. Keep the execution plan
+distinct from GB4's advisory guidance. Correlate requests by the existing
+(run ID, step, attempt, binding generation) tuple plus the instance path for
+inspection. A late reply to a replaced child must not complete its successor.
+Turnstone's existing resident log omits action payloads; do not treat it as
+a value cache. A resumable circuit needs an admitted checkpoint or must
+reacquire its inputs and revalidate before resuming. Local UI operations
+need not start a resident. Hosts retain their own command handlers. A command submitted by
+a guest is a request subject to live checks. Persist intent before a
+consequential dispatch and reconcile uncertainty on recovery. Parent and
+child receive only their own admitted scope. A circuit edit cannot change an
+already running version. A fresh version needs fresh checks.
+
+**Proposed spatial contracts, subject to the open questions.** A feed
+publishes ordered records with a source revision, cursor and gap indication.
+Declare whether the consumer needs every event or just the latest sample;
+an overflow cannot silently turn one into the other. A field samples a
+value or membership in a named frame at a particular simulation tick.
+A portal connects named boundary ports across instance paths with a type,
+direction and timing rule; navigation through a portal is a separate action.
+A portal carries neither a global object pointer nor an inherited grant.
+
+Treat the input event sequence, simulation tick, circuit activation and
+presented frame as different clocks. The inspector should label which
+sample an activation consumed and which frame first showed its result.
+For any executable region declare overlap precedence or combination, entry
+and exit policy, boundary tolerance and source of motion. Differentiate
+a document-space move from a camera move. Record the resolved membership
+transition, not a guess reconstructed later from screen coordinates.
+Keep projection-only responses separate from petitions that change truth.
+Use existing watch and cascade budgets for admitted resident watches;
+physics updates must not recursively drain a new cascade during rendering.
+
+**How to read a space.** Keep four questions answerable at any selection:
+Which definition is this? Which invocation and tick am I seeing? Why did
+this value change? What can it affect? Show the path from a source through
+port, transform and nested boundary to the consumer and any host request.
+A value can be pending, supplied, substituted, stale, redacted or absent;
+an invisible value isn't necessarily zero. A projected copy navigates back
+to the original identity. Distinguish editing, inspecting a live instance
+and viewing a recorded moment in labels, keyboard navigation and the
+accessibility tree, independently of color and motion.
+
+**Done when:** instantiate the same child twice under different scopes;
+observe independent runs and default substitutions. Edit the child while
+one run awaits a result. Demonstrate a trace from an outer input to the
+correct inner instance and back. Reject a hidden cycle, stale child schema
+and attempted privilege increase. Fold, pan, relayout and reopen the editor
+without an extra invocation. Repeat from a keyboard and a linear inspector
+without requiring spatial vision. Exercise feed gaps, simultaneous field
+membership, boundary jitter, cancellation and a portal to a closed instance.
+A display refresh at another rate must not duplicate an effect.
+
 ## Adoption and acceptance by owner
 
 The shared contract has to survive these different use cases. A row is a
@@ -394,3 +574,6 @@ examples. Update each adopting app's own settings and help at adoption.
 - 2026-12-14: Cross-stack design opened. Surveyed contracts, product
   dispatch paths, pack restrictions, UI and diagnostic seams. No
   implementation or runtime acceptance claimed.
+- 2026-12-14: D4 to D7 recorded. Extended binding, diagnostic, Mere and
+  failure contracts; distinguished executable circuits from advisory
+  procedures and view folds. Runtime work remains planned.
