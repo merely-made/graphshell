@@ -251,49 +251,36 @@ fn codicil_profiles_are_explicit_and_legacy_inputs_require_qualified_replay() {
                 );
             }
         }
-        for version in [1, 2] {
-            let id = if version == 1 {
-                save_typed_sealed(
-                    &mut store,
-                    None,
-                    &LegacyGraphCodicil(snapshot.clone()),
-                    Vec::<BlobSource>::new(),
-                    PrivacyClass::LocalOnly,
-                    graph_codicil_provenance(Timestamp(1)),
-                    TrustEnvelope::self_asserted(),
-                    Timestamp(1),
-                )
-                .await
-                .unwrap()
-            } else {
-                save_typed_sealed(
-                    &mut store,
-                    None,
-                    &V2GraphCodicil(GraphCodicil {
-                        snapshot: snapshot.clone(),
-                        facets: graph.facets().clone(),
-                        sessions: Vec::new(),
-                    }),
-                    Vec::<BlobSource>::new(),
-                    PrivacyClass::LocalOnly,
-                    graph_codicil_provenance(Timestamp(1)),
-                    TrustEnvelope::self_asserted(),
-                    Timestamp(1),
-                )
-                .await
-                .unwrap()
-            };
-            let input = load_profiled_graph_codicil_sealed(&mut store, None, id)
-                .await
-                .unwrap()
-                .unwrap();
-            assert_eq!(
-                input.placement, None,
-                "v1/v2 resource columns do not prove legacy or recorded placement"
-            );
-            assert_eq!(input.codicil.snapshot.resources, snapshot.resources);
-            ids.push(id);
-        }
+        // V2 carries resources but cannot attest to placement. Give it a
+        // distinct payload: a legacy address cannot hold the same bytes
+        // under both the current unqualified schema and the v2 schema.
+        snapshot.resources.push(PersistedResourceRecord {
+            canonical_iri: "urn:mere:v2-resource".into(),
+            facets: Vec::new(),
+        });
+        let id = save_typed_sealed(
+            &mut store,
+            None,
+            &V2GraphCodicil(GraphCodicil {
+                snapshot: snapshot.clone(),
+                facets: graph.facets().clone(),
+                sessions: Vec::new(),
+            }),
+            Vec::<BlobSource>::new(),
+            PrivacyClass::LocalOnly,
+            graph_codicil_provenance(Timestamp(1)),
+            TrustEnvelope::self_asserted(),
+            Timestamp(1),
+        )
+        .await
+        .unwrap();
+        let input = load_profiled_graph_codicil_sealed(&mut store, None, id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(input.placement, None);
+        assert_eq!(input.codicil.snapshot.resources, snapshot.resources);
+        ids.push(id);
         let listed = list_graph_codicils(&mut store).await.unwrap();
         for id in ids {
             assert!(listed.iter().any(|manifest| manifest.id == id));
@@ -333,11 +320,26 @@ fn save_then_open_round_trips_the_graph() {
 }
 
 #[test]
-fn legacy_v1_codicil_loads_and_imports_its_inline_metadata() {
+fn legacy_v1_codicil_is_listed_but_refused_without_changing_its_bytes() {
+    async fn contents(store: &InMemoryStore) -> Vec<(String, Vec<u8>)> {
+        let mut keys = store.list("").await.unwrap();
+        keys.sort();
+        let mut entries = Vec::new();
+        for key in keys {
+            let bytes = store.get(&key).await.unwrap().unwrap();
+            entries.push((key, bytes));
+        }
+        entries
+    }
+
     pollster::block_on(async {
         let mut store = InMemoryStore::default();
         let mut snapshot = sample_graph().to_snapshot();
         snapshot.nodes[0].is_pinned = true;
+        snapshot.resources.push(PersistedResourceRecord {
+            canonical_iri: "urn:mere:placement-control".into(),
+            facets: Vec::new(),
+        });
         let id = save_typed_sealed(
             &mut store,
             None,
@@ -351,12 +353,24 @@ fn legacy_v1_codicil_loads_and_imports_its_inline_metadata() {
         .await
         .unwrap();
 
-        let opened = open_codicil_as_session(&mut store, id)
-            .await
-            .unwrap()
-            .unwrap();
-        let (a, _) = opened.get_node_by_url("https://a.example").unwrap();
-        assert_eq!(opened.node_is_pinned(a), Some(true));
+        let before = contents(&store).await;
+        let listed = list_graph_codicils(&mut store).await.unwrap();
+        assert_eq!(listed.iter().map(|m| m.id).collect::<Vec<_>>(), [id]);
+
+        // D88: even a pinned node cannot qualify a bare snapshot for replay.
+        let refusal = format!(
+            "codicil {id} is in an old form this build does not read ({}); it is left as it is",
+            pandect::graph_codicil::BARE_SNAPSHOT
+        );
+        let Err(load) = load_profiled_graph_codicil_sealed(&mut store, None, id).await else {
+            panic!("the profiled reader accepted a bare snapshot");
+        };
+        assert!(load.to_string().contains(&refusal), "{load}");
+        let Err(open) = open_codicil_as_session(&mut store, id).await else {
+            panic!("the session reader accepted a bare snapshot");
+        };
+        assert!(open.to_string().contains(&refusal), "{open}");
+        assert_eq!(contents(&store).await, before);
     });
 }
 

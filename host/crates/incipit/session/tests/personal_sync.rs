@@ -56,9 +56,14 @@ async fn assertion_fixture() -> (PersonalGraphReplica<MemoryBackend>, String, St
         selection(),
     )
     .unwrap();
-    let mut peer =
-        PersonalGraphReplica::for_identity(MemoryBackend::new(), GRAPH, bob.clone(), roster, selection())
-            .unwrap();
+    let mut peer = PersonalGraphReplica::for_identity(
+        MemoryBackend::new(),
+        GRAPH,
+        bob.clone(),
+        roster,
+        selection(),
+    )
+    .unwrap();
     let seed = replica
         .author(vec![
             PersonalGraphEvent::AddNode {
@@ -482,6 +487,10 @@ async fn partitioned_graph_events_converge_and_retain_each_device_chronology() {
                 && b.access_records.len() == 2
                 && a.graph.projected_relations().count() == 1
                 && b.graph.projected_relations().count() == 1
+                // Projection can see the last write before either peer reports
+                // its completed round. Both receipts are part of convergence.
+                && alice_space.sync_status().sync_rounds > 0
+                && bob_space.sync_status().sync_rounds > 0
             {
                 break (a, b);
             }

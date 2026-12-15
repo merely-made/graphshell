@@ -49,7 +49,6 @@ pub enum EngineProfileBinding {
     GraphScoped,
 }
 
-
 /// The binding `manifest` carries; persona-scoped when none is stored.
 pub fn engine_profile_binding(manifest: &GraphSessionManifest) -> EngineProfileBinding {
     manifest
@@ -374,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pre_split_manifest_keeps_its_binding() {
+    fn a_pre_split_manifest_is_refused_by_name() {
         // Written before D43: the binding was a top-level manifest field.
         let legacy = format!(
             r#"{{
@@ -388,12 +387,26 @@ mod tests {
             fixture_session().as_uuid(),
             fixture_graph().as_uuid(),
         );
-        let manifest: GraphSessionManifest = serde_json::from_str(&legacy).unwrap();
+        let refusal = serde_json::from_str::<GraphSessionManifest>(&legacy).unwrap_err();
+        assert_eq!(
+            refusal.to_string(),
+            format!(
+                "in an old form this build does not read ({})",
+                pandect::manifest::HOST_FIELDS_AT_TOP_LEVEL
+            )
+        );
+    }
+
+    #[test]
+    fn extension_binding_round_trips_and_reset_omits_the_default() {
+        let mut manifest = GraphSessionManifest::new(fixture_session(), fixture_graph());
+        set_engine_profile_binding(&mut manifest, EngineProfileBinding::GraphScoped);
+        let bytes = serde_json::to_vec(&manifest).unwrap();
+        let mut manifest: GraphSessionManifest = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(
             engine_profile_binding(&manifest),
             EngineProfileBinding::GraphScoped
         );
-        let mut manifest = manifest;
         set_engine_profile_binding(&mut manifest, EngineProfileBinding::PersonaScoped);
         assert!(manifest.extension.is_empty(), "the default is not stored");
     }
