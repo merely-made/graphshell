@@ -402,6 +402,48 @@ area = "The stack"
 summary = "Use Opera Presto browser actions as the composition and binding reference"
 amends = ["command-surfaces D6"]
 
+[decisions."command-surfaces D9"]
+title = "Scope and acceptance (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Keep the full command surfaces scope and use the Turnstone zoom dial as an acceptance test"
+draws_on = ["command-surfaces D4"]
+
+[decisions."command-surfaces D10"]
+title = "Reading and context identity (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Give published readings stable keys and support inline and named reusable context rules"
+amends = ["command-surfaces D1"]
+
+[decisions."command-surfaces D11"]
+title = "Competing inputs (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Require explicit links and a receiver-defined rule for combining inputs"
+amends = ["command-surfaces D6"]
+
+[decisions."command-surfaces D12"]
+title = "Customize and undo (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Separate inspection from activation and undo one applied customization in its selected scope"
+amends = ["command-surfaces D3", "command-surfaces D6"]
+
+[decisions."command-surfaces D13"]
+title = "Instrument behavior (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Let admitted instruments own drawing and local interaction while hosts validate actions and require accessible equivalents"
+amends = ["command-surfaces D4"]
+
+[decisions."command-surfaces D14"]
+title = "Page zoom gesture (Mark, 2026-12-14)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Preview the existing Turnstone page zoom steps on the dial and apply once on release"
+amends = ["command-surfaces D9"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"
