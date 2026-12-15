@@ -444,6 +444,28 @@ area = "The stack"
 summary = "Preview the existing Turnstone page zoom steps on the dial and apply once on release"
 amends = ["command-surfaces D9"]
 
+[decisions."command-surfaces D15"]
+title = "Execution owner (Mark, 2026-12-15)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Evaluate typed circuits in the host with admitted script nodes and Servitor for resident runs"
+draws_on = ["graph-behaviors D2", "mod-projects D2"]
+amends = ["command-surfaces D6"]
+
+[decisions."command-surfaces D16"]
+title = "Spatial triggers (Mark, 2026-12-15)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Require an explicit transition and cause match before a spatial rule may request an action"
+amends = ["command-surfaces D15"]
+
+[decisions."command-surfaces D17"]
+title = "Nested editor (Mark, 2026-12-15)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Navigate nested programs in place or in linked panes with distinct edit inspection and replay modes"
+amends = ["command-surfaces D3", "command-surfaces D6"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"
