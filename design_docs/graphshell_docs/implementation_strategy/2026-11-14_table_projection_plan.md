@@ -1025,8 +1025,8 @@ Left from the headed pages (T4):
 
 - 2026-11-14 (at `a0469fc1`): the data grid exists. `cambium::data_grid` is a sticky header
   over virtualized, absolutely placed rows with header clicks for sorting
-  (`host/crates/cambium/cambium/src/grid.rs`), over `sprigging::GridSpec` and
-  `VirtualWindow` (`host/crates/cambium/sprigging/src/grid.rs`).
+  (`cambium/crates/cambium/cambium/src/grid.rs`), over `sprigging::GridSpec` and
+  `VirtualWindow` (`cambium/crates/cambium/sprigging/src/grid.rs`).
 - 2026-11-14: a dataset already discloses typed fields per occurrence:
   `ProjectionDataset.fields: BTreeMap<String, ProjectionFieldType>` with `Text`, `Number`
   and `Boolean`, and each occurrence's `values` (`scenograph/src/dataset.rs:25,79`).
@@ -1040,7 +1040,7 @@ Left from the headed pages (T4):
   does not follow it (D1).
 - 2026-11-14: an image can be offered per item as `PresentationCodec::ImageV1` with a
   content hash (`crates/chirograph/src/lib.rs:202`), and `cambium::external_texture`
-  composites a texture into a box (`host/crates/cambium/cambium/src/tags.rs:74`). No image
+  composites a texture into a box (`cambium/crates/cambium/cambium/src/tags.rs:74`). No image
   element helper was found in `tags.rs`, and the dataset has no media field type. Whether
   the layout engine decodes an image element was not checked.
 - 2026-11-14: Mere's design docs mention SHACL in twelve files; a tracked-file search found

@@ -1,0 +1,7 @@
+# Generated into .pre-commit-config.yaml by house hooks --local hooks.local.yaml.
+- id: port-boundaries
+  name: check contract and port boundaries
+  entry: python3 -B host/scripts/check_port_boundaries.py
+  language: system
+  pass_filenames: false
+  always_run: true

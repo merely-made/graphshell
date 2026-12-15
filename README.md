@@ -90,9 +90,14 @@ cargo test --workspace
 cargo check --workspace --all-targets --manifest-path host/Cargo.toml
 ```
 
-The hooks in `.pre-commit-config.yaml` (run with prek) are line-ceiling, responsa,
-clippy on both roots, clippy with `mere-view`'s query feature, and cargo deny's
-bans check on `host/` with `host/deny.toml`.
+Run `prek run port-boundaries --all-files` to repeat the mandatory commit
+check. The root contract graph, with all features, may import neither Cambium
+nor the host. The host may use Cambium; host libraries cannot import ports.
+Run `python3 -B host/scripts/test_check_port_boundaries.py` for regression tests.
+Cambium checks the other direction: it may use only this repository's top-level
+`crates/`. Add new contract APIs before migrating consumers and removing old ones.
+The [desktop window checks](https://github.com/merely-made/cambium#desktop-window-checks)
+now live with Cambium's smoke example.
 
 ## What is not here
 

@@ -421,7 +421,6 @@ scenomise = { git = "https://github.com/merely-made/cambium.git", branch = "main
 graphshell-endpoint = { path = "../crates/graphshell-endpoint" }
 incipit = { path = "crates/incipit" }
 chirograph = { path = "../crates/chirograph" }
-mere-surface-api = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
 cambium = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
 # The custody contract and resident use the same OS peer fact types.
 peer-facts = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }

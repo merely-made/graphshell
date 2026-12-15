@@ -4,8 +4,8 @@
 **Status**: design brief (with Mark). No code. It proposes a shape and lists the forks that
 are Mark's; nothing below the Rulings section is ruled. The representation work it frames is
 planned in the [primitive representations plan](../implementation_strategy/2026-11-14_primitive_representations_plan.md).
-**Code read**: `crates/sceno` (scene, score, subdivision), `host/crates/cambium/scenes/scenograph`
-(recipe, presentation rules, swatch, options), `host/crates/cambium/scenes/scenomise` (catalog,
+**Code read**: `crates/sceno` (scene, score, subdivision), `cambium/crates/cambium/scenes/scenograph`
+(recipe, presentation rules, swatch, options), `cambium/crates/cambium/scenes/scenomise` (catalog,
 families, matrix, document), `host/crates/canvas/cartography` (face, representation registry).
 Read at `b957d819`.
 

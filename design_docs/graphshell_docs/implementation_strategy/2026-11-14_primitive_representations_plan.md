@@ -632,7 +632,7 @@ face.
 ## Findings
 
 - 2026-11-14 (at `b957d819`): `RelationForm` is defined at
-  `host/crates/cambium/scenes/scenograph/src/presentation.rs:188` and no other file in the
+  `cambium/crates/cambium/scenes/scenograph/src/presentation.rs:188` and no other file in the
   repository names it.
 - 2026-11-14: `Mosaic`, `Partition` and `Setscape` are `Arrangement` variants
   (`crates/sceno/src/score/arrangements.rs:21`) whose structs carry their own frame:
