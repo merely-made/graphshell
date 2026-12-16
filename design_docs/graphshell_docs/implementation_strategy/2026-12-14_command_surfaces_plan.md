@@ -126,14 +126,17 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 ## Open design questions
 
 **Recommendations, not rulings, 2026-12-15.** D12 and D13 settle how to
-edit and interact. Four product choices remain:
+edit and interact. Four product choices remain. The recommendations were
+revised after review on 2026-12-15 and still await a ruling:
 
 | Question | Recommendation and consequence |
 | --- | --- |
-| What does a visual edit save? | One owner per definition. Edit personal definitions in Mere and project declarations in their source files. Review a diff against the revision opened. Changing a personal override never rewrites the package. |
-| How much may a provider replace? | Offer named slots for whole menus, palettes, inspectors and toolbars. The person assigns each provider. Keep trust, permission, window controls and a recovery route outside replaceable content. |
-| How many toolbars? | Protect one primary navigation row under Turnstone D34. Let other named bars dock independently and bind to different subjects. A tool for a pinned page must identify that page rather than borrow the active location. |
-| Which icon tools? | Offer selection, generation, import and composition with shapes, layers, theme colors and size previews. Hand freehand paths to an external editor. Editing a local mark does not extend the guest wire format. |
+| What does a visual edit save? | One owner per definition. Edit personal definitions in Mere and project declarations in their source files. Review a diff against the revision opened. Changing a personal override never rewrites the package. Move a definition between personal and project only by an explicit Promote or Fork, so two copies cannot drift apart. |
+| How much may a provider replace? | Offer named slots inside a surface so small changes from several providers stack. Keep replacement of a whole menu, palette, inspector or toolbar for bigger rewrites. The person assigns each provider. Keep trust, permission, window controls and a recovery route outside replaceable content. |
+| How many toolbars? | Protect one primary navigation row under Turnstone D34. This matches the single responsive row already on main, so a ruling here ratifies existing work. Let other named bars dock independently and bind to different subjects. A tool for a pinned page must identify that page rather than borrow the active location. |
+| Which icon tools? | Offer selection, generation and import first, with theme and size previews on Pictograph's existing glyphs. Defer composition with shapes and layers until people ask for it. Hand freehand paths to an external editor. Editing a local mark does not extend the guest wire format. |
+
+The 69 passing tests show the foundations are sound. None tests this plan.
 
 ## Findings
 
@@ -1135,3 +1138,6 @@ each adopting app's own settings and help at adoption.
 - 2026-12-15: D15 to D17 settle execution, spatial triggers and the nested
   editor. Corrected the field membership finding and identified where
   motion needs attribution before a rule can request an action.
+- 2026-12-15: Revised the four open recommendations after review: promote
+  or fork between scopes, slots inside a surface, the existing primary
+  row, and icon previews before a composer. None is ruled.
