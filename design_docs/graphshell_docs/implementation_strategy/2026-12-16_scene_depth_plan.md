@@ -1,0 +1,467 @@
+# Scenes with depth: flat scenes viewed at an angle, and spatial scenes
+
+**Status: plan, 2026-12-16.** Nothing here is built. D1 to D4 record the
+rulings. Two questions are [open](#open-questions).
+
+There are two kinds of scene, and a viewer offers whichever fits:
+
+- A **flat scene viewed with depth**. Positions are 2D. The view tilts, and
+  nodes rise by some fact about the graph: recency, distance from the focus,
+  number of links. The height belongs to the view and changes nothing stored.
+- A **spatial scene**. Positions have a real elevation, because the subject
+  has one. The first is a Cosmograph world: terrain drawn by isometer, with
+  the world's graph standing on it as upright cards that hills can hide.
+
+## Decisions
+
+- **D1. Both kinds (Mark, 2026-12-16).** New.
+  "I don't think that one is the correct solution for all situations. I think
+  that both make sense." Each is an option a view offers. Neither replaces
+  the plain flat view.
+
+  Links: area The stack · summary Offer tilted flat scenes and true spatial scenes as separate view options
+
+- **D2. Ground format (Mark, 2026-12-16).** New.
+  "1 if there is an existing open format that would work. Otherwise, why not
+  2 via the host contract/wit?" Option 1 was sending voxel blocks. One does
+  work: MagicaVoxel `.vox`, sent as tiles ([format](#the-ground)). The
+  in-process route through the host contract is therefore not needed, and
+  worlds on another machine can be shown in 3D too.
+
+  Links: area The stack · summary Send ground to viewers as content-hashed vox tiles
+
+- **D3. Placement (Mark, 2026-12-16).** New.
+  "Is there an argument for 2 for xr/ar/vr? Otherwise 1". Option 2 was a full
+  3D transform per item, option 1 an added height. XR does need a full 3D
+  pose, but one for the whole scene, held by the host that mounts it. Items
+  get an elevation ([reasoning](#xr)).
+
+  Links: area The stack · summary Give scene items an elevation and keep any full 3D pose at the mount
+
+- **D4. Things with no place (Mark, 2026-12-16).** New.
+  "Anchor, else list (Recommended)". A thing with no position of its own sits
+  over the places it is linked to. With no such link it goes in a list beside
+  the view, never at an invented spot.
+
+  Links: area The stack · summary Anchor placeless things over linked places and list the rest beside the view
+
+On the renderer Mark accepted any packaging (isometer in place, moved out, or
+published) and asked a different question: have we "essentially aggregated a
+lower quality renderer than if we forked or wrapped another as a lib". That is
+answered [below](#is-isometer-the-right-renderer) as far as the evidence goes.
+
+## Open questions
+
+1. **The second-consumer rule.** The projection grammar catalog defers
+   three-dimensional readings "until a real second consumer forces portable
+   depth semantics". Cosmograph is one real consumer. Either this plan's
+   ruling (D1) lifts the rule for elevation, or the `sceno` change waits for a
+   second. Recommended: lift it, since elevation is optional and a scene
+   without it serializes exactly as before.
+2. **The renderer, after the comparison.** S7 produces the same world drawn by
+   isometer and by two alternatives. Mark picks from the pictures.
+
+## Two heights that never mix
+
+| | View depth | Elevation |
+|---|---|---|
+| What it is | A reading of the graph | A fact about the subject |
+| Where it lives | The view's settings | The scene |
+| Who sets it | The person looking | The endpoint |
+| Sent over a carrier | Never | Yes |
+| Example | Recent pages stand taller | This site is on a hill |
+
+Invariants:
+
+- A view never writes view depth into a scene, a score, a hold or a file of
+  positions. Only the choice of reading is saved.
+- `(x, y)` is the same in every mode. Switching mode moves the camera only.
+- View depth is not applied in the spatial mode, where it would read as
+  elevation. The control is disabled there and says why.
+- A mode that cannot run falls back to flat, with the reason shown in the
+  pane. One pane falling back does not affect another.
+
+## View settings
+
+Illustrative. Lives in cartography, replacing `height_by_degree: bool` and the
+unused `ProjectionDimension`.
+
+```rust
+pub enum ViewMode { Flat, Tilted, Spatial }
+
+pub struct ViewDepth {
+    pub channel: Channel,      // saved by id, such as "rings.focus"
+    pub scale: DepthScale,
+    pub invert: bool,
+}
+
+pub enum DepthScale {
+    /// (value - base) * per_unit, clamped to 0..=cap.
+    Step { base: f32, per_unit: f32, cap: f32 },
+    /// The largest value reaches `max`; the rest in proportion.
+    Fit { max: f32 },
+}
+
+// Added to the per-pane Viewport:
+pub mode: ViewMode,
+pub depth: Option<ViewDepth>,
+```
+
+- **Usable channels** hold one number per node: `mass.*`, `depth.*`,
+  `rings.focus`, `weight.*`, `importance.*`, and `order.*` by rank. Kinds,
+  groups, pairs, distances between pairs, coordinates and edge subsets are
+  not heights, so the picker leaves them out.
+- **Distance from the focus** is `rings.focus` or `depth.focus`. With no focus
+  the channel is empty, every node stays down, and the pane says a focus is
+  needed.
+- **A node missing from the channel** stays at ground level and is marked as
+  having no value, so it does not read as a low one.
+- **Today's behaviour** becomes a preset: degree, `Step { per_unit: 16, cap: 80 }`.
+  `weight.degree` counts degree plus one, so that preset uses `base: 1`.
+- **Cost.** `channel_values` takes `&mut self` and may compute. Heights are
+  resolved once per graph or channel change into a map that `node_height`
+  reads, because billboards, folds and the GPU node tier all call it per node.
+- **Per view.** `height_by_degree` is canvas state today, so two panes on one
+  graph share it. Moving it to `Viewport` separates them.
+- **Saved.** Mode, channel id, scale, yaw and tilt go in the saved view record.
+  This takes over the open yaw and tilt item in the graph view curation plan.
+  An unknown channel id loads as no depth, with a notice.
+
+Turnstone's `ToggleIsometric` and `ToggleHeightByDegree` stay as commands that
+set these fields, so existing bindings and scripts keep working. New commands
+set the mode and the channel by id.
+
+## Elevation in `sceno`
+
+Illustrative. Each field is skipped when empty, so existing scenes keep their
+exact bytes.
+
+```rust
+// ProjectedItem and Space
+pub elevation: Option<f32>,     // scene units, up from the parent space
+// RoutedRelation
+pub elevations: Vec<f32>,       // empty, or one per point
+// Space
+pub role: SpaceRole,            // Scene (default) or Aside
+// ProjectedItem
+pub anchored_to: Vec<InstanceId>, // empty for a thing with its own place
+// ScoreItem
+pub elevation: Option<f32>,
+```
+
+- **Composition.** Going up the space chain:
+  `up_parent = space.elevation + space.transform.scale * up_child`. Yaw turns
+  about the vertical only. There is no tilt in the format.
+- **`None` and `Some(0.0)` differ.** `None` means the subject has no elevation
+  and the thing rests on the ground where it stands. `Some(0.0)` is sea level.
+- **Footprints stay 2D.** On the ground a footprint is the area occupied. An
+  upright card uses the same width and height, facing the camera.
+- **Regions** drape over the ground. They carry no elevation.
+- **Solvers** place `x` and `y` and pass elevation through. Dropping it from a
+  score would change placement, so `SCORE_VERSION` goes from 6 to 7. Holds
+  stay 2D: dragging a node moves it across the ground.
+- **scenotime.** Diffs and deltas carry the new fields. Transitions
+  interpolate elevation between two values, and cut when one side is `None`.
+  `SceneTables::pick(Vec2)` is unchanged and still answers flat views. A new
+  `space_to_world_up` composes elevation.
+- **Older readers.** These structs refuse unknown fields, so an older reader
+  rejects an item with an elevation instead of drawing it wrongly. The
+  endpoint sends elevation only to a viewer that asked for it, and otherwise
+  sends the same scene without it.
+- **`Aside`** marks a space laid out in its own panel. This is the list of
+  unplaced things. It is never drawn over the ground.
+
+Adding fields breaks every place that builds these structs by hand. A search
+finds `ProjectedItem {` in 67 Rust files and `RoutedRelation {` in 21, across
+graphshell, cambium, isocosm, cleromancy, woodshed and knot-editor.
+
+## The ground
+
+### Why `.vox`
+
+| Need | `.vox` |
+|---|---|
+| Published format with Rust support | Yes. The specification is public in an MIT repository (ephtracy/voxel-model). `dot_vox` 5.2.0 (MIT) reads and writes it, and isometer already reads it |
+| Enough materials | 255 colours. Isometer's terrain table holds 64 entries, one of them "unknown" |
+| Large worlds | One model is at most 256 cells a side, so the ground is cut into tiles |
+| Partial updates | Each tile is its own file with its own hash |
+| What a material is | Colour only. Names go in the index |
+
+Others looked at: the glTF voxel extension is an open proposal, unmerged
+(KhronosGroup/glTF 2496), and the 3D Tiles one that builds on it is a draft on
+a branch. OpenVDB is mature, but its Rust crate, `vdb-rs`, was last released in
+January 2024 and the format suits sparse volumes of numbers.
+
+The cost is size. `.vox` spends 4 bytes on each filled cell, where isometer
+holds 1 byte for every cell. Ground that fills the 8 MiB terrain budget can
+take up to 32 MiB as `.vox`, before any carrier compression. Tiles load
+nearest first, so a view can start before all of it arrives.
+
+### What is sent
+
+Illustrative. `PresentationManifest` gains `grounds`, keyed by space.
+
+```rust
+pub struct GroundOffer {
+    pub index: ContentHash,
+    pub byte_size: u64,
+    pub label: String,          // what a person is told this ground is
+}
+
+/// Versioned CBOR, like the other chirograph values.
+pub struct GroundIndex {
+    pub cell: f32,              // scene units per cell
+    pub origin: [i32; 3],       // lowest corner, in cells (x, up, y)
+    pub tile: u16,              // cells a side: a multiple of 8, at most 256
+    pub bounds: [[i32; 3]; 2],  // what this viewer was sent
+    pub materials: Vec<GroundMaterial>, // palette index 1 upward, at most 63
+    pub tiles: Vec<GroundTile>,
+}
+pub struct GroundMaterial { pub name: String, pub colour: [u8; 3], pub water: bool }
+pub struct GroundTile { pub at: [i32; 3], pub resource: ContentHash, pub bytes: u32 }
+```
+
+- **Carriage.** Tiles are ordinary resources. They use the existing `fetch` and
+  `chunk` calls and work over every carrier.
+- **Changes.** An edited tile gets a new hash and a new index. The viewer
+  fetches the tiles it lacks. `PresentationChange` gains `ReplaceGround`.
+- **Negotiation.** `PresentationCapability` gains `Elevation` and `Ground`. An
+  older provider cannot decode an unknown capability, so the viewer reads the
+  descriptor from `discover` first and sends them only to a provider whose
+  version knows them.
+- **Not source data.** The hosting contract says an endpoint discloses scenes
+  and never source data. A tile is a picture of the ground in voxels, prepared
+  for one viewer, with no simulation state in it.
+- **Disclosure.** Only cells the viewer's seat may know are written. Ground
+  ends in a sharp edge there (isocosm Presentation 7). A missing cell means
+  "not sent". The viewer never describes it as empty, and nothing in the index
+  hints at what was left out.
+- **Axes.** `.vox` is Z-up and scene `y` runs south. The writer and reader
+  share one conversion, tested on a lopsided tile so a mirror image fails.
+- **Bad input.** A tile over its declared size, off the grid, or using a colour
+  with no material is refused. Its area shows as missing, with a notice.
+
+### Cosmograph's side
+
+- **Position.** Every map shape (plane, ring, torus, sphere) is stored as a
+  rectangle of sites, and `Grid::at(site)` gives column and row. The site's
+  centre is `(column + 0.5, row + 0.5) * side`. The graph view uses a spiral
+  today and keeps it for the flat mode's own arrangement.
+- **Elevation.** The site's elevation condition, read through the world's
+  skeleton rules. `climate::height` computes height above water but is private.
+  It needs a public reading of elevation and water separately, so the sea can
+  be drawn at its own level.
+- **Wrapping worlds** are shown as their flat map. The edges that join are
+  marked, and a route crossing one is drawn as two labelled stubs, never as a
+  line across the whole map. A globe is not part of this plan.
+- **No terrain, or no grid.** A world without skeleton rules has no elevation.
+  It is offered flat, with that reason.
+- **Two levels.** *World ground*: each site as a block of cells at its
+  elevation, with water filled to its level. *Site ground*: the site's stored
+  volume (`Volume::paged_stored`), so past digging shows. Opening a site moves
+  between them. Each level is its own space.
+- **Anchoring.** A group, person or other placeless thing uses its direct
+  `holds`, `resides`, `in-region` or location links to disclosed places. One
+  place: above it, stacked with others there. Several: above their midpoint,
+  with a line to each. `anchored_to` is filled in, and the card is drawn as
+  anchored so it does not claim an exact spot. Kinship alone places nobody.
+- **Hidden places.** If a person's home is undisclosed, they go to the list as
+  "no place shown". The wording is the same whether a place exists or not.
+
+## Drawing a spatial scene
+
+Illustrative. A trait in graphshell's host, so the renderer can be swapped.
+
+```rust
+pub trait SpatialRenderer {
+    fn abilities(&self) -> Abilities;   // shadows, transparency, perspective...
+    fn set_ground(&mut self, ground: &dyn GroundSource);
+    fn frame(&mut self, view: &SpatialView, cards: &[Card], lines: &[Line])
+        -> Result<wgpu::TextureView, SpatialError>;
+    fn project(&self, at: [f32; 3]) -> Option<ScreenPoint>; // with depth
+    fn pick(&self, at: [f32; 2]) -> Option<SpatialHit>;
+}
+pub enum SpatialHit { Card(InstanceId), Ground { at: [f32; 3], material: u8 } }
+```
+
+| Layer | Work | State |
+|---|---|---|
+| netrender | Places the finished picture in the page | Exists |
+| Cambium | `TextureProducer` leaf that owns the picture's area and input | Exists |
+| isometer | Terrain, camera, depth, ground picks | Exists |
+| isometer | Upright image cards and lines that test against terrain depth | To build. Sprites are baked from bodies and glyphs are strokes, so neither takes a card image |
+| isometer | `.vox` tiles as a `BrickSource` | To build. The current loader reads the first model of a file |
+| graphshell host | The trait, the adapter, the card images | To build |
+| Turnstone | The `spatial` feature, mode switch, side list | To build |
+
+- **Cards** are painted by the existing card painter to textures on the shared
+  device, then drawn at one texture pixel per screen pixel so text stays sharp.
+  A focused or edited card lifts out as ordinary UI above the picture, and is
+  never hidden.
+- **Hidden cards.** Terrain hides them. The selected card and its neighbours
+  show an outline through terrain, as a setting that is on by default.
+- **Crowding.** Cards that overlap on screen collapse by the detail ladder:
+  card, then label, then dot.
+- **Camera.** The 2:1 dimetric view in quarter turns is the default (isocosm
+  Presentation 1). Free orbit and perspective are settings.
+- **Picking** takes the nearest of cards and ground. A ground hit selects the
+  site under it. Both produce the same `InstanceId` intents as a flat click,
+  and selection is shared with every other view of the scene.
+- **Without 3D.** The flat view and the side list come from the same snapshot,
+  hold every item, and allow every action. Keyboard order and screen reader
+  names come from the snapshot, so the picture never owns them. A place's
+  elevation is read out where it is disclosed.
+- **Failure.** No suitable device, lost device or memory refusal: flat view,
+  same selection, same centre, reason shown.
+
+**Packaging.** Graphshell's adapter takes isometer as a git dependency on
+isocosm's `main`, the family's usual form. Isometer's own workspace names no
+graphshell crate, so there is no cycle. It is marked `publish = false` and its
+own git dependencies would have to be on crates.io first, so publishing is
+possible later and not required here. Everything named above is already on wgpu
+30.0.2. Isocosm is MPL-2.0.
+
+## Is isometer the right renderer?
+
+For voxel ground, yes. For light and surfaces, it is behind.
+
+| | Isometer | General renderers |
+|---|---|---|
+| Voxel terrain in pages, traced directly | Yes | Would become meshes |
+| Exact pick of a cell | Yes | To build |
+| Runs on the app's device, as a Cambium leaf | Yes | kiss3d needed seven patches to draw inside our apps |
+| Sun, ambient and point lights | Yes | Yes |
+| Shadows, ambient occlusion, transparency, water | None drawn | kiss3d has them |
+| Image-based light, glTF, skinning | Not its purpose | kiss3d, Bevy |
+
+Isocosm case 22 asks for the lighting in that fifth row, so the gap is against
+our own list too. It can be closed inside isometer: it already builds an
+occlusion volume that no shader reads yet, and our kiss3d fork is still on disk
+as a source of technique.
+
+The field for forking or wrapping is thin. `rend3` is archived. `renderling`
+is active but last reached crates.io in September 2024. `bevy_pbr` 0.20.1 is
+the strongest. It is on wgpu 30 like us, and using it means running Bevy's app
+and world inside ours.
+kiss3d 0.47.0 is current, and Mark retired it here in favour of a native pass.
+
+This rests on reading code and release records. Nobody has compared pictures.
+S7 does, and the trait above keeps the answer cheap to act on.
+
+## XR
+
+Nothing for XR is built by this plan. D3 asked whether it changes the format:
+
+- **Two eyes and head tracking** are extra cameras. wgpu has had multiview on
+  Vulkan, Metal and DX12 since 28.0.0, and the `openxr` crate is maintained.
+- **Putting a world on a table or wall** needs a full 3D pose for the whole
+  scene. That belongs to the mount, beside size and clipping, because the
+  person places it and the endpoint never learns where.
+- **Tilting one card inside a scene** is the only case needing rotation per
+  item. No case calls for it yet. It could be added later as another optional
+  field, the way elevation is here.
+
+## Feature targets
+
+Dependencies: S3 needs S2. S4 needs S2 and S3. S5 needs S3. S6 needs S4 and S5.
+S7 needs S5. S1 stands alone.
+
+### S1. Flat scenes viewed with depth
+
+- Every usable channel can be chosen as height, in two panes on one graph, each
+  with its own choice.
+- The degree preset matches today's `node_height` for every node in a fixture
+  graph, including the cap.
+- Node bodies, fold stand-ins and the GPU node tier agree on height, and clicks
+  land on what is drawn.
+- Saving and reopening restores mode, channel, scale, yaw and tilt, with node
+  positions byte-identical before and after.
+- `height_by_degree` and `ProjectionDimension` are gone from the tree.
+- Screenshot of one graph by recency, by distance from focus and by degree.
+
+### S2. Elevation in the scene format
+
+- Scenes and scores without elevation serialize to the same bytes as before,
+  apart from the score version.
+- Round trips, diffs, deltas and transitions cover elevation on items, spaces
+  and relations, through nested and scaled spaces.
+- A relation whose elevations do not match its points is rejected by validation.
+- Every repository listed above builds against the new types.
+
+### S3. Ground over the contract
+
+- A world's ground goes out as index and tiles, comes back, and matches cell
+  for cell, over both an in-process and a remote carrier.
+- The same tiles open in MagicaVoxel the right way round.
+- One edit changes one tile's hash and refetches that tile only.
+- A viewer without the new capabilities gets the flat scene from the same
+  endpoint, and an older provider still opens.
+- Malformed, oversized and off-grid tiles are refused without a panic.
+
+### S4. Cosmograph worlds as spatial scenes
+
+- All four map shapes place every site at its grid position and elevation, with
+  joining edges marked.
+- Every graph node is placed, anchored or listed, and the three counts add up
+  to the node count.
+- Two seats with different knowledge get different ground, and a byte search of
+  the smaller one finds no tile, name or count from outside it.
+- World ground and site ground both open, and a dug site shows the digging.
+
+### S5. The 3D view
+
+- Isometer draws tiles, cards and lines behind `SpatialRenderer`. A test
+  renderer passes the same trait tests.
+- A hill in front of a card hides it, and the card returns when the camera
+  turns. A click on the hidden part picks the hill.
+- Card text at rest matches the flat view's text pixel for pixel.
+- Terrain stays inside the 8 MiB default budget, with the bytes sent recorded.
+
+### S6. Turnstone
+
+- A world offers flat, tilted and spatial. Selection, centre and actions carry
+  across all three.
+- The side list shows unplaced things with their links.
+- Every item and action is reachable by keyboard and named to a screen reader
+  with the spatial view open.
+- Forced device loss falls back to flat, with its reason, in that pane only.
+- Building without the `spatial` feature pulls in no isometer crate.
+- Screenshots of one world in all three modes.
+
+### S7. Renderer comparison
+
+- One world ground with cards, at the same camera and light, drawn by isometer,
+  our kiss3d fork and Bevy.
+- For each: the picture, frame time, memory, crates added, and what had to be
+  patched to run on our device.
+- The result goes to Mark, and the choice is recorded here.
+
+## Findings
+
+**2026-12-16, read from the code.**
+
+- `cartography/src/canvas/cartography.rs:459`: `node_height` is the only source
+  of height, `min(16 * degree, 80)` when `height_by_degree` is set.
+- `cartography/src/request.rs:113`: `ProjectionDimension` is set, and only
+  tests read it.
+- `cartography/src/canvas/types.rs:89`: `Viewport` holds yaw and tilt per pane.
+- `sceno/src/scene.rs`: items, spaces, relations, regions and backdrops refuse
+  unknown fields. `Scene` does not.
+- `chirograph/src/lib.rs:416`: resource chunks are at most 512 KiB.
+- `isocosm/shared/cosmograph/src/map/grid.rs:143`: `Grid::at` gives a site's
+  column and row. A sphere is six faces in a 3 by 2 layout.
+- `isocosm/shared/cosmograph/src/climate.rs:74`: `height` is private, and 0 for
+  a world without skeleton rules.
+- `isocosm/shared/isometer/crates/isometer-lens/src/lib.rs:132`: 64 terrain
+  materials, entry 0 meaning unknown.
+- `isocosm/shared/isometer/crates/isometer-mesh/src/bake/vox.rs:24`: `load_vox`
+  takes the first model and ignores scene transforms.
+- A search of isometer's WGSL found no shadow or ambient occlusion shading.
+
+**2026-12-16, checked online.** Release dates and licences from crates.io and
+GitHub. The glTF and 3D Tiles drafts and wgpu's changelog were read directly.
+Not checked: how any alternative looks on this scene.
+
+## Progress
+
+- 2026-12-16: plan written. Nothing built.

@@ -2202,6 +2202,30 @@ title = "Plan adopting the separate key-agreement lane (Mark, 2026-11-05)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-05_resident_split_plan.md"
 summary = "Key agreement moves onto Eidetic's GroupKeyLane and Murm's GroupKeySync under its own plan; roster reconciliation stays in Mere."
 
+[decisions."scene-depth D1"]
+title = "Both kinds (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md"
+area = "The stack"
+summary = "Offer tilted flat scenes and true spatial scenes as separate view options"
+
+[decisions."scene-depth D2"]
+title = "Ground format (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md"
+area = "The stack"
+summary = "Send ground to viewers as content-hashed vox tiles"
+
+[decisions."scene-depth D3"]
+title = "Placement (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md"
+area = "The stack"
+summary = "Give scene items an elevation and keep any full 3D pose at the mount"
+
+[decisions."scene-depth D4"]
+title = "Things with no place (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md"
+area = "The stack"
+summary = "Anchor placeless things over linked places and list the rest beside the view"
+
 [decisions."scenograph-editor D1"]
 title = "A rule's `states` is a set (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_scenograph_editor_plan.md"
