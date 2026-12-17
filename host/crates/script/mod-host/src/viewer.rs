@@ -13,11 +13,11 @@
 
 use authority_host::GRAPH_SNAPSHOT_AND_FACETS;
 use document_host::mod_loader::InstallRecord;
+use guest_sandbox::GuestStore;
 use vector_sheet::VectorSheet;
-use wasmtime::component::{Component, HasSelf};
 use wasmtime::Engine;
 
-use crate::{GuestState, Limits, MAX_DOCUMENT_BYTES, MAX_PAYLOAD_BYTES};
+use crate::{Limits, MAX_DOCUMENT_BYTES, MAX_PAYLOAD_BYTES};
 
 mod world {
     wasmtime::component::bindgen!({
@@ -25,22 +25,14 @@ mod world {
         world: "viewer-guest",
         exports: { default: async },
         imports: { default: async },
+        with: {
+            "mere:script/log": guest_sandbox::log,
+            "mere:script/caps": guest_sandbox::caps,
+        },
     });
 }
 use world::exports::mere::script::viewer as wit;
 use world::ViewerGuest;
-
-impl world::mere::script::log::Host for GuestState {
-    async fn log(&mut self, message: String) {
-        GuestState::log(self, message);
-    }
-}
-
-impl world::mere::script::caps::Host for GuestState {
-    async fn granted(&mut self) -> Vec<String> {
-        GuestState::granted(self)
-    }
-}
 
 /// The version byte of a viewer's scene payload (the sheet carries its own).
 pub const SCENE_VERSION: u8 = 1;
@@ -99,9 +91,8 @@ impl std::error::Error for ViewFailure {}
 
 /// One live `viewer-guest` instance; every call arms a fresh deadline.
 pub struct ViewerHost {
-    store: wasmtime::Store<GuestState>,
+    store: GuestStore<()>,
     bindings: ViewerGuest,
-    limits: Limits,
     title: String,
 }
 
@@ -121,16 +112,12 @@ impl ViewerHost {
         granted: Vec<String>,
         limits: Limits,
     ) -> wasmtime::Result<Self> {
-        crate::admit_bytes(bytes, record)?;
-        let component = Component::from_binary(engine, bytes)?;
-        let mut linker = crate::base_linker(engine)?;
-        world::mere::script::log::add_to_linker::<_, HasSelf<GuestState>>(&mut linker, |s| s)?;
-        world::mere::script::caps::add_to_linker::<_, HasSelf<GuestState>>(&mut linker, |s| s)?;
-        let mut store = crate::new_store(engine, granted, limits);
+        let (component, linker) = crate::admit(engine, bytes, record)?;
+        let mut store = crate::new_store(engine, granted, limits)?;
         let bindings =
-            pollster::block_on(ViewerGuest::instantiate_async(&mut store, &component, &linker))?;
-        let claim =
-            pollster::block_on(bindings.mere_script_viewer().call_describe(&mut store))?;
+            store.run(|store| ViewerGuest::instantiate_async(store, &component, &linker))?;
+        let viewer = bindings.mere_script_viewer();
+        let claim = store.run(|store| viewer.call_describe(store))?;
         if claim.graph_format != GRAPH_SNAPSHOT_AND_FACETS {
             wasmtime::bail!(
                 "the viewer reads '{}', not '{GRAPH_SNAPSHOT_AND_FACETS}'",
@@ -140,7 +127,6 @@ impl ViewerHost {
         Ok(Self {
             store,
             bindings,
-            limits,
             title: claim.title,
         })
     }
@@ -150,9 +136,14 @@ impl ViewerHost {
         &self.title
     }
 
+    /// Set the clock the guest reads: the pane's frame tick.
+    pub fn set_tick(&mut self, at: std::time::Duration) {
+        self.store.set_tick(at);
+    }
+
     /// The guest's captured `log` output, oldest first.
     pub fn logs(&self) -> &[String] {
-        &self.store.data().logs
+        self.store.logs()
     }
 
     /// Ask for a scene of `graph` (`mere.graph-snapshot-and-facets/json` bytes) at `width`.
@@ -167,13 +158,11 @@ impl ViewerHost {
                 graph.len()
             )));
         }
-        self.store.set_epoch_deadline(self.limits.epoch_deadline_ticks);
-        let result = pollster::block_on(self.bindings.mere_script_viewer().call_view(
-            &mut self.store,
-            graph,
-            wit::ViewAsk { width },
-        ))
-        .map_err(|trap| ViewFailure::Trapped(crate::first_line(&trap)))?;
+        let viewer = self.bindings.mere_script_viewer();
+        let result = self
+            .store
+            .run(|store| viewer.call_view(store, graph, wit::ViewAsk { width }))
+            .map_err(|trap| ViewFailure::Trapped(crate::first_line(&trap)))?;
         decode(result.map_err(ViewFailure::Refused)?)
     }
 }

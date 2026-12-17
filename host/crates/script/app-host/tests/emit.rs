@@ -16,7 +16,6 @@
 use std::path::PathBuf;
 
 use app_host::{ActionSink, AppScript, Refusal};
-use wasmtime::{Engine, StoreLimits};
 
 /// Where build.rs left the guest component.
 fn guest_component() -> PathBuf {
@@ -98,14 +97,13 @@ impl ActionSink for StubGate {
 }
 
 async fn attached(granted: Vec<&'static str>) -> AppScript<StubGate> {
-    let engine = Engine::new(&app_host::engine_config()).unwrap();
+    let engine = app_host::guarded_engine().unwrap();
     let mut script = AppScript::attach(
         &engine,
         &guest_component(),
         StubGate::new(granted),
         vec!["mere:script/actions".to_string()],
-        StoreLimits::default(),
-        None,
+        app_host::Budget::interactive(),
     )
     .await
     .expect("the guest instantiates");
@@ -117,14 +115,13 @@ async fn attached_bytes(
     bytes: &[u8],
     granted: Vec<&'static str>,
 ) -> AppScript<StubGate> {
-    let engine = Engine::new(&app_host::engine_config()).unwrap();
+    let engine = app_host::guarded_engine().unwrap();
     let mut script = AppScript::attach_bytes(
         &engine,
         bytes,
         StubGate::new(granted),
         vec!["mere:script/actions".to_string()],
-        StoreLimits::default(),
-        None,
+        app_host::Budget::interactive(),
     )
     .await
     .expect("the guest instantiates from supplied bytes");

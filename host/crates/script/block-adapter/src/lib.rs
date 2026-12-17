@@ -21,7 +21,7 @@ use vector_sheet::VectorSheet;
 #[cfg(feature = "guest")]
 mod guest;
 #[cfg(feature = "guest")]
-pub use guest::{GuestAdapter, GuestEngine, TURN_TICKS};
+pub use guest::{GuestAdapter, GuestEngine};
 
 /// One proposed edit to one row, as the pane shows it for review.
 #[derive(Clone, Debug, PartialEq, Eq)]

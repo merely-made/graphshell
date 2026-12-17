@@ -11,7 +11,7 @@ use super::{
     model::{Catalogue, Entry},
     now_ms,
 };
-use app_host::{ActionSink, AppScript, Refusal, Watchdog, guarded_engine};
+use app_host::{ActionSink, AppScript, Budget, Refusal, guarded_engine, watchdog};
 use personae::delegation::Issue;
 use personae::{IdentityProvider, InMemoryProvider};
 use insigne::SignedDelegationCertificate;
@@ -19,8 +19,6 @@ use serde::{Deserialize, Serialize};
 use servitor::delegation::root_certificate;
 use servitor::{AuthorityProvider, Cap, DelegationTable, Mode, Subject};
 use std::collections::BTreeSet;
-use std::time::Duration;
-use wasmtime::StoreLimitsBuilder;
 
 pub struct Sink {
     authority: DelegationTable,
@@ -142,16 +140,13 @@ pub fn run(
         ..Default::default()
     };
     let engine = guarded_engine()?;
-    let _watchdog = Watchdog::start(engine.clone(), Duration::from_millis(5));
+    let _watchdog = watchdog(&engine);
     let mut guest = AppScript::attach_blocking_bytes(
         &engine,
         component,
         sink,
         vec!["power:capsule-view".into(), "power:navigate".into()],
-        StoreLimitsBuilder::new()
-            .memory_size(64 * 1024 * 1024)
-            .build(),
-        Some(400),
+        Budget::interactive(),
     )?;
     guest.activate_blocking()?;
     for query in ["", "garden"] {
@@ -189,10 +184,7 @@ pub fn run(
         component,
         Sink::default(),
         Vec::new(),
-        StoreLimitsBuilder::new()
-            .memory_size(64 * 1024 * 1024)
-            .build(),
-        Some(400),
+        Budget::interactive(),
     )?;
     limited.activate_blocking()?;
     limited.on_event_blocking(

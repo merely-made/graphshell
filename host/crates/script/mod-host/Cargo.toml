@@ -17,7 +17,7 @@ path = "src/lib.rs"
 
 [features]
 # Run guests on Wasmtime's interpreter, Pulley, not its compiler (guest runtime plan D8).
-pulley = ["block-host/pulley"]
+pulley = ["guest-sandbox/pulley"]
 # The fixture guests this crate builds for its own tests, exposed to other crates' tests
 # (`mod_host::test_support`; engine split D121: the owner crate exposes it).
 test-support = []
@@ -26,8 +26,6 @@ test-support = []
 # The WIT world lives in this package; its build script publishes the directory to this
 # crate's build script as DEP_GRAPHSHELL_ENDPOINT_WIT. The crate itself is not used.
 graphshell-endpoint = { workspace = true }
-# The engine, watchdog and wasmtime version every guest host shares.
-block-host = { workspace = true }
 # The graph format a viewer reads, named once.
 authority-host = { workspace = true }
 # InstallRecord (pinning), the world check, the line diff and Quota, as the document world.
@@ -38,9 +36,12 @@ vector-sheet = { workspace = true }
 cbor-core = { workspace = true }
 serde = { workspace = true }
 toml = "1"
+# The engine, budget, WASI floor and blocking call every guest host shares.
+guest-sandbox = { workspace = true }
 wasmtime = "51"
-wasmtime-wasi = "51"
-pollster = "1"
+
+[build-dependencies]
+guest-build = { workspace = true }
 
 [dev-dependencies]
 # This crate's own tests load the fixture guests through `test_support`.

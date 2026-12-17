@@ -7,7 +7,7 @@
 //! DocumentScript component host (P2.1b).
 //!
 //! The native side of the `document-core` WIT world. It owns a Wasmtime engine +
-//! a per-instance `Store<ScriptHost>`, backs the `log` + `document-host.inspect`
+//! a per-instance [`guest_sandbox::GuestStore`], backs the `log` + `document-host.inspect`
 //! imports over a **live genet `ScriptedDom`** (via [`dom_view`]), and drives the
 //! per-turn `handle-event` contract (§10.2) with atomic, revision-checked `apply`
 //! (§10.3).
@@ -31,33 +31,13 @@ pub mod mod_loader;
 /// The `mod_loader` `WasmModRuntime` bridge (P2.4).
 pub mod runtime;
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
-
 use genet_scripted_dom::ScriptedDom;
+use guest_sandbox::{Budget, Floor, Guest, GuestStore, guarded_engine};
 use layout_dom_api::{LayoutDom, LayoutDomMut, LocalName, Namespace, QualName};
-use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder};
-use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
+use wasmtime::Engine;
+use wasmtime::component::{Component, HasSelf, Linker};
 
-/// The Pulley target for this machine's pointer width.
-#[cfg(all(feature = "pulley", target_pointer_width = "64"))]
-const PULLEY_TARGET: &str = "pulley64";
-#[cfg(all(feature = "pulley", target_pointer_width = "32"))]
-const PULLEY_TARGET: &str = "pulley32";
-
-/// The configuration every engine of this host starts from: Wasmtime's compiler, or, with the
-/// `pulley` feature, its interpreter (for a platform a compiler cannot serve).
-pub fn engine_config() -> Config {
-    #[allow(unused_mut)]
-    let mut config = Config::new();
-    #[cfg(feature = "pulley")]
-    config
-        .target(PULLEY_TARGET)
-        .expect("the pulley feature builds Wasmtime's Pulley target");
-    config
-}
+pub use guest_sandbox::engine_config;
 
 wasmtime::component::bindgen!({
     // The shared, runtime-neutral `mere:script` contract (one WIT, two runtimes:
@@ -72,6 +52,10 @@ wasmtime::component::bindgen!({
     // thread (plan §11.7-7). The other imports don't await — `async fn` is free there.
     exports: { default: async },
     imports: { default: async },
+    with: {
+        "mere:script/log": guest_sandbox::log,
+        "mere:script/caps": guest_sandbox::caps,
+    },
 });
 
 use crate::mere::script::document::DocumentView;

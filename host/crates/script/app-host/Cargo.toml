@@ -23,22 +23,25 @@ path = "src/lib.rs"
 [features]
 # Run guests on Wasmtime's interpreter, Pulley, not its compiler: for a platform a compiler
 # cannot serve. Off, nothing changes (guest runtime plan D8).
-pulley = ["wasmtime/pulley"]
+pulley = ["guest-sandbox/pulley"]
 
 [dependencies]
 # The WIT world lives in this package; its build script publishes the directory to
 # this crate's build script as DEP_GRAPHSHELL_ENDPOINT_WIT (Cargo passes `links`
 # metadata from normal dependencies only). The crate itself is not used.
 graphshell-endpoint = { workspace = true }
-# wasmtime 45, matching document-host (one engine version across the two hosts).
+# The engine, budget, WASI floor and blocking call every guest host shares.
+guest-sandbox = { workspace = true }
 wasmtime = "51"
-wasmtime-wasi = "51"
-# Drives the async exports from sync callers; the lib stays executor-neutral.
-pollster = "1"
 # Settings for app-settings participants (capability door K1, D22).
 settings-wit = { workspace = true }
 
+[build-dependencies]
+guest-build = { workspace = true }
+
 [dev-dependencies]
+# The projection tests host their worlds directly.
+wasmtime-wasi = "51"
 tokio = { version = "1", features = ["rt", "macros"] }
 # The projection session served to a component guest (capability door D18).
 graphshell-endpoint = { workspace = true, features = ["wit-testkit"] }

@@ -20,7 +20,7 @@ use settings_wit::testkit::{
 };
 use settings_wit::{Access, MAX_FRAME, SettingsGate, SettingsServer, serve};
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Engine, Store, StoreLimits};
+use wasmtime::{Engine, Store};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 use workbench::SettingsRef;
 
@@ -76,8 +76,8 @@ fn participant(engine: &Engine, settings: Settings) -> AppScript<Emits> {
         Emits::default(),
         Vec::new(),
         settings,
-        StoreLimits::default(),
-        None,
+        // The transcript crosses as log lines, and a settings page is a long one.
+        app_host::Budget { log_chars: 64 * 1024, ..app_host::Budget::interactive() },
     )
     .expect("app-settings participant attaches")
 }
@@ -103,7 +103,7 @@ fn the_participant_matches_the_native_transcript() {
     assert_outcomes(&reference);
 
     let gate = Shared::default();
-    let engine = Engine::new(&app_host::engine_config()).unwrap();
+    let engine = app_host::guarded_engine().unwrap();
     let mut script = participant(
         &engine,
         Box::new(SettingsServer::new(FixtureOwner::default(), gate.clone())),
@@ -117,7 +117,7 @@ fn the_participant_matches_the_native_transcript() {
 
 #[test]
 fn each_participant_answers_to_its_own_gate() {
-    let engine = Engine::new(&app_host::engine_config()).unwrap();
+    let engine = app_host::guarded_engine().unwrap();
     let granted = Shared::default();
     let mut a = participant(
         &engine,

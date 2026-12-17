@@ -5,18 +5,14 @@
 // SPDX-License-Identifier: MPL-2.0
 //! A guest component answering block adapter calls in process under wasmtime.
 
-use block_host::{BlockGuestHost, Watchdog, guarded_engine, wasmtime, wit};
+use block_host::{BlockGuestHost, Budget, Watchdog, guarded_engine, wasmtime, watchdog, wit};
 use crate::{
     AdapterError, Answer, BlockAdapter, BlockInput, Change, Claim, Command, CommandKind, Example,
     Field, GuestView, Row, RunResult, ViewAsk, ViewMode,
 };
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::time::Duration;
-use wasmtime::{Engine, StoreLimits};
-
-/// Epoch ticks a turn may run (at 10 ms a tick: one second).
-pub const TURN_TICKS: u64 = 100;
+use wasmtime::Engine;
 
 /// An engine with its watchdog; keep both alive as long as any adapter runs on the engine.
 pub struct GuestEngine {
@@ -27,7 +23,7 @@ pub struct GuestEngine {
 impl GuestEngine {
     pub fn new() -> Result<Self, String> {
         let engine = guarded_engine().map_err(|e| e.to_string())?;
-        let watchdog = Watchdog::start(engine.clone(), Duration::from_millis(10));
+        let watchdog = watchdog(&engine);
         Ok(Self {
             engine,
             _watchdog: watchdog,
@@ -118,12 +114,21 @@ impl GuestAdapter {
     /// component, and that the `power:block-adapter` grant is held. The claim must name one
     /// class.
     pub fn attach(engine: &GuestEngine, bytes: &[u8], granted: &[String]) -> Result<Self, String> {
+        Self::attach_with(engine, bytes, granted, Budget::pure())
+    }
+
+    /// [`attach`](Self::attach) with the host's own budget for each call.
+    pub fn attach_with(
+        engine: &GuestEngine,
+        bytes: &[u8],
+        granted: &[String],
+        budget: Budget,
+    ) -> Result<Self, String> {
         let mut host = BlockGuestHost::attach_bytes_blocking(
             &engine.engine,
             bytes,
             granted.to_vec(),
-            StoreLimits::default(),
-            Some(TURN_TICKS),
+            budget,
         )
         .map_err(|e| e.to_string())?;
         let claim = claim_from(host.describe().map_err(|e| e.to_string())?)?;

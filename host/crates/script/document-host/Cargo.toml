@@ -21,7 +21,7 @@ path = "src/lib.rs"
 [features]
 # Run guests on Wasmtime's interpreter, Pulley, not its compiler: for a platform a compiler
 # cannot serve. Off, nothing changes (guest runtime plan D8).
-pulley = ["wasmtime/pulley"]
+pulley = ["guest-sandbox/pulley"]
 
 [dependencies]
 # The WIT world lives in this package; its build script publishes the directory to
@@ -31,11 +31,9 @@ graphshell-endpoint = { workspace = true }
 servitor = { workspace = true }
 # `EffectClass`, the grant vocabulary of a Lua command pack (command packs CP1).
 hest = { workspace = true }
-# wasmtime 45 (default features: component-model + async always-on). Async exports
-# are invoked via call_async on a fiber so a future sync `fetch` import can suspend
-# a turn without blocking (plan §11.7-7).
+# The engine, budget, WASI floor and blocking call every guest host shares.
+guest-sandbox = { workspace = true }
 wasmtime = "51"
-wasmtime-wasi = "51"
 # genet's live scripted DOM, via the same git dep meerkat uses (so they unify on
 # one rev). genet-scripted-dom is light — markup5ever + layout-dom-api +
 # genet-static-dom; no stylo/taffy, so the workspace patches do not touch it.
@@ -54,9 +52,9 @@ toml = "1"
 # The Public Suffix List, for the registrable-domain rule on manifest origins (MP4, D8);
 # already in the workspace graph through netfetcher.
 psl = "2"
-# Drives the async `document-core` exports from the sync `WasmModRuntime` trait —
-# a minimal block_on with no global runtime, so the lib stays executor-neutral.
-pollster = "1"
+
+[build-dependencies]
+guest-build = { workspace = true }
 
 [dev-dependencies]
 # Drives the async export calls in the tests; the lib stays executor-neutral.

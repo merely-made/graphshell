@@ -13,10 +13,10 @@
 
 use document_host::mod_loader::InstallRecord;
 use inker::{DocumentProvenance, DocumentTrustState, EngineDocument};
-use wasmtime::component::{Component, HasSelf};
+use guest_sandbox::GuestStore;
 use wasmtime::Engine;
 
-use crate::{GuestState, Limits, MAX_DIAGNOSTICS, MAX_DOCUMENT_BYTES};
+use crate::{Limits, MAX_DIAGNOSTICS, MAX_DOCUMENT_BYTES};
 
 mod world {
     wasmtime::component::bindgen!({
@@ -24,22 +24,14 @@ mod world {
         world: "parser-guest",
         exports: { default: async },
         imports: { default: async },
+        with: {
+            "mere:script/log": guest_sandbox::log,
+            "mere:script/caps": guest_sandbox::caps,
+        },
     });
 }
 use world::exports::mere::script::parser as wit;
 use world::ParserGuest;
-
-impl world::mere::script::log::Host for GuestState {
-    async fn log(&mut self, message: String) {
-        GuestState::log(self, message);
-    }
-}
-
-impl world::mere::script::caps::Host for GuestState {
-    async fn granted(&mut self) -> Vec<String> {
-        GuestState::granted(self)
-    }
-}
 
 /// The version byte of a parser's document payload.
 pub const DOCUMENT_VERSION: u8 = 1;
@@ -134,9 +126,8 @@ impl std::error::Error for ParseFailure {}
 
 /// One live `parser-guest` instance; every call arms a fresh deadline.
 pub struct ParserHost {
-    store: wasmtime::Store<GuestState>,
+    store: GuestStore<()>,
     bindings: ParserGuest,
-    limits: Limits,
 }
 
 impl ParserHost {
@@ -153,28 +144,21 @@ impl ParserHost {
         granted: Vec<String>,
         limits: Limits,
     ) -> wasmtime::Result<Self> {
-        crate::admit_bytes(bytes, record)?;
-        let component = Component::from_binary(engine, bytes)?;
-        let mut linker = crate::base_linker(engine)?;
-        world::mere::script::log::add_to_linker::<_, HasSelf<GuestState>>(&mut linker, |s| s)?;
-        world::mere::script::caps::add_to_linker::<_, HasSelf<GuestState>>(&mut linker, |s| s)?;
-        let mut store = crate::new_store(engine, granted, limits);
+        let (component, linker) = crate::admit(engine, bytes, record)?;
+        let mut store = crate::new_store(engine, granted, limits)?;
         let bindings =
-            pollster::block_on(ParserGuest::instantiate_async(&mut store, &component, &linker))?;
-        Ok(Self {
-            store,
-            bindings,
-            limits,
-        })
+            store.run(|store| ParserGuest::instantiate_async(store, &component, &linker))?;
+        Ok(Self { store, bindings })
     }
 
-    fn arm(&mut self) {
-        self.store.set_epoch_deadline(self.limits.epoch_deadline_ticks);
+    /// Set the clock the guest reads, in the host's tick.
+    pub fn set_tick(&mut self, at: std::time::Duration) {
+        self.store.set_tick(at);
     }
 
     /// The guest's captured `log` output, oldest first.
     pub fn logs(&self) -> &[String] {
-        &self.store.data().logs
+        self.store.logs()
     }
 
     /// The media types the guest says it parses, normalized.
@@ -183,9 +167,8 @@ impl ParserHost {
     ///
     /// The guest trapped.
     pub fn describe(&mut self) -> wasmtime::Result<Vec<String>> {
-        self.arm();
-        let claim =
-            pollster::block_on(self.bindings.mere_script_parser().call_describe(&mut self.store))?;
+        let parser = self.bindings.mere_script_parser();
+        let claim = self.store.run(|store| parser.call_describe(store))?;
         Ok(claim
             .media_types
             .iter()
@@ -211,14 +194,12 @@ impl ParserHost {
                 bytes.len()
             )));
         }
-        self.arm();
         let media_type = crate::normalize_media_type(media_type).unwrap_or_default();
-        let result = pollster::block_on(self.bindings.mere_script_parser().call_parse(
-            &mut self.store,
-            bytes,
-            &media_type,
-        ))
-        .map_err(|trap| ParseFailure::Trapped(crate::first_line(&trap)))?;
+        let parser = self.bindings.mere_script_parser();
+        let result = self
+            .store
+            .run(|store| parser.call_parse(store, bytes, &media_type))
+            .map_err(|trap| ParseFailure::Trapped(crate::first_line(&trap)))?;
         let parsed = result.map_err(ParseFailure::Refused)?;
         let document = decode_document(&parsed.document, ctx)?;
         Ok(ParsedDocument {

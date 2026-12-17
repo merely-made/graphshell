@@ -391,7 +391,8 @@ claims that the four design studies ship.
   `wasmtime_wasi::p2::add_to_linker_async` on `base_linker` (exposing wall
   and monotonic clocks and OS randomness to `wasm32-wasip2` components) and
   arms `memory_size` plus 5 ms wall-clock `epoch_deadline_ticks` without
-  deterministic instruction fuel or table and instance limits. Under
+  deterministic instruction fuel or table and instance limits. (Closed
+  2026-12-17 by `guest-sandbox`.) Under
   [guest runtime](2026-11-21_guest_runtime_plan.md) Findings 17 to 20,
   Pulley runs 8 to 32 times slower than native compilation, making
   wall-clock budgets host-dependent.
@@ -1308,3 +1309,11 @@ each adopting app's own settings and help at adoption.
   virtualized deterministic WASI with fuel metering and web workers, the
   Hest-aligned CBOR WIT command and reading taint contract, and
   SettingScope plus hest KeyChord alignment.
+- 2026-12-17: D23's native half landed as `host/crates/script/guest-sandbox`,
+  which replaces the engine, limits, WASI, log and watchdog code each of the
+  five component hosts kept for itself. Every call gets fresh fuel and a
+  fresh deadline. Memory is capped across all of an instance's memories,
+  tables and instances are capped, and logs are bounded. Pure worlds read the
+  host's tick (`set_tick`) and seeded randomness (`set_seed`) and trap if
+  they wait. No world is linked sockets. Passing a frame or circuit tick from
+  the panes, and the web worker half, remain to build.

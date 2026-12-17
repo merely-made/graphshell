@@ -20,64 +20,36 @@ pub enum Guarded {
     Trapped(String),
 }
 
-/// Run a single `kind` turn under resource guards: an **epoch deadline** (so an
-/// infinite loop is cancelled — epoch interruption, no async needed beyond the
-/// fiber call) and a **`StoreLimits` memory cap** (so an unbounded allocation is
-/// denied). A misbehaving guest is contained: the call returns a trap and the
-/// host survives. This is the §11.2 quota/cancellation proof ("Wasm isolation
-/// without quotas is incomplete isolation").
+/// Run a single `kind` turn with `mem_bytes` of memory and `epoch_deadline_ticks` per call,
+/// and say whether it finished or was contained. The host survives either way: the §11.2
+/// proof ("Wasm isolation without quotas is incomplete isolation").
 pub async fn run_guarded(
     component_path: &Path,
     kind: &str,
     mem_bytes: usize,
     epoch_deadline_ticks: u64,
 ) -> wasmtime::Result<Guarded> {
-    let mut config = crate::engine_config();
-    config.epoch_interruption(true);
-    let engine = Arc::new(Engine::new(&config)?);
-    let component = Component::from_file(&engine, component_path)?;
-
-    let linker = full_linker(&engine)?;
-    let mut store = Store::new(
+    let engine = guarded_engine()?;
+    let (mut store, bindings) = build_instance(
         &engine,
-        new_host(
-            seed_dom(),
-            Grant::allow_all().granted_names(),
-            StoreLimitsBuilder::new().memory_size(mem_bytes).build(),
-        ),
-    );
-    store.limiter(|h| &mut h.limits);
-    store.set_epoch_deadline(epoch_deadline_ticks);
-
-    // Watchdog: bump the epoch on a fixed tick so a runaway turn reaches its
-    // deadline. One shared thread per run; stopped and joined when the run ends.
-    let stop = Arc::new(AtomicBool::new(false));
-    let watch_engine = engine.clone();
-    let watch_stop = stop.clone();
-    let watchdog = std::thread::spawn(move || {
-        while !watch_stop.load(Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_millis(5));
-            watch_engine.increment_epoch();
-        }
+        component_path,
+        seed_dom(),
+        &Grant::allow_all(),
+        Budget {
+            mem_bytes,
+            epoch_deadline_ticks,
+            ..Budget::interactive()
+        },
+        None,
+    )?;
+    let ev = Event {
+        kind: kind.to_string(),
+        payload: String::new(),
+    };
+    // The guest's own answer is irrelevant here: only completed or trapped.
+    let outcome = guarded(&mut store, |store| bindings.call_activate(store)).and_then(|()| {
+        guarded(&mut store, |store| bindings.call_handle_event(store, &ev)).map(drop)
     });
-
-    let outcome = async {
-        let bindings = DocumentCore::instantiate_async(&mut store, &component, &linker).await?;
-        bindings.call_activate(&mut store).await?;
-        let ev = Event {
-            kind: kind.to_string(),
-            payload: String::new(),
-        };
-        // The inner Result (the guest's batch or a turn-error) is irrelevant here;
-        // this run only distinguishes "completed" from "trapped/denied".
-        let _ = bindings.call_handle_event(&mut store, &ev).await?;
-        Ok::<(), wasmtime::Error>(())
-    }
-    .await;
-
-    stop.store(true, Ordering::Relaxed);
-    let _ = watchdog.join();
-
     Ok(match outcome {
         Ok(()) => Guarded::Completed,
         Err(e) => Guarded::Trapped(format!("{e}")),
@@ -178,42 +150,25 @@ impl Grant {
 /// Only `Allow` links; `Deny`/`Prompt` omit. (A `Prompt` must be resolved to
 /// Allow/Deny before instantiation by the caller; P2 omits it conservatively.)
 pub(crate) fn link_with_grant(
-    linker: &mut Linker<ScriptHost>,
+    linker: &mut Linker<Guest<ScriptHost>>,
     grant: &Grant,
 ) -> wasmtime::Result<()> {
-    wasmtime_wasi::p2::add_to_linker_async(linker)?;
+    guest_sandbox::link_wasi(linker, Floor::Interactive)?;
     // `caps` is always linked — it reports the grant, it is not itself a capability
     // (§11.4), so even a maximally-denied instance can discover it has nothing.
-    crate::mere::script::caps::add_to_linker::<ScriptHost, HasSelf<ScriptHost>>(linker, |s| s)?;
+    guest_sandbox::link_caps(linker)?;
     if grant.log == CapPermission::Allow {
-        crate::mere::script::log::add_to_linker::<ScriptHost, HasSelf<ScriptHost>>(linker, |s| s)?;
+        guest_sandbox::link_log(linker)?;
     }
     if grant.document == CapPermission::Allow {
-        crate::mere::script::document_host::add_to_linker::<ScriptHost, HasSelf<ScriptHost>>(
-            linker,
-            |s| s,
-        )?;
+        crate::mere::script::document_host::add_to_linker::<_, HasSelf<ScriptHost>>(linker, |g| {
+            &mut g.data
+        })?;
     }
     if grant.net == CapPermission::Allow {
-        crate::mere::script::net::add_to_linker::<ScriptHost, HasSelf<ScriptHost>>(linker, |s| s)?;
+        crate::mere::script::net::add_to_linker::<_, HasSelf<ScriptHost>>(linker, |g| &mut g.data)?;
     }
     Ok(())
-}
-
-/// Build a `document-core` instance over `dom` on `engine`, linking exactly the
-/// granted imports (plus the WASI floor) and bounding the store by `limits`.
-/// Returns the live store + bindings **before** `activate` — the caller drives the
-/// lifecycle. Shared by [`instantiate_with_grant`], the [`runtime`] mod-loader
-/// bridge, and [`DocumentScript`]. Fails if the component requires an import the
-/// grant omitted (the runtime-enforced boundary).
-/// The engine config the guarded [`DocumentScript`] paths use: epoch interruption
-/// on, so a runaway turn can be trapped. Shared by [`DocumentScript::attach`] and
-/// [`precompile_to_cwasm`] so an AOT `.cwasm` is config-compatible with the engine
-/// that loads it (`deserialize` checks the compile config matches).
-pub(crate) fn guarded_engine() -> wasmtime::Result<Engine> {
-    let mut config = crate::engine_config();
-    config.epoch_interruption(true);
-    Engine::new(&config)
 }
 
 /// Load a `document-core` component. `pin` is the mod's install record (mod
@@ -268,27 +223,26 @@ pub fn precompile_bytes(component: &[u8]) -> wasmtime::Result<Vec<u8>> {
     Component::new(&engine, component)?.serialize()
 }
 
-pub(crate) async fn build_instance(
+/// Build a `document-core` instance over `dom` on `engine` (from [`guarded_engine`]),
+/// linking exactly the granted imports and the WASI floor, each call under `budget`.
+/// Returns the store and bindings **before** `activate`. Fails if the component requires
+/// an import the grant omitted (the runtime-enforced boundary).
+pub(crate) fn build_instance(
     engine: &Engine,
     component_path: &Path,
     dom: ScriptedDom,
     grant: &Grant,
-    limits: StoreLimits,
-    epoch_deadline_ticks: Option<u64>,
+    budget: Budget,
     pin: Option<&InstallRecord>,
-) -> wasmtime::Result<(Store<ScriptHost>, DocumentCore)> {
+) -> wasmtime::Result<(GuestStore<ScriptHost>, DocumentCore)> {
     let component = load_component(engine, component_path, pin)?;
     let mut linker = Linker::new(engine);
     link_with_grant(&mut linker, grant)?;
-    let mut store = Store::new(engine, new_host(dom, grant.granted_names(), limits));
-    // Harmless when `limits` is the unlimited default; enforces the cap otherwise.
-    store.limiter(|h| &mut h.limits);
-    // An epoch-interrupting engine traps guest code run past the store's deadline,
-    // and a new store's deadline is the current epoch: set it before instantiating.
-    if let Some(ticks) = epoch_deadline_ticks {
-        store.set_epoch_deadline(ticks);
-    }
-    let bindings = DocumentCore::instantiate_async(&mut store, &component, &linker).await?;
+    let granted = grant.granted_names();
+    let mut store = GuestStore::new(engine, Floor::Interactive, budget, granted, new_host(dom))?;
+    let bindings = guarded(&mut store, |store| {
+        DocumentCore::instantiate_async(store, &component, &linker)
+    })?;
     Ok((store, bindings))
 }
 
@@ -298,17 +252,15 @@ pub(crate) async fn build_instance(
 /// runtime, not by host convention. The seed DOM + granted names are wired so the
 /// guest (and a future `caps.granted()`) see exactly what was allowed.
 pub async fn instantiate_with_grant(component_path: &Path, grant: &Grant) -> wasmtime::Result<()> {
-    let engine = Engine::new(&crate::engine_config())?;
+    let engine = guarded_engine()?;
     let (mut store, bindings) = build_instance(
         &engine,
         component_path,
         seed_dom(),
         grant,
-        StoreLimits::default(),
+        Budget::interactive(),
         None,
-        None,
-    )
-    .await?;
-    bindings.call_activate(&mut store).await?;
+    )?;
+    guarded(&mut store, |store| bindings.call_activate(store))?;
     Ok(())
 }

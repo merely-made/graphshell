@@ -27,6 +27,8 @@ members = [
     "crates/script/command-packs",
     "crates/script/block-adapter",
     "crates/script/block-host",
+    "crates/script/guest-build",
+    "crates/script/guest-sandbox",
     "crates/script/mod-host",
     "crates/script/mod-targets",
     "crates/system/djinn-testkit",
@@ -329,6 +331,8 @@ script-wire = { version = "0.0.1", path = "../crates/script-wire" }
 block-host = { version = "0.0.1", path = "crates/script/block-host" }
 block-adapter = { version = "0.0.1", path = "crates/script/block-adapter", default-features = false }
 authority-host = { version = "0.0.1", path = "crates/script/authority-host" }
+guest-build = { version = "0.0.1", path = "crates/script/guest-build" }
+guest-sandbox = { version = "0.0.1", path = "crates/script/guest-sandbox" }
 vector-sheet = { version = "0.0.1", path = "../crates/vector-sheet" }
 script-witgen = { version = "0.0.1", path = "../crates/script-witgen" }
 settings-wit = { version = "0.0.1", path = "crates/system/settings-wit" }

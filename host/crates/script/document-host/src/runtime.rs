@@ -26,12 +26,10 @@
 //! ## The two impedance mismatches, and how they are bridged
 //!
 //! - **sync trait vs async host.** The trait is sync `&self`; our `document-core`
-//!   exports are invoked via `call_async` (so a future `fetch` can suspend a turn,
-//!   §11.7-7). We bridge with a per-call [`pollster::block_on`] — a minimal
-//!   executor with no global runtime, safe to call from any non-reentrant thread.
-//!   With no async import yet, every call completes in a single poll.
+//!   exports are async, so that a host import can suspend a turn (§11.7-7). Every call goes
+//!   through [`guest_sandbox::GuestStore::run`], which blocks this thread and bounds the wait.
 //! - **`Send + Sync` trait vs the per-mod store.** The trait demands `Send + Sync`;
-//!   we retain live `Store<ScriptHost>`s behind a `Mutex`. That compiles only
+//!   we retain live guest stores behind a `Mutex`. That compiles only
 //!   because `ScriptHost` is `Send` (genet's `ScriptedDom` is an id-keyed arena of
 //!   `HashMap`/`Vec`, its `QualName`s string-cache atoms — no `Rc`/`RefCell`). If
 //!   that ever regresses, the fallback is a dedicated worker thread; for now the
@@ -57,21 +55,18 @@ use crate::mod_loader::{
     AdmissionLevel, InstallRecord, ModCapability, ModManifest, WasmModRuntime, WasmModSource,
     WasmRefusal, admit_wasm, hash_bytes,
 };
-use wasmtime::{Engine, Store, StoreLimits};
-
-/// A deadline no run reaches: the runtime has no watchdog, and its engine is the
-/// guarded one only so a host-built `.cwasm` is config-compatible with it.
-const NO_DEADLINE: u64 = 1 << 40;
+use guest_sandbox::GuestStore;
+use wasmtime::Engine;
 
 use crate::{
     BuildError, BuiltComponent, CapPermission, CheckReport, ComponentBuilder, DocumentCore, Grant,
-    ScriptHost, World, build_instance, seed_dom,
+    Quota, ScriptHost, World, build_instance, guarded, seed_dom,
 };
 
 /// One activated wasm mod: the live store + bindings, retained so `deactivate` can
 /// drive the teardown export before the store (and the instance it owns) is freed.
 struct ActiveMod {
-    store: Store<ScriptHost>,
+    store: GuestStore<ScriptHost>,
     bindings: DocumentCore,
 }
 
@@ -300,8 +295,8 @@ impl WasmModRuntime for DocumentScriptRuntime {
         // 3. Build the instance under the grant + run the `activate` lifecycle
         //    export. Instantiation itself fails if the component requires an import
         //    the grant omitted (the runtime-enforced capability boundary).
-        // Extension mods get a fresh seeded DOM (they are not page-attached) and are
-        // unguarded for P2.4 (the page-script guards live in `DocumentScript`).
+        // Extension mods get a fresh seeded DOM (they are not page-attached) and
+        // the same quota as a page script.
         //    An admitted mod loads against its install record (conformant: the
         //    pinned hash; dev mode: live, granting nothing); a `.cwasm` needs one.
         let record = self.record(&manifest.mod_id);
@@ -317,20 +312,19 @@ impl WasmModRuntime for DocumentScriptRuntime {
                 }
             }
         };
-        let (mut store, bindings) = pollster::block_on(build_instance(
+        let (mut store, bindings) = build_instance(
             &self.engine,
             &source.module_path,
             seed_dom(),
             &grant,
-            StoreLimits::default(),
-            Some(NO_DEADLINE),
+            Quota::default().into(),
             record.as_ref(),
-        ))
+        )
         .map_err(|e| {
             note_trap(&e.to_string());
             format!("instantiate '{}': {e}", manifest.mod_id)
         })?;
-        pollster::block_on(bindings.call_activate(&mut store)).map_err(|e| {
+        guarded(&mut store, |store| bindings.call_activate(store)).map_err(|e| {
             note_trap(&e.to_string());
             format!("activate '{}': {e}", manifest.mod_id)
         })?;
@@ -357,7 +351,7 @@ impl WasmModRuntime for DocumentScriptRuntime {
             mut store,
             bindings,
         } = entry.ok_or_else(|| format!("mod '{mod_id}' not active"))?;
-        pollster::block_on(bindings.call_deactivate(&mut store))
+        guarded(&mut store, |store| bindings.call_deactivate(store))
             .map_err(|e| format!("deactivate '{mod_id}': {e}"))?;
         // `store` (and the instance it owns) dropped here.
         Ok(())

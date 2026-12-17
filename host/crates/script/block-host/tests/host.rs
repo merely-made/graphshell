@@ -11,9 +11,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use block_host::{BlockGuestHost, Watchdog, guarded_engine, wit};
+use block_host::{BlockGuestHost, Budget, Watchdog, guarded_engine, watchdog, wit};
 use vector_sheet::{FillRule, Op, Seg, VectorSheet};
-use wasmtime::StoreLimits;
 
 fn guest_component() -> PathBuf {
     if let Some(path) = std::env::var_os("BLOCK_HOST_GUEST_WASM") {
@@ -40,15 +39,14 @@ fn block(selected: Vec<u32>) -> wit::Block {
     }
 }
 
-fn host(deadline: Option<u64>) -> (BlockGuestHost, Watchdog) {
+fn host(budget: Budget) -> (BlockGuestHost, Watchdog) {
     let engine = guarded_engine().unwrap();
-    let dog = Watchdog::start(engine.clone(), Duration::from_millis(10));
+    let dog = watchdog(&engine);
     let host = BlockGuestHost::attach_path_blocking(
         &engine,
         &guest_component(),
         vec!["power:block-adapter".into()],
-        StoreLimits::default(),
-        deadline,
+        budget,
     )
     .unwrap();
     (host, dog)
@@ -56,7 +54,7 @@ fn host(deadline: Option<u64>) -> (BlockGuestHost, Watchdog) {
 
 #[test]
 fn describe_claims_one_class_with_its_commands_and_views() {
-    let (mut host, _dog) = host(Some(100));
+    let (mut host, _dog) = host(Budget::pure());
     let claim = host.describe().unwrap();
     assert_eq!(claim.class, "fixture");
     assert_eq!(claim.source_key, "fixture");
@@ -69,7 +67,7 @@ fn describe_claims_one_class_with_its_commands_and_views() {
 
 #[test]
 fn choices_apply_and_run_cross_as_copied_values_and_refusals_are_values() {
-    let (mut host, _dog) = host(Some(100));
+    let (mut host, _dog) = host(Budget::pure());
     let b = block(vec![0, 1]);
     let rows = host.rows(&b).unwrap().unwrap();
     assert_eq!(rows.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), ["one", "two"]);
@@ -88,7 +86,7 @@ fn choices_apply_and_run_cross_as_copied_values_and_refusals_are_values() {
 
 #[test]
 fn view_returns_a_scene_naming_regions_and_a_sheet_with_a_compound_path() {
-    let (mut host, _dog) = host(Some(100));
+    let (mut host, _dog) = host(Budget::pure());
     let view = host
         .view(&block(vec![]), &wit::ViewAsk { mode: "plain".into(), width: 200.0, selected: Some((0, 1)) })
         .unwrap()
@@ -120,7 +118,7 @@ fn cbor_from<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
 
 #[test]
 fn a_spinning_turn_hits_its_deadline_and_traps_without_taking_the_host() {
-    let (mut host, _dog) = host(Some(5));
+    let (mut host, _dog) = host(Budget { epoch_deadline_ticks: 10, ..Budget::pure() });
     let started = std::time::Instant::now();
     let error = host.run(&block(vec![]), "spin", "").unwrap_err();
     assert!(started.elapsed() < Duration::from_secs(5), "the watchdog ended it");
@@ -131,10 +129,17 @@ fn a_spinning_turn_hits_its_deadline_and_traps_without_taking_the_host() {
 }
 
 #[test]
+fn a_spinning_turn_runs_out_of_fuel_where_every_machine_would() {
+    let (mut host, _dog) = host(Budget { fuel: 5_000_000, ..Budget::pure() });
+    let error = host.run(&block(vec![]), "spin", "").unwrap_err();
+    assert!(format!("{error:?}").contains("fuel"), "{error:?}");
+}
+
+#[test]
 fn an_oversize_component_is_refused() {
     let engine = guarded_engine().unwrap();
     let too_big = vec![0u8; block_host::MAX_COMPONENT_BYTES + 1];
-    let error = BlockGuestHost::attach_bytes_blocking(&engine, &too_big, vec![], StoreLimits::default(), None)
+    let error = BlockGuestHost::attach_bytes_blocking(&engine, &too_big, vec![], Budget::pure())
         .err()
         .expect("refused");
     assert!(error.to_string().contains("exceeds"));

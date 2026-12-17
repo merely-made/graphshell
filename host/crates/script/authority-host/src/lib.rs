@@ -22,10 +22,9 @@
 //!   pre-linked, once-compiled component costs 0.4 ms (spike), so each call runs in a new
 //!   store and a trap needs no recovery: the next call is simply a new instance.
 //! * **A closed WASI.** The Rust standard library on `wasm32-wasip2` imports WASI. The host
-//!   links it with no preopens, no environment, no arguments, no network and no stdio, a
-//!   wall and monotonic clock fixed at zero and a fixed-seed random generator, so the guest
-//!   can read neither the time nor entropy, and an iteration order it takes from a hashed
-//!   collection is the same on every device.
+//!   links [`guest_sandbox`]'s pure floor and leaves its clock at zero, so the guest can read
+//!   neither the time nor entropy, and an iteration order it takes from a hashed collection
+//!   is the same on every device.
 //! * **A trap is a refusal.** A cut-off, panic or memory cap is reported as
 //!   [`Verdict::Trapped`]; the caller refuses the candidate. An authority never fails open.
 //!
@@ -34,43 +33,23 @@
 //! `Component::deserialize` is `unsafe` and trusts the bytes, so a precompiled file on disk
 //! would let anyone who can write the data directory bypass the pinned component hash.
 
-use std::convert::Infallible;
 use std::time::{Duration, Instant};
 
-pub use wasmtime;
-use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Config, Engine, ResourceLimiter, Store};
-use wasmtime_wasi::clocks::{HostMonotonicClock, HostWallClock};
-use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
-
-/// The Pulley target for this machine's pointer width.
-#[cfg(all(feature = "pulley", target_pointer_width = "64"))]
-const PULLEY_TARGET: &str = "pulley64";
-#[cfg(all(feature = "pulley", target_pointer_width = "32"))]
-const PULLEY_TARGET: &str = "pulley32";
-
-/// The configuration every engine of this host starts from: Wasmtime's compiler, or, with the
-/// `pulley` feature, its interpreter (for a platform a compiler cannot serve).
-pub fn engine_config() -> Config {
-    #[allow(unused_mut)]
-    let mut config = Config::new();
-    #[cfg(feature = "pulley")]
-    config
-        .target(PULLEY_TARGET)
-        .expect("the pulley feature builds Wasmtime's Pulley target");
-    config
-}
+pub use guest_sandbox::{MAX_COMPONENT_BYTES, engine_config, wasmtime};
+use guest_sandbox::{Floor, Guest, GuestStore};
+use wasmtime::Engine;
+use wasmtime::component::Linker;
 
 wasmtime::component::bindgen!({
     // The shared `mere:script` contract (one WIT, many worlds).
     path: "../wit",
     world: "authority-guest",
+    exports: { default: async },
+    with: { "mere:script/log": guest_sandbox::log },
 });
 
 use exports::mere::script::domain_authority::Claim as WitClaim;
 
-/// Most bytes a guest component may be (the capsule cap, D12).
-pub const MAX_COMPONENT_BYTES: usize = 16 * 1024 * 1024;
 /// The candidate format the resident encodes today.
 pub const GRAPH_SNAPSHOT_AND_FACETS: &str = "mere.graph-snapshot-and-facets/json";
 
@@ -125,6 +104,20 @@ impl Budget {
             ));
         }
         Ok(Self { fuel, ..Self::default() })
+    }
+}
+
+impl Budget {
+    /// The sandbox's terms for one call. No deadline: this engine ticks no epoch, and a
+    /// wall clock would cut two devices off at different places.
+    fn sandbox(self) -> guest_sandbox::Budget {
+        guest_sandbox::Budget {
+            mem_bytes: self.memory_bytes,
+            fuel: self.fuel,
+            epoch_deadline_ticks: 1 << 40,
+            log_lines: 64,
+            ..guest_sandbox::Budget::pure()
+        }
     }
 }
 
@@ -217,111 +210,10 @@ pub struct Metrics {
     pub elapsed: Duration,
 }
 
-struct State {
-    wasi: WasiCtx,
-    table: ResourceTable,
-    memory_cap: usize,
-    peak_memory: usize,
-    logs: Vec<String>,
-}
-
-impl WasiView for State {
-    fn ctx(&mut self) -> WasiCtxView<'_> {
-        WasiCtxView {
-            ctx: &mut self.wasi,
-            table: &mut self.table,
-        }
-    }
-}
-
-impl ResourceLimiter for State {
-    fn memory_growing(
-        &mut self,
-        _current: usize,
-        desired: usize,
-        _maximum: Option<usize>,
-    ) -> wasmtime::Result<bool> {
-        self.peak_memory = self.peak_memory.max(desired);
-        Ok(desired <= self.memory_cap)
-    }
-
-    fn table_growing(
-        &mut self,
-        _current: usize,
-        desired: usize,
-        _maximum: Option<usize>,
-    ) -> wasmtime::Result<bool> {
-        Ok(desired <= 1 << 20)
-    }
-}
-
-impl mere::script::log::Host for State {
-    fn log(&mut self, message: String) {
-        // Bounded: a guest cannot grow the host by logging.
-        if self.logs.len() < 64 {
-            self.logs.push(message.chars().take(1024).collect());
-        }
-    }
-}
-
-struct ZeroWallClock;
-impl HostWallClock for ZeroWallClock {
-    fn resolution(&self) -> Duration {
-        Duration::from_secs(1)
-    }
-    fn now(&self) -> Duration {
-        Duration::ZERO
-    }
-}
-
-struct ZeroMonotonicClock;
-impl HostMonotonicClock for ZeroMonotonicClock {
-    fn resolution(&self) -> u64 {
-        1_000_000_000
-    }
-    fn now(&self) -> u64 {
-        0
-    }
-}
-
-/// A fixed-seed generator (splitmix64): the same bytes on every device and every call.
-struct FixedRandom(u64);
-impl rand::TryRng for FixedRandom {
-    type Error = Infallible;
-    fn try_next_u32(&mut self) -> Result<u32, Infallible> {
-        Ok(self.try_next_u64()? as u32)
-    }
-    fn try_next_u64(&mut self) -> Result<u64, Infallible> {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        Ok(z ^ (z >> 31))
-    }
-    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Infallible> {
-        for chunk in dest.chunks_mut(8) {
-            let word = self.try_next_u64()?.to_le_bytes();
-            chunk.copy_from_slice(&word[..chunk.len()]);
-        }
-        Ok(())
-    }
-}
-
-fn closed_wasi() -> WasiCtx {
-    let mut builder = WasiCtxBuilder::new();
-    builder
-        .wall_clock(ZeroWallClock)
-        .monotonic_clock(ZeroMonotonicClock)
-        .secure_random(FixedRandom(0x6d65_7265_0001))
-        .insecure_random(FixedRandom(0x6d65_7265_0002))
-        .insecure_random_seed(0x6d65_7265_0003);
-    builder.build()
-}
-
 /// One compiled, linked authority component: cheap to call, safe to share between threads.
 pub struct AuthorityComponent {
     engine: Engine,
-    pre: AuthorityGuestPre<State>,
+    pre: AuthorityGuestPre<Guest<()>>,
     claim: Claim,
     budget: Budget,
     component_bytes: usize,
@@ -343,10 +235,10 @@ impl AuthorityComponent {
             return Err(LoadError::TooLarge(bytes.len()));
         }
         let invalid = |error: wasmtime::Error| LoadError::Invalid(format!("{error:#}"));
-        let component = Component::from_binary(engine, bytes).map_err(invalid)?;
-        let mut linker: Linker<State> = Linker::new(engine);
-        wasmtime_wasi::p2::add_to_linker_sync(&mut linker).map_err(invalid)?;
-        mere::script::log::add_to_linker::<_, HasSelf<State>>(&mut linker, |state| state).map_err(invalid)?;
+        let component = guest_sandbox::compile(engine, bytes).map_err(invalid)?;
+        let mut linker = Linker::new(engine);
+        guest_sandbox::link_wasi(&mut linker, Floor::Pure).map_err(invalid)?;
+        guest_sandbox::link_log(&mut linker).map_err(invalid)?;
         let pre = AuthorityGuestPre::new(linker.instantiate_pre(&component).map_err(invalid)?).map_err(invalid)?;
         let mut loaded = Self {
             engine: engine.clone(),
@@ -362,7 +254,10 @@ impl AuthorityComponent {
             component_bytes: bytes.len(),
         };
         let (claim, _) = loaded
-            .call(|guest, store| guest.mere_script_domain_authority().call_describe(store))
+            .call(|guest, store| {
+                let authority = guest.mere_script_domain_authority();
+                store.run_on(|store| authority.call_describe(store))
+            })
             .map_err(|error| LoadError::Describe(error.to_string()))?;
         loaded.claim = claim.into();
         loaded.claim.causal_history = component.get_export_index(None, "causal-history").is_some();
@@ -386,26 +281,17 @@ impl AuthorityComponent {
     /// Run one call in a fresh, fuel-limited, memory-capped instance.
     fn call<T>(
         &self,
-        run: impl FnOnce(&AuthorityGuest, &mut Store<State>) -> wasmtime::Result<T>,
+        run: impl FnOnce(&AuthorityGuest, &mut GuestStore<()>) -> wasmtime::Result<T>,
     ) -> Result<(T, Metrics), wasmtime::Error> {
-        let mut store = Store::new(
-            &self.engine,
-            State {
-                wasi: closed_wasi(),
-                table: ResourceTable::new(),
-                memory_cap: self.budget.memory_bytes,
-                peak_memory: 0,
-                logs: Vec::new(),
-            },
-        );
-        store.limiter(|state| state);
-        store.set_fuel(self.budget.fuel)?;
+        let mut store =
+            GuestStore::new(&self.engine, Floor::Pure, self.budget.sandbox(), Vec::new(), ())?;
         let started = Instant::now();
-        let guest = self.pre.instantiate(&mut store)?;
+        // One budget covers the instantiation and the call.
+        let guest = store.run(|store| self.pre.instantiate_async(store))?;
         let outcome = run(&guest, &mut store);
         let metrics = Metrics {
-            fuel: self.budget.fuel - store.get_fuel().unwrap_or(0),
-            peak_memory: store.data().peak_memory,
+            fuel: store.fuel_used(),
+            peak_memory: store.peak_memory(),
             elapsed: started.elapsed(),
         };
         outcome.map(|value| (value, metrics))
@@ -431,7 +317,10 @@ impl AuthorityComponent {
                 Metrics::default(),
             );
         }
-        let result = self.call(|guest, store| guest.mere_script_domain_authority().call_validate(store, candidate));
+        let result = self.call(|guest, store| {
+            let authority = guest.mere_script_domain_authority();
+            store.run_on(|store| authority.call_validate(store, candidate))
+        });
         self.verdict(result)
     }
 
@@ -450,7 +339,10 @@ impl AuthorityComponent {
                 Metrics::default(),
             );
         }
-        let result = self.call(|guest, store| guest.mere_script_domain_authority().call_admit(store, before, after));
+        let result = self.call(|guest, store| {
+            let authority = guest.mere_script_domain_authority();
+            store.run_on(|store| authority.call_admit(store, before, after))
+        });
         self.verdict(result)
     }
 
@@ -462,8 +354,9 @@ impl AuthorityComponent {
     pub fn validate_logged(&self, candidate: &[u8]) -> (Verdict, Vec<String>) {
         let mut logs = Vec::new();
         let result = self.call(|guest, store| {
-            let verdict = guest.mere_script_domain_authority().call_validate(&mut *store, candidate);
-            logs = std::mem::take(&mut store.data_mut().logs);
+            let authority = guest.mere_script_domain_authority();
+            let verdict = store.run_on(|store| authority.call_validate(store, candidate));
+            logs = store.logs().to_vec();
             verdict
         });
         (self.verdict(result).0, logs)

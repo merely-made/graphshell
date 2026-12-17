@@ -104,7 +104,8 @@ const ALWAYS_LINKED: [&str; 1] = ["mere:script/caps"];
 
 /// Compare the component at `path` with `grant` and `world`.
 ///
-/// The WASI floor (`wasi:*`) and the always-linked `caps` need no grant; every other
+/// The WASI floor ([`guest_sandbox::offers`], which has no sockets) and the always-linked
+/// `caps` need no grant; every other
 /// `mere:script` capability import must be in the grant's names.
 ///
 /// # Errors
@@ -127,7 +128,7 @@ pub fn check(path: &Path, grant: &Grant, world: &World) -> Result<CheckReport, W
     let mut report = CheckReport::default();
     for (name, _) in ty.imports(&engine) {
         let name = unversioned(name).to_string();
-        let offered = name.starts_with("wasi:")
+        let offered = guest_sandbox::offers(&name)
             || ALWAYS_LINKED.contains(&name.as_str())
             || TYPE_INTERFACES.contains(&name.as_str());
         if !(offered || granted.contains(&name)) {

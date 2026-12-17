@@ -1,0 +1,29 @@
+# The one sandbox every component host runs guests in: the engine, the budget, the WASI
+# floor, the bounded log and the blocking call. A host adds only its world's own imports.
+[package]
+name = "guest-sandbox"
+version = "0.0.1"
+edition = "2021"
+rust-version = "1.97.1"
+license.workspace = true
+publish = false
+
+[features]
+# Run guests on Wasmtime's interpreter, Pulley, not its compiler: for a platform a compiler
+# cannot serve. Off, nothing changes (guest runtime plan D8).
+pulley = ["wasmtime/pulley"]
+
+[dependencies]
+# Its build script publishes the WIT directory; the crate itself is not used.
+graphshell-endpoint = { workspace = true }
+wasmtime = "51"
+wasmtime-wasi = "51"
+wasmtime-wasi-io = "51"
+# The trait wasmtime-wasi takes its random source as.
+rand = { version = "0.10", default-features = false }
+
+[build-dependencies]
+guest-build = { workspace = true }
+
+[lints]
+workspace = true

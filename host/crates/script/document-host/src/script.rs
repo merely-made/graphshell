@@ -23,6 +23,8 @@ pub struct Quota {
     pub mem_bytes: usize,
     pub epoch_deadline_ticks: u64,
     pub max_fetches_per_turn: u32,
+    /// Fuel per call. A backstop behind the deadline.
+    pub fuel: u64,
 }
 
 impl Default for Quota {
@@ -32,6 +34,18 @@ impl Default for Quota {
             mem_bytes: 64 * 1024 * 1024,
             epoch_deadline_ticks: 200,
             max_fetches_per_turn: DEFAULT_MAX_FETCHES_PER_TURN,
+            fuel: Budget::interactive().fuel,
+        }
+    }
+}
+
+impl From<Quota> for Budget {
+    fn from(quota: Quota) -> Self {
+        Self {
+            mem_bytes: quota.mem_bytes,
+            epoch_deadline_ticks: quota.epoch_deadline_ticks,
+            fuel: quota.fuel,
+            ..Self::interactive()
         }
     }
 }
@@ -56,25 +70,17 @@ pub enum TurnOutcome {
     PageMoved,
 }
 
-/// Run `fut` to completion under an epoch watchdog: a thread bumps `engine`'s epoch
-/// every 5ms so a guest call that exceeds its `set_epoch_deadline` is trapped. The
-/// thread is stopped and joined before returning, so nothing spins between turns.
-pub(crate) fn guarded_block_on<T>(
-    engine: Engine,
-    fut: impl std::future::Future<Output = wasmtime::Result<T>>,
-) -> wasmtime::Result<T> {
-    let stop = Arc::new(AtomicBool::new(false));
-    let watch_stop = stop.clone();
-    let watchdog = std::thread::spawn(move || {
-        while !watch_stop.load(Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_millis(5));
-            engine.increment_epoch();
-        }
-    });
-    let result = pollster::block_on(fut);
-    stop.store(true, Ordering::Relaxed);
-    let _ = watchdog.join();
-    result
+/// Run one guest call with a watchdog that lives only as long as it, so nothing spins
+/// between turns.
+pub(crate) fn guarded<'a, R, F>(
+    store: &'a mut GuestStore<ScriptHost>,
+    call: impl FnOnce(&'a mut wasmtime::Store<Guest<ScriptHost>>) -> F,
+) -> wasmtime::Result<R>
+where
+    F: std::future::Future<Output = wasmtime::Result<R>> + 'a,
+{
+    let _watchdog = guest_sandbox::watchdog(store.engine());
+    store.run(call)
 }
 
 /// Why [`DocumentScript::reload`] left the old instance attached.
@@ -113,14 +119,13 @@ impl std::error::Error for ReloadError {}
 /// P2.5 seam the content actor consumes. It owns the wasm instance plus the page
 /// DOM (which the script mutates) for the attachment's lifetime; the caller renders
 /// from [`dom`](Self::dom) and reads [`revision`](Self::revision) to gate
-/// re-renders. Every guest call runs under the epoch + `StoreLimits` guards (§11.2),
+/// re-renders. Every guest call runs under its [`Quota`] (§11.2),
 /// so a runaway or memory-bomb script is contained and the host survives. A sync
-/// surface (drives the async exports via `pollster`) for the sync content-actor
+/// surface for the sync content-actor
 /// thread.
 pub struct DocumentScript {
-    store: Store<ScriptHost>,
+    store: GuestStore<ScriptHost>,
     bindings: DocumentCore,
-    epoch_deadline_ticks: u64,
 }
 
 impl DocumentScript {
@@ -174,27 +179,16 @@ impl DocumentScript {
         quota: Quota,
         fetcher: Option<std::sync::Arc<dyn NetFetcher>>,
         net_origins: Vec<String>,
-    ) -> wasmtime::Result<(Store<ScriptHost>, DocumentCore)> {
+    ) -> wasmtime::Result<(GuestStore<ScriptHost>, DocumentCore)> {
         let engine = guarded_engine()?;
-        let limits = StoreLimitsBuilder::new()
-            .memory_size(quota.mem_bytes)
-            .build();
-        let (mut store, bindings) = pollster::block_on(build_instance(
-            &engine,
-            component_path,
-            dom,
-            grant,
-            limits,
-            Some(quota.epoch_deadline_ticks),
-            pin,
-        ))?;
+        let (mut store, bindings) =
+            build_instance(&engine, component_path, dom, grant, quota.into(), pin)?;
         // The network backend for `net.fetch` (None = unconfigured -> fetch errors)
         // plus the origin allowlist gating which URLs it may reach (§E1) and the
         // per-turn fetch cap (§A6).
         store.data_mut().fetcher = fetcher;
         store.data_mut().net_origins = net_origins;
         store.data_mut().max_fetches_per_turn = quota.max_fetches_per_turn;
-        store.set_epoch_deadline(quota.epoch_deadline_ticks);
         Ok((store, bindings))
     }
 
@@ -210,17 +204,14 @@ impl DocumentScript {
         let (mut store, bindings) =
             Self::instantiate(component_path, pin, dom, grant, quota, fetcher, net_origins)?;
         Self::activate(&mut store, &bindings)?;
-        Ok(Self {
-            store,
-            bindings,
-            epoch_deadline_ticks: quota.epoch_deadline_ticks,
-        })
+        Ok(Self { store, bindings })
     }
 
-    fn activate(store: &mut Store<ScriptHost>, bindings: &DocumentCore) -> wasmtime::Result<()> {
-        let engine = store.engine().clone();
-        let activate = bindings.call_activate(&mut *store);
-        guarded_block_on(engine, activate)
+    fn activate(
+        store: &mut GuestStore<ScriptHost>,
+        bindings: &DocumentCore,
+    ) -> wasmtime::Result<()> {
+        guarded(store, |store| bindings.call_activate(store))
     }
 
     /// Replace the running component with the one at `component_path`, keeping the
@@ -280,18 +271,16 @@ impl DocumentScript {
         }
         // The new instance owns the document; the old one deactivates and drops. Its
         // own teardown trap changes nothing: it is gone either way.
-        let engine = self.store.engine().clone();
-        self.store.set_epoch_deadline(self.epoch_deadline_ticks);
-        let _ = guarded_block_on(engine, self.bindings.call_deactivate(&mut self.store));
+        let old = &self.bindings;
+        let _ = guarded(&mut self.store, |store| old.call_deactivate(store));
         self.store = store;
         self.bindings = bindings;
-        self.epoch_deadline_ticks = quota.epoch_deadline_ticks;
         Ok(())
     }
 
     /// What the guest has logged through `log` since this instance attached.
     pub fn guest_logs(&self) -> &[String] {
-        &self.store.data().logs
+        self.store.logs()
     }
 
     /// Deliver one event under the guards; apply the returned batch to the live DOM;
@@ -316,11 +305,9 @@ impl DocumentScript {
             kind: kind.to_string(),
             payload: payload.to_string(),
         };
-        self.store.set_epoch_deadline(self.epoch_deadline_ticks);
         self.store.data_mut().fetches_this_turn = 0; // fresh per-turn fetch budget (§A6)
-        let engine = self.store.engine().clone();
-        let turn = self.bindings.call_handle_event(&mut self.store, &ev);
-        guarded_block_on(engine, turn)
+        let bindings = &self.bindings;
+        guarded(&mut self.store, |store| bindings.call_handle_event(store, &ev))
     }
 
     /// Apply a batch to the held DOM against its revision.
@@ -354,10 +341,8 @@ impl DocumentScript {
     /// Run `deactivate` (guarded) and return the page DOM to the caller. A trap in
     /// `deactivate` is reported as `Err`, but the DOM is still recovered on success.
     pub fn detach(mut self) -> wasmtime::Result<ScriptedDom> {
-        self.store.set_epoch_deadline(self.epoch_deadline_ticks);
-        let engine = self.store.engine().clone();
-        let deactivate = self.bindings.call_deactivate(&mut self.store);
-        guarded_block_on(engine, deactivate)?;
+        let bindings = &self.bindings;
+        guarded(&mut self.store, |store| bindings.call_deactivate(store))?;
         Ok(self.store.into_data().dom)
     }
 }
