@@ -22,19 +22,10 @@
 //! (hosting relay plan, P2).
 
 use std::collections::BTreeMap;
-use std::task::{Context, Poll, ready};
 
 use chirograph::{
-    Carrier, CarrierError, CarrierFailure, CarrierNotice, CarrierRequestBody, CarrierResponseBody,
-    EndpointDescriptor, IntentInvocation, IntentResult, ProjectionRequest, ProjectionSession,
-    ProjectionSnapshot, ProtocolVersion, QueryRequest, QueryResponse, ResourceChunkRequest,
-    ResourceChunkResponse, ResourceRequest, ResourceResponse, ResumeReply, ResumeRequest,
-    RetainedPagesRequest, RetainedPagesResponse, SessionOpen, SessionOpened,
-};
-
-use crate::{
-    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
-    ResumableProjectionSource,
+    Carrier, CarrierError, CarrierFailure, CarrierRequestBody, CarrierResponseBody,
+    EndpointDescriptor, ProjectionSession, ProtocolVersion, SessionOpen, SessionOpened,
 };
 
 /// A relayed failure, kept typed.
@@ -92,28 +83,37 @@ pub struct HostSession {
     pub open: SessionOpen,
 }
 
-/// How a relay reaches its guest: one new carrier per outer session.
+/// How a relay reaches its guests: one new carrier per outer session.
 pub trait Connect {
     type Carrier: Carrier;
 
-    /// A fresh carrier to the guest, admitted and not yet opened, for `host`;
-    /// `None` when the relay only asks the guest what it offers.
+    /// A fresh carrier to the guest at `mount`, or to the relay's own guest when it
+    /// names none, admitted and not yet opened. `host` is `None` when the relay only
+    /// asks the guest what it offers.
     ///
     /// # Errors
     ///
     /// The carrier's error when the guest cannot be reached or admitted.
-    fn connect(&mut self, host: Option<&HostSession>) -> Result<Self::Carrier, CarrierError>;
+    fn connect(
+        &mut self,
+        mount: Option<&str>,
+        host: Option<&HostSession>,
+    ) -> Result<Self::Carrier, CarrierError>;
 }
 
 impl<F, C> Connect for F
 where
-    F: FnMut(Option<&HostSession>) -> Result<C, CarrierError>,
+    F: FnMut(Option<&str>, Option<&HostSession>) -> Result<C, CarrierError>,
     C: Carrier,
 {
     type Carrier = C;
 
-    fn connect(&mut self, host: Option<&HostSession>) -> Result<C, CarrierError> {
-        self(host)
+    fn connect(
+        &mut self,
+        mount: Option<&str>,
+        host: Option<&HostSession>,
+    ) -> Result<C, CarrierError> {
+        self(mount, host)
     }
 }
 
@@ -135,10 +135,12 @@ struct Leg<C> {
     ended: Option<CarrierError>,
 }
 
-/// An endpoint whose sessions are sessions on a guest.
+/// An endpoint whose sessions are sessions on a guest, or on one of several it
+/// mounts by route. A guest that ends takes only its own sessions with it.
 pub struct Relay<K: Connect> {
     connect: K,
     descriptor: EndpointDescriptor,
+    mounts: BTreeMap<String, EndpointDescriptor>,
     prefix: String,
     next: u64,
     legs: BTreeMap<ProjectionSession, Leg<K::Carrier>>,
@@ -151,6 +153,7 @@ impl<K: Connect> Relay<K> {
         Self {
             connect,
             descriptor,
+            mounts: BTreeMap::new(),
             prefix: prefix.into(),
             next: 1,
             legs: BTreeMap::new(),
@@ -164,13 +167,26 @@ impl<K: Connect> Relay<K> {
     /// The carrier's error, or a disconnection if the guest answers discovery
     /// with anything but a descriptor.
     pub fn discover(prefix: impl Into<String>, mut connect: K) -> Result<Self, RelayError> {
-        let mut carrier = connect.connect(None)?;
-        let descriptor = match carrier.request(CarrierRequestBody::Discover)? {
-            CarrierResponseBody::Descriptor(descriptor) => descriptor,
-            other => return Err(mismatch("discover", &other).into()),
-        };
-        let _ = carrier.shutdown();
+        let descriptor = offered(&mut connect, None)?;
         Ok(Self::new(prefix, descriptor, connect))
+    }
+
+    /// Re-offer the guest `connect` reaches at `route`, after asking what it offers.
+    /// Mounting a route again asks again.
+    ///
+    /// # Errors
+    ///
+    /// As [`Relay::discover`]. The mounts already there stay as they were.
+    pub fn mount(&mut self, route: impl Into<String>) -> Result<(), RelayError> {
+        let route = route.into();
+        let descriptor = offered(&mut self.connect, Some(&route))?;
+        self.mounts.insert(route, descriptor);
+        Ok(())
+    }
+
+    /// Stop offering the guest at `route`. Sessions already open on it go on.
+    pub fn unmount(&mut self, route: &str) {
+        self.mounts.remove(route);
     }
 
     /// Open a guest session for an outer one, passing the outer host's
@@ -188,25 +204,34 @@ impl<K: Connect> Relay<K> {
         open: SessionOpen,
     ) -> Result<(ProjectionSession, SessionOpened), RelayError> {
         let outer = ProjectionSession(format!("{}:{}", self.prefix, self.next));
-        let opened = self.open_as(outer.clone(), open)?;
+        let opened = self.open_as(outer.clone(), None, open)?;
         self.next += 1;
         Ok((outer, opened))
     }
 
-    /// [`Relay::open`] under an id a gate already minted for the outer
-    /// session, as a server's admission does (D13).
+    /// [`Relay::open`] on the guest at `mount`, or the relay's own, under an id
+    /// a gate already minted for the outer session, as a server's admission
+    /// does (D13).
     ///
     /// # Errors
     ///
-    /// As [`Relay::open`], and a refusal if the relay already holds `outer`.
+    /// As [`Relay::open`], and a refusal if the relay already holds `outer` or
+    /// mounts nothing at `mount`.
     pub fn open_as(
         &mut self,
         outer: ProjectionSession,
+        mount: Option<&str>,
         open: SessionOpen,
     ) -> Result<SessionOpened, RelayError> {
         if self.legs.contains_key(&outer) {
             return Err(RelayError(
                 CarrierError::Refused(format!("this relay already holds session {}", outer.0)),
+                false,
+            ));
+        }
+        if let Some(route) = mount.filter(|route| !self.mounts.contains_key(*route)) {
+            return Err(RelayError(
+                CarrierError::Refused(format!("nothing is mounted at {route}")),
                 false,
             ));
         }
@@ -218,7 +243,7 @@ impl<K: Connect> Relay<K> {
             session: outer.clone(),
             open: open.clone(),
         };
-        let mut carrier = self.connect.connect(Some(&host))?;
+        let mut carrier = self.connect.connect(mount, Some(&host))?;
         let mut opened = match carrier.request(CarrierRequestBody::Open(Box::new(open)))? {
             CarrierResponseBody::Opened(opened) => *opened,
             other => return Err(mismatch("open", &other).into()),
@@ -332,6 +357,20 @@ impl<K: Connect> Relay<K> {
     }
 }
 
+/// What the guest at `mount` answers to discovery.
+fn offered<K: Connect>(
+    connect: &mut K,
+    mount: Option<&str>,
+) -> Result<EndpointDescriptor, RelayError> {
+    let mut carrier = connect.connect(mount, None)?;
+    let descriptor = match carrier.request(CarrierRequestBody::Discover)? {
+        CarrierResponseBody::Descriptor(descriptor) => descriptor,
+        other => return Err(mismatch("discover", &other).into()),
+    };
+    let _ = carrier.shutdown();
+    Ok(descriptor)
+}
+
 fn mismatch(verb: &str, answer: &CarrierResponseBody) -> CarrierError {
     CarrierError::Disconnected(format!(
         "the guest answered {verb} with {}",
@@ -355,218 +394,8 @@ fn answer_name(answer: &CarrierResponseBody) -> &'static str {
     }
 }
 
-impl<K: Connect> ProjectionCatalog for Relay<K> {
-    fn describe(&self) -> EndpointDescriptor {
-        self.descriptor.clone()
-    }
-}
-
-impl<K: Connect> ProjectionSource for Relay<K> {
-    type Error = RelayError;
-
-    fn failure(error: &RelayError) -> CarrierFailure {
-        error.failure()
-    }
-
-    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, RelayError> {
-        let outer = request.session.clone();
-        match self.call(&outer, |session| {
-            CarrierRequestBody::Snapshot(ProjectionRequest { session, ..request })
-        })? {
-            CarrierResponseBody::Snapshot(snapshot) => Ok(ProjectionSnapshot {
-                session: outer,
-                ..*snapshot
-            }),
-            other => Err(self.fault(&outer, "snapshot", &other)),
-        }
-    }
-}
-
-impl<K: Connect> PresentationSource for Relay<K> {
-    type Error = RelayError;
-
-    fn failure(error: &RelayError) -> CarrierFailure {
-        error.failure()
-    }
-
-    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, RelayError> {
-        let outer = request.session.clone();
-        match self.call(&outer, |session| {
-            CarrierRequestBody::Resource(ResourceRequest { session, ..request })
-        })? {
-            CarrierResponseBody::Resource(resource) => Ok(ResourceResponse {
-                session: outer,
-                ..resource
-            }),
-            other => Err(self.fault(&outer, "resource", &other)),
-        }
-    }
-
-    /// Forwarded as a chunk request, so the guest's own seeking is used
-    /// rather than the default's whole read.
-    fn resource_chunk(
-        &mut self,
-        request: ResourceChunkRequest,
-    ) -> Result<ResourceChunkResponse, RelayError> {
-        let outer = request.session.clone();
-        match self.call(&outer, |session| {
-            CarrierRequestBody::ResourceChunk(ResourceChunkRequest { session, ..request })
-        })? {
-            CarrierResponseBody::ResourceChunk(chunk) => Ok(ResourceChunkResponse {
-                session: outer,
-                ..*chunk
-            }),
-            other => Err(self.fault(&outer, "resource chunk", &other)),
-        }
-    }
-
-    /// A guest that keeps no page text refuses, and the refusal is passed on
-    /// as it came rather than turned into `Ok(None)`.
-    fn retained_pages(
-        &mut self,
-        request: RetainedPagesRequest,
-    ) -> Result<Option<RetainedPagesResponse>, RelayError> {
-        let outer = request.session.clone();
-        match self.call(&outer, |session| {
-            CarrierRequestBody::RetainedPages(RetainedPagesRequest { session, ..request })
-        })? {
-            CarrierResponseBody::RetainedPages(pages) => Ok(Some(RetainedPagesResponse {
-                session: outer,
-                ..*pages
-            })),
-            other => Err(self.fault(&outer, "retained pages", &other)),
-        }
-    }
-
-    /// As for [`Self::retained_pages`]: the guest's refusal is passed on.
-    fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, RelayError> {
-        let outer = request.session.clone();
-        match self.call(&outer, |session| {
-            CarrierRequestBody::Query(QueryRequest { session, ..request })
-        })? {
-            CarrierResponseBody::Query(page) => Ok(Some(QueryResponse {
-                session: outer,
-                ..*page
-            })),
-            other => Err(self.fault(&outer, "query", &other)),
-        }
-    }
-}
-
-impl<K: Connect> ResumableProjectionSource for Relay<K> {
-    type Error = RelayError;
-
-    fn failure(error: &RelayError) -> CarrierFailure {
-        error.failure()
-    }
-
-    fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, RelayError> {
-        let outer = request.session.clone();
-        let reply = match self.call(&outer, |session| {
-            CarrierRequestBody::Resume(ResumeRequest { session, ..request })
-        })? {
-            CarrierResponseBody::Resume(reply) => reply,
-            other => return Err(self.fault(&outer, "resume", &other)),
-        };
-        Ok(match reply {
-            ResumeReply::Current(mut ack) => {
-                ack.session = outer;
-                ResumeReply::Current(ack)
-            },
-            ResumeReply::Diffs(mut diffs) => {
-                for diff in &mut diffs {
-                    diff.session = outer.clone();
-                }
-                ResumeReply::Diffs(diffs)
-            },
-            ResumeReply::Snapshot(mut snapshot) => {
-                snapshot.session = outer;
-                ResumeReply::Snapshot(snapshot)
-            },
-        })
-    }
-}
-
-impl<K: Connect> IntentSink for Relay<K> {
-    type Error = RelayError;
-
-    fn failure(error: &RelayError) -> CarrierFailure {
-        error.failure()
-    }
-
-    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, RelayError> {
-        let outer = intent.session.clone();
-        match self.call(&outer, |session| {
-            CarrierRequestBody::Intent(IntentInvocation { session, ..intent })
-        })? {
-            CarrierResponseBody::Intent(result) => Ok(result),
-            other => Err(self.fault(&outer, "intent", &other)),
-        }
-    }
-}
-
-/// Each guest session's notices become its outer session's notices (hosting
-/// contract, R4). Never blocks: a notice already queued on a guest carrier is
-/// taken as it is. A notice on a leg's carrier belongs to that leg, whatever
-/// id the guest wrote on it.
-impl<K: Connect> ProjectionNoticeSource for Relay<K> {
-    type Error = RelayError;
-
-    fn failure(error: &RelayError) -> CarrierFailure {
-        error.failure()
-    }
-
-    /// Waits on the guest carrier behind `session` alone. A carrier over a
-    /// blocking channel holds the relay until it answers.
-    fn poll_wait(
-        &mut self,
-        session: &ProjectionSession,
-        cx: &mut Context<'_>,
-    ) -> Poll<Result<Option<CarrierNotice>, RelayError>> {
-        let leg = self
-            .legs
-            .get_mut(session)
-            .ok_or_else(|| RelayError::unheld(session))?;
-        if let Some(ended) = &leg.ended {
-            return Poll::Ready(Err(ended.clone().into()));
-        }
-        Poll::Ready(match ready!(leg.carrier.poll_wait(cx)) {
-            None => Ok(None),
-            Some(Ok(notice)) => Ok(Some(CarrierNotice {
-                session: session.clone(),
-                ..notice
-            })),
-            Some(Err(error)) => {
-                if !matches!(error, CarrierError::Refused(_)) {
-                    leg.ended = Some(error.clone());
-                }
-                Err(error.into())
-            },
-        })
-    }
-
-    fn end_wait(&mut self, session: &ProjectionSession) {
-        if let Some(leg) = self.legs.get_mut(session) {
-            leg.carrier.end_wait();
-        }
-    }
-
-    fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, RelayError> {
-        for (outer, leg) in &mut self.legs {
-            if leg.ended.is_some() {
-                continue;
-            }
-            if let Some(notice) = leg.carrier.take_notice() {
-                return Ok(Some(CarrierNotice {
-                    session: outer.clone(),
-                    ..notice
-                }));
-            }
-        }
-        Ok(None)
-    }
-}
-
+#[path = "relay_serve.rs"]
+mod serve;
 #[path = "relay_shared.rs"]
 mod shared;
 #[cfg(feature = "wit")]

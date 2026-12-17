@@ -936,8 +936,14 @@ interface projection-session {
         wait-notice: async func() -> result<notice, failure>;
     }
 
-    discover: func() -> result<endpoint-descriptor, failure>;
-    open: func(request: session-open) -> result<tuple<session, session-opened>, failure>;
+    /// The guests this endpoint re-offers (hosting contract, R1), each by the route
+    /// `discover` and `open` take. An endpoint that hosts none answers with an empty list.
+    mounts: func() -> result<list<string>, failure>;
+    /// What the endpoint itself offers, or the guest at `mount`.
+    discover: func(mount: option<string>) -> result<endpoint-descriptor, failure>;
+    /// A session on the endpoint itself, or on the guest at `mount`. Each guest's sessions
+    /// are its own: one guest's end leaves the others served.
+    open: func(mount: option<string>, request: session-open) -> result<tuple<session, session-opened>, failure>;
 }
 
 /// The app-core world: a component that can BE an app participant. Its runnable
@@ -1266,7 +1272,8 @@ world projection-provider {
 }
 
 /// A projection relay (hosting contract, R7): a component that hosts the
-/// projection session it imports and offers it again, one guest session per
+/// projection sessions it imports, from every mount it is given, and offers
+/// them again by the same routes, one guest session per
 /// host session. A guest that hosts a guest.
 world projection-relay {
     import projection-session;

@@ -17,8 +17,14 @@ use chirograph::{
 };
 use sceno::{Arrangement, InstanceId, Scene, Score, Spiral};
 
+use chirograph::*;
+
 use super::*;
 use crate::dispatch_common;
+use crate::{
+    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
+    ResumableProjectionSource,
+};
 
 const CARD: &[u8] = b"a card the guest serves";
 
@@ -211,9 +217,9 @@ type Probes = Rc<RefCell<Vec<Rc<RefCell<Probe>>>>>;
 /// with its own guest state so notices cannot cross between carriers.
 fn guest_connect(
     probes: Probes,
-) -> impl FnMut(Option<&HostSession>) -> Result<Served<Guest>, CarrierError> {
+) -> impl FnMut(Option<&str>, Option<&HostSession>) -> Result<Served<Guest>, CarrierError> {
     let minted = Rc::new(RefCell::new(0_u64));
-    move |_: Option<&HostSession>| {
+    move |_: Option<&str>, _: Option<&HostSession>| {
         let probe = Rc::new(RefCell::new(Probe::default()));
         probes.borrow_mut().push(probe.clone());
         let minted = minted.clone();
@@ -434,7 +440,7 @@ fn a_relay_of_a_relay_keeps_hosts_apart() {
     let inner = Rc::new(RefCell::new(inner));
     let connect = {
         let inner = inner.clone();
-        move |_: Option<&HostSession>| {
+        move |_: Option<&str>, _: Option<&HostSession>| {
             Ok(Served {
                 endpoint: inner.clone(),
                 open: Box::new(|relay: &mut Relay<_>, open| {
@@ -468,7 +474,7 @@ fn a_disconnect_two_levels_down_reaches_the_top_as_a_disconnect() {
     let inner = Rc::new(RefCell::new(inner));
     let connect = {
         let inner = inner.clone();
-        move |_: Option<&HostSession>| {
+        move |_: Option<&str>, _: Option<&HostSession>| {
             Ok(Served {
                 endpoint: inner.clone(),
                 open: Box::new(|relay: &mut Relay<_>, open| {
@@ -505,4 +511,49 @@ fn only_the_relays_own_refusal_is_not_from_beyond() {
         .unwrap_err();
     assert!(!unheld.failure().beyond);
     assert_eq!(unheld.failure().kind, FailureKind::Refused);
+}
+
+#[test]
+fn each_mount_is_its_own_guest() {
+    let probes = Probes::default();
+    let mut at = std::collections::BTreeMap::from([
+        (None, guest_connect(probes.clone())),
+        (Some("a".to_string()), guest_connect(probes.clone())),
+        (Some("b".to_string()), guest_connect(probes.clone())),
+    ]);
+    let connect = move |mount: Option<&str>, host: Option<&HostSession>| {
+        let route = mount.map(str::to_string);
+        let connect = at
+            .get_mut(&route)
+            .ok_or_else(|| CarrierError::Disconnected(format!("no guest at {route:?}")))?;
+        connect(mount, host)
+    };
+    let mut relay = Relay::discover("relay", connect).unwrap();
+    relay.mount("a").unwrap();
+    relay.mount("b").unwrap();
+    assert!(relay.mount("down").is_err());
+    assert_eq!(
+        relay.mounts(),
+        ["a", "b"],
+        "a guest that is down is not offered"
+    );
+
+    let image = || open(&[PresentationCapability::Image]);
+    let session = |name: &str| ProjectionSession(name.into());
+    relay.open_as(session("one"), Some("a"), image()).unwrap();
+    let on_a = probes.borrow().len() - 1;
+    relay.open_as(session("two"), Some("b"), image()).unwrap();
+    probes.borrow()[on_a].borrow_mut().fate = Some(CarrierError::Disconnected("gone".into()));
+    assert!(relay.snapshot(snapshot(&session("one"))).is_err());
+    assert!(relay.snapshot(snapshot(&session("two"))).is_ok());
+
+    relay.unmount("b");
+    let refused = relay
+        .open_as(session("three"), Some("b"), image())
+        .unwrap_err();
+    assert!(!refused.failure().beyond, "the relay's own refusal");
+    assert!(
+        relay.snapshot(snapshot(&session("two"))).is_ok(),
+        "an open session goes on"
+    );
 }

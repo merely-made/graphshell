@@ -60,6 +60,16 @@ mod projection_contract {
     /// Discovery boundary for a product-neutral host.
     pub trait ProjectionCatalog {
         fn describe(&self) -> EndpointDescriptor;
+
+        /// The routes of the guests this endpoint re-offers (hosting contract, R1).
+        fn mounts(&self) -> Vec<String> {
+            Vec::new()
+        }
+
+        /// What the guest at `mount` offers; `None` if none is mounted there.
+        fn describe_mount(&self, _mount: &str) -> Option<EndpointDescriptor> {
+            None
+        }
     }
 
     /// The read boundary. Implementations authorize selection before they disclose
@@ -179,6 +189,16 @@ mod projection_contract {
         }
 
         fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, Self::Error>;
+
+        /// [`poll_notice`](Self::poll_notice) on behalf of one session. A source whose
+        /// sessions are served apart asks only where that session's notices are; any
+        /// other, as by default, may answer with another session's.
+        fn poll_notice_for(
+            &mut self,
+            _session: &ProjectionSession,
+        ) -> Result<Option<CarrierNotice>, Self::Error> {
+            self.poll_notice()
+        }
 
         /// Wait for a notice, for `session` or another: `Pending` has
         /// registered `cx` to be woken when one may be ready. The last

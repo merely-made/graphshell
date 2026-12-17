@@ -16,10 +16,10 @@ use std::time::{Duration, Instant};
 use app_host::projection::{ProjectionGuest, Terms};
 use app_host::{guarded_engine, watchdog};
 use chirograph::{CapabilityProfile, PresentationCapability, ProtocolVersion, SessionOpen};
+use graphshell_endpoint::values::Convert;
 use graphshell_endpoint::wit::testkit::{
     CALLS_BEFORE_REVOCATION, CountdownGate, FixtureEndpoint, assert_outcomes, run,
 };
-use graphshell_endpoint::values::Convert;
 use graphshell_endpoint::wit::{
     Calls, Failure, MAX_FRAME, SessionCalls, WitCarrier, WitServer, serve,
 };
@@ -74,7 +74,10 @@ fn a_relay_with_nothing_mounted_does_not_start() {
     let error = ProjectionGuest::attach(&engine, &bytes, None, Terms::default())
         .err()
         .expect("refused");
-    assert!(format!("{error:?}").contains("projection-session"), "{error:?}");
+    assert!(
+        format!("{error:?}").contains("projection-session"),
+        "{error:?}"
+    );
 }
 
 /// The wait may outlast the budget's deadline, and the host still ends it.
@@ -84,7 +87,10 @@ fn a_quiet_notice_wait_ends_at_its_own_limit() {
     let engine = guarded_engine().unwrap();
     let _dog = watchdog(&engine);
     let bytes = std::fs::read(relay_component()).unwrap();
-    let mut terms = Terms { notice_wait: Duration::from_secs(3), ..Terms::default() };
+    let mut terms = Terms {
+        notice_wait: Duration::from_secs(3),
+        ..Terms::default()
+    };
     terms.budget.epoch_deadline_ticks = 12_000;
     let mut guest =
         ProjectionGuest::attach(&engine, &bytes, Some(Box::new(provider)), terms).unwrap();
@@ -92,13 +98,19 @@ fn a_quiet_notice_wait_ends_at_its_own_limit() {
         version: ProtocolVersion::V1,
         capabilities: CapabilityProfile::new([PresentationCapability::PortableCard]),
     };
-    let (session, _) = guest.open(open.convert().unwrap()).unwrap();
+    let (session, _) = guest.open(None, open.convert().unwrap()).unwrap();
     let started = Instant::now();
     let Err(Failure::Disconnected(why)) = guest.wait_notice(&session) else {
         panic!("a quiet session has no notice");
     };
-    assert!(why.contains("still waiting") || why.contains("interrupt"), "{why}");
+    assert!(
+        why.contains("still waiting") || why.contains("interrupt"),
+        "{why}"
+    );
     let waited = started.elapsed();
-    assert!(waited >= Duration::from_millis(2_900), "cut off early, at {waited:?}");
+    assert!(
+        waited >= Duration::from_millis(2_900),
+        "cut off early, at {waited:?}"
+    );
     assert!(waited < Duration::from_secs(30), "{waited:?}");
 }

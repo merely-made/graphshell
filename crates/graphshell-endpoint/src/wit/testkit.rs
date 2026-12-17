@@ -64,10 +64,13 @@ fn descriptor(session: &ProjectionSession) -> EndpointDescriptor {
 ///
 /// Given a [`Bell`] with [`FixtureEndpoint::belled`], it also wakes a wait: each
 /// `(epoch, revision)` rung is raised on the waiting session.
+///
+/// It answers for each of its `mounts` as it answers for itself.
 #[derive(Default)]
 pub struct FixtureEndpoint {
     notices: VecDeque<CarrierNotice>,
     bell: Option<Bell>,
+    pub mounts: Vec<String>,
 }
 
 /// Rings an endpoint from outside it.
@@ -88,8 +91,8 @@ impl FixtureEndpoint {
     /// A fixture whose notice wait is woken by `bell`.
     pub fn belled(bell: Bell) -> Self {
         Self {
-            notices: VecDeque::new(),
             bell: Some(bell),
+            ..Self::default()
         }
     }
 }
@@ -97,6 +100,16 @@ impl FixtureEndpoint {
 impl ProjectionCatalog for FixtureEndpoint {
     fn describe(&self) -> EndpointDescriptor {
         descriptor(&ProjectionSession("fixture:unopened".into()))
+    }
+    fn mounts(&self) -> Vec<String> {
+        self.mounts.clone()
+    }
+    fn describe_mount(&self, mount: &str) -> Option<EndpointDescriptor> {
+        let found = self.mounts.iter().any(|at| at == mount);
+        found.then(|| EndpointDescriptor {
+            label: format!("fixture at {mount}"),
+            ..self.describe()
+        })
     }
 }
 
@@ -244,6 +257,15 @@ impl super::SessionGate for CountdownGate {
             expires_at_ms: None,
         };
         Ok((id, opened))
+    }
+
+    /// It admits to every mount what it admits to the endpoint.
+    fn open_mount(
+        &mut self,
+        _: &str,
+        open: SessionOpen,
+    ) -> Result<(ProjectionSession, SessionOpened), Failure> {
+        self.open(open)
     }
 
     fn recheck(&mut self, _: &ProjectionSession) -> Result<(), Failure> {

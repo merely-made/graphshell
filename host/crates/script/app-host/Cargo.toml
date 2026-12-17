@@ -45,8 +45,8 @@ chirograph = { workspace = true }
 # The projection tests host their worlds directly.
 wasmtime-wasi = "51"
 tokio = { version = "1", features = ["rt", "macros"] }
-# The projection session served to a component guest (capability door D18).
-graphshell-endpoint = { workspace = true, features = ["wit-testkit"] }
+# The projection session served to a component guest (capability door D18), and a relay of several.
+graphshell-endpoint = { workspace = true, features = ["wit-testkit", "relay"] }
 # The settings fixture owner, gate and call script (capability door K1, D22).
 settings-wit = { workspace = true, features = ["testkit"] }
 sceno = { workspace = true }

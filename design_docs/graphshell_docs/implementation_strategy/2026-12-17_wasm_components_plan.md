@@ -1,8 +1,8 @@
 # Wasm components: use what the component model gives us
 
 **Status: in progress, 2026-12-17.** W1 and W2 have landed. W3, the typed
-contract (D1), has landed, with Turnstone and Woodshed on it. W4 has landed. W5
-is next.
+contract (D1), has landed, with Turnstone and Woodshed on it. W4 and W5 have
+landed. What is left is under Open.
 
 Mark, 2026-12-17: "we're not making full use of webassembly, wasi, wit, wasm
 component model… you keep dipping your toes in with dependencies then making
@@ -66,7 +66,7 @@ consumer and relay transcripts run through it and match the native one.
 - `net.fetch` does not block the host thread, and its time does not count as
   the guest's own running time.
 
-### W5. More than one guest in a relay
+### W5. More than one guest in a relay (landed)
 
 - A relay component re-offers more than one mounted guest, and a lapse or a
   trap in one leaves the others served.
@@ -116,8 +116,16 @@ consumer and relay transcripts run through it and match the native one.
   tests then ran the last component that had. It now removes that component, so
   they fail.
 
+- 2026-12-17: `WitServer` asked its endpoint for every session's notices on each
+  look, so a relay waiting on one guest called into all of them.
+  `poll_notice_for` names the session, and a relay asks only the guest behind it.
+
 ## Open
 
+- A mount is named on the WIT session only. The stdio and local carriers still
+  reach one endpoint per channel, and `CarrierRequestBody::Open` has no route.
+- A relay runs one call at a time, so a guest that computes up to its budget
+  holds up the calls behind it, whichever guest they are for.
 - The conformance interface `script-witgen` is checked against has no async
   function, so that form is covered only by the projection session's own tests.
 - Command surfaces D24 gives commands a WIT contract with CBOR payloads. D1
@@ -161,3 +169,12 @@ consumer and relay transcripts run through it and match the native one.
   it too, refused. An endpoint that cannot wake its waiter is asked again on a
   timer. Tested natively over OS pipes and with a component relay
   (`app-host/tests/waits.rs`): a quiet wait wakes nobody until a notice is raised.
+- 2026-12-17: W5. `projection-session` gains `mounts`, and `discover` and `open`
+  take the route of one, so a component reaches any number of guests through the
+  one interface and offers them again by the same routes. `Relay::mount` adds a
+  guest, and `Connect` is told which to reach. A gate refuses a mount unless it
+  implements `open_mount`, so admission to an endpoint is not admission to what it
+  mounts. `SharedRelay` may cross threads, so a native relay over component guests
+  can serve a component. `app-host/tests/mounts.rs` runs a relay component over
+  three component guests: one traps and one lapses, with waits open on two of them,
+  and the third is served throughout.

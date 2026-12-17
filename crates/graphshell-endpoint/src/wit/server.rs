@@ -34,6 +34,17 @@ pub trait SessionGate {
     /// Admit an Open: the session's id, derived from the channel's
     /// admission, and the reply.
     fn open(&mut self, open: SessionOpen) -> Result<(ProjectionSession, SessionOpened), Failure>;
+    /// Admit an Open on the guest mounted at `mount`. Refused unless the gate says
+    /// otherwise, so admission to an endpoint is not admission to what it mounts.
+    fn open_mount(
+        &mut self,
+        mount: &str,
+        _open: SessionOpen,
+    ) -> Result<(ProjectionSession, SessionOpened), Failure> {
+        Err(Failure::Refused(format!(
+            "no session is admitted to {mount}"
+        )))
+    }
     /// Recheck the session's authority before a call discloses anything
     /// (D13): a lapse is `revoked` or `expired`.
     fn recheck(&mut self, session: &ProjectionSession) -> Result<(), Failure>;
@@ -167,11 +178,11 @@ where
         Ok(opened.id.clone())
     }
 
-    /// Move the endpoint's notices into their sessions' queues.
-    fn collect_notices(&mut self) -> Result<(), Failure> {
+    /// Move the endpoint's notices into their sessions' queues, asking on behalf of one.
+    fn collect_notices(&mut self, id: &ProjectionSession) -> Result<(), Failure> {
         while let Some(n) = self
             .endpoint
-            .poll_notice()
+            .poll_notice_for(id)
             .map_err(|e| crossed(<E as ProjectionNoticeSource>::failure(&e)))?
         {
             self.queue(n);
@@ -221,7 +232,7 @@ where
     }
 
     fn next_notice(&mut self, id: &ProjectionSession) -> Result<Option<Notice>, Failure> {
-        self.collect_notices()?;
+        self.collect_notices(id)?;
         Ok(self
             .sessions
             .values_mut()
@@ -245,12 +256,31 @@ where
     <E as ProjectionNoticeSource>::Error: Display,
     G: SessionGate,
 {
-    fn discover(&mut self) -> Result<w::EndpointDescriptor, Failure> {
-        capped(convert(self.endpoint.describe())?)
+    fn mounts(&mut self) -> Result<Vec<String>, Failure> {
+        capped(self.endpoint.mounts())
     }
 
-    fn open(&mut self, request: w::SessionOpen) -> Result<(Session, w::SessionOpened), Failure> {
-        let (id, opened) = self.gate.open(convert(capped(request)?)?)?;
+    fn discover(&mut self, mount: Option<String>) -> Result<w::EndpointDescriptor, Failure> {
+        let offered = match capped(mount)? {
+            None => self.endpoint.describe(),
+            Some(mount) => self
+                .endpoint
+                .describe_mount(&mount)
+                .ok_or_else(|| Failure::Refused(format!("nothing is mounted at {mount}")))?,
+        };
+        capped(convert(offered)?)
+    }
+
+    fn open(
+        &mut self,
+        mount: Option<String>,
+        request: w::SessionOpen,
+    ) -> Result<(Session, w::SessionOpened), Failure> {
+        let open = convert(capped(request)?)?;
+        let (id, opened) = match capped(mount)? {
+            None => self.gate.open(open)?,
+            Some(mount) => self.gate.open_mount(&mount, open)?,
+        };
         let reply = match convert(opened).and_then(capped) {
             Ok(reply) => reply,
             Err(failure) => {

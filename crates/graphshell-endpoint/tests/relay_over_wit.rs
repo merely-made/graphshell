@@ -43,7 +43,7 @@ fn gated_relay_on(
     door_calls: usize,
 ) -> std::thread::JoinHandle<usize> {
     std::thread::spawn(move || {
-        let connect = move |_: Option<&HostSession>| {
+        let connect = move |_: Option<&str>, _: Option<&HostSession>| {
             let (client, end) = script_wire::pipe::pair(MAX_FRAME)
                 .map_err(|error| CarrierError::Disconnected(error.to_string()))?;
             std::thread::spawn(move || {
@@ -60,7 +60,7 @@ fn gated_relay_on(
         };
         let mut server = WitServer::new(shared.clone(), gate);
         serve(&mut server, end).expect("the channel ends cleanly");
-        shared.relay().borrow().open_sessions()
+        shared.relay().open_sessions()
     })
 }
 
@@ -157,8 +157,8 @@ fn two_hosts_on_one_relay_channel_keep_their_own_sessions() {
     }
     .convert()
     .unwrap();
-    let (a, _) = calls.open(open.clone()).unwrap();
-    let (b, _) = calls.open(open).unwrap();
+    let (a, _) = calls.open(None, open.clone()).unwrap();
+    let (b, _) = calls.open(None, open).unwrap();
     let ask = projections::ProjectionAsk {
         version: ProtocolVersion::V1.convert().unwrap(),
         score: score().convert().unwrap(),
@@ -235,7 +235,7 @@ fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
     let (polls_out, polls) = mpsc::channel::<u64>();
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
     let relay = std::thread::spawn(move || {
-        let connect = move |host: Option<&HostSession>| {
+        let connect = move |_: Option<&str>, host: Option<&HostSession>| {
             let (client, end) = script_wire::pipe::pair(MAX_FRAME)
                 .map_err(|error| CarrierError::Disconnected(error.to_string()))?;
             // Discovery gets a plain fixture; the one host session gets the

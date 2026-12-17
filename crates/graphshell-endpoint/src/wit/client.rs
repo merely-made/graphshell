@@ -31,11 +31,18 @@ fn gone(e: io::Error) -> Failure {
 
 impl<T: Transport> SessionCalls for Calls<T> {
     type Session = Session;
-    fn discover(&mut self) -> Result<w::EndpointDescriptor, Failure> {
-        self.0.discover().map_err(gone)?
+    fn mounts(&mut self) -> Result<Vec<String>, Failure> {
+        self.0.mounts().map_err(gone)?
     }
-    fn open(&mut self, request: w::SessionOpen) -> Result<(Session, w::SessionOpened), Failure> {
-        self.0.open(request).map_err(gone)?
+    fn discover(&mut self, mount: Option<&str>) -> Result<w::EndpointDescriptor, Failure> {
+        self.0.discover(mount.map(Into::into)).map_err(gone)?
+    }
+    fn open(
+        &mut self,
+        mount: Option<&str>,
+        request: w::SessionOpen,
+    ) -> Result<(Session, w::SessionOpened), Failure> {
+        self.0.open(mount.map(Into::into), request).map_err(gone)?
     }
     fn snapshot(&mut self, s: &Session, ask: w::ProjectionAsk) -> Result<w::Envelope, Failure> {
         self.0.session_snapshot(s, ask).map_err(gone)?

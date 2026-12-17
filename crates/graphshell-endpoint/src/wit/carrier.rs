@@ -41,9 +41,11 @@ impl From<Failure> for CarrierError {
 /// [`Failure::Disconnected`].
 pub trait SessionCalls {
     type Session;
-    fn discover(&mut self) -> Result<w::EndpointDescriptor, Failure>;
+    fn mounts(&mut self) -> Result<Vec<String>, Failure>;
+    fn discover(&mut self, mount: Option<&str>) -> Result<w::EndpointDescriptor, Failure>;
     fn open(
         &mut self,
+        mount: Option<&str>,
         request: w::SessionOpen,
     ) -> Result<(Self::Session, w::SessionOpened), Failure>;
     fn snapshot(
@@ -101,6 +103,7 @@ pub trait SessionCalls {
 /// `take_notice`, is kept and returned by the next call.
 pub struct WitCarrier<C: SessionCalls> {
     calls: C,
+    mount: Option<String>,
     session: Option<C::Session>,
     id: Option<ProjectionSession>,
     lapsed: Option<SessionStatus>,
@@ -108,8 +111,15 @@ pub struct WitCarrier<C: SessionCalls> {
 
 impl<C: SessionCalls> WitCarrier<C> {
     pub fn new(calls: C) -> Self {
+        Self::to_mount(calls, None)
+    }
+
+    /// A carrier to the guest the endpoint re-offers at `mount`, or to the
+    /// endpoint itself.
+    pub fn to_mount(calls: C, mount: Option<String>) -> Self {
         Self {
             calls,
+            mount,
             session: None,
             id: None,
             lapsed: None,
@@ -168,12 +178,18 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
         use CarrierRequestBody as Q;
         use CarrierResponseBody as A;
         Ok(match body {
-            Q::Discover => A::Descriptor(convert(capped(self.calls.discover()?)?)?),
+            Q::Discover => {
+                let offered = self.calls.discover(self.mount.as_deref())?;
+                A::Descriptor(convert(capped(offered)?)?)
+            },
             Q::Open(open) => {
                 if self.session.is_some() {
                     return Err(CarrierError::Refused("a session is already open".into()));
                 }
-                let (session, opened) = self.calls.open(capped(convert(*open)?)?)?;
+                let (session, opened) = {
+                    let open = capped(convert(*open)?)?;
+                    self.calls.open(self.mount.as_deref(), open)?
+                };
                 // Held before the reply is read, so a bad reply still closes it.
                 self.session = Some(session);
                 let opened: SessionOpened = convert(capped(opened)?)?;

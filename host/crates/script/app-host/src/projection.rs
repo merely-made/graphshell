@@ -13,7 +13,9 @@
 //! cannot tell a guest from a native provider.
 //!
 //! [`Imports`] and [`link`] are the other side: they serve a native session, usually a
-//! [`WitServer`], to a component that imports one.
+//! [`WitServer`], to a component that imports one. A [`relay`](graphshell_endpoint::relay)
+//! served there gives the component several guests to mount, native or component, each on
+//! its own carrier.
 
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -128,15 +130,23 @@ impl scenes::Host for Imports {}
 impl scores::Host for Imports {}
 
 impl ps::Host for Imports {
-    async fn discover(&mut self) -> Result<ps::EndpointDescriptor, ps::Failure> {
-        self.service().and_then(|s| s.discover()).cross()
+    async fn mounts(&mut self) -> Result<Vec<String>, ps::Failure> {
+        self.service().and_then(|s| s.mounts()).cross()
+    }
+
+    async fn discover(
+        &mut self,
+        mount: Option<String>,
+    ) -> Result<ps::EndpointDescriptor, ps::Failure> {
+        self.service().and_then(|s| s.discover(mount)).cross()
     }
 
     async fn open(
         &mut self,
+        mount: Option<String>,
         request: ps::SessionOpen,
     ) -> Result<(Served, ps::SessionOpened), ps::Failure> {
-        let opened = self.service().and_then(|s| s.open(request.cross()));
+        let opened = self.service().and_then(|s| s.open(mount, request.cross()));
         let (session, opened) = opened.map_err(Cross::cross)?;
         match self.table.push(SessionRep(session.clone())) {
             Ok(held) => Ok((held, opened.cross())),
@@ -330,17 +340,24 @@ fn called<T: Cross<O>, O>(
 impl SessionCalls for ProjectionGuest {
     type Session = ResourceAny;
 
-    fn discover(&mut self) -> Result<w::EndpointDescriptor, Failure> {
+    fn mounts(&mut self) -> Result<Vec<String>, Failure> {
         let calls = self.bindings.mere_script_projection_session();
-        called(self.store.run(|store| calls.call_discover(store)))
+        called(self.store.run(|store| calls.call_mounts(store)))
+    }
+    fn discover(&mut self, mount: Option<&str>) -> Result<w::EndpointDescriptor, Failure> {
+        let calls = self.bindings.mere_script_projection_session();
+        called(self.store.run(|store| calls.call_discover(store, mount)))
     }
     fn open(
         &mut self,
+        mount: Option<&str>,
         request: w::SessionOpen,
     ) -> Result<(ResourceAny, w::SessionOpened), Failure> {
         let calls = self.bindings.mere_script_projection_session();
         let request = request.cross();
-        let answer = self.store.run(|store| calls.call_open(store, &request));
+        let answer = self
+            .store
+            .run(|store| calls.call_open(store, mount, &request));
         match answer.map_err(trapped)? {
             Ok((session, opened)) => Ok((session, opened.cross())),
             Err(failure) => Err(failure.cross()),

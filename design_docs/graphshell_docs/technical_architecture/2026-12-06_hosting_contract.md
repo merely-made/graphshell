@@ -96,13 +96,13 @@ A host that re-offers a guest is a **relay**. A relay must:
 
 | Rule | State on `main` |
 |---|---|
-| R1 | Missing. `sceno::Representation::LivePane` is a presentation rung with no reference to what fills it; cartography gives it a focus frame. `LiveViewReferenceV1` exists but nothing places one in a scene. |
+| R1 | Partly. An endpoint lists the routes it mounts, and a WIT session opens one by route (wasm components plan, W5). Nothing ties a route to a scene item: `sceno::Representation::LivePane` is a presentation rung with no reference to what fills it; cartography gives it a focus frame. `LiveViewReferenceV1` exists but nothing places one in a scene. |
 | R2 | Partly. `graphshell_endpoint::relay::Relay` re-offers a guest, one guest session per host, with session ids mapped both ways (2026-12-06). `graphshell-door`'s `ResidentMereProxy` still forwards one fixed route by hand. |
 | R3 | Partly. The app offers path passes host-asserted viewer context only. Nothing checks attenuation across a second level, because there is no second level. |
 | R4 | Partly. Push exists on admitted carriers. Over WIT, `take-notice` is a poll and `wait-notice` is an async function that a notice wakes through a relay, component or native, with no polling (`ProjectionNoticeSource::poll_wait`); an endpoint that cannot wake its waiter is asked again on a timer (wasm components plan, W4). |
 | R5 | Met for relays: `CarrierFailure` carries the kind and a from-beyond flag, and `relay::Relay` reports both (hosting relay plan, P2). WIT's `failure` carries `disconnected`. A resume failure still crosses stdio and local carriers as a refusal. |
 | R6 | Missing. |
-| R7 | Met for one level. `projection-relay` imports and exports `projection-session`, and a fixture relay component passes the native transcript (hosting relay plan, P4). No component yet hosts another component. |
+| R7 | Met for one level. `projection-relay` imports and exports `projection-session`, and a fixture relay component passes the native transcript (hosting relay plan, P4). A relay component over several component guests serves each by its route (wasm components plan, W5). |
 
 Implementations beside their own truth today: Turnstone, Knot, Isocosm and
 Cleromancy outside this repository; the resident and fixtures inside it.

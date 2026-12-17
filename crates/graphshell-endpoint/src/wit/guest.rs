@@ -56,14 +56,21 @@ macro_rules! import_session {
 
             impl SessionCalls for $imports {
                 type Session = Open;
-                fn discover(&mut self) -> Result<w::EndpointDescriptor, Failure> {
-                    imported::discover().cross()
+                fn mounts(&mut self) -> Result<Vec<String>, Failure> {
+                    imported::mounts().cross()
+                }
+                fn discover(
+                    &mut self,
+                    mount: Option<&str>,
+                ) -> Result<w::EndpointDescriptor, Failure> {
+                    imported::discover(mount).cross()
                 }
                 fn open(
                     &mut self,
+                    mount: Option<&str>,
                     request: w::SessionOpen,
                 ) -> Result<(Open, w::SessionOpened), Failure> {
-                    match imported::open(&request.cross()) {
+                    match imported::open(mount, &request.cross()) {
                         Ok((session, opened)) => {
                             let (waiting, s) = (Default::default(), Rc::new(session));
                             Ok((Open { waiting, s }, opened.cross()))
@@ -217,14 +224,20 @@ macro_rules! export_session {
 
             impl exported::Guest for $component {
                 type Session = Held;
-                fn discover() -> Result<exported::EndpointDescriptor, exported::Failure> {
-                    with(|h| h.discover()).cross()
+                fn mounts() -> Result<Vec<String>, exported::Failure> {
+                    with(|h| h.mounts()).cross()
+                }
+                fn discover(
+                    mount: Option<String>,
+                ) -> Result<exported::EndpointDescriptor, exported::Failure> {
+                    with(|h| h.discover(mount)).cross()
                 }
                 fn open(
+                    mount: Option<String>,
                     request: exported::SessionOpen,
                 ) -> Result<(exported::Session, exported::SessionOpened), exported::Failure>
                 {
-                    match with(|h| h.open(request.cross())) {
+                    match with(|h| h.open(mount, request.cross())) {
                         Ok((session, opened)) => {
                             let held = Held(session, Cell::new(false));
                             Ok((exported::Session::new(held), opened.cross()))
