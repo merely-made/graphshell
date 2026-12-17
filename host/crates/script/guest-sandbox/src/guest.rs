@@ -164,6 +164,27 @@ impl<T: Send + 'static> GuestStore<T> {
         crate::block_on(limit, self.floor, call(&mut self.store))
     }
 
+    /// [`run`](Self::run) with `limit` in place of the budget's deadline, for a call whose
+    /// purpose is to wait.
+    ///
+    /// # Errors
+    ///
+    /// As `run`.
+    pub fn run_within<'a, R, F>(
+        &'a mut self,
+        limit: Duration,
+        call: impl FnOnce(&'a mut Store<Guest<T>>) -> F,
+    ) -> wasmtime::Result<R>
+    where
+        F: Future<Output = wasmtime::Result<R>> + 'a,
+    {
+        self.armed();
+        let ticks = limit.as_nanos().div_ceil(crate::WATCHDOG_TICK.as_nanos());
+        self.store
+            .set_epoch_deadline(u64::try_from(ticks).unwrap_or(u64::MAX / 2).max(1));
+        crate::block_on(limit, self.floor, call(&mut self.store))
+    }
+
     /// Set a pure guest's clock: the circuit or frame tick its next call sees.
     pub fn set_tick(&mut self, at: Duration) {
         self.store.data().clock.set(at);

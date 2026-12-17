@@ -64,3 +64,9 @@ fn drive<R>(
         std::thread::park_timeout(left);
     }
 }
+
+/// Wait inside an asynchronous import on [`Floor::Interactive`], where the guest's deadline
+/// can still end the call.
+pub async fn pause(time: Duration) {
+    tokio::time::sleep(time).await;
+}

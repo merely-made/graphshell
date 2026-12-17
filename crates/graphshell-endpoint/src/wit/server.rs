@@ -156,6 +156,13 @@ where
             .find(|o| &o.id == id)
             .and_then(|o| o.notices.pop_front()))
     }
+
+    /// The session's next notice, if one is ready. Unlike `take-notice`, a lapse is its
+    /// failure, so a host can wait on many sessions without blocking on one.
+    pub fn poll_notice(&mut self, session: &Session) -> Result<Option<Notice>, Failure> {
+        let id = self.admit(session)?;
+        self.next_notice(&id)
+    }
 }
 
 impl<E, G> Handler for WitServer<E, G>

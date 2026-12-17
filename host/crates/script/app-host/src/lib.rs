@@ -38,6 +38,8 @@
 //! Containment is [`guest_sandbox`]'s: every call gets a fresh [`Budget`]. A misbehaving
 //! component traps; the host survives.
 
+pub mod projection;
+
 use std::future::Future;
 use std::path::Path;
 

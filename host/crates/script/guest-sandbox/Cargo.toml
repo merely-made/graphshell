@@ -19,6 +19,8 @@ graphshell-endpoint = { workspace = true }
 wasmtime = "51"
 wasmtime-wasi = "51"
 wasmtime-wasi-io = "51"
+# The timer WASI itself waits on.
+tokio = { version = "1", default-features = false, features = ["time"] }
 # The trait wasmtime-wasi takes its random source as.
 rand = { version = "0.10", default-features = false }
 

@@ -28,8 +28,8 @@ pulley = ["guest-sandbox/pulley"]
 [dependencies]
 # The WIT world lives in this package; its build script publishes the directory to
 # this crate's build script as DEP_GRAPHSHELL_ENDPOINT_WIT (Cargo passes `links`
-# metadata from normal dependencies only). The crate itself is not used.
-graphshell-endpoint = { workspace = true }
+# metadata from normal dependencies only). `projection` serves and consumes its sessions.
+graphshell-endpoint = { workspace = true, features = ["wit"] }
 # The engine, budget, WASI floor and blocking call every guest host shares.
 guest-sandbox = { workspace = true }
 wasmtime = "51"
@@ -40,6 +40,7 @@ settings-wit = { workspace = true }
 guest-build = { workspace = true }
 
 [dev-dependencies]
+chirograph = { workspace = true }
 # The projection tests host their worlds directly.
 wasmtime-wasi = "51"
 tokio = { version = "1", features = ["rt", "macros"] }

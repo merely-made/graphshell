@@ -44,5 +44,5 @@ pub use engine::{
 };
 pub use floor::{Floor, link_wasi, offers};
 pub use guest::{Guest, GuestStore, link_caps, link_log};
-pub use wait::block_on;
+pub use wait::{block_on, pause};
 pub use wasmtime;
