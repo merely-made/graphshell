@@ -9,6 +9,8 @@
 //! the projection session must produce the same transcript.
 
 use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
 
 use chirograph::{
     CachePolicy, CapabilityProfile, Carrier, CarrierNotice, CarrierRequestBody, ContentHash,
@@ -60,20 +62,34 @@ fn descriptor(session: &ProjectionSession) -> EndpointDescriptor {
 /// An endpoint with one card resource, one oversized one, and an intent
 /// that advances the scene and raises a notice.
 ///
-/// Given a channel with [`FixtureEndpoint::signalled`], it also blocks for a
-/// notice: each `(epoch, revision)` sent is raised on the waiting session.
+/// Given a [`Bell`] with [`FixtureEndpoint::belled`], it also wakes a wait: each
+/// `(epoch, revision)` rung is raised on the waiting session.
 #[derive(Default)]
 pub struct FixtureEndpoint {
     notices: VecDeque<CarrierNotice>,
-    signals: Option<std::sync::mpsc::Receiver<(u64, u64)>>,
+    bell: Option<Bell>,
+}
+
+/// Rings an endpoint from outside it.
+#[derive(Clone, Default)]
+pub struct Bell(Arc<Mutex<(VecDeque<(u64, u64)>, Option<Waker>)>>);
+
+impl Bell {
+    pub fn ring(&self, epoch: u64, revision: u64) {
+        let mut bell = self.0.lock().unwrap();
+        bell.0.push_back((epoch, revision));
+        if let Some(waker) = bell.1.take() {
+            waker.wake();
+        }
+    }
 }
 
 impl FixtureEndpoint {
-    /// A fixture whose notice wait blocks on `signals`.
-    pub fn signalled(signals: std::sync::mpsc::Receiver<(u64, u64)>) -> Self {
+    /// A fixture whose notice wait is woken by `bell`.
+    pub fn belled(bell: Bell) -> Self {
         Self {
             notices: VecDeque::new(),
-            signals: Some(signals),
+            bell: Some(bell),
         }
     }
 }
@@ -174,19 +190,24 @@ impl ProjectionNoticeSource for FixtureEndpoint {
         Ok(self.notices.pop_front())
     }
 
-    fn wait_notice(
+    fn poll_wait(
         &mut self,
         session: &ProjectionSession,
-    ) -> Result<Option<CarrierNotice>, String> {
-        let Some(signals) = &self.signals else {
-            return Ok(None);
+        cx: &mut Context<'_>,
+    ) -> Poll<Result<Option<CarrierNotice>, String>> {
+        let Some(bell) = &self.bell else {
+            return Poll::Ready(Ok(None));
         };
-        // A closed channel cannot wake anyone: fall back to polling.
-        Ok(signals.recv().ok().map(|(epoch, revision)| CarrierNotice {
+        let mut bell = bell.0.lock().unwrap();
+        let Some((epoch, revision)) = bell.0.pop_front() else {
+            bell.1 = Some(cx.waker().clone());
+            return Poll::Pending;
+        };
+        Poll::Ready(Ok(Some(CarrierNotice {
             session: session.clone(),
             epoch: SceneEpoch(epoch),
             revision: Revision(revision),
-        }))
+        })))
     }
 }
 
@@ -231,6 +252,11 @@ impl super::SessionGate for CountdownGate {
         }
         self.calls_left -= 1;
         Ok(())
+    }
+
+    /// It lapses only by being asked, so there is nothing to wait for.
+    fn wake_on_lapse(&mut self, _: &ProjectionSession, _: &Waker) -> bool {
+        true
     }
 
     fn closed(&mut self, session: &ProjectionSession) {
@@ -325,12 +351,7 @@ pub fn run(carrier: &mut impl Carrier) -> Transcript {
     });
     ask(&mut t, carrier, "retained-pages", retained);
     // Over the cap on the consumer side: refused before it is sent.
-    ask(
-        &mut t,
-        carrier,
-        "intent.huge",
-        intent(&id, 1, MAX_VALUE),
-    );
+    ask(&mut t, carrier, "intent.huge", intent(&id, 1, MAX_VALUE));
     ask(&mut t, carrier, "suspend", CarrierRequestBody::Suspend);
     // Another session's request is refused before it is sent.
     let other = ProjectionSession("fixture:someone-else".into());

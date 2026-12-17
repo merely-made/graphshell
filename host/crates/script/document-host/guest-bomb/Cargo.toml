@@ -15,7 +15,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-wit-bindgen = { version = "0.58", features = ["async"] }
+wit-bindgen = { version = "0.64", features = ["async"] }
 
 [profile.release]
 opt-level = "s"

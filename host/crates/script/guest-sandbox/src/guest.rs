@@ -7,9 +7,10 @@
 //! One instance's store: the host's data inside the shared sandbox state.
 
 use std::future::Future;
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
-use wasmtime::component::{HasSelf, Linker, ResourceTable};
+use wasmtime::component::{Accessor, HasSelf, Linker, ResourceTable};
 use wasmtime::{Engine, Store, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
@@ -78,12 +79,24 @@ pub fn link_caps<T: Send + 'static>(linker: &mut Linker<Guest<T>>) -> wasmtime::
     caps::add_to_linker::<_, HasSelf<Guest<T>>>(linker, |g| g)
 }
 
+struct Wake(Option<Waker>);
+
+impl Drop for Wake {
+    fn drop(&mut self) {
+        if let Some(waker) = self.0.take() {
+            waker.wake();
+        }
+    }
+}
+
 /// A store under a [`Budget`]. Every call runs through [`run`](Self::run), or through
 /// [`armed`](Self::armed) for a caller with its own executor.
 pub struct GuestStore<T: 'static> {
     store: Store<Guest<T>>,
     floor: Floor,
     waits: Waits,
+    /// Who to wake once another call has run, which may have taken their wakeup.
+    parked: Option<Waker>,
 }
 
 impl<T: Send + 'static> GuestStore<T> {
@@ -123,7 +136,12 @@ impl<T: Send + 'static> GuestStore<T> {
                 ticks => UpdateDeadline::Continue(ticks),
             })
         });
-        Ok(Self { store, floor, waits })
+        Ok(Self {
+            store,
+            floor,
+            waits,
+            parked: None,
+        })
     }
 
     /// The store with a full tank and a fresh deadline, for one call.
@@ -172,6 +190,7 @@ impl<T: Send + 'static> GuestStore<T> {
         F: Future<Output = wasmtime::Result<R>> + 'a,
     {
         let limit = self.store.data().budget.deadline();
+        let _wake = Wake(self.parked.take());
         crate::wait::block_on_with(limit, self.floor, &self.waits, call(&mut self.store))
     }
 
@@ -193,7 +212,36 @@ impl<T: Send + 'static> GuestStore<T> {
         let ticks = limit.as_nanos().div_ceil(crate::WATCHDOG_TICK.as_nanos());
         self.store
             .set_epoch_deadline(u64::try_from(ticks).unwrap_or(u64::MAX / 2).max(1));
+        let _wake = Wake(self.parked.take());
         crate::wait::block_on_with(limit, self.floor, &self.waits, call(&mut self.store))
+    }
+
+    /// Run the store's event loop, armed, as far as it goes without waiting, for a caller
+    /// with its own executor. What `call` starts with [`Accessor::spawn`], and the guest's
+    /// own unfinished work, goes on at the next poll or the next [`run`](Self::run); `call`
+    /// itself does not. `Pending` has registered `cx`.
+    ///
+    /// # Errors
+    ///
+    /// The guest trapped or ran out of its budget.
+    pub fn poll<R>(
+        &mut self,
+        cx: &mut Context<'_>,
+        call: impl AsyncFnOnce(&Accessor<Guest<T>>) -> R,
+    ) -> Poll<wasmtime::Result<R>> {
+        self.armed();
+        let floor = self.floor;
+        let turn = std::pin::pin!(self.store.run_concurrent(call));
+        let polled = match floor {
+            Floor::Pure => turn.poll(cx),
+            Floor::Interactive => {
+                wasmtime_wasi::runtime::with_ambient_tokio_runtime(|| turn.poll(cx))
+            },
+        };
+        if polled.is_pending() {
+            self.parked = Some(cx.waker().clone());
+        }
+        polled
     }
 
     /// This store's [`Waits`], for an import that waits on the host's own work. Only

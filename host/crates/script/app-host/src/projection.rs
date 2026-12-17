@@ -15,14 +15,17 @@
 //! [`Imports`] and [`link`] are the other side: they serve a native session, usually a
 //! [`WitServer`], to a component that imports one.
 
+use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use graphshell_endpoint::values::{Cross, projections as w};
 use graphshell_endpoint::wit::bindings::{Handler, Session};
 use graphshell_endpoint::wit::{self, Failure, SessionCalls};
 use guest_sandbox::{Budget, Floor, Guest, GuestStore};
+use tokio::sync::oneshot;
 use wasmtime::Engine;
-use wasmtime::component::{HasSelf, Linker, Resource, ResourceAny, ResourceTable};
+use wasmtime::component::{Accessor, HasSelf, Linker, Resource, ResourceAny, ResourceTable};
 
 /// The host's record of a session a guest opened through its import.
 pub struct SessionRep(Session);
@@ -39,9 +42,7 @@ mod relay {
 
 /// The generated imports, for a world of the caller's own to name in bindgen's `with`: the
 /// session, and the interfaces its values come from.
-pub use relay::mere::script::{
-    projection_session as session, projections, scenes, scores,
-};
+pub use relay::mere::script::{projection_session as session, projections, scenes, scores};
 use session as ps;
 
 graphshell_endpoint::cross_session_values!(relay::mere::script);
@@ -53,10 +54,9 @@ pub struct Terms {
     pub budget: Budget,
     /// How long a call to the guest's `wait-notice` may wait. It replaces the budget's
     /// deadline for that call alone; the fuel still holds. A guest still waiting at the
-    /// limit is spent, and its carrier reports a disconnect.
+    /// limit is spent, and its carrier reports a disconnect. It does not bound
+    /// [`SessionCalls::poll_wait`], whose caller can stop polling.
     pub notice_wait: Duration,
-    /// How often a wait on an imported session checks for a notice.
-    pub notice_poll: Duration,
 }
 
 impl Default for Terms {
@@ -64,7 +64,6 @@ impl Default for Terms {
         Self {
             budget: Budget::interactive(),
             notice_wait: Duration::from_secs(60 * 60),
-            notice_poll: Duration::from_millis(5),
         }
     }
 }
@@ -77,16 +76,14 @@ pub type Service = Box<dyn Handler + Send>;
 pub struct Imports {
     service: Option<Service>,
     table: ResourceTable,
-    notice_poll: Duration,
 }
 
 impl Imports {
     #[must_use]
-    pub fn new(service: Service, notice_poll: Duration) -> Self {
+    pub fn new(service: Service) -> Self {
         Self {
             service: Some(service),
             table: ResourceTable::new(),
-            notice_poll,
         }
     }
 
@@ -153,6 +150,24 @@ impl ps::Host for Imports {
     }
 }
 
+impl<T: Send + 'static> ps::HostSessionWithStore<T> for HasSelf<Imports> {
+    /// The store is free between polls, so the guest's other calls go on.
+    async fn wait_notice(
+        accessor: &Accessor<T, Self>,
+        s: Served,
+    ) -> Result<ps::Notice, ps::Failure> {
+        let next = std::future::poll_fn(|cx| {
+            accessor.with(|mut imports| {
+                let polled = imports
+                    .get()
+                    .on(&s, |h, s| Ok(h.session_wait_notice(cx, s)));
+                polled.unwrap_or_else(|failure| Poll::Ready(Err(failure)))
+            })
+        });
+        next.await.cross()
+    }
+}
+
 impl ps::HostSession for Imports {
     async fn snapshot(
         &mut self,
@@ -214,18 +229,6 @@ impl ps::HostSession for Imports {
     async fn take_notice(&mut self, s: Served) -> Result<Option<ps::Notice>, ps::Failure> {
         self.on(&s, |h, s| h.session_take_notice(s)).cross()
     }
-    /// Waits here rather than in the handler: a host call that blocks the thread cannot be
-    /// cut off.
-    async fn wait_notice(&mut self, s: Served) -> Result<ps::Notice, ps::Failure> {
-        loop {
-            // Rechecked each round, so a revocation ends the wait.
-            let next = self.on(&s, |h, s| h.session_take_notice(s));
-            if let Some(notice) = next.map_err(Cross::cross)? {
-                return Ok(notice.cross());
-            }
-            guest_sandbox::pause(self.notice_poll).await;
-        }
-    }
     async fn drop(&mut self, s: Served) -> wasmtime::Result<()> {
         let held = self.table.delete(s)?;
         if let Some(service) = &mut self.service {
@@ -235,10 +238,17 @@ impl ps::HostSession for Imports {
     }
 }
 
+/// A `wait-notice` under way in the guest, and where its answer goes.
+struct Waiting {
+    session: ResourceAny,
+    answer: oneshot::Receiver<wasmtime::Result<Result<ps::Notice, ps::Failure>>>,
+}
+
 /// A live component that serves projection sessions.
 pub struct ProjectionGuest {
     store: GuestStore<Imports>,
-    bindings: relay::ProjectionRelay,
+    bindings: Arc<relay::ProjectionRelay>,
+    waiting: Vec<Waiting>,
     terms: Terms,
 }
 
@@ -265,24 +275,50 @@ impl ProjectionGuest {
         let imports = Imports {
             service: mounts,
             table: ResourceTable::new(),
-            notice_poll: terms.notice_poll,
         };
-        let mut store =
-            GuestStore::new(engine, Floor::Interactive, terms.budget, Vec::new(), imports)?;
-        let bindings = store.run(|store| {
-            relay::ProjectionRelay::instantiate_async(store, &component, &linker)
-        })?;
+        let mut store = GuestStore::new(
+            engine,
+            Floor::Interactive,
+            terms.budget,
+            Vec::new(),
+            imports,
+        )?;
+        let bindings = store
+            .run(|store| relay::ProjectionRelay::instantiate_async(store, &component, &linker))?;
         Ok(Self {
             store,
-            bindings,
+            bindings: Arc::new(bindings),
+            waiting: Vec::new(),
             terms,
         })
     }
+
+    /// The wait under way on `session`, started if there is none.
+    fn waiting(&mut self, session: ResourceAny) -> wasmtime::Result<Waiting> {
+        if let Some(at) = self.waiting.iter().position(|w| w.session == session) {
+            return Ok(self.waiting.swap_remove(at));
+        }
+        let bindings = self.bindings.clone();
+        let (give, answer) = oneshot::channel();
+        self.store.armed().spawn(async move |accessor| {
+            let calls = bindings.mere_script_projection_session().session();
+            let _ = give.send(calls.call_wait_notice(accessor, session).await);
+            Ok(())
+        })?;
+        Ok(Waiting { session, answer })
+    }
+}
+
+fn gave_up(_: oneshot::error::RecvError) -> wasmtime::Error {
+    wasmtime::format_err!("the wait was dropped")
 }
 
 /// A trap is the component gone: the session cannot go on.
 fn trapped(error: wasmtime::Error) -> Failure {
-    Failure::Disconnected(format!("the projection guest stopped: {error}"))
+    Failure::Disconnected(format!(
+        "the projection guest stopped: {}",
+        error.root_cause()
+    ))
 }
 
 fn called<T: Cross<O>, O>(
@@ -374,14 +410,51 @@ impl SessionCalls for ProjectionGuest {
         called(self.store.run(|store| calls.call_take_notice(store, *s)))
     }
     fn wait_notice(&mut self, s: &ResourceAny) -> Result<wit::Notice, Failure> {
-        let calls = self.bindings.mere_script_projection_session().session();
+        let mut waiting = self.waiting(*s).map_err(trapped)?;
+        let answer = &mut waiting.answer;
         let wait = self.terms.notice_wait;
-        called(
-            self.store
-                .run_within(wait, |store| calls.call_wait_notice(store, *s)),
-        )
+        called(self.store.run_within(wait, |store| async move {
+            store
+                .run_concurrent(async |_| answer.await)
+                .await?
+                .map_err(gave_up)?
+        }))
+    }
+    fn poll_wait(
+        &mut self,
+        s: &ResourceAny,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<wit::Notice, Failure>>> {
+        let mut waiting = match self.waiting(*s) {
+            Ok(waiting) => waiting,
+            Err(error) => return Poll::Ready(Some(Err(trapped(error)))),
+        };
+        let answer = &mut waiting.answer;
+        match self.store.poll(cx, async |_| answer.await) {
+            Poll::Pending => {
+                self.waiting.push(waiting);
+                Poll::Pending
+            },
+            Poll::Ready(answer) => {
+                let answer = answer.and_then(|answer| answer.map_err(gave_up)?);
+                Poll::Ready(Some(called(answer)))
+            },
+        }
     }
     fn close(&mut self, s: ResourceAny) -> Result<(), Failure> {
+        if let Some(at) = self.waiting.iter().position(|w| w.session == s) {
+            // The guest lends the session to its wait, so the wait must return first.
+            let mut answer = self.waiting.swap_remove(at).answer;
+            let _ = self.suspend(&s);
+            let ended = self.store.run(|store| async move {
+                store
+                    .run_concurrent(async |_| (&mut answer).await.map(drop))
+                    .await
+            });
+            ended
+                .map_err(trapped)?
+                .map_err(|gone| trapped(gave_up(gone)))?;
+        }
         self.store
             .run(|store| s.resource_drop_async(store))
             .map_err(trapped)

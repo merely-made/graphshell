@@ -16,7 +16,8 @@
 //! variants, enums, flags, options, results, tuples of up to sixteen, lists,
 //! type aliases, resources with methods, static functions and constructors,
 //! and types `use`d from other interfaces, which are emitted as sibling
-//! modules. Async functions, streams, futures, maps and fixed-length lists
+//! modules. An `async func` is a poll on the `Handler`, which a blocking channel
+//! parks on, and an ordinary call on the client. Streams, futures, maps and fixed-length lists
 //! are refused, not guessed.
 
 mod cross;
@@ -450,8 +451,10 @@ impl Gen<'_> {
                 .context("unnamed resource")
         };
         match &f.kind {
-            FunctionKind::Freestanding => Ok((ident(&f.name), None, &f.params)),
-            FunctionKind::Method(r) => {
+            FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => {
+                Ok((ident(&f.name), None, &f.params))
+            },
+            FunctionKind::Method(r) | FunctionKind::AsyncMethod(r) => {
                 let res = resource(r)?;
                 let method = f.name.rsplit('.').next().unwrap();
                 Ok((
@@ -460,7 +463,7 @@ impl Gen<'_> {
                     &f.params[1..],
                 ))
             },
-            FunctionKind::Static(r) => {
+            FunctionKind::Static(r) | FunctionKind::AsyncStatic(r) => {
                 let res = resource(r)?;
                 let name = f.name.rsplit('.').next().unwrap();
                 Ok((ident(&format!("{res}-{name}")), None, &f.params))
@@ -474,10 +477,8 @@ impl Gen<'_> {
 
     /// The name a call travels under, as wRPC names it.
     fn key(f: &Function) -> &str {
-        ["[method]", "[static]", "[constructor]"]
-            .iter()
-            .find_map(|p| f.name.strip_prefix(p))
-            .unwrap_or(&f.name)
+        // Only a kind's tag holds a bracket.
+        f.name.rsplit(']').next().unwrap_or(&f.name)
     }
 
     /// `(rust type, wire key)` for each resource.
@@ -496,9 +497,14 @@ impl Gen<'_> {
         for f in functions {
             let key = Self::key(f);
             let (name, receiver, params) = self.shape(f)?;
-            let ret = self.opt(&f.result)?;
+            let mut ret = self.opt(&f.result)?;
             let mut args = String::new();
             let mut call = String::new();
+            if f.kind.is_async() {
+                ret = format!("std::task::Poll<{ret}>");
+                args.push_str(", cx: &mut std::task::Context<'_>");
+                call.push_str("cx, ");
+            }
             arms.push_str(&format!("        {key:?} => {{\n"));
             if let Some(r) = &receiver {
                 args.push_str(&format!(", this: &{r}"));
@@ -516,7 +522,12 @@ impl Gen<'_> {
             }
             trait_src.push_str(&format!("    fn {name}(&mut self{args}) -> {ret};\n"));
             arms.push_str(&format!(
-                "            handler.{name}({call}).put(&mut out);\n        }},\n"
+                "            {}.put(&mut out);\n        }},\n",
+                if f.kind.is_async() {
+                    format!("block_on(|cx| handler.{name}({call}))")
+                } else {
+                    format!("handler.{name}({call})")
+                }
             ));
         }
         for (r, key) in self.resources() {

@@ -15,7 +15,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-wit-bindgen = "0.58"
+wit-bindgen = "0.64"
 serde = { version = "1", features = ["derive"] }
 cbor-core = { version = "0.10", features = ["serde"] }
 

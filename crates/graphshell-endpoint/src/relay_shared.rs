@@ -116,11 +116,15 @@ impl<K: Connect> ProjectionNoticeSource for SharedRelay<K> {
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, RelayError> {
         self.0.borrow_mut().poll_notice()
     }
-    fn wait_notice(
+    fn poll_wait(
         &mut self,
         session: &ProjectionSession,
-    ) -> Result<Option<CarrierNotice>, RelayError> {
-        self.0.borrow_mut().wait_notice(session)
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<Option<CarrierNotice>, RelayError>> {
+        self.0.borrow_mut().poll_wait(session, cx)
+    }
+    fn end_wait(&mut self, session: &ProjectionSession) {
+        self.0.borrow_mut().end_wait(session);
     }
 }
 
@@ -138,6 +142,8 @@ pub struct GatedRelay<K: Connect, G> {
 
 #[cfg(feature = "wit")]
 mod gate {
+    use std::task::Waker;
+
     use chirograph::{CarrierError, ProjectionSession, SessionOpen, SessionOpened, SessionStatus};
 
     use super::{Connect, GatedRelay, RelayError};
@@ -272,6 +278,11 @@ mod gate {
         fn recheck(&mut self, session: &ProjectionSession) -> Result<(), Failure> {
             self.door.recheck(session)?;
             self.relay.0.borrow().status(session).map_err(failure)
+        }
+
+        /// The guest's own lapse ends the wait on its carrier.
+        fn wake_on_lapse(&mut self, session: &ProjectionSession, waker: &Waker) -> bool {
+            self.door.wake_on_lapse(session, waker)
         }
 
         fn closed(&mut self, session: &ProjectionSession) {

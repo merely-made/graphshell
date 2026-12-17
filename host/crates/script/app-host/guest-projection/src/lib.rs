@@ -25,7 +25,7 @@ graphshell_endpoint::import_session!(Imports, mere::script);
 struct Component;
 
 impl Guest for Component {
-    fn run() -> Vec<(String, String)> {
+    async fn run() -> Vec<(String, String)> {
         testkit::run(&mut WitCarrier::new(Imports))
     }
     fn echo_failure(value: ps::Failure) -> ps::Failure {

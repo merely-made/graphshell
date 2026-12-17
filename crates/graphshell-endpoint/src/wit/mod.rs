@@ -31,6 +31,7 @@ mod guest;
 mod server;
 #[cfg(feature = "wit-testkit")]
 pub mod testkit;
+mod timer;
 
 pub use crate::values::projections::{Failure, Notice};
 pub use carrier::{SessionCalls, WitCarrier};

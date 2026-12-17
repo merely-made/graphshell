@@ -22,6 +22,7 @@
 //! (hosting relay plan, P2).
 
 use std::collections::BTreeMap;
+use std::task::{Context, Poll, ready};
 
 use chirograph::{
     Carrier, CarrierError, CarrierFailure, CarrierNotice, CarrierRequestBody, CarrierResponseBody,
@@ -515,30 +516,38 @@ impl<K: Connect> ProjectionNoticeSource for Relay<K> {
         error.failure()
     }
 
-    /// Blocks on the guest carrier behind `session` alone; other sessions'
-    /// notices wait until it returns.
-    fn wait_notice(
+    /// Waits on the guest carrier behind `session` alone. A carrier over a
+    /// blocking channel holds the relay until it answers.
+    fn poll_wait(
         &mut self,
         session: &ProjectionSession,
-    ) -> Result<Option<CarrierNotice>, RelayError> {
+        cx: &mut Context<'_>,
+    ) -> Poll<Result<Option<CarrierNotice>, RelayError>> {
         let leg = self
             .legs
             .get_mut(session)
             .ok_or_else(|| RelayError::unheld(session))?;
         if let Some(ended) = &leg.ended {
-            return Err(ended.clone().into());
+            return Poll::Ready(Err(ended.clone().into()));
         }
-        match leg.carrier.wait_for_notice() {
-            Ok(notice) => Ok(Some(CarrierNotice {
+        Poll::Ready(match ready!(leg.carrier.poll_wait(cx)) {
+            None => Ok(None),
+            Some(Ok(notice)) => Ok(Some(CarrierNotice {
                 session: session.clone(),
                 ..notice
             })),
-            Err(error) => {
+            Some(Err(error)) => {
                 if !matches!(error, CarrierError::Refused(_)) {
                     leg.ended = Some(error.clone());
                 }
                 Err(error.into())
             },
+        })
+    }
+
+    fn end_wait(&mut self, session: &ProjectionSession) {
+        if let Some(leg) = self.legs.get_mut(session) {
+            leg.carrier.end_wait();
         }
     }
 

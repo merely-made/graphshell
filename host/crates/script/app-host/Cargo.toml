@@ -35,6 +35,7 @@ guest-sandbox = { workspace = true }
 wasmtime = "51"
 # Settings for app-settings participants (capability door K1, D22).
 settings-wit = { workspace = true }
+tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [build-dependencies]
 guest-build = { workspace = true }
@@ -48,6 +49,7 @@ tokio = { version = "1", features = ["rt", "macros"] }
 graphshell-endpoint = { workspace = true, features = ["wit-testkit"] }
 # The settings fixture owner, gate and call script (capability door K1, D22).
 settings-wit = { workspace = true, features = ["testkit"] }
+sceno = { workspace = true }
 script-wire.workspace = true
 workbench = { workspace = true }
 

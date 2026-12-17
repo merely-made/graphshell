@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Display;
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use chirograph::envelope::{self, Enveloped};
@@ -36,6 +37,11 @@ pub trait SessionGate {
     /// Recheck the session's authority before a call discloses anything
     /// (D13): a lapse is `revoked` or `expired`.
     fn recheck(&mut self, session: &ProjectionSession) -> Result<(), Failure>;
+    /// Wake `waker` when the session's authority lapses, at once if it already has.
+    /// `false`, the default, is a gate that cannot; a wait then rechecks on a timer.
+    fn wake_on_lapse(&mut self, _session: &ProjectionSession, _waker: &Waker) -> bool {
+        false
+    }
     /// The session closed: dropped, or its channel ended.
     fn closed(&mut self, _session: &ProjectionSession) {}
 }
@@ -43,6 +49,7 @@ pub trait SessionGate {
 struct Opened {
     id: ProjectionSession,
     notices: VecDeque<Notice>,
+    suspended: bool,
 }
 
 /// An endpoint and its gate behind the generated handler. Handles are
@@ -52,12 +59,12 @@ pub struct WitServer<E, G> {
     pub gate: G,
     sessions: BTreeMap<u64, Opened>,
     next: u64,
+    /// The waits to wake when a notice may be theirs.
+    waiting: Vec<Waker>,
+    /// How often a wait looks again when the endpoint or the gate cannot wake it.
+    pub notice_poll: Duration,
     polls: u64,
 }
-
-/// How often [`Handler::session_wait_notice`] polls an endpoint that offers
-/// no blocking wait of its own.
-const NOTICE_POLL: Duration = Duration::from_millis(5);
 
 impl<E, G> WitServer<E, G> {
     pub fn new(endpoint: E, gate: G) -> Self {
@@ -66,6 +73,8 @@ impl<E, G> WitServer<E, G> {
             gate,
             sessions: BTreeMap::new(),
             next: 1,
+            waiting: Vec::new(),
+            notice_poll: Duration::from_millis(5),
             polls: 0,
         }
     }
@@ -75,9 +84,13 @@ impl<E, G> WitServer<E, G> {
         self.sessions.len()
     }
 
-    /// How many times a notice wait has slept for want of a blocking wait.
+    /// How many times a notice wait has set a timer for want of a wakeup.
     pub fn notice_polls(&self) -> u64 {
         self.polls
+    }
+
+    fn wake_waits(&mut self) {
+        self.waiting.drain(..).for_each(Waker::wake);
     }
 }
 
@@ -109,6 +122,10 @@ fn crossed(f: CarrierFailure) -> Failure {
     }
 }
 
+fn handle_of(session: &Session) -> Option<u64> {
+    session.0.as_slice().try_into().ok().map(u64::from_le_bytes)
+}
+
 fn sealed<P: Enveloped>(payload: &P) -> Result<w::Envelope, Failure> {
     envelope::seal(payload).map_err(|e| Failure::Malformed(e.to_string()))
 }
@@ -132,17 +149,22 @@ where
     G: SessionGate,
 {
     /// The session behind a handle, after its authority is rechecked.
-    fn admit(&mut self, s: &Session) -> Result<ProjectionSession, Failure> {
-        let handle = <[u8; 8]>::try_from(s.0.as_slice())
-            .map(u64::from_le_bytes)
-            .map_err(|_| Failure::Refused("malformed session handle".into()))?;
-        let id = self
+    fn admitted(&mut self, s: &Session) -> Result<&mut Opened, Failure> {
+        let handle =
+            handle_of(s).ok_or_else(|| Failure::Refused("malformed session handle".into()))?;
+        let opened = self
             .sessions
-            .get(&handle)
-            .map(|o| o.id.clone())
+            .get_mut(&handle)
             .ok_or_else(|| Failure::Refused("no such session".into()))?;
-        self.gate.recheck(&id)?;
-        Ok(id)
+        self.gate.recheck(&opened.id)?;
+        Ok(opened)
+    }
+
+    /// [`admitted`](Self::admitted), for a call that takes a suspended session up again.
+    fn admit(&mut self, s: &Session) -> Result<ProjectionSession, Failure> {
+        let opened = self.admitted(s)?;
+        opened.suspended = false;
+        Ok(opened.id.clone())
     }
 
     /// Move the endpoint's notices into their sessions' queues.
@@ -163,6 +185,38 @@ where
                 epoch: n.epoch.0,
                 revision: n.revision.0,
             });
+            self.wake_waits();
+        }
+    }
+
+    /// One look for the session's next notice. `Pending` has arranged a wakeup.
+    fn look(&mut self, this: &Session, cx: &mut Context<'_>) -> Poll<Result<Notice, Failure>> {
+        loop {
+            let opened = self.admitted(this)?;
+            if opened.suspended {
+                let left = Failure::Refused("the session is suspended".into());
+                return Poll::Ready(Err(left));
+            }
+            let id = opened.id.clone();
+            if let Some(n) = self.next_notice(&id)? {
+                return Poll::Ready(Ok(n));
+            }
+            let wakes = match self.endpoint.poll_wait(&id, cx) {
+                Poll::Pending => true,
+                Poll::Ready(Ok(None)) => false,
+                Poll::Ready(Ok(Some(n))) => {
+                    self.queue(n);
+                    continue;
+                },
+                Poll::Ready(Err(e)) => {
+                    return Poll::Ready(Err(crossed(<E as ProjectionNoticeSource>::failure(&e))));
+                },
+            };
+            if !(wakes && self.gate.wake_on_lapse(&id, cx.waker())) {
+                self.polls += 1;
+                super::timer::wake_after(self.notice_poll, cx.waker().clone());
+            }
+            return Poll::Pending;
         }
     }
 
@@ -211,6 +265,7 @@ where
             Opened {
                 id,
                 notices: VecDeque::new(),
+                suspended: false,
             },
         );
         Ok((Session(handle.to_le_bytes().to_vec()), reply))
@@ -386,7 +441,9 @@ where
     }
 
     fn session_suspend(&mut self, this: &Session) -> Result<(), Failure> {
-        self.admit(this).map(|_| ())
+        self.admitted(this)?.suspended = true;
+        self.wake_waits();
+        Ok(())
     }
 
     fn session_take_notice(&mut self, this: &Session) -> Result<Option<Notice>, Failure> {
@@ -394,33 +451,30 @@ where
         self.next_notice(&id)
     }
 
-    fn session_wait_notice(&mut self, this: &Session) -> Result<Notice, Failure> {
-        loop {
-            // Rechecked each round, so a revocation ends the wait. A
-            // revocation that lands while the endpoint blocks shows when the
-            // endpoint returns.
-            let id = self.admit(this)?;
-            if let Some(n) = self.next_notice(&id)? {
-                return Ok(n);
+    fn session_wait_notice(
+        &mut self,
+        cx: &mut Context<'_>,
+        this: &Session,
+    ) -> Poll<Result<Notice, Failure>> {
+        let found = self.look(this, cx);
+        if found.is_ready() {
+            // The endpoint and the gate may know only the latest wait, this one: the others
+            // register again.
+            self.wake_waits();
+            let opened = handle_of(this).and_then(|handle| self.sessions.get(&handle));
+            if let Some(opened) = opened {
+                self.endpoint.end_wait(&opened.id);
             }
-            match self
-                .endpoint
-                .wait_notice(&id)
-                .map_err(|e| crossed(<E as ProjectionNoticeSource>::failure(&e)))?
-            {
-                Some(n) => self.queue(n),
-                None => {
-                    self.polls += 1;
-                    std::thread::sleep(NOTICE_POLL);
-                },
-            }
+        } else if !self.waiting.iter().any(|w| w.will_wake(cx.waker())) {
+            self.waiting.push(cx.waker().clone());
         }
+        found
     }
 
     fn drop_session(&mut self, this: Session) {
-        let handle = <[u8; 8]>::try_from(this.0.as_slice()).map(u64::from_le_bytes);
-        if let Some(opened) = handle.ok().and_then(|h| self.sessions.remove(&h)) {
+        if let Some(opened) = handle_of(&this).and_then(|h| self.sessions.remove(&h)) {
             self.gate.closed(&opened.id);
+            self.wake_waits();
         }
     }
 }

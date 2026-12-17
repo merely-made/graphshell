@@ -7,7 +7,8 @@
 //! The runtime `script-witgen`'s bindings call (capability door D17-D19):
 //! wRPC's value encoding, the blocking [`Transport`] seam a client calls
 //! through, and the transports. A request is the call's name and its
-//! arguments; the reply is its result. One call is in flight per channel.
+//! arguments; the reply is its result. One call is in flight per channel,
+//! so an `async func` holds its channel until it returns.
 //!
 //! [`pipe`] carries frames over OS pipes with a length prefix. [`ipc`],
 //! behind the `ipc` feature, carries them over an ipc-channel bytes pair,
@@ -17,15 +18,17 @@
 //! Generated code expects this crate's items in scope: include it under
 //! `use script_wire::*;`.
 
+mod cross;
 #[cfg(feature = "ipc")]
 pub mod ipc;
 #[cfg(any(unix, windows))]
 pub mod pipe;
-mod cross;
 mod value;
+mod wait;
 
 pub use cross::Cross;
 pub use value::*;
+pub use wait::block_on;
 
 use std::io;
 

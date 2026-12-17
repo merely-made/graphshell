@@ -180,15 +180,23 @@ mod projection_contract {
 
         fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, Self::Error>;
 
-        /// Block until a notice arrives, for `session` or another. `None`
-        /// means this source cannot block and the caller polls instead,
-        /// which is the default (hosting relay P4).
-        fn wait_notice(
+        /// Wait for a notice, for `session` or another: `Pending` has
+        /// registered `cx` to be woken when one may be ready. The last
+        /// registration may replace earlier ones. `None` means this source
+        /// cannot wake anyone and the caller polls instead, which is the
+        /// default (hosting relay P4).
+        fn poll_wait(
             &mut self,
             _session: &ProjectionSession,
-        ) -> Result<Option<CarrierNotice>, Self::Error> {
-            Ok(None)
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<Option<CarrierNotice>, Self::Error>> {
+            std::task::Poll::Ready(Ok(None))
         }
+
+        /// The wait on `session` is over: let go of what
+        /// [`poll_wait`](Self::poll_wait) has under way for it, if anything.
+        /// Called from the wait's own task.
+        fn end_wait(&mut self, _session: &ProjectionSession) {}
     }
 
     /// The write boundary. Implementations validate revision and authority before

@@ -6,6 +6,8 @@
 
 //! A chirograph `Carrier` over the WIT calls.
 
+use std::task::{Context, Poll, ready};
+
 use chirograph::envelope::{self, Enveloped};
 use chirograph::{
     Carrier, CarrierError, CarrierNotice, CarrierRequestBody, CarrierResponseBody, ProjectionAck,
@@ -75,7 +77,20 @@ pub trait SessionCalls {
     ) -> Result<w::RetainedPages, Failure>;
     fn suspend(&mut self, s: &Self::Session) -> Result<(), Failure>;
     fn take_notice(&mut self, s: &Self::Session) -> Result<Option<Notice>, Failure>;
+    /// Block until a notice arrives.
     fn wait_notice(&mut self, s: &Self::Session) -> Result<Notice, Failure>;
+    /// [`wait_notice`](Self::wait_notice) as a poll: `Pending` has registered `cx`, and any
+    /// other call on this value may wake it early. `Ready(None)`, the default, is a binding
+    /// that cannot wake anyone.
+    fn poll_wait(
+        &mut self,
+        _s: &Self::Session,
+        _cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Notice, Failure>>> {
+        Poll::Ready(None)
+    }
+    /// Let go of the wait [`poll_wait`](Self::poll_wait) has under way, if any.
+    fn end_wait(&mut self, _s: &Self::Session) {}
     fn close(&mut self, s: Self::Session) -> Result<(), Failure>;
 }
 
@@ -310,6 +325,27 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
         }
         let n = self.call(|c, s| c.wait_notice(s))?;
         self.notice(n)
+    }
+
+    fn poll_wait(
+        &mut self,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<CarrierNotice, CarrierError>>> {
+        if let Some(status) = self.lapsed.take() {
+            return Poll::Ready(Some(Err(CarrierError::Lapsed(status))));
+        }
+        let Some(session) = &self.session else {
+            let none = CarrierError::Refused("no session is open".into());
+            return Poll::Ready(Some(Err(none)));
+        };
+        let answer = ready!(self.calls.poll_wait(session, cx));
+        Poll::Ready(answer.map(|answer| self.notice(answer?)))
+    }
+
+    fn end_wait(&mut self) {
+        if let Some(session) = &self.session {
+            self.calls.end_wait(session);
+        }
     }
 
     fn shutdown(&mut self) -> Result<(), CarrierError> {

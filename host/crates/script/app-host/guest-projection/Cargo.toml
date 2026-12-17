@@ -17,7 +17,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 graphshell-endpoint = { git = "https://github.com/merely-made/graphshell.git", branch = "main", features = ["wit-testkit"] }
-wit-bindgen = "0.58"
+wit-bindgen = { version = "0.64", features = ["async", "inter-task-wakeup"] }
 
 [profile.release]
 opt-level = "s"

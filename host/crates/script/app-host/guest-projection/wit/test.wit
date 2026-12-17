@@ -7,7 +7,8 @@ world projection-consumer {
     import mere:script/projection-session@0.1.0;
     use mere:script/projection-session@0.1.0.{failure, notice};
 
-    export run: func() -> list<tuple<string, string>>;
+    /// Async, as it waits for a notice.
+    export run: async func() -> list<tuple<string, string>>;
     export echo-failure: func(value: failure) -> failure;
     export echo-notice: func(value: option<notice>) -> option<notice>;
 }

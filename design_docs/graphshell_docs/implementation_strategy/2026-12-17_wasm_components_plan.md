@@ -1,8 +1,8 @@
 # Wasm components: use what the component model gives us
 
 **Status: in progress, 2026-12-17.** W1 and W2 have landed. W3, the typed
-contract (D1), has landed, with Turnstone and Woodshed on it. W4's fetching half
-has landed; its notices are next.
+contract (D1), has landed, with Turnstone and Woodshed on it. W4 has landed. W5
+is next.
 
 Mark, 2026-12-17: "we're not making full use of webassembly, wasi, wit, wasm
 component model… you keep dipping your toes in with dependencies then making
@@ -104,8 +104,22 @@ consumer and relay transcripts run through it and match the native one.
   That order on a release Pulley build is estimated from the guest runtime
   plan's readings and has not been measured.
 
+- 2026-12-17: wit-bindgen 0.58's `inter-task-wakeup`, which lets one guest call
+  wake another's wait, trapped: it cancelled a stream read that was still in a
+  waitable set. 0.64 takes it out first, so every guest here is on 0.64.
+- 2026-12-17: a synchronous export may not block, and dropping an async import
+  that is still running blocks. A relay therefore lets go of its inner wait in
+  `end_wait`, from the wait's own task, and never from the session's drop.
+- 2026-12-17: Wasmtime refuses to drop a session a call still borrows, so
+  `ProjectionGuest` closes by suspending, letting the wait end, and dropping.
+- 2026-12-17: `guest-build` only warned when a guest failed to build, and the
+  tests then ran the last component that had. It now removes that component, so
+  they fail.
+
 ## Open
 
+- The conformance interface `script-witgen` is checked against has no async
+  function, so that form is covered only by the projection session's own tests.
 - Command surfaces D24 gives commands a WIT contract with CBOR payloads. D1
   was asked about projection sessions and scenes, so D24 is unchanged until
   Mark is asked.
@@ -140,3 +154,10 @@ consumer and relay transcripts run through it and match the native one.
   `guest_sandbox::Waits` leaves the time a guest stands still for a fetch out of
   its deadline, up to `Quota::fetch_wait`; a script that computes while a fetch is
   open still meets the deadline. Tested on the compiler.
+- 2026-12-17: W4, notices. `wait-notice` is a WIT async function.
+  `ProjectionNoticeSource::poll_wait` and `Carrier::poll_wait` replace the
+  blocking wait, so a provider or a relay is woken by what it waits on, and a
+  session's other calls go on meanwhile. A lapse ends the wait, and `suspend` ends
+  it too, refused. An endpoint that cannot wake its waiter is asked again on a
+  timer. Tested natively over OS pipes and with a component relay
+  (`app-host/tests/waits.rs`): a quiet wait wakes nobody until a notice is raised.

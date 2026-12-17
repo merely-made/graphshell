@@ -9,7 +9,8 @@
 
 /// Defines `struct $imports`, the imported projection session as
 /// [`SessionCalls`](crate::wit::SessionCalls). `$script` is the module wit-bindgen put the
-/// `mere:script` imports in, usually `mere::script`. Invoke it once, and
+/// `mere:script` imports in, usually `mere::script`. The crate needs wit-bindgen's `async`
+/// feature, and a blocking `wait_notice` an async export to block in. Invoke it once, and
 /// [`cross_session_values!`](crate::cross_session_values) beside it.
 #[macro_export]
 macro_rules! import_session {
@@ -18,88 +19,136 @@ macro_rules! import_session {
         struct $imports;
 
         const _: () = {
+            use std::pin::Pin;
+            use std::rc::Rc;
+            use std::task::{Context, Poll};
             use $($script)::+::projection_session as imported;
             use $crate::values::{Cross, projections as w};
             use $crate::wit::{Failure, Notice, SessionCalls};
 
+            type Waiting = Pin<Box<dyn Future<Output = Result<Notice, Failure>>>>;
+
+            /// An imported session, and the wait on it. The wait borrows the resource, so it
+            /// is declared, and dropped, first. Dropping it cancels the call, which may
+            /// block, so `end_wait` does it in the wait's own async task and not in the
+            /// session's synchronous drop.
+            pub struct Open {
+                waiting: std::cell::RefCell<Option<Waiting>>,
+                s: Rc<imported::Session>,
+            }
+
+            impl Open {
+                fn poll(&self, cx: &mut Context<'_>) -> Poll<Result<Notice, Failure>> {
+                    let mut waiting = self.waiting.borrow_mut();
+                    let answer = waiting
+                        .get_or_insert_with(|| {
+                            let s = self.s.clone();
+                            Box::pin(async move { s.wait_notice().await.cross() })
+                        })
+                        .as_mut()
+                        .poll(cx);
+                    if answer.is_ready() {
+                        *waiting = None;
+                    }
+                    answer
+                }
+            }
+
             impl SessionCalls for $imports {
-                type Session = imported::Session;
+                type Session = Open;
                 fn discover(&mut self) -> Result<w::EndpointDescriptor, Failure> {
                     imported::discover().cross()
                 }
                 fn open(
                     &mut self,
                     request: w::SessionOpen,
-                ) -> Result<(imported::Session, w::SessionOpened), Failure> {
+                ) -> Result<(Open, w::SessionOpened), Failure> {
                     match imported::open(&request.cross()) {
-                        Ok((session, opened)) => Ok((session, opened.cross())),
+                        Ok((session, opened)) => {
+                            let (waiting, s) = (Default::default(), Rc::new(session));
+                            Ok((Open { waiting, s }, opened.cross()))
+                        },
                         Err(failure) => Err(failure.cross()),
                     }
                 }
                 fn snapshot(
                     &mut self,
-                    s: &imported::Session,
+                    s: &Open,
                     ask: w::ProjectionAsk,
                 ) -> Result<w::Envelope, Failure> {
-                    s.snapshot(&ask.cross()).cross()
+                    s.s.snapshot(&ask.cross()).cross()
                 }
                 fn fetch(
                     &mut self,
-                    s: &imported::Session,
+                    s: &Open,
                     address: w::ContentHash,
                 ) -> Result<w::ResourceBytes, Failure> {
-                    s.fetch(address.cross()).cross()
+                    s.s.fetch(address.cross()).cross()
                 }
                 fn chunk(
                     &mut self,
-                    s: &imported::Session,
+                    s: &Open,
                     address: w::ContentHash,
                     offset: u64,
                     length: u32,
                 ) -> Result<w::ResourceChunk, Failure> {
-                    s.chunk(address.cross(), offset, length).cross()
+                    s.s.chunk(address.cross(), offset, length).cross()
                 }
                 fn resume(
                     &mut self,
-                    s: &imported::Session,
+                    s: &Open,
                     ask: w::ResumeAsk,
                 ) -> Result<w::ResumeReply, Failure> {
-                    s.resume(&ask.cross()).cross()
+                    s.s.resume(&ask.cross()).cross()
                 }
                 fn intent(
                     &mut self,
-                    s: &imported::Session,
+                    s: &Open,
                     call: w::IntentCall,
                 ) -> Result<w::IntentResult, Failure> {
-                    s.intent(&call.cross()).cross()
+                    s.s.intent(&call.cross()).cross()
                 }
                 fn query(
                     &mut self,
-                    s: &imported::Session,
+                    s: &Open,
                     ask: w::QueryAsk,
                 ) -> Result<w::QueryPage, Failure> {
-                    s.query(&ask.cross()).cross()
+                    s.s.query(&ask.cross()).cross()
                 }
                 fn retained_pages(
                     &mut self,
-                    s: &imported::Session,
+                    s: &Open,
                     limits: w::RetainedLimits,
                 ) -> Result<w::RetainedPages, Failure> {
-                    s.retained_pages(limits.cross()).cross()
+                    s.s.retained_pages(limits.cross()).cross()
                 }
-                fn suspend(&mut self, s: &imported::Session) -> Result<(), Failure> {
-                    s.suspend().cross()
+                fn suspend(&mut self, s: &Open) -> Result<(), Failure> {
+                    s.s.suspend().cross()
                 }
                 fn take_notice(
                     &mut self,
-                    s: &imported::Session,
+                    s: &Open,
                 ) -> Result<Option<Notice>, Failure> {
-                    s.take_notice().cross()
+                    // The wait under way has the next one.
+                    if s.waiting.borrow().is_some() {
+                        return Ok(None);
+                    }
+                    s.s.take_notice().cross()
                 }
-                fn wait_notice(&mut self, s: &imported::Session) -> Result<Notice, Failure> {
-                    s.wait_notice().cross()
+                fn wait_notice(&mut self, s: &Open) -> Result<Notice, Failure> {
+                    wit_bindgen::block_on(std::future::poll_fn(|cx| s.poll(cx)))
                 }
-                fn close(&mut self, s: imported::Session) -> Result<(), Failure> {
+                fn poll_wait(
+                    &mut self,
+                    s: &Open,
+                    cx: &mut Context<'_>,
+                ) -> Poll<Option<Result<Notice, Failure>>> {
+                    s.poll(cx).map(Some)
+                }
+                fn end_wait(&mut self, s: &Open) {
+                    *s.waiting.borrow_mut() = None;
+                }
+                fn close(&mut self, s: Open) -> Result<(), Failure> {
                     drop(s);
                     Ok(())
                 }
@@ -111,13 +160,14 @@ macro_rules! import_session {
 /// Exports a projection session from `$component` through a
 /// [`Handler`](crate::wit::bindings::Handler). `$exported` is the module wit-bindgen put
 /// the exported `projection_session` in. `$server` makes the handler, once, on the first
-/// call; a failure to make it is that call's answer, and the next call tries again. Invoke
+/// call; a failure to make it is that call's answer, and the next call tries again. One call ends
+/// another's wait, which needs wit-bindgen's `inter-task-wakeup` feature. Invoke
 /// [`cross_session_values!`](crate::cross_session_values) beside it.
 #[macro_export]
 macro_rules! export_session {
     ($component:ident, $($exported:ident)::+, $handler:ty, $server:expr) => {
         const _: () = {
-            use std::cell::RefCell;
+            use std::cell::{Cell, RefCell};
             use $($exported)::+ as exported;
             use $crate::values::{Cross, projections as w};
             use $crate::wit::Failure;
@@ -143,8 +193,17 @@ macro_rules! export_session {
                 })
             }
 
-            /// One exported session: the handler's handle for it.
-            pub struct Held(Session);
+            /// One exported session: the handler's handle for it, and whether it is waited
+            /// on.
+            pub struct Held(Session, Cell<bool>);
+
+            struct Waited<'a>(&'a Cell<bool>);
+
+            impl Drop for Waited<'_> {
+                fn drop(&mut self) {
+                    self.0.set(false);
+                }
+            }
 
             impl Drop for Held {
                 fn drop(&mut self) {
@@ -167,7 +226,8 @@ macro_rules! export_session {
                 {
                     match with(|h| h.open(request.cross())) {
                         Ok((session, opened)) => {
-                            Ok((exported::Session::new(Held(session)), opened.cross()))
+                            let held = Held(session, Cell::new(false));
+                            Ok((exported::Session::new(held), opened.cross()))
                         },
                         Err(failure) => Err(failure.cross()),
                     }
@@ -225,8 +285,19 @@ macro_rules! export_session {
                 fn take_notice(&self) -> Result<Option<exported::Notice>, exported::Failure> {
                     with(|h| h.session_take_notice(&self.0)).cross()
                 }
-                fn wait_notice(&self) -> Result<exported::Notice, exported::Failure> {
-                    with(|h| h.session_wait_notice(&self.0)).cross()
+                /// The handler is free between polls, for the session's other calls. One
+                /// wait at a time: a second task cannot take over what the first waits on.
+                async fn wait_notice(&self) -> Result<exported::Notice, exported::Failure> {
+                    if self.1.replace(true) {
+                        let busy = Failure::Refused("the session is already waited on".into());
+                        return Err(busy.cross());
+                    }
+                    let _waited = Waited(&self.1);
+                    let next = std::future::poll_fn(|cx| {
+                        with(|h| Ok(h.session_wait_notice(cx, &self.0)))
+                            .unwrap_or_else(|failure| std::task::Poll::Ready(Err(failure)))
+                    });
+                    next.await.cross()
                 }
             }
         };

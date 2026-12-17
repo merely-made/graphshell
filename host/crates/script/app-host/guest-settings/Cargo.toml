@@ -17,7 +17,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 settings-wit = { path = "../../../system/settings-wit", features = ["testkit"] }
-wit-bindgen = "0.58"
+wit-bindgen = "0.64"
 
 [profile.release]
 opt-level = "s"

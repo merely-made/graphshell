@@ -11,16 +11,14 @@
 
 use chirograph::{
     CapabilityProfile, Carrier, CarrierError, CarrierRequestBody, CarrierResponseBody, ContentHash,
-    IntentInvocation, IntentResult, PresentationCapability, ProjectionRequest, ProjectionSnapshot,
-    ProjectionSession, ProtocolVersion, ResourceRequest, Revision, SceneEpoch, SessionOpen,
+    IntentInvocation, IntentResult, PresentationCapability, ProjectionRequest, ProjectionSession,
+    ProjectionSnapshot, ProtocolVersion, ResourceRequest, Revision, SceneEpoch, SessionOpen,
     SessionStatus,
 };
 use graphshell_endpoint::relay::{GatedRelay, HostSession, Relay, SharedRelay};
-use graphshell_endpoint::wit::testkit::{CARD, CountdownGate, FixtureEndpoint};
 use graphshell_endpoint::values::{Convert, projections};
-use graphshell_endpoint::wit::{
-    Calls, MAX_FRAME, SessionCalls, WitCarrier, WitServer, serve,
-};
+use graphshell_endpoint::wit::testkit::{Bell, CARD, CountdownGate, FixtureEndpoint};
+use graphshell_endpoint::wit::{Calls, MAX_FRAME, SessionCalls, WitCarrier, WitServer, serve};
 use sceno::{Arrangement, InstanceId, Score, Spiral};
 use script_wire::Serve;
 
@@ -230,10 +228,10 @@ fn the_relays_own_door_admits_and_revokes() {
 
 #[test]
 fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
-    use std::sync::{Arc, Mutex, mpsc};
+    use std::sync::mpsc;
 
-    let (signal, signals) = mpsc::channel();
-    let signals = Arc::new(Mutex::new(Some(signals)));
+    let bell = Bell::default();
+    let rung = bell.clone();
     let (polls_out, polls) = mpsc::channel::<u64>();
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
     let relay = std::thread::spawn(move || {
@@ -241,11 +239,9 @@ fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
             let (client, end) = script_wire::pipe::pair(MAX_FRAME)
                 .map_err(|error| CarrierError::Disconnected(error.to_string()))?;
             // Discovery gets a plain fixture; the one host session gets the
-            // fixture that blocks for a signal.
+            // fixture the bell wakes.
             let endpoint = match host {
-                Some(_) => FixtureEndpoint::signalled(
-                    signals.lock().unwrap().take().expect("one host session"),
-                ),
+                Some(_) => FixtureEndpoint::belled(rung.clone()),
                 None => FixtureEndpoint::default(),
             };
             let polls = polls_out.clone();
@@ -272,7 +268,7 @@ fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
     );
     let waker = std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(50));
-        signal.send((5, 9)).unwrap();
+        bell.ring(5, 9);
     });
     let notice = host.wait_for_notice().unwrap();
     assert_eq!(notice.session, session);

@@ -101,7 +101,11 @@ fn contract_crates() -> Vec<(&'static str, String)> {
 /// Build `guest`. A failure warns and returns: the host library needs no wasm, and the
 /// tests that load the component fail naming the command to run.
 pub fn build_guest(guest: &Guest) {
-    let Guest { dir, artifact, watch } = guest;
+    let Guest {
+        dir,
+        artifact,
+        watch,
+    } = guest;
     let root = package_root().join(dir);
     let Ok(manifest) = std::fs::read_to_string(root.join("Cargo.toml")) else {
         println!("cargo::warning={dir}: no Cargo.toml; skipping guest build");
@@ -137,7 +141,9 @@ pub fn build_guest(guest: &Guest) {
     // environment, but keep the caller's cache and resource limit.
     for (key, _) in std::env::vars() {
         let keep = key == "CARGO_HOME" || key == "CARGO_BUILD_JOBS";
-        let parents = ["CARGO", "RUSTC", "RUSTUP"].iter().any(|p| key.starts_with(p))
+        let parents = ["CARGO", "RUSTC", "RUSTUP"]
+            .iter()
+            .any(|p| key.starts_with(p))
             || ["RUSTFLAGS", "RUSTDOCFLAGS", "TARGET"].contains(&key.as_str());
         if parents && !keep {
             cmd.env_remove(key);
@@ -149,7 +155,13 @@ pub fn build_guest(guest: &Guest) {
                 println!("cargo::warning={dir}: the build succeeded but left no {artifact}");
             }
         },
-        Ok(status) => println!("cargo::warning={dir}: guest build failed ({status})"),
-        Err(err) => println!("cargo::warning={dir}: could not run cargo ({err})"),
+        Ok(status) => failed(guest, &format!("guest build failed ({status})")),
+        Err(err) => failed(guest, &format!("could not run cargo ({err})")),
     }
+}
+
+/// Take the last build's component away, so no test passes on it.
+fn failed(guest: &Guest, why: &str) {
+    println!("cargo::warning={}: {why}", guest.dir);
+    let _ = std::fs::remove_file(guest.path());
 }

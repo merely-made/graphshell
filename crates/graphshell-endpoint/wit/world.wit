@@ -926,12 +926,14 @@ interface projection-session {
         query: func(ask: query-ask) -> result<query-page, failure>;
         /// An endpoint that keeps no page text refuses.
         retained-pages: func(limits: retained-limits) -> result<retained-pages, failure>;
-        /// Going away, but keep the session resumable.
+        /// Going away, but keep the session resumable. A wait under way ends, refused, and
+        /// so does a new one until another call takes the session up again.
         suspend: func() -> result<_, failure>;
         /// A queued notice, if any. Never blocks.
         take-notice: func() -> result<option<notice>, failure>;
-        /// Block until a notice arrives.
-        wait-notice: func() -> result<notice, failure>;
+        /// Wait for a notice. Other calls on the session go on meanwhile, and a lapse
+        /// ends the wait.
+        wait-notice: async func() -> result<notice, failure>;
     }
 
     discover: func() -> result<endpoint-descriptor, failure>;

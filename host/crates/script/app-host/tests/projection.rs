@@ -12,15 +12,13 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use app_host::projection::{Imports, Terms, link};
+use app_host::projection::{Imports, link};
 use app_host::{Budget, guarded_engine, watchdog};
 use chirograph::{ProjectionSession, SessionOpen, SessionOpened};
 use graphshell_endpoint::wit::testkit::{
     CALLS_BEFORE_REVOCATION, CountdownGate, FixtureEndpoint, assert_outcomes, run,
 };
-use graphshell_endpoint::wit::{
-    self, Calls, MAX_FRAME, SessionGate, WitCarrier, WitServer, serve,
-};
+use graphshell_endpoint::wit::{self, Calls, MAX_FRAME, SessionGate, WitCarrier, WitServer, serve};
 use guest_sandbox::{Floor, GuestStore};
 use wasmtime::Engine;
 use wasmtime::component::{Component, Linker};
@@ -76,6 +74,9 @@ impl SessionGate for Watched {
     fn recheck(&mut self, session: &ProjectionSession) -> Result<(), wit::Failure> {
         self.0.lock().unwrap().recheck(session)
     }
+    fn wake_on_lapse(&mut self, session: &ProjectionSession, waker: &std::task::Waker) -> bool {
+        self.0.lock().unwrap().wake_on_lapse(session, waker)
+    }
     fn closed(&mut self, session: &ProjectionSession) {
         self.0.lock().unwrap().closed(session);
     }
@@ -88,24 +89,45 @@ struct Guest {
 }
 
 fn load_on(engine: &Engine, component: &Component) -> Guest {
-    let gate = Watched(Arc::new(Mutex::new(CountdownGate::new(CALLS_BEFORE_REVOCATION))));
+    let gate = Watched(Arc::new(Mutex::new(CountdownGate::new(
+        CALLS_BEFORE_REVOCATION,
+    ))));
     let server = WitServer::new(FixtureEndpoint::default(), gate.clone());
-    let imports = Imports::new(Box::new(server), Terms::default().notice_poll);
+    let imports = Imports::new(Box::new(server));
     let mut linker = Linker::new(engine);
     guest_sandbox::link_wasi(&mut linker, Floor::Interactive).unwrap();
     link(&mut linker).unwrap();
     // The script's payloads are large and this host is unoptimized.
-    let budget = Budget { epoch_deadline_ticks: 12_000, ..Budget::interactive() };
+    let budget = Budget {
+        epoch_deadline_ticks: 12_000,
+        ..Budget::interactive()
+    };
     let mut store =
         GuestStore::new(engine, Floor::Interactive, budget, Vec::new(), imports).unwrap();
     let bindings = store
         .run(|store| ProjectionConsumer::instantiate_async(store, component, &linker))
         .unwrap();
-    Guest { store, bindings, gate }
+    Guest {
+        store,
+        bindings,
+        gate,
+    }
+}
+
+async fn run_script(
+    bindings: &ProjectionConsumer,
+    store: &mut wasmtime::Store<guest_sandbox::Guest<Imports>>,
+) -> wasmtime::Result<Vec<(String, String)>> {
+    store
+        .run_concurrent(async |accessor| bindings.call_run(accessor).await)
+        .await?
 }
 
 fn load(engine: &Engine) -> Guest {
-    load_on(engine, &Component::from_file(engine, guest_component()).expect("guest loads"))
+    load_on(
+        engine,
+        &Component::from_file(engine, guest_component()).expect("guest loads"),
+    )
 }
 
 #[test]
@@ -123,7 +145,10 @@ fn the_guest_matches_the_native_transcript() {
     let _dog = watchdog(&engine);
     let mut guest = load(&engine);
     let bindings = &guest.bindings;
-    let transcript = guest.store.run(|store| bindings.call_run(store)).unwrap();
+    let transcript = guest
+        .store
+        .run(|store| run_script(bindings, store))
+        .unwrap();
     assert_eq!(transcript, reference);
     // The guest's Close dropped its resource, which reached the server.
     assert_eq!(guest.gate.0.lock().unwrap().closed.len(), 1);
@@ -133,7 +158,11 @@ fn the_guest_matches_the_native_transcript() {
 fn values_cross_wasmtime_unchanged() {
     let engine = guarded_engine().unwrap();
     let _dog = watchdog(&engine);
-    let Guest { mut store, bindings, .. } = load(&engine);
+    let Guest {
+        mut store,
+        bindings,
+        ..
+    } = load(&engine);
     let failures = [
         ps::Failure::Revoked,
         ps::Failure::Expired,
@@ -143,7 +172,9 @@ fn values_cross_wasmtime_unchanged() {
         ps::Failure::Disconnected("guest gone".into()),
     ];
     for f in failures {
-        let back = store.run(|store| bindings.call_echo_failure(store, &f)).unwrap();
+        let back = store
+            .run(|store| bindings.call_echo_failure(store, &f))
+            .unwrap();
         assert_eq!(format!("{back:?}"), format!("{f:?}"));
     }
     let notices = [
@@ -154,7 +185,9 @@ fn values_cross_wasmtime_unchanged() {
         }),
     ];
     for n in notices {
-        let back = store.run(|store| bindings.call_echo_notice(store, n)).unwrap();
+        let back = store
+            .run(|store| bindings.call_echo_notice(store, n))
+            .unwrap();
         assert_eq!(
             back.map(|n| (n.epoch, n.revision)),
             n.map(|n| (n.epoch, n.revision))
@@ -198,7 +231,10 @@ fn timing_of_compile_instantiate_and_run() {
 
         let started = Instant::now();
         let bindings = &guest.bindings;
-        let transcript = guest.store.run(|store| bindings.call_run(store)).unwrap();
+        let transcript = guest
+            .store
+            .run(|store| run_script(bindings, store))
+            .unwrap();
         call.push(started.elapsed().as_secs_f64() * 1e3);
         // The run timed is the run the other test checks.
         assert_eq!(transcript, reference);

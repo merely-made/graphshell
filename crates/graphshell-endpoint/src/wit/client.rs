@@ -6,6 +6,8 @@
 
 //! [`SessionCalls`] through the generated client, over any transport.
 
+use std::task::{Context, Poll};
+
 use std::io;
 
 use script_wire::Transport;
@@ -76,6 +78,14 @@ impl<T: Transport> SessionCalls for Calls<T> {
     }
     fn wait_notice(&mut self, s: &Session) -> Result<Notice, Failure> {
         self.0.session_wait_notice(s).map_err(gone)?
+    }
+    /// This channel carries one call at a time and blocks, so this does.
+    fn poll_wait(
+        &mut self,
+        s: &Session,
+        _cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Notice, Failure>>> {
+        Poll::Ready(Some(self.wait_notice(s)))
     }
     fn close(&mut self, s: Session) -> Result<(), Failure> {
         self.0.drop_session(s).map_err(gone)

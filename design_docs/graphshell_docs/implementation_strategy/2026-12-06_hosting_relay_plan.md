@@ -159,11 +159,9 @@ default, and a relay cannot widen an inner grant.
   relay serves one channel at a time, and a slow guest stalls every host on
   it. Two hosts today means two sessions on one channel. P4 needs a relay
   that serves channels on their own threads.
-- The notice wait has no deadline (P4 promised one). A host whose grant is
-  revoked mid-wait stays parked until the guest speaks or the channel drops,
-  and in wasm a blocked import freezes the component for every session on
-  it. Needs a deadline on `wait_notice` and on the WIT verb, or a wait the
-  door can interrupt.
+- Closed 2026-12-17: the notice wait had no deadline, a revocation did not end
+  it, and in wasm it froze the component. It is now a WIT async function that a
+  lapse or `suspend` ends (wasm components plan, W4).
 - `projection-relay` imports one `projection-session` interface, so a wasm
   relay mounts one guest, fixed when the component is linked. R1 names
   guests by route at run time. P5 and P6 need an import that opens a
