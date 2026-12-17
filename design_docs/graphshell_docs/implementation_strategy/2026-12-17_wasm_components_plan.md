@@ -126,6 +126,19 @@ consumer and relay transcripts run through it and match the native one.
   reach one endpoint per channel, and `CarrierRequestBody::Open` has no route.
 - A relay runs one call at a time, so a guest that computes up to its budget
   holds up the calls behind it, whichever guest they are for.
+- No host gives a script the network. Turnstone passes no `NetFetcher` and an
+  empty origin list (`src/mod_projects.rs`, `mod_projects/page.rs`), so a mod
+  granted `network` links `net` and every fetch is refused. Closing it needs:
+  - Turns off the UI thread. Turnstone runs `turn` and `turn_page` on it, so a
+    fetch would freeze the window for up to `Quota::fetch_wait`. `PageScript`
+    has to split into a turn over its copy, which may run elsewhere, and a
+    replay onto the live page.
+  - A `NetFetcher` over netfetcher with credentials omitted, limits from
+    `BrowserClientLimits`, and none when `TURNSTONE_OFFLINE` is set.
+  - `host_in_origins` made public, so the embedder checks every redirect hop
+    against the mod's `document_script_origins`. The host checks only the first.
+- Parser documents and command payloads are still sealed bytes inside typed WIT
+  (`parsed.document`; command-surfaces D24).
 - The conformance interface `script-witgen` is checked against has no async
   function, so that form is covered only by the projection session's own tests.
 - Command surfaces D24 gives commands a WIT contract with CBOR payloads. D1
@@ -178,3 +191,5 @@ consumer and relay transcripts run through it and match the native one.
   can serve a component. `app-host/tests/mounts.rs` runs a relay component over
   three component guests: one traps and one lapses, with waits open on two of them,
   and the third is served throughout.
+- 2026-12-17: app-, mod- and document-host pass their suites on Pulley and on the
+  compiler, in release, at `c7a3b240`.
