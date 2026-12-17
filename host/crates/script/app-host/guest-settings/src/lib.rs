@@ -12,30 +12,28 @@ wit_bindgen::generate!({
     world: "mere:settings-test/settings-participant",
     // The imported interface lives in another package, mere:script.
     generate_all,
+    generate_unused_types: true,
 });
 
 use mere::script::settings as imported;
 // The world `use`s the guest's own types at this level, so ours are renamed.
 use settings_wit::bindings::{
-    Failure as WireFailure, SettingsSnapshot as WireSnapshot, WriteOutcome as WireOutcome,
+    Cross, Failure as WireFailure, SettingsSnapshot as WireSnapshot, WriteOutcome as WireOutcome,
     WriteRequest,
 };
 use settings_wit::{SettingsCalls, testkit};
 
-settings_wit::bridge!(crate::mere::script::settings);
+settings_wit::cross_settings!(mere::script::settings);
 
 /// The imports as [`SettingsCalls`]. A call to an import cannot break.
 struct Imports;
 
 impl SettingsCalls for Imports {
     fn snapshot(&mut self, reference: String) -> Result<Result<WireSnapshot, WireFailure>, String> {
-        Ok(imported::snapshot(&reference)
-            .map(bridge::wire::snapshot)
-            .map_err(bridge::wire::failure))
+        Ok(imported::snapshot(&reference).cross())
     }
     fn write(&mut self, request: WriteRequest) -> Result<WireOutcome, String> {
-        let request = bridge::theirs::request(request);
-        Ok(bridge::wire::outcome(imported::write(&request)))
+        Ok(imported::write(&request.cross()).cross())
     }
 }
 

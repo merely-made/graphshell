@@ -111,6 +111,7 @@ impl<T: Send + 'static> GuestStore<T> {
         };
         let mut store = Store::new(engine, guest);
         store.limiter(|g| &mut g.limiter);
+        store.set_hostcall_fuel(budget.transfer_bytes);
         store.set_fuel(budget.fuel)?;
         store.set_epoch_deadline(budget.epoch_deadline_ticks);
         Ok(Self { store, floor })

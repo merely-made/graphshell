@@ -17,9 +17,9 @@
 
 use std::time::Duration;
 
-use graphshell_endpoint::ProjectionNoticeSource;
+use graphshell_endpoint::values::{Cross, projections as w};
 use graphshell_endpoint::wit::bindings::{Handler, Session};
-use graphshell_endpoint::wit::{self, Fault, SessionCalls, SessionGate, WitServer};
+use graphshell_endpoint::wit::{self, Failure, SessionCalls};
 use guest_sandbox::{Budget, Floor, Guest, GuestStore};
 use wasmtime::Engine;
 use wasmtime::component::{HasSelf, Linker, Resource, ResourceAny, ResourceTable};
@@ -37,33 +37,14 @@ mod relay {
     });
 }
 
-use relay::exports::mere::script::projection_session as out;
-/// The generated import, for a world of the caller's own to name in bindgen's `with`.
-pub use relay::mere::script::projection_session as session;
+/// The generated imports, for a world of the caller's own to name in bindgen's `with`: the
+/// session, and the interfaces its values come from.
+pub use relay::mere::script::{
+    projection_session as session, projections, scenes, scores,
+};
 use session as ps;
 
-/// A native session a guest can be served: the generated handler, and a notice check that
-/// returns at once, because a host call that blocks the thread cannot be cut off.
-pub trait ProjectionService: Handler + Send {
-    /// The session's next notice, if one is ready.
-    ///
-    /// # Errors
-    ///
-    /// The session lapsed or its provider failed.
-    fn poll_notice(&mut self, session: &Session) -> Result<Option<wit::Notice>, wit::Failure>;
-}
-
-impl<E, G> ProjectionService for WitServer<E, G>
-where
-    Self: Handler + Send,
-    E: ProjectionNoticeSource,
-    <E as ProjectionNoticeSource>::Error: std::fmt::Display,
-    G: SessionGate,
-{
-    fn poll_notice(&mut self, session: &Session) -> Result<Option<wit::Notice>, wit::Failure> {
-        WitServer::poll_notice(self, session)
-    }
-}
+graphshell_endpoint::cross_session_values!(relay::mere::script);
 
 /// How a projection guest is run.
 #[derive(Clone, Copy, Debug)]
@@ -88,16 +69,20 @@ impl Default for Terms {
     }
 }
 
+/// The session a guest is served: the generated handler, usually a
+/// [`WitServer`](wit::WitServer).
+pub type Service = Box<dyn Handler + Send>;
+
 /// The session served to one guest, and the handles it holds.
 pub struct Imports {
-    service: Option<Box<dyn ProjectionService>>,
+    service: Option<Service>,
     table: ResourceTable,
     notice_poll: Duration,
 }
 
 impl Imports {
     #[must_use]
-    pub fn new(service: Box<dyn ProjectionService>, notice_poll: Duration) -> Self {
+    pub fn new(service: Service, notice_poll: Duration) -> Self {
         Self {
             service: Some(service),
             table: ResourceTable::new(),
@@ -108,12 +93,17 @@ impl Imports {
     fn on<T>(
         &mut self,
         session: &Resource<SessionRep>,
-        call: impl FnOnce(&mut dyn ProjectionService, &Session) -> Result<T, wit::Failure>,
-    ) -> Result<T, ps::Failure> {
-        let gone = || ps::Failure::Refused("no such session".into());
+        call: impl FnOnce(&mut dyn Handler, &Session) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        let gone = || Failure::Refused("no such session".into());
         let session = &self.table.get(session).map_err(|_| gone())?.0;
-        let service = self.service.as_deref_mut().ok_or_else(gone)?;
-        call(service, session).map_err(to_guest)
+        call(&mut **self.service.as_mut().ok_or_else(gone)?, session)
+    }
+
+    fn service(&mut self) -> Result<&mut Service, Failure> {
+        self.service
+            .as_mut()
+            .ok_or_else(|| Failure::Refused("no session is served here".into()))
     }
 }
 
@@ -134,55 +124,29 @@ impl AsMut<Imports> for Imports {
     }
 }
 
-fn to_guest(f: wit::Failure) -> ps::Failure {
-    match f {
-        wit::Failure::Revoked => ps::Failure::Revoked,
-        wit::Failure::Expired => ps::Failure::Expired,
-        wit::Failure::TooLarge(n) => ps::Failure::TooLarge(n),
-        wit::Failure::Refused(s) => ps::Failure::Refused(s),
-        wit::Failure::Malformed(s) => ps::Failure::Malformed(s),
-        wit::Failure::Disconnected(s) => ps::Failure::Disconnected(s),
-    }
-}
-
-fn from_guest(f: out::Failure) -> wit::Failure {
-    match f {
-        out::Failure::Revoked => wit::Failure::Revoked,
-        out::Failure::Expired => wit::Failure::Expired,
-        out::Failure::TooLarge(n) => wit::Failure::TooLarge(n),
-        out::Failure::Refused(s) => wit::Failure::Refused(s),
-        out::Failure::Malformed(s) => wit::Failure::Malformed(s),
-        out::Failure::Disconnected(s) => wit::Failure::Disconnected(s),
-    }
-}
-
-fn notice(n: wit::Notice) -> ps::Notice {
-    ps::Notice {
-        epoch: n.epoch,
-        revision: n.revision,
-    }
-}
-
-type Bytes = Result<Vec<u8>, ps::Failure>;
 type Served = Resource<SessionRep>;
 
+impl projections::Host for Imports {}
+impl scenes::Host for Imports {}
+impl scores::Host for Imports {}
+
 impl ps::Host for Imports {
-    async fn discover(&mut self) -> Bytes {
-        match &mut self.service {
-            Some(service) => service.discover().map_err(to_guest),
-            None => Err(ps::Failure::Refused("no session is served here".into())),
-        }
+    async fn discover(&mut self) -> Result<ps::EndpointDescriptor, ps::Failure> {
+        self.service().and_then(|s| s.discover()).cross()
     }
 
-    async fn open(&mut self, request: Vec<u8>) -> Result<(Served, Vec<u8>), ps::Failure> {
-        let Some(service) = &mut self.service else {
-            return Err(ps::Failure::Refused("no session is served here".into()));
-        };
-        let (session, opened) = service.open(request).map_err(to_guest)?;
+    async fn open(
+        &mut self,
+        request: ps::SessionOpen,
+    ) -> Result<(Served, ps::SessionOpened), ps::Failure> {
+        let opened = self.service().and_then(|s| s.open(request.cross()));
+        let (session, opened) = opened.map_err(Cross::cross)?;
         match self.table.push(SessionRep(session.clone())) {
-            Ok(held) => Ok((held, opened)),
+            Ok(held) => Ok((held, opened.cross())),
             Err(full) => {
-                service.drop_session(session);
+                if let Ok(service) = self.service() {
+                    service.drop_session(session);
+                }
                 Err(ps::Failure::Refused(full.to_string()))
             },
         }
@@ -190,42 +154,74 @@ impl ps::Host for Imports {
 }
 
 impl ps::HostSession for Imports {
-    async fn snapshot(&mut self, s: Served, ask: Vec<u8>) -> Bytes {
-        self.on(&s, |service, s| service.session_snapshot(s, ask))
+    async fn snapshot(
+        &mut self,
+        s: Served,
+        ask: ps::ProjectionAsk,
+    ) -> Result<ps::Envelope, ps::Failure> {
+        self.on(&s, |h, s| h.session_snapshot(s, ask.cross()))
+            .cross()
     }
-    async fn fetch(&mut self, s: Served, address: Vec<u8>) -> Bytes {
-        self.on(&s, |service, s| service.session_fetch(s, address))
+    async fn fetch(
+        &mut self,
+        s: Served,
+        address: ps::ContentHash,
+    ) -> Result<ps::ResourceBytes, ps::Failure> {
+        self.on(&s, |h, s| h.session_fetch(s, address.cross()))
+            .cross()
     }
-    async fn chunk(&mut self, s: Served, address: Vec<u8>, offset: u64, length: u32) -> Bytes {
-        self.on(&s, |service, s| {
-            service.session_chunk(s, address, offset, length)
+    async fn chunk(
+        &mut self,
+        s: Served,
+        address: ps::ContentHash,
+        offset: u64,
+        length: u32,
+    ) -> Result<ps::ResourceChunk, ps::Failure> {
+        self.on(&s, |h, s| {
+            h.session_chunk(s, address.cross(), offset, length)
         })
+        .cross()
     }
-    async fn resume(&mut self, s: Served, request: Vec<u8>) -> Bytes {
-        self.on(&s, |service, s| service.session_resume(s, request))
+    async fn resume(
+        &mut self,
+        s: Served,
+        ask: ps::ResumeAsk,
+    ) -> Result<ps::ResumeReply, ps::Failure> {
+        self.on(&s, |h, s| h.session_resume(s, ask.cross())).cross()
     }
-    async fn intent(&mut self, s: Served, call: Vec<u8>) -> Bytes {
-        self.on(&s, |service, s| service.session_intent(s, call))
+    async fn intent(
+        &mut self,
+        s: Served,
+        call: ps::IntentCall,
+    ) -> Result<ps::IntentResult, ps::Failure> {
+        self.on(&s, |h, s| h.session_intent(s, call.cross()))
+            .cross()
     }
-    async fn query(&mut self, s: Served, request: Vec<u8>) -> Bytes {
-        self.on(&s, |service, s| service.session_query(s, request))
+    async fn query(&mut self, s: Served, ask: ps::QueryAsk) -> Result<ps::QueryPage, ps::Failure> {
+        self.on(&s, |h, s| h.session_query(s, ask.cross())).cross()
     }
-    async fn retained_pages(&mut self, s: Served, request: Vec<u8>) -> Bytes {
-        self.on(&s, |service, s| service.session_retained_pages(s, request))
+    async fn retained_pages(
+        &mut self,
+        s: Served,
+        limits: ps::RetainedLimits,
+    ) -> Result<ps::RetainedPages, ps::Failure> {
+        self.on(&s, |h, s| h.session_retained_pages(s, limits.cross()))
+            .cross()
     }
     async fn suspend(&mut self, s: Served) -> Result<(), ps::Failure> {
-        self.on(&s, |service, s| service.session_suspend(s))
+        self.on(&s, |h, s| h.session_suspend(s)).cross()
     }
-    async fn take_notice(&mut self, s: Served) -> Option<ps::Notice> {
-        self.on(&s, |service, s| Ok(service.session_take_notice(s)))
-            .ok()?
-            .map(notice)
+    async fn take_notice(&mut self, s: Served) -> Result<Option<ps::Notice>, ps::Failure> {
+        self.on(&s, |h, s| h.session_take_notice(s)).cross()
     }
+    /// Waits here rather than in the handler: a host call that blocks the thread cannot be
+    /// cut off.
     async fn wait_notice(&mut self, s: Served) -> Result<ps::Notice, ps::Failure> {
         loop {
             // Rechecked each round, so a revocation ends the wait.
-            if let Some(n) = self.on(&s, |service, s| service.poll_notice(s))? {
-                return Ok(notice(n));
+            let next = self.on(&s, |h, s| h.session_take_notice(s));
+            if let Some(notice) = next.map_err(Cross::cross)? {
+                return Ok(notice.cross());
             }
             guest_sandbox::pause(self.notice_poll).await;
         }
@@ -257,7 +253,7 @@ impl ProjectionGuest {
     pub fn attach(
         engine: &Engine,
         bytes: &[u8],
-        mounts: Option<Box<dyn ProjectionService>>,
+        mounts: Option<Service>,
         terms: Terms,
     ) -> wasmtime::Result<Self> {
         let component = guest_sandbox::compile(engine, bytes)?;
@@ -285,90 +281,107 @@ impl ProjectionGuest {
 }
 
 /// A trap is the component gone: the session cannot go on.
-fn trapped(error: wasmtime::Error) -> Fault {
-    Fault::Disconnected(format!("the projection guest stopped: {error}"))
+fn trapped(error: wasmtime::Error) -> Failure {
+    Failure::Disconnected(format!("the projection guest stopped: {error}"))
 }
 
-fn called<T>(answer: wasmtime::Result<Result<T, out::Failure>>) -> Result<T, Fault> {
-    answer.map_err(trapped)?.map_err(|f| from_guest(f).into())
+fn called<T: Cross<O>, O>(
+    answer: wasmtime::Result<Result<T, projections::Failure>>,
+) -> Result<O, Failure> {
+    answer.map_err(trapped)?.cross()
 }
 
 impl SessionCalls for ProjectionGuest {
     type Session = ResourceAny;
 
-    fn discover(&mut self) -> Result<Vec<u8>, Fault> {
+    fn discover(&mut self) -> Result<w::EndpointDescriptor, Failure> {
         let calls = self.bindings.mere_script_projection_session();
         called(self.store.run(|store| calls.call_discover(store)))
     }
-    fn open(&mut self, request: Vec<u8>) -> Result<(ResourceAny, Vec<u8>), Fault> {
+    fn open(
+        &mut self,
+        request: w::SessionOpen,
+    ) -> Result<(ResourceAny, w::SessionOpened), Failure> {
         let calls = self.bindings.mere_script_projection_session();
-        called(self.store.run(|store| calls.call_open(store, &request)))
+        let request = request.cross();
+        let answer = self.store.run(|store| calls.call_open(store, &request));
+        match answer.map_err(trapped)? {
+            Ok((session, opened)) => Ok((session, opened.cross())),
+            Err(failure) => Err(failure.cross()),
+        }
     }
-    fn snapshot(&mut self, s: &ResourceAny, ask: Vec<u8>) -> Result<Vec<u8>, Fault> {
+    fn snapshot(&mut self, s: &ResourceAny, ask: w::ProjectionAsk) -> Result<w::Envelope, Failure> {
         let calls = self.bindings.mere_script_projection_session().session();
+        let ask = ask.cross();
         called(self.store.run(|store| calls.call_snapshot(store, *s, &ask)))
     }
-    fn fetch(&mut self, s: &ResourceAny, address: Vec<u8>) -> Result<Vec<u8>, Fault> {
+    fn fetch(
+        &mut self,
+        s: &ResourceAny,
+        address: w::ContentHash,
+    ) -> Result<w::ResourceBytes, Failure> {
         let calls = self.bindings.mere_script_projection_session().session();
-        called(self.store.run(|store| calls.call_fetch(store, *s, &address)))
+        let address = address.cross();
+        called(self.store.run(|store| calls.call_fetch(store, *s, address)))
     }
     fn chunk(
         &mut self,
         s: &ResourceAny,
-        address: Vec<u8>,
+        address: w::ContentHash,
         offset: u64,
         length: u32,
-    ) -> Result<Vec<u8>, Fault> {
+    ) -> Result<w::ResourceChunk, Failure> {
         let calls = self.bindings.mere_script_projection_session().session();
+        let address = address.cross();
         called(
             self.store
-                .run(|store| calls.call_chunk(store, *s, &address, offset, length)),
+                .run(|store| calls.call_chunk(store, *s, address, offset, length)),
         )
     }
-    fn resume(&mut self, s: &ResourceAny, request: Vec<u8>) -> Result<Vec<u8>, Fault> {
+    fn resume(&mut self, s: &ResourceAny, ask: w::ResumeAsk) -> Result<w::ResumeReply, Failure> {
         let calls = self.bindings.mere_script_projection_session().session();
-        called(self.store.run(|store| calls.call_resume(store, *s, &request)))
+        let ask = ask.cross();
+        called(self.store.run(|store| calls.call_resume(store, *s, &ask)))
     }
-    fn intent(&mut self, s: &ResourceAny, call: Vec<u8>) -> Result<Vec<u8>, Fault> {
+    fn intent(&mut self, s: &ResourceAny, call: w::IntentCall) -> Result<w::IntentResult, Failure> {
         let calls = self.bindings.mere_script_projection_session().session();
+        let call = call.cross();
         called(self.store.run(|store| calls.call_intent(store, *s, &call)))
     }
-    fn query(&mut self, s: &ResourceAny, request: Vec<u8>) -> Result<Vec<u8>, Fault> {
+    fn query(&mut self, s: &ResourceAny, ask: w::QueryAsk) -> Result<w::QueryPage, Failure> {
         let calls = self.bindings.mere_script_projection_session().session();
-        called(self.store.run(|store| calls.call_query(store, *s, &request)))
+        let ask = ask.cross();
+        called(self.store.run(|store| calls.call_query(store, *s, &ask)))
     }
-    fn retained_pages(&mut self, s: &ResourceAny, request: Vec<u8>) -> Result<Vec<u8>, Fault> {
+    fn retained_pages(
+        &mut self,
+        s: &ResourceAny,
+        limits: w::RetainedLimits,
+    ) -> Result<w::RetainedPages, Failure> {
         let calls = self.bindings.mere_script_projection_session().session();
+        let limits = limits.cross();
         called(
             self.store
-                .run(|store| calls.call_retained_pages(store, *s, &request)),
+                .run(|store| calls.call_retained_pages(store, *s, limits)),
         )
     }
-    fn suspend(&mut self, s: &ResourceAny) -> Result<(), Fault> {
+    fn suspend(&mut self, s: &ResourceAny) -> Result<(), Failure> {
         let calls = self.bindings.mere_script_projection_session().session();
         called(self.store.run(|store| calls.call_suspend(store, *s)))
     }
-    fn take_notice(&mut self, s: &ResourceAny) -> Result<Option<wit::Notice>, Fault> {
+    fn take_notice(&mut self, s: &ResourceAny) -> Result<Option<wit::Notice>, Failure> {
         let calls = self.bindings.mere_script_projection_session().session();
-        let taken = self.store.run(|store| calls.call_take_notice(store, *s));
-        Ok(taken.map_err(trapped)?.map(|n| wit::Notice {
-            epoch: n.epoch,
-            revision: n.revision,
-        }))
+        called(self.store.run(|store| calls.call_take_notice(store, *s)))
     }
-    fn wait_notice(&mut self, s: &ResourceAny) -> Result<wit::Notice, Fault> {
+    fn wait_notice(&mut self, s: &ResourceAny) -> Result<wit::Notice, Failure> {
         let calls = self.bindings.mere_script_projection_session().session();
         let wait = self.terms.notice_wait;
         called(
             self.store
                 .run_within(wait, |store| calls.call_wait_notice(store, *s)),
         )
-        .map(|n| wit::Notice {
-            epoch: n.epoch,
-            revision: n.revision,
-        })
     }
-    fn close(&mut self, s: ResourceAny) -> Result<(), Fault> {
+    fn close(&mut self, s: ResourceAny) -> Result<(), Failure> {
         self.store
             .run(|store| s.resource_drop_async(store))
             .map_err(trapped)

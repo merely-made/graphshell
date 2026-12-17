@@ -29,7 +29,12 @@ wasmtime::component::bindgen!({
     path: ["../wit", "guest-projection/wit"],
     world: "mere:projection-test/projection-consumer",
     exports: { default: async },
-    with: { "mere:script/projection-session": app_host::projection::session },
+    with: {
+        "mere:script/projection-session": app_host::projection::session,
+        "mere:script/projections": app_host::projection::projections,
+        "mere:script/scores": app_host::projection::scores,
+        "mere:script/scenes": app_host::projection::scenes,
+    },
 });
 
 use app_host::projection::session as ps;

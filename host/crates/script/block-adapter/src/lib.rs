@@ -18,8 +18,12 @@ use sceno::{Footprint, Scene};
 use std::collections::BTreeMap;
 use vector_sheet::VectorSheet;
 
+mod convert;
 #[cfg(feature = "guest")]
 mod guest;
+/// The contract as the WIT types it, for a host that carries the calls itself.
+pub use graphshell_endpoint::values::block_adapter as wit;
+pub use convert::{MAX_VIEW_BYTES, attrs};
 #[cfg(feature = "guest")]
 pub use guest::{GuestAdapter, GuestEngine};
 
@@ -153,42 +157,7 @@ pub struct GuestView {
     pub description: String,
 }
 
-/// The two payload version bytes a view carries (a version byte, then canonical CBOR::Core
-/// through cbor-core, engine split D209).
-pub const SCENE_PAYLOAD_VERSION: u8 = 1;
-
 impl GuestView {
-    /// Decode the two payloads a guest's view returns, refusing any that is over the 1 MiB cap
-    /// or has an unknown version byte or a body that is not canonical. The sheet is validated.
-    pub fn decode(
-        scene: &[u8],
-        sheet: &[u8],
-        width: f32,
-        height: f32,
-        description: String,
-    ) -> Result<Self, String> {
-        if scene.len() > vector_sheet::MAX_PAYLOAD_BYTES {
-            return Err("The view's scene is over the 1 MiB payload cap".into());
-        }
-        let (version, body) = scene.split_first().ok_or("The view's scene is empty")?;
-        if *version != SCENE_PAYLOAD_VERSION {
-            return Err(format!("Unsupported scene version {version}"));
-        }
-        let scene: Scene = cbor_core::DecodeOptions::new()
-            .decode(body)
-            .map_err(|e| format!("The view's scene did not decode: {e}"))?
-            .deserialized()
-            .map_err(|e| format!("The view's scene did not decode: {e}"))?;
-        let sheet = VectorSheet::decode(sheet).map_err(|e| e.to_string())?;
-        Ok(Self {
-            scene,
-            sheet,
-            width,
-            height,
-            description,
-        })
-    }
-
     /// The event regions the scene names: one per region that has a label and a member item
     /// whose source id is `bar:<n>/event:<m>`. Items without that id are not events.
     pub fn regions(&self) -> Vec<EventRegion> {
@@ -319,30 +288,39 @@ mod tests {
         }
     }
 
+    fn wit_view(view: &GuestView) -> wit::ViewResult {
+        use graphshell_endpoint::values::Convert;
+        wit::ViewResult {
+            scene: view.scene.clone().convert().unwrap(),
+            sheet: view.sheet.clone().convert().unwrap(),
+            width: view.width,
+            height: view.height,
+            description: view.description.clone(),
+        }
+    }
+
     #[test]
-    fn a_view_decodes_from_its_two_payloads_and_refuses_bad_ones() {
+    fn a_view_arrives_as_values_and_a_bad_one_is_refused() {
         let view = event_scene("bar:0/event:0", true);
-        let mut scene = vec![SCENE_PAYLOAD_VERSION];
-        scene.extend(cbor_core::Value::serialized(&view.scene).unwrap().encode());
-        let sheet = VectorSheet {
-            width: 10.0,
-            height: 10.0,
-            ops: vec![],
-        };
-        let sheet_bytes = sheet.encode().unwrap();
-        let decoded = GuestView::decode(&scene, &sheet_bytes, 10.0, 10.0, "d".into()).unwrap();
-        assert_eq!(decoded.scene, view.scene);
-        assert_eq!(decoded.regions().len(), 1);
-        assert!(GuestView::decode(&[], &sheet_bytes, 1.0, 1.0, String::new()).is_err());
-        assert!(GuestView::decode(&[9, 0], &sheet_bytes, 1.0, 1.0, String::new()).is_err());
-        assert!(GuestView::decode(&scene, &[1, 0xff], 1.0, 1.0, String::new()).is_err());
-        let huge = vec![1u8; vector_sheet::MAX_PAYLOAD_BYTES + 1];
-        assert!(GuestView::decode(&huge, &sheet_bytes, 1.0, 1.0, String::new()).is_err());
-        // The scene's map head widened to two bytes: well-formed, not canonical.
-        assert!((0xa0..0xb8).contains(&scene[1]), "a short map head");
-        let mut wide = vec![SCENE_PAYLOAD_VERSION, 0xb9, 0x00, scene[1] & 0x1f];
-        wide.extend_from_slice(&scene[2..]);
-        assert!(GuestView::decode(&wide, &sheet_bytes, 1.0, 1.0, String::new()).is_err());
+        assert_eq!(GuestView::try_from(wit_view(&view)), Ok(view.clone()));
+        let mut unpaintable = wit_view(&view);
+        unpaintable.sheet.height = f32::INFINITY;
+        assert!(GuestView::try_from(unpaintable).is_err());
+        let mut huge = wit_view(&view);
+        huge.description = "x".repeat(MAX_VIEW_BYTES);
+        assert!(GuestView::try_from(huge).unwrap_err().contains("the cap is"));
+    }
+
+    /// What jco's objects for the same WIT look like once written as JSON.
+    #[test]
+    fn a_view_reads_from_a_web_workers_json() {
+        let view = event_scene("bar:0/event:0", true);
+        let json = serde_json::to_value(wit_view(&view)).unwrap();
+        let item = &json["scene"]["items"][0];
+        assert_eq!(item["representation"], serde_json::json!({ "tag": "open", "val": "event" }));
+        assert_eq!(item["footprint"]["tag"], "rect");
+        let read: wit::ViewResult = serde_json::from_value(json).unwrap();
+        assert_eq!(GuestView::try_from(read), Ok(view));
     }
 
     #[test]

@@ -6,7 +6,7 @@
 
 //! The projection wire's envelope (engine split D181, D207 to D210).
 //!
-//! A keyframe or a diff crosses a carrier as one CBOR::Core map: a version,
+//! A keyframe or a diff crosses a carrier as one CBOR map: a version,
 //! the payload's kind, its required identity (the engine revision or a
 //! declared no-engine marker, the projection epoch and revision), the payload
 //! as embedded canonical CBOR,
@@ -114,7 +114,7 @@ impl Enveloped for ProjectionDiff {
 /// Why an envelope was not written or not accepted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EnvelopeError {
-    /// Bytes that decode but are not CBOR::Core's canonical form.
+    /// Bytes that decode but are not in deterministic form (RFC 8949 section 4.2.1).
     NonCanonical(String),
     /// Bytes that are not one well-formed CBOR item of the envelope's shape.
     Malformed(String),

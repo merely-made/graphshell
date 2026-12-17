@@ -14,7 +14,14 @@
 wit_bindgen::generate!({
     path: "../../wit",
     world: "block-guest",
+    // The conversions cover every value, also those this world never names.
+    generate_unused_types: true,
 });
+
+graphshell_endpoint::cross_scenes!(mere::script::scenes);
+graphshell_endpoint::cross_sheets!(mere::script::sheets);
+
+use graphshell_endpoint::values::{Convert, Cross, scenes, sheets};
 
 use exports::mere::script::block_adapter::{
     Attr, Block, Change, Claim, Command, CommandKind, Example, Field, Guest, Row, RunResult, ViewAsk,
@@ -138,10 +145,7 @@ impl Guest for Component {
             });
         }
         scene.regions = regions;
-        // Version byte, then canonical CBOR::Core (engine split D209).
-        let body = cbor_core::Value::serialized(&scene).map_err(|e| e.to_string())?;
-        let mut scene_bytes = vec![1u8];
-        scene_bytes.extend(body.encode());
+        let scene: scenes::Scene = scene.convert()?;
 
         let selected_role = if ask.selected.is_some() { Role::Accent } else { Role::Ink };
         let ring = [
@@ -167,13 +171,13 @@ impl Guest for Component {
                 Op::Text { x: 4.0, y: 0.0, size: 12.0, text: "fixture".into(), anchor: Anchor::Start, face: Face::Reading, paint: Paint::new(Role::Ink) },
             ],
         };
-        let sheet_bytes = sheet.encode().map_err(|e| e.to_string())?;
+        let sheet: sheets::Sheet = sheet.convert()?;
         Ok(ViewResult {
-            scene: scene_bytes,
-            sheet: sheet_bytes,
             width: sheet.width,
             height: sheet.height,
             description: format!("fixture view {}", ask.mode),
+            scene: scene.cross(),
+            sheet: sheet.cross(),
         })
     }
 }

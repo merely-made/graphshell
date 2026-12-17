@@ -45,6 +45,7 @@ use std::path::Path;
 
 pub use guest_sandbox::{Budget, Watchdog, engine_config, guarded_engine, watchdog};
 use guest_sandbox::{Floor, Guest, GuestStore};
+use settings_wit::bindings::Cross;
 use wasmtime::Engine;
 use wasmtime::component::{Component, HasSelf, Linker};
 
@@ -80,7 +81,7 @@ mod app_settings {
 
 use app_settings::mere::script::settings as ws;
 
-settings_wit::bridge!(crate::app_settings::mere::script::settings);
+settings_wit::cross_settings!(app_settings::mere::script::settings);
 
 /// One participant's settings: an owner and the gate holding that
 /// participant's grant, as a [`settings_wit::SettingsServer`]. The gate is
@@ -142,10 +143,7 @@ impl<S: ActionSink> ws::Host for AppHostState<S> {
         let Some(settings) = self.settings.as_mut() else {
             return Err(ws::Failure::Unavailable(NO_SETTINGS.into()));
         };
-        settings
-            .snapshot(reference)
-            .map(bridge::theirs::snapshot)
-            .map_err(bridge::theirs::failure)
+        settings.snapshot(reference).cross()
     }
 
     async fn write(&mut self, request: ws::WriteRequest) -> ws::WriteOutcome {
@@ -155,7 +153,7 @@ impl<S: ActionSink> ws::Host for AppHostState<S> {
                 message: NO_SETTINGS.into(),
             });
         };
-        bridge::theirs::outcome(settings.write(bridge::wire::request(request)))
+        settings.write(request.cross()).cross()
     }
 }
 

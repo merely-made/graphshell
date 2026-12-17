@@ -17,11 +17,14 @@
 
 #[allow(clippy::all, dead_code, unused, missing_docs)]
 pub mod bindings {
+    pub use script_wire::Cross;
     use script_wire::*;
     include!(concat!(env!("OUT_DIR"), "/settings.rs"));
 }
 
-mod bridge;
+// `cross_settings!`: conversions between [`bindings`] and another generator's types.
+include!(concat!(env!("OUT_DIR"), "/cross.rs"));
+
 mod convert;
 #[cfg(feature = "testkit")]
 pub mod testkit;

@@ -25,8 +25,8 @@ test-support = []
 
 [dependencies]
 # The WIT world lives in this package; its build script publishes the directory to this
-# crate's build script as DEP_GRAPHSHELL_ENDPOINT_WIT. The crate itself is not used.
-graphshell-endpoint = { workspace = true }
+# crate's build script as DEP_GRAPHSHELL_ENDPOINT_WIT.
+graphshell-endpoint = { workspace = true, features = ["values"] }
 # The engine, budget, WASI floor and blocking call every guest host shares.
 guest-sandbox = { workspace = true }
 wasmtime = "51"
@@ -34,11 +34,6 @@ wasmtime = "51"
 [build-dependencies]
 guest-build = { workspace = true }
 
-[dev-dependencies]
-vector-sheet = { workspace = true }
-sceno = { workspace = true }
-cbor-core = { workspace = true }
-serde = "1"
 
 [lints]
 workspace = true

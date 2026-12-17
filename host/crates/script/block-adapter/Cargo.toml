@@ -21,7 +21,11 @@ guest = ["dep:block-host"]
 block-host = { workspace = true, optional = true }
 sceno = { workspace = true }
 vector-sheet = { workspace = true }
-cbor-core = { workspace = true }
+# The WIT types, and their conversions to the two above.
+graphshell-endpoint = { workspace = true, features = ["values"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

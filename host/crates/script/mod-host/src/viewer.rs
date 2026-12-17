@@ -6,13 +6,14 @@
 
 //! The `viewer-guest` host (mod projects D34): the graph as
 //! `mere.graph-snapshot-and-facets/json` bytes in, a `sceno` scene and a `vector-sheet` out,
-//! each a version byte then CBOR, at most 1 MiB, as block-adapter's `view-result`.
+//! as block-adapter's `view-result`.
 //!
-//! The host decodes both payloads before anyone paints them, so a pane never receives bytes
-//! it cannot read. It contributes nothing itself: the caller owns the pane.
+//! The host checks the sheet before anyone paints it. It contributes nothing itself: the
+//! caller owns the pane.
 
 use authority_host::GRAPH_SNAPSHOT_AND_FACETS;
 use document_host::mod_loader::InstallRecord;
+use graphshell_endpoint::values::{Convert, Cross, size};
 use guest_sandbox::GuestStore;
 use vector_sheet::VectorSheet;
 use wasmtime::Engine;
@@ -31,11 +32,12 @@ mod world {
         },
     });
 }
-use world::exports::mere::script::viewer as wit;
+use graphshell_endpoint::values::viewer as wit;
 use world::ViewerGuest;
 
-/// The version byte of a viewer's scene payload (the sheet carries its own).
-pub const SCENE_VERSION: u8 = 1;
+graphshell_endpoint::cross_scenes!(world::mere::script::scenes);
+graphshell_endpoint::cross_sheets!(world::mere::script::sheets);
+graphshell_endpoint::cross_viewer!(world::exports::mere::script::viewer);
 
 /// A viewer's decoded result: what a pane paints.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,7 +67,7 @@ pub enum ViewFailure {
     Refused(String),
     Trapped(String),
     TooLarge(String),
-    /// A payload that did not decode, or carried another version.
+    /// A value that breaks a rule its type does not state.
     Malformed(String),
 }
 
@@ -161,40 +163,23 @@ impl ViewerHost {
         let viewer = self.bindings.mere_script_viewer();
         let result = self
             .store
-            .run(|store| viewer.call_view(store, graph, wit::ViewAsk { width }))
+            .run(|store| viewer.call_view(store, graph, wit::ViewAsk { width }.cross()))
             .map_err(|trap| ViewFailure::Trapped(crate::first_line(&trap)))?;
-        decode(result.map_err(ViewFailure::Refused)?)
+        checked(result.map_err(ViewFailure::Refused)?.cross())
     }
 }
 
-fn decode(view: wit::ViewResult) -> Result<ViewedScene, ViewFailure> {
-    for (name, payload) in [("scene", &view.scene), ("sheet", &view.sheet)] {
-        if payload.len() > MAX_PAYLOAD_BYTES {
-            return Err(ViewFailure::TooLarge(format!(
-                "the {name} is {} bytes; the cap is {MAX_PAYLOAD_BYTES}",
-                payload.len()
-            )));
-        }
-    }
-    let (version, body) = view
-        .scene
-        .split_first()
-        .ok_or_else(|| ViewFailure::Malformed("the scene is empty".into()))?;
-    if *version != SCENE_VERSION {
-        return Err(ViewFailure::Malformed(format!(
-            "the scene's version {version} is not {SCENE_VERSION}"
+fn checked(view: wit::ViewResult) -> Result<ViewedScene, ViewFailure> {
+    let bytes = size(&view);
+    if bytes > MAX_PAYLOAD_BYTES {
+        return Err(ViewFailure::TooLarge(format!(
+            "the view is {bytes} bytes; the cap is {MAX_PAYLOAD_BYTES}"
         )));
     }
-    let scene: sceno::Scene = cbor_core::DecodeOptions::new()
-        .decode(body)
-        .map_err(|e| ViewFailure::Malformed(format!("scene: {e}")))?
-        .deserialized()
-        .map_err(|e| ViewFailure::Malformed(format!("scene: {e}")))?;
-    let sheet = VectorSheet::decode(&view.sheet)
-        .map_err(|e| ViewFailure::Malformed(format!("sheet: {e:?}")))?;
+    let malformed = |name: &str, why: String| ViewFailure::Malformed(format!("{name}: {why}"));
     Ok(ViewedScene {
-        scene,
-        sheet,
+        scene: view.scene.convert().map_err(|e| malformed("scene", e))?,
+        sheet: view.sheet.convert().map_err(|e| malformed("sheet", e))?,
         width: view.width,
         height: view.height,
         description: view.description,

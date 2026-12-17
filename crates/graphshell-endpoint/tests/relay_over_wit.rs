@@ -11,14 +11,15 @@
 
 use chirograph::{
     CapabilityProfile, Carrier, CarrierError, CarrierRequestBody, CarrierResponseBody, ContentHash,
-    IntentInvocation, IntentResult, Keyframe, PresentationCapability, ProjectionRequest,
+    IntentInvocation, IntentResult, PresentationCapability, ProjectionRequest, ProjectionSnapshot,
     ProjectionSession, ProtocolVersion, ResourceRequest, Revision, SceneEpoch, SessionOpen,
     SessionStatus,
 };
 use graphshell_endpoint::relay::{GatedRelay, HostSession, Relay, SharedRelay};
 use graphshell_endpoint::wit::testkit::{CARD, CountdownGate, FixtureEndpoint};
+use graphshell_endpoint::values::{Convert, projections};
 use graphshell_endpoint::wit::{
-    Calls, MAX_FRAME, ProjectionAsk, SessionCalls, WitCarrier, WitServer, payload, serve,
+    Calls, MAX_FRAME, SessionCalls, WitCarrier, WitServer, serve,
 };
 use sceno::{Arrangement, InstanceId, Score, Spiral};
 use script_wire::Serve;
@@ -152,21 +153,21 @@ fn two_hosts_on_one_relay_channel_keep_their_own_sessions() {
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
     let relay = relay_on(end, 100);
     let mut calls = Calls::new(client);
-    let open = payload::encode(&SessionOpen {
+    let open: projections::SessionOpen = SessionOpen {
         version: ProtocolVersion::V1,
         capabilities: CapabilityProfile::new([PresentationCapability::Image]),
-    })
+    }
+    .convert()
     .unwrap();
     let (a, _) = calls.open(open.clone()).unwrap();
     let (b, _) = calls.open(open).unwrap();
-    let ask = payload::encode(&ProjectionAsk {
-        version: ProtocolVersion::V1,
-        score: score(),
-    })
-    .unwrap();
+    let ask = projections::ProjectionAsk {
+        version: ProtocolVersion::V1.convert().unwrap(),
+        score: score().convert().unwrap(),
+    };
     let session = |calls: &mut Calls<_>, handle| {
-        let bytes = calls.snapshot(handle, ask.clone()).unwrap();
-        let Keyframe(snapshot) = payload::decode(&bytes).unwrap();
+        let sealed = calls.snapshot(handle, ask.clone()).unwrap();
+        let snapshot: ProjectionSnapshot = chirograph::envelope::open(&sealed).unwrap();
         snapshot.session
     };
     let (sa, sb) = (session(&mut calls, &a), session(&mut calls, &b));

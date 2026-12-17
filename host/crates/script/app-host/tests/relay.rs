@@ -19,8 +19,9 @@ use chirograph::{CapabilityProfile, PresentationCapability, ProtocolVersion, Ses
 use graphshell_endpoint::wit::testkit::{
     CALLS_BEFORE_REVOCATION, CountdownGate, FixtureEndpoint, assert_outcomes, run,
 };
+use graphshell_endpoint::values::Convert;
 use graphshell_endpoint::wit::{
-    Calls, Fault, MAX_FRAME, SessionCalls, WitCarrier, WitServer, payload, serve,
+    Calls, Failure, MAX_FRAME, SessionCalls, WitCarrier, WitServer, serve,
 };
 
 fn relay_component() -> PathBuf {
@@ -91,9 +92,9 @@ fn a_quiet_notice_wait_ends_at_its_own_limit() {
         version: ProtocolVersion::V1,
         capabilities: CapabilityProfile::new([PresentationCapability::PortableCard]),
     };
-    let (session, _) = guest.open(payload::encode(&open).unwrap()).unwrap();
+    let (session, _) = guest.open(open.convert().unwrap()).unwrap();
     let started = Instant::now();
-    let Err(Fault::Disconnected(why)) = guest.wait_notice(&session) else {
+    let Err(Failure::Disconnected(why)) = guest.wait_notice(&session) else {
         panic!("a quiet session has no notice");
     };
     assert!(why.contains("still waiting") || why.contains("interrupt"), "{why}");

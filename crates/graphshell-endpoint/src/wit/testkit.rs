@@ -21,7 +21,7 @@ use chirograph::{
 };
 use sceno::{Arrangement, InstanceId, Scene, Score, Spiral};
 
-use super::{Failure, payload};
+use super::{Failure, MAX_VALUE};
 use crate::{
     IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
     ResumableProjectionSource,
@@ -29,8 +29,8 @@ use crate::{
 
 /// A small resource every session can read.
 pub const CARD: &[u8] = b"card bytes for the projection session";
-/// A resource whose reply exceeds the payload cap.
-pub const HUGE_LEN: usize = 2 * payload::MAX_PAYLOAD;
+/// A resource whose reply exceeds the cap.
+pub const HUGE_LEN: usize = 2 * MAX_VALUE;
 /// Session calls the gate allows before revoking; the script's last calls
 /// land after it.
 pub const CALLS_BEFORE_REVOCATION: usize = 13;
@@ -329,7 +329,7 @@ pub fn run(carrier: &mut impl Carrier) -> Transcript {
         &mut t,
         carrier,
         "intent.huge",
-        intent(&id, 1, payload::MAX_PAYLOAD),
+        intent(&id, 1, MAX_VALUE),
     );
     ask(&mut t, carrier, "suspend", CarrierRequestBody::Suspend);
     // Another session's request is refused before it is sent.

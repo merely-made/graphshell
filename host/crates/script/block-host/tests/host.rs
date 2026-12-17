@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use block_host::{BlockGuestHost, Budget, Watchdog, guarded_engine, watchdog, wit};
-use vector_sheet::{FillRule, Op, Seg, VectorSheet};
+use graphshell_endpoint::values::sheets::{FillRule, Op, Seg};
 
 fn guest_component() -> PathBuf {
     if let Some(path) = std::env::var_os("BLOCK_HOST_GUEST_WASM") {
@@ -69,58 +69,46 @@ fn describe_claims_one_class_with_its_commands_and_views() {
 fn choices_apply_and_run_cross_as_copied_values_and_refusals_are_values() {
     let (mut host, _dog) = host(Budget::pure());
     let b = block(vec![0, 1]);
-    let rows = host.rows(&b).unwrap().unwrap();
+    let rows = host.rows(b.clone()).unwrap().unwrap();
     assert_eq!(rows.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), ["one", "two"]);
-    let changes = host.choices(&b, "mark").unwrap().unwrap();
+    let changes = host.choices(b.clone(), "mark").unwrap().unwrap();
     assert_eq!(changes.len(), 2);
     assert_eq!(changes[1].label, "Row 2");
-    let attrs = host.apply(&b, "mark", &changes).unwrap().unwrap();
+    let attrs = host.apply(b.clone(), "mark", changes).unwrap().unwrap();
     assert!(attrs.iter().any(|a| a.key == "fixture" && a.value == "marked:2"));
     assert!(attrs.iter().any(|a| a.key == "class"), "the whole map comes back");
-    let stamped = host.run(&b, "stamp", "s1").unwrap().unwrap();
+    let stamped = host.run(b.clone(), "stamp", "s1").unwrap().unwrap();
     assert!(matches!(&stamped, wit::RunResult::Attrs(a) if a.iter().any(|x| x.key == "stamp" && x.value == "s1")));
-    let echoed = host.run(&b, "echo", "e").unwrap().unwrap();
+    let echoed = host.run(b.clone(), "echo", "e").unwrap().unwrap();
     assert!(matches!(echoed, wit::RunResult::Text(t) if t == "8:e"));
-    assert_eq!(host.choices(&b, "nope").unwrap().unwrap_err(), "Unknown command nope");
+    assert_eq!(host.choices(b.clone(), "nope").unwrap().unwrap_err(), "Unknown command nope");
 }
 
 #[test]
 fn view_returns_a_scene_naming_regions_and_a_sheet_with_a_compound_path() {
     let (mut host, _dog) = host(Budget::pure());
     let view = host
-        .view(&block(vec![]), &wit::ViewAsk { mode: "plain".into(), width: 200.0, selected: Some((0, 1)) })
+        .view(block(vec![]), wit::ViewAsk { mode: "plain".into(), width: 200.0, selected: Some((0, 1)) })
         .unwrap()
         .unwrap();
-    assert_eq!(view.scene[0], 1, "version byte");
-    let scene: sceno::Scene = cbor_from(&view.scene[1..]);
-    assert_eq!(scene.regions.len(), 2);
-    assert_eq!(scene.regions[0].label.as_deref(), Some("Event 1 of fixture"));
-    let sheet = VectorSheet::decode(&view.sheet).unwrap();
-    assert_eq!(view.width, sheet.width);
-    let Op::Fill { path, rule, .. } = &sheet.ops[0] else { panic!("compound fill first") };
-    assert_eq!(*rule, FillRule::NonZero);
-    assert_eq!(path.segs.iter().filter(|s| matches!(s, Seg::Move(..))).count(), 2);
+    assert_eq!(view.scene.regions.len(), 2);
+    assert_eq!(view.scene.regions[0].label.as_deref(), Some("Event 1 of fixture"));
+    assert_eq!(view.width, view.sheet.width);
+    let Op::Fill(fill) = &view.sheet.ops[0] else { panic!("compound fill first") };
+    assert_eq!(fill.rule, FillRule::NonZero);
+    assert_eq!(fill.path.iter().filter(|s| matches!(s, Seg::Move(_))).count(), 2);
     assert_eq!(view.description, "fixture view plain");
     assert!(host
-        .view(&block(vec![]), &wit::ViewAsk { mode: "bogus".into(), width: 1.0, selected: None })
+        .view(block(vec![]), wit::ViewAsk { mode: "bogus".into(), width: 1.0, selected: None })
         .unwrap()
         .is_err());
-}
-
-fn cbor_from<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
-    // sceno derives serde; the guest wrote canonical CBOR, which cbor-core reads strictly.
-    cbor_core::DecodeOptions::new()
-        .decode(bytes)
-        .expect("canonical CBOR scene")
-        .deserialized()
-        .expect("a sceno scene")
 }
 
 #[test]
 fn a_spinning_turn_hits_its_deadline_and_traps_without_taking_the_host() {
     let (mut host, _dog) = host(Budget { epoch_deadline_ticks: 10, ..Budget::pure() });
     let started = std::time::Instant::now();
-    let error = host.run(&block(vec![]), "spin", "").unwrap_err();
+    let error = host.run(block(vec![]), "spin", "").unwrap_err();
     assert!(started.elapsed() < Duration::from_secs(5), "the watchdog ended it");
     assert!(
         format!("{error:?}").to_lowercase().contains("interrupt") || format!("{error:?}").contains("epoch"),
@@ -131,7 +119,7 @@ fn a_spinning_turn_hits_its_deadline_and_traps_without_taking_the_host() {
 #[test]
 fn a_spinning_turn_runs_out_of_fuel_where_every_machine_would() {
     let (mut host, _dog) = host(Budget { fuel: 5_000_000, ..Budget::pure() });
-    let error = host.run(&block(vec![]), "spin", "").unwrap_err();
+    let error = host.run(block(vec![]), "spin", "").unwrap_err();
     assert!(format!("{error:?}").contains("fuel"), "{error:?}");
 }
 

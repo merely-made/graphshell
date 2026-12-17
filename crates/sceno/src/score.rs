@@ -146,6 +146,24 @@ impl Score {
         })
     }
 
+    /// This score as one arriving from outside: read in this build's meaning, as decoding
+    /// it would.
+    ///
+    /// # Errors
+    ///
+    /// The score is newer than this build.
+    pub fn received(self) -> Result<Self, ScoreVersionError> {
+        ScoreWire {
+            version: self.version,
+            arrangement: self.arrangement,
+            frame: self.frame,
+            items: self.items,
+            holds: self.holds,
+            generation: self.generation,
+        }
+        .try_into()
+    }
+
     pub fn new(arrangement: Arrangement) -> Self {
         Self {
             version: SCORE_VERSION,

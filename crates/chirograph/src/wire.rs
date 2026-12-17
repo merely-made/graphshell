@@ -8,14 +8,15 @@
 //! split D210).
 //!
 //! Each [`crate::CarrierRequest`] one way and [`crate::CarrierOutput`] the
-//! other is one canonical CBOR::Core item, encoded through cbor-core. A
+//! other is one CBOR item in RFC 8949's core deterministic encoding (section
+//! 4.2.1), written through cbor-core. A
 //! keyframe or diff inside one is a sealed [`crate::envelope`]. This is the
 //! codec every end shares, with no I/O beneath it: the endpoint's stdio and
 //! network carriers, the client's session driver and pump, the browser's
 //! WebRTC session, and the host's Tokio streams.
 //!
 //! A sequence has no delimiters, so [`ItemAssembler`] finds each item's end
-//! from its heads; CBOR::Core has no indefinite lengths, so that is a count.
+//! from its heads; that encoding has no indefinite lengths, so that is a count.
 
 use std::fmt;
 
@@ -26,7 +27,7 @@ use serde::de::DeserializeOwned;
 /// Why bytes did not become a value, or a value bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WireError {
-    /// Not one well-formed CBOR item, or not canonical CBOR::Core.
+    /// Not one well-formed CBOR item, or not in deterministic form.
     Malformed(String),
     /// A well-formed item that is not the type asked for, or a value that
     /// does not serialize.
@@ -102,7 +103,7 @@ impl ItemAssembler {
     ///
     /// # Errors
     ///
-    /// [`WireError::Malformed`] for a head CBOR::Core does not allow: an
+    /// [`WireError::Malformed`] for a head deterministic encoding does not allow: an
     /// indefinite length, a reserved argument, or a stray break.
     pub fn next_item(&mut self) -> Result<Option<Vec<u8>>, WireError> {
         if self.owed == 0 && self.scanned == 0 {

@@ -34,6 +34,10 @@ fn block_guest_exports_block_adapter_and_imports_only_log_and_caps() {
     let imports: Vec<String> = world
         .imports
         .iter()
+        // An interface of types alone gives a guest nothing to call.
+        .filter(|(_, item)| {
+            !matches!(item, WorldItem::Interface { id, .. } if resolve.interfaces[*id].functions.is_empty())
+        })
         .map(|(key, item)| match item {
             WorldItem::Interface { id, .. } => resolve.interfaces[*id].name.clone().unwrap_or(name(key)),
             _ => name(key),
@@ -65,21 +69,4 @@ fn block_adapter_has_the_six_calls() {
     for record in ["claim", "block", "change", "view-ask", "view-result"] {
         assert!(iface.types.contains_key(record), "record {record}");
     }
-}
-
-#[test]
-fn a_view_result_payload_is_a_versioned_sheet() {
-    use vector_sheet::{Op, Paint, Path, Role, VectorSheet, FillRule, SHEET_VERSION};
-    let sheet = VectorSheet {
-        width: 10.0,
-        height: 10.0,
-        ops: vec![Op::Fill {
-            path: Path::rect(0.0, 0.0, 5.0, 5.0),
-            rule: FillRule::NonZero,
-            paint: Paint::new(Role::Ink),
-        }],
-    };
-    let payload = sheet.encode().unwrap();
-    assert_eq!(payload[0], SHEET_VERSION);
-    assert_eq!(VectorSheet::decode(&payload).unwrap(), sheet);
 }

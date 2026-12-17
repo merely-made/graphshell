@@ -183,6 +183,26 @@ impl ResourceChunkResponse {
         }
     }
 
+    /// A frame whose bytes arrived raw, keeping the addresses it was sent with.
+    /// [`decode`](Self::decode) checks them.
+    pub fn carrying(
+        session: ProjectionSession,
+        resource: ContentHash,
+        offset: u64,
+        total_len: u64,
+        chunk: ContentHash,
+        bytes: &[u8],
+    ) -> Self {
+        Self {
+            session,
+            resource,
+            offset,
+            total_len,
+            chunk,
+            bytes: base64_encode(bytes),
+        }
+    }
+
     /// The raw bytes, if this frame is intact. `None` when the payload is not
     /// valid base64 or does not match `chunk`.
     pub fn decode(&self) -> Option<Vec<u8>> {

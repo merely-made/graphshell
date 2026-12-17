@@ -13,7 +13,14 @@
 wit_bindgen::generate!({
     path: "../../wit",
     world: "viewer-guest",
+    // The conversions cover every value, also those this world never names.
+    generate_unused_types: true,
 });
+
+graphshell_endpoint::cross_scenes!(mere::script::scenes);
+graphshell_endpoint::cross_sheets!(mere::script::sheets);
+
+use graphshell_endpoint::values::{Convert, Cross, scenes, sheets};
 
 use exports::mere::script::viewer::{Claim, Guest, ViewAsk, ViewResult};
 use sceno::{
@@ -103,21 +110,19 @@ impl Guest for Component {
             });
         }
         scene.regions = regions;
-        let body = cbor_core::Value::serialized(&scene).map_err(|e| e.to_string())?;
-        let mut scene_bytes = vec![1u8];
-        scene_bytes.extend(body.encode());
+        let scene: scenes::Scene = scene.convert()?;
         let sheet = VectorSheet {
             width: ask.width.max(100.0),
             height: 10.0 + 30.0 * labels.len().max(1) as f32,
             ops,
         };
-        let sheet_bytes = sheet.encode().map_err(|e| e.to_string())?;
+        let sheet: sheets::Sheet = sheet.convert()?;
         Ok(ViewResult {
-            scene: scene_bytes,
-            sheet: sheet_bytes,
             width: sheet.width,
             height: sheet.height,
             description: format!("{} nodes", labels.len()),
+            scene: scene.cross(),
+            sheet: sheet.cross(),
         })
     }
 }

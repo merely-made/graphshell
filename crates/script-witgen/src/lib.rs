@@ -19,14 +19,22 @@
 //! modules. Async functions, streams, futures, maps and fixed-length lists
 //! are refused, not guessed.
 
+mod cross;
+mod values;
+
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use heck::{ToSnakeCase, ToUpperCamelCase};
+use heck::{ToLowerCamelCase, ToSnakeCase, ToUpperCamelCase};
 use wit_parser::{
-    Function, FunctionKind, Handle, InterfaceId, Resolve, Type, TypeDefKind, TypeId, TypeOwner,
+    Function, FunctionKind, Handle, InterfaceId, PackageId, Resolve, Type, TypeDefKind, TypeId,
+    TypeOwner,
 };
+
+pub use cross::generate_cross;
+pub use values::generate_values;
 
 const KEYWORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "false",
@@ -64,27 +72,56 @@ fn const_name(name: &str) -> String {
 
 /// Generate Rust for `interface` from the WIT file at `wit`.
 pub fn generate(wit: &Path, interface: &str) -> Result<String> {
-    let mut resolve = Resolve::default();
-    let package = resolve.push_file(wit)?;
-    let id = *resolve.packages[package]
-        .interfaces
-        .get(interface)
-        .with_context(|| format!("no interface `{interface}`"))?;
-    generate_interface(&resolve, id)
+    generate_with(wit, interface, &[])
+}
+
+/// [`generate`], naming types borrowed from other interfaces where they are already bound:
+/// each `(interface, Rust path)` in `bound` is referred to, not emitted.
+pub fn generate_with(wit: &Path, interface: &str, bound: &[(&str, &str)]) -> Result<String> {
+    let (resolve, package) = read(wit)?;
+    let mut elsewhere = BTreeMap::new();
+    for (name, path) in bound {
+        elsewhere.insert(named(&resolve, package, name)?, (*path).to_string());
+    }
+    bind(&resolve, named(&resolve, package, interface)?, elsewhere)
 }
 
 /// Generate Rust for one interface of an already-resolved package: its
 /// items at the top level, and each interface it borrows types from as a
 /// module of types beside them.
 pub fn generate_interface(resolve: &Resolve, id: InterfaceId) -> Result<String> {
+    bind(resolve, id, BTreeMap::new())
+}
+
+fn read(wit: &Path) -> Result<(Resolve, PackageId)> {
+    let mut resolve = Resolve::default();
+    let package = resolve.push_file(wit)?;
+    Ok((resolve, package))
+}
+
+fn named(resolve: &Resolve, package: PackageId, interface: &str) -> Result<InterfaceId> {
+    resolve.packages[package]
+        .interfaces
+        .get(interface)
+        .copied()
+        .with_context(|| format!("no interface `{interface}`"))
+}
+
+fn bind(
+    resolve: &Resolve,
+    id: InterfaceId,
+    elsewhere: BTreeMap<InterfaceId, String>,
+) -> Result<String> {
     let mut deps = Vec::new();
     borrowed(resolve, id, &mut deps)?;
     let mut out = String::new();
-    for &dep in &deps {
+    for &dep in deps.iter().filter(|dep| !elsewhere.contains_key(*dep)) {
         let mut g = Gen {
             resolve,
             top: id,
             current: dep,
+            elsewhere: &elsewhere,
+            json: false,
             out: String::new(),
         };
         g.types()?;
@@ -99,6 +136,8 @@ pub fn generate_interface(resolve: &Resolve, id: InterfaceId) -> Result<String> 
         resolve,
         top: id,
         current: id,
+        elsewhere: &elsewhere,
+        json: false,
         out: String::new(),
     };
     g.types()?;
@@ -149,6 +188,10 @@ struct Gen<'a> {
     resolve: &'a Resolve,
     top: InterfaceId,
     current: InterfaceId,
+    /// Interfaces bound somewhere else, and the path to their types.
+    elsewhere: &'a BTreeMap<InterfaceId, String>,
+    /// Whether the types also read and write the JSON of the objects jco makes.
+    json: bool,
     out: String,
 }
 
@@ -193,6 +236,9 @@ impl Gen<'_> {
         };
         if owner == self.current {
             return Ok(type_name(name));
+        }
+        if let Some(path) = self.elsewhere.get(&owner) {
+            return Ok(format!("{path}::{}", type_name(name)));
         }
         let up = if self.current == self.top {
             ""
@@ -266,9 +312,11 @@ impl Gen<'_> {
             TypeDefKind::Record(r) => {
                 writeln!(
                     out,
-                    "#[derive(Clone, Debug, PartialEq)]\npub struct {rust} {{"
+                    "#[derive(Clone, Debug, PartialEq)]\n{}pub struct {rust} {{",
+                    self.shape_attr(None)
                 )?;
                 for f in &r.fields {
+                    out.push_str(&self.name_attr(&f.name.to_lower_camel_case()));
                     writeln!(out, "    pub {}: {},", ident(&f.name), self.ty(&f.ty)?)?;
                 }
                 writeln!(
@@ -290,9 +338,11 @@ impl Gen<'_> {
             TypeDefKind::Variant(v) => {
                 writeln!(
                     out,
-                    "#[derive(Clone, Debug, PartialEq)]\npub enum {rust} {{"
+                    "#[derive(Clone, Debug, PartialEq)]\n{}pub enum {rust} {{",
+                    self.shape_attr(Some("tag = \"tag\", content = \"val\""))
                 )?;
                 for c in &v.cases {
+                    out.push_str(&self.name_attr(&c.name));
                     let case = type_name(&c.name);
                     match &c.ty {
                         Some(t) => writeln!(out, "    {case}({}),", self.ty(t)?)?,
@@ -334,9 +384,11 @@ impl Gen<'_> {
             TypeDefKind::Enum(e) => {
                 writeln!(
                     out,
-                    "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub enum {rust} {{"
+                    "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\n{}pub enum {rust} {{",
+                    self.shape_attr(None)
                 )?;
                 for c in &e.cases {
+                    out.push_str(&self.name_attr(&c.name));
                     writeln!(out, "    {},", type_name(&c.name))?;
                 }
                 writeln!(

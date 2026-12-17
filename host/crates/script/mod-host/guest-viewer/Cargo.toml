@@ -18,7 +18,7 @@ crate-type = ["cdylib"]
 wit-bindgen = "0.58"
 sceno = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 vector-sheet = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }
-cbor-core = { version = "0.10", features = ["serde"] }
+graphshell-endpoint = { git = "https://github.com/merely-made/graphshell.git", branch = "main", features = ["values"] }
 serde_json = "1"
 
 [profile.release]

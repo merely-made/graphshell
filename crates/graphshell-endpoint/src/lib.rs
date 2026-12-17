@@ -23,6 +23,8 @@ pub mod network;
 pub mod relay;
 #[cfg(feature = "stdio")]
 pub mod stdio;
+#[cfg(feature = "values")]
+pub mod values;
 #[cfg(feature = "wit")]
 pub mod wit;
 

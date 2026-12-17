@@ -12,6 +12,7 @@ use std::path::Path;
 
 use wasmtime::Engine;
 use wasmtime::component::Component;
+use wasmtime::component::types::ComponentItem;
 
 use crate::Grant;
 use crate::mod_loader::WasmRefusal;
@@ -96,8 +97,12 @@ fn unversioned(name: &str) -> &str {
     name.split_once('@').map_or(name, |(base, _)| base)
 }
 
-/// The `mere:script` interfaces that carry types only: nothing to grant.
-const TYPE_INTERFACES: [&str; 1] = ["mere:script/document"];
+/// Whether an import is an interface of types alone, such as `mere:script/scenes`: it
+/// gives a guest nothing to call and nothing to hold, so there is nothing to grant.
+fn types_alone(engine: &Engine, import: &ComponentItem) -> bool {
+    matches!(import, ComponentItem::ComponentInstance(interface)
+        if interface.exports(engine).all(|(_, item)| matches!(item.ty, ComponentItem::Type(_))))
+}
 
 /// `caps` reports the grant; it is not a capability (§11.4), so it is always linked.
 const ALWAYS_LINKED: [&str; 1] = ["mere:script/caps"];
@@ -126,11 +131,11 @@ pub fn check(path: &Path, grant: &Grant, world: &World) -> Result<CheckReport, W
     let ty = component.component_type();
     let granted = grant.granted_names();
     let mut report = CheckReport::default();
-    for (name, _) in ty.imports(&engine) {
+    for (name, import) in ty.imports(&engine) {
         let name = unversioned(name).to_string();
         let offered = guest_sandbox::offers(&name)
             || ALWAYS_LINKED.contains(&name.as_str())
-            || TYPE_INTERFACES.contains(&name.as_str());
+            || types_alone(&engine, &import.ty);
         if !(offered || granted.contains(&name)) {
             if name.starts_with("mere:script/") {
                 report.ungranted_imports.push(name.clone());

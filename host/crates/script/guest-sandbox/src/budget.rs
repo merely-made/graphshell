@@ -21,6 +21,10 @@ pub struct Budget {
     pub epoch_deadline_ticks: u64,
     /// Fuel one call may burn. The same on every machine, unlike the deadline.
     pub fuel: u64,
+    /// Host memory the values of one call may take as they leave the guest: a list's length
+    /// is the guest's word, read before the list is. Past it the call traps, so it stands
+    /// above the largest value any host takes, which a host can then refuse by name.
+    pub transfer_bytes: usize,
     /// Elements, all of the instance's tables together.
     pub table_elements: usize,
     pub instances: usize,
@@ -41,6 +45,7 @@ impl Budget {
             mem_bytes: 64 * 1024 * 1024,
             epoch_deadline_ticks: 2_000,
             fuel: 5_000_000_000,
+            transfer_bytes: 32 * 1024 * 1024,
             table_elements: 1 << 20,
             instances: 64,
             tables: 64,

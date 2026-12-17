@@ -14,6 +14,13 @@ pub trait Wire: Sized {
     fn take(input: &mut &[u8]) -> io::Result<Self>;
 }
 
+/// A value's length in the encoding.
+pub fn size<T: Wire>(value: &T) -> usize {
+    let mut out = Vec::new();
+    value.put(&mut out);
+    out.len()
+}
+
 pub fn bad(message: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }

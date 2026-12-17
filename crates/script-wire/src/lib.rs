@@ -21,8 +21,10 @@
 pub mod ipc;
 #[cfg(any(unix, windows))]
 pub mod pipe;
+mod cross;
 mod value;
 
+pub use cross::Cross;
 pub use value::*;
 
 use std::io;

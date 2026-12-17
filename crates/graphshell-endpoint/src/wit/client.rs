@@ -11,7 +11,8 @@ use std::io;
 use script_wire::Transport;
 
 use super::bindings::{Client, Session};
-use super::{Fault, Notice, SessionCalls};
+use super::{Failure, Notice, SessionCalls};
+use crate::values::projections as w;
 
 /// The generated client as [`SessionCalls`].
 pub struct Calls<T: Transport>(pub Client<T>);
@@ -22,58 +23,61 @@ impl<T: Transport> Calls<T> {
     }
 }
 
-fn gone(e: io::Error) -> Fault {
-    Fault::Disconnected(e.to_string())
+fn gone(e: io::Error) -> Failure {
+    Failure::Disconnected(e.to_string())
 }
 
 impl<T: Transport> SessionCalls for Calls<T> {
     type Session = Session;
-    fn discover(&mut self) -> Result<Vec<u8>, Fault> {
-        Ok(self.0.discover().map_err(gone)??)
+    fn discover(&mut self) -> Result<w::EndpointDescriptor, Failure> {
+        self.0.discover().map_err(gone)?
     }
-    fn open(&mut self, request: Vec<u8>) -> Result<(Session, Vec<u8>), Fault> {
-        Ok(self.0.open(request).map_err(gone)??)
+    fn open(&mut self, request: w::SessionOpen) -> Result<(Session, w::SessionOpened), Failure> {
+        self.0.open(request).map_err(gone)?
     }
-    fn snapshot(&mut self, s: &Session, ask: Vec<u8>) -> Result<Vec<u8>, Fault> {
-        Ok(self.0.session_snapshot(s, ask).map_err(gone)??)
+    fn snapshot(&mut self, s: &Session, ask: w::ProjectionAsk) -> Result<w::Envelope, Failure> {
+        self.0.session_snapshot(s, ask).map_err(gone)?
     }
-    fn fetch(&mut self, s: &Session, address: Vec<u8>) -> Result<Vec<u8>, Fault> {
-        Ok(self.0.session_fetch(s, address).map_err(gone)??)
+    fn fetch(&mut self, s: &Session, address: w::ContentHash) -> Result<w::ResourceBytes, Failure> {
+        self.0.session_fetch(s, address).map_err(gone)?
     }
     fn chunk(
         &mut self,
         s: &Session,
-        address: Vec<u8>,
+        address: w::ContentHash,
         offset: u64,
         length: u32,
-    ) -> Result<Vec<u8>, Fault> {
-        Ok(self
-            .0
+    ) -> Result<w::ResourceChunk, Failure> {
+        self.0
             .session_chunk(s, address, offset, length)
-            .map_err(gone)??)
+            .map_err(gone)?
     }
-    fn resume(&mut self, s: &Session, request: Vec<u8>) -> Result<Vec<u8>, Fault> {
-        Ok(self.0.session_resume(s, request).map_err(gone)??)
+    fn resume(&mut self, s: &Session, ask: w::ResumeAsk) -> Result<w::ResumeReply, Failure> {
+        self.0.session_resume(s, ask).map_err(gone)?
     }
-    fn intent(&mut self, s: &Session, call: Vec<u8>) -> Result<Vec<u8>, Fault> {
-        Ok(self.0.session_intent(s, call).map_err(gone)??)
+    fn intent(&mut self, s: &Session, call: w::IntentCall) -> Result<w::IntentResult, Failure> {
+        self.0.session_intent(s, call).map_err(gone)?
     }
-    fn query(&mut self, s: &Session, request: Vec<u8>) -> Result<Vec<u8>, Fault> {
-        Ok(self.0.session_query(s, request).map_err(gone)??)
+    fn query(&mut self, s: &Session, ask: w::QueryAsk) -> Result<w::QueryPage, Failure> {
+        self.0.session_query(s, ask).map_err(gone)?
     }
-    fn retained_pages(&mut self, s: &Session, request: Vec<u8>) -> Result<Vec<u8>, Fault> {
-        Ok(self.0.session_retained_pages(s, request).map_err(gone)??)
+    fn retained_pages(
+        &mut self,
+        s: &Session,
+        limits: w::RetainedLimits,
+    ) -> Result<w::RetainedPages, Failure> {
+        self.0.session_retained_pages(s, limits).map_err(gone)?
     }
-    fn suspend(&mut self, s: &Session) -> Result<(), Fault> {
-        Ok(self.0.session_suspend(s).map_err(gone)??)
+    fn suspend(&mut self, s: &Session) -> Result<(), Failure> {
+        self.0.session_suspend(s).map_err(gone)?
     }
-    fn take_notice(&mut self, s: &Session) -> Result<Option<Notice>, Fault> {
-        self.0.session_take_notice(s).map_err(gone)
+    fn take_notice(&mut self, s: &Session) -> Result<Option<Notice>, Failure> {
+        self.0.session_take_notice(s).map_err(gone)?
     }
-    fn wait_notice(&mut self, s: &Session) -> Result<Notice, Fault> {
-        Ok(self.0.session_wait_notice(s).map_err(gone)??)
+    fn wait_notice(&mut self, s: &Session) -> Result<Notice, Failure> {
+        self.0.session_wait_notice(s).map_err(gone)?
     }
-    fn close(&mut self, s: Session) -> Result<(), Fault> {
+    fn close(&mut self, s: Session) -> Result<(), Failure> {
         self.0.drop_session(s).map_err(gone)
     }
 }

@@ -10,17 +10,19 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Display;
 use std::time::Duration;
 
+use chirograph::envelope::{self, Enveloped};
 use chirograph::{
-    CarrierFailure, CarrierNotice, ContentHash, FailureKind, IntentInvocation, Keyframe,
-    ProjectionRequest, ProjectionSession, ResourceChunkRequest, ResourceRequest, SessionOpen,
-    SessionOpened, SessionStatus,
+    CarrierFailure, CarrierNotice, FailureKind, IntentInvocation, ProjectionRequest,
+    ProjectionSession, QueryRequest, ResourceChunkRequest, ResourceRequest, ResumeReply,
+    ResumeRequest, RetainedPagesRequest, Revision, SceneEpoch, SessionOpen, SessionOpened,
+    SessionStatus,
 };
+use sceno::InstanceId;
 use script_wire::Serve;
 
 use super::bindings::{Handler, Session, dispatch};
-use super::{
-    Failure, IntentCall, Notice, ProjectionAsk, QueryAsk, ResumeAsk, RetainedPagesAsk, payload,
-};
+use super::{Failure, Notice, capped, convert};
+use crate::values::projections as w;
 use crate::{
     IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
     ResumableProjectionSource,
@@ -107,6 +109,22 @@ fn crossed(f: CarrierFailure) -> Failure {
     }
 }
 
+fn sealed<P: Enveloped>(payload: &P) -> Result<w::Envelope, Failure> {
+    envelope::seal(payload).map_err(|e| Failure::Malformed(e.to_string()))
+}
+
+/// Refuse an endpoint's answer for another session: the reply does not name one, so the
+/// consumer could not tell.
+fn for_session(asked: &ProjectionSession, answered: &ProjectionSession) -> Result<(), Failure> {
+    if asked == answered {
+        return Ok(());
+    }
+    Err(Failure::Refused(format!(
+        "the endpoint answered for session {}, not {}",
+        answered.0, asked.0
+    )))
+}
+
 impl<E, G> WitServer<E, G>
 where
     E: ProjectionNoticeSource,
@@ -156,13 +174,6 @@ where
             .find(|o| &o.id == id)
             .and_then(|o| o.notices.pop_front()))
     }
-
-    /// The session's next notice, if one is ready. Unlike `take-notice`, a lapse is its
-    /// failure, so a host can wait on many sessions without blocking on one.
-    pub fn poll_notice(&mut self, session: &Session) -> Result<Option<Notice>, Failure> {
-        let id = self.admit(session)?;
-        self.next_notice(&id)
-    }
 }
 
 impl<E, G> Handler for WitServer<E, G>
@@ -180,14 +191,19 @@ where
     <E as ProjectionNoticeSource>::Error: Display,
     G: SessionGate,
 {
-    fn discover(&mut self) -> Result<Vec<u8>, Failure> {
-        payload::encode(&self.endpoint.describe())
+    fn discover(&mut self) -> Result<w::EndpointDescriptor, Failure> {
+        capped(convert(self.endpoint.describe())?)
     }
 
-    fn open(&mut self, request: Vec<u8>) -> Result<(Session, Vec<u8>), Failure> {
-        let open: SessionOpen = payload::decode(&request)?;
-        let (id, opened) = self.gate.open(open)?;
-        let reply = payload::encode(&opened)?;
+    fn open(&mut self, request: w::SessionOpen) -> Result<(Session, w::SessionOpened), Failure> {
+        let (id, opened) = self.gate.open(convert(capped(request)?)?)?;
+        let reply = match convert(opened).and_then(capped) {
+            Ok(reply) => reply,
+            Err(failure) => {
+                self.gate.closed(&id);
+                return Err(failure);
+            },
+        };
         let handle = self.next;
         self.next += 1;
         self.sessions.insert(
@@ -200,111 +216,182 @@ where
         Ok((Session(handle.to_le_bytes().to_vec()), reply))
     }
 
-    fn session_snapshot(&mut self, this: &Session, ask: Vec<u8>) -> Result<Vec<u8>, Failure> {
+    fn session_snapshot(
+        &mut self,
+        this: &Session,
+        ask: w::ProjectionAsk,
+    ) -> Result<w::Envelope, Failure> {
         let session = self.admit(this)?;
-        let ask: ProjectionAsk = payload::decode(&ask)?;
+        let ask = capped(ask)?;
         let snapshot = self
             .endpoint
             .snapshot(ProjectionRequest {
-                version: ask.version,
+                version: convert(ask.version)?,
                 session,
-                score: ask.score,
+                score: convert(ask.score)?,
             })
             .map_err(|e| crossed(<E as ProjectionSource>::failure(&e)))?;
-        payload::encode(&Keyframe(snapshot))
+        capped(sealed(&snapshot)?)
     }
 
-    fn session_fetch(&mut self, this: &Session, address: Vec<u8>) -> Result<Vec<u8>, Failure> {
+    fn session_fetch(
+        &mut self,
+        this: &Session,
+        address: w::ContentHash,
+    ) -> Result<w::ResourceBytes, Failure> {
         let session = self.admit(this)?;
-        let resource: ContentHash = payload::decode(&address)?;
-        let response = self
+        let found = self
             .endpoint
-            .resource(ResourceRequest { session, resource })
+            .resource(ResourceRequest {
+                session: session.clone(),
+                resource: convert(address)?,
+            })
             .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?;
-        payload::encode(&response)
+        for_session(&session, &found.session)?;
+        capped(w::ResourceBytes {
+            address: convert(found.resource)?,
+            bytes: found.bytes,
+        })
     }
 
     fn session_chunk(
         &mut self,
         this: &Session,
-        address: Vec<u8>,
+        address: w::ContentHash,
         offset: u64,
         length: u32,
-    ) -> Result<Vec<u8>, Failure> {
+    ) -> Result<w::ResourceChunk, Failure> {
         let session = self.admit(this)?;
-        let resource: ContentHash = payload::decode(&address)?;
-        let chunk = self
+        let found = self
             .endpoint
             .resource_chunk(ResourceChunkRequest {
-                session,
-                resource,
+                session: session.clone(),
+                resource: convert(address)?,
                 offset,
                 length,
             })
             .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?;
-        payload::encode(&chunk)
+        for_session(&session, &found.session)?;
+        let bytes = found
+            .decode()
+            .ok_or_else(|| Failure::Malformed("the chunk does not match its address".into()))?;
+        capped(w::ResourceChunk {
+            address: convert(found.resource)?,
+            offset: found.offset,
+            total_len: found.total_len,
+            chunk: convert(found.chunk)?,
+            bytes,
+        })
     }
 
-    fn session_resume(&mut self, this: &Session, request: Vec<u8>) -> Result<Vec<u8>, Failure> {
+    fn session_resume(
+        &mut self,
+        this: &Session,
+        ask: w::ResumeAsk,
+    ) -> Result<w::ResumeReply, Failure> {
         let session = self.admit(this)?;
-        let request = payload::decode::<ResumeAsk>(&request)?.on(session);
+        let ask = capped(ask)?;
         let reply = self
             .endpoint
-            .resume(request)
+            .resume(ResumeRequest {
+                session: session.clone(),
+                epoch: SceneEpoch(ask.epoch),
+                revision: Revision(ask.revision),
+                engine_revision: convert(ask.engine_revision)?,
+            })
             .map_err(|e| crossed(<E as ResumableProjectionSource>::failure(&e)))?;
-        payload::encode(&reply)
+        capped(match reply {
+            ResumeReply::Current(at) => {
+                for_session(&session, &at.session)?;
+                w::ResumeReply::Current(Notice {
+                    epoch: at.epoch.0,
+                    revision: at.revision.0,
+                })
+            },
+            ResumeReply::Diffs(diffs) => {
+                w::ResumeReply::Diffs(diffs.iter().map(sealed).collect::<Result<_, _>>()?)
+            },
+            ResumeReply::Snapshot(snapshot) => w::ResumeReply::Keyframe(sealed(&*snapshot)?),
+        })
     }
 
-    fn session_intent(&mut self, this: &Session, call: Vec<u8>) -> Result<Vec<u8>, Failure> {
+    fn session_intent(
+        &mut self,
+        this: &Session,
+        call: w::IntentCall,
+    ) -> Result<w::IntentResult, Failure> {
         let session = self.admit(this)?;
-        let call: IntentCall = payload::decode(&call)?;
+        let call = capped(call)?;
         let result = self
             .endpoint
             .invoke(IntentInvocation {
                 session,
-                target: call.target,
-                observed_epoch: call.observed_epoch,
-                observed_revision: call.observed_revision,
+                target: InstanceId(call.target),
+                observed_epoch: SceneEpoch(call.observed_epoch),
+                observed_revision: Revision(call.observed_revision),
                 intent: call.intent,
                 payload: call.payload,
             })
             .map_err(|e| crossed(<E as IntentSink>::failure(&e)))?;
-        payload::encode(&result)
+        capped(convert(result)?)
     }
 
-    fn session_query(&mut self, this: &Session, request: Vec<u8>) -> Result<Vec<u8>, Failure> {
+    fn session_query(&mut self, this: &Session, ask: w::QueryAsk) -> Result<w::QueryPage, Failure> {
         let session = self.admit(this)?;
-        let request = payload::decode::<QueryAsk>(&request)?.on(session);
+        let ask = capped(ask)?;
         let page = self
             .endpoint
-            .query(request)
+            .query(QueryRequest {
+                session: session.clone(),
+                query: ask.query,
+                offset: ask.offset,
+                result: convert(ask.continues)?,
+                max_bytes: ask.max_bytes,
+            })
             .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?
             .ok_or_else(|| Failure::Refused("this endpoint holds no dataset".into()))?;
-        payload::encode(&page)
+        for_session(&session, &page.session)?;
+        capped(w::QueryPage {
+            variables: page.variables,
+            rows: page.rows,
+            offset: page.offset,
+            total_rows: page.total_rows,
+            answer: convert(page.result)?,
+        })
     }
 
     fn session_retained_pages(
         &mut self,
         this: &Session,
-        request: Vec<u8>,
-    ) -> Result<Vec<u8>, Failure> {
+        limits: w::RetainedLimits,
+    ) -> Result<w::RetainedPages, Failure> {
         let session = self.admit(this)?;
-        let request = payload::decode::<RetainedPagesAsk>(&request)?.on(session);
-        let pages = self
+        let found = self
             .endpoint
-            .retained_pages(request)
+            .retained_pages(RetainedPagesRequest {
+                session: session.clone(),
+                limits: convert(limits)?,
+            })
             .map_err(|e| crossed(<E as PresentationSource>::failure(&e)))?
             .ok_or_else(|| Failure::Refused("this endpoint retains no page text".into()))?;
-        payload::encode(&pages)
+        for_session(&session, &found.session)?;
+        capped(w::RetainedPages {
+            applied: convert(found.applied)?,
+            keeping: convert(found.keeping)?,
+            pages: convert(found.pages)?,
+            links: convert(found.links)?,
+            unretained: convert(found.unretained)?,
+            truncated: convert(found.truncated)?,
+        })
     }
 
     fn session_suspend(&mut self, this: &Session) -> Result<(), Failure> {
         self.admit(this).map(|_| ())
     }
 
-    fn session_take_notice(&mut self, this: &Session) -> Option<Notice> {
-        let id = self.admit(this).ok()?;
-        self.next_notice(&id).ok()?
+    fn session_take_notice(&mut self, this: &Session) -> Result<Option<Notice>, Failure> {
+        let id = self.admit(this)?;
+        self.next_notice(&id)
     }
 
     fn session_wait_notice(&mut self, this: &Session) -> Result<Notice, Failure> {

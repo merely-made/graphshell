@@ -3,8 +3,10 @@
 ;
 ; The projection wire's envelope and what it carries (engine split D207-D210).
 ; This schema is the authority; wire/vectors/ pins bytes that conform to it.
-; Encoding is CBOR::Core (draft-rundgren-cbor-core-25): shortest integers and
-; floats, map keys in canonical order, no indefinite lengths. Payloads are the
+; Encoding is RFC 8949 section 4.2.1, core deterministic: shortest integers and
+; floats, map keys in bytewise order, no indefinite lengths. A float stays a
+; float when its value is whole (section 4.2.2 leaves that choice to the
+; protocol). Payloads are the
 ; Rust types serde-encoded through cbor-core: structs are text-keyed maps,
 ; Option is null, unit variants are text, and other variants are a one-entry
 ; map from the variant's name. A renamed Rust field is a schema change, and a

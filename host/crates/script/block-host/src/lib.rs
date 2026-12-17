@@ -8,8 +8,8 @@
 //!
 //! A guest block adapter is a pure component: it imports only `log` and `caps` and exports
 //! `block-adapter` (`describe`, `choices`, `apply`, `run`, `view`). Everything crosses the
-//! boundary as copied values. This crate instantiates the world and exposes the five calls
-//! with the WIT's own generated types; the pane's `BlockAdapter` wraps it. It knows no
+//! boundary as copied values. This crate instantiates the world and exposes its calls with
+//! the contract's WIT types; the pane's `BlockAdapter` wraps it. It knows no
 //! adapter and no document.
 //!
 //! Containment is [`guest_sandbox`]'s, on its pure floor: the guest sees the host's tick and
@@ -21,6 +21,7 @@ use std::path::Path;
 pub use guest_sandbox::{
     Budget, MAX_COMPONENT_BYTES, Watchdog, engine_config, guarded_engine, wasmtime, watchdog,
 };
+use graphshell_endpoint::values::Cross;
 use guest_sandbox::{Floor, GuestStore};
 use wasmtime::Engine;
 use wasmtime::component::Linker;
@@ -37,14 +38,15 @@ wasmtime::component::bindgen!({
     },
 });
 
-/// The generated value types of `block-adapter`, for callers to build and read.
-pub use exports::mere::script::block_adapter as wit;
+/// The value types of `block-adapter`, for callers to build and read.
+pub use graphshell_endpoint::values::block_adapter as wit;
+
+graphshell_endpoint::cross_scenes!(mere::script::scenes);
+graphshell_endpoint::cross_sheets!(mere::script::sheets);
+graphshell_endpoint::cross_block_adapter!(exports::mere::script::block_adapter);
 
 #[cfg(feature = "test-support")]
 pub mod test_support;
-
-/// Most bytes of one view payload (the projection session's 1 MiB cap).
-pub const MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
 
 /// One live `block-guest` instance. Every call gets a fresh [`Budget`], so a turn that
 /// spins traps instead of hanging the pane. Keep a [`Watchdog`] running on the engine.
@@ -96,57 +98,56 @@ impl BlockGuestHost {
 
     pub fn describe(&mut self) -> wasmtime::Result<wit::Claim> {
         let adapter = self.bindings.mere_script_block_adapter();
-        self.store.run(|store| adapter.call_describe(store))
+        self.store.run(|store| adapter.call_describe(store)).map(Cross::cross)
     }
 
-    pub fn rows(&mut self, block: &wit::Block) -> wasmtime::Result<Result<Vec<wit::Row>, String>> {
+    pub fn rows(&mut self, block: wit::Block) -> wasmtime::Result<Result<Vec<wit::Row>, String>> {
         let adapter = self.bindings.mere_script_block_adapter();
-        self.store.run(|store| adapter.call_rows(store, block))
+        let block = block.cross();
+        self.store.run(|store| adapter.call_rows(store, &block)).map(Cross::cross)
     }
 
     pub fn choices(
         &mut self,
-        block: &wit::Block,
+        block: wit::Block,
         command: &str,
     ) -> wasmtime::Result<Result<Vec<wit::Change>, String>> {
         let adapter = self.bindings.mere_script_block_adapter();
-        self.store.run(|store| adapter.call_choices(store, block, command))
+        let block = block.cross();
+        self.store.run(|store| adapter.call_choices(store, &block, command)).map(Cross::cross)
     }
 
     pub fn apply(
         &mut self,
-        block: &wit::Block,
+        block: wit::Block,
         command: &str,
-        changes: &[wit::Change],
+        changes: Vec<wit::Change>,
     ) -> wasmtime::Result<Result<Vec<wit::Attr>, String>> {
         let adapter = self.bindings.mere_script_block_adapter();
-        self.store.run(|store| adapter.call_apply(store, block, command, changes))
+        let (block, changes) = (block.cross(), changes.cross());
+        self.store
+            .run(|store| adapter.call_apply(store, &block, command, &changes))
+            .map(Cross::cross)
     }
 
     pub fn run(
         &mut self,
-        block: &wit::Block,
+        block: wit::Block,
         command: &str,
         arg: &str,
     ) -> wasmtime::Result<Result<wit::RunResult, String>> {
         let adapter = self.bindings.mere_script_block_adapter();
-        self.store.run(|store| adapter.call_run(store, block, command, arg))
+        let block = block.cross();
+        self.store.run(|store| adapter.call_run(store, &block, command, arg)).map(Cross::cross)
     }
 
-    /// A view. The two payloads are bounded here before the caller decodes them.
     pub fn view(
         &mut self,
-        block: &wit::Block,
-        ask: &wit::ViewAsk,
+        block: wit::Block,
+        ask: wit::ViewAsk,
     ) -> wasmtime::Result<Result<wit::ViewResult, String>> {
         let adapter = self.bindings.mere_script_block_adapter();
-        let result = self.store.run(|store| adapter.call_view(store, block, ask))?;
-        Ok(result.and_then(|view| {
-            if view.scene.len() > MAX_PAYLOAD_BYTES || view.sheet.len() > MAX_PAYLOAD_BYTES {
-                Err("The block adapter returned a view over the 1 MiB payload cap".to_string())
-            } else {
-                Ok(view)
-            }
-        }))
+        let (block, ask) = (block.cross(), ask.cross());
+        self.store.run(|store| adapter.call_view(store, &block, &ask)).map(Cross::cross)
     }
 }

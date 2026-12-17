@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use app_host::{ActionSink, AppScript, Refusal, Settings};
-use settings_wit::bindings::{Client, Handler};
+use settings_wit::bindings::{self, Client, Cross, Handler};
 use settings_wit::testkit::{
     self, CALLS, FixtureGate, FixtureOwner, assert_outcomes, from_log, run,
 };
@@ -152,7 +152,7 @@ mod echo {
 
 use echo::mere::script::{actions, caps, log, settings as ws};
 
-settings_wit::bridge!(crate::echo::mere::script::settings);
+settings_wit::cross_settings!(echo::mere::script::settings);
 
 struct Host {
     wasi: WasiCtx,
@@ -187,13 +187,11 @@ impl actions::Host for Host {
 impl ws::Host for Host {
     fn snapshot(&mut self, reference: String) -> Result<ws::SettingsSnapshot, ws::Failure> {
         let mut s = SettingsServer::new(FixtureOwner::default(), FixtureGate::default());
-        Handler::snapshot(&mut s, reference)
-            .map(bridge::theirs::snapshot)
-            .map_err(bridge::theirs::failure)
+        Handler::snapshot(&mut s, reference).cross()
     }
     fn write(&mut self, request: ws::WriteRequest) -> ws::WriteOutcome {
         let mut s = SettingsServer::new(FixtureOwner::default(), FixtureGate::default());
-        bridge::theirs::outcome(Handler::write(&mut s, bridge::wire::request(request)))
+        Handler::write(&mut s, request.cross()).cross()
     }
 }
 
@@ -213,27 +211,30 @@ fn values_cross_wasmtime_unchanged() {
     );
     let guest = echo::SettingsParticipant::instantiate(&mut store, &component, &linker).unwrap();
 
-    let snapshot = bridge::theirs::snapshot(testkit::edge_snapshot());
+    let snapshot = testkit::edge_snapshot().cross();
     let back = guest.call_echo_snapshot(&mut store, &snapshot).unwrap();
+    let back: bindings::SettingsSnapshot = back.cross();
     assert_eq!(
-        format!("{:?}", bridge::wire::snapshot(back)),
+        format!("{back:?}"),
         format!("{:?}", testkit::edge_snapshot())
     );
 
     for outcome in testkit::edge_outcomes() {
         let back = guest
-            .call_echo_outcome(&mut store, &bridge::theirs::outcome(outcome.clone()))
+            .call_echo_outcome(&mut store, &outcome.clone().cross())
             .unwrap();
+        let back: bindings::WriteOutcome = back.cross();
         assert_eq!(
-            format!("{:?}", bridge::wire::outcome(back)),
+            format!("{back:?}"),
             format!("{outcome:?}")
         );
     }
 
     for failure in testkit::edge_failures() {
         let back = guest
-            .call_echo_failure(&mut store, &bridge::theirs::failure(failure.clone()))
+            .call_echo_failure(&mut store, &failure.clone().cross())
             .unwrap();
-        assert_eq!(bridge::wire::failure(back), failure);
+        let back: bindings::Failure = back.cross();
+        assert_eq!(back, failure);
     }
 }

@@ -35,7 +35,7 @@ pub use kind::{ModKind, normalize_media_type};
 pub use parser::{Diagnostic, ParseContext, ParseFailure, ParsedDocument, ParserHost, Severity};
 pub use viewer::{ViewFailure, ViewedScene, ViewerHost};
 
-/// Most bytes of one viewer payload, the scene and the sheet each (the 1 MiB session cap).
+/// Most bytes of one view, in the component model's value encoding (the 1 MiB session cap).
 pub const MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
 /// Most bytes a parser is handed, and most bytes of the document it returns (the smolweb
 /// packs' reply cap).

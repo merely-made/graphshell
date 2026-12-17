@@ -162,6 +162,18 @@ fn a_flood_of_logs_is_kept_to_the_budget() {
 }
 
 #[test]
+fn a_call_hands_over_no_more_than_the_budget() {
+    let budget = Budget { transfer_bytes: 3_000, ..Budget::pure() };
+    let mut run = start(SHOUTER, Floor::Pure, budget).unwrap();
+    // Each line is 2000 characters, and each is a transfer of its own.
+    run.call::<_, ()>("shout", (3u64,)).unwrap();
+    let budget = Budget { transfer_bytes: 1_000, ..Budget::pure() };
+    let mut run = start(SHOUTER, Floor::Pure, budget).unwrap();
+    let error = run.call::<_, ()>("shout", (1u64,)).unwrap_err();
+    assert!(format!("{error:?}").contains("too much data"), "{error:?}");
+}
+
+#[test]
 fn every_call_gets_a_full_tank_and_a_fresh_deadline() {
     let budget = Budget { fuel: 1_000_000, epoch_deadline_ticks: 200, ..Budget::pure() };
     let mut guest = start(SHOUTER, Floor::Pure, budget).unwrap();

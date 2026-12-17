@@ -5,11 +5,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //! A guest component answering block adapter calls in process under wasmtime.
 
-use block_host::{BlockGuestHost, Budget, Watchdog, guarded_engine, wasmtime, watchdog, wit};
 use crate::{
-    AdapterError, Answer, BlockAdapter, BlockInput, Change, Claim, Command, CommandKind, Example,
-    Field, GuestView, Row, RunResult, ViewAsk, ViewMode,
+    AdapterError, Answer, BlockAdapter, BlockInput, Change, Claim, GuestView, Row, RunResult, ViewAsk,
+    attrs, wit,
 };
+use block_host::{BlockGuestHost, Budget, Watchdog, guarded_engine, wasmtime, watchdog};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use wasmtime::Engine;
@@ -37,77 +37,6 @@ pub struct GuestAdapter {
     host: Mutex<BlockGuestHost>,
 }
 
-fn attrs_to_wit(attrs: &BTreeMap<String, String>) -> Vec<wit::Attr> {
-    attrs
-        .iter()
-        .map(|(key, value)| wit::Attr {
-            key: key.clone(),
-            value: value.clone(),
-        })
-        .collect()
-}
-
-fn attrs_from_wit(attrs: Vec<wit::Attr>) -> BTreeMap<String, String> {
-    attrs.into_iter().map(|a| (a.key, a.value)).collect()
-}
-
-fn block_to_wit(b: &BlockInput) -> wit::Block {
-    wit::Block {
-        class: b.class.clone(),
-        body: b.body.clone(),
-        attrs: attrs_to_wit(&b.attrs),
-        revision: b.revision.clone(),
-        selected: b.selected.clone(),
-        pattern: b.pattern.clone(),
-    }
-}
-
-fn field_from(f: wit::Field) -> Field {
-    Field {
-        label: f.label,
-        default: f.default,
-    }
-}
-
-fn claim_from(c: wit::Claim) -> Result<Claim, String> {
-    if c.class.is_empty() || c.class.contains(char::is_whitespace) {
-        return Err("The adapter must claim one class name".into());
-    }
-    Ok(Claim {
-        class: c.class,
-        source_key: Some(c.source_key).filter(|k| !k.is_empty()),
-        source_versions: c.source_versions,
-        pattern: c.pattern.map(field_from),
-        commands: c
-            .commands
-            .into_iter()
-            .map(|c| Command {
-                id: c.id,
-                label: c.label,
-                kind: match c.kind {
-                    wit::CommandKind::Choice => CommandKind::Choice,
-                    wit::CommandKind::Write => CommandKind::Write,
-                    wit::CommandKind::Text => CommandKind::Text,
-                },
-                arg: c.arg.map(field_from),
-            })
-            .collect(),
-        views: c
-            .views
-            .into_iter()
-            .map(|v| ViewMode {
-                id: v.id,
-                label: v.label,
-            })
-            .collect(),
-        example: c.example.map(|e| Example {
-            title: e.title,
-            body: e.body,
-            attrs: attrs_from_wit(e.attrs),
-        }),
-    })
-}
-
 impl GuestAdapter {
     /// Instantiate a component the caller has reviewed. `granted` is the powers the review
     /// approved. Pack review is the caller's: its signature, that `bytes` are the reviewed
@@ -131,7 +60,7 @@ impl GuestAdapter {
             budget,
         )
         .map_err(|e| e.to_string())?;
-        let claim = claim_from(host.describe().map_err(|e| e.to_string())?)?;
+        let claim = host.describe().map_err(|e| e.to_string())?.try_into()?;
         Ok(Self {
             claim,
             host: Mutex::new(host),
@@ -160,32 +89,13 @@ impl BlockAdapter for GuestAdapter {
     }
 
     fn rows(&self, block: &BlockInput) -> Answer<Vec<Row>> {
-        let b = block_to_wit(block);
-        self.with(|h| h.rows(&b)).map(|rows| {
-            rows.into_iter()
-                .map(|r| Row {
-                    index: r.index,
-                    label: r.label,
-                })
-                .collect()
-        })
+        let rows = self.with(|h| h.rows(block.into()))?;
+        Ok(rows.into_iter().map(Row::from).collect())
     }
 
     fn choices(&self, block: &BlockInput, command: &str) -> Answer<Vec<Change>> {
-        let b = block_to_wit(block);
-        self.with(|h| h.choices(&b, command)).map(|changes| {
-            changes
-                .into_iter()
-                .map(|c| Change {
-                    index: c.index as usize,
-                    label: c.label,
-                    before: c.before,
-                    after: c.after,
-                    conflict: c.conflict,
-                    use_update: c.use_update,
-                })
-                .collect()
-        })
+        let changes = self.with(|h| h.choices(block.into(), command))?;
+        Ok(changes.into_iter().map(Change::from).collect())
     }
 
     fn apply(
@@ -194,39 +104,19 @@ impl BlockAdapter for GuestAdapter {
         command: &str,
         changes: &[Change],
     ) -> Answer<BTreeMap<String, String>> {
-        let b = block_to_wit(block);
-        let changes: Vec<wit::Change> = changes
-            .iter()
-            .map(|c| wit::Change {
-                index: c.index as u32,
-                label: c.label.clone(),
-                before: c.before.clone(),
-                after: c.after.clone(),
-                conflict: c.conflict,
-                use_update: c.use_update,
-            })
-            .collect();
-        self.with(|h| h.apply(&b, command, &changes))
-            .map(attrs_from_wit)
+        let changes = changes.iter().map(wit::Change::from).collect();
+        self.with(|h| h.apply(block.into(), command, changes))
+            .map(attrs)
     }
 
     fn run(&self, block: &BlockInput, command: &str, arg: &str) -> Answer<RunResult> {
-        let b = block_to_wit(block);
-        self.with(|h| h.run(&b, command, arg)).map(|r| match r {
-            wit::RunResult::Attrs(a) => RunResult::Attrs(attrs_from_wit(a)),
-            wit::RunResult::Text(t) => RunResult::Text(t),
-        })
+        self.with(|h| h.run(block.into(), command, arg))
+            .map(RunResult::from)
     }
 
     fn view(&self, block: &BlockInput, ask: &ViewAsk) -> Answer<Option<GuestView>> {
-        let b = block_to_wit(block);
-        let ask = wit::ViewAsk {
-            mode: ask.mode.clone(),
-            width: ask.width,
-            selected: ask.selected,
-        };
-        let view = self.with(|h| h.view(&b, &ask))?;
-        GuestView::decode(&view.scene, &view.sheet, view.width, view.height, view.description)
+        let view = self.with(|h| h.view(block.into(), ask.into()))?;
+        GuestView::try_from(view)
             .map(Some)
             .map_err(AdapterError::Refused)
     }

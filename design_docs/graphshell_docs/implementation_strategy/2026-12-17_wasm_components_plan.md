@@ -1,7 +1,7 @@
 # Wasm components: use what the component model gives us
 
 **Status: in progress, 2026-12-17.** W1 and W2 have landed. W3, the typed
-contract, is ruled (D1) and being built.
+contract (D1), has landed here; its consumers outside this repository are next.
 
 Mark, 2026-12-17: "we're not making full use of webassembly, wasi, wit, wasm
 component model… you keep dipping your toes in with dependencies then making
@@ -80,9 +80,23 @@ consumer and relay transcripts run through it and match the native one.
 - 2026-12-17: RFC 8949 (STD 94) and RFC 9052 (STD 96) are Internet
   Standards. CBOR::Core is an individual draft whose revision 25 expired on
   2026-07-29.
-- 2026-12-17: WIT's `take-notice` cannot report a lapse, so a host that waits
-  on a guest's session has to call the blocking `wait-notice`.
-  `WitServer::poll_notice` reports it for a native session.
+- 2026-12-17: WIT's `take-notice` could not report a lapse, so a host that
+  waited on a guest's session had to call the blocking `wait-notice`. Since W3
+  it returns a `failure`, and `WitServer::poll_notice` is gone.
+- 2026-12-17: wit-bindgen leaves out types a world never names, so a guest
+  that invokes a `cross_*!` macro sets `generate_unused_types`.
+- 2026-12-17: a component built against an interface of types alone imports it
+  by name. `document-host`'s check reads the import's own type and asks for no
+  grant when it holds nothing to call.
+- 2026-12-17: Wasmtime caps what a guest hands over in one call with
+  `set_hostcall_fuel`, 128 MiB unless set. `Budget::transfer_bytes` sets it to
+  32 MiB, above the largest value any host takes, so that a host still refuses
+  an oversized value by name.
+- 2026-12-17: the pinned envelope vectors conform to RFC 8949 section 4.2.1,
+  checked by a reader written from the RFC and not by the encoder
+  (`chirograph/tests/deterministic.rs`). No byte changed. The one choice
+  section 4.2.2 leaves open is now written in the schema: a float stays a
+  float when its value is whole.
 - 2026-12-17: on Pulley an unoptimized host runs a guest slowly enough for
   ten seconds to pass before 5e7 units of fuel. `Budget::pure` therefore
   keeps its fuel at 5e9, so that a release build exhausts the fuel first.
@@ -96,8 +110,18 @@ consumer and relay transcripts run through it and match the native one.
   Mark is asked.
 - The document a parser returns is an inker payload. Whether it is recursive
   has not been checked, and D1 did not cover it.
+- W3 changed `mere:script@0.1.0` without a new version. A component built
+  before it fails to instantiate, with the mismatched type named.
 
 ## Progress
 
 - 2026-12-17: W1 landed in `d1cdc403`.
 - 2026-12-17: W2 landed. D1 ruled; W3 started.
+- 2026-12-17: W3 landed in this repository. `graphshell_endpoint::values` holds
+  the generated types and their conversions to sceno's, vector-sheet's and
+  chirograph's; `script-witgen` generates the conversion to wit-bindgen's and
+  Wasmtime's types, which also replaced `settings-wit`'s hand-written bridge;
+  `import_session!` and `export_session!` are the projection session inside a
+  component. The tests of the six guest hosts pass on the compiler. Not yet run
+  since: Pulley for `app-host`, `mod-host` and `document-host`. Woodshed and
+  Turnstone still build against the byte payloads.
