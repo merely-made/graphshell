@@ -2829,3 +2829,11 @@ plans = ["uxtree-spine"]
 title = "One shared generation map in uxtree (Mark, 2026-11-18)"
 source = "design_docs/archive_docs/2026-12-06/2026-11-11_uxtree_spine_plan.md"
 archived = true
+
+[decisions."wasm-components D1"]
+title = "WIT types at the component boundary (Mark, 2026-12-17)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-17_wasm_components_plan.md"
+area = "The stack"
+summary = "Type the component boundary in WIT and keep only hashed or signed bytes as sealed deterministic CBOR under RFC 8949"
+draws_on = ["mere:capability-door D18", "mere:capability-door D19"]
+replaces = ["mere:capability-door D13", "mere:capability-door D15"]
