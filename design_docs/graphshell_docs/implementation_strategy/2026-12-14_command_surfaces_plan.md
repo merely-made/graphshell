@@ -1,6 +1,6 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: plan, 2026-12-15.** D1 to D17 record the rulings. The contracts
+**Status: plan, 2026-12-16.** D1 to D25 record the rulings. The contracts
 and tests below describe work to build. A button, menu, shortcut, omnibar
 or mod should be able to invoke the same operation. A person can also
 choose [what an instrument shows and follows](#c1a-readings-and-context-bindings)
@@ -123,20 +123,80 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
   Links: area The stack · amends command-surfaces D3, command-surfaces D6 · summary Navigate nested programs in place or in linked panes with distinct edit inspection and replay modes
 
-## Open design questions
+- **D18. Visual edit ownership (Mark, 2026-12-16).** Refines D6 and D12.
+  “One owner per definition: personal edits save to Mere; project edits write TOML under a tracked project folder (extending authoring.rs beyond src/ and fixtures/) with an open-time file hash guard and explicit Promote or Fork between scopes (Recommended)”
+  Personal overrides never rewrite a package. Opening a project file records
+  its base digest and surfaces a conflict if disk edits occurred meanwhile,
+  independent of `last-good/`. Moving a definition between personal Mere
+  storage and a mod project requires an explicit Promote or Fork.
 
-**Recommendations, not rulings, 2026-12-15.** D12 and D13 settle how to
-edit and interact. Four product choices remain. The recommendations were
-revised after review on 2026-12-15 and still await a ruling:
+  Links: area The stack · draws on mod-projects D9, mod-projects D29 · amends command-surfaces D6, command-surfaces D12 · summary Save personal edits to Mere and project TOML under tracked mod folders with open-time file guards and explicit Promote or Fork
 
-| Question | Recommendation and consequence |
-| --- | --- |
-| What does a visual edit save? | One owner per definition. Edit personal definitions in Mere and project declarations in their source files. Review a diff against the revision opened. Changing a personal override never rewrites the package. Move a definition between personal and project only by an explicit Promote or Fork, so two copies cannot drift apart. |
-| How much may a provider replace? | Offer named slots inside a surface so small changes from several providers stack. Keep replacement of a whole menu, palette, inspector or toolbar for bigger rewrites. The person assigns each provider. Keep trust, permission, window controls and a recovery route outside replaceable content. |
-| How many toolbars? | Protect one primary navigation row under Turnstone D34. This matches the single responsive row already on main, so a ruling here ratifies existing work. Let other named bars dock independently and bind to different subjects. A tool for a pinned page must identify that page rather than borrow the active location. |
-| Which icon tools? | Offer selection, generation and import first, with theme and size previews on Pictograph's existing glyphs. Defer composition with shapes and layers until people ask for it. Hand freehand paths to an external editor. Editing a local mark does not extend the guest wire format. |
+- **D19. Surface slots and isolation (Mark, 2026-12-16).** Refines D1 and D13.
+  “Both additive region slots (so multiple mods stack) and whole-surface replacement slots for menus, palettes, inspectors, and secondary toolbars, run as pure declarative providers (log + caps only, host-clipped below trust sheets), keeping primary nav, trust, permissions, caption controls, and reset host-owned (Recommended)”
+  A person assigns whole-surface providers and orders or disables stacked
+  region contributions. Slot providers run without network or ambient I/O
+  and cannot occlude Surface-Anchored trust or permission sheets.
 
-The 69 passing tests show the foundations are sound. None tests this plan.
+  Links: area The stack · amends command-surfaces D1, command-surfaces D13 · summary Support pure declarative region and whole-surface slots clipped below trust sheets while keeping primary chrome and recovery host-owned
+
+- **D20. Toolbar multiplicity and subject binding (Mark, 2026-12-16).** Refines D10 and D12.
+  “Protect one non-replaceable primary navigation row under Turnstone D34 (top or bottom) and allow additional named toolbars to dock at any window or pane edge with explicit C1a subject bindings and a visible target label whenever bound away from active focus (Recommended)”
+  The primary row keeps its D34 responsive order and location and trust
+  budget. Secondary bars carry an explicit C1a context rule and identify
+  pinned targets visibly so actions are never misread as acting on the
+  active address.
+
+  Links: area The stack · amends command-surfaces D10, command-surfaces D12 · summary Keep one protected primary navigation row and let named secondary toolbars dock with explicit C1a subject bindings and pinned-target labels
+
+- **D21. Icon tools and decode bounds (Mark, 2026-12-16).** Refines D2 and D9.
+  “Full scope: selection, deterministic generation, parametric shape-and-layer composition stored upstream over palette slots 0 to 10 (reserving slot 11 HOST_SEAL_ENTRY for host seals) with <14px / 14..32px / >=32px previews, external editor handoff for freehand paths, and W2-bounded import compiled to slot parameters (Recommended)”
+  Stored customizations retain structured parameters rather than decoded
+  RGBA bytes (Iconography G5), keep slot 11 (`HOST_SEAL_ENTRY`) unreachable
+  to non-host marks, enforce W2 op, segment and `Call` caps on IconVG
+  decode, and leave Chirograph's wire contract unchanged.
+
+  Links: area The stack · amends command-surfaces D2, command-surfaces D9 · summary Author and import icons as slot-bound parameters over slots 0 to 10 with three-arm previews external freehand handoff and W2 decode limits
+
+- **D22. Extension instrument sandbox (Mark, 2026-12-16).** Refines D13.
+  “Keep in-process Leaf for host Rust code (with a host-enforced outer clip and balanced clip-stack check on Path-A splices), and run extension instruments via a host GuestLeaf backed by a pure WIT world returning 1 MiB-capped Scene hit/a11y regions plus VectorSheet or validated PaintCmd batches budgeted off the synchronous paint pass (Recommended)”
+  Host Path-A splices cannot escape their layout box or underflow the clip
+  stack. Extension instruments never run native callbacks on the UI thread;
+  `GuestLeaf` caches the last admitted output and routes hit and AccessKit
+  actions under guest budgets off the synchronous paint and accessibility
+  passes.
+
+  Links: area The stack · amends command-surfaces D13 · summary Isolate extension instruments behind a pure WIT GuestLeaf and enforce outer clipping on Sprigging Path-A splices
+
+- **D23. Pure guest determinism, fuel metering and web execution (Mark, 2026-12-16).** Refines D15.
+  “Keep wasm32-wasip2 compatibility by virtualizing wasi:clocks to the circuit or frame tick and deterministically seeding wasi:random per activation on pure UI and C8 worlds, meter by deterministic fuel plus table/instance caps (watchdog as outer guard), and run admitted Wasm mods on web via guest_runtime_plan D1/D4/D5 Web Workers where supported (reporting D46 target reasons where unavailable) (Recommended)”
+  Standard `wasm32-wasip2` crates instantiate without leaking wall-clock
+  timing or nondeterministic randomness, keeping C8 memoization and replay
+  sound and avoiding Pulley or frame-load deadline flakes. Web builds use
+  terminable workers with load-time memory maximums where supported and
+  report `mod-projects` D46 target reasons otherwise.
+
+  Links: area The stack · draws on guest-runtime D1, guest-runtime D4, guest-runtime D5, mod-projects D46 · amends command-surfaces D15 · summary Virtualize clocks and randomness for wasm32-wasip2 pure worlds meter with deterministic fuel and use Web Worker guests on web
+
+- **D24. WIT command contract and reading taint (Mark, 2026-12-16).** Refines D1, D10 and D15.
+  “Add a Hest-aligned WIT command and reading interface (namespace:name, versioned CBOR payloads, offer/target token, typed result, and host-bound reading slots or taint checks that refuse passing private readings to ungranted external origins), retiring kebab-case action-envelope once app-core migrates (Recommended)”
+  Wasm participants, UI slot providers and C8 custom nodes share Hest's
+  operation naming, versioned CBOR payloads, target revision checks and
+  optional typed results. Private readings stay bound in host display slots
+  or taint-checked tokens so a guest cannot exfiltrate them through
+  external-effect URLs or arguments.
+
+  Links: area The stack · amends command-surfaces D1, command-surfaces D10, command-surfaces D15 · summary Replace kebab-case JSON action-envelope with a Hest-aligned CBOR WIT command and taint-checked reading contract
+
+- **D25. Settings scopes and wgpu-free input contract (Mark, 2026-12-16).** Refines D4 and D6.
+  “Map C3's four editor layers directly onto surface-api SettingScope (Persona, Application, SessionDataspace for live view or ArtifactEntity for portable arrangement, Device) with SettingMovement rules, and put one canonical wgpu-free KeyChord and interaction-step vocabulary in hest (serde-only) below cambium (Recommended)”
+  C3 reuses `surface-api` and `world.wit` scopes and movement rules rather
+  than introducing a parallel layer enum, and `hest` supplies one
+  `serde`-only chord and interaction-step representation shared by Cambium,
+  Turnstone, Knot, Woodshed and Isocosm without pulling in `wgpu` or
+  `winit`.
+
+  Links: area The stack · amends command-surfaces D4, command-surfaces D6 · summary Align C3 layers with SettingScope and house canonical wgpu-free KeyChord and interaction steps in hest
 
 ## Findings
 
@@ -314,6 +374,47 @@ claims that the four design studies ship.
   is independent. `emblem/crates/pictograph/src/symbols.rs` lists eight
   authored symbols; `crates/chirograph/src/lib.rs` has only `ActionIcon::Named`.
 
+**2026-12-16, sandboxing and contract audit.**
+
+- `cambium/crates/cambium/sprigging/src/lib.rs` runs `Leaf` synchronously
+  in process and lowers Path-A `PaintCmd` splices outside the page's
+  overflow clip stack, expecting each leaf to clip itself without validating
+  balanced `PushClip` and `PopClip` pairs. In
+  `crates/graphshell-endpoint/wit/world.wit`, `block-guest` and
+  `viewer-guest` already return 1 MiB-capped CBOR `sceno::Scene` regions and
+  `vector_sheet::VectorSheet` payloads from pure Wasm components.
+- `host/crates/script/document-host/src/mod_loader/loader/contributes.rs`
+  waves `ModExtensionRecord::{Action, IndexProvider, Lens, Theme, WasmRuntime}`
+  through `undeclared_record` (`=> true`), allowing undeclared runtime
+  records past manifest checks.
+- `host/crates/script/mod-host/src/lib.rs` calls
+  `wasmtime_wasi::p2::add_to_linker_async` on `base_linker` (exposing wall
+  and monotonic clocks and OS randomness to `wasm32-wasip2` components) and
+  arms `memory_size` plus 5 ms wall-clock `epoch_deadline_ticks` without
+  deterministic instruction fuel or table and instance limits. Under
+  [guest runtime](2026-11-21_guest_runtime_plan.md) Findings 17 to 20,
+  Pulley runs 8 to 32 times slower than native compilation, making
+  wall-clock budgets host-dependent.
+- `emblem/src/vm.rs` omits an operation or segment budget because forward
+  jumps and depth-one `Call` always terminate, yet `L/9` top-level `Call`
+  instructions can re-execute an `O(L)` segment (`O(L^2)` path segments).
+  `emblem/crates/pictograph/src/symbols.rs` places `HOST_SEAL_ENTRY` at slot
+  11 of `symbol_palette`, which decoded IconVG bytecode can reach via
+  `adjust_sel` (`0x36`) or imitate via literal RGBA register ops
+  (`0x40..=0x7F`).
+- `turnstone/src/mod_projects/authoring.rs` scans only `mod.toml`,
+  `Cargo.toml`, the fixture document, `src/` and `fixtures/` against
+  `last-good/`, returning `None` before the first passing build and
+  truncating diff previews at 10 lines.
+- `crates/graphshell-endpoint/wit/world.wit` `actions::action-envelope`
+  carries kebab-case names, JSON strings and a unit result, diverging from
+  `crates/hest/src/{catalogue,invocation}.rs` (`namespace:name`,
+  `schema_id`, byte payloads and `EffectClass`). `crates/hest/Cargo.toml`
+  depends only on `serde`, while `isocosm/shared/isomere/src/status.rs`
+  notes that `cambium` and `cambium-rootstock` use distinct `Key` types
+  (`rootstock` pulling `wgpu`), splitting chord tables across Turnstone,
+  Knot, Woodshed and Isocosm.
+
 ## Boundaries
 
 The [hosting contract](../technical_architecture/2026-12-06_hosting_contract.md)
@@ -409,7 +510,11 @@ semantic reference only when the endpoint publishes a durable identity.
 Make the host boundary explicit: a reference is resolved against the live
 catalog, a target and an argument source to form a request. A request carries
 the host-issued target token, offer revision and run ID beside the Hest
-invocation; it is neither a grant nor a permanent handle.
+invocation; it is neither a grant nor a permanent handle. Under **D24**, Wasm
+participants, UI slot providers and C8 custom nodes use one Hest-aligned WIT
+command interface (`namespace:name`, versioned CBOR payloads, offer or target
+token and optional typed result), retiring `world.wit`'s kebab-case JSON
+`actions::action-envelope` once `app-core` migrates.
 
 The host checks identity, schema, target, revision, current grants, effect
 and confirmation at dispatch; it translates into existing typed actions.
@@ -471,7 +576,10 @@ subject and owner generation. Check the publisher's disclosure policy
 and current read grant before subscribing and delivering. A grant to see
 page scale does not include the URL, selection or permission to set scale.
 Apply the same limits to previews, transformed values and the Inspector.
-Keep write eligibility independent. Follow focus continuously for display.
+Under **D24**, bind private readings into host-resolved display slots or
+taint-checked tokens so a UI provider or circuit guest cannot interpolate
+private reading bytes into an `ExternalEffect` URL or payload targeting an
+ungranted external origin. Keep write eligibility independent. Follow focus continuously for display.
 Capture the subject at interaction start and revalidate before commit.
 Latch the pointer hit before a menu obscures it. Moving keyboard focus
 to the widget must not make the widget its own subject. A closed fixed
@@ -545,19 +653,24 @@ dispatch but before acknowledgement; reopening must not repeat the effect.
 
 ### C3. Library, settings and binding resolution
 
-**D6.** Mere persists the editable definitions and relationships. A host
-publishes a live projection of offers; joining by stable identity supplies
-current availability without copying grants into the graph. An edit is
-submitted to its owning layer and reprojected, never independently saved
-by the list, visual editor and graph browser. Keep any settings-store
-references to a graph revision distinct from the relationships it contains.
+**D6, D18 and D25.** Mere persists the editable personal definitions and
+relationships, while mod project definitions live as TOML under tracked
+project folders (`D18`), never duplicating ownership across both. Opening a
+project declaration records its base file digest to catch concurrent disk
+edits independently of `last-good/`, and moving a definition between Mere
+and a mod project requires an explicit Promote or Fork. A host publishes a
+live projection of offers; joining by stable identity supplies current
+availability without copying grants into the graph. An edit is submitted to
+its owning layer and reprojected, never independently saved by the list,
+visual editor and graph browser. Keep any settings-store references to a
+graph revision distinct from the relationships it contains.
 
-| Layer | Examples of what the editor addresses |
-| --- | --- |
-| Personal | Collections, saved commands, icon preferences and portable recipes |
-| Application | Product-specific defaults, compatible providers and overrides |
-| View | An intentional arrangement for one view, distinct from the active focus |
-| Device | Hardware bindings, platform adaptations and device-local attention |
+| Layer | `surface-api::SettingScope` and `SettingMovement` (`D25`) | Examples of what the editor addresses |
+| --- | --- | --- |
+| Personal | `Persona` (`PersonaSynced` or `LocalOnly` per spec) | Collections, saved commands, icon preferences and personal recipes |
+| Application | `Application` (`LocalOnly` or `PersonaSynced` per host policy) | Product-specific defaults, compatible providers and overrides |
+| View | `SessionDataspace` for live view intent; `ArtifactEntity` (`TravelsWithArtifact`) for exported arrangements | An intentional arrangement for one view, distinct from the active focus |
+| Device | `Device` (`LocalOnly`) | Hardware bindings, platform adaptations and device-local attention |
 
 Display the source layer, effective value and effect of clearing an override.
 Scope is not consent to sync. Replicate only what the existing movement
@@ -616,7 +729,10 @@ Keep the operation's outcome separate from the observed reading. Only
 attribute a sample to a request when the owner can establish that link.
 One drag may have many updates but only one committed edit.
 
-**D4.** Register interaction steps with target roles, permitted phases and
+**D4 and D25.** House one canonical, `wgpu`-free `KeyChord` and
+interaction-step vocabulary in `hest` (`serde`-only, below `cambium`) so
+Cambium, Turnstone, Knot, Woodshed and Isocosm normalize modifiers, chord
+text and step schemas through one contract. Register interaction steps with target roles, permitted phases and
 preconditions. A caret move takes a unit, direction and selection policy. A
 drag session has an owner and begin, update, commit or cancel steps. Expose
 these in the command library and binding editor. A release without a matching
@@ -671,10 +787,21 @@ private identities. Icons can collide; retain visible issuer or scope beside
 ambiguous names. Show the actual shortcut, accessible name, checked and
 disabled state independently of the drawing.
 
-**Symbols and faces.** Use Emblem's codec and Pictograph's size variants,
-palette roles and rendering adapters for a command mark or a face. The
-mark can sit inside a moving instrument. The instrument supplies its
-changing geometry and hit regions, as described in [C6a](#c6a-compose-and-inspect-in-place).
+**Symbols, faces and authoring tools (D21).** Use Emblem's codec and
+Pictograph's size variants, palette roles and rendering adapters for a
+command mark or a face. Offer selection, deterministic generation,
+parametric shape-and-layer composition over palette slots `0` to `10` with
+`<14px`, `14..32px` and `>=32px` size-arm and theme previews, external
+editor handoff for freehand paths, and W2-bounded SVG or IconVG import
+compiled upstream into slot parameters rather than stored RGBA bytes
+(Iconography G5). Reserve palette slot `11` (`HOST_SEAL_ENTRY`) exclusively
+for host seals. Enforce decode budgets in `emblem::vm` (operation count,
+emitted path segments, `Call` prohibition where W2 applies, rejection of
+literal RGBA register writes and scrubbing of slot `11` for non-host marks)
+so imported or guest assets cannot trigger `O(L^2)` `Call` amplification or
+spoof host identity. Editing a local mark does not extend Chirograph's wire
+contract. The mark can sit inside a moving instrument, which supplies its
+changing geometry and hit regions as described in [C6a](#c6a-compose-and-inspect-in-place).
 Distinguish an asset selected by the person from bytes supplied by a guest.
 Keep the guest allowlist and the iconography plan's W2 limits. A mod cannot make
 a guest icon trusted by pinning it to chrome. Preserve host-owned trust,
@@ -697,22 +824,36 @@ and compatible event types. Separate draft, preview, commit and cancellation.
 A read-only meter can have zero commands. A zoom control can read one value
 and offer several commands. A single command can appear in several widgets.
 
-Treat the toolbar as an ordered surface of stable placements with edge,
-orientation, overflow policy and compact alternatives. Reordering, resizing
-and docking must not mutate the binding. Keep traffic lights, caption
-buttons, drag regions and trust indication with the host. Preserve the
-existing default order and one-row pressure behavior. Side docking needs
-vertical focus travel and a usable full-width address editor. Move an
-active editor without losing draft, caret, selection or composition.
-Expose keyboard and non-drag alternatives to dragging items and changing edges.
+**Toolbars (D20).** Protect one non-replaceable primary navigation row under
+Turnstone D34 (top or bottom), keeping traffic lights, caption buttons, drag
+regions, location pressure and trust indication with the host. Allow
+additional named toolbars to dock independently at any window or pane edge
+as ordered surfaces of stable placements with orientation, overflow policy
+and compact alternatives. Each secondary toolbar carries an explicit C1a
+subject binding (`Own`, `Follow`, `FocusedInOwnSpace`, `Application` or a
+fixed subject) and renders a visible target label whenever bound away from
+active focus so a tool for a pinned page or camera never masquerades as
+acting on the active address. Reordering, resizing and docking must not
+mutate the binding. Side docking needs vertical focus travel and a usable
+full-width address editor. Move an active editor without losing draft,
+caret, selection or composition. Expose keyboard and non-drag alternatives
+to dragging items and changing edges.
 
-Distinguish **invoke this named surface** from **request the context menu**.
-The latter asks a slot for a compatible provider. Derive pointer context
-from the hit; derive keyboard context from focus, selection and caret bounds.
-Capture origin and subject before focus enters the menu. Give the provider
-only admitted readings and actions. Bind a key to a named menu independently
-of choosing the normal link-menu provider. Dismissal returns focus to a
-surviving origin. The host owns fallback and a reachable customization reset.
+**Slots and surface isolation (D19).** Support both additive region slots
+inside a surface (so contributions from several mods stack in user-chosen
+order) and whole-surface replacement slots for named menus, palettes,
+inspectors and secondary toolbars. Slot providers execute as pure
+declarative guests (`log` and `caps` only, without `net` or ambient I/O),
+clipped to their surface bounds and z-ordered strictly below
+Surface-Anchored trust and permission sheets. Distinguish **invoke this
+named surface** from **request the context menu**. The latter asks a slot
+for a compatible provider. Derive pointer context from the hit; derive
+keyboard context from focus, selection and caret bounds. Capture origin and
+subject before focus enters the menu. Give the provider only admitted
+readings and actions. Bind a key to a named menu independently of choosing
+the normal link-menu provider. Dismissal returns focus to a surviving
+origin. The host owns primary navigation, trust, permissions, caption
+controls, fallback and a reachable customization reset.
 
 **Done when:** construct and reuse a compound control, edit its bindings,
 move and duplicate it at each edge, and reopen the saved arrangement. Check
@@ -820,7 +961,7 @@ requirements on toolbar buttons. A typographic reference need not show an icon.
 | Motion | Keep interpolation, animation and redraw local. Reduced motion must retain the value, focus and outcome. |
 | Dynamics | A field or simulation can supply observations with a frame and tick (C8). Motion alone confers no write authority. |
 | Semantics | Publish name, role, state, value, bounds and equivalent actions. Keep keyboard access, non-drag adjustment and high contrast independent of decorative paint. |
-| Extensions | C7 admits the provider and its capabilities. The host validates every requested effect and can retire the provider mid-gesture. |
+| Extensions | C7 admits the provider and its capabilities (`D22`). In-process `Sprigging::Leaf` stays reserved for host Rust code, wrapped in a host-enforced outer clip and balanced `PushClip`/`PopClip` check on Path-A splices. Extension instruments run through a host `GuestLeaf` over a pure WIT world (`1 MiB`-capped `sceno::Scene` hit and accessibility footprints plus `VectorSheet` or validated `PaintCmd` batches) budgeted off the synchronous paint and accessibility passes. The host validates every requested effect and can retire the provider mid-gesture. |
 
 Replace Sprigging's placeholder `LeafEvent` with a routed event for a live
 occurrence and generation: interaction ID, phase, local hit or semantic
@@ -904,10 +1045,21 @@ exercise the equivalent adjustable control through the accessibility mirror.
 
 ### C7. Package admission and lifecycle
 
-Extend the existing mod manifest with typed references between contributions.
-Use the [mod project](2026-11-25_mod_projects_plan.md) authoring loop for
-custom code: explicit checks and builds, reviewable differences and rollback.
-Keep declarative edits available without a compiler.
+**D18, D19, D23 and D24.** Extend the existing mod manifest with typed
+references between contributions, and close `document-host`'s
+`undeclared_record` wildcard (`contributes.rs`) so `Action`, `Reading`,
+`Widget`, `SlotProvider`, `CircuitNode` and `Theme` records fail activation
+with rollback unless declared in `[[contributes]]`. Use the
+[mod project](2026-11-25_mod_projects_plan.md) authoring loop for custom
+code and extend `authoring.rs` beyond `src/` and `fixtures/` to track
+declarative project TOML directories, recording an open-time file hash
+guard in the visual editor so concurrent disk edits surface as conflicts
+independently of `last-good/`. Keep declarative edits available without a
+compiler. On web builds (`D23`), run admitted Wasm mods in terminable Web
+Workers with load-time module memory maximums under
+[guest runtime](2026-11-21_guest_runtime_plan.md) D1, D4 and D5 where
+supported, and report `mod-projects` D46 target refusal reasons where a
+target omits guest execution.
 Validate the dependency graph and each versioned definition before publishing
 offers. A provider declares supported slots, context schema, reading needs,
 output widget and compatibility requirements. Select by the user's assignment,
@@ -972,13 +1124,21 @@ submits requested effects to their owners. Keep Hest a contract and Mere
 the home of editable relationships. A local control needs neither a resident
 nor a guest runtime to run built-in nodes.
 
-Give a custom node a versioned signature and a provider reference. Use
-the existing Lua bindings for their admitted purpose or a compatible Wasm
-world with explicit imports. A node that needs a new interface must declare
-it and obtain admission. A pack still cannot call another pack through a
-child. Validate runtime availability, capability requirements and budgets
-before dispatch. Mark unsupported nodes and apply C2's failure rules rather
-than silently running them in a more privileged host.
+Give a custom node a versioned signature and a provider reference (`D23` and
+`D24`). Use the existing Lua bindings for their admitted purpose or a
+compatible `wasm32-wasip2` component world over the Hest-aligned CBOR WIT
+interface. On pure UI and circuit worlds, virtualize `wasi:clocks` to the
+circuit or frame tick and seed `wasi:random` deterministically per
+activation (`(run_id, step, attempt)` or frame generation) so standard
+library types link without leaking timing channels or breaking pure
+memoization and replay. Meter Wasm turns by deterministic instruction fuel
+plus `table_elements` and `instances` limits, keeping native watchdog epochs
+and web worker termination (`guest_runtime_plan` D1, D4, D5) as outer hang
+guards. A node that needs a new interface must declare it and obtain
+admission. A pack still cannot call another pack through a child. Validate
+runtime availability, capability requirements and budgets before dispatch.
+Mark unsupported nodes and apply C2's failure rules rather than silently
+running them in a more privileged host.
 
 For resident execution use Servitor's run identity and gate. Keep the
 execution plan distinct from GB4's advisory guidance. Correlate requests
@@ -1141,3 +1301,10 @@ each adopting app's own settings and help at adoption.
 - 2026-12-15: Revised the four open recommendations after review: promote
   or fork between scopes, slots inside a surface, the existing primary
   row, and icon previews before a composer. None is ruled.
+- 2026-12-16: Audited live code and sandboxing boundaries across the stack
+  and recorded D18 to D25, settling visual edit ownership, pure declarative
+  surface slots, secondary toolbar subject bindings, full-scope slot-bound
+  icon tools with W2 decode caps, GuestLeaf and Path-A clip isolation,
+  virtualized deterministic WASI with fuel metering and web workers, the
+  Hest-aligned CBOR WIT command and reading taint contract, and
+  SettingScope plus hest KeyChord alignment.

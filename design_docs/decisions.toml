@@ -466,6 +466,64 @@ area = "The stack"
 summary = "Navigate nested programs in place or in linked panes with distinct edit inspection and replay modes"
 amends = ["command-surfaces D3", "command-surfaces D6"]
 
+[decisions."command-surfaces D18"]
+title = "Visual edit ownership (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Save personal edits to Mere and project TOML under tracked mod folders with open-time file guards and explicit Promote or Fork"
+draws_on = ["mod-projects D9", "mod-projects D29"]
+amends = ["command-surfaces D6", "command-surfaces D12"]
+
+[decisions."command-surfaces D19"]
+title = "Surface slots and isolation (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Support pure declarative region and whole-surface slots clipped below trust sheets while keeping primary chrome and recovery host-owned"
+amends = ["command-surfaces D1", "command-surfaces D13"]
+
+[decisions."command-surfaces D20"]
+title = "Toolbar multiplicity and subject binding (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Keep one protected primary navigation row and let named secondary toolbars dock with explicit C1a subject bindings and pinned-target labels"
+amends = ["command-surfaces D10", "command-surfaces D12"]
+
+[decisions."command-surfaces D21"]
+title = "Icon tools and decode bounds (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Author and import icons as slot-bound parameters over slots 0 to 10 with three-arm previews external freehand handoff and W2 decode limits"
+amends = ["command-surfaces D2", "command-surfaces D9"]
+
+[decisions."command-surfaces D22"]
+title = "Extension instrument sandbox (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Isolate extension instruments behind a pure WIT GuestLeaf and enforce outer clipping on Sprigging Path-A splices"
+amends = ["command-surfaces D13"]
+
+[decisions."command-surfaces D23"]
+title = "Pure guest determinism, fuel metering and web execution (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Virtualize clocks and randomness for wasm32-wasip2 pure worlds meter with deterministic fuel and use Web Worker guests on web"
+draws_on = ["guest-runtime D1", "guest-runtime D4", "guest-runtime D5", "mod-projects D46"]
+amends = ["command-surfaces D15"]
+
+[decisions."command-surfaces D24"]
+title = "WIT command contract and reading taint (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Replace kebab-case JSON action-envelope with a Hest-aligned CBOR WIT command and taint-checked reading contract"
+amends = ["command-surfaces D1", "command-surfaces D10", "command-surfaces D15"]
+
+[decisions."command-surfaces D25"]
+title = "Settings scopes and wgpu-free input contract (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Align C3 layers with SettingScope and house canonical wgpu-free KeyChord and interaction steps in hest"
+amends = ["command-surfaces D4", "command-surfaces D6"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"
