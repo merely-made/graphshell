@@ -2284,6 +2284,19 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-12-16_scene_d
 area = "The stack"
 summary = "Anchor placeless things over linked places and list the rest beside the view"
 
+[decisions."scene-depth D5"]
+title = "No waiting for another consumer (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md"
+area = "The stack"
+summary = "Projection grammar work never waits for a forcing proof or a second consumer"
+amends = ["primitive-representations D3"]
+
+[decisions."scene-depth D6"]
+title = "Bevy is out (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md"
+area = "The stack"
+summary = "Bevy is not a renderer candidate for the stack"
+
 [decisions."scenograph-editor D1"]
 title = "A rule's `states` is a set (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_scenograph_editor_plan.md"

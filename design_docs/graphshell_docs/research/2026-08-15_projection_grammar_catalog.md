@@ -243,7 +243,7 @@ An arrangement computes geometry under constraints. A reading may support severa
 | Tiling and packing | Mosaic, bin pack, Voronoi, Penrose | Penrose is portable in Score v4; generic tiling remains recipe-level |
 | Generative | L-system, procedural field, semantic embedding | L-system and Embedded are portable in Score v4; procedural field semantics remain product-owned |
 | Nested and faceted | Small multiples, compound nodes, nested canvases | Nested spaces are portable; facet composition needs a forcing proof |
-| Three-dimensional | Spatial volume, layered depth, immersive graph | Deferred until a real second consumer forces portable depth semantics |
+| Three-dimensional | Spatial volume, layered depth, immersive graph | Planned: [scene-depth D5](../implementation_strategy/2026-12-16_scene_depth_plan.md) |
 
 **2026-10-03, forces leave this table.** Until this date the table had a row "Force and constraint", with variants "Spring, collision, gravity, clusters" and position "Landed in Seiche; portable score promotion requires a forcing consumer". By ruling F29 of the dynamics grammar plan (`mere/design_docs/archive_docs/2026-10-28/2026-10-02_dynamics_grammar_plan.md`), that row moved out, because arrangements are positions, not motion. Forces now belong to the dynamics grammar, which acts on an arrangement through the three roles of [the projection stack](#the-projection-stack). One part of that row comes back as positions: a law's latest settle, which F30 makes an arrangement source, Settled, in the row above.
 - Each settle replaces Settled, and the three roles apply to it as to any arrangement.
@@ -330,7 +330,7 @@ These families are capability tests. They are not mutually exclusive chart types
 | Faceted small multiples | Comparison across groups or readings | Repeated subscenes with shared or independent scales | Contract gap | One score carries nested spaces and stable shared scales |
 | Semantic embedding | Similarity and neighborhoods | Vector reading; positions or contours | Landed locally | Second dataset proves the arrangement is not domain-bound |
 | Provenance or trail | Origin, derivation, confidence, freshness | Temporal/provenance reading; paths, layers, annotations | Expressible | Derived scene objects expose their sources and transformations |
-| Three-dimensional or immersive | Occlusion, volume, spatial depth | 3D transform, depth, spatial interaction | Defer | A real non-demo consumer and accessible alternate realization |
+| Three-dimensional or immersive | Occlusion, volume, spatial depth | 3D transform, depth, spatial interaction | Planned, [scene-depth D5](../implementation_strategy/2026-12-16_scene_depth_plan.md) | Accessible alternate realization |
 
 ## Prior named scenes, reclassified
 
@@ -385,7 +385,13 @@ The open items are research findings, not an instruction to enlarge Scenograph i
 
 ## Promotion rules
 
-A capability enters a portable contract only when a named consumer forces it.
+**Amended 2026-12-16 ([scene-depth D5](../implementation_strategy/2026-12-16_scene_depth_plan.md), Mark):** "I don't accept gates like these. I am
+the consumer." Nothing below makes work wait for a forcing proof, a first
+consumer or a second one. The list of what to record still applies, without its
+two consumer lines as conditions.
+
+Before that ruling: a capability entered a portable contract only when a named
+consumer forced it.
 
 The promotion suite is a shared evidence harness, not a forcing consumer. It
 begins when a named product consumer opens one proof. The other projections in

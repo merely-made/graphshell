@@ -1,7 +1,7 @@
 # Scenes with depth: flat scenes viewed at an angle, and spatial scenes
 
-**Status: plan, 2026-12-16.** Nothing here is built. D1 to D4 record the
-rulings. Two questions are [open](#open-questions).
+**Status: plan, 2026-12-16.** Nothing here is built. D1 to D6 record the
+rulings. The renderer is [open](#open-question).
 
 There are two kinds of scene, and a viewer offers whichever fits:
 
@@ -45,21 +45,31 @@ There are two kinds of scene, and a viewer offers whichever fits:
 
   Links: area The stack · summary Anchor placeless things over linked places and list the rest beside the view
 
-On the renderer Mark accepted any packaging (isometer in place, moved out, or
-published) and asked a different question: have we "essentially aggregated a
-lower quality renderer than if we forked or wrapped another as a lib". That is
-answered [below](#is-isometer-the-right-renderer) as far as the evidence goes.
+- **D5. No waiting for another consumer (Mark, 2026-12-16).** Amends the
+  projection grammar's promotion rules.
+  "I don't accept gates like these. I am the consumer. I am the one doing it."
+  A capability Mark wants is reason enough to build it. No addition to the
+  projection grammar waits for a forcing proof, a first product consumer or a
+  second one. What stays is quality: provenance, deterministic behaviour and
+  an accessible way to use the result.
 
-## Open questions
+  Links: area The stack · amends primitive-representations D3 · summary Projection grammar work never waits for a forcing proof or a second consumer
 
-1. **The second-consumer rule.** The projection grammar catalog defers
-   three-dimensional readings "until a real second consumer forces portable
-   depth semantics". Cosmograph is one real consumer. Either this plan's
-   ruling (D1) lifts the rule for elevation, or the `sceno` change waits for a
-   second. Recommended: lift it, since elevation is optional and a scene
-   without it serializes exactly as before.
-2. **The renderer, after the comparison.** S7 produces the same world drawn by
-   isometer and by two alternatives. Mark picks from the pictures.
+- **D6. Bevy is out (Mark, 2026-12-16).** New.
+  "Bevy is not an embeddable option here." It is too large to adopt and too
+  large to cut down.
+
+  Links: area The stack · summary Bevy is not a renderer candidate for the stack
+
+On packaging isometer, Mark accepted any form: in place, moved out, or
+published.
+
+## Open question
+
+**Which renderer, or which pair.** Isometer draws the ground. What draws
+everything standing on it, and the light, is under review along with the
+stack's physics. The [facts so far](#the-renderer) are below. The trait in
+"Drawing a spatial scene" holds whichever is chosen.
 
 ## Two heights that never mix
 
@@ -321,32 +331,32 @@ own git dependencies would have to be on crates.io first, so publishing is
 possible later and not required here. Everything named above is already on wgpu
 30.0.2. Isocosm is MPL-2.0.
 
-## Is isometer the right renderer?
+## The renderer
 
-For voxel ground, yes. For light and surfaces, it is behind.
+Isometer is the right tool for voxel ground: it traces paged terrain, gives
+exact picks, runs on the app's device and is already a Cambium leaf. It draws
+no shadows, ambient occlusion, transparency or water, all of which isocosm
+case 22 asks for.
 
-| | Isometer | General renderers |
-|---|---|---|
-| Voxel terrain in pages, traced directly | Yes | Would become meshes |
-| Exact pick of a cell | Yes | To build |
-| Runs on the app's device, as a Cambium leaf | Yes | kiss3d needed seven patches to draw inside our apps |
-| Sun, ambient and point lights | Yes | Yes |
-| Shadows, ambient occlusion, transparency, water | None drawn | kiss3d has them |
-| Image-based light, glTF, skinning | Not its purpose | kiss3d, Bevy |
+kiss3d 0.47.0 has those, and our fork is much closer to fitting than this plan
+first said. Read and tested 2026-12-16:
 
-Isocosm case 22 asks for the lighting in that fifth row, so the gap is against
-our own list too. It can be closed inside isometer: it already builds an
-occlusion volume that no shader reads yet, and our kiss3d fork is still on disk
-as a source of technique.
+| Question | Answer |
+|---|---|
+| Our device, our encoder, our target | Yes. The fork's GPU test passes |
+| Hidden by isometer's terrain | Yes. It starts a frame from a depth texture we give it, in isometer's format and direction |
+| Hands back shadows and lights for the tracer to use | Yes, `light_exports`. No isometer shader reads them |
+| Terrain casting shadows | No. Its shadow maps hold only meshes it draws |
+| Ambient occlusion on terrain | No. It works from kiss3d's own geometry |
+| Sharp image cards | Partly. Textured quads work and tone mapping can be off. A card already on the GPU has no public way in as a texture |
+| Same math types as Rapier | Yes, `glamx` 0.3 |
+| Dependencies | 9 crate names Turnstone lacks, and winit 0.30 beside its 0.31 beta |
+| Thread-local context | Still there, scoped by our patch |
+| Upkeep | Our 7 commits, about 830 lines. Upstream is 2 commits ahead |
 
-The field for forking or wrapping is thin. `rend3` is archived. `renderling`
-is active but last reached crates.io in September 2024. `bevy_pbr` 0.20.1 is
-the strongest. It is on wgpu 30 like us, and using it means running Bevy's app
-and world inside ours.
-kiss3d 0.47.0 is current, and Mark retired it here in favour of a native pass.
-
-This rests on reading code and release records. Nobody has compared pictures.
-S7 does, and the trait above keeps the answer cheap to act on.
+Isocosm case 1313 retired the fork on 2026-12-07 partly because no crate called
+its shadows, tone mapping or glTF loading. Those had never been connected, so
+their being unused said nothing about whether they were wanted.
 
 ## XR
 
@@ -364,7 +374,7 @@ Nothing for XR is built by this plan. D3 asked whether it changes the format:
 ## Feature targets
 
 Dependencies: S3 needs S2. S4 needs S2 and S3. S5 needs S3. S6 needs S4 and S5.
-S7 needs S5. S1 stands alone.
+S1 stands alone.
 
 ### S1. Flat scenes viewed with depth
 
@@ -428,14 +438,6 @@ S7 needs S5. S1 stands alone.
 - Building without the `spatial` feature pulls in no isometer crate.
 - Screenshots of one world in all three modes.
 
-### S7. Renderer comparison
-
-- One world ground with cards, at the same camera and light, drawn by isometer,
-  our kiss3d fork and Bevy.
-- For each: the picture, frame time, memory, crates added, and what had to be
-  patched to run on our device.
-- The result goes to Mark, and the choice is recorded here.
-
 ## Findings
 
 **2026-12-16, read from the code.**
@@ -460,8 +462,12 @@ S7 needs S5. S1 stands alone.
 
 **2026-12-16, checked online.** Release dates and licences from crates.io and
 GitHub. The glTF and 3D Tiles drafts and wgpu's changelog were read directly.
-Not checked: how any alternative looks on this scene.
+Not checked: how any
+alternative looks on this scene.
 
 ## Progress
 
 - 2026-12-16: plan written. Nothing built.
+- 2026-12-16: D5 and D6. The second-consumer question and the three-way picture
+  comparison are removed, Bevy with them. The renderer section is rewritten
+  from kiss3d's code, and a review of rendering and physics is under way.
