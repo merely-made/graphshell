@@ -6,6 +6,9 @@
 
 //! Net-fetch host seam: response type, fetcher trait, origin helpers.
 
+use std::future::Future;
+use std::pin::Pin;
+
 /// A response from [`NetFetcher::fetch`] (a clean public mirror of the WIT
 /// `net::response`, so an embedder need not name the generated type).
 pub struct NetResponse {
@@ -28,11 +31,10 @@ pub fn url_carries_credentials(url: &str) -> bool {
 
 /// The host's network backend for `net.fetch` (§11.7-7). document-host stays
 /// dependency-light (no netfetcher/errand), so the embedder injects a concrete
-/// fetcher at [`DocumentScript::attach`]. `fetch` is **blocking**: it runs inside
-/// the guest's `net.fetch` host call on the turn's fiber, and the (sync) content
-/// actor drives the fiber via `pollster`, so the impl blocks that actor thread for
-/// the I/O (e.g. `block_on` over netfetcher/errand) and returns a ready result.
-/// `Err` surfaces to the guest as `result::err`.
+/// fetcher at [`DocumentScript::attach`]. `fetch` returns at once and the turn awaits the
+/// [`Fetching`]: it runs under an ambient tokio runtime, a script may have several open, and
+/// one past [`Quota::fetch_wait`] is dropped, which must cancel it. Do not block in it: the
+/// deadline cannot end a blocked thread. `Err` surfaces to the guest as `result::err`.
 ///
 /// # Uncredentialed by contract (mod projects D8)
 ///
@@ -43,8 +45,11 @@ pub fn url_carries_credentials(url: &str) -> bool {
 /// credentials, client certificates or any ambient session state, and must not
 /// store cookies a response sets. A test fetcher asserts the first half.
 pub trait NetFetcher: Send + Sync {
-    fn fetch(&self, url: &str) -> Result<NetResponse, String>;
+    fn fetch(&self, url: String) -> Fetching;
 }
+
+/// A fetch under way.
+pub type Fetching = Pin<Box<dyn Future<Output = Result<NetResponse, String>> + Send>>;
 
 /// The normalized host of a URL for the `net` allowlist check: the authority between
 /// `://` and the next `/?#`, with userinfo (`user@`) and `:port` stripped, IPv6

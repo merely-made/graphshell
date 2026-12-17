@@ -13,21 +13,38 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use document_host::{DocumentScript, Grant, NetFetcher, NetResponse, Quota, TurnOutcome};
+use document_host::{DocumentScript, Fetching, Grant, NetFetcher, NetResponse, Quota, TurnOutcome};
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use layout_dom_api::{LayoutDom, LayoutDomMut, LocalName, Namespace, QualName};
+
+fn echo(url: &str) -> NetResponse {
+    NetResponse {
+        status: 200,
+        content_type: Some("text/plain".into()),
+        body: format!("fetched:{url}"),
+    }
+}
+
+/// A backend that answers after `.0`.
+struct SlowFetcher(Duration);
+impl NetFetcher for SlowFetcher {
+    fn fetch(&self, url: String) -> Fetching {
+        let after = self.0;
+        Box::pin(async move {
+            tokio::time::sleep(after).await;
+            Ok(echo(&url))
+        })
+    }
+}
 
 /// A stub network backend for the fetch test: echoes the requested URL (the real
 /// backend, netfetcher/errand, lives in the meerkat content actor).
 struct EchoFetcher;
 impl NetFetcher for EchoFetcher {
-    fn fetch(&self, url: &str) -> Result<NetResponse, String> {
-        Ok(NetResponse {
-            status: 200,
-            content_type: Some("text/plain".into()),
-            body: format!("fetched:{url}"),
-        })
+    fn fetch(&self, url: String) -> Fetching {
+        Box::pin(std::future::ready(Ok(echo(&url))))
     }
 }
 
@@ -187,9 +204,8 @@ fn precompiled_cwasm_attaches_and_drives_without_codegen() {
 
 #[test]
 fn a_granted_script_fetches_through_the_async_net_import() {
-    // §11.7-7 fiber-async: the guest calls `fetch` *synchronously*; the host's async
-    // `net.fetch` import (invoked on the turn's fiber) returns a response the guest
-    // writes into the DOM. `net` is granted via `allow_all`; without it the guest —
+    // §11.7-7: the guest awaits the host's `net.fetch` and writes the response into the
+    // DOM. `net` is granted via `allow_all`; without it the guest —
     // which imports `net` — would fail to instantiate.
     let (dom, _body, t1) = page();
     let fetcher: Arc<dyn NetFetcher> = Arc::new(EchoFetcher);
@@ -355,4 +371,64 @@ fn timing_of_attach_and_turns() {
         attach_ms[ATTACHES / 2],
         turn_us[ATTACHES / 2],
     );
+}
+
+/// A script over a slow backend, its deadline well under the backend's delay.
+fn slow(delay: Duration, fetch_wait: Duration) -> (DocumentScript, NodeId) {
+    let (dom, _body, text) = page();
+    let quota = Quota {
+        epoch_deadline_ticks: 60, // 300 ms
+        fetch_wait,
+        ..Quota::default()
+    };
+    let script = DocumentScript::attach(
+        &doc_wasm(),
+        dom,
+        &Grant::allow_all(),
+        quota,
+        Some(Arc::new(SlowFetcher(delay))),
+        vec!["example.com".to_string()],
+    )
+    .expect("attach");
+    (script, text)
+}
+
+#[test]
+fn a_fetch_longer_than_the_deadline_is_not_the_scripts_own_time() {
+    let (mut script, text) = slow(Duration::from_millis(900), Duration::from_secs(20));
+    let out = script.deliver_event("fetch", "https://example.com/x").expect("turn");
+    assert_eq!(out, TurnOutcome::Applied(1));
+    assert_eq!(text_of(script.dom(), text).as_deref(), Some("fetched:https://example.com/x"));
+}
+
+#[test]
+fn two_fetches_of_one_turn_run_at_once() {
+    let delay = Duration::from_millis(1500);
+    let (mut script, text) = slow(delay, Duration::from_secs(20));
+    let started = Instant::now();
+    let out = script
+        .deliver_event("fetch-both", "https://example.com/a https://example.com/b")
+        .expect("turn");
+    assert_eq!(out, TurnOutcome::Applied(1));
+    assert!(started.elapsed() < delay * 2, "they overlapped: {:?}", started.elapsed());
+    assert_eq!(
+        text_of(script.dom(), text).as_deref(),
+        Some("fetched:https://example.com/a fetched:https://example.com/b")
+    );
+}
+
+#[test]
+fn a_fetch_past_its_own_limit_is_an_error_and_the_script_lives() {
+    let (mut script, _text) = slow(Duration::from_secs(600), Duration::from_millis(400));
+    let out = script.deliver_event("fetch", "https://example.com/x").expect("turn");
+    assert!(matches!(&out, TurnOutcome::Refused(why) if why.contains("no response within")), "{out:?}");
+    assert_eq!(script.deliver_event("set", "still here").expect("turn"), TurnOutcome::Applied(1));
+}
+
+#[test]
+fn an_open_fetch_does_not_excuse_a_runaway() {
+    let (mut script, _text) = slow(Duration::from_secs(600), Duration::from_secs(600));
+    let started = Instant::now();
+    assert!(script.deliver_event("fetch-and-spin", "https://example.com/x").is_err());
+    assert!(started.elapsed() < Duration::from_secs(60));
 }

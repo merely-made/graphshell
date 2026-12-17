@@ -48,7 +48,7 @@ pub async fn run_guarded(
     };
     // The guest's own answer is irrelevant here: only completed or trapped.
     let outcome = guarded(&mut store, |store| bindings.call_activate(store)).and_then(|()| {
-        guarded(&mut store, |store| bindings.call_handle_event(store, &ev)).map(drop)
+        guarded(&mut store, |store| turn(&bindings, store, ev)).map(drop)
     });
     Ok(match outcome {
         Ok(()) => Guarded::Completed,

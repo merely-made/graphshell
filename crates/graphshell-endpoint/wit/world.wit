@@ -17,10 +17,9 @@ interface caps {
     granted: func() -> list<string>;
 }
 
-/// Network capability (§11.7-7, fiber-async). A **sync-signature** `fetch` the host
-/// implements as an `async fn`: the guest calls it like a blocking call, but the host
-/// suspends the turn's fiber during the real I/O (turns run via `call_async`) — so a
-/// script reads a response straight-line, non-blocking, with no async colouring.
+/// Network capability (§11.7-7). `fetch` is a component-model async function (WASI 0.3):
+/// a script may have several open and compute meanwhile, or lower it synchronously and
+/// read a response straight-line. The host is not blocked either way.
 /// Powerful (network egress): granted only with the `net` capability, which defaults
 /// to denied, so a script that imports `net` fails to instantiate unless granted.
 interface net {
@@ -34,7 +33,7 @@ interface net {
         content-type: option<string>,
         body: string,
     }
-    fetch: func(req: request) -> result<response, string>;
+    fetch: async func(req: request) -> result<response, string>;
 }
 
 /// The document vocabulary the script and host exchange. Values are copied across
@@ -954,9 +953,8 @@ world app-core {
 
 /// Per-turn outer contract (§10.2): the host delivers an event; the script pulls
 /// the snapshot it needs via `inspect` and returns an atomic, revision-checked
-/// batch. `activate`/`deactivate` are the lifecycle (§6 P1). Funcs are sync in the
-/// WIT; the host invokes them via `call_async` so a future sync `fetch` import can
-/// suspend a turn's fiber without blocking (plan §11.7-7).
+/// batch. `activate`/`deactivate` are the lifecycle (§6 P1). `handle-event` is async
+/// because only an async export may wait on `net.fetch`.
 world document-core {
     import log;
     import caps;
@@ -965,7 +963,7 @@ world document-core {
     use document.{event, apply-batch, turn-error};
 
     export activate: func();
-    export handle-event: func(ev: event) -> result<apply-batch, turn-error>;
+    export handle-event: async func(ev: event) -> result<apply-batch, turn-error>;
     export deactivate: func();
 }
 

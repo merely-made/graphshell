@@ -6,6 +6,8 @@
 
 //! Quota, turn outcome, and the DocumentScript run loop.
 
+use std::time::Duration;
+
 use super::*;
 use crate::mod_loader::InstallRecord;
 
@@ -13,6 +15,9 @@ use crate::mod_loader::InstallRecord;
 /// API calls), a hard ceiling on a fetch flood. Per *turn*, reset each `handle-event`,
 /// so total egress is bounded by this times the host-paced turn rate.
 pub(crate) const DEFAULT_MAX_FETCHES_PER_TURN: u32 = 32;
+
+/// Default [`Quota::fetch_wait`].
+pub(crate) const DEFAULT_FETCH_WAIT: Duration = Duration::from_secs(10);
 
 /// Per-turn resource quota for a [`DocumentScript`] (§11.7-6: fixed constants for
 /// P2). `mem_bytes` caps the instance's linear memory; `epoch_deadline_ticks` is
@@ -23,6 +28,9 @@ pub struct Quota {
     pub mem_bytes: usize,
     pub epoch_deadline_ticks: u64,
     pub max_fetches_per_turn: u32,
+    /// How long one `net.fetch` may take. A turn that stands still for one is not running,
+    /// so the time is left out of its deadline.
+    pub fetch_wait: Duration,
     /// Fuel per call. A backstop behind the deadline.
     pub fuel: u64,
 }
@@ -34,6 +42,7 @@ impl Default for Quota {
             mem_bytes: 64 * 1024 * 1024,
             epoch_deadline_ticks: 200,
             max_fetches_per_turn: DEFAULT_MAX_FETCHES_PER_TURN,
+            fetch_wait: DEFAULT_FETCH_WAIT,
             fuel: Budget::interactive().fuel,
         }
     }
@@ -81,6 +90,17 @@ where
 {
     let _watchdog = guest_sandbox::watchdog(store.engine());
     store.run(call)
+}
+
+/// One `handle-event`, a WIT async function: the store's event loop runs until it returns.
+pub(crate) async fn turn(
+    bindings: &DocumentCore,
+    store: &mut wasmtime::Store<Guest<ScriptHost>>,
+    ev: Event,
+) -> wasmtime::Result<Result<ApplyBatch, TurnError>> {
+    store
+        .run_concurrent(async |accessor| bindings.call_handle_event(accessor, ev).await)
+        .await?
 }
 
 /// Why [`DocumentScript::reload`] left the old instance attached.
@@ -189,6 +209,8 @@ impl DocumentScript {
         store.data_mut().fetcher = fetcher;
         store.data_mut().net_origins = net_origins;
         store.data_mut().max_fetches_per_turn = quota.max_fetches_per_turn;
+        store.data_mut().fetch_wait = quota.fetch_wait;
+        store.data_mut().waits = store.waits();
         Ok((store, bindings))
     }
 
@@ -307,7 +329,7 @@ impl DocumentScript {
         };
         self.store.data_mut().fetches_this_turn = 0; // fresh per-turn fetch budget (§A6)
         let bindings = &self.bindings;
-        guarded(&mut self.store, |store| bindings.call_handle_event(store, &ev))
+        guarded(&mut self.store, |store| turn(bindings, store, ev))
     }
 
     /// Apply a batch to the held DOM against its revision.

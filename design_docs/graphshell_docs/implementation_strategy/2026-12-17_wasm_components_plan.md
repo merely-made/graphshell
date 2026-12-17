@@ -1,7 +1,8 @@
 # Wasm components: use what the component model gives us
 
 **Status: in progress, 2026-12-17.** W1 and W2 have landed. W3, the typed
-contract (D1), has landed here; its consumers outside this repository are next.
+contract (D1), has landed, with Turnstone and Woodshed on it. W4's fetching half
+has landed; its notices are next.
 
 Mark, 2026-12-17: "we're not making full use of webassembly, wasi, wit, wasm
 component model… you keep dipping your toes in with dependencies then making
@@ -110,7 +111,9 @@ consumer and relay transcripts run through it and match the native one.
   Mark is asked.
 - The document a parser returns is an inker payload. Whether it is recursive
   has not been checked, and D1 did not cover it.
-- W3 changed `mere:script@0.1.0` without a new version. A component built
+- No embedder gives `document-host` a `NetFetcher`, Turnstone included, so a
+  granted `net` reaches no network yet.
+- W3 and W4 changed `mere:script@0.1.0` without a new version. A component built
   before it fails to instantiate, with the mismatched type named.
 
 ## Progress
@@ -123,5 +126,17 @@ consumer and relay transcripts run through it and match the native one.
   Wasmtime's types, which also replaced `settings-wit`'s hand-written bridge;
   `import_session!` and `export_session!` are the projection session inside a
   component. The tests of the six guest hosts pass on the compiler. Not yet run
-  since: Pulley for `app-host`, `mod-host` and `document-host`. Woodshed and
-  Turnstone still build against the byte payloads.
+  since: Pulley for `app-host`, `mod-host` and `document-host`.
+- 2026-12-17: Woodshed (`c5bdce22`) and Turnstone (`f794e70f`) are on W3.
+  Woodshed's signed component, transpiled with jco 1.37.0 and run in Turnstone's
+  own worker in a browser, gave the same claim, rows, choices, attributes, scenes
+  and sheets as `GuestAdapter` did natively. Two faults showed up there and were
+  fixed in Turnstone: its WASI shim lacked `exit-with-code` and the two clocks'
+  `now`, which a std guest built with Rust 1.100 imports, and JSON needs
+  `JSON.rawJSON` for the 64-bit `generation` of a scene.
+- 2026-12-17: W4, fetching. `net.fetch` and `handle-event` are WIT async
+  functions, WASI 0.3's form, which Wasmtime runs by default since 46. The host
+  implements `fetch` without holding the store, so a script can have several open.
+  `guest_sandbox::Waits` leaves the time a guest stands still for a fetch out of
+  its deadline, up to `Quota::fetch_wait`; a script that computes while a fetch is
+  open still meets the deadline. Tested on the compiler.

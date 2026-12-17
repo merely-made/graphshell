@@ -15,7 +15,7 @@ use document_host::mod_loader::{
 };
 use document_host::runtime::DocumentScriptRuntime;
 use document_host::{
-    DocumentScript, Grant, NetFetcher, NetResponse, Quota, TurnOutcome, url_carries_credentials,
+    DocumentScript, Fetching, Grant, NetFetcher, NetResponse, Quota, TurnOutcome, url_carries_credentials,
 };
 use genet_scripted_dom::ScriptedDom;
 use layout_dom_api::{LayoutDom, LayoutDomMut, LocalName, Namespace, QualName};
@@ -50,17 +50,19 @@ impl UncredentialedFetcher {
 }
 
 impl NetFetcher for UncredentialedFetcher {
-    fn fetch(&self, url: &str) -> Result<NetResponse, String> {
-        self.seen.lock().expect("lock").push(url.to_string());
-        if url_carries_credentials(url) {
-            self.violations.lock().expect("lock").push(url.to_string());
-            return Err("credentials".into());
-        }
-        Ok(NetResponse {
-            status: 200,
-            content_type: Some("text/plain".into()),
-            body: format!("fetched:{url}"),
-        })
+    fn fetch(&self, url: String) -> Fetching {
+        self.seen.lock().expect("lock").push(url.clone());
+        let answer = if url_carries_credentials(&url) {
+            self.violations.lock().expect("lock").push(url);
+            Err("credentials".into())
+        } else {
+            Ok(NetResponse {
+                status: 200,
+                content_type: Some("text/plain".into()),
+                body: format!("fetched:{url}"),
+            })
+        };
+        Box::pin(std::future::ready(answer))
     }
 }
 
@@ -100,7 +102,7 @@ fn the_test_fetcher_catches_credentials() {
     assert!(url_carries_credentials("https://user:pw@example.com/"));
     assert!(url_carries_credentials("https://token@example.com"));
     assert!(!url_carries_credentials("https://example.com/a@b?c=d@e"));
-    assert!(f.fetch("https://user:pw@example.com/").is_err());
+    drop(f.fetch("https://user:pw@example.com/".into()));
     assert_eq!(f.violations.lock().expect("lock").len(), 1);
 }
 

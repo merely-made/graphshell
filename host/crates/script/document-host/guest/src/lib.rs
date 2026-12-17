@@ -23,7 +23,7 @@ use crate::mere::script::document::{
 };
 use crate::mere::script::document_host::inspect;
 use crate::mere::script::log::log;
-use crate::mere::script::net::{fetch, Request};
+use crate::mere::script::net::{fetch, Request, Response};
 
 struct Component;
 
@@ -48,7 +48,7 @@ impl Guest for Component {
         log("guest: deactivated");
     }
 
-    fn handle_event(ev: Event) -> Result<ApplyBatch, TurnError> {
+    async fn handle_event(ev: Event) -> Result<ApplyBatch, TurnError> {
         let Event { kind, payload } = ev;
         let view = inspect(DocumentQuery::WholeDocument);
         log(&format!(
@@ -71,13 +71,13 @@ impl Guest for Component {
                 vec![Mutation::AppendChild(AppendArgs { parent: body.id, new: element("p") })]
             }
             // Fetch `payload` (a URL) and write the response body into the first text
-            // node. The guest calls `fetch` *synchronously*; the host suspends the
-            // turn's fiber for the I/O (§11.7-7). Needs the `net` grant, else the
-            // import is unlinked and the component fails to instantiate.
+            // node. Needs the `net` grant, else the import is unlinked and the
+            // component fails to instantiate.
             "fetch" => {
                 let t = first(&view, "#text")
                     .ok_or_else(|| TurnError::Refused("no text node".to_string()))?;
-                let resp = fetch(&Request { url: payload })
+                let resp = fetch(Request { url: payload })
+                    .await
                     .map_err(|e| TurnError::Refused(format!("fetch failed: {e}")))?;
                 vec![Mutation::SetText(SetTextArgs { node: t.id, text: resp.body })]
             }
@@ -86,11 +86,38 @@ impl Guest for Component {
             "fetch-twice" => {
                 let t = first(&view, "#text")
                     .ok_or_else(|| TurnError::Refused("no text node".to_string()))?;
-                let _ = fetch(&Request { url: payload.clone() })
+                let _ = fetch(Request { url: payload.clone() })
+                    .await
                     .map_err(|e| TurnError::Refused(format!("fetch 1 failed: {e}")))?;
-                let resp = fetch(&Request { url: payload })
+                let resp = fetch(Request { url: payload })
+                    .await
                     .map_err(|e| TurnError::Refused(format!("fetch 2 failed: {e}")))?;
                 vec![Mutation::SetText(SetTextArgs { node: t.id, text: resp.body })]
+            }
+            // Fetch two space-separated URLs at once and write both bodies.
+            "fetch-both" => {
+                let t = first(&view, "#text")
+                    .ok_or_else(|| TurnError::Refused("no text node".to_string()))?;
+                let (a, b) = payload
+                    .split_once(' ')
+                    .ok_or_else(|| TurnError::Refused("two URLs, please".to_string()))?;
+                let (a, b) = (Request { url: a.into() }, Request { url: b.into() });
+                let (a, b) = futures::join!(fetch(a), fetch(b));
+                let body = |r: Result<Response, String>| {
+                    r.map(|r| r.body)
+                        .map_err(|e| TurnError::Refused(format!("fetch failed: {e}")))
+                };
+                let text = format!("{} {}", body(a)?, body(b)?);
+                vec![Mutation::SetText(SetTextArgs { node: t.id, text })]
+            }
+            // Open a fetch and compute without end meanwhile: the deadline still holds.
+            "fetch-and-spin" => {
+                let mut open = std::pin::pin!(fetch(Request { url: payload }));
+                let _ = futures::poll!(open.as_mut());
+                let mut n = 0u64;
+                loop {
+                    n = std::hint::black_box(n.wrapping_add(1));
+                }
             }
             // Insert a new <p> before the first <p> (id-relative anchor).
             "insert" => {

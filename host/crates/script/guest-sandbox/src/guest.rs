@@ -10,12 +10,12 @@ use std::future::Future;
 use std::time::Duration;
 
 use wasmtime::component::{HasSelf, Linker, ResourceTable};
-use wasmtime::{Engine, Store};
+use wasmtime::{Engine, Store, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::budget::Limiter;
 use crate::floor::{SEED, TickClock, context};
-use crate::{Budget, Floor, caps, log};
+use crate::{Budget, Floor, Waits, caps, log};
 
 /// A guest's store data: what its host keeps, and the sandbox around it.
 pub struct Guest<T> {
@@ -83,6 +83,7 @@ pub fn link_caps<T: Send + 'static>(linker: &mut Linker<Guest<T>>) -> wasmtime::
 pub struct GuestStore<T: 'static> {
     store: Store<Guest<T>>,
     floor: Floor,
+    waits: Waits,
 }
 
 impl<T: Send + 'static> GuestStore<T> {
@@ -114,7 +115,15 @@ impl<T: Send + 'static> GuestStore<T> {
         store.set_hostcall_fuel(budget.transfer_bytes);
         store.set_fuel(budget.fuel)?;
         store.set_epoch_deadline(budget.epoch_deadline_ticks);
-        Ok(Self { store, floor })
+        let waits = Waits::default();
+        let owed = waits.clone();
+        store.epoch_deadline_callback(move |_| {
+            Ok(match owed.take_ticks() {
+                0 => UpdateDeadline::Interrupt,
+                ticks => UpdateDeadline::Continue(ticks),
+            })
+        });
+        Ok(Self { store, floor, waits })
     }
 
     /// The store with a full tank and a fresh deadline, for one call.
@@ -124,6 +133,7 @@ impl<T: Send + 'static> GuestStore<T> {
     /// Never: [`new`](Self::new) already set this store's fuel.
     pub fn armed(&mut self) -> &mut Store<Guest<T>> {
         let budget = self.store.data().budget;
+        self.waits.clear();
         self.store
             .set_fuel(budget.fuel)
             .expect("the engine meters fuel");
@@ -162,7 +172,7 @@ impl<T: Send + 'static> GuestStore<T> {
         F: Future<Output = wasmtime::Result<R>> + 'a,
     {
         let limit = self.store.data().budget.deadline();
-        crate::block_on(limit, self.floor, call(&mut self.store))
+        crate::wait::block_on_with(limit, self.floor, &self.waits, call(&mut self.store))
     }
 
     /// [`run`](Self::run) with `limit` in place of the budget's deadline, for a call whose
@@ -183,7 +193,14 @@ impl<T: Send + 'static> GuestStore<T> {
         let ticks = limit.as_nanos().div_ceil(crate::WATCHDOG_TICK.as_nanos());
         self.store
             .set_epoch_deadline(u64::try_from(ticks).unwrap_or(u64::MAX / 2).max(1));
-        crate::block_on(limit, self.floor, call(&mut self.store))
+        crate::wait::block_on_with(limit, self.floor, &self.waits, call(&mut self.store))
+    }
+
+    /// This store's [`Waits`], for an import that waits on the host's own work. Only
+    /// [`run`](Self::run) and its variants leave the time out of the deadline.
+    #[must_use]
+    pub fn waits(&self) -> Waits {
+        self.waits.clone()
     }
 
     /// Set a pure guest's clock: the circuit or frame tick its next call sees.

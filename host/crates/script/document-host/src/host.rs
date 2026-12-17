@@ -6,6 +6,11 @@
 
 //! ScriptHost store data + wasmtime host-trait impls and linker setup.
 
+use std::time::Duration;
+
+use guest_sandbox::Waits;
+use wasmtime::component::{Accessor, HasSelf};
+
 use super::*;
 
 /// What this host keeps for one instance: the live DOM, its host-side revision and the
@@ -27,20 +32,41 @@ pub struct ScriptHost {
     /// The per-turn `net.fetch` cap; a call past it is refused. Set from `Quota` at
     /// [`DocumentScript::attach`]; [`new_host`] seeds the default for the turn drivers.
     pub(crate) max_fetches_per_turn: u32,
+    /// How long one fetch may take, from `Quota`.
+    pub(crate) fetch_wait: Duration,
+    /// The store's account of the time its turns stand still for a fetch.
+    pub(crate) waits: Waits,
 }
 
-/// `net.fetch(request)` (§11.7-7): the fiber-async network capability. Sync-signature
-/// to the guest, `async fn` here — a real turn suspends the fiber during I/O while the
-/// host thread stays live. The real backend (netfetcher for http(s), errand for
-/// smolweb) is supplied by the content actor when it wires `net`. Linked only under
+impl crate::mere::script::net::Host for ScriptHost {}
+
+/// `net.fetch(request)` (§11.7-7), a WIT async function: the store is not held while the
+/// backend works, so the script may compute or open another fetch meanwhile. The backend
+/// (netfetcher for http(s), errand for smolweb) is the embedder's. Linked only under
 /// the `net` grant, and gated here to the instance's origin allowlist (§E1): `net`
 /// means "may reach these origins", so a cross-origin URL is refused before the
 /// backend runs (closes the credentialed-SSRF / cross-origin-exfil channel).
-impl crate::mere::script::net::Host for ScriptHost {
+impl<T: Send + 'static> crate::mere::script::net::HostWithStore<T> for HasSelf<ScriptHost> {
     async fn fetch(
-        &mut self,
+        accessor: &Accessor<T, Self>,
         req: crate::mere::script::net::Request,
     ) -> Result<crate::mere::script::net::Response, String> {
+        let (fetching, waits, limit) = accessor.with(|mut host| host.get().begin_fetch(req.url))?;
+        let resp = waits
+            .wait(limit, fetching)
+            .await
+            .ok_or_else(|| format!("net.fetch: no response within {limit:?}"))??;
+        Ok(crate::mere::script::net::Response {
+            status: resp.status,
+            content_type: resp.content_type,
+            body: resp.body,
+        })
+    }
+}
+
+impl ScriptHost {
+    /// Every check a request passes before the backend sees it.
+    fn begin_fetch(&mut self, url: String) -> Result<(Fetching, Waits, Duration), String> {
         // Per-turn rate cap first (§A6): bound how many fetches one turn can issue, so
         // a granted script cannot flood egress in a loop. Reset each turn.
         if self.fetches_this_turn >= self.max_fetches_per_turn {
@@ -53,29 +79,20 @@ impl crate::mere::script::net::Host for ScriptHost {
         // Origin gate: the script may only reach its granted origins (default
         // same-origin), so a granted `net` cannot exfiltrate to or read an arbitrary
         // third-party host. Enforced before the backend is even consulted.
-        if !host_in_origins(&req.url, &self.net_origins) {
+        if !host_in_origins(&url, &self.net_origins) {
             return Err(format!(
-                "net.fetch: {} is outside this script's net origins",
-                req.url
+                "net.fetch: {url} is outside this script's net origins"
             ));
         }
         // Uncredentialed by contract (D8): a URL carrying userinfo never reaches the backend.
-        if url_carries_credentials(&req.url) {
+        if url_carries_credentials(&url) {
             return Err("net.fetch: URLs carrying credentials are refused".to_string());
         }
-        // Call the injected backend (netfetcher/errand, supplied by the content actor).
-        // Blocking on the turn's fiber: the host thread parks for the I/O, then the
-        // fiber resumes with the result. No backend configured = an error to the guest.
         let fetcher = self
             .fetcher
             .as_ref()
             .ok_or_else(|| "net backend not configured".to_string())?;
-        let resp = fetcher.fetch(&req.url)?;
-        Ok(crate::mere::script::net::Response {
-            status: resp.status,
-            content_type: resp.content_type,
-            body: resp.body,
-        })
+        Ok((fetcher.fetch(url), self.waits.clone(), self.fetch_wait))
     }
 }
 
@@ -115,6 +132,8 @@ pub(crate) fn new_host(dom: ScriptedDom) -> ScriptHost {
         net_origins: Vec::new(),
         fetches_this_turn: 0,
         max_fetches_per_turn: DEFAULT_MAX_FETCHES_PER_TURN,
+        fetch_wait: DEFAULT_FETCH_WAIT,
+        waits: Waits::default(),
     }
 }
 
@@ -140,7 +159,7 @@ pub async fn run_turns(component_path: &Path, turns: &[(&str, &str)]) -> wasmtim
             kind: (*kind).to_string(),
             payload: (*payload).to_string(),
         };
-        match guarded(&mut store, |store| bindings.call_handle_event(store, &ev))? {
+        match guarded(&mut store, |store| turn(&bindings, store, ev))? {
             Ok(batch) => {
                 let cited = batch.expected_revision;
                 let h = store.data_mut();

@@ -24,7 +24,7 @@ impl Guest for Bomb {
 
     fn deactivate() {}
 
-    fn handle_event(ev: Event) -> Result<ApplyBatch, TurnError> {
+    async fn handle_event(ev: Event) -> Result<ApplyBatch, TurnError> {
         match ev.kind.as_str() {
             // Never returns: the host's epoch deadline must trap this.
             "loop" => {
