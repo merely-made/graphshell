@@ -2297,6 +2297,12 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-12-16_scene_d
 area = "The stack"
 summary = "Bevy is not a renderer candidate for the stack"
 
+[decisions."scene-depth D7"]
+title = "The kiss3d fork may return (Mark, 2026-12-16)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md"
+area = "The stack"
+summary = "The kiss3d fork may return in the same change as something that uses it"
+
 [decisions."scenograph-editor D1"]
 title = "A rule's `states` is a set (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_scenograph_editor_plan.md"

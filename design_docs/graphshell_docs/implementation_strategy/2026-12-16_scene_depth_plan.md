@@ -1,7 +1,7 @@
 # Scenes with depth: flat scenes viewed at an angle, and spatial scenes
 
-**Status: plan, 2026-12-16.** Nothing here is built. D1 to D6 record the
-rulings. The renderer is [open](#open-question).
+**Status: plan, 2026-12-16.** Nothing here is built. D1 to D7 record the
+rulings.
 
 There are two kinds of scene, and a viewer offers whichever fits:
 
@@ -61,15 +61,15 @@ There are two kinds of scene, and a viewer offers whichever fits:
 
   Links: area The stack · summary Bevy is not a renderer candidate for the stack
 
+- **D7. The kiss3d fork may return (Mark, 2026-12-16).** New.
+  "resurrecting the fork is ok, if actually used. close the dang loops".
+  The change that brings it back is the change that calls it. The same goes
+  for every part of this plan: nothing lands without its reader.
+
+  Links: area The stack · summary The kiss3d fork may return in the same change as something that uses it
+
 On packaging isometer, Mark accepted any form: in place, moved out, or
 published.
-
-## Open question
-
-**Which renderer, or which pair.** Isometer draws the ground. What draws
-everything standing on it, and the light, is under review along with the
-stack's physics. The [facts so far](#the-renderer) are below. The trait in
-"Drawing a spatial scene" holds whichever is chosen.
 
 ## Two heights that never mix
 
@@ -187,7 +187,29 @@ graphshell, cambium, isocosm, cleromancy, woodshed and knot-editor.
 
 ## The ground
 
-### Why `.vox`
+### Two ways to have it
+
+| Viewer | Where the ground comes from | What crosses the network |
+|---|---|---|
+| Holds a full copy of the world | Grown locally from the world's starting data and its changed cells | The accepted log. A dig is one command |
+| Looks in without a copy | `.vox` tiles made for that viewer | Index and tiles |
+
+- Both give the same `GroundSource`, so the view does not know which it has.
+- A full copy already works this way for play: peers replay the accepted log
+  without deciding anything again (isocosm Host 5). The viewer reads that copy
+  and fetches no tiles.
+- **A full copy holds every secret.** Host 5 makes it a separate grant from a
+  seat or a view. A player without that grant gets tiles cut to what they may
+  know, even where the link is slow.
+- **Tiles may arrive by any route:** the session, another peer, or a file on a
+  stick. The index names each by content hash, and the viewer checks it. The
+  index itself comes from the endpoint, since it carries what this viewer may
+  see.
+- **Low-bandwidth links such as LoRa** suit the log, never tiles. Two things
+  are not known: how large a typical command is, and which carrier would do it.
+  The session network plan does not mention radio.
+
+### Why `.vox` for tiles
 
 | Need | `.vox` |
 |---|---|
@@ -354,9 +376,30 @@ first said. Read and tested 2026-12-16:
 | Thread-local context | Still there, scoped by our patch |
 | Upkeep | Our 7 commits, about 830 lines. Upstream is 2 commits ahead |
 
-Isocosm case 1313 retired the fork on 2026-12-07 partly because no crate called
-its shadows, tone mapping or glTF loading. Those had never been connected, so
-their being unused said nothing about whether they were wanted.
+Isocosm case 1313 retired the fork partly because no crate called its shadows,
+tone mapping or glTF loading. Those had never been connected, so their being
+unused said nothing about whether they were wanted.
+
+**Who draws what** (a reading of the 2026-12-16 review, under D7):
+
+- **Isometer** draws ground, bodies and hunks, and lights them. It already
+  builds an occlusion volume holding terrain and everything moving over it, one
+  bit a cell. One ray through it answers "is this lit?" for all of them, in both
+  directions, which shadow maps of meshes cannot. Nothing reads it yet. Wiring
+  it to the terrain and body shaders is the missing step, and ambient occlusion
+  uses the same rays.
+- **Cards and lines** are one depth-tested pass in isometer, outside scene
+  lighting so text stays true.
+- **The kiss3d fork** draws ordinary meshes: imported glTF models, which case
+  1265 asks for and isometer has no path for. It starts from isometer's depth.
+  It comes back with that importer as its caller.
+- **Not chosen:** renderling calls itself alpha and needs the Rust GPU toolchain
+  to change shaders. Rerun's `re_renderer` embeds well but adds 61 crate names,
+  video codecs among them. three-d is OpenGL.
+
+Against this: isometer is ours to maintain for good, and kiss3d already has
+much of the lighting. Using it for the ground would still leave the tracer, with
+a second lighting system beside it.
 
 ## XR
 
@@ -400,6 +443,10 @@ S1 stands alone.
 
 ### S3. Ground over the contract
 
+- A viewer with a full copy draws the same ground as one sent tiles, cell for
+  cell, and fetches none.
+- Tiles loaded from a file pass the same hash check as tiles from a session, and
+  an altered one is refused.
 - A world's ground goes out as index and tiles, comes back, and matches cell
   for cell, over both an in-process and a remote carrier.
 - The same tiles open in MagicaVoxel the right way round.
@@ -468,6 +515,8 @@ alternative looks on this scene.
 ## Progress
 
 - 2026-12-16: plan written. Nothing built.
+- 2026-12-16: D7. The ground section now separates a full copy from a viewer
+  without one, and the renderer section says who draws what.
 - 2026-12-16: D5 and D6. The second-consumer question and the three-way picture
   comparison are removed, Bevy with them. The renderer section is rewritten
   from kiss3d's code, and a review of rendering and physics is under way.
