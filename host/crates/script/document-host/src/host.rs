@@ -79,6 +79,13 @@ impl ScriptHost {
         // Origin gate: the script may only reach its granted origins (default
         // same-origin), so a granted `net` cannot exfiltrate to or read an arbitrary
         // third-party host. Enforced before the backend is even consulted.
+        // The check and the backend both get the parser's serialization, so they cannot read
+        // two hosts out of one string.
+        let url = match url::Url::parse(&url) {
+            Ok(parsed) if parsed.host_str().is_some() => String::from(parsed),
+            Ok(_) => return Err(format!("net.fetch: {url} names no host")),
+            Err(why) => return Err(format!("net.fetch: {url} is not a URL ({why})")),
+        };
         if !host_in_origins(&url, &self.net_origins) {
             return Err(format!(
                 "net.fetch: {url} is outside this script's net origins"

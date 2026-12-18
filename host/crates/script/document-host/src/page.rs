@@ -25,7 +25,8 @@ use layout_dom_api::{LayoutDom, NodeKind};
 use crate::mere::script::document::{AppendArgs, InsertArgs, Mutation, SetTextArgs};
 use crate::mod_loader::InstallRecord;
 use crate::{
-    ApplyBatch, DocumentScript, Grant, NetFetcher, Quota, ReloadError, TurnOutcome, mod_loader,
+    ApplyBatch, DocumentScript, Grant, NetFetcher, Quota, ReloadError, TurnError, TurnOutcome,
+    mod_loader,
 };
 
 /// The page a mod is attached to, as the embedder lends it: a read of its DOM
@@ -193,6 +194,9 @@ fn new_node(kind: &str, text: &str) -> HostNewNode {
     }
 }
 
+/// What a turn run on the copy asks for, before any of it reaches the page or the copy.
+pub struct PageTurn(Result<ApplyBatch, TurnError>);
+
 /// A [`DocumentScript`] attached to a copy of a live page, replaying its turns.
 pub struct PageScript {
     script: DocumentScript,
@@ -265,46 +269,65 @@ impl PageScript {
         if self.link.moved(page.dom()) {
             return Ok(TurnOutcome::PageMoved);
         }
-        let batch = match self.script.call_event(kind, payload)? {
+        let turn = self.run_turn(kind, payload)?;
+        Ok(self.replay(turn, page))
+    }
+
+    /// The first half of [`deliver_event`](Self::deliver_event): run the guest over the copy.
+    /// It needs no page, so it may run on another thread while a fetch takes its time.
+    /// Hand the result to [`replay`](Self::replay) before the next turn.
+    ///
+    /// # Errors
+    ///
+    /// A guest trap; the page and the copy are unchanged.
+    pub fn run_turn(&mut self, kind: &str, payload: &str) -> wasmtime::Result<PageTurn> {
+        self.script.call_event(kind, payload).map(PageTurn)
+    }
+
+    /// The second half: apply `turn` to the page, then to the copy. Refused as
+    /// [`TurnOutcome::PageMoved`] when the page changed while the turn ran.
+    pub fn replay(&mut self, turn: PageTurn, page: &mut dyn PageSurface) -> TurnOutcome {
+        let batch = match turn.0 {
             Ok(batch) => batch,
-            Err(e) => return Ok(DocumentScript::turn_error(e)),
+            Err(e) => return DocumentScript::turn_error(e),
         };
+        if self.link.moved(page.dom()) {
+            return TurnOutcome::PageMoved;
+        }
         if batch.expected_revision != self.script.revision() {
-            return Ok(TurnOutcome::Conflict(self.script.revision()));
+            return TurnOutcome::Conflict(self.script.revision());
         }
         let mutations = match to_host_mutations(&self.link, self.script.dom(), &batch) {
             Ok(m) => m,
-            Err(why) => return Ok(TurnOutcome::Refused(why)),
+            Err(why) => return TurnOutcome::Refused(why),
         };
         if mutations.is_empty() {
-            return Ok(self.script.commit_batch(batch));
+            return self.script.commit_batch(batch);
         }
         // Every target is in the map, so each is live on the copy: the page goes
         // first and the copy follows only once the page took the whole batch.
         match page.apply(&mutations) {
             Ok(report) if report.missed == 0 && report.applied == mutations.len() => {},
             Ok(report) => {
-                return Ok(TurnOutcome::Refused(format!(
+                return TurnOutcome::Refused(format!(
                     "the page took {} of {} changes; detach the mod",
                     report.applied,
                     mutations.len()
-                )));
+                ));
             },
             Err(why) => {
-                return Ok(TurnOutcome::Refused(format!("the page refused the turn: {why}")));
+                return TurnOutcome::Refused(format!("the page refused the turn: {why}"));
             },
         }
         self.link.page_count = page_mutation_count(page.dom());
         let landed = match self.script.commit_batch(batch) {
             TurnOutcome::Applied(rev) => rev,
-            other => return Ok(other),
+            other => return other,
         };
         if let Err(why) = self.link.resync(self.script.dom(), page.dom()) {
-            return Ok(TurnOutcome::Refused(format!(
-                "the copy and the page diverged: {why}"
-            )));
+            return TurnOutcome::Refused(format!("the copy and the page diverged: {why}"));
         }
-        Ok(TurnOutcome::Applied(landed))
+        TurnOutcome::Applied(landed)
     }
 
     /// The copy the mod sees.

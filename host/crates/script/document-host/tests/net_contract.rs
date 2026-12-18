@@ -133,6 +133,27 @@ fn a_url_with_credentials_never_reaches_the_backend() {
     fetcher.assert_clean();
 }
 
+#[test]
+fn a_url_two_parsers_could_read_differently_is_checked_as_the_backend_reads_it() {
+    let fetcher = Arc::new(UncredentialedFetcher::default());
+    let mut script = attach(&fetcher);
+    // Each names example.com to a naive reading and another host, or none, to a URL parser.
+    for sly in [
+        "http:/evil.test://example.com/",
+        "http:\\\\evil.test\\://example.com/",
+        "example.com:data",
+        "data:x://example.com",
+        "example.com",
+    ] {
+        let out = script.deliver_event("fetch", sly).expect("turn");
+        assert!(matches!(out, TurnOutcome::Refused(_)), "{sly}: {out:?}");
+    }
+    assert!(fetcher.seen().is_empty(), "{:?}", fetcher.seen());
+    // The backend gets the parser's spelling.
+    script.deliver_event("fetch", "HTTPS://EXAMPLE.com/a b").expect("turn");
+    assert_eq!(fetcher.seen(), ["https://example.com/a%20b"]);
+}
+
 fn manifest_with(origins: &[&str]) -> ModManifest {
     let mut m = ModManifest::new(
         "mod:origins",

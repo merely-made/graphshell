@@ -34,7 +34,9 @@ pub fn url_carries_credentials(url: &str) -> bool {
 /// fetcher at [`DocumentScript::attach`]. `fetch` returns at once and the turn awaits the
 /// [`Fetching`]: it runs under an ambient tokio runtime, a script may have several open, and
 /// one past [`Quota::fetch_wait`] is dropped, which must cancel it. Do not block in it: the
-/// deadline cannot end a blocked thread. `Err` surfaces to the guest as `result::err`.
+/// deadline cannot end a blocked thread. The URL is serialized by the parser the origin check
+/// read it with; a redirect to another host is the embedder's to check ([`host_in_origins`]).
+/// `Err` surfaces to the guest as `result::err`.
 ///
 /// # Uncredentialed by contract (mod projects D8)
 ///
@@ -56,7 +58,8 @@ pub type Fetching = Pin<Box<dyn Future<Output = Result<NetResponse, String>> + S
 /// brackets removed, lowercased. Mirrors the embedder's `host_of`; kept local so
 /// document-host stays embedder-agnostic (a shared crate is the longer-term home).
 pub(crate) fn net_host_of(url: &str) -> String {
-    let after = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
+    // With no `://` there is no authority, and an empty host is in no allowlist.
+    let after = url.split_once("://").map_or("", |(_, r)| r);
     let authority = after.split(['/', '?', '#']).next().unwrap_or("");
     let host_port = authority
         .rsplit_once('@')
@@ -74,7 +77,12 @@ pub(crate) fn net_host_of(url: &str) -> String {
 
 /// Whether `url`'s host is in the granted `net` origin allowlist (§E1): an exact host
 /// or a `*.suffix` glob. An empty allowlist denies everything (fail-closed).
-pub(crate) fn host_in_origins(url: &str, origins: &[String]) -> bool {
+///
+/// Public because the host checks only the URL the script asked for: an embedder whose
+/// backend follows redirects owes every later hop the same check. `url` must be as a URL
+/// parser serialized it. Raw text can name one host here and another to the parser the
+/// backend uses (`http:/evil.test://example.com/`).
+pub fn host_in_origins(url: &str, origins: &[String]) -> bool {
     let host = net_host_of(url);
     origins.iter().any(|pattern| {
         let pattern = pattern.to_ascii_lowercase();

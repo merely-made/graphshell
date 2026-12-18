@@ -177,6 +177,30 @@ fn a_turn_against_a_page_that_changed_underneath_is_refused() {
 }
 
 #[test]
+fn a_turn_runs_on_another_thread_and_replays_on_this_one() {
+    let mut page = Page::new(HTML);
+    let mut script = attach(&page);
+    let text = page.first_text();
+    let (mut script, turn) = std::thread::spawn(move || {
+        let turn = script.run_turn("set", "From a worker").unwrap();
+        (script, turn)
+    })
+    .join()
+    .unwrap();
+    assert_eq!(page.dom.text(text), Some("Hello"), "the run alone changes nothing");
+    assert_eq!(script.revision(), 0);
+    assert_eq!(script.replay(turn, &mut page), TurnOutcome::Applied(1));
+    assert_eq!(page.dom.text(text), Some("From a worker"));
+
+    // The page changes between the run and the replay: its own change stays.
+    let turn = script.run_turn("set", "Too late").unwrap();
+    page.dom.set_text(text, "The page's own script");
+    assert_eq!(script.replay(turn, &mut page), TurnOutcome::PageMoved);
+    assert_eq!(page.dom.text(text), Some("The page's own script"));
+    assert_eq!(script.revision(), 1);
+}
+
+#[test]
 fn an_attach_whose_copy_differs_from_the_page_is_refused_naming_where() {
     // Two adjacent text nodes serialize as one, so the re-parsed copy has fewer children.
     let mut page = Page::new(HTML);

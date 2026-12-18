@@ -52,6 +52,8 @@ toml = "1"
 # The Public Suffix List, for the registrable-domain rule on manifest origins (MP4, D8);
 # already in the workspace graph through netfetcher.
 psl = "2"
+# `net.fetch` checks and passes on what this parser serialized.
+url = "2"
 
 [build-dependencies]
 guest-build = { workspace = true }

@@ -131,12 +131,12 @@ consumer and relay transcripts run through it and match the native one.
   granted `network` links `net` and every fetch is refused. Closing it needs:
   - Turns off the UI thread. Turnstone runs `turn` and `turn_page` on it, so a
     fetch would freeze the window for up to `Quota::fetch_wait`. `PageScript`
-    has to split into a turn over its copy, which may run elsewhere, and a
-    replay onto the live page.
+    now has the split this needs: `run_turn` over its copy, on any thread, and
+    `replay` onto the live page.
   - A `NetFetcher` over netfetcher with credentials omitted, limits from
-    `BrowserClientLimits`, and none when `TURNSTONE_OFFLINE` is set.
-  - `host_in_origins` made public, so the embedder checks every redirect hop
-    against the mod's `document_script_origins`. The host checks only the first.
+    `BrowserClientLimits`, and none when `TURNSTONE_OFFLINE` is set. It checks
+    every redirect hop with `host_in_origins`, now public; `document-host`
+    checks only the first address.
 - Parser documents and command payloads are still sealed bytes inside typed WIT
   (`parsed.document`; command-surfaces D24).
 - The conformance interface `script-witgen` is checked against has no async
@@ -146,8 +146,6 @@ consumer and relay transcripts run through it and match the native one.
   Mark is asked.
 - The document a parser returns is an inker payload. Whether it is recursive
   has not been checked, and D1 did not cover it.
-- No embedder gives `document-host` a `NetFetcher`, Turnstone included, so a
-  granted `net` reaches no network yet.
 - W3 and W4 changed `mere:script@0.1.0` without a new version. A component built
   before it fails to instantiate, with the mismatched type named.
 
@@ -193,3 +191,8 @@ consumer and relay transcripts run through it and match the native one.
   and the third is served throughout.
 - 2026-12-17: app-, mod- and document-host pass their suites on Pulley and on the
   compiler, in release, at `c7a3b240`.
+- 2026-12-18: `document-host` is ready for a networked embedder. `PageScript`
+  splits a turn into `run_turn` and `replay`. A fetch address is parsed once, by
+  the WHATWG parser, and the backend is given that parser's serialization: the
+  hand-written reading let `http:/other.test://named.test/` pass as `named.test`
+  while a browser client would have gone to `other.test`.
