@@ -126,17 +126,6 @@ consumer and relay transcripts run through it and match the native one.
   reach one endpoint per channel, and `CarrierRequestBody::Open` has no route.
 - A relay runs one call at a time, so a guest that computes up to its budget
   holds up the calls behind it, whichever guest they are for.
-- No host gives a script the network. Turnstone passes no `NetFetcher` and an
-  empty origin list (`src/mod_projects.rs`, `mod_projects/page.rs`), so a mod
-  granted `network` links `net` and every fetch is refused. Closing it needs:
-  - Turns off the UI thread. Turnstone runs `turn` and `turn_page` on it, so a
-    fetch would freeze the window for up to `Quota::fetch_wait`. `PageScript`
-    now has the split this needs: `run_turn` over its copy, on any thread, and
-    `replay` onto the live page.
-  - A `NetFetcher` over netfetcher with credentials omitted, limits from
-    `BrowserClientLimits`, and none when `TURNSTONE_OFFLINE` is set. It checks
-    every redirect hop with `host_in_origins`, now public; `document-host`
-    checks only the first address.
 - Parser documents and command payloads are still sealed bytes inside typed WIT
   (`parsed.document`; command-surfaces D24).
 - The conformance interface `script-witgen` is checked against has no async
@@ -196,3 +185,11 @@ consumer and relay transcripts run through it and match the native one.
   the WHATWG parser, and the backend is given that parser's serialization: the
   hand-written reading let `http:/other.test://named.test/` pass as `named.test`
   while a browser client would have gone to `other.test`.
+- 2026-12-18: Turnstone gives its mods the network (`1f73bfa4`). Each turn runs on a
+  thread of its own, and the window's thread only replays a page turn. Its
+  `NetFetcher` is netfetcher with credentials omitted, `BrowserClientLimits`'
+  resource limits, and `host_in_origins` on every redirect hop;
+  `TURNSTONE_OFFLINE` refuses and counts. Driven in the real app off-screen on
+  Linux (`scenarios/mod_projects_network.scn`): a fetched heading reached an open
+  page, a redirect to an unnamed site was refused, and the settings pane opened
+  while a slow site was still answering.

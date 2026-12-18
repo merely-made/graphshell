@@ -1049,3 +1049,7 @@ None open.
 - 2026-11-26: MP7b met (Findings 19, Turnstone `f4445991`). MP7c is next.
 - 2026-11-26: MP7c surveyed (Findings 20); D60 to D63 ruled.
 - 2026-11-26: MP7c met (Findings 21, Turnstone `984daa2c`). Every phase is met; the plan has landed.
+- 2026-12-18: a mod's network grant now reaches the network in Turnstone (Turnstone `1f73bfa4`; see the Wasm
+  components plan). Chosen in the building and not yet put to Mark: the grant records the sites
+  `mod.toml` named when it was given and lapses when the manifest names another; revoking it ends a
+  fetch under way; fixtures run without a network; a mod runs one turn at a time.
