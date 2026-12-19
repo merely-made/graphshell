@@ -1984,6 +1984,30 @@ source = "design_docs/archive_docs/2026-11-14/2026-06-23_node_body_face_model_pl
 archived = true
 summary = "Per-node overrides key by member Uuid and are pruned when the member leaves; a reused slot starts clean."
 
+[decisions."pane-workspace D1"]
+title = "A configurable workspace runtime (Mark, 2026-12-19)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Provide a configurable runtime built from independently usable parts"
+draws_on = ["turnstone:graphshell-synthesis D6", "turnstone:graphshell-synthesis D36"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D2"]
+title = "Cheap identity for navigable children (Mark, 2026-12-19)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "panes"
+summary = "Preserve identity through tear-out on condition that dormant identities stay cheap"
+draws_on = ["pane-workspace D1", "turnstone:graphshell-synthesis D9"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D3"]
+title = "Access belongs to the source (Mark, 2026-12-19)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "panes"
+summary = "Bind compatible views to admitted sources instead of making a pane kind for each access mode"
+draws_on = ["pane-workspace D1", "turnstone:graphshell-synthesis D32"]
+plans = ["pane-workspace"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"

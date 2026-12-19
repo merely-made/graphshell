@@ -418,6 +418,12 @@ claims that the four design studies ship.
 
 ## Boundaries
 
+The [pane workspace](2026-12-19_pane_workspace_plan.md) W0–W3 supplies
+the host context in which panes publish and resolve these offers. C1a
+and C6a here define the binding and coordination semantics, including
+subjects outside panes. An application can use the command contracts
+without taking the workspace runtime.
+
 The [hosting contract](../technical_architecture/2026-12-06_hosting_contract.md)
 governs nested sessions, disclosure and authority. The
 [command packs plan](2026-11-24_command_packs_plan.md) governs manifests,

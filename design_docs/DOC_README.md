@@ -31,6 +31,8 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Implementation strategy (`graphshell_docs/implementation_strategy/`)
 
+- [Pane workspace](graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md): **plan, 2026-12-19**. Configurable workspace runtime and independently usable parts, cheap navigable pane identities subject to measurement, source capabilities and coordinated views. Turnstone owns browser adoption.
+
 - [virtualized_editor_plan](graphshell_docs/implementation_strategy/2026-07-09_virtualized_editor_plan.md): **partly built**; Knot's editor over Cambium's arrangement and Sprigging's `VirtualWindow`. Editable folds and live editing are open.
 - [appearance_plan](graphshell_docs/implementation_strategy/2026-10-28_appearance_plan.md): **backlog cut 2026-10-28**; Tabard themes and typography.
 - [device_pairing_plan](graphshell_docs/implementation_strategy/2026-10-28_device_pairing_plan.md): **backlog cut 2026-10-28**; pairing by key.
