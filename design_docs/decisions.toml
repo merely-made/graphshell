@@ -2008,6 +2008,38 @@ summary = "Bind compatible views to admitted sources instead of making a pane ki
 draws_on = ["pane-workspace D1", "turnstone:graphshell-synthesis D32"]
 plans = ["pane-workspace"]
 
+[decisions."pane-workspace D4"]
+title = "Author workflows as well as surfaces (Mark, 2026-12-19)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Author typed workflows while operation owners validate and execute them"
+draws_on = ["command-surfaces D15", "command-surfaces D24", "pane-workspace D1"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D5"]
+title = "Both customization and project authoring (Mark, 2026-12-19)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Keep personal overrides separate from authoring and distributing an application project"
+draws_on = ["command-surfaces D12", "command-surfaces D18", "command-surfaces D19", "command-surfaces D20"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D6"]
+title = "One runner (Mark, 2026-12-19)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Run the same application through one Graphshell implementation in branded and general hosts"
+draws_on = ["pane-workspace D1", "turnstone:graphshell-synthesis D36"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D7"]
+title = "Inspect before activating code (Mark, 2026-12-19)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Open a declarative application root rather than running a startup mod to discover the application"
+draws_on = ["command-surfaces D18", "pane-workspace D4", "pane-workspace D6"]
+plans = ["pane-workspace"]
+
 [decisions."platform-qualification D1"]
 title = "Contextual navigation keeps every visit and branch (Mark, 2026-12-03)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_platform_qualification_plan.md"

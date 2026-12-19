@@ -1080,6 +1080,13 @@ one with a visible reason. Retire callbacks, subscriptions and captures from
 the replaced generation. Revalidate saved placements on restart. Keep a
 host-owned route to disable a broken customization before loading it again.
 
+**Application boundary.** [Graphshell applications W7–W8](2026-12-19_pane_workspace_plan.md#w7-run-an-authored-application)
+use this portable environment as the interface graph of a launchable
+application. This plan owns command, contribution, workflow and export
+semantics. The workspace runner resolves entry points and requirements,
+activates the result and exposes the running application for inspection.
+An exported toolbar or saved layout need not be an application.
+
 **Portable definitions.** Export a command, custom icon, binding profile,
 widget, toolbar, replacement menu, context provider, linked surfaces or
 a whole environment. List the selected roots, referenced definitions and

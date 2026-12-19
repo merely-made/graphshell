@@ -1,8 +1,10 @@
-# The Graphshell pane workspace
+# Graphshell applications and the pane workspace
 
 **Status: plan, 2026-12-19.** The pieces below exist in several
-owners. The combined workspace has not shipped. W0–W6 name capabilities
-and checks, not a build order.
+owners. The combined workspace has not shipped. W0–W8 name capabilities
+and checks, not a build order. D4–D7 add application authoring and a shared
+runner to the configurable workspace. These are design decisions, not
+implemented launch or packaging support.
 
 A pane gives a person somewhere to work on a subject. It can show a
 document, arrange other panes, project data, or bring in an application.
@@ -16,7 +18,10 @@ and retirement of the imported app. This one owns the common behavior
 that both of Turnstone's implementations currently supply in part.
 Graphshell is still a library. Its use does not require launching a
 second application, connecting to Djinn or running a browser. The two-way
-review is recorded in Turnstone as graphshell-synthesis D44.
+review is recorded in Turnstone as graphshell-synthesis D44. See
+[W7](#w7-run-an-authored-application) for the common launch path and
+[W8](#w8-author-inspect-fork-and-distribute-a-working-application) for
+editing the running application.
 
 ## Decisions
 
@@ -44,6 +49,34 @@ review is recorded in Turnstone as graphshell-synthesis D44.
 
   Links: area panes · draws on pane-workspace D1, turnstone:graphshell-synthesis D32 · plans pane-workspace W2 · summary Bind compatible views to admitted sources instead of making a pane kind for each access mode
 
+- **D4. Author workflows as well as surfaces (Mark, 2026-12-19).**
+  Refines W3. “Author workflows as well as presentation (Recommended). Connect typed operations, results and failure paths; the browser owner still validates and executes each operation.”
+  A definition may describe control flow. It cannot declare a successful
+  result for a service, change its grant or bypass its reducer.
+
+  Links: area The stack · draws on pane-workspace D1, command-surfaces D15, command-surfaces D24 · plans pane-workspace W7 · summary Author typed workflows while operation owners validate and execute them
+
+- **D5. Both customization and project authoring (Mark, 2026-12-19).**
+  Applies the existing ownership rule to whole applications.
+  “Both personal customization and app authoring (Recommended). Edit the installed experience through overrides, or explicitly open or fork the application project and build a distributable definition.”
+
+  Links: area The stack · draws on command-surfaces D12, command-surfaces D18, command-surfaces D19, command-surfaces D20 · plans pane-workspace W8 · summary Keep personal overrides separate from authoring and distributing an application project
+
+- **D6. One runner (Mark, 2026-12-19).** Refines D1. “they should be the same thing regardless, right? isn't that what a reference browser for the stack should be: an exercising of the stack components?”
+  On the clarified choice: “Yes, one runner (Recommended). Turnstone and an equivalent general host run the same definition through the same path. A branded build can bundle the providers.”
+  The runner is shared library behavior. A separate Graphshell product
+  or a resident is not required. Callers may still use W0 parts alone.
+
+  Links: area The stack · draws on pane-workspace D1, turnstone:graphshell-synthesis D36 · plans pane-workspace W7 · summary Run the same application through one Graphshell implementation in branded and general hosts
+
+- **D7. Inspect before activating code (Mark, 2026-12-19).** New.
+  “An inspectable application definition (Recommended). Graphshell assembles it. Mods can add behavior, including startup workflows, through declared interfaces.”
+  This is a choice about who assembles the application. Native linking,
+  component instantiation and script interpretation remain implementation
+  choices for individual contributions.
+
+  Links: area The stack · draws on pane-workspace D6, pane-workspace D4, command-surfaces D18 · plans pane-workspace W7 · summary Open a declarative application root rather than running a startup mod to discover the application
+
 ## Boundaries
 
 This work belongs in the **host** workspace. Extend the existing owners
@@ -54,16 +87,43 @@ Cambium may consume contracts; it must never depend on this host code.
 | Owner | Responsibility |
 | --- | --- |
 | Mere and each source owner | Domain facts, RDF and queries, authoritative revisions, disclosure and acceptance of writes. A local graph, a document and a carried projection need different adapters. |
-| Graphshell | Bind a pane to a source and projection, resolve what it follows, coordinate views, route commands and preserve the relationships when placement changes. Use Incipit for semantic arrangements and Platen for their tiled projection. |
+| Graphshell | Inspect, resolve and run the application definition. Bind a pane to a source and projection, resolve what it follows, coordinate views, route commands and preserve the relationships when placement changes. Use Incipit for semantic arrangements and Platen for their tiled projection. |
 | Cambium | Window and surface lifecycle, docking and split mechanics, control layout, event delivery, focus traversal, IME and accessibility. Receives a placement and returns interaction events. |
 | Genet and Scenograph | Document layout and presentation, and scene layout and presentation respectively. The host supplies content slots. Graphshell's Cartography supplies graph-specific inputs. See the [engine plan](../../scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md). |
-| Application | Choose the sources, tools, initial arrangements, settings, command meanings and access policies. Supply platform services. An application can use a subset of the tools. |
+| Application definition | Choose entries, requirements, initial arrangements, tools, commands, workflows, recipes and editable defaults. |
+| Host and providers | Supply platform services, protected controls, implementations and authority checks. Preserve the actual owner of every operation. |
 
 The [hosting contract](../technical_architecture/2026-12-06_hosting_contract.md)
 still governs guests. A pane is a local context, not a protocol session.
 A retained Cambium subtree and a projection over a carrier can both occupy
 a pane. Whether one mounting contract can implement the other remains open
 there. Nesting a Workbench does not re-export a guest or delegate a grant.
+
+### What a mod supplies
+
+Use the stack vocabulary in `mere/design_docs/TERMINOLOGY.md`, “In-product vocabulary”.
+A **pack** bundles data or scripts such as commands. A **mod** is the
+deeper extension unit, including native code compiled into a host and
+Wasm components. The loader also admits Lua packs. Its type names are
+not an application taxonomy.
+
+| Question | Where to look |
+| --- | --- |
+| What do I install or build in? | A pack or mod and its declared dependencies, implementation, compatibility and requested capabilities. |
+| What does it add? | A contribution. One bundle may declare several. A pane, pane adapter, presentation, servitor and command are different contributions. |
+| Who can supply this operation or reading **now**? | An admitted provider with a live offer for this subject. It might be compiled in, loaded or reached through a session. A presentation can come from a reader or a running surface producer. |
+| What starts together and how are the parts connected? | The application definition. It names requirements and binds contributions. A saved workspace records one use of it. |
+
+Use [the existing manifest](../../../host/crates/script/document-host/src/mod_loader/loader/types.rs)
+for `provides` and `requires` (dependencies) and
+[`contributes`](../../../host/crates/script/document-host/src/mod_loader/loader/contributes.rs)
+for the user-facing additions. The
+[command plan](2026-12-14_command_surfaces_plan.md#c7-package-admission-and-lifecycle)
+extends and validates the contribution vocabulary. A dependency name is
+neither an offer nor a grant. A remote producer can satisfy a role without
+installing the producer's application locally. One application can both
+consume a guest and offer a projection of its own under the
+[hosting contract](../technical_architecture/2026-12-06_hosting_contract.md).
 
 ## What a pane describes
 
@@ -297,7 +357,7 @@ Use Cambium for controls and Scenograph for general placement and picks.
 | --- | --- |
 | Map, Overview, Resource neighborhood, Roster, Inspect, Arrange | Admitted readings, relationships, query and arrangement offers, presentation recipes and action targets |
 | Workbench and content mounts | Compatible producer, source binding, content lifecycle and commands; the application chooses the reading treatment |
-| Trail, Overmap, Settings and Transcript | Access and lineage rows, settings and interaction contributions. The application decides what to retain, expose, open or recover. |
+| History and memory views, Overmap, Settings and Transcript | Access and lineage rows, settings and interaction contributions. The application decides what to retain, expose, open or recover. |
 | Contributed pane, mod, command pack or block | Typed registration, admitted operations, readiness, suspension and loss. Keep the concrete editor and the product's install, consent and execution policies with their owners. |
 
 **Done when:** the standard views compile and operate without Turnstone
@@ -325,7 +385,170 @@ feature combinations without depending on the old port. The product's
 release tests remain in Turnstone. Passing a library test cannot close a
 desktop, web, Companion or site viewer obligation.
 
+### W7. Run an authored application
+
+A Graphshell application is a named, versioned composition that can be
+opened, inspected and run. The definition is a required input, not a
+workspace theme loaded after a product has already assembled itself.
+It may be bundled with its providers. It is not a new Wasm world or a
+special mod with the power to construct a private workspace.
+
+**One entry path (D6–D7).** A host supplies the selected definition,
+requested entry, platform services, provider inventory, policy and local
+bindings to the same library runner. A branded executable may choose the
+definition and bundle compatible providers. A general host may select
+them at open. Keep host adapters for native and web. Neither adapter
+owns a second path for composing its preferred application. The runner
+knows the contracts, never the name Turnstone.
+
+**Definition and instance.** Reuse the roots and typed references of
+[C7 portable environments](2026-12-14_command_surfaces_plan.md#c7-package-admission-and-lifecycle).
+A layout answers where to put things. An application additionally says
+how to start, which roles to fill and what its operations mean together.
+Keep the following data distinct, even when the same editor shows it all.
+These are responsibilities of existing records and proposed extensions,
+not a file format or another mod loader.
+
+| Record | Contents | Lifetime |
+| --- | --- | --- |
+| Application root | Stable application ID, definition revision, compatible host contracts, named entry points with typed inputs and workspace roots | Versioned product definition |
+| Requirements | Role IDs, compatible contracts and versions, required or optional per entry, selected contributions, declared alternatives and unavailable behavior | Versioned references, not a second copy of provider manifests |
+| Interface graph | Pane and tool definitions, arrangement templates, local binding slots, projections, tier rules, coordination links, command bindings and scoped defaults | Authored definitions addressable by stable key |
+| Effective application | Selected definition revision plus applicable personal, application, view and device settings, with provenance | Derived locally. Clearing an override reveals its current parent. |
+| Running instance | Bound source and provider generations, admitted offers, current workspace and in-flight invocations | Local to this run. W6 restores only eligible state, then binds again. |
+
+**Inspect before activation.** Read the root and referenced declarations
+as data before invoking an application factory, loading a guest or running
+a startup command. Make the entry points, sources, demands, workflows,
+dependencies and missing roles inspectable in this state. Check versions,
+references, types, mandatory roles, prohibited cycles and reserved surfaces.
+A compiled-in provider can declare its contract without starting it.
+
+**Activation.** Admit and instantiate the selected providers only after
+preflight. Match their actual offers against the declarations before
+publishing the workspace. Resolve the requested entry, adopt any eligible
+saved state, then dispatch only its declared startup work. Use
+[target admission](../../../host/crates/script/mod-targets/src/lib.rs)
+and the actual host inventory. A manifest entry or a planned target is
+not availability. Do not change suppliers across a permission boundary
+on failure. A missing optional role stays visible and repairable. A
+missing requirement blocks its dependent entry with a reason. A bad
+update leaves the last working definition usable. A cold start without
+a valid definition reaches host recovery, not an invisible duplicate
+application.
+
+Resolve live offers again on use. Replacement retires the old generation's
+bindings, callbacks and subscriptions. Reject obsolete results and preserve
+drafts. Reloading the interface must not replay startup effects or apply a
+completed edit twice. Use existing migration and custody rules for the
+data being opened. Changes to definitions do not migrate domain data by
+implication.
+
+**Workflow dispatch (D4).** Use [C2](2026-12-14_command_surfaces_plan.md#c2-presets-composition-and-completion)
+and [C8](2026-12-14_command_surfaces_plan.md#c8-nested-programs-and-their-spaces)
+for typed commands and programs. The runner selects an admitted offer,
+captures the target and invocation identity, and passes the request to
+the owner. The owner validates it, performs any effects and reports an
+outcome. A deferred operation stays pending until correlated completion.
+Only a validated result may feed the next step. Keep refusal, cancellation,
+stale binding and unavailable provider distinct. A failed later step
+cannot silently undo an earlier external effect. Make partial progress
+and any safe retry explicit. A recomputed view is not a trigger.
+
+Use one dispatch path for a shipped binding, a user replacement and a
+program invoking the same operation. Preserve who actually invoked it,
+confirmation requirements and per-step authority. Declarative startup
+does not confer user activation. Keep primary navigation, trust and
+permission surfaces, caption controls and recovery with the host under
+command-surfaces D19–D20.
+
+**Contrast with a mod.** A project can depend on a mod that offers
+a viewer, a parser or an application command. Replacing that provider
+with a compatible one changes the implementation. Editing which pane
+uses the viewer and which command opens it changes the application.
+Neither change requires the other. Do not start a root mod to discover
+the workspace or treat the application as a fourth component world.
+
+**Done when:** run one revision in a branded host and a general host
+with equivalent providers, grants, settings and inputs. Compare resolved
+roles, entry, workspace, commands, targets and observable outcomes, not
+pixel identity. Change a binding and a multi-step workflow in the
+definition alone; both hosts follow the change. With a different provider
+inventory, explain exactly which requirements fail and which views still
+work. Reject an invalid root before invoking any app-specific code.
+Exercise a pending operation, revocation, late completion and failed
+reload. Detect a planted host-only default, an undeclared contribution
+and a startup effect replay. Opening the definition for inspection must
+work even if none of its executable dependencies can run.
+
+### W8. Author, inspect, fork and distribute a working application
+
+**Inspect the application from inside itself.** Expose the interface
+graph as a workspace source. In the same tools, trace a visible object to
+its definition, contribution, selected provider and effective setting.
+Keep authored edges separate from live readings. Inspect without firing
+the object, freeze the editing target by identity and revision, and
+preview in an isolated draft. An editor can describe and rearrange itself;
+reject a feedback cycle through its own binding. Apply only after validating
+the candidate graph. Keep undo and the host's disable/reset path available
+even if the edited tool disappears.
+
+[Command surfaces C3, C6a and C7](2026-12-14_command_surfaces_plan.md#c3-library-settings-and-binding-resolution)
+own scopes, editing and export. Preserve the owner of every definition.
+Reopening a project changed elsewhere surfaces a conflict instead of
+overwriting it. A release carries selected definitions and dependency
+references. Review local slots, missing providers and authority requests
+when opening it. A fork cannot inherit the original's grants, profile,
+installed identity, trust indications or publisher authority.
+
+| Editing choice | Write target | Result |
+| --- | --- | --- |
+| Customize my installation | The selected settings layer or personal definition in Mere | An override relative to a stable definition ID, reversible without changing the shipped project |
+| Open the application project | Explicitly opened, writable, tracked TOML and assets, checked against the revision read | A reviewable source change. The visual editor and text editor operate on the same definitions. |
+| Fork | A new project identity with recorded ancestry and a chosen set of portable dependencies | An independently editable application; bind private inputs and request permissions afresh |
+
+Inspect must work on the definition itself as well as the running
+instance. Use the standard panes: Roster lists declarations, Map shows
+relationships and Inspect follows one binding from authored intent to
+its live target or reason for refusal. Switching from a control to its
+definition must not invoke it. These are views of the same application,
+not separately maintained introspection data.
+
+Use the existing project change tracking for declarative sources too.
+Opening or editing a definition should not require a Rust compiler.
+Validate and package a specific revision with its reachable definitions,
+assets, compatible provider requirements and migrations. Code changes
+still use the corresponding native, component or script build and review
+path. Keep the compiled or packaged representation derived. Do not create
+three writable copies in TOML, Mere and the loaded workspace.
+
+On upgrade, reapply compatible overrides by stable key. Surface conflicts
+and unavailable dependencies for repair. Preserve unsaved work and
+the prior usable revision if validation or rebinding fails. A preview
+cannot grant capabilities or fire the live workflow being edited.
+
+**Done when:** use the running application to trace and edit a command
+and its view. Recover from hiding the editing surface. Cancel one preview
+and apply another; reload with a local override, upgrade the base and
+clear the override. Edit the project from a second editor and detect the
+conflict. Fork, package and open the fork on a clean host. Inspect the
+export for private subjects, intent tokens, profile data and credentials.
+Remove a provider and recover it without rewriting the definition.
+Verify a project-only change works with the same executable.
+
 ## Findings
+
+- 2026-12-19: The [loader](../../../host/crates/script/document-host/src/mod_loader/loader/types.rs)
+  distinguishes Native, Wasm and Lua; the [mod project kind](../../../host/crates/script/mod-host/src/kind.rs)
+  selects a document script, parser or viewer component world. These are
+  different axes. [Target admission](../../../host/crates/script/mod-targets/src/lib.rs)
+  distinguishes allowed, planned and refused. Compiling a web host does
+  not prove it can run a given guest.
+- 2026-12-19: [`app-core`](../../../host/crates/script/app-host/src/lib.rs)
+  carries action requests to a host sink. It does not declare the product,
+  open its workspace or own its permissions. Command surfaces C7 already
+  covers portable environments. Reuse that definition graph and its
+  lifecycle checks rather than building a second extension system.
 
 Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
@@ -369,3 +592,6 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
 - 2026-12-19: D1–D3 recorded and the library and product responsibilities
   mapped. W0–W6 are open. D2's cost condition has not been measured.
+- 2026-12-19: D4–D7 add the application definition, common runner and
+  authoring contract. W7 and W8 are open. Turnstone owns its application
+  project and the cross-host browser checks.
