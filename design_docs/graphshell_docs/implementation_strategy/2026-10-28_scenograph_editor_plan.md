@@ -1,5 +1,10 @@
 # Scenograph Editor Plan
 
+**Ownership, 2026-12-19.** The [Scenograph engine plan](../../scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md)
+separates rule validation and draft transformations from Cambium's panels
+and undo history. Graphshell still binds the editor to the local or remote
+source. The proposed split does not change any saved draft or grant.
+
 **Status:** 2026-10-28: cut from `2026-10-07_scenograph_editor_plan.md`, archived in `archive_docs/2026-10-28/`. Done: one history in Cambium and saves into the mere session (E1, E2, E2b), canvas pan, select and context menu (C1), options declared as data with rows built from the declaration (E3 to E5), the command home moved to Hest (C2), the swatch grid (S1), the first declarative presentation-rule slice (R1), the rule runner built (R2), the graph grammar's attention, seed, Partition, Sets, Mosaic and territory scenes, and read-only inspector and Forme drafts in Graphshell. Open: landing and adopting R2, linked swatches (S2), viewer backdrops (B1), primitive editor writes, headed qualification of every delivered draft, and the mapped-not-opened areas.
 
 **For:** the editor surfaces Scenograph's authored scenes stand on, built in Graphshell's projection editor first. The lane was opened by Mark on 2026-10-07 ("wallpapers, props, canvas editor, node/edge/field style editors, scripting") and carries the balaur review's rulings A (generic history in Cambium) and B (options declared as data); ruling E is the dynamics plan's. Product direction lives in the cross-app design language record (`2026-08-23_projection_scenes_and_graph_native_platform.md`, section 9); the Codex handoff `archive_docs/2026-12-06/2026-10-09_scenograph_codex_handoff.md` hands over S2, B1 and the dynamics slot.

@@ -1,0 +1,302 @@
+# Scenograph as a layout and presentation engine
+
+**Status: plan, 2026-12-19.** D1 to D5 settle what the engine does. The
+repository split and the shared view runtime are proposed, not landed.
+This is the cross-repository record until Scenograph has its own home.
+
+Give a host a placed scene and it should be able to display it, move through
+it and pick what is under the pointer without constructing a graph. Give it
+a document instead and Genet should be able to do the same without knowing
+about scene layout. A host can put either one inside the other.
+
+## Decisions
+
+- **D1. Layout and presentation (Mark, 2026-12-19).** Refines the repository
+  split. “Okay, let's go with the second. Let's see what that looks like.”
+  The second option gives Scenograph its own repository as a peer of Genet,
+  the six crates below, and the general canvas: camera, interaction and
+  conversion to paint. Cartography becomes the graph adapter. The first
+  option would have left presentation in each host. Curation stays a small
+  contract with its existing imports and wire format; its home changes.
+
+  Links: area The stack · amends cambium-split D2, cambium-split D3 · summary Scenograph owns scene layout and presentation independently of Graphshell and Cambium
+
+- **D2. Content (Mark, 2026-12-19).** New.
+  “Host-supplied content (Recommended). Scenograph paints standard marks and places content slots. A host supplies Genet for document-backed content.”
+
+  Links: area The stack · draws on scenograph-engine D1, primitive-representations D19, hosting-relay D1 · summary Hosts fill scene slots and supply Genet for document content
+
+- **D3. Motion (Mark, 2026-12-19).** New.
+  “Optional Scenograph adapter (Recommended). Bind instances, holds and motion to Seiche once; Graphshell supplies graph-specific inputs.”
+
+  Links: area The stack · draws on scenograph-engine D1 · summary One optional Scenograph adapter binds scene instances to Seiche
+
+- **D4. Pin scope (Mark, 2026-12-19).** Refines source-wide pinning.
+  “Offer both (Recommended). Pin this occurrence or all appearances. Existing pins stay source-wide.”
+
+  Links: area The stack · draws on scenograph-engine D3 · summary Offer occurrence and source pins while preserving old source pins
+
+- **D5. Pin precedence (Mark, 2026-12-19).** New.
+  “Specific pin wins (Recommended). Keep the source pin beneath it. Removing the specific pin restores the source position.”
+
+  Links: area The stack · draws on scenograph-engine D4 · summary An occurrence pin overrides and preserves the underlying source pin
+
+## Who owns what
+
+The arrows here describe a frame, not Cargo dependencies. An application
+can call either engine directly. Even a Graphshell relay can use the scene
+contract without taking the renderer.
+
+```text
+local recipe + occurrences → compile → score → solve ─┐
+remote snapshot + accepted diffs ─────────────────────┤
+                                                      ▼
+         Seiche ⇄ optional motion adapter ⇄ Scenograph view
+                                                │     ⇅ slots and input
+                                    marks, clips│    host ⇄ Genet
+                                                ▼     │     or another view
+                                     ordered paint + child surfaces
+                                                ▼
+                                    Netrender on the host's device
+```
+
+| Target home | What belongs there |
+| --- | --- |
+| Scenograph, from Graphshell `crates/` | `sceno`: spaces, footprints, scores and scenes. `scenotime`: epochs, diffs, picking, transitions and traces. `sceno-backdrops`: disclosed geometry. `curation`: subgraph specifications and fold records, not query execution. |
+| Scenograph, from `cambium/crates/cambium/scenes/` | `scenograph`: definitions, readings, classes, marks, rule resolution and draft transformations. `scenomise`: validation, compilation, solver registry, arrangements, relation routing, facets and refresh. |
+| Scenograph, shared view | Camera math, fitting, culling, representation choice, label placement, relation attachments, standard mark paint, spatial navigation, selection and drag geometry. Optional Seiche binding. The engine owns the visible result of these choices for a frame. |
+| Graphshell | Incipit graph identity and workbench arrangements; Cartography's graph walks, signals, graph-specific styling and mappings; Mere-view and other application views. Chirograph offers and intents, client, endpoint, carrier, session, grants and resource resolution. |
+| Cambium | Swatch, table and editor controls, focus traversal, accessibility publication, clipboard, history, panels, Rootstock producers, platform event delivery and surface lifetime. A table's reading and row placement are scene work; its sortable header is a control. |
+| Turnstone | Which graph, recipe and panes to show, browser commands, link navigation, shared selection policy, saved view choices and restoration. |
+| Genet and Netrender | Genet computes CSS boxes, line breaks and fragments within its allocation. Netrender draws and composites. The embedding host supplies the device, queue, surfaces, clocks and redraw scheduling. |
+
+### The actual cuts
+
+Keep the six packages independently usable. The projection wire requires
+`sceno` and `scenotime`, not a dependency on the view, an editor, a GPU or
+physics. Keep `incipit::curation` as a re-export of the same types. Preserve
+fold migration and version refusal, `Score::received`, saved recipe and
+arrangement IDs, snapshots and typed WIT conversions. Change the source of
+each package once per consumer graph. Two copies with equal names and
+versions still produce different Rust types.
+
+Split [Cartography](../../../host/crates/canvas/cartography/src/canvas.rs)
+by inputs, not by file name:
+
+| Existing code | Move to the engine | Keep with the caller |
+| --- | --- | --- |
+| `adapters/score.rs`, `canvas/strategy.rs`, `canvas/projection_marks.rs` | Per-occurrence measurement and binding of the compiled result | `NodeKey` lookup, graph channels, source disclosure and persistence |
+| `canvas/scene_paint.rs`, `board_camera.rs`, `board_scene.rs`, `node_billboard.rs` | View transforms and inverses, fixed-size versus world-size items, clipping, occlusion, attachments and paint order | Which graph channel supplies lift, which face or resource to show, browser overlays |
+| `canvas/frame/render_loop.rs` and `frame/gnode.rs` | Visible instances, standard shapes, lines, regions, labels and ordered content slots | Retained Genet document, image lookup, product-specific faces and host texture registration |
+| `canvas/physics_board.rs`, `roles`, `seiche_bridge.rs` | Item-to-body mapping, holds, anchored return, sampling and cancellation | Graph-derived forces' inputs, action permissions, transport and device provision |
+| Mere-view `layout.rs`, Cambium `graph_canvas/label_layout.rs` | Separation and label clearance over measured instances | Widget bounds, label content, control events and accessible names |
+
+In Cambium, split the optional `scenomise::authoring` reducer from its
+`Workbench` and `backstep::History`. Keep rule drafts and validation in
+Scenograph; let Cambium wrap them with the undo and save workflow now in
+`scenograph::presentation::editor`. The [editor plan](../../graphshell_docs/implementation_strategy/2026-10-28_scenograph_editor_plan.md)
+still governs editing. An editor gesture must remain one undoable edit.
+The optional `script-engine-api` interface is a value evaluator, distinct
+from embedding Genet documents. Check the `script-didge` test edge too;
+a concrete backend test that would import a consumer belongs with that
+integration. Check optional, development, build and target-specific edges.
+
+## A frame in the proposed engine
+
+The API names below are illustrative, not compile-ready. Reuse
+`CompiledProjection`, `SceneSnapshot`, `SceneDiff` and `SceneEpoch`. A
+host can bind a compiled local projection, or present an accepted remote
+snapshot directly. A remote viewer must not need the producer's dataset
+or run a second layout to recover its positions.
+
+Keep the [client's existing transaction](../../../crates/graphshell-client/src/lib.rs):
+`ClientState::apply_snapshot` and `apply_diff` admit the scene, its
+presentation and resource changes together. The view sees the committed
+result. It must not apply the raw scene half ahead of the session.
+
+```rust
+struct ItemRef { view: ViewId, epoch: SceneEpoch, instance: InstanceId }
+struct FrameStamp { view: ViewId, epoch: SceneEpoch, revision: Revision, frame: FrameId }
+struct Slot {
+    item: ItemRef, content: ContentKey, allocation: Rect,
+    local_to_view: Transform, clip: ClipId, generation: BindingGeneration,
+}
+enum Layer { Marks(Vec<PaintCmd>), Content(Slot) }
+struct PresentedFrame {
+    stamp: FrameStamp, layers: Vec<Layer>, hits: HitIndex,
+    semantics: Vec<SemanticItem>, next_wake: Option<Wake>,
+}
+```
+
+**Identity.** A source can occur twice. Carry the dataset's
+`occurrence_id` through the compiler's existing maps in both directions.
+An instance is a slot in an epoch, not a durable graph ID. A view is one
+mount lifetime, not the source it displays. A camera move or sampled motion
+can change the frame without changing the scene revision. Keep a separate
+generation for replacing content in a still-live slot. Rebind across a
+recompile by qualified occurrence identity where it survives; retire an
+unmatched instance instead of assigning it to another occurrence of the
+same source.
+
+**Size.** Resolve the mark before asking for measurements. Use the existing
+extent contract per arrangement and mark. The host reports dimensions in
+the requested local space, not device pixels after camera zoom.
+
+| Extent | Exchange | When text, an image or a font changes |
+| --- | --- | --- |
+| Measured | Ask for the representation's size under explicit width/height constraints. Write its footprint on the score item. | Measure that occurrence again. Re-solve the affected arrangement if its footprint changed. |
+| Assigned | The arrangement supplies the rectangle. Lay the child out inside it. | Reflow and repaint the child. Its preferred size cannot grow the assigned cell. |
+| Encoded | Respect the data-controlled dimension; constrain measurement on the other axis. | Preserve the encoded axis. Only an actual change of a solver input invalidates placement. |
+
+An assigned width can determine a measured height. Break a cyclic size
+request at the enclosing constraints and report the unresolved axis; never
+oscillate between two layouts on redraw. An endpoint's published geometry
+is authoritative for that scene. A viewer with different fonts fits the
+content inside the offered footprint. It cannot silently repack the source.
+
+**Motion.** The solved position is the arrangement's target. The optional
+adapter maps each live instance to a Seiche body, with separate targets,
+roles, holds, encoded axes and disclosed links. Keep pinning, seeding and
+anchored return distinct. Reject a late worker sample after rebind or
+removal. Ship neither simulation handles nor per-tick positions as authored
+data. When disabled, the same view uses solved positions and Scenotime
+transitions. A user committing a move is a separate, authorized operation.
+
+**Projection and paint.** Sample once on the host clock. Compose space,
+motion, camera and slot transforms. Derive visible geometry, relation
+endpoints, label boxes, hit shapes and semantic bounds from that sample.
+Preserve the distinction between a footprint, an explicit hit shape, a
+collider and a face. Keep screen-sized labels and upright cards in their
+declared space. Use the existing Netrender paint vocabulary for marks.
+Interleave host content at its actual layer with its clip; putting every
+child texture on top would break occlusion. Publish paint, picking and
+semantics together, and route input against the frame actually displayed.
+
+Concretely, the host can fill a content layer with commands or stage a
+same-device texture and emit `PaintCmd::DrawExternalTexture` at the slot.
+Use `paint_list_api::PaintList` for the resulting stream, not a parallel
+renderer protocol. A changed child advances the staged texture generation
+even when the parent geometry stays fixed. See
+`netrender/paint_list_api/src/lib.rs` and
+`cambium/crates/cambium/cambium-rootstock/src/producer.rs`.
+
+**The return path.** A pick identifies a view, instance and local point.
+Use Scenotime's order and fold rules; account for projected or occluded
+geometry before accepting a hit. A child gets coordinates through the same
+inverse transform used for its placement. The host owns focus and capture;
+cancel capture on removal, lapse or replacement. Revalidate the binding,
+revision and offered action before dispatch. A stale pick cannot open a
+different occurrence. Spatial traversal and a keyboard-accessible ordered
+reading must agree on targets even when the picture is unavailable.
+
+### Documents and scenes inside one another
+
+In a document, Genet allocates the embedded region. The host gives
+Scenograph a viewport for that region. In a scene, Scenograph allocates a
+slot and the host gives Genet its local constraints. Both routes return a
+surface or paint, semantic children and invalidation, on the same device.
+Scene `Frame::Flow` constrains arrangement width; it does not make a line
+breaker. Narrative authoring remains Knot's under
+[primitive representations D19](../../graphshell_docs/implementation_strategy/2026-11-14_primitive_representations_plan.md).
+
+For a remote mount, follow the [hosting contract](../../graphshell_docs/technical_architecture/2026-12-06_hosting_contract.md)
+and [relay plan](../../graphshell_docs/implementation_strategy/2026-12-06_hosting_relay_plan.md).
+An instance selects a presentation binding. The host resolves the source's
+live reference in the admitted session. A slot carries local geometry and
+an opaque content key, never a route grant. Losing access retires that
+binding and its input, preserving only still-permitted presentation.
+The host enforces recursion rules. The engine does not open sessions.
+
+## Pinning repeated appearances
+
+The two commands are **Pin this occurrence** and **Pin all appearances**.
+The latter reaches the source's appearances in this score, not every view
+of that source. The inspector must distinguish a direct pin from an
+inherited one. Removing a direct pin can leave the item visibly pinned.
+
+| Saved source pin | Saved occurrence pin | Effective target for this appearance |
+| --- | --- | --- |
+| None | None | Arrangement or applicable motion role |
+| S | None | S |
+| None | P | P |
+| S | P | P. Updating S changes the inherited position, not P. Remove P to reveal the current S. |
+
+**Proposed representation.** Keep the existing source and coordinate on
+`HeldPlacement`. Add an optional qualified occurrence key to the pin and
+the corresponding `ScoreItem`. Absence on a pin means source-wide. Derive
+the key from the owning projection's stable occurrence identity, including
+the cell path for a composed facet; verify the source matches. A raw row
+number, `InstanceId`, pane handle or physics body cannot be saved as that
+key. Without stable identity, report why an occurrence pin cannot be saved;
+never broaden it to the source. Keep the current meaning of seeded and
+anchored placements. D4 and D5 concern pins.
+
+Resolve a matching specific pin before a source pin, independently of
+vector order. Retain both records. An absent occurrence is an unmet pin,
+even if a sibling has the same source. A shadowed source pin is not missing.
+Return the effective hold for each instance to placement, frame fitting,
+Crystal, relaxation, the motion adapter and the hold report. Report a
+constraint conflict rather than silently displacing a pin. Unpin, undo,
+reorder, fold and reopen must not retarget a sibling.
+
+The repository move alone changes no format. Adding occurrence pins is a
+distinct format change. Version it so an older reader cannot ignore the
+selector and accidentally pin every appearance. Read old scores through
+their existing migration. Carry the same placement record through saved
+view state, [citations](../../graphshell_docs/technical_architecture/2026-08-16_shelfmark_format_note.md),
+scene reports and the [typed WIT boundary](../../../crates/graphshell-endpoint/wit/world.wit).
+Negotiate or refuse an unsupported representation. Use a complete snapshot
+when a changed hold report cannot be represented by a diff.
+
+## Feature targets and done-conditions
+
+These describe the completed boundary, not a build order.
+
+| Target | Done when |
+| --- | --- |
+| Independent packages | Contract-only, headless layout and interactive view builds work independently. A host without a graph or document engine draws and picks a disclosed scene. Contract consumers resolve one identity per moved crate and pull in neither host. Native and wasm consumers read old fixtures and reject incompatible versions. |
+| One presentation path | Turnstone Map, remote boards, Mere-view and Cambium swatches use the same view geometry. Two occurrences of one source can have different marks, non-square sizes, focus, holds and hit targets. Reordering them, deleting one, then receiving its old click or measurement never targets the survivor. |
+| Pin scope | Keep the existing two-instance source-pin test. In both edit orders put a different pin on one occurrence, change the source pin, reorder, round-trip through save and WIT, then remove the override. The sibling follows the source throughout. The released item returns to the latest source position. A missing occurrence reports unmet and an old reader refuses an unsupported selector. |
+| Nested content | Both embedding directions work, including a scene inside a document slot on another scene. Check assigned versus measured reflow, pan versus page zoom, clipping, capture loss, keyboard traversal, stale callbacks and denied mounts. A denied child cannot draw stale pixels or receive input. |
+| Motion and depth | Seiche on and off preserve identity, saved targets and authored coordinates. Check pin, release, pause, restore and stale samples. The [depth plan](../../graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md) keeps view lift separate from elevation. Flat and spatial picks agree with visible geometry, including tilted billboards and terrain occlusion. |
+| Host parity | The portable application and its native and web hosts retain saved views, edits, projection offers and input behavior. Compare actual painted bounds, picks and accessibility bounds at multiple scales. A deliberately stale or shifted target must fail the check. |
+
+## Findings
+
+**2026-12-19.** The [scene contract](../../../crates/sceno/src/scene.rs)
+already separates a source from its instances.
+`cambium/crates/cambium/scenes/scenomise/src/projection.rs` retains
+occurrence maps but `projection/compilation.rs` starts items with one
+reference card size. [Canvas strategy](../../../host/crates/canvas/cartography/src/canvas/strategy.rs)
+supplies square node extents and keeps the first representation per node.
+[Mark rebinding](../../../host/crates/canvas/cartography/src/canvas/projection_marks.rs)
+also collapses occurrences. Preserve the maps through presentation rather
+than inventing another source identity.
+
+**2026-12-19.** The [frame loop](../../../host/crates/canvas/cartography/src/canvas/frame/render_loop.rs)
+places node bodies before running a retained Livery/Buckram document.
+[`LivePane`](../../../host/crates/canvas/cartography/src/canvas/frame/gnode.rs)
+currently changes framing. It does not establish a live mount.
+[PhysicsBoard](../../../host/crates/canvas/cartography/src/canvas/physics_board.rs)
+already operates on items outside a graph but mixes body mapping with
+permission checks. Extracting the whole type would import host policy.
+
+**2026-12-19.** [Score v6](../../../crates/sceno/src/score.rs) keys holds by
+source; `Score::hold_for` takes the first match.
+`cambium/crates/cambium/scenes/scenomise/src/solve/tests.rs` deliberately
+pins both instances in `pinned_instances_finds_every_instance_of_a_pinned_source`.
+The [WIT conversion](../../../crates/graphshell-endpoint/src/values/scene.rs)
+knows source, point and role only. [Scenotime's delta builder](../../../crates/scenotime/src/delta.rs)
+declines a diff when either hold report changes.
+
+**2026-12-19.** The [previous split](../../archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md)
+distinguishes Graphshell's contract and host roots. Both need checking,
+as do Cambium, Turnstone and its separate web root. That set is not a
+family-wide migration inventory. Check independent guests, source patches,
+fixtures and external consumers before retiring donor paths.
+
+## Progress
+
+- **2026-12-19.** Recorded the engine boundary, host content, optional
+  motion and pin scope decisions. The crates and running canvas remain in their current
+  repositories. Runtime types above are design proposals.

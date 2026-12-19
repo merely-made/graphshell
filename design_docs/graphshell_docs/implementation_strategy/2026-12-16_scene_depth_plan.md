@@ -3,6 +3,13 @@
 **Status: plan, 2026-12-16.** Nothing here is built. D1 to D7 record the
 rulings.
 
+**Ownership, 2026-12-19.** Read the locations below against the
+[Scenograph engine plan](../../scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md).
+The general camera, projection, placement of upright content and picking
+belong to the engine. Cartography supplies the graph reading for lift;
+the host supplies the terrain backend, content and device. D1 to D7
+continue to distinguish a view effect from a fact about the subject.
+
 There are two kinds of scene, and a viewer offers whichever fits:
 
 - A **flat scene viewed with depth**. Positions are 2D. The view tilts, and
@@ -93,7 +100,8 @@ Invariants:
 
 ## View settings
 
-Illustrative. Lives in cartography, replacing `height_by_degree: bool` and the
+Illustrative. Cartography translates its channel settings into per-instance
+lift for the Scenograph view, replacing `height_by_degree: bool` and the
 unused `ProjectionDimension`.
 
 ```rust
@@ -302,7 +310,8 @@ pub struct GroundTile { pub at: [i32; 3], pub resource: ContentHash, pub bytes: 
 
 ## Drawing a spatial scene
 
-Illustrative. A trait in graphshell's host, so the renderer can be swapped.
+Illustrative. The view consumes a replaceable spatial renderer. The host
+binds its concrete renderer to the view.
 
 ```rust
 pub trait SpatialRenderer {
@@ -323,7 +332,8 @@ pub enum SpatialHit { Card(InstanceId), Ground { at: [f32; 3], material: u8 } }
 | isometer | Terrain, camera, depth, ground picks | Exists |
 | isometer | Upright image cards and lines that test against terrain depth | To build. Sprites are baked from bodies and glyphs are strokes, so neither takes a card image |
 | isometer | `.vox` tiles as a `BrickSource` | To build. The current loader reads the first model of a file |
-| graphshell host | The trait, the adapter, the card images | To build |
+| Scenograph | View projection, card placement, depth ordering and pick coordination | To build |
+| Graphshell host | The renderer adapter and host-supplied card images | To build |
 | Turnstone | The `spatial` feature, mode switch, side list | To build |
 
 - **Cards** are painted by the existing card painter to textures on the shared
