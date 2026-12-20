@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use muniment::MemoryBackend;
 use personae::{IdentityProvider, InMemoryProvider};
@@ -83,15 +77,10 @@ async fn cancelling_a_blocked_roster_update_leaves_roster_unchanged() {
     let added_writer = InMemoryProvider::from_seed([0xD9; 32]);
     let requested = SyncRoster::new([own_root, added_writer.master_public_key().to_bytes()]);
 
-    // Force set_roster to reach its first blocked await. Polling the future
-    // directly makes cancellation deterministic and needs no timing window.
     let replica_guard = host.replica.lock().await;
     let mut update = Box::pin(host.set_roster(requested));
     poll_pending_once(update.as_mut());
 
-    // The baseline published the intake copy before waiting for the replica.
-    // The single-owner implementation waits before changing its sole roster,
-    // so cancellation here leaves the authority unchanged.
     drop(update);
     drop(replica_guard);
 
@@ -117,8 +106,6 @@ async fn intake_queued_before_roster_update_uses_old_policy_then_retries_after_a
     let operation = authored_add_node(&writer, [0xE2; 32], node).await;
     let expanded = SyncRoster::new([own_root, writer_root]);
 
-    // Queue intake first and the update second behind the same mutex. Tokio's
-    // FIFO mutex then makes the policy transition occur after this intake.
     let replica_guard = host.replica.lock().await;
     let mut incoming = Box::pin(accept_incoming(
         &host.replica,
@@ -159,8 +146,6 @@ async fn roster_update_queued_before_intake_admits_and_projects_new_writer() {
     let operation = authored_add_node(&writer, [0xE7; 32], node).await;
     let expanded = SyncRoster::new([own_root, writer.master_public_key().to_bytes()]);
 
-    // Reverse queue order. Intake must wait until the new projection roster
-    // has been installed, then accept the operation under that same policy.
     let replica_guard = host.replica.lock().await;
     let mut update = Box::pin(host.set_roster(expanded));
     poll_pending_once(update.as_mut());
@@ -190,8 +175,6 @@ async fn removed_writer_is_refused_without_poisoning_owner_projection() {
     let (directory, host) =
         roster_host(0xEA, [0xED; 32], SyncRoster::new([own_root, writer_root])).await;
     let node = Uuid::from_u128(0xee);
-    // This writer has not previously contributed a stored operation. Build a
-    // signed candidate, remove its root, then deliver the candidate afterward.
     let operation = authored_add_node(&writer, [0xED; 32], node).await;
     host.set_roster(SyncRoster::new([own_root])).await;
 

@@ -1,30 +1,15 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! A palette's state while it is open (SE48): what was typed, the surface it
-//! opened over, the highlighted row, whether the search wants focus, and
-//! whether it was expanded to every command. Where it sits and how it is
-//! drawn are the host's.
-
 use super::{Command, CommandChoices, CommandSet};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MenuSession {
     pub query: String,
-    /// The surface it opened over (`"node"`), or `None` where only the kept
-    /// and recent commands show (SE29).
     pub context: Option<String>,
-    /// The highlighted row, or `None` before the person moves.
     pub selected: Option<usize>,
-    /// The search field should take focus when next drawn.
     pub focus_search: bool,
-    /// Expanded to every command ("All commands…"), until it closes.
     pub all: bool,
 }
 
 impl MenuSession {
-    /// A fresh session over `context`, its search asking for focus.
     pub fn open(context: Option<&str>) -> Self {
         Self {
             context: context.map(str::to_string),
@@ -33,7 +18,6 @@ impl MenuSession {
         }
     }
 
-    /// The person typed: the rows change, so the highlight starts over.
     pub fn set_query(&mut self, query: &str) {
         if self.query != query {
             self.query = query.to_string();
@@ -41,14 +25,11 @@ impl MenuSession {
         }
     }
 
-    /// Show every command; the highlight starts over.
     pub fn expand_all(&mut self) {
         self.all = true;
         self.selected = None;
     }
 
-    /// Move the highlight by `delta` over `count` rows, wrapping. The first
-    /// move down lands on the first row, the first move up on the last.
     pub fn step(&mut self, delta: isize, count: usize) {
         if count == 0 {
             self.selected = None;
@@ -62,8 +43,6 @@ impl MenuSession {
         });
     }
 
-    /// The rows to show: every command when expanded with no query, else the
-    /// set's menu for this context and query.
     pub fn rows<'a>(&self, set: &'a CommandSet, choices: &CommandChoices) -> Vec<&'a Command> {
         if self.all && self.query.trim().is_empty() {
             return set.commands().iter().collect();
@@ -71,8 +50,6 @@ impl MenuSession {
         set.menu(choices, self.context.as_deref(), &self.query)
     }
 
-    /// The command Enter runs: the highlighted row, else the first that is
-    /// not disabled.
     pub fn chosen<'a>(&self, rows: &[&'a Command]) -> Option<&'a Command> {
         match self.selected {
             Some(index) => rows.get(index).copied(),

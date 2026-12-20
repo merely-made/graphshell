@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Replayed edge sets meet the rule checked open applies.
 use super::apply::{GraphDelta, GraphDeltaResult, add_node, apply_graph_delta};
 use super::node_facets::SEMANTIC_PROPERTIES;
 use super::resource_content::{ContentError, RESOURCE_PROPERTIES};
@@ -56,7 +49,6 @@ fn set_record(graph: &mut Graph, iri: &str, properties: &[NodeProperty]) {
     );
 }
 
-/// One row from `from` to `to` carrying the statement `handle`.
 fn row(from: Uuid, to: Uuid, handle: &str) -> PersistedEdge {
     claim(from, to, handle, "urn:edge:predicate")
 }
@@ -153,8 +145,6 @@ fn replayed_resource_edges_are_refused_where_checked_open_refuses_them() {
     );
     let (before, recorded) = (state(&graph), seen.lock().unwrap().len());
 
-    // A Resource literal's handle, a Surface literal's handle, and a handle on two
-    // rows of the replayed set are refused, changing and recording nothing.
     for (handles, owned) in [
         (&["owned-handle"][..], "owned-handle"),
         (&["surface-handle"], "surface-handle"),
@@ -167,7 +157,6 @@ fn replayed_resource_edges_are_refused_where_checked_open_refuses_them() {
         assert!(reopens(&graph));
     }
 
-    // A handle another pair's row holds is refused, even as an identical copy.
     assert!(matches!(
         replace_resource_edges(&mut graph, b, c, &["held-edge"]),
         GraphDeltaResult::Applied
@@ -179,7 +168,6 @@ fn replayed_resource_edges_are_refused_where_checked_open_refuses_them() {
     assert_eq!(seen.lock().unwrap().len(), recorded);
     assert!(reopens(&graph));
 
-    // A distinct handle, a restated set and a grown set are stored.
     for handles in [
         &["distinct-handle"][..],
         &["distinct-handle"],
@@ -218,8 +206,6 @@ fn replayed_surface_edges_are_refused_where_checked_open_refuses_them() {
     replace_resource_edges(&mut graph, b, c, &["held-edge"]);
     let (before, recorded) = (state(&graph), seen.lock().unwrap().len());
 
-    // A Resource literal's handle, a Resource row's handle (an identical copy
-    // included), and a handle on two rows of the replayed set are refused.
     for (handles, owned) in [
         (&["owned-handle"][..], "owned-handle"),
         (&["held-edge"], "held-edge"),
@@ -232,7 +218,6 @@ fn replayed_surface_edges_are_refused_where_checked_open_refuses_them() {
         assert!(reopens(&graph));
     }
 
-    // A handle another Surface pair holds is refused; its own pair may restate it.
     for _ in 0..2 {
         let result = replace_surface_edges(&mut graph, s, t, &["surface-edge"]);
         assert!(matches!(result, GraphDeltaResult::Applied));
@@ -244,7 +229,6 @@ fn replayed_surface_edges_are_refused_where_checked_open_refuses_them() {
     assert_eq!(seen.lock().unwrap().len(), recorded);
     assert!(reopens(&graph));
 
-    // A distinct handle, a restated set and a grown set are stored.
     for handles in [
         &["distinct-handle"][..],
         &["distinct-handle"],
@@ -265,8 +249,6 @@ fn replayed_surface_edges_are_refused_where_checked_open_refuses_them() {
     );
 }
 
-/// A refused edge set is reported where the journal and the graph disagree,
-/// with the graph holding only the entries before it.
 #[test]
 fn checked_replay_reports_a_refused_edge_set_instead_of_dropping_it() {
     let (b, c) = (resource("urn:edge:b"), resource("urn:edge:c"));

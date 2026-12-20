@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's graph-codicil tests (Mere 675fd8111, `graph_codicil.rs`), over
-//! incipit-graph, whose snapshot, redaction and compose they test (engine
-//! split D272). The second half is in `codicil_compose.rs`.
-
 use eidetic::{BlobSource, PrivacyClass, Timestamp, TrustEnvelope, save_typed_sealed};
 use euclid::default::Point2D;
 use incipit_session::graph_codicil::*;
@@ -23,10 +13,6 @@ use pandect::graph_placement::PlacementProfile;
 mod common;
 use common::*;
 
-/// In-memory `Store` for the round-trip tests — the same shape
-/// `content_store`'s tests and eidetic's own tests use.
-// The in-memory test store is muniment's (2026-07-12): the
-// hand-rolled one was the same map behind the same seam.
 use muniment::MemoryBackend as InMemoryStore;
 
 fn set_pinned(graph: &mut Graph, url: &str, pinned: bool) {
@@ -251,9 +237,6 @@ fn codicil_profiles_are_explicit_and_legacy_inputs_require_qualified_replay() {
                 );
             }
         }
-        // V2 carries resources but cannot attest to placement. Give it a
-        // distinct payload: a legacy address cannot hold the same bytes
-        // under both the current unqualified schema and the v2 schema.
         snapshot.resources.push(PersistedResourceRecord {
             canonical_iri: "urn:mere:v2-resource".into(),
             facets: Vec::new(),
@@ -357,7 +340,6 @@ fn legacy_v1_codicil_is_listed_but_refused_without_changing_its_bytes() {
         let listed = list_graph_codicils(&mut store).await.unwrap();
         assert_eq!(listed.iter().map(|m| m.id).collect::<Vec<_>>(), [id]);
 
-        // D88: even a pinned node cannot qualify a bare snapshot for replay.
         let refusal = format!(
             "codicil {id} is in an old form this build does not read ({}); it is left as it is",
             pandect::graph_codicil::BARE_SNAPSHOT
@@ -439,8 +421,6 @@ fn default_redaction_strips_private_web_facets_but_keeps_other_facets() {
 
 #[test]
 fn default_redaction_strips_private_fields() {
-    // A snapshot carrying a thumbnail, favicon, and session state (scroll +
-    // form draft); the default policy must drop all three but keep structure.
     let mut snapshot = sample_graph().to_snapshot();
     for node in &mut snapshot.nodes {
         node.images

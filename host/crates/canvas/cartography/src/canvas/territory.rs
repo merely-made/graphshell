@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The territory field (graph grammar, DECISIONS 2026-10-16; the specimen's
-//! 2a, "the base scene language"): each domain claims the ground nearest its
-//! nodes, tiered by how clearly it belongs, that is, by the margin by which
-//! the nearest domain beats the runner-up. It is a field over wherever the
-//! nodes are, so it works under forces or any arrangement, and it is drawn
-//! beneath everything else. Domains are sites, coloured by category (the
-//! theme's, when the host passes them; `grammar_view.rs`).
-
 use std::collections::BTreeMap;
 
 use kernel::geometry::PortablePoint;
@@ -19,32 +5,18 @@ use paint_list_api::{ColorF, CommonPlacement, LayoutPoint, LayoutRect, PaintCmd,
 
 use super::Canvas;
 
-/// Maximum cells on either grid axis. The shorter axis follows the aspect,
-/// bounding the number of samples even for a very tall or wide viewport.
 const COLUMNS: usize = 48;
-/// The three tiers' fill alphas (`--g-tier-1…3`).
 pub const TIER_ALPHA: [f32; 3] = [0.06, 0.11, 0.17];
-/// Beyond this many nodes the field is not drawn: the grid costs columns ×
-/// rows × nodes each frame.
 pub const MAX_TERRITORY_NODES: usize = 2000;
 
-/// One run of grid cells in the sampling plane, claimed by one domain.
-/// [`territory`] returns world coordinates; the canvas samples its viewport
-/// in screen coordinates while measuring claims through the inverse camera.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TerritoryRun {
     pub min: PortablePoint,
     pub max: PortablePoint,
     pub domain: usize,
-    /// 1 (contested) to 3 (clearly held).
     pub tier: u8,
 }
 
-/// The territory of `sites` (position, domain index) over their bounds grown
-/// by `margin` on every side, as row runs. A cell's tier is the gap between
-/// its nearest domain's distance and the nearest other domain's, in units of
-/// `unit`: under one is tier 1, under two tier 2, else tier 3. With one domain
-/// everything it reaches is tier 3.
 pub fn territory(sites: &[(PortablePoint, usize)], margin: f32, unit: f32) -> Vec<TerritoryRun> {
     let Some(first) = sites.first() else {
         return Vec::new();
@@ -119,8 +91,6 @@ fn territory_in_rect(
     runs
 }
 
-/// The domain nearest `(x, y)` and its tier. `best` is scratch, one slot per
-/// domain index, so a frame's grid allocates nothing per cell.
 fn claim_at(
     sites: &[(PortablePoint, usize)],
     x: f32,
@@ -156,7 +126,6 @@ fn claim_at(
 }
 
 impl Canvas {
-    /// Draw the territory field beneath the graph, or stop drawing it.
     pub fn set_territory_field(&mut self, on: bool) {
         self.territory_field = on;
     }
@@ -165,9 +134,6 @@ impl Canvas {
         self.territory_field
     }
 
-    /// Cover the entire visible viewport. Runs are in screen coordinates;
-    /// nearest-domain distances are measured in world coordinates, so pan,
-    /// zoom and camera rotation retain the same underlying spatial field.
     pub(crate) fn territory_runs(&mut self) -> Vec<TerritoryRun> {
         if !self.territory_field || self.graph.nodes().count() > MAX_TERRITORY_NODES {
             return Vec::new();

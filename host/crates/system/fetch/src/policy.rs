@@ -1,14 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::time::Duration;
 
-/// Host admission for an actual small-web transport hop. The callback receives
-/// the parsed scheme before dialing, including after a redirect. Returning a
-/// reason refuses the operation through its ordinary correlated completion.
 pub type SmolwebHopAdmission = dyn Fn(&str) -> Result<(), String> + Send + Sync;
 
 #[cfg(feature = "smolweb")]
@@ -22,23 +13,15 @@ pub(super) fn admit_smolweb_hop(
     Ok(())
 }
 
-/// Caller-owned acquisition budgets. Each operation takes one snapshot; its
-/// timeout covers the complete redirect chain and body, rather than each hop.
-/// Bodies which exceed a cap fail instead of returning a successful prefix.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ClientFetchPolicy {
     pub max_page_bytes: usize,
     pub max_subresource_bytes: usize,
     pub max_submission_bytes: usize,
     pub max_submission_response_bytes: usize,
-    /// Smolweb request line/header allowance, excluding an explicitly submitted
-    /// body. This does not constrain netfetcher's HTTP request headers.
     pub max_request_header_bytes: usize,
-    /// Smolweb response line allowance. Native protocol ceilings still apply.
     pub max_response_header_line_bytes: usize,
-    /// Smolweb redirects after the initial request; zero permits one request.
     pub max_redirects: u32,
-    /// HTTP redirects, preserving netfetcher's existing default separately.
     pub max_http_redirects: u32,
     pub timeout: Duration,
 }
@@ -52,7 +35,6 @@ impl Default for ClientFetchPolicy {
             max_submission_response_bytes: super::PAGE_BODY_CAP,
             max_request_header_bytes: 4096,
             max_response_header_line_bytes: 4096,
-            // The old five-iteration loop admitted five requests, not six.
             max_redirects: 4,
             max_http_redirects: 20,
             timeout: Duration::from_secs(30),

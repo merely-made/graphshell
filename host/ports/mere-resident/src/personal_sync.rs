@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Djinn bring-up for the resident's personal-graph sync.
-//!
-//! Split out of the device-host binary so the settings resolution, the data
-//! root migration and the pairing write are ordinary library code with tests,
-//! rather than logic reachable only by running the resident host.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -30,11 +18,8 @@ use incipit_session::personal_sync::{PersonalGraphEvent, SyncRoster, SyncSelecti
 
 const PERSONAL_GRAPH_DOMAIN: &[u8] = b"mere.graphshell/personal-graph/v1";
 
-/// How often the resident host re-reads the settings file to pick up a device
-/// paired while it was running.
 const PAIRING_POLL: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The graph a name refers to. Both devices must use the same name.
 pub fn personal_graph_id(name: &str) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new();
     hasher.update(PERSONAL_GRAPH_DOMAIN);
@@ -57,9 +42,6 @@ pub enum DeviceSyncError {
 }
 
 impl DeviceSyncError {
-    /// The refusal that stopped a listed graph's sync, when this is one: the
-    /// resident runs on without that sync and says why (persona document
-    /// D84, D87).
     pub fn listed_refusal(&self) -> Option<&crate::sync::listed_device::ListedError> {
         match self {
             Self::Listed(error) | Self::Host(PersonalSyncHostError::Listed(error)) => Some(error),
@@ -68,44 +50,21 @@ impl DeviceSyncError {
     }
 }
 
-/// A node to author into the graph as the host starts.
-///
-/// A deliberate stopgap. The product path for editing the graph is a typed
-/// intent over the admitted session, which is the H9 lane; until that exists
-/// the resident host is a sync engine with no input, and nothing can be proven
-/// to converge because nothing can be written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeedNote {
     pub address: String,
     pub title: String,
 }
 
-/// How long a startup fetch waits for the graph to name a holder. Long enough
-/// for a first sync on a cold join, short enough that a genuinely absent
-/// advertisement is reported while the operator is still watching.
 const BLOB_FETCH_WAIT_TICK: std::time::Duration = std::time::Duration::from_secs(2);
 const BLOB_FETCH_WAIT_TICKS: u64 = 30;
 
-/// A blob operation to run once as the host starts.
-///
-/// Here for the same reason [`SeedNote`] is: the blob store and the graph
-/// that advertises it are owned by this process, so a second binary cannot do
-/// this without taking the lock away from the resident host. Stage-then-serve
-/// in particular has to keep running afterwards, which a command that exits
-/// cannot do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BlobAction {
-    /// Read a local file, hold its bytes, and tell paired devices this one has
-    /// them. Logs the hash a sibling needs in order to ask.
     Stage { path: PathBuf },
-    /// Fetch a blob some paired device has advertised, into this device's
-    /// store. Logs which device supplied it.
     Fetch { blob: [u8; 32] },
 }
 
-/// Resolve the data root. One still inside the Personae vault is refused by
-/// name and left there. An explicit override is the owner naming a location,
-/// so it is taken as given.
 pub fn resolve_data_root(
     app_dir: &Path,
     vault_dir: &Path,
@@ -118,24 +77,14 @@ pub fn resolve_data_root(
     Ok(owner_settings::default_data_root(app_dir))
 }
 
-/// What started personal sync hands the resident's doors.
 pub struct PersonalSyncStarted {
-    /// Endpoint and group owner borrowed by private sibling lanes.
     pub host: Arc<PersonalSyncHost>,
-    /// The cards both doors serve.
     pub surface: DeviceSurfaceHandle,
-    /// The paired-device directory, read live from this host.
     pub directory: DeviceDirectorySource,
-    /// This device's personal-graph node id, hex.
     pub node_id: String,
-    /// The ticket this start listens on, as the status route reports it.
     pub ticket: String,
 }
 
-/// Start personal sync for a profile, or return `None` when the owner has not
-/// enabled it. The graph opens listed under `listed`'s custody (persona
-/// document D58, D84); a custody refusal is an error the caller may run on
-/// past (D87).
 pub async fn start<P: IdentityProvider + ?Sized>(
     identity: &P,
     listed: crate::sync::listed_device::ListedCustody,
@@ -170,7 +119,6 @@ pub async fn start<P: IdentityProvider + ?Sized>(
     let device = listed.open(graph)?;
     tracing::info!("personal graph opens listed");
     let blob_scope = transport::BlobScope::new(graph);
-    // The graph's scope is the resident's own: no door application may claim it.
     blob_custody
         .reserve_scope(blob_scope)
         .map_err(|error| DeviceSyncError::Host(PersonalSyncHostError::Transport(error)))?;
@@ -202,9 +150,6 @@ pub async fn start<P: IdentityProvider + ?Sized>(
     roots.dedup();
     let paired_devices = paired_nodes_with_roots(&sync)?;
     let paired_nodes = paired_devices.keys().copied().collect::<Vec<_>>();
-    // A malformed relay url is refused rather than dropped: silently starting
-    // LAN-only when the owner asked for a relay would look like the relay was
-    // configured and simply not helping.
     let relays = murm_sync::overlay::HostPolicy::parse_relay_urls(
         sync.relay_urls.iter().map(String::as_str),
     )
@@ -212,12 +157,6 @@ pub async fn start<P: IdentityProvider + ?Sized>(
     if !relays.is_empty() {
         tracing::info!(relays = relays.len(), "personal sync will register relays");
     }
-    // The receipt lane rides alongside whatever the owner selected. Its facets
-    // are added rather than configured because a device that ingests receipts
-    // always wants their provenance: a receipt whose `receipt.run` facet was
-    // filtered out replicates as a bare title, which is the failure this lane
-    // exists to prevent. Blob availability comes on with it, since a receipt
-    // without its captures is half a fact.
     let mut facets = sync.lanes.facets.clone();
     for facet in crate::sync::receipts::sync_facets() {
         if !facets.iter().any(|selected| selected == facet) {
@@ -229,20 +168,9 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         .with_access_records(sync.lanes.access_records)
         .with_saved_scenes(sync.lanes.saved_scenes)
         .with_handler_preferences(sync.lanes.handler_preferences)
-        // Left as the owner set it. With the lane off, a receipt still
-        // replicates whole — its artifacts facet carries every blake3 hash —
-        // and only *which device holds the bytes* goes unsaid, which is a
-        // separate thing an owner may reasonably decline.
         .with_blob_availability(sync.lanes.blob_availability)
-        // The only synthetic rule the resident host installs today. If a
-        // second lane ever needs one, extend this list rather than calling
-        // the setter twice: it replaces rather than appends.
         .with_synthetic_addresses([crate::sync::receipts::sync_address_rule()]);
 
-    // The cached-address rung: every hint recorded by a previous run rides in
-    // as a best-effort address, so a device that has connected once can redial
-    // through the relay after both ends restart, with no discovery working.
-    // This is what turns the paired-device record from a name into a route.
     let peer_hints: Vec<String> = sync
         .paired_devices
         .iter()
@@ -272,18 +200,9 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         )
         .await?,
     );
-    // A first device can serve an encrypted domain as soon as startup returns.
-    // The pairing watcher runs later. Devices with peers retain the normal
-    // reconciliation window to discover the existing group before creating one.
     if sole_creator {
         ensure_encryption(&host, &sync).await;
     }
-    // node_id is per-graph derived, so it is unlinkable across graphs and safe
-    // to leave in a log that sits on disk. The master root is NOT: it is the
-    // one identifier common to every graph this profile joins, so it is
-    // disclosed on request through `pairing_facts` rather than written here on
-    // every start. A peer learns it from the attestation on the wire anyway;
-    // that is a different surface from a plaintext file.
     let node_id = owner_settings::hex32(&host.node_id());
     let ticket = host.ticket().await?;
     tracing::info!(
@@ -293,9 +212,6 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         ticket = %ticket,
         "personal graph sync listening"
     );
-    // Name any device that can reach this graph but cannot write to it. The
-    // failure it would otherwise produce is a stream of refused operations on
-    // the far side, which is a confusing place to learn about a missing root.
     for device in sync.receive_only_devices() {
         tracing::warn!(
             node = %device.node_id,
@@ -305,14 +221,6 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         );
     }
 
-    // Author before the watchers start, so the receipt of a seeded node is
-    // never confused with something that arrived from a peer.
-    //
-    // This runs at start-up rather than as its own command because the store
-    // is single-writer and this process holds its lock: authoring can only
-    // enter through this process, by argv now or by a typed intent over the
-    // admitted session later. There is no third door, and a second binary
-    // writing to the same store would be the wrong answer to that.
     for note in seed_notes {
         host.author(vec![PersonalGraphEvent::AddNode {
             id: uuid::Uuid::new_v4(),
@@ -323,8 +231,6 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         tracing::info!(address = %note.address, title = %note.title, "authored a node");
     }
 
-    // After the seed notes, and still before the watchers, so a staged blob's
-    // advertisement is authored in the same quiet window.
     run_blob_actions(&host, blob_actions).await;
 
     let directory = DeviceDirectorySource::live(Arc::clone(&host), settings_file.clone());
@@ -334,11 +240,6 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         paired_devices,
         identity.master_public_key().to_bytes(),
     );
-    // The read-through into the replicating store. `block_in_place` because
-    // the resource trait a session serves is synchronous while a store read is
-    // not; this runs on the multi-thread runtime the resident host already
-    // uses, so the blocking call moves off the async worker rather than
-    // stalling it.
     let reader_host = Arc::clone(&host);
     let blob_reader: Arc<crate::door::device_broker::BlobReader> =
         Arc::new(move |resource: &chirograph::ContentHash| {
@@ -372,17 +273,6 @@ pub async fn start<P: IdentityProvider + ?Sized>(
     }))
 }
 
-/// Run the one-shot blob operations the operator asked for on this start.
-///
-/// Nothing here can stop the host. Staging is a request to hold and offer
-/// bytes; if it fails the host is still a working sync engine, and exiting
-/// would take the graph down over a file that could not be read. A fetch
-/// failure is more often "the holder is not up yet" than anything permanent,
-/// and the record stays, so asking again later is the recovery.
-///
-/// This lives beside sync bring-up only because the blob store and the graph
-/// that advertises it are owned by this process, which holds the store's
-/// single-writer lock.
 async fn run_blob_actions(host: &PersonalSyncHost, actions: Vec<BlobAction>) {
     for action in actions {
         match action {
@@ -417,13 +307,6 @@ async fn stage_blob(host: &PersonalSyncHost, path: &Path) {
 }
 
 async fn fetch_blob(host: &PersonalSyncHost, blob: [u8; 32]) {
-    // Wait for the graph to say who holds this before asking.
-    //
-    // These actions run before the watchers start, which is early: on a host
-    // that has only just joined, the advertisement has not arrived yet, so an
-    // immediate attempt would report "no paired device has advertised" for a
-    // blob that is on its way. Waiting for the record is what a fetch means
-    // here, since the graph is how this device learns where bytes are.
     let mut holders = Vec::new();
     for _ in 0..BLOB_FETCH_WAIT_TICKS {
         holders = host.blob_holders(blob).await.unwrap_or_default();
@@ -450,14 +333,6 @@ async fn fetch_blob(host: &PersonalSyncHost, blob: [u8; 32]) {
     }
 }
 
-/// Say which of the causes it is. The first version of this blamed the lane,
-/// and cost an hour on a device whose lane was on and which simply had no route
-/// to its peer: no relay configured, and mDNS not announcing. Those need
-/// opposite fixes, so guessing between them is worse than saying nothing.
-///
-/// `known_peers` lists every paired device, whether or not an address is known,
-/// so it separates "none is paired", "none has been found" and "one has been
-/// found and is not talking"; only the last is a firewall question.
 async fn report_unadvertised_blob(host: &PersonalSyncHost, blob: [u8; 32]) {
     let peers = host.known_peers().await.unwrap_or_default();
     let addressed = peers.iter().filter(|peer| peer.reachable).count();
@@ -505,23 +380,8 @@ async fn report_unadvertised_blob(host: &PersonalSyncHost, blob: [u8; 32]) {
     }
 }
 
-/// Node id to Personae root, the shape every reconciliation phase below passes
-/// around. See [`paired_nodes_with_roots`] for why both halves travel together.
 type PairedNodes = std::collections::BTreeMap<[u8; 32], Option<[u8; 32]>>;
 
-/// The pairing loop's second half: `pair_device` and `unpair_device` write the
-/// file, and this reconciles the live overlay against it, so a device paired
-/// or dropped now takes effect now.
-///
-/// This reconciles in both directions deliberately. An unpair that only took
-/// effect on the next restart would leave a device the owner believes they
-/// removed still receiving the graph until they happened to reboot.
-/// Paired devices as node id to Personae root.
-///
-/// Both halves together because unpairing needs them together: the node id is
-/// what the overlay drops, and the root is what resolves the device's seat in
-/// the key group. A receive-only device has no root recorded and cannot join
-/// the key group, so `None` is a real answer rather than missing data.
 fn paired_nodes_with_roots(
     sync: &owner_settings::SyncSettings,
 ) -> Result<PairedNodes, OwnerSettingsError> {
@@ -543,18 +403,7 @@ fn spawn_pairing_watch(
     already_applied: PairedNodes,
     local_root: [u8; 32],
 ) {
-    // Node id to Personae root, not just node ids. Unpairing has to revoke the
-    // departed device's key, the key group knows devices by a recipient
-    // derived from their root, and the settings record is gone by the time the
-    // removal is noticed. Remembering the root here is what makes revocation
-    // possible at all; `None` is a receive-only device, which cannot join the
-    // key group and so has nothing to revoke.
     let mut applied = already_applied;
-    // Last reported reachability, so the log records transitions rather than
-    // repeating the same line every poll.
-    // (node, has an address, has a live path). Connectivity is in the compared
-    // tuple deliberately: a peer going silent while keeping its address is a
-    // change worth logging, and was previously invisible.
     let mut reported: Option<Vec<(String, bool, bool)>> = None;
     armillary::tasks::spawn_tracked(async move {
         loop {
@@ -566,9 +415,6 @@ fn spawn_pairing_watch(
                     continue;
                 },
             };
-            // Absent sync means the owner turned it off in the file, which is
-            // not the same as an empty roster; leave the live overlay alone
-            // rather than tearing every device off it on a partial edit.
             let Some(sync) = reloaded.sync else { continue };
             let desired: PairedNodes = match paired_nodes_with_roots(&sync) {
                 Ok(paired) => paired,
@@ -578,9 +424,6 @@ fn spawn_pairing_watch(
                 },
             };
 
-            // Each phase carries its own failure and retry policy, and they run
-            // in this order deliberately: authority is admitted before a device
-            // is tagged onto the overlay, and revoked before it is forgotten.
             reconcile_roster(&host, &sync, local_root).await;
             reconcile_authority(&host, &desired, &mut applied).await;
             apply_arrivals(&host, &sync, &desired, &mut applied).await;
@@ -592,9 +435,6 @@ fn spawn_pairing_watch(
     });
 }
 
-/// Authority moves with reachability. Tagging a peer onto the overlay without
-/// admitting its root produces a device that connects and then has everything
-/// it sends refused, which is the most confusing shape this can fail in.
 async fn reconcile_roster(
     host: &PersonalSyncHost,
     sync: &owner_settings::SyncSettings,
@@ -616,11 +456,6 @@ async fn reconcile_roster(
     }
 }
 
-/// A node can stay paired while its Personae authority changes, especially when
-/// a receive-only pairing is promoted. Reconcile that value as well as map
-/// membership. When a root is removed or replaced, finish its key revocation
-/// before forgetting it so a transient lane-write failure remains retryable on
-/// the next pass.
 async fn reconcile_authority(
     host: &PersonalSyncHost,
     desired: &PairedNodes,
@@ -654,7 +489,6 @@ async fn reconcile_authority(
     }
 }
 
-/// Tag devices the owner has paired since the last pass onto the live overlay.
 async fn apply_arrivals(
     host: &PersonalSyncHost,
     sync: &owner_settings::SyncSettings,
@@ -687,8 +521,6 @@ async fn apply_arrivals(
                     "applied a newly paired device without a restart"
                 );
             },
-            // Leave it unapplied so the next pass retries rather than
-            // silently dropping the pairing.
             Err(error) => tracing::warn!(
                 %error,
                 node = %owner_settings::hex32(&node),
@@ -698,9 +530,6 @@ async fn apply_arrivals(
     }
 }
 
-/// Reachability and readership are separate grants and stay separate: pairing
-/// says where a device is, this says it may read. A receive-only device has no
-/// root and gets neither, which is what receive-only means.
 async fn admit_paired_reader(host: &PersonalSyncHost, node: [u8; 32], root: Option<[u8; 32]>) {
     let Some(root) = root else { return };
     if let Err(error) = host.admit_reader(root, "paired device").await {
@@ -712,9 +541,6 @@ async fn admit_paired_reader(host: &PersonalSyncHost, node: [u8; 32], root: Opti
     }
 }
 
-/// Relay a pre-key its owner could not publish. The bundle authenticates its
-/// own subject, so carrying it asserts nothing on that device's behalf beyond
-/// what it already signed.
 async fn relay_prekey(host: &PersonalSyncHost, node: [u8; 32], prekey: &str) {
     let bundle = match owner_settings::parse_hex(prekey) {
         Ok(bundle) => bundle,
@@ -739,7 +565,6 @@ async fn relay_prekey(host: &PersonalSyncHost, node: [u8; 32], prekey: &str) {
     }
 }
 
-/// Drop devices the owner has removed from the settings file.
 async fn apply_departures(
     host: &PersonalSyncHost,
     desired: &PairedNodes,
@@ -751,9 +576,6 @@ async fn apply_departures(
         .map(|(node, root)| (*node, *root))
         .collect();
     for (node, root) in departures {
-        // Revoke while the departure remains in `applied`. A failed
-        // lane write then retries next pass instead of leaving a local
-        // epoch turn that the rest of the graph never received.
         if let Some(root) = root {
             match host.retire_reader(root).await {
                 Ok(()) => tracing::info!(
@@ -778,8 +600,6 @@ async fn apply_departures(
                     "dropped an unpaired device without a restart"
                 );
             },
-            // Keep it in `applied` so the next pass retries: a device
-            // the owner removed must not stay on the overlay quietly.
             Err(error) => tracing::warn!(
                 %error,
                 node = %owner_settings::hex32(&node),
@@ -789,12 +609,6 @@ async fn apply_departures(
     }
 }
 
-/// Turn encryption on if the owner asked and nobody has yet.
-///
-/// Checked against the lane, not against this device: seeing a group means some
-/// device already created one, and starting a second would split the graph into
-/// two halves that cannot read each other. So this creates at most once per
-/// graph, and only from the device whose settings say so.
 async fn ensure_encryption(host: &PersonalSyncHost, sync: &owner_settings::SyncSettings) {
     if !sync.encrypted || host.is_keyed().await {
         return;
@@ -807,8 +621,6 @@ async fn ensure_encryption(host: &PersonalSyncHost, sync: &owner_settings::SyncS
                 "could not turn encryption on; this graph stays readable to every                              admitted device"
             ),
         },
-        // Somebody created it. This device waits to be added,
-        // which is the ordinary path for every device but one.
         Ok(true) => {},
         Err(error) => {
             tracing::warn!(%error, "could not tell whether this graph has a key group")
@@ -816,13 +628,6 @@ async fn ensure_encryption(host: &PersonalSyncHost, sync: &owner_settings::SyncS
     }
 }
 
-/// Key whatever has published since the last pass, and learn any epoch this
-/// device has been given. Paired with the revocation above deliberately: a host
-/// that keys devices automatically but waits for someone to revoke would widen
-/// the reader set on its own and narrow it only when asked.
-///
-/// A no-op on a graph where encryption was never turned on, which is why it is
-/// unconditional rather than gated on a setting.
 async fn key_paired_devices(host: &PersonalSyncHost) {
     match host.key_paired_devices().await {
         Ok(0) => {},
@@ -831,15 +636,6 @@ async fn key_paired_devices(host: &PersonalSyncHost) {
     }
 }
 
-/// Report connectedness, not just membership or a known address. A paired
-/// device discovery never resolved is silently doing nothing, and one with an
-/// address it cannot actually reach looks identical unless the two are named
-/// apart.
-///
-/// They were not, and it cost hours: a firewall dropped every inbound packet to
-/// a peer while its address stayed in the book, so this line read `reachable=1`
-/// the whole time and the host looked healthy while nothing replicated at all
-/// (2026-08-03).
 async fn refresh_peer_directory(
     host: &PersonalSyncHost,
     settings_file: &Path,
@@ -853,10 +649,6 @@ async fn refresh_peer_directory(
             return;
         },
     };
-    // Refresh the cached dial hints while the truth is live. Only connected
-    // peers: an address the endpoint holds for a peer it is NOT talking to may
-    // be exactly the stale route a working hint would replace, so writing it
-    // back would overwrite good information with bad.
     for peer in peers.iter().filter(|peer| peer.connected) {
         refresh_dial_hint(host, settings_file, sync, peer.peer.to_bytes()).await;
     }
@@ -884,17 +676,11 @@ async fn refresh_peer_directory(
         "personal sync peer directory changed"
     );
     match silence(current.len(), addressed, connected) {
-        // Every paired device is listed from the start, address or not, so
-        // this is how a start reads before discovery has found anyone, and
-        // how any start reads while the others are off. Not a fault.
         Some(Silence::Unfound) => tracing::info!(
             peers = current.len(),
             "no paired device has an address yet: local discovery has not \
              found one on this network, and no saved hint or relay names one"
         ),
-        // The state that looks fine and is not: an address is known and not
-        // one device is talking. Say it plainly rather than leaving it to be
-        // inferred from a count nobody reads as connectivity.
         Some(Silence::Unanswered) => tracing::warn!(
             peers = current.len(),
             addressed,
@@ -908,16 +694,12 @@ async fn refresh_peer_directory(
     *reported = Some(current);
 }
 
-/// Why nothing replicates, when nothing does.
 #[derive(Debug, PartialEq, Eq)]
 enum Silence {
-    /// Devices are paired, and none has an address yet.
     Unfound,
-    /// An address is known for at least one, and none is connected.
     Unanswered,
 }
 
-/// `None` while a device is connected, or while none is paired.
 fn silence(peers: usize, addressed: usize, connected: usize) -> Option<Silence> {
     if peers == 0 || connected > 0 {
         None
@@ -942,9 +724,6 @@ async fn refresh_dial_hint(
             return;
         },
     };
-    // Encode the node once, not once per candidate device: this runs on every
-    // pairing poll, and hex32 inside the `find` predicate allocated a 64-byte
-    // String for every device in the settings file.
     let node_hex = owner_settings::hex32(&node);
     let stored = sync
         .paired_devices
@@ -954,10 +733,6 @@ async fn refresh_dial_hint(
     if stored == Some(ticket.as_str()) {
         return;
     }
-    // The resident is one of three writers of this file, with pair and unpair,
-    // and they run in separate processes. `update` commits only if the file is
-    // still what it loaded and otherwise reloads and reapplies the hint, so a
-    // device paired or unpaired meanwhile is kept rather than overwritten.
     let recorded = OwnerSettings::update(settings_file, |latest| {
         Ok::<_, OwnerSettingsError>(
             latest
@@ -975,22 +750,10 @@ async fn refresh_dial_hint(
     }
 }
 
-/// Act on transfers a person has accepted.
-///
-/// The gesture is answered synchronously by the endpoint, which records it and
-/// returns; fetching the bytes it implies cannot happen there. This is where
-/// awaiting is possible, so this is where the decision becomes bytes.
-///
-/// A failed accept is logged and dropped rather than retried forever: the
-/// offer stays on the graph, so the person can accept again once whatever
-/// blocked it (a peer that is offline, bytes that are too large) has changed.
 fn spawn_accept_watch(host: Arc<PersonalSyncHost>, surface: DeviceSurfaceHandle) {
     armillary::tasks::spawn_tracked(async move {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-            // Take the queue handle out first, so the surface lock is not held
-            // while the decision lock is. Two locks held in one order here and
-            // the other order anywhere else is how a deadlock is written.
             let decisions = surface.read().await.decisions.clone();
             let accepted = match decisions.lock() {
                 Ok(mut queue) => std::mem::take(&mut *queue),
@@ -1021,7 +784,6 @@ fn spawn_accept_watch(host: Arc<PersonalSyncHost>, surface: DeviceSurfaceHandle)
     });
 }
 
-/// Fetch one accepted transfer and produce the blobs a browser may pull.
 async fn serve_accepted_transfer(
     host: &PersonalSyncHost,
     decision: &TransferDecision,
@@ -1036,9 +798,6 @@ async fn serve_accepted_transfer(
                 decision.transfer_id
             )))
         })?;
-    // Staging writes into the host's own store, which is also what apply will
-    // read. A browser-side apply reads the released bytes instead, so the
-    // product store here is the same one either path uses.
     let staging = muniment::BlobStore::new(muniment::MemoryBackend::new());
     let manifest = receive_transfer(host, &staging, &offer)
         .await
@@ -1051,10 +810,6 @@ async fn serve_accepted_transfer(
 }
 
 fn spawn_card_refresh(host: Arc<PersonalSyncHost>, surface: DeviceSurfaceHandle) {
-    // The projection is otherwise only visible to an admitted browser session,
-    // which means a graph arriving from a peer leaves no trace anywhere an
-    // operator can see. Report the size when it changes, so convergence is
-    // observable rather than merely asserted.
     let mut reported: Option<usize> = None;
     armillary::tasks::spawn_tracked(async move {
         loop {
@@ -1065,9 +820,6 @@ fn spawn_card_refresh(host: Arc<PersonalSyncHost>, surface: DeviceSurfaceHandle)
                         tracing::info!(cards = snapshot.len(), "personal graph projection changed");
                         reported = Some(snapshot.len());
                     }
-                    // Only the cards: released blobs are granted by
-                    // accepting a transfer, not derived from the projection,
-                    // so a refresh must not revoke them.
                     surface.write().await.cards = snapshot;
                 },
                 Err(error) => tracing::warn!(%error, "personal sync projection refresh failed"),
@@ -1076,12 +828,6 @@ fn spawn_card_refresh(host: Arc<PersonalSyncHost>, surface: DeviceSurfaceHandle)
     });
 }
 
-/// Put a receipt's captures into the store that replicates.
-///
-/// Ingest computes the hashes anywhere; only the host can put bytes in the
-/// transport store its peers fetch from, which is why this is here and not in
-/// the CLI. Verifies each file against the hash the graph is about to claim,
-/// so a receipt cannot advertise a blob whose bytes say something else.
 async fn stage_captures(
     host: &PersonalSyncHost,
     receipt: &crate::sync::receipts::PendingReceipt,
@@ -1089,10 +835,6 @@ async fn stage_captures(
     let captures = crate::sync::receipts::captures_in(&receipt.events);
     let mut staged = 0;
     for (name, expected) in captures {
-        // Already staged (a re-poll, or the same capture from another run):
-        // skip rather than re-read and re-put. A store error here is reported
-        // rather than treated as absent, so a broken store does not look like
-        // an endless supply of missing blobs.
         if host
             .blobs()
             .has(transport::BlobHash::from_bytes(expected))
@@ -1120,19 +862,8 @@ async fn stage_captures(
     Ok(staged)
 }
 
-/// How often the host looks for receipts deposited by `receipt_ingest`.
-///
-/// Slow on purpose: a receipt arrives when a person runs a scenario on another
-/// machine, which is minutes apart at best, and the intake is a directory scan
-/// rather than something worth spinning on.
 const RECEIPT_POLL: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Author receipts that ingest left in the inbox.
-///
-/// The resident host is the only writer for this graph, so ingest deposits and
-/// this authors. One turn per receipt: a run is one fact, and batching two
-/// runs into a turn would make a later reader unable to tell which events
-/// belonged to which.
 fn spawn_receipt_intake(host: Arc<PersonalSyncHost>, inbox: PathBuf) {
     armillary::tasks::spawn_tracked(async move {
         loop {
@@ -1164,17 +895,12 @@ fn spawn_receipt_intake(host: Arc<PersonalSyncHost>, inbox: PathBuf) {
     });
 }
 
-/// Stage, author, then acknowledge the same immutable hand-off. Leaving the
-/// claim on any failure also covers interruption at either await. A restart
-/// after authoring may replay the turn; it must never clear a newer deposit.
 async fn author_receipt_claim(
     host: &PersonalSyncHost,
     claim: crate::sync::receipts::ClaimedReceipt,
 ) -> Result<usize, String> {
     let receipt = claim.receipt();
     let events = receipt.events.len();
-    // Author only after all capture hashes have been checked and staged: the
-    // signed turn must not advertise bytes this device cannot serve.
     stage_captures(host, receipt)
         .await
         .map_err(|error| format!("could not stage receipt captures: {error}"))?;
@@ -1365,8 +1091,6 @@ mod tests {
         assert_ne!(personal_graph_id("personal"), personal_graph_id("scratch"));
     }
 
-    /// A paired device with no address is listed from the start (pairing plan
-    /// D1b), so "none found yet" must not read as the firewall warning.
     #[test]
     fn silence_names_unfound_apart_from_unanswered() {
         assert_eq!(silence(0, 0, 0), None, "nothing paired is not silence");
@@ -1375,9 +1099,6 @@ mod tests {
         assert_eq!(silence(2, 1, 0), Some(Silence::Unanswered));
     }
 
-    /// The pairing watcher starts from this value. Losing the root here means
-    /// an ordinary restart followed by unpair can drop reachability while
-    /// silently leaving the departed device in the graph's key group.
     #[test]
     fn initial_pairing_watch_state_retains_each_device_root() {
         let node = [0xd4; 32];

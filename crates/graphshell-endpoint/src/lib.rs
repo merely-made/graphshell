@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Traits application adapters implement beside their own source truth.
-//!
-//! The default feature set is empty. `projection` enables the endpoint traits;
-//! the `stdio`, `local`, `network` and `wit` carriers imply it. `network` is
-//! native-only.
-//!
-//! Nothing here depends on Mere. The application door client, the identity
-//! profile and the projection provider routes need Mere's custody and identity
-//! stack and live in `graphshell-door` (`host/crates/graphshell/graphshell-door`
-//! in this repository), which depends on this crate.
-
 #[cfg(feature = "local")]
 pub mod local;
 #[cfg(all(feature = "network", any(unix, windows), not(target_arch = "wasm32")))]
@@ -41,12 +24,6 @@ mod projection_contract {
         SessionOpen,
     };
 
-    /// Everything a carrier needs from an endpoint to serve the common verbs.
-    ///
-    /// A name for the bound `dispatch_common` already requires, so a carrier can
-    /// say "a complete endpoint" once instead of repeating four traits at every
-    /// signature. Blanket-implemented: satisfying the four IS satisfying this,
-    /// and no adapter implements it directly.
     pub trait CompleteEndpoint:
         ProjectionCatalog + ProjectionSource + PresentationSource + IntentSink
     {
@@ -57,30 +34,21 @@ mod projection_contract {
     {
     }
 
-    /// Discovery boundary for a product-neutral host.
     pub trait ProjectionCatalog {
         fn describe(&self) -> EndpointDescriptor;
 
-        /// The routes of the guests this endpoint re-offers (hosting contract, R1).
         fn mounts(&self) -> Vec<String> {
             Vec::new()
         }
 
-        /// What the guest at `mount` offers; `None` if none is mounted there.
         fn describe_mount(&self, _mount: &str) -> Option<EndpointDescriptor> {
             None
         }
     }
 
-    /// The read boundary. Implementations authorize selection before they disclose
-    /// a score or scene and retain ownership of native source data.
     pub trait ProjectionSource {
         type Error;
 
-        /// How an error of this source crosses the wire: a refusal in the
-        /// error's own words unless the source says otherwise. A relay says
-        /// otherwise, so a guest's disconnection or lapse keeps its kind
-        /// (hosting relay P2).
         fn failure(error: &Self::Error) -> CarrierFailure
         where
             Self::Error: Display,
@@ -94,15 +62,9 @@ mod projection_contract {
         ) -> Result<ProjectionSnapshot, Self::Error>;
     }
 
-    /// The presentation-resource boundary. Resource authorization remains
-    /// endpoint-side and is evaluated independently of scene disclosure.
     pub trait PresentationSource {
         type Error;
 
-        /// How an error of this source crosses the wire: a refusal in the
-        /// error's own words unless the source says otherwise. A relay says
-        /// otherwise, so a guest's disconnection or lapse keeps its kind
-        /// (hosting relay P2).
         fn failure(error: &Self::Error) -> CarrierFailure
         where
             Self::Error: Display,
@@ -112,14 +74,6 @@ mod projection_contract {
 
         fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, Self::Error>;
 
-        /// Serve one slice of a resource, for resources larger than a carrier
-        /// frame.
-        ///
-        /// Defaulted so every existing endpoint can serve large resources
-        /// correctly the moment a client asks, without being rewritten. The
-        /// default reads the whole resource and cuts one chunk from it, which is
-        /// right but not cheap; an endpoint that can seek should override it and
-        /// read only the requested range.
         fn resource_chunk(
             &mut self,
             request: ResourceChunkRequest,
@@ -135,12 +89,6 @@ mod projection_contract {
             ))
         }
 
-        /// The page text this endpoint has retained for the graph session the
-        /// client holds: bounded, read-only, with its omissions counted.
-        ///
-        /// Defaulted to `Ok(None)`, "this endpoint keeps no page text", so the
-        /// verb is additive: only a mere that owns a retained store answers it,
-        /// and `dispatch_common` reports `None` as a refusal.
         fn retained_pages(
             &mut self,
             _request: RetainedPagesRequest,
@@ -148,23 +96,14 @@ mod projection_contract {
             Ok(None)
         }
 
-        /// A page of a SPARQL query's result over this endpoint's dataset
-        /// (graphshell:mere-cli D4). Defaulted to `Ok(None)`, "this endpoint
-        /// holds no dataset", which `dispatch_common` reports as a refusal.
         fn query(&mut self, _request: QueryRequest) -> Result<Option<QueryResponse>, Self::Error> {
             Ok(None)
         }
     }
 
-    /// Reconnect and acknowledgement boundary. An endpoint may replay contiguous
-    /// diffs or fall back to an epoch-preserving snapshot.
     pub trait ResumableProjectionSource {
         type Error;
 
-        /// How an error of this source crosses the wire: a refusal in the
-        /// error's own words unless the source says otherwise. A relay says
-        /// otherwise, so a guest's disconnection or lapse keeps its kind
-        /// (hosting relay P2).
         fn failure(error: &Self::Error) -> CarrierFailure
         where
             Self::Error: Display,
@@ -175,12 +114,9 @@ mod projection_contract {
         fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, Self::Error>;
     }
 
-    /// Payload-free change signal for carriers that support endpoint-initiated
-    /// frames. Returning `None` means the source has not advanced.
     pub trait ProjectionNoticeSource {
         type Error;
 
-        /// As [`ProjectionSource::failure`].
         fn failure(error: &Self::Error) -> CarrierFailure
         where
             Self::Error: Display,
@@ -190,9 +126,6 @@ mod projection_contract {
 
         fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, Self::Error>;
 
-        /// [`poll_notice`](Self::poll_notice) on behalf of one session. A source whose
-        /// sessions are served apart asks only where that session's notices are; any
-        /// other, as by default, may answer with another session's.
         fn poll_notice_for(
             &mut self,
             _session: &ProjectionSession,
@@ -200,11 +133,6 @@ mod projection_contract {
             self.poll_notice()
         }
 
-        /// Wait for a notice, for `session` or another: `Pending` has
-        /// registered `cx` to be woken when one may be ready. The last
-        /// registration may replace earlier ones. `None` means this source
-        /// cannot wake anyone and the caller polls instead, which is the
-        /// default (hosting relay P4).
         fn poll_wait(
             &mut self,
             _session: &ProjectionSession,
@@ -213,21 +141,12 @@ mod projection_contract {
             std::task::Poll::Ready(Ok(None))
         }
 
-        /// The wait on `session` is over: let go of what
-        /// [`poll_wait`](Self::poll_wait) has under way for it, if anything.
-        /// Called from the wait's own task.
         fn end_wait(&mut self, _session: &ProjectionSession) {}
     }
 
-    /// The write boundary. Implementations validate revision and authority before
-    /// lowering an intent into a product-specific action.
     pub trait IntentSink {
         type Error;
 
-        /// How an error of this source crosses the wire: a refusal in the
-        /// error's own words unless the source says otherwise. A relay says
-        /// otherwise, so a guest's disconnection or lapse keeps its kind
-        /// (hosting relay P2).
         fn failure(error: &Self::Error) -> CarrierFailure
         where
             Self::Error: Display,
@@ -238,19 +157,6 @@ mod projection_contract {
         fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, Self::Error>;
     }
 
-    /// Dispatch the request verbs that mean the same thing on every carrier.
-    ///
-    /// `Discover`, `Snapshot`, `Resource`, `Resume`, and `Intent` are pure
-    /// delegation to the traits above: no carrier has an opinion about them, and
-    /// every carrier would otherwise write the same five match arms. The session
-    /// plane is the opposite — `Open`, `Close`, and `Suspend` are answers about
-    /// the *carrier*, not the endpoint, so they are returned unhandled for the
-    /// caller to answer for itself.
-    ///
-    /// Stdio refuses `Open` because inherited pipes perform no key exchange, and
-    /// refuses `Suspend` because no session outlives its process. An admitted
-    /// carrier that authenticated its peer and can be reconnected answers both.
-    /// Neither answer belongs in here.
     pub fn dispatch_common<E, F, R>(
         endpoint: &mut E,
         request: CarrierRequest,
@@ -326,25 +232,16 @@ mod projection_contract {
         Ok(CarrierResponse { id, body })
     }
 
-    /// A session-plane request [`dispatch_common`] declined to answer.
-    ///
-    /// Carries the request id so the caller's answer still correlates.
     #[derive(Clone, Debug, PartialEq)]
     pub struct SessionPlaneRequest {
-        /// The id to answer under.
         pub id: u64,
-        /// What was asked.
         pub verb: SessionPlaneVerb,
     }
 
-    /// The session-plane verbs whose answer depends on the carrier.
     #[derive(Clone, Debug, PartialEq)]
     pub enum SessionPlaneVerb {
-        /// Negotiate version and capabilities on an already-admitted carrier.
         Open(Box<SessionOpen>),
-        /// Tear the session down.
         Close,
-        /// Going away, but keep the session resumable.
         Suspend,
     }
 
@@ -408,8 +305,6 @@ mod projection_contract {
             );
         }
 
-        /// An endpoint that knows only how to hand over a whole resource, which is
-        /// every endpoint written before chunking existed.
         struct WholeResourceOnly {
             bytes: Vec<u8>,
         }
@@ -428,9 +323,6 @@ mod projection_contract {
             }
         }
 
-        /// The default is the whole point of putting chunking on the trait: an
-        /// endpoint that never heard of it still serves a resource larger than a
-        /// carrier frame, correctly and verifiably, without being rewritten.
         #[test]
         fn an_endpoint_that_only_serves_whole_resources_still_serves_chunks() {
             let bytes: Vec<u8> = (0..(MAX_RESOURCE_CHUNK_BYTES as usize + 1_234))
@@ -478,9 +370,6 @@ mod projection_contract {
         }
     }
 
-    /// The participant-gate boundary for a producer-owned live-view record. The
-    /// reference has crossed Graphshell as opaque bytes; only this source owner can
-    /// decide whether its scope and cursor may be read by the recipient.
     pub trait LiveViewReferenceGate {
         fn open_live_view_reference(
             &mut self,
@@ -488,8 +377,6 @@ mod projection_contract {
         ) -> Result<(), LiveViewReferenceRefusal>;
     }
 
-    /// A source owner's explicit reason for refusing an opaque live-view record.
-    /// These are intentionally not represented as a redacted scene.
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub enum LiveViewReferenceRefusal {
         MissingSource,
@@ -521,10 +408,6 @@ mod projection_contract {
 
     impl std::error::Error for LiveViewReferenceRefusal {}
 
-    /// Decode one `mere.live-view-reference/v1` intent payload and ask the
-    /// participant gate to open it. Callers still perform their normal
-    /// epoch/revision stale check before this function, exactly as for every other
-    /// Graphshell intent.
     pub fn resolve_live_view_reference(
         payload: &[u8],
         gate: &mut impl LiveViewReferenceGate,

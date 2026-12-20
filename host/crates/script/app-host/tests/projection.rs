@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The projection session to a component (capability door C0, D18): the
-//! guest runs the shared call script through its imports, served by the same
-//! `WitServer` a native channel uses, and its transcript is the native one.
-//! Values cross Wasmtime unchanged.
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -60,7 +49,6 @@ fn guest_component() -> PathBuf {
     path
 }
 
-/// The fixture's gate, readable after the guest has used it.
 #[derive(Clone)]
 struct Watched(Arc<Mutex<CountdownGate>>);
 
@@ -97,7 +85,6 @@ fn load_on(engine: &Engine, component: &Component) -> Guest {
     let mut linker = Linker::new(engine);
     guest_sandbox::link_wasi(&mut linker, Floor::Interactive).unwrap();
     link(&mut linker).unwrap();
-    // The script's payloads are large and this host is unoptimized.
     let budget = Budget {
         epoch_deadline_ticks: 12_000,
         ..Budget::interactive()
@@ -150,7 +137,6 @@ fn the_guest_matches_the_native_transcript() {
         .run(|store| run_script(bindings, store))
         .unwrap();
     assert_eq!(transcript, reference);
-    // The guest's Close dropped its resource, which reached the server.
     assert_eq!(guest.gate.0.lock().unwrap().closed.len(), 1);
 }
 
@@ -195,8 +181,6 @@ fn values_cross_wasmtime_unchanged() {
     }
 }
 
-/// A reading for the guest runtime plan, not a check: which backend ran, and how long compiling,
-/// instantiating and one run of the script take. Run it with `--ignored --nocapture`.
 #[test]
 #[ignore = "a timing reading for the guest runtime plan"]
 fn timing_of_compile_instantiate_and_run() {
@@ -236,7 +220,6 @@ fn timing_of_compile_instantiate_and_run() {
             .run(|store| run_script(bindings, store))
             .unwrap();
         call.push(started.elapsed().as_secs_f64() * 1e3);
-        // The run timed is the run the other test checks.
         assert_eq!(transcript, reference);
     }
     println!(

@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! P2.1b verification: the 8-turn driver runs the DOM-shaped guest end to end
-//! against the `document-host` library backed by a live genet `ScriptedDom`
-//! (seeded `<body><p>Intro</p><p>Second</p></body>`), asserting the DOM mutates
-//! and the conflict / unknown-node / declined paths fire.
-//!
-//! Build the guest first:
-//!   cd guest && cargo build --target wasm32-wasip2 --release
-//! then `cargo test`.
-
 use std::path::PathBuf;
 
 #[tokio::test(flavor = "current_thread")]
@@ -69,8 +54,6 @@ async fn eight_turns_drive_the_live_dom() {
         "exactly four mutations applied\n{joined}"
     );
 
-    // Final DOM: <body> has three <p> children (two appended/inserted, one of the
-    // originals removed), and the first text node now carries the edited text.
     let p_count = log.final_rows.iter().filter(|(_, k, _)| k == "p").count();
     assert_eq!(
         p_count, 3,

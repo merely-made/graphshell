@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The site's portable projection, decomposed (site canvas plan, S6 and
-//! Rulings 131-132): its scene, score and authority become a
-//! `ProjectionCaptureV2`, its default trace a sibling `SceneTrace` whose base
-//! is the captured scene, and the frozen realization renders the capture from
-//! its bytes without running the compiler.
-//!
-//! The fixture is scenotime's copy of the mer3ly site build's
-//! `projection-scene.json`; its provenance is recorded in
-//! `scenotime/tests/site_projection.rs`. The third sibling, a shelfmark, cites
-//! the capture by its content address and the authority's generation; that
-//! test needs Mere's `incipit` and lives in Mere
-//! (`graphshell-client-tests/tests/shelfmark.rs`).
-
 use std::collections::HashMap;
 
 use chirograph::{
@@ -29,7 +10,6 @@ use scenotime::{SceneDiff, SceneTrace, TraceStep};
 use serde::Deserialize;
 use serde_json::Value;
 
-/// The parts of the site's artifact the decomposition reads.
 #[derive(Deserialize)]
 struct SiteArtifact {
     adapter: String,
@@ -77,8 +57,6 @@ fn capture(artifact: &SiteArtifact) -> ProjectionCaptureV2 {
     }
 }
 
-/// Names by instance, from the site's node metadata: host data a reader
-/// supplies, not part of the capture.
 fn names(scene: &SceneSnapshot, artifact: &SiteArtifact) -> HashMap<InstanceId, String> {
     let by_id = artifact
         .nodes
@@ -105,7 +83,6 @@ fn the_site_artifact_decomposes_into_a_capture_and_a_sibling_trace() {
     let artifact = artifact();
     let bytes = capture(&artifact).encode().expect("the capture encodes");
 
-    // A static viewer: bytes in, no compiler.
     let capture = ProjectionCaptureV2::decode(&bytes).expect("the capture decodes");
     let authority = capture.authority.as_ref().expect("authority");
     assert_eq!(
@@ -114,7 +91,6 @@ fn the_site_artifact_decomposes_into_a_capture_and_a_sibling_trace() {
             .expect("hex")
             .to_string()
     );
-    // The site's own convention, checked by the host rather than chirograph.
     assert_eq!(capture.scene.epoch.0, authority.generation);
 
     let wire: Value = serde_json::from_slice(&bytes).expect("json");
@@ -154,7 +130,6 @@ fn the_site_artifact_decomposes_into_a_capture_and_a_sibling_trace() {
             .contains("data-projection-instance")
     );
 
-    // The trace's end renders too: the relation it removed is gone.
     let head = trace.head();
     let after = FrozenScene::freeze_snapshot(&head, "Repository graph", &names(&head, &artifact));
     assert_eq!(after.relations.len() + 1, frozen.relations.len());

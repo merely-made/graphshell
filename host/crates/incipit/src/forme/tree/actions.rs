@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::forme::MemberId;
 use crate::forme::layout::LayoutMode;
 use crate::forme::lens::ProjectionLens;
@@ -13,11 +7,7 @@ use crate::forme::nav::{FocusCycleRegion, FocusDirection, NavAction, NavResult, 
 use super::GraphTree;
 
 impl<N: MemberId> GraphTree<N> {
-    // ---------------------------------------------------------------
-    // Navigation — apply()
-    // ---------------------------------------------------------------
 
-    /// Apply a navigation action. Returns intents for the host.
     pub fn apply(&mut self, action: NavAction<N>) -> NavResult<N> {
         match action {
             NavAction::Select(member) => self.apply_select(member),
@@ -41,10 +31,6 @@ impl<N: MemberId> GraphTree<N> {
             },
         }
     }
-
-    // ---------------------------------------------------------------
-    // Action implementations
-    // ---------------------------------------------------------------
 
     fn apply_select(&mut self, member: N) -> NavResult<N> {
         if !self.contains(&member) {
@@ -75,7 +61,6 @@ impl<N: MemberId> GraphTree<N> {
         if let Some(entry) = self.members.get_mut(&member) {
             entry.lifecycle = Lifecycle::Cold;
         }
-        // If the dismissed member was active, clear selection
         if self.active.as_ref() == Some(&member) {
             self.active = None;
         }
@@ -95,7 +80,6 @@ impl<N: MemberId> GraphTree<N> {
         if !self.contains(&member) {
             return NavResult::empty();
         }
-        // Expand all ancestors
         let ancestors = self.topology.ancestors(&member);
         for ancestor in ancestors {
             self.expanded.insert(ancestor);
@@ -109,9 +93,6 @@ impl<N: MemberId> GraphTree<N> {
             return NavResult::empty();
         }
 
-        // Determine placement from provenance.
-        // If the requested parent/sibling doesn't exist in the topology,
-        // the topology method returns false and we fall back to root placement.
         let placed = match &provenance {
             Provenance::Traversal { source, .. } => {
                 self.topology.attach_child(member.clone(), source)
@@ -129,13 +110,10 @@ impl<N: MemberId> GraphTree<N> {
                 ..
             } => self.topology.attach_sibling(member.clone(), source),
             _ => {
-                // Anchor, Restored, Manual without source, Derived without connection
                 self.topology.attach_root(member.clone())
             },
         };
 
-        // If provenance-guided placement failed (e.g. source not in topology),
-        // fall back to root placement so the member is always reachable.
         if !placed {
             self.topology.attach_root(member.clone());
         }
@@ -161,28 +139,17 @@ impl<N: MemberId> GraphTree<N> {
                 intents.push(TreeIntent::MemberDetached(node.clone()));
             }
         } else {
-            // Non-recursive: remove only this member, reparenting its children
-            // to its parent (or promoting them to roots).
             let children: Vec<N> = self.topology.children_of(&member).to_vec();
             let parent = self.topology.parent_of(&member).cloned();
 
-            // Remove only this single node from the topology. We can't use
-            // topology.detach() here because it removes the entire subtree,
-            // which would orphan grandchildren still in the members map.
             self.topology.detach_single(&member);
             self.members.remove(&member);
             self.expanded.remove(&member);
 
-            // Re-attach children (with their full subtrees intact) to the
-            // detached member's parent, or promote them to roots.
-            // After detach_single, the children have no parent pointer and
-            // aren't in insertion_order as children — we need to re-link them.
             for child in children {
                 if let Some(ref p) = parent {
-                    // Re-establish parent/child link directly.
                     self.topology.reattach_child(child, p);
                 } else {
-                    // Promote to root.
                     self.topology.promote_to_root(&child);
                 }
             }
@@ -190,7 +157,6 @@ impl<N: MemberId> GraphTree<N> {
             intents.push(TreeIntent::MemberDetached(member.clone()));
         }
 
-        // Clear active if it was detached
         if let Some(ref active) = self.active {
             if !self.contains(active) {
                 self.active = None;
@@ -207,7 +173,6 @@ impl<N: MemberId> GraphTree<N> {
         if self.topology.reparent(&member, &new_parent) {
             NavResult::structural(Vec::new())
         } else {
-            // Rejected (cycle or self-reparent)
             NavResult::empty()
         }
     }

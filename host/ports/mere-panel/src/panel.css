@@ -1,6 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 body, .cambium-window { margin: 0; font-family: var(--mere-panel-page-font); color: var(--mere-panel-page-text); background: var(--mere-panel-page-background); }
 .cambium-title-bar { background: var(--mere-panel-window-title-bar-background); color: var(--mere-panel-window-title-bar-text); }
 main { color: var(--mere-panel-main-text); background-color: var(--mere-panel-main-background); padding: var(--mere-panel-main-padding); }

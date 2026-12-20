@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! chartulary capability-trait impls for the web [`Node`] (graph re-base, G5).
-//!
-//! mere's `Node` is the canonical *foreign* implementor of the chartulary
-//! container capabilities: its `id` is the stable identity, its address claims map
-//! to scheme-qualified addresses, and its title and tags are the curated labels.
-//! This is the first step of the graph re-base: the real web node satisfies the
-//! generic substrate's node traits, so the substrate can hold and project it. The
-//! browser-runtime facets (favicon, viewer routing, session restore, lifecycle)
-//! stay on `Node` and simply do not participate in the generic capabilities.
-//!
-//! `ContentBearing` reports the node's inline authored body (`Node::body`, a knot
-//! note's djot) as content: `content()` is the blake3 `muniment::Hash` of the body
-//! bytes, the address that body would have in a muniment `BlobStore`. So the node
-//! names its content's identity even though the bytes still live inline. Moving the
-//! bytes out-of-line into an actual blob store (and content-addressing fetched web
-//! pages, which live in mere's own cache, not on the node) is the follow-on step.
-
 use periplus::{Address, Addressed, ContentBearing, GraphBearing, Identified, Labeled};
 use uuid::Uuid;
 
@@ -62,9 +39,6 @@ impl ContentBearing for Node {
 
 impl GraphBearing for Node {
     fn nested(&self) -> Option<&muniment::LogId> {
-        // Structural containment (the one-node ruling): the node BEARS the
-        // graph named by this log identity. A participant's inner world hangs
-        // here; agency (subject + kind) stays a facet.
         GraphBearing::nested(&self.container)
     }
 }
@@ -78,8 +52,6 @@ mod tests {
 
     #[test]
     fn web_node_satisfies_the_container_capabilities() {
-        // A compile-time proof that mere's Node implements the substrate's node
-        // capability traits.
         fn assert_caps<N: Identified<Id = Uuid> + Addressed + Labeled + ContentBearing>() {}
         assert_caps::<Node>();
     }
@@ -138,7 +110,6 @@ mod tests {
 
     #[test]
     fn semantic_edges_project_experience_edges_do_not() {
-        // A semantic edge carries a predicate IRI and joins the RDF-projecting ring.
         let mut cites = EdgePayload::new();
         cites.assert_relation_with_context(
             crate::workspace::iri(mere::profile::core::ids::REL_CITES),
@@ -157,7 +128,6 @@ mod tests {
             "a semantic edge projects"
         );
 
-        // An edge with no semantic relation is experience-layer: it does not project.
         let experience = EdgePayload::new();
         assert_eq!(Predicated::predicate(&experience), None);
         assert!(

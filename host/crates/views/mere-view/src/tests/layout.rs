@@ -1,12 +1,7 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 #[test]
 fn the_view_fits_its_tile_from_the_full_centre_to_a_side_stack() {
-    // Requirement 1: the graph takes what the tile leaves it.
     let host = Host::new(model(), 900, 600);
     let wide = MereView {
         model: &host.model,
@@ -30,7 +25,6 @@ fn the_view_fits_its_tile_from_the_full_centre_to_a_side_stack() {
         width: 280,
         height: 600,
     };
-    // Two bar rows when narrow: (600 - 64) * 0.6.
     assert_eq!(narrow.graph_size(), (280, 321));
 }
 
@@ -128,13 +122,11 @@ fn a_layout_switch_moves_nodes_and_keeps_every_key() {
         );
     }
     assert_ne!(spectral, grid, "the strategies place nodes differently");
-    // An unknown strategy falls back to the default rather than stacking nodes.
     assert_eq!(lay_out(&graph, "no.such", 680, 560), spectral);
 }
 
 #[test]
 fn nodes_a_strategy_puts_on_one_point_are_parted() {
-    // Beta and Gamma relate to Alpha alike, so Spectral gives them one point.
     let graph = GraphModel {
         nodes: vec![
             node("a", "Alpha", NodeState::Available),
@@ -160,8 +152,6 @@ fn nodes_a_strategy_puts_on_one_point_are_parted() {
         "Beta and Gamma are {apart} px apart"
     );
 
-    // A catalog like Knot's, where equal nodes also sit at the area's edge:
-    // every pair stays apart, in the full centre and in a side tile.
     let keys = ["i", "g", "s", "p", "t", "m", "j", "r", "l", "d", "x", "k"];
     let catalog = GraphModel {
         nodes: keys
@@ -207,10 +197,6 @@ fn nodes_a_strategy_puts_on_one_point_are_parted() {
     );
 }
 
-/// G2b's goldens for the mere view (dynamics grammar plan, G2b, step 1): each
-/// graph-only layout on a fixed 40-node graph, hashed (FNV-1a over the keys
-/// and the normalized positions' `f32` bits, in key order) before the
-/// spectral coordinates move out of cartography into the channel registry.
 #[test]
 fn the_graph_only_layouts_match_their_goldens() {
     let nodes: Vec<NodeEntry> = (0..40)
@@ -415,7 +401,6 @@ fn the_overmap_puts_sessions_in_containers_above_the_graph_with_their_archives_o
         );
         assert!(view.graph_size().0 > beside.0, "no column beside the graph");
 
-        // One container per session, then the shelf, then minting.
         let mut containers = Vec::new();
         find_all(&dom, root, "data-container", &mut containers);
         let kinds: Vec<_> = containers
@@ -427,8 +412,6 @@ fn the_overmap_puts_sessions_in_containers_above_the_graph_with_their_archives_o
         assert_eq!(attr(&dom, attached, "data-attached"), Some("true"));
         assert!(text(&dom, attached).contains("Shown here"));
 
-        // An archive sits on the session it was saved from; one no live
-        // session holds sits on the shelf.
         assert_eq!(
             container_of(&dom, root, "saved").as_deref(),
             Some("Session Morning reading")
@@ -442,7 +425,6 @@ fn the_overmap_puts_sessions_in_containers_above_the_graph_with_their_archives_o
             Some("Archive")
         );
 
-        // The side column is gone; the notice sits below the band.
         let mut lists = Vec::new();
         find_all(&dom, root, "aria-label", &mut lists);
         let sessions = lists
@@ -457,7 +439,6 @@ fn the_overmap_puts_sessions_in_containers_above_the_graph_with_their_archives_o
         );
     }
 
-    // The containers' controls are the panel's requests.
     for label in [
         "Save Morning reading to archive",
         "Switch to Evening reading",

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Canonical link appearance geometry for canvas display and picking.
-
 use std::collections::HashSet;
 
 use euclid::default::{Box2D, Point2D};
@@ -30,9 +22,6 @@ use super::scene_paint::Camera;
 mod paint;
 pub(crate) use paint::link_overlay_from_segments;
 
-/// Build one geometry item per canonical link appearance. A Resource link may
-/// be routed over more than one displayed surface pair; those appearances
-/// share `key` and therefore share selection/open/hide identity.
 pub(crate) fn visible_link_appearances(
     graph: &Graph,
     view: &LayoutView,
@@ -68,8 +57,6 @@ pub(crate) fn visible_link_appearances_with_assertion_hides(
     )
 }
 
-/// Build resting appearance geometry without retaining source readings. This
-/// is the ordinary paint/pick path while responsive paths are disabled.
 pub(crate) fn visible_link_segments_with_assertion_hides(
     graph: &Graph,
     view: &LayoutView,
@@ -90,9 +77,6 @@ pub(crate) fn visible_link_segments_with_assertion_hides(
     .0
 }
 
-/// Canonical visible source readings and their resting geometry. Responsive
-/// paths are evaluated from these exact hide-filtered readings, then replace
-/// only the returned segment points for this frame/pick operation.
 pub(crate) fn visible_link_geometry_with_assertion_hides(
     graph: &Graph,
     view: &LayoutView,
@@ -317,7 +301,6 @@ pub(crate) struct LinkAppearanceSegment {
     pub from: Point2D<f32>,
     pub to: Point2D<f32>,
     pub points: Vec<Point2D<f32>>,
-    /// Whether this same-frame geometry came from the bounded response evaluator.
     pub responsive: bool,
 }
 
@@ -410,7 +393,6 @@ fn endpoint_pair(a: NodeKey, b: NodeKey) -> (NodeKey, NodeKey) {
     if a <= b { (a, b) } else { (b, a) }
 }
 
-/// A family's stroke color; a family no table here holds draws as semantic.
 pub(crate) fn relation_family_color(family: TermId) -> ColorF {
     match family {
         ws::FAMILY_TRAVERSAL => ColorF::new(0.55, 0.72, 0.92, 0.62),

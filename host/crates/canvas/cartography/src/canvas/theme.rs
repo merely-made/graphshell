@@ -1,19 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One mapping from theme roles to the Map: the ground it clears to, the edge
-//! stroke, the caption ink, the face palette and the five category colours. Hosts used to carry
-//! their own copies (Graphshell read the roles from a browser cascade, Turnstone
-//! did not theme the Map at all); both now resolve roles and apply this.
-
 use crate::canvas::Canvas;
 use crate::canvas::palette::{DerivedFacePalette, ThemeColor};
 use tincture::{GatedRoles, Palette};
 
-/// The theme roles the Map draws with, each as the host resolved it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CanvasRoles {
     pub ground: ThemeColor,
@@ -27,7 +15,6 @@ pub struct CanvasRoles {
     pub categories: [ThemeColor; 5],
 }
 
-/// [`CanvasRoles`] resolved for [`Canvas::apply_theme`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CanvasTheme {
     ground: [f32; 4],
@@ -56,9 +43,6 @@ impl CanvasTheme {
         }
     }
 
-    /// A derived Tinct palette with its gated roles: the ground is `bg`, the
-    /// edge the dim text, and the statuses and categories the gated ones, as
-    /// the stylesheet emits them.
     pub fn from_palette(palette: &Palette, gated: &GatedRoles) -> Self {
         Self::from_roles(&CanvasRoles {
             ground: palette.bg,
@@ -73,16 +57,12 @@ impl CanvasTheme {
         })
     }
 
-    /// The ground as straight `[r, g, b, a]` (0..1), for the surface the Map
-    /// is rasterized onto.
     pub fn ground(&self) -> [f32; 4] {
         self.ground
     }
 }
 
 impl Canvas {
-    /// Re-theme the Map: ground, edge, captions, derived faces and category
-    /// colours.
     pub fn apply_theme(&mut self, theme: &CanvasTheme) {
         self.set_palette(theme.ground, theme.edge);
         self.set_caption_color(Some(theme.caption));
@@ -90,8 +70,6 @@ impl Canvas {
         self.set_category_colors(theme.categories);
     }
 
-    /// Ink the node captions, and the rings and marks drawn in their colour,
-    /// so they read against a themed ground; `None` restores the canvas's own.
     pub fn set_caption_color(&mut self, color: Option<[u8; 3]>) {
         self.stage_style = crate::canvas::build::stage_style(color);
     }

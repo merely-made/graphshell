@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::diagnostics::channels::{
     CHANNEL_UX_CONTRACT_WARNING, CHANNEL_UX_PRESENTATION_BOUNDS_MISSING,
     CHANNEL_UX_STRUCTURAL_VIOLATION, CHANNEL_UX_TREE_BUILD, CHANNEL_UX_TREE_SNAPSHOT_BUILT,
@@ -8,7 +5,6 @@ use crate::diagnostics::channels::{
 use crate::diagnostics::{DiagnosticEvent, StructuredPayloadField, emit_event};
 use uxtree::lint::{Finding, FindingKind, Sink, SnapshotSize};
 
-/// Sends address-only findings and counts through the existing UX channels.
 pub struct RegistrySink;
 
 impl Sink for RegistrySink {

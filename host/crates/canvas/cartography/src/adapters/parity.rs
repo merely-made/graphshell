@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The scenograph absorption's parity gate.
-//!
-//! Every golden here was captured by running the pre-migration
-//! `arrangements` adapters on the fixture below, before that crate was
-//! deleted. They are the whole reason the migration can claim it did not move
-//! anything by accident, and they outlive the crate they came from.
-//!
-//! Byte-identical parity was not reachable, and the three places it is not are
-//! listed in the plan and tested here by name. Everything else must match
-//! position for position.
-//!
-//! See `design_docs/mere_docs/implementation_strategy/2026-08-22_scenograph_absorption_plan.md`.
-
 use std::collections::HashMap;
 
 use kernel::geometry::PortablePoint;
@@ -33,17 +14,8 @@ use crate::signals::{
     ORDER_TIMELINE, RINGS_FOCUS, Signal, SignalFault,
 };
 
-/// Positions differing by less than this are the same placement. Generous
-/// enough for f32 reassociation across the rewrite, far tighter than any
-/// difference a real behaviour change would produce.
 const EPSILON: f32 = 0.01;
 
-/// A hub with three spokes, a detached two-node bridge, and one isolated node.
-///
-/// The shape is chosen to exercise what the families disagree about: rings 0
-/// and 1 plus unreachable nodes for radial, more than one connected component
-/// for spectral, and a node count (7) whose square root is not an integer so
-/// the grid's auto columns have to round.
 fn fixture() -> (Graph, Vec<NodeKey>) {
     fixture_in_store(false)
 }
@@ -52,8 +24,6 @@ fn fixture_in_store(legacy_surface: bool) -> (Graph, Vec<NodeKey>) {
     let mut graph = Graph::new();
     let keys: Vec<NodeKey> = (0..7u8)
         .map(|i| {
-            // Fixed uuids: the source refs are derived from them, and a
-            // hash-ordered placement would otherwise vary per run.
             let id = Uuid::from_u128(0x1000_0000_0000_0000_0000_0000_0000_0000u128 + i as u128);
             graph.add_node_with_id(
                 id,
@@ -91,9 +61,6 @@ fn fixture_in_store(legacy_surface: bool) -> (Graph, Vec<NodeKey>) {
     (graph, keys)
 }
 
-/// The signals every score reads: the graph's enumeration order under
-/// `order.timeline`, as a host's registry computes it (dynamics grammar plan,
-/// F84). Cartography computes no fact; this is the test's own copy.
 fn ordered(graph: &Graph) -> IntelligenceSignals {
     IntelligenceSignals::new().with(
         ORDER_TIMELINE,
@@ -103,7 +70,6 @@ fn ordered(graph: &Graph) -> IntelligenceSignals {
     )
 }
 
-/// Coordinates `(i / 6 - 0.5, 0.25)` per node, by index.
 fn coords(keys: &[NodeKey]) -> Signal {
     Signal::Coords(NodeEmbeddings {
         coords: keys
@@ -123,7 +89,6 @@ fn intent(axis: Option<HashMap<NodeKey, AxisValue>>, focus: Option<NodeKey>) -> 
     }
 }
 
-/// Assert the projection places `keys[i]` at `golden[i]`.
 fn assert_golden(label: &str, keys: &[NodeKey], projection: &Projection, golden: &[(f32, f32)]) {
     let by_key: HashMap<NodeKey, PortablePoint> = projection
         .nodes
@@ -174,7 +139,6 @@ fn kanban_axis(keys: &[NodeKey]) -> HashMap<NodeKey, AxisValue> {
 
 #[test]
 fn grid_matches_the_pre_migration_placement() {
-    // Auto columns over 7 nodes is 3, at a pitch of 120.
     let (graph, keys) = fixture();
     let signals = ordered(&graph);
     let projection = GridAdapter::default().project(&ProjectionRequest {
@@ -225,9 +189,6 @@ fn phyllotaxis_matches_the_pre_migration_placement() {
 
 #[test]
 fn penrose_matches_the_pre_migration_placement() {
-    // At the default centre of (0, 0) the centre-out fix is a no-op, which is
-    // exactly why this golden still holds. See `off_centre_penrose_*` below for
-    // the case where it does not.
     let (graph, keys) = fixture();
     let signals = ordered(&graph);
     let projection = PenroseAdapter::default().project(&ProjectionRequest {
@@ -276,11 +237,6 @@ fn lsystem_matches_the_pre_migration_placement() {
     );
 }
 
-// Spectral's and Radial's pre-migration goldens moved with their producers to
-// pictograph's channel registry (`signals::registry_tests`), where the
-// coordinates and rings are computed and handed in (dynamics grammar plan,
-// G2b). Here each adapter is shown placing what it is handed.
-
 #[test]
 fn spectral_places_the_coordinates_it_is_handed_and_rings_out_without_them() {
     let (graph, keys) = fixture();
@@ -296,12 +252,9 @@ fn spectral_places_the_coordinates_it_is_handed_and_rings_out_without_them() {
         .find(|node| node.node == keys[0])
         .expect("placed")
         .position;
-    // Scale 320 about the origin: -0.5 lands at -160, 0.25 at 80.
     assert!((first.x + 160.0).abs() < EPSILON, "{first:?}");
     assert!((first.y - 80.0).abs() < EPSILON, "{first:?}");
 
-    // Empty coordinates (an edgeless or symmetric graph's): every node still
-    // lands, on the fallback ring.
     let empty = ordered(&graph).with(COORDS_SPECTRAL, Signal::Coords(NodeEmbeddings::default()));
     let fallback = SpectralAdapter::default().project(&ProjectionRequest {
         graph: &graph,
@@ -312,10 +265,6 @@ fn spectral_places_the_coordinates_it_is_handed_and_rings_out_without_them() {
     assert!(fallback.metadata.faults.is_empty());
 }
 
-/// F84 and F86: an adapter reports a channel it needs and cannot read. With
-/// no order every score refuses; with no coordinates Spectral does; with the
-/// coordinates under their id as another kind, it reports the kind. Each
-/// places nothing and still names its strategy.
 #[test]
 fn an_adapter_reports_a_missing_or_mistyped_channel_and_places_nothing() {
     let (graph, keys) = fixture();
@@ -361,15 +310,11 @@ fn an_adapter_reports_a_missing_or_mistyped_channel_and_places_nothing() {
             found: crate::signals::SignalKind::Rings,
         }]
     );
-    // The control: the same adapter with both channels places every node.
     let whole = project(&ordered(&graph).with(COORDS_SPECTRAL, coords(&keys)));
     assert_eq!(whole.nodes.len(), keys.len());
     assert!(whole.metadata.faults.is_empty());
 }
 
-/// F84: the score's ordinals follow the order the request carries, not the
-/// graph's enumeration. Reversed, the grid places the last node where the
-/// first was.
 #[test]
 fn the_score_takes_its_ordinals_from_the_request_order() {
     let (graph, keys) = fixture();
@@ -423,7 +368,6 @@ fn timeline_matches_the_pre_migration_placement() {
 
 #[test]
 fn kanban_matches_the_pre_migration_placement() {
-    // Three tags, no configured order: each earns a column, alphabetically.
     let (graph, keys) = fixture();
     let signals = ordered(&graph);
     let projection = KanbanAdapter::default().project(&ProjectionRequest {
@@ -449,10 +393,6 @@ fn kanban_matches_the_pre_migration_placement() {
 
 #[test]
 fn radial_matches_the_pre_migration_placement_from_the_rings_it_is_handed() {
-    // Ring 0 is the hub, ring 1 its three spokes, and the three nodes the walk
-    // never reaches land on ring 2 — max reachable plus one. The rings are
-    // the registry's breadth-first walk from the hub, handed in as
-    // `rings.focus` (F86).
     let (graph, keys) = fixture();
     let rings = NodeRings {
         rings: [(0, 0), (1, 1), (2, 1), (3, 1)]
@@ -499,18 +439,8 @@ fn radial_without_a_focus_places_nothing() {
     );
 }
 
-// ── The three named divergences ──────────────────────────────────────────────
-//
-// Each pins the NEW behaviour. They are the exhaustive list: any other change
-// against the goldens above is a regression, not a decision.
-
 #[test]
 fn divergence_penrose_runs_centre_out_from_the_tiling_not_the_configured_centre() {
-    // The original ranked vertices by distance from `config.center` before
-    // translating the origin-generated tiling onto it, so away from (0, 0) its
-    // "centre-out" ordering ran outward from somewhere else entirely. Here the
-    // first ordinal is nearest the configured centre, which is what centre-out
-    // was always supposed to mean.
     let (graph, keys) = fixture();
     let signals = ordered(&graph);
     let centre = sceno::Vec2::new(1000.0, -500.0);
@@ -544,9 +474,6 @@ fn divergence_penrose_runs_centre_out_from_the_tiling_not_the_configured_centre(
 
 #[test]
 fn divergence_timeline_zero_span_places_rather_than_producing_nan() {
-    // Every item disclosing the same coordinate divided by zero in the
-    // original. There is no span to normalize against, so the axis origin is
-    // the only honest answer, and coincident items stack.
     let (graph, keys) = fixture();
     let signals = ordered(&graph);
     let axis: HashMap<NodeKey, AxisValue> = keys
@@ -570,10 +497,6 @@ fn divergence_timeline_zero_span_places_rather_than_producing_nan() {
 
 #[test]
 fn divergence_leave_in_place_resolves_to_the_disclosed_coordinate() {
-    // The original emitted no delta and let a live position stand. A solved
-    // scene has no previous frame, so "where it already is" can only mean a
-    // coordinate the score disclosed — and with none disclosed, the
-    // arrangement's own origin.
     let (graph, keys) = fixture();
     let signals = ordered(&graph);
     let origin = sceno::Vec2::new(50.0, -25.0);
@@ -587,7 +510,6 @@ fn divergence_leave_in_place_resolves_to_the_disclosed_coordinate() {
     .project(&ProjectionRequest {
         graph: &graph,
         signals: &signals,
-        // Only the first node discloses an axis value; the rest fall back.
         intent: intent(
             Some(HashMap::from([(keys[0], AxisValue::Numeric(0.0))])),
             None,
@@ -610,8 +532,6 @@ fn divergence_leave_in_place_resolves_to_the_disclosed_coordinate() {
 
 #[test]
 fn the_embedded_merge_places_both_producers_identically() {
-    // Spectral and semantic embedding are one arrangement now. Handed the same
-    // coordinates they must place identically, or the merge changed something.
     let (graph, keys) = fixture();
     let signals = ordered(&graph).with(COORDS_HOST, coords(&keys));
     let projection = SemanticEmbeddingAdapter::default().project(&ProjectionRequest {
@@ -625,7 +545,6 @@ fn the_embedded_merge_places_both_producers_identically() {
         .iter()
         .map(|node| (node.node, node.position))
         .collect();
-    // scale 400 about the origin: the first item is at -0.5 → -200.
     let first = by_key[&keys[0]];
     assert!((first.x + 200.0).abs() < EPSILON, "{first:?}");
     assert!((first.y - 100.0).abs() < EPSILON, "{first:?}");
@@ -645,8 +564,6 @@ fn the_graph_only_table_dispatches_each_strategy_it_lists_and_no_other() {
         assert_eq!(projection.metadata.strategy_id.as_deref(), Some(*id));
         assert_eq!(projection.nodes.len(), keys.len(), "{id} places every node");
     }
-    // The same placement the adapter gives when called directly; a projection
-    // lists its nodes in no fixed order, so compare them by node.
     let placed = |projection: &Projection| -> HashMap<NodeKey, PortablePoint> {
         projection
             .nodes

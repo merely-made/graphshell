@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Djinn-owned physical blob custody.
-//!
-//! Personal graph transfers and an application's evidence have distinct domain
-//! leases and serving authority, but they borrow one iroh store from the
-//! process owner. Old per-lane stores are copied and verified here; they are
-//! never deleted. A lane names its own legacy lease namespace and passes it in
-//! (cycle breaks D14 (f)): this file names no application.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -22,23 +8,15 @@ use transport::{BlobHash, BlobLease, BlobReadAuthorizer, BlobScope, BlobStore};
 
 use crate::settings::{ResidentContentSettings, hex32, parse_hex32};
 
-/// Lease namespace for personal-graph bytes staged on this device.
 pub const PERSONAL_STAGE_LEASE: &str = "graphshell.transfer";
-/// Lease namespace for personal-graph bytes fetched from a sibling.
 pub const PERSONAL_FETCH_LEASE: &str = "graphshell.fetch";
-/// Namespace used while importing the old per-graph blob store.
 pub const LEGACY_PERSONAL_LEASE: &str = "legacy.personal";
 
-/// Result of considering one legacy store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LegacyBlobMigration {
-    /// The old root does not exist. No completion marker was written.
     SourceAbsent,
-    /// The source is the shared root already, so there is nothing to import.
     AlreadyShared,
-    /// A prior verified import remains complete.
     AlreadyComplete { blobs: usize },
-    /// This run copied and verified all retained source blobs.
     Copied { blobs: usize },
 }
 
@@ -51,18 +29,14 @@ struct MigrationMarker {
     hashes: Vec<String>,
 }
 
-/// The owner a scope has when the resident itself uses it. A door
-/// application can never claim such a scope.
 pub const RESIDENT_SCOPE_OWNER: &str = "resident";
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 struct ScopeOwners {
     schema: String,
-    /// Scope (hex) to the application that owns it.
     owners: BTreeMap<String, String>,
 }
 
-/// The device host's single physical iroh store and serving authorizer.
 #[derive(Clone)]
 pub struct ResidentBlobCustody {
     domain_cache:
@@ -78,7 +52,6 @@ pub struct ResidentBlobCustody {
 }
 
 impl ResidentBlobCustody {
-    /// Open the resident store and re-use it for every composed content lane.
     pub async fn open(
         data_root: &Path,
         settings: &ResidentContentSettings,
@@ -110,7 +83,6 @@ impl ResidentBlobCustody {
         })
     }
 
-    /// All meres share this device's fetched-media budget.
     pub async fn domain_media_cache(
         &self,
     ) -> Result<&crate::sync::personal_sync_host::domain_media::DomainMediaCache, String> {
@@ -128,10 +100,6 @@ impl ResidentBlobCustody {
             .await
     }
 
-    /// Record that `owner` holds `scope`, for the blob door route. The first
-    /// claimant keeps it; another application naming it is refused with the
-    /// owner named. A repeat claim by the owner is a no-op. The record is
-    /// durable, so a restart does not hand a scope to whoever connects first.
     pub fn claim_scope(&self, scope: BlobScope, owner: &str) -> Result<(), String> {
         let key = hex32(&scope.to_bytes());
         let mut owners = self.owners.lock().map_err(|_| "scope owners poisoned".to_string())?;
@@ -149,9 +117,6 @@ impl ResidentBlobCustody {
         Ok(())
     }
 
-    /// Mark `scope` as the resident's own, whatever an application had claimed:
-    /// the resident's in-process lanes always win a scope, and the application
-    /// then finds its calls refused.
     pub fn reserve_scope(&self, scope: BlobScope) -> Result<(), String> {
         let key = hex32(&scope.to_bytes());
         let mut owners = self.owners.lock().map_err(|_| "scope owners poisoned".to_string())?;
@@ -165,13 +130,11 @@ impl ResidentBlobCustody {
         Ok(())
     }
 
-    /// Who holds `scope`, if anyone has claimed it.
     pub fn scope_owner(&self, scope: BlobScope) -> Option<String> {
         let owners = self.owners.lock().ok()?;
         owners.owners.get(&hex32(&scope.to_bytes())).cloned()
     }
 
-    /// Every scope `owner` holds.
     pub fn scopes_of(&self, owner: &str) -> Vec<BlobScope> {
         let Ok(owners) = self.owners.lock() else {
             return Vec::new();
@@ -184,10 +147,6 @@ impl ResidentBlobCustody {
             .collect()
     }
 
-    /// Withdraw `owner`'s serving authority: no reader of any scope it holds
-    /// may fetch anything, and every hash is unretained. Leases and the owner
-    /// record stay, so nothing is deleted; the owner re-binds its scopes to
-    /// serve again. Returns the hashes unretained.
     pub async fn withdraw_serving(&self, owner: &str) -> Result<usize, String> {
         let mut released = 0;
         for scope in self.scopes_of(owner) {
@@ -218,7 +177,6 @@ impl ResidentBlobCustody {
         &self.root
     }
 
-    /// Rebuild in-memory serving custody from durable leases after restart.
     pub async fn bind_scope(&self, scope: BlobScope) -> Result<usize, String> {
         let hashes = self
             .blobs
@@ -231,9 +189,6 @@ impl ResidentBlobCustody {
         Ok(hashes.len())
     }
 
-    /// Copy all tagged bytes from an old lane store under verified legacy
-    /// leases. The source remains untouched, and the marker lands only after
-    /// every destination hash and lease has been verified and flushed.
     pub async fn migrate_legacy_store(
         &self,
         source: &Path,
@@ -370,7 +325,6 @@ impl ResidentBlobCustody {
         ))
     }
 
-    /// Flush and shut down the physical store after every borrower is gone.
     pub async fn shutdown(self) -> Result<(), String> {
         let blobs = Arc::try_unwrap(self.blobs)
             .map_err(|_| "resident blob store still has active borrowers".to_string())?;
@@ -479,8 +433,6 @@ mod tests {
             expected
         );
 
-        // Losing only the final marker models interruption after verified copy.
-        // The source remains, so the next run repeats idempotently and marks it.
         let marker = custody.marker_path(
             &normalized_path(&legacy_root).unwrap(),
             scope,

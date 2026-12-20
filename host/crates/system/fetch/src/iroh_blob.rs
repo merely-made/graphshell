@@ -1,52 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Iroh [`BlobFetcher`](eidetic::BlobFetcher) adapter, behind `iroh-blobs`.
-//!
-//! Implements `eidetic::BlobFetcher` for `BlobSource::Iroh { ticket }` by
-//! parsing the ticket as `"<node-id-hex>/<blob-hash-hex>"`, fetching the
-//! blob from the named peer through [`transport`]'s `BlobStore` /
-//! `IrohTransport`, and returning the bytes.
-//!
-//! Returns `Ok(None)` for any other source kind so
-//! [`eidetic::manifest::resolve_blob`] can fall through.
-//!
-//! ## Hash verification
-//!
-//! `iroh-blobs` already does BLAKE3 verification natively as part of its
-//! transfer protocol — fetching a blob by hash and getting bytes whose
-//! hash matches is the protocol's basic guarantee. `eidetic::resolve_blob`
-//! also re-verifies against the manifest's `content_hash` for
-//! defense-in-depth, so two independent BLAKE3 checks happen on every
-//! successful iroh fetch.
-//!
-//! ## Ticket format
-//!
-//! `"<node-id-hex>/<blob-hash-hex>"` — 64 hex chars, slash, 64 hex chars.
-//! Picked for simplicity over iroh-blobs' opaque base32 `BlobTicket`
-//! format; both encode the same `(PeerID, Hash)` pair.
-
 use async_trait::async_trait;
 use eidetic::{BlobFetcher, BlobSource, Error, Result};
 use std::sync::Arc;
 use transport::{BlobHash, BlobStore, IrohTransport, PeerID};
 
-/// Iroh-only [`BlobFetcher`].
-///
-/// Holds shared references to a [`BlobStore`] and [`IrohTransport`] —
-/// typically the host's already-running iroh stack. Construction does
-/// not start a new iroh node; the references must already be alive.
 pub struct IrohFetcher {
     blobs: Arc<BlobStore>,
     transport: Arc<IrohTransport>,
 }
 
 impl IrohFetcher {
-    /// Construct from shared references to an existing [`BlobStore`] and
-    /// [`IrohTransport`].
     pub fn new(blobs: Arc<BlobStore>, transport: Arc<IrohTransport>) -> Self {
         Self { blobs, transport }
     }
@@ -54,13 +16,11 @@ impl IrohFetcher {
     async fn fetch_iroh(&self, ticket: &str) -> Result<Vec<u8>> {
         let (peer_id, blob_hash) = parse_ticket(ticket)?;
 
-        // Fetch persists into the local blob store.
         self.blobs
             .fetch_from(&self.transport, peer_id, blob_hash)
             .await
             .map_err(|e| Error::new(format!("iroh fetch {ticket}: {e:?}")))?;
 
-        // Then read the bytes out.
         let bytes = self
             .blobs
             .get_bytes(blob_hash)
@@ -80,7 +40,6 @@ impl BlobFetcher for IrohFetcher {
     }
 }
 
-/// Parse a `"<node-id-hex>/<blob-hash-hex>"` ticket into its parts.
 fn parse_ticket(ticket: &str) -> Result<(PeerID, BlobHash)> {
     let (node_part, hash_part) = ticket
         .split_once('/')
@@ -117,9 +76,6 @@ fn decode_hex_32(hex: &str) -> std::result::Result<[u8; 32], String> {
     Ok(out)
 }
 
-/// Build a `"<node-id-hex>/<blob-hash-hex>"` ticket string from a
-/// [`PeerID`] and [`BlobHash`]. Convenience for producers that want to
-/// declare iroh sources in a manifest.
 pub fn build_ticket(peer_id: PeerID, blob_hash: BlobHash) -> String {
     let mut out = String::with_capacity(129);
     for byte in peer_id.to_bytes() {
@@ -142,14 +98,12 @@ mod tests {
     fn build_then_parse_ticket_round_trips() {
         let node_bytes = [0xAB; 32];
         let hash_bytes = [0xCD; 32];
-        // Use a real node-id seed so from_bytes succeeds (32 random bytes
-        // aren't always a valid ed25519 public key).
         let provider = InMemoryProvider::from_seed(node_bytes);
         let peer_id = PeerID::from_public_key(provider.master_public_key());
         let blob_hash = BlobHash::from_bytes(hash_bytes);
 
         let ticket = build_ticket(peer_id, blob_hash);
-        assert_eq!(ticket.len(), 129); // 64 + 1 + 64
+        assert_eq!(ticket.len(), 129);
         assert!(ticket.contains('/'));
 
         let (parsed_node, parsed_hash) = parse_ticket(&ticket).unwrap();
@@ -179,9 +133,6 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn fetch_returns_bytes_from_remote_peer() {
-        // Two iroh nodes wired up via transport. Alice has a blob;
-        // the IrohFetcher (running on Bob's stack) pulls it through the
-        // BlobFetcher trait surface.
         let alice_provider = InMemoryProvider::from_seed([10; 32]);
         let bob_provider = InMemoryProvider::from_seed([20; 32]);
 
@@ -213,11 +164,9 @@ mod tests {
 
         let alice_peer_id = PeerID::from_public_key(alice_provider.master_public_key());
 
-        // Alice puts a blob.
         let payload = Bytes::from_static(b"this blob lives on alice's machine");
         let blob_hash = alice_blobs.put_bytes(payload.clone()).await.unwrap();
 
-        // Bob's IrohFetcher pulls it.
         let ticket = build_ticket(alice_peer_id, blob_hash);
         let mut fetcher = IrohFetcher::new(bob_blobs.clone(), bob_transport.clone());
         let result = fetcher
@@ -230,8 +179,6 @@ mod tests {
 
     #[tokio::test]
     async fn falls_through_for_non_iroh_sources() {
-        // Construct without spinning up real iroh — non-iroh sources
-        // never call into the transport.
         let provider = InMemoryProvider::from_seed([42; 32]);
         let kp = provider.master_keypair().clone();
         let blobs = Arc::new(BlobStore::new());

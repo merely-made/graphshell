@@ -1,45 +1,19 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native on-disk persistence of curated [`FormeDocument`]s (incipit's
-//! `arrangement-store` feature).
-//!
-//! A session carries *many* formes (curated workbenches, compare benches, …) —
-//! unlike a single `graph.json` — so they live in a `formes/` directory, one
-//! file per [`FormeId`]. The orrery's `Identity` arrangement is implicit and is
-//! **not** stored here (only its projection geometry persists, elsewhere).
-//!
-//! Ownership (composition spine §15): `forme` owns the [`FormeDocument`] types,
-//! the arrangement schema, pure mutation, **and** this native store (gated by
-//! the `arrangement-store` feature so portable consumers stay `std::fs`-free). The *host*
-//! supplies policy — which session directory, and *when* to save. The clock is
-//! injected (`now_ms`) so the store stays testable.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::forme::{FormeDocument, FormeId};
 
-/// Subdirectory under a session dir holding one JSON file per forme.
 pub const FORMES_DIR: &str = "formes";
 
-/// `<session_dir>/formes/`.
 pub fn formes_dir(session_dir: &Path) -> PathBuf {
     session_dir.join(FORMES_DIR)
 }
 
-/// `<session_dir>/formes/<forme_id>.json`.
 pub fn forme_path(session_dir: &Path, id: FormeId) -> PathBuf {
     formes_dir(session_dir).join(format!("{}.json", id.as_uuid()))
 }
 
-/// Stamp timestamps (`created_at_ms` if unset, `updated_at_ms` always) and
-/// write the forme atomically (tmp + rename), creating `formes/` if needed.
-/// `now_ms` is Unix-millis supplied by the host's clock.
 pub fn save_forme(session_dir: &Path, doc: &mut FormeDocument, now_ms: u64) -> io::Result<()> {
     if doc.created_at_ms == 0 {
         doc.created_at_ms = now_ms;
@@ -57,7 +31,6 @@ pub fn save_forme(session_dir: &Path, doc: &mut FormeDocument, now_ms: u64) -> i
     Ok(())
 }
 
-/// Load one forme by id. `Ok(None)` if it isn't on disk.
 pub fn load_forme(session_dir: &Path, id: FormeId) -> io::Result<Option<FormeDocument>> {
     let path = forme_path(session_dir, id);
     if !path.exists() {
@@ -69,9 +42,6 @@ pub fn load_forme(session_dir: &Path, id: FormeId) -> io::Result<Option<FormeDoc
     Ok(Some(doc))
 }
 
-/// Load every well-formed forme under `formes/`, sorted by creation time.
-/// Missing dir → empty. Malformed files are skipped (not fatal), so one bad
-/// forme can't block the rest of a session from loading.
 pub fn load_all_formes(session_dir: &Path) -> io::Result<Vec<FormeDocument>> {
     let dir = formes_dir(session_dir);
     if !dir.exists() {
@@ -80,7 +50,6 @@ pub fn load_all_formes(session_dir: &Path) -> io::Result<Vec<FormeDocument>> {
     let mut out = Vec::new();
     for entry in fs::read_dir(&dir)? {
         let path = entry?.path();
-        // `<uuid>.json` only — skips `<uuid>.json.tmp` (extension "tmp").
         if path.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
         }
@@ -94,7 +63,6 @@ pub fn load_all_formes(session_dir: &Path) -> io::Result<Vec<FormeDocument>> {
     Ok(out)
 }
 
-/// Delete a forme from disk. Returns whether a file was removed.
 pub fn delete_forme(session_dir: &Path, id: FormeId) -> io::Result<bool> {
     let path = forme_path(session_dir, id);
     if path.exists() {
@@ -147,7 +115,6 @@ mod tests {
     #[test]
     fn load_all_returns_creation_sorted_and_skips_missing_dir() {
         let dir = temp_session();
-        // No formes/ dir yet.
         assert!(load_all_formes(&dir).unwrap().is_empty());
 
         let mut a = FormeDocument::new(uuid::Uuid::from_u128(1), Some("a".into()));
@@ -157,7 +124,6 @@ mod tests {
 
         let all = load_all_formes(&dir).unwrap();
         assert_eq!(all.len(), 2);
-        // Sorted by created_at_ms: a (1000) before b (2000).
         assert_eq!(all[0].label.as_deref(), Some("a"));
         assert_eq!(all[1].label.as_deref(), Some("b"));
         fs::remove_dir_all(&dir).ok();
@@ -174,7 +140,6 @@ mod tests {
         assert!(delete_forme(&dir, a.id).unwrap());
         assert!(load_forme(&dir, a.id).unwrap().is_none());
         assert!(load_forme(&dir, b.id).unwrap().is_some());
-        // Deleting again is a no-op false.
         assert!(!delete_forme(&dir, a.id).unwrap());
         fs::remove_dir_all(&dir).ok();
     }

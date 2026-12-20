@@ -1,27 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Node-property setters and per-node query accessors.
-//!
-//! All of Graph's property mutators for individual nodes: title,
-//! thumbnail, favicon, mime hint, pinned, frame-layout hints, tags,
-//! classifications, tag-icon override, position (committed +
-//! projected), plus the per-node query accessors that sit alongside
-//! them (`node_tags`, `node_classifications`, `frame_layout_hints`,
-//! `node_projected_position`, `node_committed_position`,
-//! `projected_centroid`). Browser-runtime setters (session scroll,
-//! form draft, viewer override, compat mode, lifecycle) left with the
-//! Turnstone's `BrowserNodeState` sidecar (boundary pass slice C, 2026-07-09).
-//!
-//! Extracted from `graph/mod.rs` per the 2026-05-11 kernel
-//! decomposition pass. Lifecycle ops (`new`, `add_node`,
-//! `add_node_with_id`, `remove_node`, `update_node_url`,
-//! `recompute_cached_hosts`) stay in `mod.rs` since they own Graph's
-//! construction shape; everything property-setter-shaped lives here.
-
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -51,14 +27,6 @@ impl Graph {
         true
     }
 
-    /// Attach a stored image reference under `role`, reporting whether the
-    /// node changed.
-    ///
-    /// The caller stores the blob first (`pandect::image_store::
-    /// save_image`) and passes the handle; the kernel neither hashes nor
-    /// holds pixels. Because references are content-addressed, re-depositing
-    /// an unchanged image compares equal here and reports `false`, so an
-    /// identical re-capture is a no-op instead of a graph-dirtying rewrite.
     pub(crate) fn set_node_image(
         &mut self,
         key: NodeKey,
@@ -75,19 +43,10 @@ impl Graph {
         true
     }
 
-    /// Directly bear (or clear) a nested graph on a node WITHOUT running the
-    /// delta spine — for copy/load paths building a graph that has no journal
-    /// yet (a fork re-bearing the worlds it carried as real file copies; the
-    /// component copy itself deliberately drops `nested` so two LIVE nodes
-    /// never share one world). Journaled edits go through
-    /// `GraphDelta::SetNodeNested` instead.
     pub fn bear_nested(&mut self, key: NodeKey, nested: Option<muniment::LogId>) -> bool {
         self.set_node_nested(key, nested)
     }
 
-    /// Set or clear the node's borne graph (`Node.nested`). Structural
-    /// containment per the one-node ruling; journals as
-    /// `ReplaySetNodeNestedById` so installs replay attributed.
     pub(crate) fn set_node_nested(
         &mut self,
         key: NodeKey,
@@ -114,10 +73,6 @@ impl Graph {
         true
     }
 
-    /// Attach or clear an out-of-line, content-addressed representation.
-    ///
-    /// The host must deposit the bytes in a muniment `BlobStore` first. The
-    /// kernel carries only the stable hash and never performs storage I/O.
     pub(crate) fn set_node_content(
         &mut self,
         key: NodeKey,
@@ -252,10 +207,6 @@ impl Graph {
         removed
     }
 
-    /// Set a node's inline authored content body (a knot note's djot source).
-    /// Returns whether the body actually changed. The sanctioned write path for
-    /// `Node::body` — the note editor and web-clip previously reached it through
-    /// `get_node_mut` (write-path migration, 2026-07-01).
     pub(crate) fn set_node_body(&mut self, key: NodeKey, body: Option<String>) -> bool {
         let Some(node) = self.inner.node_mut(key) else {
             return false;
@@ -271,11 +222,6 @@ impl Graph {
         true
     }
 
-    /// Append an open literal property, deduplicating the full literal record
-    /// `(predicate, value, datatype, lang, scope, asserter)`. Returns whether the property was
-    /// newly added. The sanctioned write path for `Node::properties` — the
-    /// linked-data ingest previously pushed through `get_node_mut` (write-path
-    /// migration, 2026-07-01).
     pub(crate) fn legacy_append_node_property(
         &mut self,
         key: NodeKey,
@@ -315,8 +261,6 @@ impl Graph {
         Some(self.node_facet_or_default(key, PROVENANCE_IMPORT))
     }
 
-    // --- Classification accessors (Stage A) ---
-
     pub fn node_classifications(&self, key: NodeKey) -> Option<Vec<NodeClassification>> {
         self.get_node(key)?;
         Some(match self.shown_resource_id(key) {
@@ -329,7 +273,6 @@ impl Graph {
         })
     }
 
-    /// Raw retained Surface content, used by legacy replay and RDF compatibility.
     pub fn legacy_node_classifications(&self, key: NodeKey) -> Option<Vec<NodeClassification>> {
         self.get_node(key)?;
         Some(self.node_facet_or_default(key, SEMANTIC_CLASSIFICATIONS))
@@ -353,9 +296,6 @@ impl Graph {
         Some(self.node_facet_or_default(key, PROVENANCE_DERIVATIONS))
     }
 
-    /// Add a classification record to a node.
-    ///
-    /// Deduplicates by `(scheme, value)`. Returns `true` if the record was inserted.
     pub(crate) fn legacy_add_node_classification(
         &mut self,
         key: NodeKey,
@@ -376,12 +316,6 @@ impl Graph {
         self.set_node_facet(key, SEMANTIC_CLASSIFICATIONS, &classifications)
     }
 
-    /// Append a [`NodeDerivation`](crate::types::NodeDerivation) to `key`'s
-    /// provenance record — e.g. a harvested link node that was `ExtractedFrom`
-    /// its source page (capture plan C3). Idempotent: a duplicate (same sub-kind
-    /// + source) is not re-added. Returns whether it was added. Same-graph
-    /// derivations are recorded after the fact here; cross-graph ones ride node
-    /// creation via `copy_node_from`.
     pub(crate) fn record_derivation(
         &mut self,
         key: NodeKey,
@@ -401,9 +335,6 @@ impl Graph {
         self.set_node_facet(key, PROVENANCE_DERIVATIONS, &derivations)
     }
 
-    /// Remove all classification records matching `(scheme, value)`.
-    ///
-    /// Returns `true` if at least one record was removed.
     pub(crate) fn legacy_remove_node_classification(
         &mut self,
         key: NodeKey,
@@ -423,9 +354,6 @@ impl Graph {
         self.set_node_facet(key, SEMANTIC_CLASSIFICATIONS, &classifications)
     }
 
-    /// Update the `status` of a classification record identified by `(scheme, value)`.
-    ///
-    /// Returns `true` if a matching record was found and updated.
     pub(crate) fn legacy_set_node_classification_status(
         &mut self,
         key: NodeKey,
@@ -448,9 +376,6 @@ impl Graph {
         found && self.set_node_facet(key, SEMANTIC_CLASSIFICATIONS, &classifications)
     }
 
-    /// Promote a classification record to primary for its scheme; demotes all others.
-    ///
-    /// Returns `true` if a matching record was found.
     pub(crate) fn legacy_set_node_primary_classification(
         &mut self,
         key: NodeKey,
@@ -505,22 +430,11 @@ impl Graph {
         }
     }
 
-    // `set_node_position` / `set_node_projected_position` / `node_projected_position`
-    // left with `Node.position` (S2): a node's position is no longer graph truth.
-    // The live position is seiche's; the durable position is the cartography
-    // sidecar's; the host reads and writes those, not the graph.
-
-    // `projected_centroid` (the mean of node positions) left with S2's position
-    // dissolution: a centroid over positions is a view concern computed from
-    // seiche's live layout host-side, not a kernel method over the transient
-    // `Node.position`. It had no production caller.
 
     pub(crate) fn touch_node_last_visited_now(&mut self, key: NodeKey) -> bool {
         self.set_node_last_visited_at_ms(key, Graph::epoch_ms())
     }
 
-    /// The one recency stamp: sets `visit.history`'s `last_visited_ms`. Creation,
-    /// navigation, the history steps and the canvas touch all write it here.
     pub(crate) fn set_node_last_visited_at_ms(&mut self, key: NodeKey, timestamp_ms: u64) -> bool {
         if self.inner.node(key).is_none() {
             return false;
@@ -546,8 +460,6 @@ impl Graph {
         self.set_node_facet(key, VISIT_HISTORY, &history)
     }
 
-    /// When `key` was last visited: the recency the canvas reads. Not a
-    /// projection of the browse trail, which Stemma holds.
     pub fn node_last_visited(&self, key: NodeKey) -> Option<SystemTime> {
         self.get_node(key)?;
         self.node_facet_or_default::<VisitHistoryFacet>(key, VISIT_HISTORY)
@@ -563,10 +475,6 @@ impl Graph {
         )
     }
 
-    /// Internal setter for `Node::history`. Tightened to `pub(crate)` so the
-    /// only reachable write surface from outside `kernel` is
-    /// `GraphDelta::UpdateNodeHistory`, dispatched via the
-    /// `app::history::GraphBrowserApp::apply_node_history_change` helper.
     pub(crate) fn set_node_history_state(
         &mut self,
         key: NodeKey,
@@ -585,8 +493,6 @@ impl Graph {
         if current.entries == history_entries && current.current_index == clamped_index {
             return false;
         }
-        // Reset this node's history to the given linear path (the shared visit
-        // space owns it now; a linear reset replaces any prior tree for the node).
         self.nav.remove(id);
         self.nav.seed_linear(id, history_entries, clamped_index);
         true

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use kernel::graph::CapturedDelta;
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
@@ -77,7 +71,6 @@ fn projected_signal_buckets_keep_surface_edges_aliases_and_numerical_parity() {
         None
     );
 
-    // The same exact buckets held wholly on Surfaces feed unchanged algorithms.
     let mut recorded = graph.to_snapshot();
     let content = recorded.resource_edges[0].clone();
     for target in [leaf, alias] {

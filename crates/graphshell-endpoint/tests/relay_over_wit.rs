@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A relay on real carriers: the fixture guest behind `WitServer` over OS
-//! pipes, one guest channel per host session, and the relay itself behind a
-//! second `WitServer` that its hosts reach through `WitCarrier`.
 #![cfg(all(feature = "wit-testkit", feature = "relay", any(unix, windows)))]
 
 use chirograph::{
@@ -26,9 +17,6 @@ fn score() -> Score {
     Score::new(Arrangement::Spiral(Spiral::default()))
 }
 
-/// Serve the relay on one channel, its guest allowing `guest_calls` session
-/// calls before it revokes. Returns the relay's open sessions once the
-/// channel ends.
 fn relay_on(
     end: impl Serve + Send + 'static,
     guest_calls: usize,
@@ -36,7 +24,6 @@ fn relay_on(
     gated_relay_on(end, guest_calls, usize::MAX)
 }
 
-/// [`relay_on`], with the relay's own door allowing `door_calls` rechecks.
 fn gated_relay_on(
     end: impl Serve + Send + 'static,
     guest_calls: usize,
@@ -179,7 +166,6 @@ fn two_hosts_on_one_relay_channel_keep_their_own_sessions() {
 #[test]
 fn a_guest_revocation_reaches_the_host_as_a_lapse() {
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
-    // Open and one snapshot use the guest's allowance; the next call lapses.
     let relay = relay_on(end, 1);
     let mut host = WitCarrier::new(Calls::new(client));
     let session = session_of(
@@ -187,7 +173,6 @@ fn a_guest_revocation_reaches_the_host_as_a_lapse() {
             .unwrap(),
     );
     assert!(host.request(snapshot(&session)).is_ok());
-    // The guest revokes on this call, and the lapse crosses on it (P2).
     let lapsed = host.request(snapshot(&session)).unwrap_err();
     assert_eq!(lapsed.lapse(), Some(SessionStatus::Revoked), "{lapsed:?}");
     let again = host.request(snapshot(&session)).unwrap_err();
@@ -199,7 +184,6 @@ fn a_guest_revocation_reaches_the_host_as_a_lapse() {
 #[test]
 fn the_relays_own_door_admits_and_revokes() {
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
-    // The guest would serve for ever; the relay's door allows open and one call.
     let relay = gated_relay_on(end, usize::MAX, 1);
     let mut host = WitCarrier::new(Calls::new(client));
     let refused = host.request(open(&[])).unwrap_err();
@@ -238,8 +222,6 @@ fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
         let connect = move |_: Option<&str>, host: Option<&HostSession>| {
             let (client, end) = script_wire::pipe::pair(MAX_FRAME)
                 .map_err(|error| CarrierError::Disconnected(error.to_string()))?;
-            // Discovery gets a plain fixture; the one host session gets the
-            // fixture the bell wakes.
             let endpoint = match host {
                 Some(_) => FixtureEndpoint::belled(rung.clone()),
                 None => FixtureEndpoint::default(),

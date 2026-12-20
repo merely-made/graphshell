@@ -1,46 +1,18 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Footprints — the extent a projected item occupies, in its local space.
-//!
-//! The lesson of proof 1 (the overlapping spiral): a placement contract that
-//! carries only positions cannot avoid collisions, because the solver cannot
-//! see what it must clear. A footprint is the item-local answer. All variants
-//! are centered on / anchored at the local origin; the item's transform
-//! carries them into its space.
-
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Rect, Size2, Vec2};
 
-/// The extent an item occupies in its local space (origin = the item's
-/// anchor point). `Point` is the degenerate footprint (position-only, the
-/// pre-P2 world); solvers treat it as zero-extent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Footprint {
-    /// No extent — a bare position.
     Point,
-    /// A disc of `radius` centered on the origin (the cartography
-    /// `PositionedNode.radius` migrates here).
     Circle { radius: f32 },
-    /// An axis-aligned rectangle centered on the origin (cards, panes,
-    /// tiles).
     Rect { size: Size2 },
-    /// A closed polygon in local coordinates (hulls, map regions, sprite
-    /// silhouettes). Winding is not significant; must have >= 3 points to
-    /// be meaningful.
     Polygon { points: Vec<Vec2> },
-    /// An open polyline of `width` (routes, paths, fingerings).
     Path { points: Vec<Vec2>, width: f32 },
 }
 
 impl Footprint {
-    /// Local-space bounding rect. `None` for `Point` (zero extent) and for
-    /// degenerate polygons/paths (fewer than the meaningful minimum).
     pub fn bounds(&self) -> Option<Rect> {
         match self {
             Footprint::Point => None,
@@ -65,15 +37,6 @@ impl Footprint {
         }
     }
 
-    /// Whether `local` falls inside this footprint, in the same item-local
-    /// coordinates the footprint is expressed in.
-    ///
-    /// [`Footprint::Point`] contains nothing: a zero-extent item has no area
-    /// to strike. That is deliberate rather than an oversight. An item that
-    /// should be clickable while drawing as a bare position supplies a
-    /// separate hit shape (`ProjectedItem::hit`), which is exactly the case
-    /// that field exists for. Degenerate polygons and paths behave the same
-    /// way, matching [`Footprint::bounds`].
     pub fn contains(&self, local: Vec2) -> bool {
         match self {
             Footprint::Point => false,
@@ -95,8 +58,6 @@ impl Footprint {
     }
 }
 
-/// Even-odd ray cast along +x. Points exactly on an edge are not guaranteed
-/// either way, which is the usual and acceptable ambiguity for picking.
 fn polygon_contains(points: &[Vec2], p: Vec2) -> bool {
     let mut inside = false;
     let mut j = points.len() - 1;
@@ -191,14 +152,12 @@ mod tests {
     #[test]
     fn circle_contains_by_radius_not_bounding_box() {
         let c = Footprint::Circle { radius: 1.0 };
-        // 0.7^2 + 0.7^2 = 0.98, inside; the box corner at 0.99 is not.
         assert!(c.contains(Vec2::new(0.7, 0.7)));
         assert!(!c.contains(Vec2::new(0.99, 0.99)));
     }
 
     #[test]
     fn polygon_contains_uses_the_shape_not_its_bounds() {
-        // An L: the bounding-box corner at (9, 9) is outside the shape.
         let l = Footprint::Polygon {
             points: vec![
                 Vec2::new(0.0, 0.0),

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The kernel graph as the graph a session holds (engine split D241, D249,
-//! D251). Each method is the kernel call pandect made before the split, so a
-//! session over the kernel graph does exactly what it did.
-
 use mere::model::{Attributed, CoverageNote, ResourceStore};
 use mere::session::{OnRefusal, Recorder, ReplayRefused, SessionGraph};
 use periplus::FacetStore;

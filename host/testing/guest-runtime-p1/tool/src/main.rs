@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native tool for the guest runtime probe (guest runtime plan, P0 and P1).
-//!
-//! `reference <out.json>` runs the shared call script against the fixture
-//! server over the native pipe route and writes its transcript: the record
-//! every other runtime is compared with.
-//!
-//! `convert <component.wasm> <out dir> <name>` turns a component into the
-//! modules and glue a browser loads, using the converter inside `jco` from
-//! Rust, so the web build needs no Node tool.
-
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::ExitCode;
@@ -25,8 +9,6 @@ use graphshell_endpoint::wit::testkit::{
 use graphshell_endpoint::wit::{Calls, MAX_FRAME, WitCarrier, WitServer, serve};
 use js_component_bindgen::{InstantiationMode, TranspileOpts, transpile};
 
-/// Where the converted guest looks for each WASI interface: local stubs,
-/// named here so nothing is fetched from a package registry.
 const WASI_STUB_MODULE: &str = "./wasi-stubs.js";
 
 fn reference(out: &Path) -> Result<(), String> {
@@ -57,7 +39,6 @@ fn convert(component: &Path, out: &Path, name: &str) -> Result<(), String> {
     let opts = TranspileOpts {
         name: name.to_string(),
         no_typescript: true,
-        // The page supplies the imports and the compiled modules itself.
         instantiation_mode: Some(InstantiationMode::Async),
         map: Some(map),
         nodejs_compat_disabled: true,

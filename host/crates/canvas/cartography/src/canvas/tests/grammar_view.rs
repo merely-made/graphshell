@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The graph grammar's node and link presentation through a frame.
-
 use super::*;
 use crate::canvas::grammar_view::{LINK_QUIET, link_tone};
 use paint_list_api::{PaintCmd, PaintList};
@@ -24,8 +16,6 @@ fn class_of(canvas: &Canvas, key: NodeKey) -> String {
         .to_owned()
 }
 
-/// A hub linked to two pages on its site, a lone page on the same site, and
-/// a page on another site; spread and paused.
 fn grammar_canvas() -> (Canvas, [NodeKey; 5]) {
     let mut graph = Graph::new();
     let urls = [

@@ -1,33 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fixtures shared by the Distillery lane receipts.
-//!
-//! Three integration tests open the same resident from the same kind of owner
-//! statement — `distillery_lane.rs` proves the lane runs a job at all,
-//! `distillery_trainer.rs` proves the trainer it composes produces real
-//! artifacts, and `distillery_trainer_gpu.rs` proves the same composition on
-//! this machine's discrete GPU — and a second copy of the vault, profile,
-//! device-settings and lending-posture setup would be a place for the receipts
-//! to silently disagree about what "the same device" means.
-//!
-//! The GPU receipt sharing this fixture is load-bearing rather than tidy: its
-//! tallies are only interpretable against the CPU receipt's because both runs
-//! train on byte-identical weights and the same held-out partition.
-//!
-//! The trainer half (behind the `trainer` feature) additionally carries the
-//! tiny synthetic llama fixture. That is one more copy of the fixture that
-//! lives in `distillery/tests/trainer.rs`, and it is deliberate: the two
-//! crates share no dev-dependency seam, and inventing a fixture crate to hold
-//! sixty lines of deterministic weights would cost more than the duplication
-//! does.
-
-// Each test binary compiles this module whole and uses a different part of it,
-// so an unused helper here means "the other receipt wanted it", not "nobody
-// does".
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -56,13 +26,6 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Open the shared Personae vault the way `bin/djinn.rs` does, and keep it
-/// open.
-///
-/// Holding it across [`DjinnResident::open`] is the point: the lane derives its
-/// mesh author from the same vault directory and therefore opens it a *second*
-/// time in this process. If Personae's storage opens were exclusive, every test
-/// here would fail at that second open rather than at its assertion.
 pub fn open_vault(
     root: &Path,
 ) -> (
@@ -79,8 +42,6 @@ pub fn open_vault(
     )
 }
 
-/// `open_vault`'s persona as in-process custody with a wallet, where its
-/// personal graphs open listed (dramatis persona document D58).
 pub fn open_custody(
     root: &Path,
 ) -> (
@@ -98,7 +59,6 @@ pub fn open_custody(
         None,
         dramatis::view::VaultProtectionView::OsProtected,
     );
-    // Custody mints this machine's device identity, publishing nothing.
     let persona = personae::PersonaId::for_master(&master);
     dramatis_resident::custody_host::ResidentCustody::device_carrier_key(
         &host,
@@ -111,42 +71,6 @@ pub fn open_custody(
     (std::sync::Arc::new(host), wallet)
 }
 
-/// A lending posture whose one enabled rule is idle time.
-///
-/// Every other check is switched off *by the owner*, and each `0` here is a
-/// statement rather than a shrug:
-///
-/// - `max_thermal_c: 0` because this build has no thermometer, which is
-///   precisely what the lane's second refusal test proves is refused when it
-///   is non-zero.
-/// - `min_network: "offline"` because a network floor cannot be rescued by a
-///   stated value: a sensed `Offline` is a real observation and beats the
-///   owner's word, so a machine with no default gateway (a CI box, a laptop on
-///   a plane) would withhold forever and these receipts would hang instead of
-///   failing. The floor is exercised by unit conversion, not by these runs.
-/// - `quiet_hours: None` because a wall-clock window would make these receipts
-///   pass or fail depending on the hour they were run.
-///
-/// `min_idle_ms: 1` is the enabled rule the sensor genuinely covers: sensed
-/// from `GetLastInputInfo` on Windows, and stated below so the same settings
-/// are coverable anywhere. A machine actively driving a test run is rarely
-/// idle, so `stated.idle_ms` is what a run actually leans on — the owner's
-/// word standing in for a reading that would otherwise withhold forever.
-///
-/// Taken together that is what lets these receipts run off Windows, where
-/// nothing is sensed at all: `validate_policy_coverage` refuses an enabled
-/// rule resting on an absent signal, one rule is enabled, and that one rule
-/// has a stated value. The invariant to keep is that pairing — enabling a rule
-/// here without stating a fallback for it would compose on Windows and refuse
-/// everywhere else, which is precisely the shape of bug a Windows-only receipt
-/// used to hide.
-///
-/// `allowed_resources` and `accepted_checkpoints` are stated narrowly rather
-/// than left `[]`: `["mesh.blake3/v1"]` is the one job the lane receipt
-/// actually posts, so the posture explicitly permits the job under test rather
-/// than permitting everything by omission, and `["restart"]` matches the
-/// checkpoint class `JobSpec::simple` gives it. The trainer receipt narrows
-/// `allowed_resources` to the trainer's own id in exactly the same way.
 pub fn lending() -> MeshLendingSettings {
     MeshLendingSettings {
         min_idle_ms: 1,
@@ -171,16 +95,9 @@ pub fn lending() -> MeshLendingSettings {
     }
 }
 
-/// The lane the receipts run, composing no trainer.
-///
-/// The trainer receipt takes this and says `trainer: Some(...)` itself, so the
-/// difference between the two runs is exactly the one field under test.
 pub fn lane() -> DistilleryLaneSettings {
     DistilleryLaneSettings {
         tick_every_ms: 25,
-        // Explicit-only: these receipts are about running work, and a
-        // maintenance cadence firing mid-run would put a checkpoint between the
-        // job and the assertion about it.
         maintenance_every_ms: None,
         blob_gc_every_ms: 1_000,
         collect_after_checkpoint: true,
@@ -206,10 +123,6 @@ pub fn write_device_settings(data_root: &Path, mesh_lending: Option<MeshLendingS
     .expect("write device settings");
 }
 
-/// The refusal text, or a failure that closes the resident it should not have
-/// been handed. [`DjinnResident`] is not `Debug`, so `expect_err` cannot be
-/// used, and leaking an opened blob store on the failing path would bury the
-/// real message under a store-lock error in the next test.
 pub async fn refusal_from(opened: Result<DjinnResident, String>, why: &str) -> String {
     match opened {
         Err(refusal) => refusal,
@@ -227,7 +140,6 @@ pub fn owner(lane: Option<DistilleryLaneSettings>) -> OwnerSettings {
     }
 }
 
-// The tiny synthetic base model and corpus the trainer receipt trains on.
 #[cfg(feature = "trainer")]
 mod trainer;
 #[cfg(feature = "trainer")]

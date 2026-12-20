@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The stack's values as WIT's and back (wasm components D1): every case of every
-//! variant, and the rules a WIT type cannot state.
 #![cfg(feature = "values")]
 
 use chirograph::{ContentHash, IntentResult, Revision, SceneEpoch};

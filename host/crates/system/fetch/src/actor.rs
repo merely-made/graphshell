@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Host-owned admission and task lifetime, independent of transport policy.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -19,17 +11,10 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
 use super::*;
 
-/// Scheduling policy shared by HTTP and small-web operations. Byte limits and
-/// transport deadlines remain in [`ClientFetchPolicy`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FetchActorPolicy {
-    /// Reserved running slots, including commands not yet polled by the worker.
-    /// Zero disables acquisition; pending requests are refused too.
     pub max_active: usize,
-    /// Additional waiting slots. Zero sheds work when all running slots are held.
     pub max_pending: usize,
-    /// Separate allowance from enqueue until a running slot is obtained.
-    /// The transport's existing whole-operation timer starts afterwards.
     pub queue_timeout: Duration,
 }
 
@@ -57,26 +42,15 @@ impl FetchActorPolicy {
     }
 }
 
-/// Joined task outcomes and admission counters. Policy refusals are distinct
-/// from Armillary rejecting a task after its scope has closed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FetchActorReport {
     pub tasks: TaskReport,
-    /// Capacity reservations granted, including a later failed mailbox delivery.
     pub admitted: usize,
-    /// Reserved jobs destroyed before a Tokio task was spawned, such as work
-    /// still in the bounded mailbox at shutdown. Their payloads are dropped too.
     pub discarded_before_spawn: usize,
     pub overloaded: usize,
     pub queue_timeouts: usize,
 }
 
-/// Bounded fetch ingress. Commands move their bodies once; cancellation is a
-/// direct exact-ID control and cannot be starved by the work mailbox.
-///
-/// Drop requests shutdown without blocking the UI. [`Self::close_and_join`]
-/// establishes task destruction and worker completion; invoke it from a lifecycle
-/// owner which may block, rather than an event-loop callback.
 pub struct FetchActor {
     worker: Option<ActorHandle<Job>>,
     shared: Arc<Shared>,
@@ -84,9 +58,6 @@ pub struct FetchActor {
 }
 
 impl FetchActor {
-    /// False means work was not admitted. Overload and closed-handle refusals
-    /// still produce the existing correlated failure update, so hosts can retire
-    /// pending state without introducing a new update variant.
     pub fn command(&self, command: FetchCommand) -> bool {
         match self.shared.admit(command, &self.out) {
             Admission::Control => !self.shared.is_closed(),
@@ -99,8 +70,6 @@ impl FetchActor {
         self.worker.as_ref().is_none_or(ActorHandle::is_finished)
     }
 
-    /// Fence ingress, cancel and join all tasks, then join the Armillary worker.
-    /// Cancellation does not imply that an already started write was undelivered.
     pub fn close_and_join(mut self) -> Result<FetchActorReport, ActorError> {
         self.shared.close();
         self.worker
@@ -118,13 +87,9 @@ impl FetchActor {
 impl Drop for FetchActor {
     fn drop(&mut self) {
         self.shared.close();
-        // Dropping the worker closes ingress; its own run loop performs the join.
-        // The caller uses close_and_join when completion must be observed.
     }
 }
 
-/// Spawn with bounded ingress and an observable joined shutdown. Configuration
-/// is validated before starting a worker or accepting any command.
 pub fn spawn_fetcher_with_admission(
     wake: Wake,
     stores: Stores,
@@ -134,8 +99,6 @@ pub fn spawn_fetcher_with_admission(
     spawn_fetcher_with_hop_admission(wake, stores, policy, admission, None)
 }
 
-/// Spawn a bounded fetcher with optional host policy for each small-web
-/// transport hop. The callback runs on the fetch worker.
 pub fn spawn_fetcher_with_hop_admission(
     wake: Wake,
     stores: Stores,
@@ -178,13 +141,10 @@ pub fn spawn_fetcher_with_hop_admission(
     }
 }
 
-/// Compatibility entry point. The Armillary command mailbox remains unbounded;
-/// use [`spawn_fetcher_with_admission`] to reserve capacity before enqueue.
 pub fn spawn_fetcher(wake: Wake) -> (ActorHandle<FetchCommand>, Receiver<FetchUpdate>) {
     spawn_fetcher_with(wake, session_stores().clone())
 }
 
-/// Compatibility entry point over host-owned session stores.
 pub fn spawn_fetcher_with(
     wake: Wake,
     stores: Stores,
@@ -192,9 +152,6 @@ pub fn spawn_fetcher_with(
     spawn_fetcher_with_policy(wake, stores, ClientFetchPolicy::default())
 }
 
-/// Preserve the original handle type and command/update vocabulary. Task
-/// execution is bounded after dequeue, and explicit ActorHandle::join waits
-/// for the same task-scope cleanup as the bounded companion.
 pub fn spawn_fetcher_with_policy(
     wake: Wake,
     stores: Stores,
@@ -288,9 +245,6 @@ impl Shared {
             return Admission::Control;
         }
         let completion = Arc::new(Completion::new(&command, out.clone()));
-        // Publish the replacement and fence its predecessor atomically. Latest
-        // exact-ID intent wins even if it is subsequently refused for overload.
-        // Browser requests normally have distinct IDs; URLs are never deduped.
         let old = if let Key::Page { request, .. } = &completion.key {
             let mut pages = self.pages.lock().unwrap();
             let old = pages
@@ -485,7 +439,6 @@ struct Job {
     spawned: bool,
     completion: Arc<Completion>,
     shared: Arc<Shared>,
-    // Dropped last, after the transport future and completion cleanup.
     slot: Option<Slot>,
 }
 
@@ -531,7 +484,6 @@ impl Job {
         self.completion.started.store(true, Ordering::Release);
         let command = self.command.take().expect("job owns command");
         tokio::select! {
-            // Preserve an operation's already-ready result before observing stop.
             biased;
             update = execute(command, stores, policy, self.shared.hop_admission.as_deref(), self.completion.clone()) => self.completion.finish(update),
             _ = stopped(&mut cancel) => {},
@@ -553,8 +505,6 @@ impl Drop for Job {
                 .discarded_before_spawn
                 .fetch_add(1, Ordering::Relaxed);
         }
-        // Wake callbacks are host code. A callback panic during cancellation or
-        // unwinding must not turn a destructor into a double-panic process abort.
         let _ =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.completion.stopped()));
         self.shared.retire(&self.completion);

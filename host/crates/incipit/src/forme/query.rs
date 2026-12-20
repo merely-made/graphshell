@@ -1,20 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Convenience query functions over `GraphTree`.
-//!
-//! These are thin wrappers that combine topology + membership queries
-//! into common patterns. They exist so callers don't need to reach
-//! through `tree.topology()` for everyday questions.
-
 use crate::forme::MemberId;
 use crate::forme::member::Lifecycle;
 use crate::forme::tree::GraphTree;
 
-/// Members filtered by lifecycle.
 pub fn members_by_lifecycle<'a, N: MemberId>(
     tree: &'a GraphTree<N>,
     lifecycle: Lifecycle,
@@ -25,7 +12,6 @@ pub fn members_by_lifecycle<'a, N: MemberId>(
         .collect()
 }
 
-/// Active members in topology order (depth-first from roots).
 pub fn active_in_tree_order<N: MemberId>(tree: &GraphTree<N>) -> Vec<N> {
     let mut result = Vec::new();
     collect_by_lifecycle_dfs(
@@ -37,21 +23,18 @@ pub fn active_in_tree_order<N: MemberId>(tree: &GraphTree<N>) -> Vec<N> {
     result
 }
 
-/// Warm members in topology order.
 pub fn warm_in_tree_order<N: MemberId>(tree: &GraphTree<N>) -> Vec<N> {
     let mut result = Vec::new();
     collect_by_lifecycle_dfs(tree, tree.topology().roots(), Lifecycle::Warm, &mut result);
     result
 }
 
-/// All visible members (Active + Warm) in topology order.
 pub fn visible_in_tree_order<N: MemberId>(tree: &GraphTree<N>) -> Vec<N> {
     let mut result = Vec::new();
     collect_visible_dfs(tree, tree.topology().roots(), &mut result);
     result
 }
 
-/// Find the nearest active ancestor of a member.
 pub fn nearest_active_ancestor<'a, N: MemberId>(
     tree: &'a GraphTree<N>,
     member: &N,
@@ -59,7 +42,6 @@ pub fn nearest_active_ancestor<'a, N: MemberId>(
     for ancestor in tree.topology().ancestors(member) {
         if let Some(entry) = tree.get(&ancestor) {
             if entry.lifecycle == Lifecycle::Active {
-                // Return the ancestor from the tree's own storage
                 return tree
                     .members()
                     .find(|(id, _)| **id == ancestor)
@@ -70,7 +52,6 @@ pub fn nearest_active_ancestor<'a, N: MemberId>(
     None
 }
 
-/// Find the next sibling that is active, or None.
 pub fn next_active_sibling<'a, N: MemberId>(tree: &'a GraphTree<N>, member: &N) -> Option<&'a N> {
     let siblings = tree.topology().siblings(member);
     for sibling in &siblings {
@@ -86,7 +67,6 @@ pub fn next_active_sibling<'a, N: MemberId>(tree: &'a GraphTree<N>, member: &N) 
     None
 }
 
-/// Count members at each depth level.
 pub fn depth_histogram<N: MemberId>(tree: &GraphTree<N>) -> Vec<usize> {
     let mut histogram = Vec::new();
     for (id, _) in tree.members() {
@@ -98,8 +78,6 @@ pub fn depth_histogram<N: MemberId>(tree: &GraphTree<N>) -> Vec<usize> {
     }
     histogram
 }
-
-// --- Private helpers ---
 
 fn collect_by_lifecycle_dfs<N: MemberId>(
     tree: &GraphTree<N>,
@@ -158,7 +136,6 @@ mod tests {
                 edge_kind: None,
             },
         });
-        // Set lifecycles
         tree.apply(crate::forme::nav::NavAction::SetLifecycle(1, Lifecycle::Active));
         tree.apply(crate::forme::nav::NavAction::SetLifecycle(2, Lifecycle::Active));
         tree.apply(crate::forme::nav::NavAction::SetLifecycle(3, Lifecycle::Warm));
@@ -183,6 +160,6 @@ mod tests {
     fn depth_histogram_works() {
         let tree = make_tree();
         let hist = depth_histogram(&tree);
-        assert_eq!(hist, vec![1, 2]); // 1 root, 2 at depth 1
+        assert_eq!(hist, vec![1, 2]);
     }
 }

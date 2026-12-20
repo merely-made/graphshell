@@ -1,23 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The envelope lane end to end over a real component: a guest emits app
-//! actions, the host's sink decides, and the guest reads each refusal.
-//!
-//! The sink here is a STUB of turnstone's ring gate (this crate is
-//! app-agnostic — it has no action vocabulary of its own). What it proves is
-//! the mechanism: an accepted emission is queued for the app to lower after
-//! the turn, a refused one never enters the queue, and the guest learns
-//! which kind of refusal it hit.
-
 use std::path::PathBuf;
 
 use app_host::{ActionSink, AppScript, Refusal};
 
-/// Where build.rs left the guest component.
 fn guest_component() -> PathBuf {
     if let Some(path) = std::env::var_os("APP_HOST_GUEST_WASM") {
         return PathBuf::from(path);
@@ -32,9 +16,6 @@ fn guest_component() -> PathBuf {
     path
 }
 
-/// A stand-in for turnstone's ring gate: `granted` names pass, known-but-
-/// ungranted names are denied by ring, unknown names are unknown, and
-/// `open-address` needs a `url` in its payload.
 struct StubGate {
     granted: Vec<&'static str>,
     accepted: Vec<(String, String)>,
@@ -55,7 +36,6 @@ impl StubGate {
             "open-address" | "nav-back" => Some("navigate"),
             "fit-view" | "toggle-physics" => Some("dispatch"),
             "close-session" | "fork-focused-node" => Some("session"),
-            // Gate management: classified, but to a ring with no path.
             "confirm-install-denizen" | "install-denizen" => Some("host-only"),
             _ => None,
         }
@@ -206,8 +186,6 @@ async fn an_ungranted_ring_is_denied_and_never_queues() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn gate_management_is_refused_even_when_everything_else_is_granted() {
-    // The self-escalation guard, over the real boundary: a component holding
-    // every grantable ring still cannot confirm its own install review.
     let mut script = attached(vec!["navigate", "dispatch", "session", "panes"]).await;
     script.on_event("escalate", "").await.expect("turn runs");
 

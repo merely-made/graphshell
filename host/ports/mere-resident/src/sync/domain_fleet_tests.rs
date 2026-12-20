@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Opt-in two-machine M4/M5 run. The controller exchanges public identities,
-//! a fresh graph id and the owner's ticket, then handles barriers. All domain
-//! bytes, group keys and recording bodies travel only over the paired lanes.
-
 use super::*;
 use crate::sync::personal_sync_host::PersonalSyncHostConfig;
 use incipit_session::personal_sync::{SyncRoster, SyncSelection};
@@ -215,8 +208,6 @@ async fn paired_domain_peer() {
             take
         );
     }
-    // Each author queues an edit against the common base before accepting
-    // the other's new operation, just like the in-process regression.
     let gate = replica.authoring.lock().await;
     barrier("edit");
     let edit = GraphRecord {

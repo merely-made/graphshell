@@ -1,47 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Graphshell session protocol with the I/O taken out.
-//!
-//! [`SessionCore`] holds everything [`crate::session::RetainedEndpointSession`]
-//! held except the carrier, and answers one question: *given where this session
-//! is, what should be asked of the endpoint next, and what does the answer
-//! mean?* It never sends anything. A caller drives it by carrying
-//! [`Progress::Ask`] to wherever the endpoint is and handing the reply back
-//! through [`SessionCore::on_response`].
-//!
-//! ## Why the protocol had to stop owning its I/O
-//!
-//! [`chirograph::Carrier`] is blocking, and its own doc defers the question to
-//! whoever writes a network carrier. The browser is that moment, and it cannot
-//! answer it the way native did: blocking a browser task deadlocks against the
-//! very data-channel callback that would deliver the bytes being waited on, and
-//! moving the block into a worker only moves the deadlock — a worker parked in
-//! `request` has stopped the event loop that delivers the message it is parked
-//! on. Escaping that needs `Atomics.wait` on a `SharedArrayBuffer`, which needs
-//! cross-origin isolation, which would then be imposed on anyone embedding
-//! Graphshell.
-//!
-//! So the protocol stops owning its I/O instead. This is the shape
-//! `notochord`'s handshake and the WebRTC carrier core already have, and the
-//! reason str0m was chosen at C1: the sequencing is written once, and how bytes
-//! move is somebody else's decision. `RetainedEndpointSession` is the blocking
-//! adapter over this core and keeps its public API exactly; the browser writes
-//! an event-driven one. Two adapters, one protocol.
-//!
-//! ## Multi-step operations
-//!
-//! Three operations are not one round trip, and they are why this is a state
-//! machine rather than a pair of functions. Resolving a presentation may need a
-//! resource first, and another after that. A resume may be answered with a
-//! resynchronize that asks again from a new position, up to
-//! [`RESUME_ATTEMPTS`] times. Polling drains however many notices are queued.
-//! Each returns [`Progress::Ask`] again rather than looping over a carrier it
-//! does not have.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use chirograph::{
@@ -56,27 +12,17 @@ use crate::action_draft::{ActionDraft, ActionDraftTarget};
 use crate::session::unexpected;
 use crate::{ClientState, PresentationResolution, ResolvedPresentation, ResumeApplication};
 
-/// How many times a resume may be answered with "resynchronize" before the
-/// endpoint is treated as unable to produce an applicable one.
 pub const RESUME_ATTEMPTS: u8 = 4;
 
-/// What the core wants next.
 #[must_use = "a core that asked for something is waiting to be driven"]
 #[derive(Debug)]
 pub enum Progress<T> {
-    /// Put this to the endpoint and return the answer to
-    /// [`SessionCore::on_response`].
     Ask(CarrierRequestBody),
-    /// The operation is finished and this is its result.
     Done(T),
-    /// Nothing was started: another operation is still waiting on its answer.
-    /// The starters that return a `Result` give this message as `Err`; it
-    /// rides here for those that cannot (`rediscover`, `poll`, `close`).
     Refused(String),
 }
 
 impl<T> Progress<T> {
-    /// The request, when this step wants one sent.
     pub fn request(&self) -> Option<&CarrierRequestBody> {
         match self {
             Progress::Ask(body) => Some(body),
@@ -84,7 +30,6 @@ impl<T> Progress<T> {
         }
     }
 
-    /// The result, when the operation is finished.
     pub fn done(self) -> Option<T> {
         match self {
             Progress::Ask(_) | Progress::Refused(_) => None,
@@ -93,38 +38,20 @@ impl<T> Progress<T> {
     }
 }
 
-/// What an operation produced when it finished.
-///
-/// One enum rather than a generic, because a driver holds an in-flight
-/// operation without knowing which one it is.
 #[derive(Debug)]
 pub enum Outcome {
-    /// Discovery answered with the endpoint's descriptor.
     Descriptor(Box<EndpointDescriptor>),
-    /// A projection is mounted under this session.
     Mounted(ProjectionSession),
-    /// A snapshot refreshed a session already mounted.
     Resnapshotted,
-    /// A presentation resolved, with every resource it needed in hand.
     Resolved(Box<ResolvedPresentation>),
-    /// An opaque side resource explicitly named by a resolved portable card.
-    /// Its bytes are checked but never entered into the presentation cache.
     MediaResource(Box<ResourceResponse>),
-    /// The endpoint answered an intent — admitted or refused, both are this.
     Intent(Box<IntentResult>),
-    /// One page of a query's result (graphshell:mere-cli D21). Ask for the
-    /// next with [`QueryRequest::next`] until it is `None`.
     QueryPage(Box<QueryResponse>),
-    /// Whether anything actually changed.
     Changed(bool),
-    /// The session is closed.
     Closed,
 }
 
-/// The operation in flight, and where it has got to.
 enum Pending {
-    /// A discovery on a live session: the descriptor is refreshed, nothing
-    /// mounted is touched.
     Rediscover,
     Mount {
         request: ProjectionRequest,
@@ -145,17 +72,14 @@ enum Pending {
     Query {
         request: QueryRequest,
     },
-    /// A resume driven by one notice, counting its resynchronize attempts.
     Resume {
         notice: CarrierNotice,
         attempts: u8,
     },
-    /// The discovery round trip that lets a carrier collect queued notices.
     PollDiscover,
     Close,
 }
 
-/// One endpoint's protocol state, with no way to reach it.
 pub struct SessionCore {
     client: ClientState,
     profile: CapabilityProfile,
@@ -166,17 +90,10 @@ pub struct SessionCore {
 }
 
 impl SessionCore {
-    /// The request that starts discovery, before any core exists.
-    ///
-    /// Mounting an endpoint begins with a descriptor, and the descriptor is
-    /// what a core needs in order to exist — so this is an associated function
-    /// rather than a method. An adapter sends it, then builds the core from the
-    /// answer with [`SessionCore::from_descriptor`].
     pub fn discover_request() -> CarrierRequestBody {
         CarrierRequestBody::Discover
     }
 
-    /// Build a core from the descriptor discovery returned.
     pub fn from_descriptor(descriptor: EndpointDescriptor, profile: CapabilityProfile) -> Self {
         Self {
             client: ClientState::default(),
@@ -204,35 +121,24 @@ impl SessionCore {
         &self.profile
     }
 
-    /// Whether an operation is waiting on an answer.
     pub fn is_awaiting(&self) -> bool {
         self.pending.is_some()
     }
 
-    /// The sessions currently mounted.
     pub fn mounted_sessions(&self) -> impl Iterator<Item = &ProjectionSession> {
         self.mounted.iter()
     }
 
-    /// Forget one mounted projection and every resource cached beneath it.
     pub fn forget(&mut self, session: &ProjectionSession) {
         self.mounted.remove(session);
         self.requests.remove(session);
         self.client.forget_session(session);
     }
 
-    /// Stop awaiting an answer the endpoint refused.
-    ///
-    /// Unlike [`SessionCore::disconnect`] the mounted scenes stay live: the
-    /// endpoint is still there and declined only this request.
     pub(crate) fn abandon(&mut self) {
         self.pending = None;
     }
 
-    /// Every mounted projection stops being live.
-    ///
-    /// The scene is kept rather than dropped: a host still wants to show what
-    /// was there, it just must not offer to save into it.
     pub fn disconnect(&mut self) {
         self.pending = None;
         for session in self.mounted.iter() {
@@ -240,8 +146,6 @@ impl SessionCore {
         }
     }
 
-    /// The carrier reported the sessions' authority lapsed (D20): mark each
-    /// mounted scene expired or revoked, purging per its cache policy.
     pub fn lapse(&mut self, status: chirograph::SessionStatus) {
         self.pending = None;
         for session in self.mounted.iter() {
@@ -252,7 +156,6 @@ impl SessionCore {
         }
     }
 
-    /// Drop every mounted scene and its cached bytes.
     pub fn purge(&mut self) {
         let sessions: Vec<ProjectionSession> = self.mounted.iter().cloned().collect();
         for session in sessions {
@@ -263,9 +166,6 @@ impl SessionCore {
         self.pending = None;
     }
 
-    // ── Starting an operation ───────────────────────────────────────────────
-
-    /// Mount the session named by one discovered offer. A mismatched reply leaves every mount intact.
     pub fn mount(&mut self, offer_index: usize) -> Result<Progress<Outcome>, String> {
         let request = self
             .descriptor
@@ -281,7 +181,6 @@ impl SessionCore {
         )
     }
 
-    /// Ask for a fresh full snapshot on the request that mounted this session.
     pub fn resnapshot(&mut self, session: &ProjectionSession) -> Result<Progress<Outcome>, String> {
         if self.client.mounted(session).is_some_and(|mounted| {
             matches!(
@@ -305,10 +204,6 @@ impl SessionCore {
         )
     }
 
-    /// Resolve one presentation, fetching resources only as it needs them.
-    ///
-    /// Returns [`Progress::Done`] without asking anything when every resource is
-    /// already cached, which is the ordinary case after the first resolve.
     pub fn resolve(
         &mut self,
         session: &ProjectionSession,
@@ -343,9 +238,6 @@ impl SessionCore {
         }
     }
 
-    /// Read a card's disclosed media by role, after the card itself has been
-    /// resolved and content-address verified. It cannot request an arbitrary
-    /// hash or promote opaque owner data into a presentation codec.
     pub fn media_resource(
         &mut self,
         session: &ProjectionSession,
@@ -386,16 +278,12 @@ impl SessionCore {
         )
     }
 
-    /// Ask for one page of a query's result. A query needs no mounted
-    /// projection: the endpoint answers it from its dataset under the grant.
     pub fn query(&mut self, request: QueryRequest) -> Progress<Outcome> {
         let body = CarrierRequestBody::Query(request.clone());
         self.begin(Pending::Query { request }, body)
             .unwrap_or_else(Progress::Refused)
     }
 
-    /// Invoke an action exactly as advertised. The payload crosses as
-    /// canonical CBOR, as every intent payload does (engine split D231).
     pub fn invoke<T: Serialize>(
         &mut self,
         session: &ProjectionSession,
@@ -408,7 +296,6 @@ impl SessionCore {
         self.invoke_encoded(session, target, action, payload)
     }
 
-    /// [`Self::invoke`] with the payload already encoded.
     pub fn invoke_encoded(
         &mut self,
         session: &ProjectionSession,
@@ -432,10 +319,6 @@ impl SessionCore {
         )
     }
 
-    /// Submit a draft composed from endpoint-advertised values.
-    ///
-    /// Missing or invalid local selections fail here, before anything is asked;
-    /// endpoint authorization, replay, and stale checks remain authoritative.
     pub fn submit_action_draft(
         &mut self,
         target: &ActionDraftTarget,
@@ -451,9 +334,6 @@ impl SessionCore {
         )
     }
 
-    /// Submit an existing owner command, including domain-specific payloads
-    /// composed by that domain's adapter. No routing or grant is inferred from
-    /// the command ID, schema or effect. The original observation is preserved.
     pub fn submit_command(
         &mut self,
         target: &ActionDraftTarget,
@@ -478,9 +358,6 @@ impl SessionCore {
         self.begin(Pending::Intent, CarrierRequestBody::Intent(invocation))
     }
 
-    /// Current endpoint actions for one exact, active item. Cached scenes and
-    /// unsupported presentation fallbacks remain readable, but offer no live
-    /// actions here. Viewer-local actions have their separate dispatch path.
     pub fn current_actions(
         &self,
         session: &ProjectionSession,
@@ -508,12 +385,6 @@ impl SessionCore {
         Ok(offer.semantics.actions.clone())
     }
 
-    /// Open one endpoint-advertised bounded action form at the client's current
-    /// acknowledgement.
-    ///
-    /// Pure: it reads the advertised accessibility tree and asks the endpoint
-    /// nothing, which is why it returns its answer directly rather than a
-    /// [`Progress`].
     pub fn open_action_draft(
         &self,
         session: &ProjectionSession,
@@ -556,11 +427,6 @@ impl SessionCore {
         ))
     }
 
-    /// Begin recovering from one revision bell.
-    ///
-    /// Returns `Done(Changed(false))` without asking anything when the notice
-    /// names a position this end has already acknowledged — the ordinary case
-    /// for a bell that merely confirms what a resume already applied.
     pub fn resume_from_notice(
         &mut self,
         notice: CarrierNotice,
@@ -568,8 +434,6 @@ impl SessionCore {
         self.resume_step(notice, 0)
     }
 
-    /// Ask the endpoint to confirm or advance a retained session after a
-    /// reconnect, even when the link delivered no revision notice.
     pub fn resume_session(
         &mut self,
         session: &ProjectionSession,
@@ -594,41 +458,21 @@ impl SessionCore {
         )
     }
 
-    /// Discover again on a session that already exists.
-    ///
-    /// A reconnect is a new link to the same endpoint, and the first thing
-    /// said on any link is discovery. Before this existed, discovery was only
-    /// modelled for the link that *built* the core, so a second one arrived
-    /// as an answer nobody was waiting for and the reconnect died there —
-    /// found by the first headed reconnect, not by any native test, because
-    /// none had ever discovered twice. The descriptor is refreshed; every
-    /// mounted session and its acknowledgement is kept, which is what lets the
-    /// bells that follow resume by diff rather than by snapshot.
     pub fn rediscover(&mut self) -> Progress<Outcome> {
         self.begin(Pending::Rediscover, CarrierRequestBody::Discover)
             .unwrap_or_else(Progress::Refused)
     }
 
-    /// Start the discovery round trip a polling host uses to let its carrier
-    /// collect whatever notices the endpoint has already written.
     pub fn poll(&mut self) -> Progress<Outcome> {
         self.begin(Pending::PollDiscover, CarrierRequestBody::Discover)
             .unwrap_or_else(Progress::Refused)
     }
 
-    /// Close the session.
     pub fn close(&mut self) -> Progress<Outcome> {
         self.begin(Pending::Close, CarrierRequestBody::Close)
             .unwrap_or_else(Progress::Refused)
     }
 
-    // ── Feeding answers back ────────────────────────────────────────────────
-
-    /// Fold one endpoint answer into the session.
-    ///
-    /// Returns [`Progress::Ask`] again when the operation needs another round
-    /// trip — a resolve wanting a second resource, or a resume the endpoint
-    /// answered with a resynchronize.
     pub fn on_response(&mut self, body: CarrierResponseBody) -> Result<Progress<Outcome>, String> {
         let pending = self
             .pending
@@ -690,7 +534,6 @@ impl SessionCore {
                     self.client
                         .apply_resource(response)
                         .map_err(|error| format!("resource was rejected: {error:?}"))?;
-                    // May want another resource; `resolve` asks again if so.
                     self.resolve(&session, instance)
                 },
                 other => Err(unexpected("resource", &other)),
@@ -773,12 +616,6 @@ impl SessionCore {
         }
     }
 
-    // ── Internals ───────────────────────────────────────────────────────────
-
-    /// The refusal every start gets while an operation awaits its answer.
-    ///
-    /// Starts that change something before they arm (`resume_session`,
-    /// `resume_step`) call it first, so a refused start leaves no trace.
     fn ensure_idle(&self) -> Result<(), String> {
         if self.is_awaiting() {
             return Err("Graphshell is awaiting the endpoint's answer".into());
@@ -786,9 +623,6 @@ impl SessionCore {
         Ok(())
     }
 
-    /// Arm one pending operation and hand back what to ask, or refuse while
-    /// another still awaits its answer. The follow-ups in `on_response` come
-    /// through here too, after taking the operation they continue.
     fn begin(
         &mut self,
         pending: Pending,
@@ -799,8 +633,6 @@ impl SessionCore {
         Ok(Progress::Ask(body))
     }
 
-    /// The resume state machine's entry, shared by the first attempt and every
-    /// resynchronize after it.
     fn resume_step(
         &mut self,
         notice: CarrierNotice,
@@ -863,7 +695,6 @@ mod tests {
         }
     }
 
-    /// A descriptor advertising exactly one projection offer.
     fn descriptor_with_one_offer() -> EndpointDescriptor {
         let session = ProjectionSession("fixture:one".into());
         EndpointDescriptor {
@@ -879,8 +710,6 @@ mod tests {
         SessionCore::from_descriptor(descriptor_with_one_offer(), CapabilityProfile::default())
     }
 
-    /// The point of the split: a whole operation can be started and inspected
-    /// with no carrier anywhere in the test.
     #[test]
     fn mounting_asks_for_a_snapshot_without_any_carrier() {
         let mut core = core();
@@ -904,9 +733,6 @@ mod tests {
         );
     }
 
-    /// An answer nobody asked for is a protocol error rather than a panic or a
-    /// silent state change, because an event-driven adapter can be handed one
-    /// by a peer at any moment.
     #[test]
     fn an_unsolicited_answer_is_refused() {
         let mut core = core();
@@ -916,8 +742,6 @@ mod tests {
         assert!(error.contains("did not ask for"), "{error}");
     }
 
-    /// The wrong answer to the right question names both, which is what makes a
-    /// misbehaving endpoint diagnosable from a receipt line.
     #[test]
     fn the_wrong_answer_shape_is_named() {
         let mut core = core();
@@ -944,9 +768,6 @@ mod tests {
         assert!(!core.is_awaiting());
     }
 
-    /// Closing is a round trip, and the core stays armed until it is answered —
-    /// which is what stops an adapter dropping the carrier before the verb
-    /// travels.
     #[test]
     fn closing_asks_before_it_purges() {
         let mut core = core();
@@ -1081,8 +902,6 @@ mod tests {
         assert!(core.mount(1).is_ok());
     }
 
-    /// D20: a carrier's lapse marks the scene as its status says; revoked
-    /// purges per the cache policy, expired keeps the bytes for a renewal.
     #[test]
     fn a_carrier_lapse_marks_the_scene() {
         let (mut core, session, card, _) = media_core();
@@ -1337,8 +1156,6 @@ mod tests {
         }
     }
 
-    /// One operation at a time: a second start is refused whole, arming and
-    /// changing nothing, and the first operation's answer still completes it.
     #[test]
     fn a_start_while_awaiting_is_refused_and_the_first_stays_answerable() {
         let (mut core, session, card, _) = media_core();

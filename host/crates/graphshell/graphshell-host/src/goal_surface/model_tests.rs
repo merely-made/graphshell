@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The model path with a stub embedder: no weights, no network. One ignored
-//! test runs the real MiniLM folder.
-
 use crate::goal_surface::fixture::{self, INDEX, OWNER, TRAVEL};
 use super::model_path::{Embedder, ModelState, calibrated, real_loader};
 use super::*;
@@ -25,8 +16,6 @@ use std::{
     time::Duration,
 };
 
-/// Sourdough, travel and oven vocabularies are axes, so "sourdough on
-/// holiday" is near "Baking while travelling" without sharing a token.
 struct Stub {
     fail: Arc<AtomicBool>,
 }
@@ -96,7 +85,6 @@ fn modelled(fail: &Arc<AtomicBool>) -> GoalSurface {
     s
 }
 
-/// Poll the worker until `done`, as a host does on each wake.
 fn settle(s: &mut GoalSurface, done: impl Fn(&GoalSurface) -> bool) {
     for _ in 0..1000 {
         s.poll_model();
@@ -225,7 +213,6 @@ fn an_embedder_failure_falls_back_to_the_lexical_answer_step_by_step() {
     let seen = run.steps.iter().find_map(|s| if let Outcome::Visited(v) = &s.outcome { v.model.clone() } else { None }).unwrap();
     assert!(seen.similarity_milli.is_none() && seen.unavailable.as_deref().is_some_and(|w| w.contains("device lost")));
     assert!(seen.decided_by.contains("lexical rule alone"));
-    // The seed has no label to score, so only later selections report the outage.
     assert!(run.steps.iter().all(|s| s.model.as_ref().is_some_and(|p| p.winner == SelectionWinner::S1)));
     let down = run.steps.iter().find(|s| s.model.as_ref().is_some_and(|p| p.unavailable.is_some())).expect("an unavailable selection");
     assert!(down.reason.starts_with("Model unavailable here (device lost)"), "{}", down.reason);
@@ -292,9 +279,6 @@ fn find(dom: &ScriptedDom, node: NodeId, id: &str) -> Option<NodeId> {
     dom.dom_children(node).find_map(|c| find(dom, c, id))
 }
 
-/// The real checkpoint: set `GRAPHSHELL_GOAL_MODEL_DIR` (default: the local
-/// testing folder). Verifies the pinned digests, loads on a worker, and finds
-/// a paraphrase the lexical rule misses at MiniLM's calibrated threshold.
 #[test]
 #[ignore = "needs the local all-MiniLM-L6-v2 folder (GRAPHSHELL_GOAL_MODEL_DIR)"]
 fn the_real_minilm_finds_a_paraphrase_the_lexical_rule_misses() {

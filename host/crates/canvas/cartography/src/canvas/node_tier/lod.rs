@@ -1,34 +1,16 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Which on-screen nodes hold a DOM gnode, and which pool element each holds.
-
 use std::collections::{HashMap, HashSet};
 
 use kernel::graph::NodeKey;
 
-/// An on-screen node the tier may give a gnode.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Candidate {
     pub key: NodeKey,
-    /// Body side in screen pixels.
     pub side_px: f32,
-    /// Squared distance from the viewport centre, px.
     pub dist2: f32,
-    /// Selected, hovered, focused or pinned.
     pub priority: bool,
-    /// Held a gnode last frame.
     pub assigned: bool,
 }
 
-/// The nodes that get a gnode this frame, best first, at most `cap`.
-///
-/// A node qualifies by size or priority. Priority nodes go first, then those
-/// that already hold a gnode (so the set does not thrash at the cap), then the
-/// nearest to the viewport centre.
 pub(crate) fn select_dom(
     candidates: &mut Vec<Candidate>,
     cap: usize,
@@ -44,15 +26,12 @@ pub(crate) fn select_dom(
     candidates.iter().take(cap).map(|c| c.key).collect()
 }
 
-/// A bounded set of pool elements and who holds each. Keeps a node on the same
-/// element while it stays chosen, so a pan does not rewrite every caption.
 #[derive(Default)]
 pub(crate) struct SlotAssigner {
     owner: Vec<Option<NodeKey>>,
     slot_of: HashMap<NodeKey, usize>,
 }
 
-/// What an [`SlotAssigner::assign`] changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reassigned {
     pub released: Vec<usize>,
@@ -60,7 +39,6 @@ pub(crate) struct Reassigned {
 }
 
 impl SlotAssigner {
-    /// Forget every holder and size the pool to `cap`.
     pub fn reset(&mut self, cap: usize) {
         self.owner.clear();
         self.owner.resize(cap, None);
@@ -83,8 +61,6 @@ impl SlotAssigner {
         self.slot_of.len()
     }
 
-    /// Release holders not in `chosen`, then seat the rest in free elements.
-    /// `chosen` longer than the pool is cut to fit.
     pub fn assign(&mut self, chosen: &[NodeKey]) -> Reassigned {
         let keep: HashSet<NodeKey> = chosen.iter().copied().take(self.owner.len()).collect();
         let mut out = Reassigned::default();
@@ -117,7 +93,6 @@ impl SlotAssigner {
         out
     }
 
-    /// Holders by key, for the canvas's gnode map.
     pub fn holders(&self) -> impl Iterator<Item = (NodeKey, usize)> + '_ {
         self.slot_of.iter().map(|(&key, &slot)| (key, slot))
     }
@@ -193,17 +168,14 @@ mod tests {
         let first = pool.assign(&[k[0], k[1], k[2]]);
         assert_eq!(first.taken.len(), 3);
         let slots: Vec<_> = k[..3].iter().map(|&key| pool.slot(key).unwrap()).collect();
-        // Same set, reordered: nothing moves.
         let same = pool.assign(&[k[2], k[0], k[1]]);
         assert_eq!(same, Reassigned::default());
-        // One out, one in: only that slot is rewritten, and the survivors stay.
         let swap = pool.assign(&[k[0], k[3], k[2]]);
         assert_eq!(swap.released, vec![slots[1]]);
         assert_eq!(swap.taken, vec![(slots[1], k[3])]);
         assert_eq!(pool.slot(k[0]), Some(slots[0]));
         assert_eq!(pool.slot(k[2]), Some(slots[2]));
         assert!(!pool.holds(k[1]));
-        // Never more holders than elements.
         pool.assign(&k);
         assert_eq!(pool.len(), 3);
     }

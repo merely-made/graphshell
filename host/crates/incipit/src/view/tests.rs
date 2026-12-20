@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Tests for the view sidecar, moved with it from pandect (engine split D78).
-
 use super::*;
 use mere::profile::core::{self, ids};
 
@@ -163,9 +155,6 @@ fn folds_round_trip_as_durable_view_state() {
     fs::remove_dir_all(&dir).ok();
 }
 
-/// A sidecar saved with forme's version 1 fold loads with the fold
-/// migrated (Ruling 164): the same id and members, a summary stand-in,
-/// no rule and no label. The next save writes version 2.
 #[test]
 fn a_saved_version_one_fold_migrates_on_load() {
     let dir = temp_session_dir("fold-v1");
@@ -278,7 +267,6 @@ fn save_overwrites_existing_intent_atomically() {
             .iter()
             .any(|r| r.from_id == Uuid::from_u128(0xc1))
     );
-    // No leftover .tmp file from the atomic write.
     let tmp = view_intent_path(&dir, &frame, 1).with_extension("json.tmp");
     assert!(!tmp.exists());
     fs::remove_dir_all(&dir).ok();
@@ -346,7 +334,6 @@ fn relation_iri_round_trips_through_disk() {
     fs::remove_dir_all(&dir).ok();
 }
 
-/// D19: the ordinal tags written before L7 read once as the IRIs they named.
 #[test]
 fn an_old_relation_tag_reads_as_its_iri_and_saves_as_the_iri() {
     use kernel::workspace::{self, ids as ws};
@@ -367,7 +354,6 @@ fn an_old_relation_tag_reads_as_its_iri_and_saves_as_the_iri() {
         let record: HiddenRelationRecord = serde_json::from_str(&json).unwrap();
         assert_eq!(record.relation, iri, "tag {tag:#x}");
         let saved = serde_json::to_value(&record).unwrap();
-        // Saved by UUID, and by IRI only off the core pack (D28).
         let uuid = mere::model::relation::stored::predicate_uuid(iri);
         let off_core = mere::model::relation::stored::stored_iri(iri);
         assert_eq!(saved["relation"]["uuid"], serde_json::json!(uuid));
@@ -379,12 +365,9 @@ fn an_old_relation_tag_reads_as_its_iri_and_saves_as_the_iri() {
         let again: HiddenRelationRecord = serde_json::from_value(saved).unwrap();
         assert_eq!(again, record);
     }
-    // A traversal family is a workspace term, so it keeps its IRI.
     assert!(
         mere::model::relation::stored::stored_iri(workspace::iri(ws::FAMILY_TRAVERSAL)).is_some()
     );
-    // Unlike the numeric tags above, a pre-L7 text-only predicate is an
-    // explicitly refused form (long-runs D82). Its UUID + IRI twin still reads.
     use mere::model::old_form;
     let iri_text = r#"{"from_id":"00000000-0000-0000-0000-000000000001","to_id":"00000000-0000-0000-0000-000000000002","relation":"urn:test:open"}"#;
     let error = serde_json::from_str::<HiddenRelationRecord>(iri_text).unwrap_err();

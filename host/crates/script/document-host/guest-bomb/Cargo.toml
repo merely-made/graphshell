@@ -1,6 +1,3 @@
-# A deliberately-misbehaving document-core guest for the P2.2 cancellation/quota
-# probe: it runs forever ("loop") or allocates without bound ("grow") so the host
-# can prove epoch interruption and StoreLimits contain it. Not shipped.
 [workspace]
 
 [package]

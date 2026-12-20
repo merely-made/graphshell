@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Neutral roster snapshot vocabulary and pure helpers, shared by host data
-//! builders and views.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::forme::{GraphMemberId, SubgraphBinding, SubgraphId, SubgraphKind, SubgraphRef};
@@ -122,8 +113,6 @@ impl FacetSubject {
     }
 }
 
-/// The semantic predicates the relate picker offers, by generated id; each
-/// shows its short label ([`relate_picker_label`]).
 pub const RELATE_PICKER_KINDS: &[TermId] = &[
     ids::REL_CITES,
     ids::REL_QUOTES,
@@ -138,8 +127,6 @@ pub const RELATE_PICKER_KINDS: &[TermId] = &[
     ids::REL_HYPERLINK,
 ];
 
-/// What the relate picker shows for a predicate: its pack short label
-/// (declared-lens D33).
 pub fn relate_picker_label(id: TermId) -> &'static str {
     kernel::workspace::relation_short_label(Some(id))
 }
@@ -160,8 +147,6 @@ pub struct RosterRow {
 pub struct LinkRow {
     pub from: GraphMemberId,
     pub to: GraphMemberId,
-    /// Exact source assertion identity. `selector` remains only a family/kind
-    /// filter and must not be used as a mutation target.
     pub assertion_id: String,
     pub source_title: String,
     pub source_url: String,
@@ -173,7 +158,6 @@ pub struct LinkRow {
     pub kind_label: String,
     pub source_label: Option<String>,
     pub selector: RelationSelector,
-    /// Supplied by the owning source; semantic shape alone does not grant edit authority.
     pub editable: bool,
     pub selected: bool,
     pub starts_bundle: bool,
@@ -367,7 +351,6 @@ pub struct LinkRowInput {
     pub target_url: String,
     pub kind: RelationTerm,
     pub source_label: Option<String>,
-    /// Source-owned edit capability; generated/read-only assertions pass false.
     pub editable: bool,
     pub selected: bool,
 }
@@ -402,7 +385,6 @@ pub struct LinkRelationInput {
     pub assertion_id: String,
     pub kind: RelationTerm,
     pub label: Option<String>,
-    /// Source-owned edit capability; never inferred from the predicate family.
     pub editable: bool,
     pub selected: bool,
     pub hidden: bool,
@@ -691,12 +673,10 @@ pub fn relation_label(graph: &Graph, from: NodeKey, to: NodeKey) -> Option<Strin
         .and_then(|payload| payload.label().map(str::to_string))
 }
 
-/// The selector a row keys its relation by ([`RelationTerm::selector`]).
 pub fn relation_selector(kind: &RelationTerm) -> RelationSelector {
     kind.selector()
 }
 
-/// A family's display name; a family no table here holds has none.
 pub fn edge_family_label(family: TermId) -> &'static str {
     kernel::workspace::family_label(family).unwrap_or("Relation")
 }
@@ -802,9 +782,6 @@ pub fn display_field_name(name: Option<&str>, id: FieldId) -> String {
     }
 }
 
-/// A relation's short roster label: its predicate's pack short label
-/// (declared-lens D33, D43), traversal's from the traversal predicate's row
-/// (D34), an undeclared predicate's the core pack's default (D39).
 pub fn relation_kind_label(kind: &RelationTerm) -> &'static str {
     let id = if kind.is_traversal() {
         Some(ws::REL_TRAVERSAL)

@@ -1,13 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Graph {
-    /// Replay helper: add node only if UUID is not already present.
     pub(crate) fn replay_add_node_with_id_if_missing(
         &mut self,
         id: Uuid,
@@ -18,7 +11,6 @@ impl Graph {
         inserted.then_some(key)
     }
 
-    /// Replay helper: remove node by stable UUID.
     pub(crate) fn replay_remove_node_by_id(&mut self, node_id: Uuid) -> bool {
         let Some(key) = self.get_node_key_by_id(node_id) else {
             return false;
@@ -111,7 +103,6 @@ impl Graph {
         Some(RelationKey::Surface(edge_key))
     }
 
-    /// Replay keeps the event's minted id and its recorder's attribution.
     pub(crate) fn replay_append_traversal_by_ids(
         &mut self,
         from_id: Uuid,
@@ -132,8 +123,6 @@ impl Graph {
         appended
     }
 
-    /// Historical replay path. Missing source time stays absent; replay never
-    /// stamps a wall clock into a prior journal prefix.
     pub(crate) fn replay_surface_relation_as(
         &mut self,
         from: NodeKey,
@@ -204,9 +193,6 @@ impl Graph {
         result
     }
 
-    /// Historical selector replay retains an undated tombstone instead of
-    /// stamping replay time. Exact journal pair snapshots remain the primary
-    /// replay form; this covers legacy selector deltas only.
     pub(crate) fn replay_retract_relations(
         &mut self,
         from: NodeKey,
@@ -219,8 +205,6 @@ impl Graph {
         self.retract_relations(from, to, selector)
     }
 
-    /// Replay withdrawal of every held statement `selector` names between the
-    /// pair: undated, and never refused.
     pub(super) fn replay_withdraw_selected(
         &mut self,
         from: NodeKey,

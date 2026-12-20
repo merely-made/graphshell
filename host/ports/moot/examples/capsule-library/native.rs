@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native host for the proof's two action names. It uses signed Servitor
-//! delegations, independently of pack signatures and community admission.
 use super::{
     AnyError, ensure,
     model::{Catalogue, Entry},
@@ -67,7 +59,6 @@ impl Sink {
             "capsule-library-view" => {
                 let entries: Vec<Entry> =
                     serde_json::from_str(payload).map_err(|e| Refusal::Malformed(e.to_string()))?;
-                // A projection cannot mint new addresses or change authorship.
                 let mut seen = BTreeSet::new();
                 if entries
                     .iter()
@@ -199,7 +190,6 @@ pub fn run(
         .iter()
         .any(|l| l.contains("missing power:capsule-view"));
     guest.deactivate_blocking()?;
-    // Another instance keeps a trapping guest from poisoning the useful session.
     let runaway_interrupted = limited.on_event_blocking("spin", "").is_err();
     ensure(
         missing_capability_reported && signed_grant_revocation_refused && runaway_interrupted,

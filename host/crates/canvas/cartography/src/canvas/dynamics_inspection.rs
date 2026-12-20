@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Read current view configuration and topology without advancing its controller.
 use super::relationship_topology::{PairInputs, inspect_pair_with_link_hides};
 use super::*;
 use scenograph::link::LinkKey;
@@ -13,8 +7,6 @@ use uuid::Uuid;
 
 mod observations;
 
-/// A runtime-only binding to this Canvas owner. Reuses its nonreused reader
-/// keys, whose kernel membership witnesses retire removed/recreated appearances.
 #[derive(Clone, Debug)]
 pub struct DynamicsSubject {
     target: DynamicsTarget,
@@ -98,9 +90,7 @@ pub struct DynamicsInspection {
     pub pair_topology_rows: Option<Vec<DynamicsTopologyRow>>,
     pub controller_edges: usize,
     pub controller_edge_runs: usize,
-    /// Current geometry readback for this displayed pair, separate from physics.
     pub path_response: Option<Value>,
-    /// Latest bounded execution evidence for these exact endpoint bodies.
     pub coupling_observation: Value,
     pub limits: Vec<String>,
 }
@@ -213,8 +203,6 @@ impl Canvas {
                             self.hidden_edges.contains(&EdgeCell { from, to, selector })
                         },
                     )?;
-                    // This count comes from the exact source rows that feed the
-                    // controller, including assertion hides and withdrawals.
                     inputs.visible_rows = count;
                     Some(inputs)
                 } else {

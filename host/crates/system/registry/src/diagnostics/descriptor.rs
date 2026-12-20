@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Diagnostics channel descriptor catalog + DiagnosticsRegistry.
-//!
-//! Extracted from `registries/atomic/diagnostics.rs` per Slice 53.
-//! The keystone CHANNEL_* constants live in the sibling
-//! [`super::channels`] module; this file imports them via the
-//! `crate::diagnostics::channels::*` glob so descriptor literals continue to
-//! reference channels by their original names without the
-//! `shell::desktop::runtime::registries::` path.
-
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 

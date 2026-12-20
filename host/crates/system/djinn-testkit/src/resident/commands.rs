@@ -1,19 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Resident {
-    /// A guarded command for `program`, with this resident's environment.
-    /// Refused before anything spawns when a wall would be crossed.
     pub fn command(&self, program: &Path, args: &[String]) -> Result<Command, Refusal> {
         self.guarded(SpawnKind::Command, program, args)
     }
 
-    /// Run a guarded one-shot command in the run's job and collect its output.
     pub fn output(&self, program: &Path, args: &[String]) -> Result<Output, HarnessError> {
         let mut child = self.spawn(program, args)?;
         let mut stdout = child.stdout.take().unwrap();

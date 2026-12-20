@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What a relation row is (declared-lens D20): a held predicate, by IRI, or
-//! the pair's traversal events, a family with no predicate. Read through the
-//! core and workspace table: match on [`RelationTerm::id`] against the
-//! generated ids, and on [`RelationTerm::family`] against the family ids.
-
 use std::fmt;
 
 use mere::model::RelationSelector;
@@ -19,13 +8,10 @@ use crate::workspace::{self, ids};
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RelationTerm {
     family: TermId,
-    /// The predicate's id; `None` for traversal and for an open predicate,
-    /// which a row names by its family alone, as views always grouped them.
     id: Option<TermId>,
 }
 
 impl RelationTerm {
-    /// A relation of `predicate`.
     pub fn predicate(predicate: &str) -> Self {
         Self {
             family: workspace::family_of(predicate),
@@ -33,12 +19,10 @@ impl RelationTerm {
         }
     }
 
-    /// A relation of the core or workspace predicate `id`.
     pub fn of(id: TermId) -> Self {
         Self::predicate(workspace::iri(id))
     }
 
-    /// The pair's traversal events.
     pub fn traversal() -> Self {
         Self {
             family: ids::FAMILY_TRAVERSAL,
@@ -50,12 +34,10 @@ impl RelationTerm {
         self.family
     }
 
-    /// The predicate's generated id, unless it is open or traversal.
     pub fn id(&self) -> Option<TermId> {
         self.id
     }
 
-    /// The predicate IRI, when this names a core or workspace predicate.
     pub fn iri(&self) -> Option<&'static str> {
         self.id.map(workspace::iri)
     }
@@ -64,13 +46,10 @@ impl RelationTerm {
         self.family == ids::FAMILY_TRAVERSAL
     }
 
-    /// A predicate no table here declares: semantic, read by its IRI.
     pub fn is_open(&self) -> bool {
         self.id.is_none() && !self.is_traversal()
     }
 
-    /// The selector a view keys this relation by: its predicate, or its
-    /// family for an open predicate and for traversal.
     pub fn selector(&self) -> RelationSelector {
         match self.iri() {
             Some(predicate) => RelationSelector::Predicate(predicate.to_owned()),

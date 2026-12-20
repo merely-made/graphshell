@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::DiagnosticEvent;
 use crate::diagnostics::DiagnosticCorrelation;
 use std::{
@@ -16,8 +10,6 @@ use std::{
 };
 use web_time::Instant;
 
-/// Independent ingress policy. Any zero disables buffering. Full queues reject
-/// the newest attempt, preserving the order of already admitted observations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IngressLimits {
     pub max_records: usize,
@@ -63,8 +55,6 @@ pub enum EmitOutcome {
     },
 }
 
-/// Saturating counts describe actual observed loss. Contention, poisoning and
-/// no-sink loss have no packet sequence; never invent record gaps for them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EmissionLoss {
     pub no_sink: u64,
@@ -125,7 +115,6 @@ pub struct IngressStats {
     pub connected: bool,
     pub retained_records: usize,
     pub retained_bytes: usize,
-    /// None means the sequence identity space is exhausted, never wrapped.
     pub next_sequence: Option<u64>,
     pub loss: EmissionLoss,
 }
@@ -152,12 +141,8 @@ struct Shared {
     connected: AtomicBool,
     loss: Counters,
 }
-/// Cloneable producer. Admission uses try_lock and never waits for a consumer
-/// or a queue lock. Payload construction/redaction remain producer obligations.
 #[derive(Clone)]
 pub struct DiagnosticSender(Arc<Shared>);
-/// One bounded staging consumer. Independent inspection/receipt cursors belong
-/// on the downstream `apparatus-core` store, rather than competing queue drains.
 pub struct DiagnosticReceiver(Arc<Shared>);
 
 pub fn diagnostic_channel(limits: IngressLimits) -> (DiagnosticSender, DiagnosticReceiver) {
@@ -287,7 +272,6 @@ impl DiagnosticSender {
 }
 
 impl DiagnosticReceiver {
-    /// A zero read does not consume or expire the staging queue.
     pub fn try_drain(&self, max_records: usize) -> Result<IngressBatch, IngressAccessError> {
         self.drain(max_records, None)
     }
@@ -351,11 +335,6 @@ impl Drop for DiagnosticReceiver {
     }
 }
 
-/// Canonical accounted encoding: one-byte variant/option tags, u64 integer and
-/// string/vector lengths, UTF-8 string bytes, duration as u64 seconds/u32 nanos.
-/// byte_len describes a message, not allocated diagnostic bytes. The packet
-/// adds u64 sequence, duration and optional correlation. This is not allocator
-/// memory or JSON export size; event strings have already been constructed.
 pub fn accounted_packet_bytes(
     event: &DiagnosticEvent,
     key: Option<&DiagnosticCorrelation>,
@@ -399,7 +378,6 @@ pub fn accounted_packet_bytes(
             .checked_add(string(message)?)?
             .checked_add(fields(values)?)?,
     };
-    // Event tag + sequence + receipt duration + correlation option tag.
     event_bytes
         .checked_add(22)?
         .checked_add(key.map_or(Some(0), DiagnosticCorrelation::accounted_bytes)?)

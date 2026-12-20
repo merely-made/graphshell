@@ -1,18 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The node pass rendered into a texture on a real adapter and read back
-//! once. Skips where there is no adapter.
-
 use std::collections::HashMap;
 
 use super::{GpuNodeTarget, gpu_node_device_for};
 use crate::canvas::{Canvas, NodeShape, NodeState};
 
-/// RGBA8 pixels of `target`, row-major.
 fn read_back(handles: &netrender::WgpuHandles, canvas: &Canvas) -> (Vec<u8>, [u32; 2]) {
     let gpu = canvas.node_tier.gpu.as_ref().unwrap();
     let texture = gpu.texture().unwrap();
@@ -90,10 +80,8 @@ fn the_node_pass_draws_bodies_links_and_leaves_the_background_clear() {
     canvas.set_gpu_node_device(Some(gpu_node_device_for(&handles)));
     canvas.set_gpu_node_tier(true);
     canvas.set_gpu_node_target(9, 1.0);
-    // One gnode only: the selected node, which the GPU leaves to the DOM.
     canvas.set_max_dom_gnodes(1);
     canvas.select_only(keys[0]);
-    // Let the layout open up until no two bodies overlap.
     for _ in 0..600 {
         canvas.frame(w, h);
         let centers: Vec<_> = keys
@@ -127,7 +115,6 @@ fn the_node_pass_draws_bodies_links_and_leaves_the_background_clear() {
     let body = |i: usize| canvas.node_billboard(keys[i]).unwrap();
     let center = |i: usize| (body(i).center.x, body(i).center.y);
 
-    // State colours at the centres of GPU-drawn bodies.
     assert!(
         near(at(center(1).0, center(1).1), [58, 140, 94]),
         "open {:?} at {:?} tex {:?} stats {:?} tier {}",
@@ -147,26 +134,20 @@ fn the_node_pass_draws_bodies_links_and_leaves_the_background_clear() {
         "idle {:?}",
         at(center(7).0, center(7).1)
     );
-    // The selected node is the DOM's: no amber body under it.
     assert!(
         !near(at(center(0).0, center(0).1), [232, 150, 40]),
         "selected is skipped"
     );
-    // A link midpoint is painted, by the link and not a body.
     let (a, b) = (center(8), center(9));
     let mid = at((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
     assert!(mid[3] > 60, "link midpoint {mid:?}");
-    // Premultiplied: colour never exceeds alpha.
     assert!(
         pixels
             .chunks(4)
             .all(|p| p[0] <= p[3] && p[1] <= p[3] && p[2] <= p[3])
     );
-    // Background corner.
     assert_eq!(at(1.0, 1.0)[3], 0);
 
-    // Silhouettes: how many of the four diagonal points at 0.38 of the side
-    // are inside. A link may graze one.
     let corners = |i: usize| {
         let (cx, cy) = center(i);
         let d = body(i).local_side * body(i).zoom * 0.38;

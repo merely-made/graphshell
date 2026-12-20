@@ -1,10 +1,8 @@
 package test:conformance@0.0.0;
 
-/// Types another interface borrows.
 interface shared {
     enum color { red, green, blue }
 
-    /// Ten flags, so two bytes on the wire.
     flags perms { a, b, c, d, e, f, g, h, i, j }
 
     record numbers {
@@ -21,7 +19,6 @@ interface shared {
     resource token;
 }
 
-/// Every type our generator supports, nested, with Rust keywords for names.
 interface values {
     use shared.{color, perms, numbers, token};
 

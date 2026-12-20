@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Custody isolation from Djinn's side (H1 and H2): Djinn's custody is a
-//! client of a real custodian over a socket, and nothing falls back to a
-//! vault in Djinn when the custodian refuses, is locked or is gone. Every
-//! key or signature is checked against the custodian's vault opened
-//! directly, so an answer that checks came from the custodian.
-
 #![cfg(unix)]
 
 #[path = "../custodian_fixture/mod.rs"]
@@ -46,7 +34,6 @@ fn mesh_grants() -> serde_json::Value {
     grants
 }
 
-/// A fixture profile's chain root: the persona is its master (D21, D23).
 fn owner(seed: [u8; 32]) -> personae::carry::PersonaChainRoot {
     personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed(seed).public_key().to_bytes())
 }
@@ -110,8 +97,6 @@ fn the_distillery_mesh_author_signs_in_the_custodian_for_exactly_its_salts() {
     assert!(remote.derive_keypair(b"").is_err(), "the master's place is never released");
 }
 
-/// The request passes both the app's declaration and the owner's grant
-/// before the custodian checks the statement. No key release is declared.
 fn delegation_authority() -> ostiary::declaration::AppAuthority {
     use ostiary::declaration::{
         AppAuthority, AppDeclaration, AppGrant, CustodyOperation, NamePattern, SaltPattern, SaltUse,
@@ -155,7 +140,6 @@ async fn a_graphshell_delegation_is_signed_by_the_custodian_not_by_djinn() {
     let signature: [u8; 64] = signature.try_into().unwrap();
     assert!(personae::Ed25519PublicKey::from_bytes(&public_key).unwrap().verify(&statement.signing_bytes(), &personae::Ed25519Signature::from_bytes(&signature)));
 
-    // A statement another identity issued is not the custodian's to sign.
     let foreign = delegation([9; 32]);
     let call = CustodyCall::Sign {
         source: KeySource::Persona,
@@ -186,7 +170,6 @@ async fn a_locked_or_lost_custodian_leaves_the_identity_pending_with_no_fallback
     let salts = distillery::InstalledAuthority::release_salts();
     assert!(matches!(remote.retained_keys(&salts), Err(IdentityError::Locked)));
 
-    // No custodian at all: the start fails; nothing opens a vault instead.
     let gone = tempfile::tempdir().unwrap();
     let file = gone.path().join("client.json");
     std::fs::write(&file, br#"{"endpoint": "/nonexistent/custody.sock", "server": {"unix_uids": [0]}}"#).unwrap();
@@ -194,7 +177,6 @@ async fn a_locked_or_lost_custodian_leaves_the_identity_pending_with_no_fallback
     assert!(refused.is_err_and(|e| e.contains("unavailable")), "never served in-process");
 }
 
-/// A holder that keeps one key derived through custody.
 struct Holder {
     key: Mutex<Option<[u8; 32]>>,
     locks: AtomicUsize,
@@ -237,8 +219,6 @@ fn holders_forget_on_the_custodians_lock_and_rederive_through_it_on_unlock() {
     assert_eq!(*holder.key.lock().unwrap(), Some(expected));
     assert_eq!(*remote.lock_state().borrow(), VaultLockView::Unlocked);
 
-    // A lock taken elsewhere (the custodian's own idle or session lock)
-    // reaches the holder as a fact, without Djinn asking.
     let locks = holder.locks.load(Ordering::SeqCst);
     custodian.service.lock_now();
     wait_for(|| holder.key.lock().unwrap().is_none());
@@ -285,7 +265,6 @@ async fn the_wallets_persona_index_is_the_custodians_to_disclose_and_djinn_never
     let remote = custodian.remote();
     let (first, second) = (owner(WORK).persona_id(), owner(HOME).persona_id());
     let index = |host: Arc<RemoteHost>| -> Arc<dyn dramatis_resident::custody_host::PersonaIndex> {
-        // A root that holds no wallet: only the custodian's own is read.
         Arc::new(CustodyPersonas { custody: host, wallet_root: custodian.dir.path().join("djinns-data-root-has-no-wallet") })
     };
     castellan::custody::os_kek::install_memory_os_kek(&custodian.wallet);
@@ -294,7 +273,6 @@ async fn the_wallets_persona_index_is_the_custodians_to_disclose_and_djinn_never
     assert!(resolve_persona(index(Arc::clone(&remote)), None).await.unwrap_err().contains("no persona wallet"));
 
     castellan::custody::wallet::ensure_wallet_state(&custodian.wallet, owner(WORK), "fixture").unwrap();
-    // Answered while locked, and without the wallet root Djinn names.
     let locked = remote.wallet_public(custodian.dir.path()).unwrap();
     assert_eq!(locked.personas, vec![first]);
     assert_eq!(locked.roster, sporran::wallet_store::load_device_roster(&custodian.wallet).unwrap());
@@ -314,14 +292,12 @@ fn a_custodian_without_a_grant_refuses_every_release() {
     let salts = distillery::InstalledAuthority::release_salts();
     assert!(matches!(remote.release(KeySource::Persona, None, &salts), Err(CustodyRefusal::NotReleasable)));
     assert!(matches!(remote.sign(KeySource::Persona, None, b"holder/x", b"m"), Err(CustodyRefusal::NotReleasable)));
-    // A release grant makes this a secret, even with an overlapping signing grant.
     let custodian = TestCustodian::start(PASSPHRASE, &[("work", WORK)], grants_with(json!([{"prefix": "app/"}])));
     let remote = unlocked(&custodian);
     assert!(matches!(
         remote.sign(KeySource::Persona, None, b"app/act", b"message"),
         Err(CustodyRefusal::NotReleasable)
     ));
-    // Signing without a release grant keeps the key in custody.
     let signing = TestCustodian::start(PASSPHRASE, &[("work", WORK)], mesh_grants());
     let remote = unlocked(&signing);
     let (public_key, _) = remote.sign(KeySource::Persona, None, b"mesh-author", b"message").unwrap();
@@ -413,9 +389,6 @@ async fn real_custodian_generation_reaches_the_app_payload_route() {
     server.abort();
 }
 
-/// Turnstone's custody declaration, as Turnstone sends it: payload sealing
-/// keys its scope by the `turnstone` label, and that label is admitted by
-/// declaration under Mere's default grants.
 fn turnstone_declaration() -> ostiary::declaration::AppDeclaration {
     use ostiary::declaration::{AppDeclaration, CustodyOperation, NamePattern};
     let mut declaration = AppDeclaration {

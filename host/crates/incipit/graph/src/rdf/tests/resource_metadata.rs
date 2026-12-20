@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::graph::apply::{GraphDelta, add_node, apply_graph_delta};
 use crate::graph::{Author, ResourceNode};
@@ -103,8 +97,6 @@ fn resource_metadata_canonical_subjects_affirmative_types_and_reifiers() {
         .iter()
         .filter(|quad| quad.predicate.as_str() == "urn:predicate:greeting")
         .collect();
-    // RDF contains one base quad, while two independently attributable
-    // literal assertions retain their separate reifiers.
     assert_eq!(literals.len(), 1);
     let greetings: Vec<_> = graph
         .resource_properties(id)
@@ -251,7 +243,7 @@ fn resource_metadata_partial_skos_stays_ordinary_with_complete_owner_control() {
             record: None,
         },
     );
-    assert_eq!(graph.to_snapshot().resources, before.resources); // still shown, deletion refused
+    assert_eq!(graph.to_snapshot().resources, before.resources);
 }
 
 #[test]

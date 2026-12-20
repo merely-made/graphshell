@@ -1,18 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The projection-relay test guest (hosting relay P4): a guest that hosts
-//! guests. It serves its export with the same `WitServer` a native channel
-//! uses, over a `Relay` whose guest carriers run on this component's imports,
-//! and mounts every route its imports mount (wasm components W5).
-
 wit_bindgen::generate!({
     path: ["../../wit"],
     world: "mere:script/projection-relay",
-    // The conversions cover every value, also those this world never names.
     generate_unused_types: true,
 });
 
@@ -24,7 +12,6 @@ use graphshell_endpoint::wit::{Failure, SessionCalls, SessionGate, WitCarrier, W
 graphshell_endpoint::cross_session_values!(mere::script);
 graphshell_endpoint::import_session!(Imports, mere::script);
 
-/// Each guest session gets its own carrier over the one set of imports.
 struct OverImports;
 
 impl Connect for OverImports {
@@ -38,10 +25,6 @@ impl Connect for OverImports {
     }
 }
 
-/// The relay's own door: the fixture gate, revoking after the call script's
-/// allowance as the native server's gate does, so the two transcripts match.
-/// Sessions on a mount do not count against it. One on the mount `trap` is
-/// admitted, and its next call traps.
 struct Door {
     own: CountdownGate,
     mounted: Vec<(ProjectionSession, String)>,
@@ -80,7 +63,6 @@ fn server() -> Result<Server, Failure> {
     let mut relay = Relay::discover("relay", OverImports)
         .map_err(|error| Failure::Disconnected(format!("the imported provider: {error}")))?;
     for route in Imports.mounts()? {
-        // A guest that does not answer is not offered; the others are.
         let _ = relay.mount(route);
     }
     let shared = SharedRelay::new(relay);

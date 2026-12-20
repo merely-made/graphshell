@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The workspace's history graph: one resource per retained traversal event,
-//! named by its minted UUID, attributed to its recorder and naming its browsing
-//! session (mere:engine-split D195, D197, D198, D202), and one aggregate
-//! resource per traversed Surface pair carrying the edge's metrics, which
-//! outlive evicted events (D196). A session is shared or deleted by filtering
-//! on `browsingSession`.
-
 use kernel::graph::Traversal;
 use kernel::persistence::{
     PersistedSurfaceEdge, PersistedTraversalEdgeData, PersistedTraversalMetrics,
@@ -27,7 +17,6 @@ pub(super) fn write(graph: &Graph, out: &mut Writer) -> Result<()> {
         let to = graph.get_node(to).ok_or("missing target surface")?.id;
         let (events, metrics) = pairs.entry((from, to)).or_default();
         events.extend(&data.traversals);
-        // Parallel buckets between one pair aggregate into the pair's metrics.
         metrics.total_navigations += data.metrics.total_navigations;
         metrics.forward_navigations += data.metrics.forward_navigations;
         metrics.backward_navigations += data.metrics.backward_navigations;
@@ -75,8 +64,6 @@ pub(super) fn write(graph: &Graph, out: &mut Writer) -> Result<()> {
     Ok(())
 }
 
-/// Restore every event with its id and recorder, then lay each pair's exported
-/// metrics over the ones replay counted, so evicted history still counts.
 pub(super) fn read(source: &Reader, mut graph: Graph) -> Result<Graph> {
     let mut events = Vec::new();
     for row in source.history_typed("Traversal") {

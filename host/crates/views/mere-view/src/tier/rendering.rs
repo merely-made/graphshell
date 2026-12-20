@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 pub(super) fn card<State, Action, Change, Request>(
@@ -66,8 +62,6 @@ where
             let pinned = popover.is_some_and(|(shown, popover)| {
                 *shown == entry.key && popover.mode == DetailPopoverMode::Pinned
             });
-            // A chip takes focus back when its popover closes and it has no
-            // node of its own (its archives collapsed into "+N").
             let returns = view.state.focus_return.as_deref()
                 == Some(archive_node_key(&entry.key).as_str())
                 && !swatch

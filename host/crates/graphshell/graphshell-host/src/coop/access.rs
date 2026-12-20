@@ -1,13 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Read the persisted co-op grant without attaching to the graph or advancing its epoch.
-
 use super::*;
 
-/// The identity and operations granted for this graph. Invitation material stays with the owner.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GraphGuestAccess {
     pub identity: [u8; 32],
@@ -26,8 +18,6 @@ pub(super) async fn read_saved<B: muniment::Backend>(
     else {
         return Ok(None);
     };
-    // A version 1 invitation is refused (persona document D94): it and its
-    // revocation are dropped, and the owner is told to invite again.
     let version = value.pointer("/invitation/version").and_then(serde_json::Value::as_u64);
     let refused = version.is_some_and(|v| v != u64::from(crate::invitation::VERSION));
     if refused {
@@ -61,8 +51,6 @@ pub(super) async fn read_saved<B: muniment::Backend>(
     Ok(Some(saved))
 }
 
-/// Read only the current graph invitation. The caller verifies persona and custody.
-/// Absence covers an unshared graph, an expired invitation, and a revoked invitation.
 pub async fn read_guest_access<B: muniment::Backend>(
     backend: B,
     graph: SessionId,

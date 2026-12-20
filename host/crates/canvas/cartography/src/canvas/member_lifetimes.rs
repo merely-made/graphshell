@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Receive kernel membership changes before reconciling slot-keyed caches.
 use super::*;
 use kernel::graph::SurfaceNodeLifetime;
 
@@ -53,8 +46,6 @@ impl Canvas {
         if retired.is_empty() {
             return;
         }
-        // Rule-face batches belong to the former live view, even when a UUID
-        // is recreated. This does not change surviving member/action IDs.
         self.graph_view_epoch = self
             .graph_view_epoch
             .checked_add(1)
@@ -62,8 +53,6 @@ impl Canvas {
         let keep = |key: &NodeKey| !retired.contains_key(key);
         let members: HashSet<_> = retired.values().map(|(id, _)| *id).collect();
         for &key in retired.keys() {
-            // The synchronous read model must not paint a replacement at its
-            // predecessor's position while waiting for a backend snapshot.
             self.view.set_position(key, Point2D::zero());
         }
         self.selected.retain(keep);
@@ -84,8 +73,6 @@ impl Canvas {
         for region in &mut self.strategy_regions {
             region.members.retain(keep);
         }
-        // An exact UUID roster is authored view intent. A transient slot lens
-        // must instead lose the retired members, even if those slots recur.
         if let Some(roster) = self.exact_scope.as_ref() {
             self.scope = Some(self.resolve_exact_scope(roster));
         } else if let Some(scope) = &mut self.scope {
@@ -108,8 +95,6 @@ impl Canvas {
             &mut self.selected_links,
             &mut self.selected_link_appearances,
         );
-        // Fold definitions are authored UUID rosters; only the saved runtime
-        // selection/appearance caches must be prevented from reviving old slots.
         for state in self.fold_undo.iter_mut().chain(&mut self.fold_redo) {
             state.selected.retain(keep);
             retire_appearances(
@@ -140,11 +125,8 @@ impl Canvas {
             && self.roles.key_move.is_none()
             && self.field_drag.is_none()
         {
-            // Do not run a release or Escape against the replacement body.
             self.physics.set_dragging(false);
         }
-        // Keep the UUID-keyed override model (D1). A kernel-observed exit also
-        // prunes removal/recreation hidden inside one ingest callback.
         self.node_faces.retain(|id, _| !members.contains(id));
         self.node_sizes.retain(|id, _| !members.contains(id));
         self.node_sprites.retain(|id, _| !members.contains(id));
@@ -165,8 +147,6 @@ impl Canvas {
         self.restored_score_hold = None;
         self.last_strategy_inputs = None;
         self.weighted_edges_cache = None;
-        // Until the next current-graph install, no old force may address a
-        // replacement body. Content rows above retain only surviving members.
         self.installed_affinity_revision = None;
         self.affinity_force_installed = false;
         self.physics.set_affinity_force(None);

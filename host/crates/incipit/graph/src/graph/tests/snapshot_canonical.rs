@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The snapshot is canonical at the source: one graph serializes to one byte
-//! string whatever order its fields, couplings and edges were added in, and
-//! after a save and load.
-
 use super::super::apply::{GraphDelta, GraphDeltaResult, add_node, apply_graph_delta};
 use super::super::*;
 use crate::persistence::{PersistedEdge, PersistedSemanticStatement};
@@ -29,7 +19,6 @@ fn claim(handle: &str) -> PersistedSemanticStatement {
     }
 }
 
-/// One edge row per claim, as `ReplaySetEdgesByIds` stores them.
 fn edges(from: u128, to: u128, handles: &[&str]) -> GraphDelta {
     let row = |handle: &&str| PersistedEdge {
         from_node_id: Uuid::from_u128(from).to_string(),
@@ -47,9 +36,6 @@ fn edges(from: u128, to: u128, handles: &[&str]) -> GraphDelta {
     }
 }
 
-/// Eight fields, three couplings and six edge sets, each applied in the order
-/// `fields`, `couplings` and `edge_sets` index them. Nodes keep one order:
-/// they are not among the things being reordered.
 fn graph_built(fields: &[u128], couplings: &[u128], edge_sets: &[usize]) -> Graph {
     let mut graph = Graph::new();
     for node in 1..=NODES {
@@ -99,8 +85,6 @@ fn bytes(graph: &Graph) -> Vec<u8> {
 
 #[test]
 fn a_snapshot_is_canonical_whatever_the_insertion_or_hash_order() {
-    // The forward build stores 1 -> 2 as rows a, b and the shuffled build as
-    // b, a, so the two also differ in the order of one pair's rows.
     let forward = graph_built(&[1, 2, 3, 4, 5, 6, 7, 8], &[0, 1, 2], &[0, 1, 2, 3, 4]);
     let shuffled = graph_built(&[6, 2, 8, 1, 4, 7, 3, 5], &[2, 0, 1], &[5, 4, 3, 2, 1]);
     assert_eq!(forward.fields().count(), 8);

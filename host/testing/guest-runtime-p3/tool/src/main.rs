@@ -1,22 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `emit <out.wasm>` writes the probe module, the same 50 million turn loop
-//! P2 timed. `time <module.wasm>` runs it under wasmi natively, and once more
-//! under a fuel limit too small to finish, which must be cut off.
-
 use std::time::Instant;
 
-/// Loop turns in the probe module, as in P2's.
 const TURNS: u32 = 50_000_000;
-/// The multiplier of the loop's running hash.
 const FACTOR: u32 = 31;
-/// Native timing rounds; the median is printed.
 const ROUNDS: usize = 5;
-/// Fuel far short of what the loop needs.
 const SHORT_FUEL: u64 = 1_000_000;
 
 fn module_text() -> String {
@@ -32,7 +18,6 @@ fn module_text() -> String {
     )
 }
 
-/// What the module must return, worked out here so every run has a check.
 fn expected() -> i32 {
     let mut acc: u32 = 0;
     for i in 0..TURNS {

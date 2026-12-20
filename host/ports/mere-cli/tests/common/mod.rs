@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One invited reader's whole flow over a carrier: the granted query answers,
-//! another is refused, a tampered invitation is refused, and a revocation
-//! stops it (graphshell:mere-cli Q4, D17).
-
 use std::fs;
 use std::path::Path;
 use std::process::{Child, Command, Output};
@@ -37,15 +27,11 @@ pub fn run(dir: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
-/// `serve_extra` and `query_extra` carry what the carrier needs (`--listen`,
-/// `--sam`).
 #[allow(dead_code)]
 pub fn invited_reader(via: &str, serve_extra: &[&str], query_extra: &[&str]) {
     invited_reader_with(via, serve_extra, query_extra, |_, _| {});
 }
 
-/// As [`invited_reader`], with `ready` run on the working directory and the
-/// written invitation before the reader's first query.
 #[allow(dead_code)]
 pub fn invited_reader_with(
     via: &str,

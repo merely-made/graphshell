@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::{State, View, graph::Browser};
 use cambium::scope_navigation::{
     ScopeCommand, ScopeControls, ScopeDirection, ScopeNavigation, ScopeVisit, scope_controls,

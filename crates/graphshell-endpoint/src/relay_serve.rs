@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! [`Relay`] as an endpoint: each request goes to the guest session behind it.
-
 use std::task::{Context, Poll, ready};
 
 use chirograph::{
@@ -77,8 +69,6 @@ impl<K: Connect> PresentationSource for Relay<K> {
         }
     }
 
-    /// Forwarded as a chunk request, so the guest's own seeking is used
-    /// rather than the default's whole read.
     fn resource_chunk(
         &mut self,
         request: ResourceChunkRequest,
@@ -95,8 +85,6 @@ impl<K: Connect> PresentationSource for Relay<K> {
         }
     }
 
-    /// A guest that keeps no page text refuses, and the refusal is passed on
-    /// as it came rather than turned into `Ok(None)`.
     fn retained_pages(
         &mut self,
         request: RetainedPagesRequest,
@@ -113,7 +101,6 @@ impl<K: Connect> PresentationSource for Relay<K> {
         }
     }
 
-    /// As for [`Self::retained_pages`]: the guest's refusal is passed on.
     fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, RelayError> {
         let outer = request.session.clone();
         match self.call(&outer, |session| {
@@ -180,10 +167,6 @@ impl<K: Connect> IntentSink for Relay<K> {
     }
 }
 
-/// Each guest session's notices become its outer session's notices (hosting
-/// contract, R4). Never blocks: a notice already queued on a guest carrier is
-/// taken as it is. A notice on a leg's carrier belongs to that leg, whatever
-/// id the guest wrote on it.
 impl<K: Connect> ProjectionNoticeSource for Relay<K> {
     type Error = RelayError;
 
@@ -191,8 +174,6 @@ impl<K: Connect> ProjectionNoticeSource for Relay<K> {
         error.failure()
     }
 
-    /// Waits on the guest carrier behind `session` alone. A carrier over a
-    /// blocking channel holds the relay until it answers.
     fn poll_wait(
         &mut self,
         session: &ProjectionSession,
@@ -226,8 +207,6 @@ impl<K: Connect> ProjectionNoticeSource for Relay<K> {
         }
     }
 
-    /// Asks the guest behind `session` and no other, so a slow guest holds up only
-    /// its own sessions.
     fn poll_notice_for(
         &mut self,
         session: &ProjectionSession,

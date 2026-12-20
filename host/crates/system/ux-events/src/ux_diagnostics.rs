@@ -1,42 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Host-neutral bridge from [`UxEvent`](crate::ux_observability::UxEvent)
-//! to a diagnostics channel registry.
-//!
-//! Hosts already ship various diagnostic-channel registries (the
-//! shell crate has a large `pub(crate)` registry behind the
-//! `diagnostics` feature; future hosts will have their own). This
-//! module defines a portable seam — `DiagnosticsChannelSink` — that
-//! every registry can plug into, plus a [`UxChannelObserver`] that
-//! converts each `UxEvent` into a stable `(channel_id, severity,
-//! payload)` triple and forwards to the sink.
-//!
-//! The split lets us:
-//!
-//! - **Lock in channel ids regardless of host.** [`event_channel`]
-//!   is the single source of truth: every host emits the *same*
-//!   channel id for a given event. The shell crate's egui-era
-//!   registry, the iced runtime, and a future Stage-G host all
-//!   agree on `"ux.command_palette.opened"`.
-//! - **Run observations without a real registry.** Tests use the
-//!   built-in [`RecordingChannelSink`] to assert mapping; the
-//!   built-in [`NoopChannelSink`] is the default for environments
-//!   that don't yet have a registry wired.
-//! - **Avoid coupling `kernel` to any host's internal
-//!   registry types.** Hosts implement the trait against their
-//!   registry; nothing in core has to know that registry's shape.
-
 use std::sync::Mutex;
 
 use crate::ux_observability::{DismissReason, EventAddress, SurfaceId, UxEvent, UxObserver};
 
-/// Severity tier for a diagnostics channel emission. Mirrors the
-/// shell crate's existing `ChannelSeverity` taxonomy so a host can
-/// translate 1:1 when it plugs in its registry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DiagnosticsSeverity {
     Info,
@@ -44,30 +9,18 @@ pub enum DiagnosticsSeverity {
     Error,
 }
 
-/// One channel emission. The id namespace is `"ux.<surface>.<event>"`
-/// — the convention the iced host's existing channel registry uses
-/// for chrome-surface events.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelEmission {
     pub channel_id: &'static str,
     pub severity: DiagnosticsSeverity,
     pub address: Option<EventAddress>,
-    /// Optional descriptive payload (e.g., `"reason=Confirmed"`).
-    /// Hosts that use structured payloads can ignore this and read
-    /// the originating event directly via [`UxChannelObserver`]'s
-    /// [`event_channel`] mapping.
     pub note: Option<String>,
 }
 
-/// Trait every host's diagnostics-channel registry implements to
-/// receive UX-event emissions. The trait is `Send + Sync` so
-/// future parallel hosts can register thread-safe sinks.
 pub trait DiagnosticsChannelSink: Send + Sync {
     fn record(&self, emission: &ChannelEmission);
 }
 
-/// Map a `UxEvent` to its canonical channel emission. Pure function;
-/// the mapping is the locked-in contract.
 pub fn event_channel(event: &UxEvent) -> ChannelEmission {
     let address = event.address();
     match event {
@@ -105,9 +58,6 @@ pub fn event_channel(event: &UxEvent) -> ChannelEmission {
     }
 }
 
-// This exhaustive mapping generates both emission and registration. Adding a
-// SurfaceId forces its channels to be supplied here instead of updating a
-// second catalogue by hand.
 macro_rules! surface_channels {
     ($($surface:ident => ($opened:literal, $dismissed:literal)),+ $(,)?) => {
         fn surface_open_channel(surface: SurfaceId) -> &'static str {
@@ -116,7 +66,6 @@ macro_rules! surface_channels {
         fn surface_dismiss_channel(surface: SurfaceId) -> &'static str {
             match surface { $(SurfaceId::$surface => $dismissed,)+ }
         }
-        /// Every channel this mapper emits, for host pre-registration.
         pub fn all_channel_ids() -> &'static [&'static str] {
             &[$($opened,)+ $($dismissed,)+ ACTION_CHANNEL, OPEN_NODE_CHANNEL]
         }
@@ -159,15 +108,6 @@ fn dismiss_reason_label(reason: DismissReason) -> &'static str {
     }
 }
 
-// ---------------------------------------------------------------------------
-// UxChannelObserver — adapter forwarding UxEvents to a sink
-// ---------------------------------------------------------------------------
-
-/// `UxObserver` adapter that translates each event into a
-/// [`ChannelEmission`] via [`event_channel`] and forwards to the
-/// supplied sink. Hosts wrap their registry-emit in a sink and
-/// register this observer once; UxEvents start flowing into their
-/// diagnostics infrastructure with no further wiring.
 pub struct UxChannelObserver<S: DiagnosticsChannelSink> {
     sink: S,
 }
@@ -185,13 +125,6 @@ impl<S: DiagnosticsChannelSink + 'static> UxObserver for UxChannelObserver<S> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Built-in sinks
-// ---------------------------------------------------------------------------
-
-/// Drops every emission. Default sink for environments that don't
-/// yet have a registry wired (e.g., the iced-host build with no
-/// diagnostics feature). Useful as the unconfigured zero state.
 #[derive(Debug, Default)]
 pub struct NoopChannelSink;
 
@@ -199,11 +132,6 @@ impl DiagnosticsChannelSink for NoopChannelSink {
     fn record(&self, _emission: &ChannelEmission) {}
 }
 
-/// Records every emission into a bounded ring. Used by tests to
-/// assert mapping; can also back a "recent UX channel emissions"
-/// view in the diagnostics pane until the host's real registry is
-/// wired.
-/// A zero capacity disables retention.
 pub struct RecordingChannelSink {
     capacity: usize,
     emissions: Mutex<std::collections::VecDeque<ChannelEmission>>,
@@ -242,10 +170,6 @@ impl DiagnosticsChannelSink for RecordingChannelSink {
         buf.push_back(emission.clone());
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -395,9 +319,6 @@ mod tests {
                 assert!(ids.contains(&event_channel(&event).channel_id));
             }
         }
-        // Every SurfaceId variant has both an opened and dismissed
-        // channel (2 each), plus action.dispatched and
-        // open_node.dispatched. Exhaustiveness is enforced by the mapping.
         assert_eq!(ids.len(), CHANNEL_SURFACES.len() * 2 + 2);
         assert_eq!(
             ids.iter().collect::<std::collections::HashSet<_>>().len(),
@@ -441,6 +362,5 @@ mod tests {
             severity: DiagnosticsSeverity::Info,
             note: None,
         });
-        // Nothing to assert — Noop ate the emission.
     }
 }

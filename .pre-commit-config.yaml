@@ -1,10 +1,6 @@
 # house hooks --bans host --patches --clippy '--all-targets --manifest-path host/Cargo.toml' --clippy '--all-targets --manifest-path host/Cargo.toml -p mere-view --features mere-view/query' --local hooks.local.yaml
-# Written by `house hooks` (eidetic, crates/house); `house hooks --check` fails when this file drifts from it.
-# `house` is on the PATH: cargo install --git https://github.com/merely-made/eidetic house
 fail_fast: true
 default_install_hook_types: [pre-commit, post-commit, pre-push]
-# Hooks without stages run at pre-commit only, so the notes push inside
-# `house resolved push` reruns nothing but that hook.
 default_stages: [pre-commit]
 repos:
   - repo: local
@@ -51,16 +47,12 @@ repos:
         language: system
         files: '(^|/)(Cargo\.toml|rust-toolchain(\.toml)?|deny\.toml|duplicates\.toml|\.pre-commit-config\.yaml|\.cargo/.*|[^/]+\.rs)$'
         pass_filenames: false
-      # From hooks.local.yaml:
-      # Generated into .pre-commit-config.yaml by house hooks --local hooks.local.yaml.
       - id: port-boundaries
         name: check contract and port boundaries
         entry: python3 -B host/scripts/check_port_boundaries.py
         language: system
         pass_filenames: false
         always_run: true
-      # No Cargo.lock is tracked; what cargo resolved rides on each commit as a
-      # git note under refs/notes/resolved (`house resolved show <commit>`).
       - id: record-resolved
         name: record resolved versions
         entry: house resolved record

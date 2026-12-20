@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 pub(super) fn parse(url: &str) -> Result<Url, FetchError> {
@@ -35,7 +29,6 @@ pub(super) fn facts(response: &Response, requested: &Url) -> Facts {
     }
 }
 
-/// `bytes START-END/TOTAL`, with the ordering a valid reply must have.
 pub(super) fn content_range(value: &str) -> Option<(u64, u64, u64)> {
     let (span, total) = value.strip_prefix("bytes ")?.split_once('/')?;
     let (start, end) = span.split_once('-')?;

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::BTreeMap;
 
 use super::*;
@@ -116,8 +110,6 @@ fn a_selection_round_trips_and_keeps_its_source() {
 fn a_cleared_selection_is_not_an_absent_one() {
     let cleared = Selection::cleared("sandbox");
     assert!(cleared.is_cleared());
-    // It survives the wire as a cleared selection rather than vanishing,
-    // so a second view learns "they deselected" instead of "no news".
     let wire = serde_json::to_string(&cleared).expect("serialize");
     let far_side: Selection = serde_json::from_str(&wire).expect("deserialize");
     assert!(far_side.is_cleared());
@@ -344,8 +336,6 @@ fn a_revision_notice_is_distinct_from_a_keyed_response() {
 
 #[test]
 fn an_open_negotiates_capabilities_and_carries_no_principal() {
-    // The absence is the assertion: admission belongs to the carrier's
-    // handshake, so this message has nowhere to put a claimed identity.
     let open = SessionOpen {
         version: ProtocolVersion::V1,
         capabilities: CapabilityProfile::new([PresentationCapability::PortableCard]),
@@ -368,8 +358,6 @@ fn an_open_negotiates_capabilities_and_carries_no_principal() {
 
 #[test]
 fn an_accepted_session_asserts_no_endpoint_key() {
-    // A key in this frame would be unverified by construction; the peer's
-    // identity is whatever the carrier authenticated.
     let response = CarrierResponse {
         id: 1,
         body: Ok(CarrierResponseBody::Opened(Box::new(SessionOpened {
@@ -396,11 +384,6 @@ fn an_accepted_session_asserts_no_endpoint_key() {
 
 #[test]
 fn resynchronize_is_resume_not_snapshot() {
-    // The client's own recovery path is `Resynchronize(ResumeRequest)`:
-    // when an epoch or base revision disagrees it resumes, and the
-    // endpoint may answer with diffs, an ack, or a snapshot. `Snapshot`
-    // belongs to the projection plane and carries a score, so it selects a
-    // projection rather than recovering a session.
     let session = ProjectionSession("s".into());
     let resync = CarrierRequestBody::Resume(ResumeRequest {
         engine_revision: None,
@@ -415,7 +398,6 @@ fn resynchronize_is_resume_not_snapshot() {
         },
         other => panic!("resynchronize recovers a session: {other:?}"),
     }
-    // Every session verb still round-trips.
     for verb in [
         CarrierRequestBody::Open(Box::new(SessionOpen {
             version: ProtocolVersion::V1,
@@ -536,8 +518,6 @@ fn resource(bytes: Vec<u8>) -> ResourceResponse {
     ResourceResponse::new(ProjectionSession("fixture:blobs".into()), bytes)
 }
 
-/// Pull a whole resource the way a client does: request, accept, repeat
-/// from wherever the assembly says it is.
 fn pull(whole: &ResourceResponse, window: u32) -> Result<Vec<u8>, AssemblyError> {
     let mut assembly = ResourceAssembly::new();
     loop {
@@ -570,7 +550,6 @@ fn a_stale_reply_carries_the_engine_revision_only_when_named() {
     let bare = IntentResult::stale(SceneEpoch(3), Revision(41));
     let text = crate::wire::encode(&bare).unwrap();
     assert!(!diag(&text).contains("current_engine_revision"));
-    // A reply that names no engine revision, written out by hand, still reads.
     let old: cbor_core::Value = r#"{"Stale": {"current_epoch": 3, "current_revision": 41}}"#
         .parse()
         .unwrap();
@@ -587,7 +566,6 @@ fn a_stale_reply_carries_the_engine_revision_only_when_named() {
     assert_eq!(crate::wire::decode::<IntentResult>(&text).unwrap(), named);
 }
 
-/// An item's diagnostic notation, for asserting what does or does not travel.
 fn diag(item: &[u8]) -> String {
     format!("{:?}", cbor_core::Value::decode(item).unwrap())
 }

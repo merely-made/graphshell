@@ -1,20 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `net.fetch` rules a guest meets, as the native host applies them.
-//!
-//! `FetchGate` mirrors `document-host`'s `src/host.rs` (the `net::Host::fetch`
-//! impl): the per-turn count first, then the origin check, in that order with
-//! the same error strings. The origin check is the native `net.rs`, compiled
-//! into this crate from the same file. Fetching itself is faked, as in the
-//! native tests: `EchoFetcher` returns the URL back. No network is reached.
-
 use crate::net::{NetFetcher, NetResponse, host_in_origins};
 
-/// The faked backend of the native tests (`tests/document_script.rs`).
 pub struct EchoFetcher;
 
 impl NetFetcher for EchoFetcher {
@@ -27,7 +12,6 @@ impl NetFetcher for EchoFetcher {
     }
 }
 
-/// The count and origin rules for one script.
 pub struct FetchGate {
     origins: Vec<String>,
     fetches_this_turn: u32,
@@ -48,13 +32,10 @@ impl FetchGate {
         Self { origins, fetches_this_turn: 0, max_fetches_per_turn, fetcher }
     }
 
-    /// A fresh per-turn budget, as `deliver_event` does at the start of a turn.
     pub fn begin_turn(&mut self) {
         self.fetches_this_turn = 0;
     }
 
-    /// `net.fetch` for `url`: refused past the per-turn cap, refused outside
-    /// the origins (a refused fetch still counts), otherwise the backend's reply.
     pub fn fetch(&mut self, url: &str) -> Result<NetResponse, String> {
         if self.fetches_this_turn >= self.max_fetches_per_turn {
             return Err(format!(
@@ -138,7 +119,6 @@ mod tests {
 
     #[test]
     fn the_count_is_checked_before_the_origin() {
-        // Spent budget wins over a bad origin, so the message is the count's.
         let mut gate = gate(1);
         let _ = gate.fetch(OUTSIDE);
         let error = gate.fetch(OUTSIDE).err().unwrap();

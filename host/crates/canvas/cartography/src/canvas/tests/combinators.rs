@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! G3's catalog receipts (dynamics grammar plan): every law's currency and
-//! what it does with each overlay, the common scale's coverage of the
-//! catalog's terms, and the weighted mix of two force laws against each
-//! pure law.
-
 use crate::canvas::tests::ThroughView;
 use seiche::instruments::{Probe, Vector};
 use seiche::{Admission, Currency, Declared, Force, ForceContext, Term, compose, scale};
@@ -19,15 +8,12 @@ use crate::canvas::physics_catalog::{
     LawInputs, LawSources, PhysicsKindSource, PhysicsLaw, PhysicsMassSource, PhysicsOverlay,
 };
 
-/// The ring's keys, edges and sites.
 type Ring = (
     Vec<NodeKey>,
     Vec<(NodeKey, NodeKey)>,
     HashMap<NodeKey, String>,
 );
 
-/// Twenty-four nodes on four sites: a ring with every fourth node joined
-/// across, so the laws have structure to act on.
 fn ring() -> Ring {
     let keys: Vec<NodeKey> = (0..24).map(NodeKey::new).collect();
     let mut edges: Vec<(NodeKey, NodeKey)> =
@@ -41,7 +27,6 @@ fn ring() -> Ring {
     (keys, edges, sites)
 }
 
-/// The sum of a force list, read as one force by the probe.
 struct Sum(Vec<Box<dyn Force>>);
 
 impl Force for Sum {
@@ -73,12 +58,6 @@ fn every_law_reports_its_currency() {
     println!("{}", table.join("; "));
 }
 
-/// Law by overlay: a force law composes every overlay, Still and Anneal
-/// take them converted, and Density takes Hub room, Centre and Tide
-/// converted and refuses the rest (F73, F81), with the reason both pickers
-/// show.
-/// Through the canvas, Density with an overlay runs its conversion and
-/// Density alone does not.
 #[test]
 fn the_catalog_composes_converts_or_refuses_each_overlay_by_currency() {
     use crate::canvas::physics_catalog::{DENSITY_ADMITS, DENSITY_REFUSAL};
@@ -108,9 +87,6 @@ fn the_catalog_composes_converts_or_refuses_each_overlay_by_currency() {
             PhysicsOverlay::Tide
         ]
     );
-    // Density with Centre, as the catalog builds it, runs exactly as Density
-    // converting with Centre, and apart from Density not converting (the
-    // control): its conversion is on once it takes an overlay.
     let (keys, edges, sites) = ring();
     let inputs = LawInputs::from_parts(keys.clone(), edges.clone(), sites);
     let sources = LawSources::bare();
@@ -176,8 +152,6 @@ fn the_catalog_composes_converts_or_refuses_each_overlay_by_currency() {
     );
 }
 
-/// A mix or a grouping holds force laws only, refused with the reason
-/// otherwise, and a pick replaces a composition.
 #[test]
 fn a_composition_takes_force_laws_only_and_a_pick_replaces_it() {
     let mut canvas = Canvas::with_sample_graph();
@@ -203,9 +177,6 @@ fn a_composition_takes_force_laws_only_and_a_pick_replaces_it() {
     assert!(canvas.physics_composition().is_none(), "a pick replaces it");
 }
 
-/// Every term the catalog builds is on the common scale, or its kernel
-/// depends on no distance (F80); none has a reference and reports no scale.
-/// Grid reads at its half cell (F79). The lists are printed.
 #[test]
 fn every_catalog_term_is_on_the_common_scale_or_named_outside_it() {
     let (keys, edges, sites) = ring();
@@ -256,9 +227,6 @@ fn every_catalog_term_is_on_the_common_scale_or_named_outside_it() {
     assert!(uncovered.is_empty(), "{uncovered:?}");
 }
 
-/// The weighted sum, instant by instant: on the ring at a seeded scatter, a
-/// mix of Springs and Charge pushes with exactly `w₁·Springs + w₂·Charge`,
-/// so at 1/0 and 0/1 it is each pure law.
 #[test]
 fn a_weighted_mix_pushes_as_each_pure_law_at_one_and_zero() {
     let (keys, edges, sites) = ring();
@@ -308,15 +276,9 @@ fn a_weighted_mix_pushes_as_each_pure_law_at_one_and_zero() {
          0/1 {e01:.2e}, 0.5/0.5 against the mean {e55:.2e}; 0.5/0.5 against either law {apart:.3}"
     );
     assert!(e10 <= 1e-6 && e01 <= 1e-6 && e55 <= 1e-5);
-    // Springs and Charge share their springs and centring, so they differ by
-    // the repulsion alone: far above the tolerance, not far apart.
     assert!(apart > 1e-3, "the half mix is neither law");
 }
 
-/// The weighted sum over time, through the canvas: from one seeded
-/// arrangement, 360 frames of a mix at 1/0 land where Springs alone does,
-/// and at 0/1 where Charge does, within a stated tolerance; the half mix
-/// lands apart from both (the control).
 #[test]
 fn a_weighted_mix_runs_as_each_pure_law_at_one_and_zero() {
     let run = |slot: Option<PhysicsComposition>, law: PhysicsLaw| {

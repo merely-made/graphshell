@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 impl Harness {
@@ -60,7 +56,6 @@ impl Harness {
             .unwrap_or_default()
     }
 
-    /// Carry out what the view asked, or decline it with the reason.
     pub(super) fn carry_out(&mut self, request: MereViewRequest) {
         self.requests += 1;
         let what = match &request {
@@ -127,7 +122,6 @@ impl Harness {
             },
             MereViewRequest::Layout(id) => self.model.layout = id,
             MereViewRequest::Archive(_) => self.decline("The fixture offers no archive.".into()),
-            // A request or step this harness does not know yet.
             _ => self.decline("This harness does not carry that out.".into()),
         }
         for session in &mut self.model.sessions {

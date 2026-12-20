@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Proof-local catalogue adapters. Pack and collection wire types come from
-//! their existing owners; this example does not define publication revisions.
 use super::{AnyError, ensure, hex};
 use eidetic::pack::{PackManifest, PackPart, PackPartRole, PackVerdict, sign_pack, verify_pack};
 use eidetic::schema::{ManifestId, TrustEnvelope};

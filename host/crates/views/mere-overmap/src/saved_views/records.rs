@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use kernel::graph::{CapturedDelta, Graph};
 use mere_ontology::{Profile, RecordIndex, SavedView};
 use periplus::FacetId;
@@ -10,7 +7,6 @@ use serde_json::Value;
 const SOURCE: &str = "mere.named-statements/v1";
 const VIEW: &str = "mere.saved-view/v1";
 
-/// An owner's explicit named resource statements and their original source revision.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceMaterial {
@@ -116,7 +112,6 @@ impl SourceMaterial {
         Ok(())
     }
 }
-// Only the named statements the user chose to disclose under this exact lens.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Projection {

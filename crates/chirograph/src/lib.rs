@@ -1,25 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! **Chirograph** — the projection contract, executed in duplicate.
-//!
-//! Carrier-neutral Graphshell wire vocabulary.
-//!
-//! A message carries Scenograph's product-free score and scene types. Transport,
-//! authorization, application models, and rendered content stay outside `sceno`.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use sceno::{InstanceId, Score};
 use serde::{Deserialize, Serialize};
 
-// The card vocabulary: neutral, a label for a projected resource rather than a
-// wire message. It was its own crate from 2026-08-14 to 2026-09-23 and is a
-// module again; nothing but chirograph used it.
 mod command_effect;
 mod command_invocation;
 mod presentation;
@@ -30,7 +14,6 @@ pub use titulus::{
 };
 
 pub use presentation::{PresentationValidationError, validate_presentation};
-// Resume, answered with a keyframe; the deltas a producer could retain (E3).
 mod resume;
 pub use resume::{
     Advance, DeltaRetention, ProjectionAck, RETAINED_DELTAS, ResumeReply, ResumeRequest, WireSize,
@@ -38,20 +21,16 @@ pub use resume::{
 };
 pub use scenotime::{EngineRevision, Revision, SceneDiff, SceneEpoch, SceneSnapshot};
 
-// The envelope keyframes and diffs cross carriers in (engine split D207-D210).
 pub mod envelope;
 pub use envelope::{Envelope, EnvelopeError, EnvelopeIdentity, EnvelopeKind, Enveloped, Keyframe};
-// The CBOR Sequence inside every session stream.
 pub mod wire;
 
-// Portable projection captures, apart from the live wire they snapshot.
 mod capture;
 pub use capture::{
     CaptureAuthorityV1, PROJECTION_CAPTURE_V2, PROJECTION_CAPTURE_VERSION, ProjectionCaptureError,
     ProjectionCaptureV1, ProjectionCaptureV2,
 };
 
-/// The first compatible Graphshell wire version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProtocolVersion {
@@ -60,20 +39,14 @@ pub struct ProtocolVersion {
 }
 
 impl ProtocolVersion {
-    /// Protocol 1.1 adds the payload-free carrier revision notice.
     pub const V1_1: Self = Self { major: 1, minor: 1 };
-    /// Protocol 1.2 adds editable-text resources.
     pub const V1_2: Self = Self { major: 1, minor: 2 };
-    /// Latest protocol 1.x. Protocol 1.3 adds attributable derived-cache
-    /// metadata to editable-text resources.
     pub const V1: Self = Self { major: 1, minor: 3 };
 }
 
-/// An endpoint-scoped projection session. It is opaque to Graphshell clients.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct ProjectionSession(pub String);
 
-/// A requested score plus the client's observed protocol version.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProjectionRequest {
     pub version: ProtocolVersion,
@@ -81,24 +54,18 @@ pub struct ProjectionRequest {
     pub score: Score,
 }
 
-/// One endpoint-advertised projection that a generic Graphshell host may open.
-///
-/// The request carries only the product-free score vocabulary needed to select
-/// the projection. Source data remains endpoint-side until `snapshot`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProjectionOffer {
     pub label: String,
     pub request: ProjectionRequest,
 }
 
-/// The projections available from one endpoint process.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EndpointDescriptor {
     pub label: String,
     pub projections: Vec<ProjectionOffer>,
 }
 
-/// Client presentation features negotiated independently of the renderer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum PresentationCapability {
     NativeGlyph,
@@ -107,7 +74,6 @@ pub enum PresentationCapability {
     EditableText,
 }
 
-/// One named capability set used during offer selection.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CapabilityProfile {
     pub capabilities: BTreeSet<PresentationCapability>,
@@ -125,16 +91,12 @@ impl CapabilityProfile {
     }
 }
 
-/// A snapshot-local handle to one set of ordered presentation offers.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct PresentationKey(pub String);
 
-/// A stable session-scoped action reference advertised by an endpoint.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct IntentReference(pub String);
 
-/// Whether invoking an advertised action changes local curation, domain truth,
-/// or asks the endpoint to perform an external effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum IntentEffect {
     Curation,
@@ -142,13 +104,11 @@ pub enum IntentEffect {
     ExternalEffect,
 }
 
-/// A decorative action icon. Hosts resolve names against their own allowlist.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ActionIcon {
     Named(String),
 }
 
-/// An action carried into accessibility and permission surfaces.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdvertisedAction {
@@ -156,24 +116,14 @@ pub struct AdvertisedAction {
     pub label: String,
     pub explanation: String,
     pub payload_schema: String,
-    /// A small endpoint-authored input contract for this action, when the
-    /// payload can be composed from exact string values. Its absence preserves
-    /// the existing opaque-payload path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_form: Option<ActionFormV1>,
     pub effect: IntentEffect,
-    /// A presentation hint. The action and its label remain usable without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<ActionIcon>,
 }
 
 impl AdvertisedAction {
-    /// Build this action's payload, canonical CBOR, from its advertised input
-    /// form.
-    ///
-    /// Actions without a form keep their established payload path: an empty
-    /// value map produces no payload, while nonempty values are refused rather
-    /// than silently inventing an encoding.
     pub fn compose_payload(
         &self,
         values: &BTreeMap<String, String>,
@@ -186,7 +136,6 @@ impl AdvertisedAction {
     }
 }
 
-/// The semantic role available before any resource bytes arrive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SemanticRole {
     Graphic,
@@ -194,7 +143,6 @@ pub enum SemanticRole {
     Image,
 }
 
-/// How the realized content relates to the footprint placed by Scenograph.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BoundsRelationship {
     FillFootprint,
@@ -202,7 +150,6 @@ pub enum BoundsRelationship {
     IntrinsicWithinFootprint,
 }
 
-/// Semantics that remain usable when the richest resource cannot be decoded.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PresentationSemantics {
@@ -212,7 +159,6 @@ pub struct PresentationSemantics {
     pub actions: Vec<AdvertisedAction>,
 }
 
-/// Versioned payload encodings understood by the first Graphshell host.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum PresentationCodec {
@@ -222,8 +168,6 @@ pub enum PresentationCodec {
     EditableTextV1,
 }
 
-/// One independently fetchable representation, ordered richest-first within
-/// a manifest entry.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PresentationOffer {
@@ -234,8 +178,6 @@ pub struct PresentationOffer {
     pub semantics: PresentationSemantics,
 }
 
-/// Connects one scene instance to one presentation key without adding a
-/// Graphshell-owned reference to `sceno::ProjectedItem`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PresentationBinding {
@@ -243,7 +185,6 @@ pub struct PresentationBinding {
     pub key: PresentationKey,
 }
 
-/// Presentation metadata beside a scene. Resource bytes travel separately.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PresentationManifest {
@@ -263,7 +204,6 @@ impl PresentationManifest {
     }
 }
 
-/// A complete epoch-preserving scene snapshot plus its presentation sidecar.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectionSnapshot {
@@ -276,9 +216,6 @@ pub struct ProjectionSnapshot {
     pub cache_policy: CachePolicy,
 }
 
-/// Schema for an opaque reference to a producer-owned live-view record. The
-/// carrier transports this reference without parsing source truth or gaining
-/// authority over it; the receiving endpoint's participant gate resolves it.
 pub const LIVE_VIEW_REFERENCE_SCHEMA: &str = "mere.live-view-reference/v1";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -374,7 +311,6 @@ impl fmt::Display for LiveViewReferenceError {
 
 impl std::error::Error for LiveViewReferenceError {}
 
-/// Presentation and cache changes that accompany a Scenotime scene diff.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum PresentationChange {
@@ -394,7 +330,6 @@ pub enum PresentationChange {
     },
 }
 
-/// One revision transition in a projection session.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectionDiff {
@@ -405,23 +340,8 @@ pub struct ProjectionDiff {
     pub status: Option<SessionStatus>,
 }
 
-/// Most raw bytes one resource chunk carries before encoding.
-///
-/// Sized against the native-messaging frame cap rather than chosen round.
-/// `bytes` is base64 in the chunk reply, which costs 4/3, so 512 KiB raw
-/// arrives as about 683 KiB and leaves room for the rest of the frame under a
-/// 1 MiB cap. Serializing raw `Vec<u8>` through JSON instead would cost
-/// roughly 4x and put a single chunk over the cap on its own, which is why
-/// this reply carries text where [`ResourceResponse`] carries bytes.
 pub const MAX_RESOURCE_CHUNK_BYTES: u32 = 512 * 1024;
 
-/// Reassembles a resource from sequential chunk replies.
-///
-/// Sequential on purpose: chunks are requested one window at a time, so an
-/// out-of-order or duplicated frame is a protocol fault to report rather than
-/// a case to reorder around. The whole-resource hash is verified once at the
-/// end, so a corrupted frame that somehow passed its own check still cannot
-/// be delivered as the resource.
 #[derive(Clone, Debug, Default)]
 pub struct ResourceAssembly {
     bytes: Vec<u8>,
@@ -450,8 +370,6 @@ pub const KNOT_TRANSCLUSION_RESOLVE_SCHEMA: &str = "knot.transclusion.resolve/v1
 pub const KNOT_BLOCK_RUN_INTENT: &str = "knot.block.run";
 pub const KNOT_BLOCK_RUN_SCHEMA: &str = "knot.block.run/v1";
 
-/// A semantic intent invocation. `payload` is deliberately opaque at G1; its
-/// advertised schema is versioned and validation remains endpoint-side.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IntentInvocation {
     pub session: ProjectionSession,
@@ -462,7 +380,6 @@ pub struct IntentInvocation {
     pub payload: Vec<u8>,
 }
 
-/// The result of endpoint-side intent validation and dispatch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum IntentResult {
     Accepted,
@@ -472,17 +389,12 @@ pub enum IntentResult {
     Stale {
         current_epoch: SceneEpoch,
         current_revision: Revision,
-        /// The engine revision now current, when the endpoint is backed by
-        /// one (engine split D193). Absent on the wire when unset, so older
-        /// readers see the reply they knew.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         current_engine_revision: Option<EngineRevision>,
     },
 }
 
 impl IntentResult {
-    /// A stale reply naming the scene now current. Build stale replies with
-    /// this rather than the literal: `Stale` gains fields (engine split D193).
     pub const fn stale(current_epoch: SceneEpoch, current_revision: Revision) -> Self {
         Self::Stale {
             current_epoch,
@@ -491,7 +403,6 @@ impl IntentResult {
         }
     }
 
-    /// A stale reply that also names the engine revision now current.
     pub fn stale_at_engine(
         current_epoch: SceneEpoch,
         current_revision: Revision,

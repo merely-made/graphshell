@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Host envelopes for the client accessibility view of a mounted scene.
-
 use chirograph::{CapabilityProfile, ProjectionSession};
 use graphshell_client::{AccessibilityTree, ClientState, LocalActions, ResolutionError};
 use sceno::SourceRef;
@@ -14,15 +6,11 @@ use uxtree::envelope::{Address, Envelope};
 
 pub type SceneItemEnvelope = Envelope<ProjectionSession, Revision, SourceRef>;
 
-/// A client tree and envelopes in the same reading order as its visible items.
 pub struct SceneAccessibility {
     pub tree: AccessibilityTree,
     pub items: Vec<SceneItemEnvelope>,
 }
 
-/// Take the tree and its scope from the same client observation. Session and
-/// item identify the address, while the epoch bounds index reuse and the
-/// revision records the observation used for action admission.
 pub fn scene_accessibility(
     client: &ClientState,
     session: &ProjectionSession,

@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A stationary canvas must leave retained DOM layout reusable, while actual
-//! camera, size and selection changes still update the rendered document.
-
 use super::*;
 
 fn paused_canvas() -> (Canvas, NodeKey) {
@@ -70,8 +61,6 @@ fn real_camera_size_and_class_changes_invalidate_retained_paint() {
     let mut paint = canvas.node_document.generation();
     let retained_layout = canvas.node_document.layout_generation();
 
-    // The pinned Genet motion path must also admit the real canvas DOM,
-    // including its caption and numeric stacking level.
     for camera in [
         CameraView {
             offset: (425.0, 310.0),

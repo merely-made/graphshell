@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -25,7 +19,6 @@ fn every_profile_applies_and_names_itself_back() {
             profile.id
         );
     }
-    // The donor's ten come first, under their own names.
     let donor: Vec<&str> = CANVAS_PHYSICS_PROFILES
         .iter()
         .take(10)
@@ -46,7 +39,6 @@ fn every_profile_applies_and_names_itself_back() {
             "void"
         ]
     );
-    // And no two profiles share a (law, overlays) pair, or the picker could not name the live one.
     for (i, a) in CANVAS_PHYSICS_PROFILES.iter().enumerate() {
         for b in &CANVAS_PHYSICS_PROFILES[i + 1..] {
             assert!(
@@ -57,7 +49,6 @@ fn every_profile_applies_and_names_itself_back() {
             );
         }
     }
-    // Every law is one pick away: bare, under its own name or a donor's.
     for law in PhysicsLaw::ALL {
         assert!(
             CANVAS_PHYSICS_PROFILES
@@ -75,7 +66,6 @@ fn a_living_law_runs_until_paused_and_a_graph_bound_law_survives_a_reconcile() {
     canvas.pick_law(PhysicsLaw::Orbit).unwrap();
     assert!(canvas.physics_never_rests());
     assert!(canvas.is_settling(), "orbit keeps ticking");
-    // Kinds is living too (F10's figures on the P2 fixture).
     let living: Vec<PhysicsLaw> = PhysicsLaw::ALL
         .into_iter()
         .filter(|law| law.never_rests())
@@ -103,14 +93,10 @@ fn a_living_law_runs_until_paused_and_a_graph_bound_law_survives_a_reconcile() {
         count,
         "stress rebuilt against the new topology"
     );
-    // A graph swap keeps the choice too: the scene restore re-applies it afterwards anyway.
     canvas.set_graph(Graph::new());
     assert_eq!(canvas.view().law, PhysicsLaw::Stress);
 }
 
-/// What `never_rests` changes: switched to from rest, a living law (Kinds,
-/// since F10) ticks on past the settle budget, where a resting law (Stress)
-/// stops at it.
 #[test]
 fn from_rest_a_living_law_ticks_on_and_a_resting_one_stops() {
     use std::time::Duration;
@@ -172,8 +158,6 @@ fn a_whole_choice_applies_with_one_rebuild_and_reads_back() {
         "duplicates collapse, order is kept"
     );
     assert!(canvas.is_settling(), "the apply earns a settle");
-    // The same choice, built through the separate setters law-last, gives the
-    // same force set: the one rebuild read the sources it was handed.
     let mut stepwise = Canvas::with_sample_graph();
     stepwise.pick_kind(choice.kind);
     stepwise.pick_groups(choice.groups);
@@ -185,7 +169,6 @@ fn a_whole_choice_applies_with_one_rebuild_and_reads_back() {
     assert!(stepwise.law_rebuilds() > rebuilds);
     assert_eq!(stepwise.view(), live);
     assert_eq!(stepwise.law_force_count(), canvas.law_force_count());
-    // A choice naming a profile's pair names that profile; any other is custom.
     canvas
         .pick(&PhysicsChoice {
             law: PhysicsLaw::Springs,

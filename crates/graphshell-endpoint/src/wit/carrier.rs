@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A chirograph `Carrier` over the WIT calls.
-
 use std::task::{Context, Poll, ready};
 
 use chirograph::envelope::{self, Enveloped};
@@ -22,7 +14,6 @@ use crate::values::projections as w;
 impl From<Failure> for CarrierError {
     fn from(f: Failure) -> Self {
         match f {
-            // A lapse reaches the client as its status (D20).
             Failure::Revoked => CarrierError::Lapsed(SessionStatus::Revoked),
             Failure::Expired => CarrierError::Lapsed(SessionStatus::Expired),
             Failure::Malformed(m) => CarrierError::Refused(format!("malformed value: {m}")),
@@ -35,10 +26,6 @@ impl From<Failure> for CarrierError {
     }
 }
 
-/// The WIT interface's calls, through some binding: the generated client
-/// natively, or a component's imports. `Session` is the binding's resource;
-/// [`SessionCalls::close`] drops it. A channel or a component that is gone is
-/// [`Failure::Disconnected`].
 pub trait SessionCalls {
     type Session;
     fn mounts(&mut self) -> Result<Vec<String>, Failure>;
@@ -79,11 +66,7 @@ pub trait SessionCalls {
     ) -> Result<w::RetainedPages, Failure>;
     fn suspend(&mut self, s: &Self::Session) -> Result<(), Failure>;
     fn take_notice(&mut self, s: &Self::Session) -> Result<Option<Notice>, Failure>;
-    /// Block until a notice arrives.
     fn wait_notice(&mut self, s: &Self::Session) -> Result<Notice, Failure>;
-    /// [`wait_notice`](Self::wait_notice) as a poll: `Pending` has registered `cx`, and any
-    /// other call on this value may wake it early. `Ready(None)`, the default, is a binding
-    /// that cannot wake anyone.
     fn poll_wait(
         &mut self,
         _s: &Self::Session,
@@ -91,16 +74,10 @@ pub trait SessionCalls {
     ) -> Poll<Option<Result<Notice, Failure>>> {
         Poll::Ready(None)
     }
-    /// Let go of the wait [`poll_wait`](Self::poll_wait) has under way, if any.
     fn end_wait(&mut self, _s: &Self::Session) {}
     fn close(&mut self, s: Self::Session) -> Result<(), Failure>;
 }
 
-/// A `Carrier` over [`SessionCalls`]. It holds the opened session, fills
-/// chirograph's session field from it, and refuses a request or reply that
-/// names another session (D15). A `revoked` or `expired` failure is
-/// [`CarrierError::Lapsed`] (D20); one met where it cannot be returned, in
-/// `take_notice`, is kept and returned by the next call.
 pub struct WitCarrier<C: SessionCalls> {
     calls: C,
     mount: Option<String>,
@@ -114,8 +91,6 @@ impl<C: SessionCalls> WitCarrier<C> {
         Self::to_mount(calls, None)
     }
 
-    /// A carrier to the guest the endpoint re-offers at `mount`, or to the
-    /// endpoint itself.
     pub fn to_mount(calls: C, mount: Option<String>) -> Self {
         Self {
             calls,
@@ -126,7 +101,6 @@ impl<C: SessionCalls> WitCarrier<C> {
         }
     }
 
-    /// Call through the open session.
     fn call<R>(
         &mut self,
         f: impl FnOnce(&mut C, &C::Session) -> Result<R, Failure>,
@@ -138,7 +112,6 @@ impl<C: SessionCalls> WitCarrier<C> {
         Ok(f(&mut self.calls, session)?)
     }
 
-    /// Refuse a session other than the one this carrier holds.
     fn same(&mut self, session: &ProjectionSession) -> Result<(), CarrierError> {
         match &self.id {
             Some(id) if id != session => Err(CarrierError::Refused(format!(
@@ -190,10 +163,8 @@ impl<C: SessionCalls> Carrier for WitCarrier<C> {
                     let open = capped(convert(*open)?)?;
                     self.calls.open(self.mount.as_deref(), open)?
                 };
-                // Held before the reply is read, so a bad reply still closes it.
                 self.session = Some(session);
                 let opened: SessionOpened = convert(capped(opened)?)?;
-                // One admission mints one id; every offer carries it.
                 self.id = opened
                     .descriptor
                     .projections

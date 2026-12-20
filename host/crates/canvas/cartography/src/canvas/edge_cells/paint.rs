@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shared link stroke presentation. These commands use the exact points the
-//! ordinary picker consumes; emphasis changes paint only.
-
 use std::collections::HashSet;
 
 use euclid::default::Point2D;
@@ -35,8 +26,6 @@ pub(crate) fn link_overlay_from_segments(
     };
     let mut commands = Vec::new();
 
-    // Emit every selection halo before any link glyph. A later alias halo must
-    // never paint over an earlier alias's direction or opposition marks.
     for segment in segments.iter().filter(visible) {
         if selected_links.contains(&segment.appearance.key)
             && let Some(halo) = stroke(&segment.points, SELECTED_HALO_COLOR, SELECTED_HALO_WIDTH)
@@ -48,8 +37,6 @@ pub(crate) fn link_overlay_from_segments(
     for segment in segments.iter().filter(visible) {
         let selected = selected_links.contains(&segment.appearance.key);
         let share = if selected {
-            // Selection raises the link into the foreground, where its source
-            // stratum and directional marks should remain readable.
             1.0
         } else {
             tone(
@@ -62,7 +49,6 @@ pub(crate) fn link_overlay_from_segments(
     commands
 }
 
-/// Paint a link centerline and its source-derived marks along the same path.
 fn link_strokes(segment: &LinkAppearanceSegment, share: f32) -> Vec<PaintCmd> {
     let mut color = stratum_color(&segment.appearance);
     color.a *= share;
@@ -136,8 +122,6 @@ fn arrowhead_at_fraction(
     strokes
 }
 
-/// Return the point and forward tangent at an arc-length fraction of a path.
-/// Sampling density therefore does not move the semantic marks.
 fn point_tangent_at_fraction(
     points: &[Point2D<f32>],
     fraction: f32,
@@ -173,8 +157,6 @@ fn point_tangent_at_fraction(
     None
 }
 
-/// Build a single joined stroke for a whole polyline, keeping command count
-/// independent of the number of sampled path segments.
 fn stroke(points: &[Point2D<f32>], color: ColorF, width: f32) -> Option<PaintCmd> {
     if points.len() < 2
         || points
@@ -286,7 +268,6 @@ mod tests {
                 },
                 &points,
             ),
-            // Same canonical resource key, distinct displayed alias geometry.
             segment(
                 LinkStratum::Resource,
                 ("urn:r:a", "urn:r:b"),
@@ -315,8 +296,6 @@ mod tests {
             |_, _| 0.25,
         );
 
-        // Two halos, then the first resource core plus 5 marker strokes, the
-        // second alias core plus 2 reverse-arrow strokes, then quiet surface.
         assert_eq!(commands.len(), 12);
         let halos = &commands[..2];
         assert!(halos.iter().all(|command| {
@@ -331,7 +310,6 @@ mod tests {
         assert_eq!(first_core.path.commands.len(), points.len());
         assert_eq!(first_core.join, StrokeJoin::Round);
         assert_eq!(first_core.cap, StrokeCap::Round);
-        // Forward, reverse, and opposition marks remain on top of the halo.
         assert_eq!(draw_stroke(&commands[3]).color, first_core.color);
         assert_eq!(draw_stroke(&commands[4]).color, first_core.color);
         assert_eq!(draw_stroke(&commands[5]).color, first_core.color);
@@ -349,7 +327,6 @@ mod tests {
 
     #[test]
     fn directional_and_opposition_marks_use_arc_length_not_sample_index() {
-        // Deliberately uneven sampling along a straight line.
         let uneven = [
             Point2D::new(0.0, 0.0),
             Point2D::new(5.0, 0.0),
@@ -413,7 +390,7 @@ mod tests {
             |_| true,
             |_, _| 0.1,
         );
-        assert_eq!(commands.len(), 4); // halo, core, two arrow branches
+        assert_eq!(commands.len(), 4);
         assert_eq!(draw_stroke(&commands[1]).color.a, 0.76);
         assert_eq!(draw_stroke(&commands[1]).path.commands.len(), points.len());
         assert_eq!(selected.points, points.to_vec());

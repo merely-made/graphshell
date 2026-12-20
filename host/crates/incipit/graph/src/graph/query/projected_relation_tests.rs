@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::graph::{ResourceNode, SemanticStatement};
 use crate::persistence::PersistedResourceRecord;
@@ -69,7 +63,7 @@ fn projected_rows_keep_owner_direction_multiplicity_and_all_shown_pairs() {
         assert!(graph.set_shown_resource(graph.get_node(surface).unwrap().id, Some(resource)));
     }
     let rows: Vec<_> = graph.projected_relations().collect();
-    assert_eq!(rows.len(), 17); // surface + 8 forward + 4 backward + 4 self
+    assert_eq!(rows.len(), 17);
     assert_eq!(rows[0].0, surface_key, "surface prefix keeps its owner");
     for source in [a, alias_a] {
         for target in [b, alias_b] {

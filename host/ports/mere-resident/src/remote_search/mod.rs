@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Private, owner-issued reads of one mere. The contact and invitation are
-//! exchanged out of band; pairing and the local application door are unrelated.
 use dramatis_resident::custody_host::ResidentCustody;
 use graphshell_host::coop::{hex, now_ms};
 use graphshell_host::invitation::{Card, Contact, Invitation, InvitationParty, InvitationTerms};
@@ -84,7 +79,6 @@ pub struct RemoteSearch {
     routes: MereRoutes,
     reader: Arc<dyn Fn() -> Option<ResidentReservoir> + Send + Sync>,
     custody: Arc<dyn ResidentCustody>,
-    /// The wallet this device's keys live in (D94).
     wallet: PathBuf,
     master: [u8; 32],
     root: PathBuf,
@@ -111,7 +105,6 @@ impl RemoteSearch {
             bind,
         })
     }
-    /// This device as an invitation party (persona document D94).
     fn party(&self) -> crate::resident_mere_coop_identity::ResidentParty {
         crate::resident_mere_coop_identity::ResidentParty::new(self.custody.clone(), self.wallet.clone())
     }
@@ -171,7 +164,6 @@ impl RemoteSearch {
             return self.load(directory, &h.key()).map(|_| ());
         }
         std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-        // A grant becomes visible only after the complete signed file is written.
         let mut staged =
             tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(|e| e.to_string())?;
         serde_json::to_writer(&mut staged, h).map_err(|e| e.to_string())?;
@@ -344,7 +336,6 @@ impl RemoteSearch {
             _ => Err("Invalid response from the invited mere.".into()),
         }
     }
-    /// Search only the invitations to the reservoir the person explicitly chose.
     pub async fn search_reservoir(
         &self,
         reservoir: &str,

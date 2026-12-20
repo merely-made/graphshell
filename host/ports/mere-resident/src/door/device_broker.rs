@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Private local broker between browser-launched native-messaging relays and
-//! the resident Graphshell device host.
-//!
-//! The browser executable does not open Personae itself. It forwards opaque
-//! native-messaging frames after identifying the browser launch; the resident
-//! process owns the one vault.
-
 #[cfg(not(windows))]
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -33,37 +20,16 @@ use ostiary::local_endpoint::{LocalStream, connect_local};
 pub const DEVICE_ENDPOINT_ENV: &str = "GRAPHSHELL_DEVICE_ENDPOINT";
 const BROKER_HELLO_SCHEMA: &str = "mere.graphshell/device-broker-hello/v1";
 
-/// What the resident host offers an admitted browser beyond the identity
-/// projection.
-///
-/// One structure rather than a handle per kind: both parts are refreshed by
-/// the same host and read at the same moment, and threading a second
-/// `Arc<RwLock<_>>` through the broker for each new kind is how plumbing
-/// multiplies.
 #[derive(Clone, Default)]
 pub struct DeviceSurface {
-    /// Public, read-only cards composed beside the Personae surface.
     pub cards: Vec<SupplementalCard>,
-    /// Blobs an accepted transfer released to this device's browser. Empty
-    /// unless a transfer is waiting to be applied.
     pub released_blobs: Vec<(ContentHash, Vec<u8>)>,
-    /// Where a person's accept lands. Shared rather than snapshotted: cloning
-    /// the surface for a session must hand that session the same queue the
-    /// resident host drains, not a copy of it.
     pub decisions: TransferDecisions,
-    /// Reads a blob from the resident host's replicating store, for content a
-    /// card refers to but no transfer staged — a receipt's captures, above
-    /// all. `None` on a surface composed without sync, which then serves only
-    /// what it holds.
     pub blob_reader: Option<Arc<BlobReader>>,
 }
 
-/// The store read behind [`DeviceSurface::blob_reader`].
 pub type BlobReader = dyn Fn(&ContentHash) -> Option<Vec<u8>> + Send + Sync;
 
-// Hand-written because a closure has no `Debug`. Reports whether a reader is
-// present rather than trying to describe it: whether this surface can reach
-// the store is the fact a log line wants.
 impl std::fmt::Debug for DeviceSurface {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DeviceSurface")
@@ -116,7 +82,6 @@ impl DeviceBrokerHello {
     }
 }
 
-/// The per-user endpoint used by the resident device host and browser relay.
 pub fn configured_device_endpoint() -> String {
     std::env::var(DEVICE_ENDPOINT_ENV)
         .ok()
@@ -124,8 +89,6 @@ pub fn configured_device_endpoint() -> String {
         .unwrap_or_else(default_device_endpoint)
 }
 
-/// The platform default, ignoring the environment override. Only the
-/// installed resident may bind it.
 pub fn default_device_endpoint() -> String {
     #[cfg(windows)]
     {
@@ -142,10 +105,6 @@ pub fn default_device_endpoint() -> String {
     }
 }
 
-/// Relay one browser native-messaging connection to the resident host.
-///
-/// This process retains only browser-launch context. Every application
-/// request still enters through the resident host's `SessionHello` admission.
 pub async fn relay_browser_native_messages(
     endpoint: &str,
     launcher: BrowserLauncher,
@@ -168,7 +127,6 @@ pub async fn relay_browser_native_messages(
     Ok(())
 }
 
-/// Serve browser relays from the resident authority.
 pub async fn serve_browser_broker<A>(
     endpoint: &str,
     personae: Arc<A>,
@@ -181,7 +139,6 @@ where
     serve(endpoint, personae, allowlist, session_duration_ms, None).await
 }
 
-/// Serve browser relays with public cards owned by another resident authority.
 pub async fn serve_browser_broker_with_cards<A>(
     endpoint: &str,
     personae: Arc<A>,
@@ -220,9 +177,6 @@ where
         .ok_or(DeviceBrokerError::MissingHello)?;
     let launcher = hello.accept()?;
     allowlist.admit(&launcher)?;
-    // Read once, at session start. A transfer accepted while a browser is
-    // already connected becomes pullable on its next session rather than
-    // mid-stream, which is the same timing the cards have always had.
     let surface = match surface {
         Some(surface) => surface.read().await.clone(),
         None => DeviceSurface::default(),
@@ -247,10 +201,6 @@ where
     Ok(())
 }
 
-/// Accept browser relays on the owner-only endpoint.
-///
-/// One function for both platforms now: the listener and the same-user check
-/// moved to `local_endpoint`, where the first-party door reuses them.
 async fn serve<A>(
     endpoint: &str,
     personae: Arc<A>,
@@ -265,7 +215,6 @@ where
     serve_browser_broker_on(listener, personae, allowlist, session_duration_ms, surface).await
 }
 
-/// Serve browser relays on an already bound owner-only listener.
 pub async fn serve_browser_broker_on<A>(
     listener: LocalListener,
     personae: Arc<A>,

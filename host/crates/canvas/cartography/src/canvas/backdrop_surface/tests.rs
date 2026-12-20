@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 fn input() -> SceneInput {
     SceneInput::parse(include_str!(
@@ -152,7 +146,6 @@ fn interaction_geometry_round_trips_across_template_consumers_and_viewports() {
                 if let Some(rect) = surface.occurrence_rect(&mark.key, w, h) {
                     assert!((rect.x + rect.width / 2.0 - point.x).abs() < 0.001);
                     assert!((rect.y + rect.height / 2.0 - point.y).abs() < 0.001);
-                    // The visible edge is also a valid hit, with the same stretched Y fit.
                     assert_eq!(
                         surface.pick(rect.x + 0.1, point.y, w, h),
                         Some(mark.key.as_str())

@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 #[test]
@@ -33,7 +29,6 @@ fn every_node_has_a_kind_the_host_colours_by() {
         Some(MereNodeKind::Archive { held: false })
     );
     assert_eq!(kind(SHELF_NODE_KEY), Some(MereNodeKind::Shelf));
-    // A palette that knows only graph states still reads a tier node.
     assert_eq!(
         MereNodeKind::Session {
             attached: true,
@@ -42,7 +37,6 @@ fn every_node_has_a_kind_the_host_colours_by() {
         .state(),
         NodeState::Open
     );
-    // The palette sees each kind, and every target says its kind.
     let seen = RefCell::new(Vec::new());
     tier_view(&host).paint_leaf(|kind| {
         seen.borrow_mut().push(kind.token());
@@ -107,7 +101,6 @@ fn an_open_card_grows_the_tier_and_the_graph_is_laid_out_again_below_it() {
             assert!(y < open as f32, "{id} sits in the grown tier");
         }
     }
-    // Closing it lets the tier rest again.
     runner.update(|host| {
         host.view.apply(MereViewEvent::Expand(None));
         host.view.lay_out(&host.model, host.width, host.height);
@@ -153,7 +146,6 @@ fn past_a_few_archives_a_session_shows_one_more_node_that_opens_its_card() {
             )
             .is_some()
         );
-        // Morning's single archive still shows as its own node.
         assert!(find(&dom, root, "data-key", &archive_node_key("saved")).is_some());
     }
     assert!(DEFAULT_MAX_ARCHIVE_NODES < 4);
@@ -163,15 +155,12 @@ fn past_a_few_archives_a_session_shows_one_more_node_that_opens_its_card() {
         runner.state().view.expanded,
         Some(TierCard::Session(session_id(2)))
     );
-    // A +N node only opens: a second press keeps the card open.
     let more = find(&dom.borrow(), root, "data-key", &more_key).unwrap();
     runner.dispatch_click(more, PointerClick::at((1., 1.)));
     assert_eq!(
         runner.state().view.expanded,
         Some(TierCard::Session(session_id(2)))
     );
-    // The card's chips stand in for the collapsed nodes: one pins its popover
-    // beside the chip, and Escape hands focus back to the chip.
     let chip = find(&dom.borrow(), root, "data-archive-chip", "evening-2").unwrap();
     runner.dispatch_click(chip, PointerClick::at((1., 1.)));
     let open = {
@@ -273,8 +262,6 @@ fn tier_labels_show_the_name_and_keep_clear_of_the_tier_controls() {
         node.label, "Session Morning reading, shown here",
         "the accessible name keeps the words"
     );
-    // The shelf sits in the last slot, against the tier's controls: its
-    // codicils' labels go left; the first session's stays right.
     let placement = |key: &str| {
         swatch
             .label_placements
@@ -301,8 +288,6 @@ fn the_sheet_pins_the_rows_a_card_and_a_popover_are_measured_by() {
         format!(
             ".mere-view-card-head {{ display: flex; flex-wrap: nowrap; align-items: center; gap: {ROW_GAP}px; height: {CARD_HEAD}px;"
         ),
-        // Each pinned button's line is its height less its 1px borders, so its
-        // text sits in the middle rather than at the top.
         format!(
             ".mere-view-card .mere-view-session-steps > button {{ height: {BUTTON_HEIGHT}px; line-height: {}px;",
             BUTTON_HEIGHT - 2
@@ -319,8 +304,6 @@ fn the_sheet_pins_the_rows_a_card_and_a_popover_are_measured_by() {
     ] {
         assert!(sheet.contains(&rule), "the sheet pins {rule}");
     }
-    // Morning's card: border and padding, head, state, Fork and Trash then
-    // Save (two rows of controls), and its one codicil.
     let host = Host::new(tier_model(), 900, 600);
     let view = tier_view(&host);
     let expected = 2 * (CARD_BORDER + CONTAINER_PAD)
@@ -486,7 +469,6 @@ fn a_hand_value_is_typed_in_place_and_reported_by_edit_by_hand() {
         ))]
     );
 
-    // A draft goes with its merge.
     let mut view = runner.state().view.clone();
     let mut model = merge_model();
     model.merge = None;

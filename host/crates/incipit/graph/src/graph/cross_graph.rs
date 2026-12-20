@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Cross-graph node copy — the kernel half of the tear-out "fork" / cross-graph
-//! composability gesture (tear-out brief §7.5; tearout-composability plan C4).
-//!
-//! A node→node derivation *within* one graph rides a petgraph `Provenance`
-//! edge. A cross-graph copy's source node lives in a *different* graph, so the
-//! relation cannot be a petgraph edge; the derivation is recorded on the minted
-//! node as a [`NodeDerivation`] instead (see `node.rs` / `types.rs`). That
-//! record is the lineage pointer back to the source and projects to a
-//! `<copy> {provenance predicate} <source>` statement under the RDF projection.
-//!
-//! WASM-clean: must compile to `wasm32-unknown-unknown` (mirrors `graph/mod.rs`).
-
 use euclid::default::Point2D;
 use uuid::Uuid;
 
@@ -25,29 +7,6 @@ use crate::types::NodeDerivation;
 use mere::profile::core::{self, ids};
 
 impl Graph {
-    /// Copy `source`'s content into this graph, minting a fresh node and
-    /// recording cross-graph derivation provenance back to the source.
-    ///
-    /// `source` is a donor [`Node`] from another [`Graph`]; `source_graph` is the
-    /// donor graph's id (the constellation `GraphId` rendered as a string), or
-    /// `None` when unknown / same-graph. The copy is a *new entity*: it gets a
-    /// fresh identity, and its **content** (title, tags, classifications, open
-    /// properties, address, visuals, viewer preferences) is cloned, while its
-    /// **identity / runtime / session / arrangement** state is reset (fresh id,
-    /// unpinned, no frame hints; browser-runtime state lives in the host's
-    /// Turnstone's `BrowserNodeState` sidecar and never travels with a copy). A
-    /// [`NodeDerivation`] records `(CopiedFrom, source.id, source_graph)` so the
-    /// lineage survives and projects to a `wasDerivedFrom` statement.
-    ///
-    /// The donor's `import_provenance` is intentionally *not* carried over: that
-    /// describes how the donor entered *its* graph from an external source; the
-    /// copy's provenance is the derivation record, not the donor's import.
-    ///
-    /// Not available on `wasm32` (mints a random id, like [`add_node`]); use
-    /// [`copy_node_from_with_id`](Self::copy_node_from_with_id) with a
-    /// host-provided UUID there.
-    ///
-    /// [`add_node`]: Self::add_node
     #[cfg(not(target_arch = "wasm32"))]
     pub fn copy_node_from(
         &mut self,
@@ -58,9 +17,6 @@ impl Graph {
         self.copy_node_from_with_id(Uuid::new_v4(), source, source_graph, position)
     }
 
-    /// [`copy_node_from`](Self::copy_node_from) with a caller-supplied id (the
-    /// wasm-clean entry point, mirroring
-    /// [`add_node_with_id`](Self::add_node_with_id)).
     pub fn copy_node_from_with_id(
         &mut self,
         id: Uuid,
@@ -76,16 +32,10 @@ impl Graph {
         let url = source.primary_address().as_url_str().to_string();
         let mut container = source.container.clone();
         container.id = id;
-        // Deliberately NOT carried: a copy is un-resided. Carrying the LogId
-        // would leave two nodes bearing one world file.
         container.nested = None;
 
         let (key, inserted) = self.insert_surface_node(Node {
-            // --- container content: cloned from the source ---
             container,
-            // References copy freely: the blob is content-addressed and shared,
-            // so a cross-graph copy costs ~40 bytes per role, not a duplicated
-            // image.
             images: source.images.clone(),
         });
         if !inserted {
@@ -100,9 +50,6 @@ impl Graph {
         key
     }
 
-    /// [`copy_node_from`](Self::copy_node_from) taking plain `x` / `y` screen-graph
-    /// coords, so a host can place the copy without depending on `euclid`. (Tear-out
-    /// gestures G5.)
     #[cfg(not(target_arch = "wasm32"))]
     pub fn copy_node_from_xy(
         &mut self,
@@ -114,26 +61,6 @@ impl Graph {
         self.copy_node_from(source, source_graph, Point2D::new(x, y))
     }
 
-    /// Copy the connected component containing `seed` (a node in `source`) into this
-    /// graph: the kernel half of a tear-out **fork** (the reachable-subgraph snapshot,
-    /// tear-out brief §4.3). The component is [`component_members`]' (every family,
-    /// both strata, shown bindings at zero hops; ruling 38), so surfaces joined only by
-    /// a resource relation copy together. Each surface is minted fresh (with a
-    /// `CopiedFrom` [`NodeDerivation`] back to its source); surface edges among the
-    /// copies are re-pointed onto the new nodes by cloning each payload verbatim.
-    /// Resources keep their ids (shared content, as selection Copy retains them): the
-    /// walked resources and the predicate-declaration resources their content needs
-    /// travel as whole records, each copied surface keeps its shown binding, and the
-    /// resource edges among them travel verbatim. A resource or resource pair this
-    /// graph already holds keeps this graph's truth. Edges leaving the component are
-    /// dropped (the snapshot is closed under the component).
-    /// Returns the [`ComponentCopy`]: the new keys plus the `source id → new id`
-    /// remap the host's facet-carry maps donor facets through (G4-R R0 — positions
-    /// and every other per-node character ride `arrangement.*` / `web.*` / … facets,
-    /// not the graph, so the fork's layout carry needs this mapping).
-    /// (Tear-out gestures G4.)
-    ///
-    /// [`component_members`]: Self::component_members
     #[cfg(not(target_arch = "wasm32"))]
     pub fn copy_component_from(
         &mut self,
@@ -143,8 +70,6 @@ impl Graph {
     ) -> ComponentCopy {
         use petgraph::visit::{EdgeRef, IntoEdgeReferences};
         let members = source.component_members(seed, &[]);
-        // Copy each node, mapping its old key to the fresh one for edge re-pointing
-        // (and its old id to the fresh id for the host's facet-carry).
         let mut key_remap: std::collections::HashMap<NodeKey, NodeKey> =
             std::collections::HashMap::with_capacity(members.len());
         let mut copy = ComponentCopy {
@@ -153,13 +78,8 @@ impl Graph {
         };
         for (old_key, node) in members.iter().filter_map(|id| source.get_node_by_id(*id)) {
             let source_id = node.id;
-            // Position is no longer a node field; the copy is placed by the
-            // destination's layout (seiche / arrangement facets), not carried over.
             let new_key = self.copy_node_from(node, source_graph.clone(), Point2D::zero());
             let new_id = self.inner.node(new_key).expect("inserted copy").id;
-            // Content facets travel with a component copy. Runtime,
-            // arrangement, visit, and import provenance do not; the host
-            // may separately carry view/foreign facets through `id_remap`.
             for facet in [
                 super::node_facets::PRESENTATION_TAGS,
                 super::node_facets::SEMANTIC_CLASSIFICATIONS,
@@ -177,8 +97,6 @@ impl Graph {
             copy.new_keys.push(new_key);
             copy.id_remap.push((source_id, new_id));
         }
-        // Re-point the component's internal surface edges (both endpoints copied):
-        // clone each edge's payload verbatim onto the new node pair.
         for edge in source.inner.inner().edge_references() {
             if let (Some(&from), Some(&to)) =
                 (key_remap.get(&edge.source()), key_remap.get(&edge.target()))
@@ -191,8 +109,6 @@ impl Graph {
         copy
     }
 
-    /// The resource half of [`copy_component_from`](Self::copy_component_from):
-    /// records, shown bindings and resource edges for the copied surfaces.
     #[cfg(not(target_arch = "wasm32"))]
     fn copy_component_resources(
         &mut self,
@@ -205,8 +121,6 @@ impl Graph {
         use petgraph::visit::{EdgeRef, IntoEdgeReferences};
         use std::collections::BTreeSet;
 
-        // The walked resources: every resource reachable from a copied surface's
-        // shown resource through resource edges (the walk `component_members` took).
         let mut resources = BTreeSet::new();
         let mut stack: Vec<Uuid> = key_remap
             .keys()
@@ -231,8 +145,6 @@ impl Graph {
                 }
             }
         }
-        // Declarations the copied statements and properties need, to a fixpoint
-        // (a declaration resource can itself carry declared properties).
         let declarations = periplus::FacetId::new(PREDICATE_DECLARATIONS_FACET);
         let declared = |predicate: &str| {
             let id = periplus::resource_id_from_canonical_iri(predicate);
@@ -287,8 +199,6 @@ impl Graph {
                 break;
             }
         }
-        // Records first (a binding or edge needs its resource), then bindings, then
-        // resource edges. Truth this graph already holds wins.
         for id in &resources {
             if self.resource(*id).is_none() {
                 self.set_resource_record(*id, source.resource_record(*id));
@@ -319,16 +229,9 @@ impl Graph {
     }
 }
 
-/// The result of [`Graph::copy_component_from`]: the minted keys plus the
-/// `(source id, new id)` pairs, in copy order. The id remap is the seam the
-/// host's facet-carry maps donor facets through (a forked node keeps its whole
-/// per-node character — `arrangement.*`, `web.*`, foreign namespaces — by
-/// copying facets from `source` to `new`).
 #[derive(Clone, Debug, Default)]
 pub struct ComponentCopy {
-    /// The fresh node keys in this graph, in copy order.
     pub new_keys: Vec<NodeKey>,
-    /// `(source node id, minted node id)` per copied node, in copy order.
     pub id_remap: Vec<(Uuid, Uuid)>,
 }
 
@@ -375,21 +278,17 @@ mod tests {
         );
         let copy = b.get_node(copy_key).unwrap();
 
-        // Fresh identity, content cloned.
         assert_ne!(copy.id, source_id, "copy is a new entity");
         assert_eq!(copy.title, "An Article");
         assert_eq!(copy.tags, source.tags);
         assert_eq!(copy.url(), source.url(), "same content, same address");
 
-        // Position is not a node field (not inherited, not carried); the copy is
-        // placed by the destination's layout.
         assert_eq!(
             b.node_is_pinned(copy_key),
             Some(false),
             "pin is per-placement"
         );
 
-        // Derivation records the lineage back to the source.
         let derivations = b.node_derivations(copy_key).unwrap();
         assert_eq!(derivations.len(), 1);
         let d = &derivations[0];
@@ -400,7 +299,6 @@ mod tests {
         assert_eq!(d.source_node, source_id.to_string());
         assert_eq!(d.source_graph.as_deref(), Some("graph-A"));
 
-        // The copy is discoverable by its address in the destination index.
         assert_eq!(b.get_nodes_by_url(source.url()).len(), 1);
     }
 
@@ -436,11 +334,10 @@ mod tests {
         let mut a = Graph::new();
         let k1 = a.add_node("https://a.com/1".to_string(), Point2D::new(0.0, 0.0));
         let k2 = a.add_node("https://a.com/2".to_string(), Point2D::new(1.0, 0.0));
-        let _k3 = a.add_node("https://a.com/3".to_string(), Point2D::new(9.0, 9.0)); // disconnected
+        let _k3 = a.add_node("https://a.com/3".to_string(), Point2D::new(9.0, 9.0));
         a.assert_relation(
             k1,
             k2,
-            // A Surface relation; the Resource case is the test below.
             crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED),
         );
         let seed = a.get_node(k1).unwrap().id;
@@ -448,16 +345,13 @@ mod tests {
         let mut b = Graph::new();
         let copy = b.copy_component_from(&a, seed, Some("graph-A".to_string()));
 
-        // The connected component is {k1, k2}; the disconnected k3 is not pulled in.
         assert_eq!(
             copy.new_keys.len(),
             2,
             "copied the 2-node component, not the lone disconnected node"
         );
         assert_eq!(b.nodes().count(), 2);
-        // The component's internal edge is re-pointed onto the copies.
         assert_eq!(b.relations().count(), 1, "the internal edge is re-pointed");
-        // Each copy records `CopiedFrom` provenance back to the source graph.
         for (key, _) in b.nodes() {
             let derivations = b.node_derivations(key).unwrap();
             assert_eq!(derivations.len(), 1);
@@ -467,8 +361,6 @@ mod tests {
             );
             assert_eq!(derivations[0].source_graph.as_deref(), Some("graph-A"));
         }
-        // The id remap pairs each source id with its minted copy's id — the seam
-        // the host's facet-carry maps donor facets through (G4-R R0).
         assert_eq!(copy.id_remap.len(), 2);
         for (source_id, new_id) in &copy.id_remap {
             assert_ne!(source_id, new_id, "a copy is a new entity");
@@ -489,13 +381,12 @@ mod tests {
         let mut a = Graph::new();
         let k1 = a.add_node("https://r.com/1".to_string(), Point2D::zero());
         let k2 = a.add_node("https://r.com/2".to_string(), Point2D::zero());
-        let _k3 = a.add_node("https://r.com/3".to_string(), Point2D::zero()); // disconnected
+        let _k3 = a.add_node("https://r.com/3".to_string(), Point2D::zero());
         a.assert_relation(
             k1,
             k2,
             crate::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         );
-        // Precondition: the relation lives in the resource stratum only.
         assert_eq!(a.edge_count(), 0, "no surface edge");
         assert_eq!(a.resource_edges().count(), 1, "one resource edge");
         assert_eq!(
@@ -514,7 +405,6 @@ mod tests {
             "the resource-joined pair copies whole"
         );
         assert_eq!(b.nodes().count(), 2);
-        // Bindings carried: each copy shows its donor's resource (ids retained).
         for (source_id, new_id) in &copy.id_remap {
             let source_key = a.get_node_key_by_id(*source_id).unwrap();
             let new_key = b.get_node_key_by_id(*new_id).unwrap();
@@ -522,7 +412,6 @@ mod tests {
             assert_eq!(b.shown_resource_id(new_key), Some(resource));
             assert_eq!(b.resource_record(resource), a.resource_record(resource));
         }
-        // The relation is present in the copy, verbatim, between the new surfaces.
         let donor_edges: Vec<_> = a
             .resource_edges()
             .map(|(f, t, p)| (f.id(), t.id(), p.clone()))

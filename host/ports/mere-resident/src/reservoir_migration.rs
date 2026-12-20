@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Upgrade the plaintext catalog and its domain stores under exclusive ownership.
-//! Preparation leaves the old stores live. The catalog transaction that installs
-//! the sealed index fences old residents before the first directory is moved.
-
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -78,8 +68,6 @@ async fn phase(store: &RedbBackend, keys: &ReservoirCustody) -> Result<Option<Ph
         .transpose()
 }
 
-/// Hold a stable lock across replacement of the redb index file. After open,
-/// the returned backend itself holds the ordinary exclusive reservoir lock.
 pub(super) async fn open(
     root: &Path,
     keys: &ReservoirCustody,
@@ -108,8 +96,6 @@ pub(super) async fn open(
         Some(Phase::Switching(id)) => Some(id),
         preparing => {
             let index = raw.get(RESERVOIR_INDEX_SLOT).await.map_err(message)?;
-            // Only the known legacy schema is converted. Corrupt bytes and
-            // sealed envelopes continue through normal authenticated open.
             let legacy = index.as_deref().is_some_and(|bytes| {
                 #[derive(Deserialize)]
                 struct Header {
@@ -128,7 +114,6 @@ pub(super) async fn open(
             }
             if legacy {
                 let index = index.expect("legacy catalog bytes");
-                // Validate ownership before recording even the preparation marker.
                 let catalog = ReservoirStore::<_, pandect::Author>::open(raw.clone(), keys.persona)
                     .await
                     .map_err(message)?;
@@ -168,8 +153,6 @@ pub(super) async fn open(
     Ok(seal.protect(raw))
 }
 
-// Reject filesystem entries the logical directory backend cannot represent,
-// before any original is retired. Do not follow links into another store.
 fn inspect_files(dir: &Path, target: Option<&Path>, at_root: bool) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(message)? {
         let entry = entry.map_err(message)?;
@@ -254,7 +237,7 @@ async fn copy_values<B: Backend, C: Backend>(
 ) -> Result<(), String> {
     let mut names = source.list("").await.map_err(message)?;
     names.retain(|key| !skip.contains(&key.as_str()));
-    names.sort(); // Directory journal entries must be appended in sequence.
+    names.sort();
     for key in &names {
         let bytes = source
             .get(key)
@@ -316,8 +299,6 @@ async fn prepare(
         inspect_files(&path, None, true)?;
         let source = open_mere_backend(root, keys.persona, mere).map_err(message)?;
         let target = keys.open_sessions(&stage, mere)?;
-        // Opening recovers any recorded legacy transaction. Now preserve
-        // empty directories and logs and check the tail before list indexes it.
         inspect_files(
             &path,
             Some(&catchment::mere_dir(&stage, keys.persona, mere)),
@@ -341,8 +322,6 @@ async fn prepare(
         .await
         .map_err(message)?;
     drop((new, sealed));
-    // Persist generation directory entries before making the original index
-    // unreadable to a plaintext-only resident.
     sync_tree(&new_dir)?;
     let mut directory = new_dir.parent();
     while let Some(path) = directory {
@@ -419,8 +398,6 @@ async fn install(
     if !exists(&current)? {
         return Err("verified mere directory is missing".into());
     }
-    // Retained text already has its own custody scope. Move that database
-    // intact, including for personas whose retained-content key is unavailable.
     for (_, path) in mere_dirs(&old)? {
         let target_dir = current.join(path.file_name().expect("mere id"));
         if !target_dir.is_dir() {
@@ -437,8 +414,6 @@ async fn install(
     }
     keys.index().gate.writable()?;
     drop(raw);
-    // Both the old, fenced index and this replacement refuse old residents.
-    // Replacing the entire redb file retires its obsolete plaintext pages.
     move_path(&candidate, &dir.join(RESERVOIR_DB_FILENAME))?;
     let installed = open_reservoir_backend(root, keys.persona).map_err(message)?;
     clean(&dir, id, &installed, keys).await?;

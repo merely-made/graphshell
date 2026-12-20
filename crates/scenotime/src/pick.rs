@@ -1,57 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Picking — turning a world-space point into the instance under it.
-//!
-//! This is the resolution half of the contract's gesture story. Sceno carries
-//! the shapes ([`sceno::Footprint`], and `ProjectedItem::hit` when an item's
-//! clickable area differs from the extent solvers clear); scenotime knows
-//! which slots are live in this epoch and in what order they paint. A
-//! consuming protocol turns the resulting [`InstanceId`] into an intent.
-//!
-//! The default exists because the viewer that most needs it has the least to
-//! work with. A host that owns the source data usually has a better spatial
-//! index already (mere resolves against its physics colliders), but a remote
-//! client holding only a snapshot has no world to ask, and every such client
-//! would otherwise reimplement this. Hosts with their own index should keep
-//! using it; this is a floor, not a mandate.
-//!
-//! Cost is linear in live items. That is honest for the scene sizes the
-//! contract targets and for a per-click query; a client with a large scene
-//! and a hot pick path should build an index over the same tables rather
-//! than call this in a loop.
-//!
-//! Backdrops are structurally pointer-transparent. A selectable map feature
-//! is an item over a backdrop, preserving the protocol's `InstanceId` intent
-//! path without giving environment paint a second, competing identity lane.
-
 use sceno::{Footprint, InstanceId, ProjectedItem, SpaceId, Transform2, Vec2};
 
 use crate::snapshot::{SceneSnapshot, SceneTables};
 
 impl SceneSnapshot {
-    /// The topmost live instance whose shape contains `world`, or `None`.
-    ///
-    /// See [`SceneTables::pick`]; this is the snapshot-level convenience.
     pub fn pick(&self, world: Vec2) -> Option<InstanceId> {
         self.tables.pick(world)
     }
 }
 
 impl SceneTables {
-    /// The topmost live instance whose shape contains `world`, or `None`.
-    ///
-    /// Topmost means last painted: highest [`ProjectedItem::layer`] first,
-    /// then latest explicit order, then highest stable slot. Invisible items,
-    /// members a fold hides, and tombstoned slots never pick. An item's `hit`
-    /// shape is used when present, otherwise its footprint, so an item drawn
-    /// large can be clickable small and the reverse.
-    ///
-    /// A miss returns `None` rather than a nearest match: this answers "what
-    /// is under the pointer", not "what did they probably mean".
     pub fn pick(&self, world: Vec2) -> Option<InstanceId> {
         let mut candidates: Vec<(i16, i32, u32)> = Vec::new();
         let folds = self.fold_effect();
@@ -73,8 +30,6 @@ impl SceneTables {
             .map(|(_, _, index)| InstanceId(index))
     }
 
-    /// Whether `world` falls inside one item's hit shape, carried back
-    /// through the item's transform and its space chain.
     fn item_contains(&self, item: &ProjectedItem, world: Vec2) -> bool {
         let shape: &Footprint = item.hit.as_ref().unwrap_or(&item.footprint);
         let Some(space_to_world) = self.space_to_world(item.space) else {
@@ -86,9 +41,6 @@ impl SceneTables {
         shape.contains(inverse.apply(world))
     }
 
-    /// Compose a space's transform chain to world. `None` on a dangling
-    /// parent, a tombstoned ancestor, or a cycle, all of which
-    /// [`SceneSnapshot::validate`] rejects at the boundary.
     pub fn space_to_world(&self, space: SpaceId) -> Option<Transform2> {
         let mut acc = Transform2::IDENTITY;
         let mut current = space;
@@ -234,7 +186,6 @@ mod tests {
         let inside = card(&mut scene, "inside", Vec2::new(10.0, 10.0), 0);
         scene.items[0].space = nested;
         let snap = snapshot(scene);
-        // Local (10, 10) under +500x then +300y lands at (510, 310).
         assert_eq!(snap.pick(Vec2::new(512.0, 308.0)), Some(inside));
         assert_eq!(snap.pick(Vec2::new(12.0, 8.0)), None);
     }
@@ -254,7 +205,6 @@ mod tests {
         let big = card(&mut scene, "big", Vec2::ZERO, 0);
         scene.items[0].space = zoomed;
         let snap = snapshot(scene);
-        // The 20x20 card covers +-40 in world once the space scales it.
         assert_eq!(snap.pick(Vec2::new(35.0, 0.0)), Some(big));
         assert_eq!(snap.pick(Vec2::new(45.0, 0.0)), None);
     }

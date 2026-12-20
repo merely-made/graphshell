@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resident Distillery board through Djinn's admitted Chronicle route.
-
 #[path = "../common/mod.rs"]
 mod common;
 
@@ -100,10 +92,6 @@ fn open_body() -> CarrierRequestBody {
     }))
 }
 
-/// A real resident fold reaches the registered admitted route and replaces the
-/// empty opening snapshot with the one-job Chronicle snapshot at a later
-/// revision. The update is performed by `ResidentDistillery::run_until`, not
-/// by the test or an endpoint-local observer call.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn resident_board_fold_advances_the_admitted_chronicle_route() {
     let directory = tempfile::tempdir().expect("temporary resident root");
@@ -130,9 +118,6 @@ async fn resident_board_fold_advances_the_admitted_chronicle_route() {
         .take_distillery()
         .expect("the composed resident Distillery lane");
 
-    // The resident observer opens before this post, so its first admitted
-    // snapshot is genuinely empty. The only way it receives this job is the
-    // production run loop's post-tick folded-board callback.
     let input = works
         .space()
         .put(b"Djinn Chronicle route receipt")
@@ -275,10 +260,6 @@ async fn resident_board_fold_advances_the_admitted_chronicle_route() {
         .expect("ordered resident shutdown");
 }
 
-/// A later authority fold that keeps the same job card must be resumable by
-/// the one contiguous diff retained by Chronicle. This drives both folds
-/// through the resident loop; the test never reaches through to
-/// `ChronicleObserver::observe`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn resident_board_state_transition_resumes_by_contiguous_diff() {
     let directory = tempfile::tempdir().expect("temporary resident root");
@@ -287,9 +268,6 @@ async fn resident_board_state_transition_resumes_by_contiguous_diff() {
     write_device_settings(&data_root, Some(lending()));
 
     let mut resident_lane = lane();
-    // Each run loop gets its immediate first tick, then the client has a full
-    // interval to acknowledge the retained diff before the next authority
-    // fold can advance Chronicle again.
     resident_lane.tick_every_ms = 60_000;
 
     let mut resident = DjinnResident::open(
@@ -332,10 +310,6 @@ async fn resident_board_state_transition_resumes_by_contiguous_diff() {
         .await
         .expect("post a real resident job");
 
-    // The opening observer predates the post. Drive one real authority tick,
-    // then let the resident stop cleanly. The stop receipt also crosses the
-    // same production callback, so the opening snapshot below is the current
-    // folded board rather than a test-authored observer state.
     let first_stop = Arc::new(Notify::new());
     let first_signal = Arc::clone(&first_stop);
     let (first_tick_tx, first_tick_rx) = mpsc::channel();
@@ -463,9 +437,6 @@ async fn resident_board_state_transition_resumes_by_contiguous_diff() {
         .expect("client mounted the current Chronicle snapshot");
     assert_eq!(served.session(), &mounted);
 
-    // Start the next authority tick only after the client has acknowledged its
-    // opening revision. That makes the retained history's base exact and
-    // prevents an unrelated extra tick from forcing a snapshot fallback.
     let second_stop = Arc::new(Notify::new());
     let second_signal = Arc::clone(&second_stop);
     let run = tokio::spawn(async move {

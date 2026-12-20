@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::Size2;
 
@@ -43,19 +37,8 @@ fn score_stamps_v6() {
     assert_eq!(Score::new(Arrangement::Grid(Grid::default())).version, 6);
 }
 
-/// A v3 score predates the three disclosure fields entirely. It must still
-/// load — the fields are `#[serde(default)]` precisely so an older score
-/// stays readable — and every one of them must arrive absent rather than
-/// zeroed, because `Some(0.0)` and `None` mean different things to every
-/// arrangement that reads them.
 #[test]
 fn v3_score_loads_with_disclosure_fields_absent() {
-    // Build the v3 wire by serializing a current score and removing exactly
-    // what v3 did not have. Deriving the fixture rather than transcribing it
-    // keeps this test honest about the real encoding: a rename anywhere in
-    // `ScoreItem` changes both sides together, so what is asserted stays
-    // "the three new fields are optional" and never decays into "this
-    // hand-written blob still parses".
     let mut score = Score::new(Arrangement::Grid(Grid::default()));
     score.items.push(ScoreItem {
         source: SourceRef::new("fixture", "north"),
@@ -88,19 +71,13 @@ fn v3_score_loads_with_disclosure_fields_absent() {
         "read into the current meaning"
     );
     let item = &loaded.items[0];
-    // Absent, not zeroed: `Some(0.0)` and `None` mean different things to
-    // every arrangement that reads these.
     assert!(item.axis.is_none());
     assert!(item.embedding.is_none());
     assert!(item.weight.is_none());
-    // The fields v3 did have must survive untouched.
     assert_eq!(item.source, SourceRef::new("fixture", "north"));
     assert_eq!(item.layer, 2);
 }
 
-/// Every family in the catalog has to survive the wire, including the
-/// untyped escape. A variant that serializes but cannot be read back is a
-/// score that silently loses its arrangement.
 #[test]
 fn every_arrangement_round_trips() {
     let arrangements = vec![
@@ -129,9 +106,6 @@ fn every_arrangement_round_trips() {
     }
 }
 
-/// `AxisValue` carries two shapes that must stay distinguishable on the
-/// wire: a timeline coordinate and a kanban column tag are not the same
-/// disclosure, and an arrangement reading the wrong one places silently.
 #[test]
 fn axis_value_discriminates_numeric_from_categorical() {
     let numeric = AxisValue::Numeric(-3.5);
@@ -161,12 +135,9 @@ fn holds_round_trip_and_resolve_by_source() {
     assert_eq!(held.hold, Hold::Pinned);
     assert_eq!(held.at, Vec2::new(12.0, -4.0));
     assert!(score.hold_for(&SourceRef::new("fixture", "east")).is_none());
-    // Same id, different adapter, is a different source.
     assert!(score.hold_for(&SourceRef::new("other", "north")).is_none());
 }
 
-/// F25, F44: a version-5 score round-trips all three holds, byte for
-/// byte, and a new anchored hold reads back as anchored.
 #[test]
 fn three_holds_round_trip() {
     let mut score = Score::new(Arrangement::Spiral(Spiral::default()));
@@ -193,9 +164,6 @@ fn three_holds_round_trip() {
     );
 }
 
-/// F44: a version-4 score's "Anchored" was best effort, and reads as
-/// `Seeded`; its "Pinned" stays pinned. Written again, it is a current-version
-/// score whose seeded hold reads back as seeded.
 #[test]
 fn an_old_scores_anchored_hold_reads_as_seeded() {
     let json = r#"{
@@ -221,9 +189,6 @@ fn an_old_scores_anchored_hold_reads_as_seeded() {
     assert_eq!(again.holds[0].hold, Hold::Seeded, "and stays seeded");
 }
 
-/// F44: a reader refuses a score newer than itself. A version-4 reader
-/// meets a version-5 score with an anchored hold; the current reader
-/// meets a score newer than the current version. Each reads its own version (the control).
 #[test]
 fn a_reader_refuses_a_newer_score() {
     let mut score = Score::new(Arrangement::Spiral(Spiral::default()));
@@ -260,8 +225,6 @@ fn a_reader_refuses_a_newer_score() {
 
 #[test]
 fn a_version_1_score_still_reads_with_no_holds() {
-    // The wire before holds existed. It must load, and it must load as
-    // "nothing was held", never as "holds unknown".
     let json = r#"{
             "version": 1,
             "arrangement": {"Spiral": {"center": {"x": 0.0, "y": 0.0},

@@ -1,16 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fold the final catalog projection, retaining the full source layout.
 use crate::{MereNodeKind, NodeState};
 use cambium::{GraphCanvasNode, GraphCanvasSwatch};
 use incipit::curation::{FoldRecord, FoldStandIn};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Synthetic target identity. Source/catalog keys must never use this key.
 pub fn fold_node_key(id: &incipit::curation::FoldId) -> String {
     format!("curation:fold:{}", id.as_str())
 }
@@ -108,7 +100,6 @@ pub(super) fn project(
             continue;
         }
         relation.route.clear();
-        // This is an aggregate target, not the first source cell's evidence.
         relation.link_key = None;
         relation.marks = Default::default();
         let key = (

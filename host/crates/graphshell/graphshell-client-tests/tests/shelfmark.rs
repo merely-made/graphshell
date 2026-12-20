@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A shelfmark cites a portable capture by its content address and the
-//! authority's generation (site canvas plan, S6 and Rulings 131-132); the check
-//! is written here as a host would write it, not shipped.
-//!
-//! This was the second test of `graphshell-client`'s `portable_projection`
-//! tests, which read the site artifact from scenotime's fixtures. It needs
-//! `incipit`, which is Mere's, so it moved to Mere when `graphshell-client`
-//! moved to the Graphshell repository. The capture is built here from a small
-//! scene, since the shelfmark cites any capture by its bytes and the site
-//! fixture stays with scenotime.
-
 use chirograph::{
     CaptureAuthorityV1, PROJECTION_CAPTURE_V2, PresentationManifest, ProjectionCaptureV2,
     Sha256NamedInformation,
@@ -54,9 +37,6 @@ fn capture() -> ProjectionCaptureV2 {
     }
 }
 
-/// The shelfmark a host would write beside a capture: the projection is the
-/// capture's content address, and the authority input names the authority's
-/// digest and the generation it expects.
 fn cite(capture: &ProjectionCaptureV2) -> ShelfmarkV1 {
     let authority = capture.authority.as_ref().expect("authority");
     let mut shelfmark = ShelfmarkV1::new(
@@ -81,7 +61,6 @@ fn cite(capture: &ProjectionCaptureV2) -> ShelfmarkV1 {
     shelfmark
 }
 
-/// A host's check of a shelfmark against the capture it is handed.
 fn check(shelfmark: &ShelfmarkV1, capture: &ProjectionCaptureV2) -> Result<(), String> {
     shelfmark.validate().map_err(|error| format!("{error:?}"))?;
     let address = capture
@@ -121,7 +100,6 @@ fn a_shelfmark_cites_the_capture_by_address_and_generation() {
     let capture = ProjectionCaptureV2::decode(&bytes).expect("the capture decodes");
     let shelfmark = cite(&capture);
 
-    // The shelfmark travels as its own artifact and still matches.
     let wire = serde_json::to_string(&shelfmark).expect("serializes");
     let shelfmark: ShelfmarkV1 = serde_json::from_str(&wire).expect("reads back");
     assert_eq!(check(&shelfmark, &capture), Ok(()));
@@ -131,13 +109,11 @@ fn a_shelfmark_cites_the_capture_by_address_and_generation() {
         "the cited address is the capture's bytes"
     );
 
-    // A different capture: one later revision of the same scene.
     let mut moved = capture.clone();
     moved.scene.revision.0 += 1;
     let refused = check(&shelfmark, &moved).expect_err("another capture");
     assert!(refused.starts_with("address"), "{refused}");
 
-    // The same capture, cited at another generation.
     let mut stale = shelfmark.clone();
     stale
         .inputs

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The fold fact through time: folding, unfolding and refolding as scene
-//! diffs, refused transactionally when invalid, and replayed by a
-//! `SceneTrace` (site canvas plan, S5; Rulings 149 to 151).
-
 use sceno::{
     Fold, FoldDirection, FoldRule, Footprint, InstanceId, ProjectedItem, Representation, Scene,
     SourceRef, StandIn, Transform2,
@@ -19,7 +9,6 @@ use scenotime::{
 
 const EPOCH: SceneEpoch = SceneEpoch(3);
 
-/// Four items, `root` at 0 with three dependents.
 fn base() -> SceneSnapshot {
     let mut scene = Scene::new();
     for (index, id) in ["root", "a", "b", "c"].into_iter().enumerate() {
@@ -211,7 +200,6 @@ fn invalid_folds_are_refused_whole() {
         assert_eq!(attempt, state, "nothing in the diff applied");
     }
 
-    // Two folds may not share a member.
     let mut overlapping = state.clone();
     let result = overlapping.apply_diff(&diff(
         1,
@@ -238,7 +226,6 @@ fn invalid_folds_are_refused_whole() {
     assert!(matches!(result, Err(DiffError::InvalidSnapshot(_))));
     assert_eq!(overlapping, state);
 
-    // Tombstoning a member out from under its fold is refused too.
     let mut folded = state.clone();
     folded
         .apply_diff(&diff(

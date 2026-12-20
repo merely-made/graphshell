@@ -1,32 +1,17 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One explicitly admitted crawler request, with a streaming byte cap.
-//!
-//! The transport receives one GET. Redirects and HTTP failures remain observed
-//! statuses for the caller to admit or refuse. No browser session, cookie jar,
-//! cache, HTTP/3 fallback, automatic retry, or redirect traversal participates.
-
 use futures_util::StreamExt;
 use netfetcher::{Method, Transport, WireRequest};
 use url::Url;
 
 use crate::CRAWLER_USER_AGENT;
 
-/// The observed status and bounded successful response from one request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CrawlerResponse {
     pub status: u16,
     pub content_type: Option<String>,
     pub content_disposition: Option<String>,
-    /// Successful response bytes. Non-success bodies are dropped without read.
     pub bytes: Vec<u8>,
 }
 
-/// Acquisition failures retain bytes already received for the caller's budget.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CrawlerFetchError {
     InvalidUrl(String),
@@ -44,7 +29,6 @@ pub enum CrawlerFetchError {
 }
 
 impl CrawlerFetchError {
-    /// Bytes seen before failure, including a chunk which crossed the cap.
     pub fn received_bytes(&self) -> usize {
         match self {
             Self::Network { received_bytes, .. } | Self::ResponseLimit { received_bytes, .. } => {
@@ -77,12 +61,6 @@ impl std::fmt::Display for CrawlerFetchError {
 
 impl std::error::Error for CrawlerFetchError {}
 
-/// Acquire one HTTP(S) response with the native retry-free crawler transport.
-///
-/// Only identity-encoded successful bodies are read. HTTP statuses (including
-/// 404/410 for an absent robots file) remain distinct from acquisition failures.
-/// The cap bounds accepted response bytes; an incoming transport chunk may cross
-/// it, in which case its observed length is reported and the stream is dropped.
 pub async fn fetch_crawler_capped(
     url: &str,
     max_bytes: usize,
@@ -98,11 +76,6 @@ pub async fn fetch_crawler_capped(
     }
 }
 
-/// Acquire one response using a host-supplied single-hop transport.
-///
-/// A host must supply a transport that honors [`Transport`]'s one-hop contract.
-/// Admission, robots policy, request counting and total-byte accounting belong
-/// to the caller; this function enforces this response's cap while reading it.
 pub async fn fetch_crawler_capped_with_transport(
     url: &str,
     max_bytes: usize,
@@ -200,7 +173,6 @@ mod native_transport {
     use super::CrawlerFetchError;
     use netfetcher::{Transport, TransportFuture, WireRequest};
     use std::sync::{Arc, OnceLock};
-    /// Host-owned crawler pool: explicit roots and canceled-request retries off.
     pub(super) struct CrawlerTransport {
         wire: netfetcher::WireTransport,
     }

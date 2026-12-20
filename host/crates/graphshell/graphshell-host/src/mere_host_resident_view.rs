@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The host's partial presentation (resident host plan, Task 4). The complete
-//! writer stays the truth; settings and pane roots only choose what a reader
-//! keeps resident, and `graph()` stays Full.
 use incipit_session::{IncipitSession, IncipitSessions};
 use super::*;
 use crate::resident_host::{PaneRoots, ResidentSettings};
@@ -17,9 +8,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> MereHost<B> {
         &self.resident_view.settings
     }
 
-    /// What to present: the installed partial reader when a Neighborhood policy
-    /// is active, otherwise the complete writer. Editing and validation never
-    /// use this graph.
     pub fn presentation_graph(&self) -> &Graph {
         match &self.resident_view.reader {
             Some(reader) if self.resident_view.settings.policy != ResidencyPolicy::Full => {
@@ -29,8 +17,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> MereHost<B> {
         }
     }
 
-    /// Read this graph's settings, keeping the compatibility defaults when none
-    /// were stored.
     pub async fn load_resident_settings(&mut self) -> Result<(), MereHostError> {
         let key =
             ResidentSettings::slot_key(*self.graph_session.manifest().root_graph_id.as_uuid());
@@ -42,8 +28,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> MereHost<B> {
         self.refresh_resident().await
     }
 
-    /// Store new settings and the matching residency policy in one atomic write,
-    /// then rebuild the reader. Only the admitted host of a session may.
     pub async fn set_resident_settings(
         &mut self,
         settings: ResidentSettings,
@@ -53,8 +37,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> MereHost<B> {
         }
         settings.validate()?;
         let store = self.graph_session.resident_store();
-        // A reader needs a publication. The first one bootstraps from the
-        // session's own checkpoint; every later one rides an accepted edit.
         if !store.is_published().await? {
             self.graph_session.publish_resident_checkpoint().await?;
         }
@@ -78,8 +60,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> MereHost<B> {
         self.refresh_resident().await
     }
 
-    /// Replace one pane's roots (its authored roster and transient focus). The
-    /// roster is kept whole even for members that are not resident.
     pub async fn set_pane_roots(
         &mut self,
         pane: ViewKey,
@@ -89,13 +69,11 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> MereHost<B> {
         self.refresh_resident().await
     }
 
-    /// Release one pane's roots; roots another pane or a pin still needs stay.
     pub async fn close_pane_roots(&mut self, pane: &ViewKey) -> Result<(), MereHostError> {
         self.resident_view.roots.close_pane(pane);
         self.refresh_resident().await
     }
 
-    /// The graph's explicit pins, as roots.
     pub async fn set_resident_pins(
         &mut self,
         pins: std::collections::BTreeSet<GraphAddress>,
@@ -104,8 +82,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> MereHost<B> {
         self.refresh_resident().await
     }
 
-    /// Bring the reader in line with the settings and the union of roots. A Full
-    /// policy keeps no reader: the complete writer is the presentation.
     pub async fn refresh_resident(&mut self) -> Result<(), MereHostError> {
         let view = &mut self.resident_view;
         if view.settings.policy == ResidencyPolicy::Full {
@@ -193,10 +169,8 @@ mod tests {
             let backend = MemoryBackend::new();
             let mut host = host_on(&backend, true);
             six_nodes(&mut host).await;
-            // The compatibility setting presents the complete writer.
             assert_eq!(host.presentation_graph().node_count(), 6);
             host.set_resident_settings(neighborhood(0)).await.unwrap();
-            // Scoped, but no pane has rooted anything yet.
             assert_eq!(host.presentation_graph().node_count(), 0);
             assert_eq!(host.graph().node_count(), 6, "graph() stays Full");
             let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
@@ -228,7 +202,6 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(host.presentation_graph().node_count(), 4);
-            // Closing a pane releases only what no one else needs.
             host.close_pane_roots(&pane("second")).await.unwrap();
             assert_eq!(
                 host.presentation_graph().node_count(),
@@ -237,7 +210,6 @@ mod tests {
             );
             host.close_pane_roots(&pane("first")).await.unwrap();
             assert_eq!(host.presentation_graph().node_count(), 1, "the pin alone");
-            // Full clears the limit and presents the writer again.
             host.set_resident_settings(ResidentSettings::default())
                 .await
                 .unwrap();
@@ -273,7 +245,6 @@ mod tests {
             assert_eq!(reopened.resident_settings(), &ResidentSettings::default());
             reopened.load_resident_settings().await.unwrap();
             assert_eq!(reopened.resident_settings(), &tuned);
-            // The residency policy the reader opens with is the stored one.
             assert_eq!(
                 host.resident_view.reader.as_ref().unwrap().policy(),
                 ResidencyPolicy::Neighborhood { hops: 1 }

@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Stable-id graph-delta capture/replay helpers.
-//!
-//! This records the graph mutations that already have stable-id replay forms in
-//! [`super::apply::GraphDelta`]: add/remove node, assert/retract relation,
-//! traversal append, media writes, navigation chronology/history mutations, the
-//! lighter per-node content/presentation setters, semantic-predicate edge
-//! writes, the node-enrichment setters, import-record truth, and deterministic
-//! frame/history state setters. The broader content-mutation lane still stays
-//! separate until those writes grow stable-id replay forms of their own.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -49,7 +33,6 @@ mod decay_compat_tests;
 #[cfg(test)]
 mod replay_outcome_tests;
 
-/// The stable-id, serializable mirror of the replayable graph deltas.
 #[derive(
     Debug, Clone, PartialEq, Archive, Serialize, Deserialize, serde::Serialize, serde::Deserialize,
 )]
@@ -59,9 +42,6 @@ pub enum CapturedDelta {
         url: String,
         position: [f32; 2],
     },
-    /// A non-semantic surface relation by IRI. Entries written before L7
-    /// name it as `assertion`, by family and sub-kind: the alias routes them
-    /// to the claim's reader, which refuses them by name (long-runs D82).
     ReplayAssertRelationByIds {
         from_id: String,
         to_id: String,
@@ -76,9 +56,6 @@ pub enum CapturedDelta {
         to_id: String,
         selector: RelationSelector,
     },
-    /// A recorded traversal event, with the id minted at record time and the
-    /// asserter IRI of its recorder and its browsing session (engine-split
-    /// D195, D198, D202). Entries written before these fields do not read.
     ReplayAppendTraversalByIds {
         from_id: String,
         to_id: String,
@@ -101,14 +78,6 @@ pub enum CapturedDelta {
         role: ImageRole,
         image: ImageRef,
     },
-    // --- Pre-phase-2 inline imagery: readable, never written ---------------
-    //
-    // Journals recorded before the node-image externalization carry raw bytes
-    // in these. They are kept so an existing journal still deserializes and
-    // replays; `replay` gives `Replay::Skip` for them, so the pixels are
-    // dropped rather than restored. That is deliberate: a preview is
-    // experience, not truth, and the next capture re-deposits it. Nothing
-    // emits these variants any more.
     ReplaySetNodeThumbnailById {
         node_id: String,
         png_bytes: Vec<u8>,
@@ -243,8 +212,6 @@ pub enum CapturedDelta {
     ReplaySetImportRecords {
         import_records: Vec<ImportRecord>,
     },
-    /// Every relation from one node to another, in persisted form: undo's
-    /// exact edge write.
     ReplaySetEdgesByIds {
         from_id: String,
         to_id: String,
@@ -260,7 +227,6 @@ pub enum CapturedDelta {
     ReplayRetireFieldById {
         field_id: String,
     },
-    /// A field removed outright: undo's inverse of adding one.
     ReplayRemoveFieldById {
         field_id: String,
     },
@@ -277,7 +243,6 @@ pub enum CapturedDelta {
     ReplayRetractCouplingById {
         coupling_id: String,
     },
-    /// Appended last; journal entries are tagged by name (engine split D242).
     ReplaySetNodeContentById {
         node_id: String,
         content: Option<[u8; 32]>,
@@ -298,11 +263,6 @@ pub enum CapturedDelta {
 }
 
 impl CapturedDelta {
-    /// What this captured record replays as, with `author` the asserter of
-    /// the relations it asserts (its journal entry's author): the
-    /// graph-kernel delta it folds back into, an explicit skip (pre-phase-2
-    /// inline imagery, which has no live equivalent), or a malformed record.
-    /// The one place these are told apart.
     pub fn replay_as(&self, author: &super::Author) -> Replay {
         let asserter_iri = author.asserter_iri();
         Replay::Apply(match self {
@@ -371,9 +331,6 @@ impl CapturedDelta {
                 role: *role,
                 image: *image,
             },
-            // Legacy inline imagery has no live delta to fold into: the kernel
-            // cannot store a blob (that is async, and the store's job), so the
-            // bytes are dropped and the preview regenerates on next capture.
             Self::ReplaySetNodeThumbnailById { .. } | Self::ReplaySetNodeFaviconById { .. } => {
                 return Replay::Skip;
             },
@@ -655,7 +612,6 @@ impl CapturedDelta {
 }
 
 impl CapturedDelta {
-    /// The journal form of a recorded traversal event.
     pub fn replay_append_traversal(from_id: Uuid, to_id: Uuid, traversal: &Traversal) -> Self {
         Self::ReplayAppendTraversalByIds {
             from_id: from_id.to_string(),
@@ -795,7 +751,6 @@ pub(crate) fn coupling_from_persisted(pcoupling: &PersistedCoupling) -> Option<C
     ))
 }
 
-/// Cheap live counts for the graph's arena-like tables, surfaced in Apparatus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct GraphTableStats {
     pub node_count: usize,
@@ -809,7 +764,6 @@ pub struct GraphTableStats {
 }
 
 impl Graph {
-    /// Cheap live counts for the graph's kernel-owned tables.
     pub fn table_stats(&self) -> GraphTableStats {
         GraphTableStats {
             node_count: self.node_count(),
@@ -824,7 +778,6 @@ impl Graph {
     }
 }
 
-/// Replay a captured-delta stream against an empty graph.
 pub fn replay_captured_deltas<I>(deltas: I) -> Graph
 where
     I: IntoIterator<Item = CapturedDelta>,
@@ -834,23 +787,10 @@ where
     graph
 }
 
-/// Replay a captured-delta stream against an existing graph, advancing it in
-/// place. The incremental twin of [`replay_captured_deltas`]: materialize a
-/// checkpoint (a `GraphSnapshot`), then apply only the journal entries recorded
-/// after it. Live editing and replay both funnel through `apply_graph_delta`, so a
-/// replayed graph cannot diverge from the one the edits were captured from — the
-/// edit-spine invariant. (See `graph/journal.rs`.)
-///
-/// Replay records nothing, to the graph's recorder or the thread's hook: the
-/// entries replayed are already history, not new edits.
 pub fn replay_captured_deltas_onto<I>(graph: &mut Graph, deltas: I)
 where
     I: IntoIterator<Item = CapturedDelta>,
 {
-    // A refused or malformed entry is dropped and replay goes on; scratch
-    // replays over merge candidates accept that. Where the entries are the authority, use the
-    // checked twin.
-    // The graph's own write author asserts what the entries assert.
     let author = graph.write_author().clone();
     let _ = replay_outcomes_onto(
         graph,
@@ -859,9 +799,6 @@ where
     );
 }
 
-/// [`replay_captured_deltas_onto`], reporting the first entry the graph refuses
-/// or that is malformed instead of dropping it. The graph holds the entries
-/// before it. An explicit skip is never a refusal.
 pub fn replay_captured_deltas_onto_checked<I>(
     graph: &mut Graph,
     deltas: I,
@@ -877,8 +814,6 @@ where
     )
 }
 
-/// Quiet replay with `author` asserting what the entries assert. Exact
-/// statement captures retain their original attributed source.
 pub fn replay_captured_deltas_as_onto<I>(graph: &mut Graph, author: &super::Author, deltas: I)
 where
     I: IntoIterator<Item = CapturedDelta>,
@@ -890,8 +825,6 @@ where
     );
 }
 
-/// Attribution outlives a handle's removal so an undo keeps its original source:
-/// what a kernel replay carries from entry to entry (engine split D251).
 #[derive(Clone)]
 pub struct ReplayAttribution(BTreeMap<String, String>);
 
@@ -995,10 +928,8 @@ impl ReplayAttribution {
     }
 }
 
-/// A replayed entry the graph refused (the engine's, D251).
 pub(crate) use mere::session::ReplayRefused;
 
-/// What a replay does with an entry the graph refuses (the engine's, D251).
 pub(crate) use mere::session::OnRefusal;
 
 pub(crate) fn replay_attributed_deltas_onto<'a, I>(
@@ -1054,12 +985,8 @@ fn replay_quietly<R>(graph: &mut Graph, edit: impl FnOnce(&mut Graph) -> R) -> R
 
 type CaptureHook = dyn Fn(&CapturedDelta) + Send + Sync + 'static;
 
-/// Where a graph that opted in sends its own captured deltas: see
-/// [`Graph::set_recorder`].
 pub type DeltaRecorder = Arc<CaptureHook>;
 
-/// A graph's recorder. A clone starts without one, so a scratch copy of a
-/// session's graph never writes into that session's journal.
 #[derive(Default)]
 pub(crate) struct Recorder(pub(crate) Option<DeltaRecorder>);
 
@@ -1073,13 +1000,10 @@ thread_local! {
     static CAPTURE_HOOK: RefCell<Option<Arc<CaptureHook>>> = RefCell::new(None);
 }
 
-/// Install or clear the current thread's graph-delta capture hook.
 pub fn set_captured_delta_hook(hook: Option<Arc<CaptureHook>>) {
     CAPTURE_HOOK.with(|slot| *slot.borrow_mut() = hook);
 }
 
-/// Clears the thread's capture hook for a replay and puts it back after,
-/// even if the replay panics.
 struct QuietThread(Option<Arc<CaptureHook>>);
 
 impl QuietThread {
@@ -1095,16 +1019,12 @@ impl Drop for QuietThread {
     }
 }
 
-/// Run a candidate edit with only its own graph recorder. The legacy thread
-/// observer is restored on return or panic; rejected candidates cannot reach it.
 pub fn with_isolated_capture<R>(edit: impl FnOnce() -> R) -> R {
     let _quiet = QuietThread::begin();
     edit()
 }
 
 impl Graph {
-    /// Emit a delta this graph just applied: to its own recorder, if it opted
-    /// in, and to the thread's hook.
     pub(crate) fn record_delta(&self, delta: &CapturedDelta) {
         if let Some(recorder) = &self.recorder.0 {
             recorder(delta);
@@ -1136,7 +1056,6 @@ mod tests {
         Point2D::new(x, y)
     }
 
-    /// A delta through the journal envelope's name-tagged encoding (D242).
     fn by_name(delta: &CapturedDelta) -> CapturedDelta {
         let json = serde_json::to_vec(&mere::model::JournalDelta::from(delta.clone())).unwrap();
         serde_json::from_slice::<mere::model::JournalDelta<CapturedDelta>>(&json)
@@ -1358,9 +1277,6 @@ mod tests {
         assert_eq!(restored, delta);
     }
 
-    /// A journal written before the node-image externalization must still
-    /// decode — losing the ability to read an existing journal would be a
-    /// far worse failure than losing a regenerable preview.
     #[test]
     fn a_legacy_inline_image_record_still_decodes_and_is_skipped_on_replay() {
         let delta = CapturedDelta::ReplaySetNodeThumbnailById {
@@ -1757,11 +1673,6 @@ mod tests {
         assert!(graph.get_node_by_id(a_id).is_some());
         assert!(graph.get_node_by_id(b_id).is_some());
         assert!(graph.get_node_by_id(c_id).is_some());
-        // Four rows over two edges: a->b carries Containment + Traversal +
-        // the open predicate set by `ReplaySetEdgeSemanticPredicateByIds`,
-        // and b->c is an open-predicate-only edge. Open-predicate
-        // statements emit open-predicate rows since the
-        // 2026-09-12 Q1 ruling (previously invisible to `relations()`).
         assert_eq!(graph.relations().count(), 4);
         assert_eq!(graph.relations().filter(|r| r.kind.is_open()).count(), 2);
         let from = graph.get_node_key_by_id(a_id).expect("from key");
@@ -2101,8 +2012,6 @@ mod tests {
                 body: Some("body".into()),
             },
         );
-        // Creating a node stamps its visit time, and a touch records only when
-        // the millisecond has moved on, which this test can otherwise outrun.
         std::thread::sleep(std::time::Duration::from_millis(2));
         let _ = crate::graph::apply::apply_graph_delta(
             &mut graph,
@@ -2412,9 +2321,6 @@ mod tests {
         set_captured_delta_hook(None);
 
         let captured = captured.lock().expect("capture sink");
-        // What replay would otherwise read from the clock or mint again rides
-        // beside the edits: each new node's visit stamp, and the exact edge
-        // after each semantic edit. Set those aside, then check the edits.
         let stamps = captured
             .windows(2)
             .filter(|pair| {

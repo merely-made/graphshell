@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::{ApplyOutcome, DiffError, EngineRevision, Revision, SceneEpoch};
 use sceno::{
@@ -18,7 +12,6 @@ fn engine(cursor: u64) -> EngineRevision {
     }
 }
 
-/// `count` items in a row, each related to the next, as a dense build.
 fn built(revision: u64, count: usize, shift: f32) -> SceneSnapshot {
     let mut scene = Scene::new();
     for i in 0..count {
@@ -83,7 +76,6 @@ fn a_shorter_build_tombstones_the_slots_it_no_longer_reaches() {
     assert!(held.tables.items[3].is_none() && held.tables.items[4].is_none());
     assert_eq!(held.tables.items[..3], next.tables.items[..]);
     assert_eq!(held.active_item_count(), 3);
-    // Growing again would fill a tombstone, which a diff cannot say.
     assert!(held.diff_to(&built(3, 5, 0.0)).is_none());
     assert!(held.diff_to(&built(3, 3, 1.0)).is_some());
 }

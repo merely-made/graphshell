@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Conformance of the domain registry (cycle breaks P1b) over fixture
-//! domains: what `MereRoutes::with_registry` installs, what `serve` refuses
-//! and how, and the typed pending refusal of the authorities not yet built.
-
 use std::sync::Arc;
 
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
@@ -38,7 +28,6 @@ fn permissive(domain: &str) -> DomainRegistration {
     )
 }
 
-/// A routes value over a temporary reservoir with `domains` ensured.
 async fn routes_with(
     domains: &[&str],
     registry: impl FnOnce(PersonaId) -> DomainRegistry,
@@ -84,8 +73,6 @@ fn mere_defaults_install_personal_facts_and_reserve_divination() {
     let defaults = DomainRegistry::mere_defaults(persona());
     assert_eq!(defaults.domains(), ["personal-facts"]);
     assert_eq!(defaults.get("personal-facts").unwrap().authority.kind(), "graph");
-    // Divination is an application's: reserved, not registered. Its authority arrives as
-    // an approved guest (`tests/authority_guest.rs`), never as code Mere links.
     assert!(defaults.get("divination").is_none());
     let root = tempfile::tempdir().unwrap();
     let store = GuestStore::at(root.path(), persona());

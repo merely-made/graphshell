@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// Runs the projection guest on the JavaScript engine's own wasm support and
-// compares its transcript with the native reference (guest runtime plan, P1).
-//
-// The guest is the component converted to modules; its imports are served by
-// the fixture server, which is Rust compiled to wasm. `load(path)` returns
-// the bytes of a file beside this one, so a page and Node share this module.
-
 import initHost, { FixtureHost } from './host/guest_runtime_web_host.js';
 import { instantiate } from './projection/projection.js';
 import * as wasi from './wasi-stubs.js';
@@ -19,7 +6,6 @@ const HOST_MODULE = 'host/guest_runtime_web_host_bg.wasm';
 const GUEST_DIR = 'projection/';
 const REFERENCE = 'reference.json';
 
-/** The import object the glue expects for `mere:script/projection-session`. */
 function sessionImports(host) {
   class Session {
     constructor(handle) {
@@ -49,7 +35,6 @@ function sessionImports(host) {
     waitNotice() {
       return host.waitNotice(this.handle);
     }
-    // The guest dropped its handle: tell the server, as the native host does.
     [Symbol.dispose]() {
       host.dropSession(this.handle);
     }
@@ -64,7 +49,6 @@ function sessionImports(host) {
   };
 }
 
-/** Index of the first call whose name or outcome differs, or -1. */
 function firstDifference(got, want) {
   const length = Math.max(got.length, want.length);
   for (let i = 0; i < length; i += 1) {
@@ -73,13 +57,8 @@ function firstDifference(got, want) {
   return -1;
 }
 
-/** The call whose reference outcome the control run alters. */
 export const CONTROL_CALL = 3;
 
-/**
- * `control` alters one reference outcome first, so a run that still reports
- * equality shows the comparison is not looking.
- */
 export async function runProjection(load, { control = false } = {}) {
   await initHost({ module_or_path: await load(HOST_MODULE) });
   const host = new FixtureHost();

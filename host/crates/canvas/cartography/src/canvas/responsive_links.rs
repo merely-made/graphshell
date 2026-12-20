@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//!
-//! View-local responsive link-path inputs for the ordinary graph canvas.
-//!
-//! Source readings remain canonical graph readings. Numen supplies only
-//! temporary sampled geometry; it does not change graph identity or physics.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -34,8 +23,6 @@ pub struct LinkPathResponse {
     pub selected_fields: Vec<FieldId>,
     pub compatible_links: Vec<LinkKey>,
     pub field_strength: f32,
-    /// An explicitly view-local field AST. Its label and construction belong
-    /// to the host; this never becomes graph truth.
     pub view_field: Option<Arc<fieldbook::field_ast::VectorField>>,
     pub config: ResponsivePathConfig,
 }
@@ -92,15 +79,12 @@ pub struct EvaluatedLinkPath {
     pub displayed_to: uuid::Uuid,
     pub stratum: LinkStratum,
     pub points: Vec<(f32, f32)>,
-    /// False for resting geometry (including self-link arches and refusals).
     pub responsive: bool,
     pub source: LinkSource,
     pub buckets: Vec<LinkPathSourceRef>,
 }
 
 impl EvaluatedLinkPath {
-    /// Maximum perpendicular distance from this emitted path's endpoint chord,
-    /// in world units. A geometry observation, independent of endpoint forces.
     pub fn max_bend(&self) -> f32 {
         let points = &self.points;
         let (Some(first), Some(last)) = (points.first(), points.last()) else {
@@ -125,8 +109,6 @@ pub struct LinkPathResponseReport {
     pub responsive_paths: usize,
     pub ineligible_self_links: usize,
     pub excluded_endpoints: usize,
-    /// Evaluated paths kept at rest, or self arches reduced to a finite stem
-    /// foot, because their bodies cannot be safely attached.
     pub presentation_fallbacks: usize,
 }
 
@@ -169,8 +151,6 @@ impl Canvas {
         )
     }
 
-    /// Current evaluated paths for host inspection. This always reads the
-    /// current graph, view positions, and hide state; no paths are cached.
     pub fn visible_link_paths(&self) -> Vec<EvaluatedLinkPath> {
         self.link_path_response_report().paths
     }
@@ -252,8 +232,6 @@ fn evaluate_canvas(
             .and_then(|id| canvas.graph.get_node_key_by_id(id))
             .is_some_and(node_eligible)
     };
-    // Filter before cloning provenance: offscreen/self appearances are not
-    // evaluator inputs, and empty pairs must not consume its reading budget.
     let eligible_readings: Vec<_> = readings
         .iter()
         .filter_map(|reading| {
@@ -299,8 +277,6 @@ fn evaluate_canvas(
         };
         selected_vectors.push(vector);
     }
-    // Sample references are dependencies, not implicit global inputs. Validate
-    // them with Numen's AST limits before building its registry.
     let dependency_ids = if settings.field_response {
         let mut roots = selected_vectors.clone();
         if let Some(vector) = settings.view_field.as_deref() {
@@ -391,9 +367,6 @@ fn evaluate_canvas(
         Err(error) => return refused(outcome, LinkPathFailure::Adapter(format!("{error:?}"))),
     };
 
-    // Numen preserves input order and the adapter creates these handles together.
-    // Resolve each appearance once and move its final geometry into the segment
-    // used by paint, picking and (only when requested) the source report.
     let segment_index: HashMap<_, _> = segments
         .iter()
         .enumerate()

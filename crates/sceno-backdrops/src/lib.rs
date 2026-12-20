@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Portable, disclosed-data scenes. Sources supply scansion, instrument
-//! positions and coverage contours; this crate supplies geometry, never
-//! analysis, radio prediction, persistence or application authority.
-
 pub mod template;
 
 mod span;
@@ -29,7 +19,6 @@ const MAX_MARKS: usize = 8192;
 #[serde(deny_unknown_fields)]
 pub struct SceneInput {
     pub version: u16,
-    /// Provenance of the disclosed reading and its environmental guides.
     pub source: SourceRef,
     pub revision: String,
     pub title: String,
@@ -54,7 +43,6 @@ pub enum SceneFacts {
 #[serde(deny_unknown_fields)]
 pub struct MetreGrid {
     pub feet: u16,
-    /// Two for binary feet; sources may disclose other templates explicitly.
     #[serde(default = "binary_foot", skip_serializing_if = "is_binary_foot")]
     pub positions_per_foot: u16,
     pub lines: Vec<VerseLine>,
@@ -93,14 +81,9 @@ pub struct VerseLine {
     pub source: SourceRef,
     pub text: String,
     pub syllables: Vec<Syllable>,
-    /// Omitted: legacy ordinal alignment. Present: one explicit placement (or
-    /// unplaced value) per source syllable, independent of candidate stress.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alignment: Option<Vec<Option<Span>>>,
-    /// The template's expected group, independently of the observed tail.
     pub rhyme_group: Option<String>,
-    /// Supplied by the source's pronunciation/scansion adapter, never inferred
-    /// from spelling here. Unknown tails do not establish a rhyme.
     pub rhyme_tail: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -108,8 +91,6 @@ pub struct VerseLine {
 pub struct Syllable {
     pub text: String,
     pub stressed: bool,
-    /// False when the source supplied a syllable but no stress judgment.
-    /// Legacy records keep their historical known-stress interpretation.
     #[serde(default = "stress_is_known", skip_serializing_if = "is_true")]
     pub stress_known: bool,
 }
@@ -124,7 +105,6 @@ fn is_true(value: &bool) -> bool {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fretboard {
-    /// Highest displayed string first. No guitar-specific tuning is assumed.
     pub strings: Vec<TunedString>,
     pub frets: u16,
     pub positions: Vec<FrettedPosition>,
@@ -139,7 +119,6 @@ pub struct TunedString {
 #[serde(deny_unknown_fields)]
 pub struct FrettedPosition {
     pub key: String,
-    /// Several positions can point at the same pitch-class resource.
     pub source: SourceRef,
     pub string_index: u16,
     pub fret: u16,
@@ -159,8 +138,6 @@ pub enum ToneRole {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TerrainCoverage {
-    /// All coordinates and contours use this source's own plane. This is not
-    /// a geographic projection and never fabricates a location or a scale.
     pub extent: Size2,
     pub contours: Vec<Vec<Vec2>>,
     pub devices: Vec<RadioDevice>,
@@ -184,7 +161,6 @@ pub struct Coverage {
     pub device: String,
     pub tier: CoverageTier,
     pub contour: Vec<Vec2>,
-    /// The host must disclose the basis, including illustrative data.
     pub basis: String,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,7 +185,6 @@ pub enum LinkKind {
     Derived,
 }
 
-/// A renderer role, distinct from the source identity and the scene geometry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MarkRole {
@@ -229,8 +204,6 @@ pub struct Mark {
     pub detail: String,
     pub role: MarkRole,
     pub selectable: bool,
-    /// A label baseline in scene coordinates; `None` uses the source's
-    /// accessible reading only. A remote viewer needs no source lookup.
     pub label_at: Option<Vec2>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -260,8 +233,6 @@ pub struct Unplaced {
     pub reason: String,
 }
 
-/// Geometry plus its presentation readings, analogous to CompiledProjection's
-/// labels. Export this whole value; a bare Scene does not carry label strings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BackdropScene {
     pub version: u16,
@@ -338,8 +309,6 @@ fn unique<'a>(keys: impl Iterator<Item = &'a str>, path: &str) -> Result<(), Sce
     Ok(())
 }
 
-// Core Sceno records keep their existing permissive stored-format serde.
-// This disclosed-input boundary is strict, including those nested records.
 pub fn strict_core_records(
     value: &serde_json::Value,
     path: &str,

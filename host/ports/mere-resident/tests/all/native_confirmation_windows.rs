@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The text Djinn's real Windows confirmations put in front of the owner, read
-//! back from the box itself. The boxes open on a desktop of their own, so
-//! nothing appears on the owner's screen and nothing of theirs is touched.
 #![cfg(windows)]
 
 use std::process::Command;
@@ -32,12 +23,8 @@ use windows::core::{BOOL, HSTRING};
 
 const NOTICE: &str = "INVALID";
 
-/// Set in the process a box test runs its body in.
 const CHILD: &str = "DJINN_CONFIRMATION_TEST_CHILD";
 
-/// Run `test` again in a process of its own and wait at most `limit` for it. A
-/// box can stick inside Windows with this process's threads waiting on it, where
-/// no timeout here could fail the test; a child can be ended.
 fn run_apart(test: &str, limit: Duration) -> Result<(), String> {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("output");
@@ -64,13 +51,11 @@ fn run_apart(test: &str, limit: Duration) -> Result<(), String> {
     let said = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
     match status {
         None => Err(format!("{test} was ended after {limit:?}:\n{said}")),
-        // A name that matches no test passes with none run.
         Some(status) if status.success() && said.contains("1 passed") => Ok(()),
         Some(status) => Err(format!("{test}: {status}\n{said}")),
     }
 }
 
-/// Whether this is the parent, which has then run `test` in its child.
 fn parent_of(test: &str) -> bool {
     if std::env::var(CHILD).as_deref() == Ok(test) {
         return false;
@@ -97,7 +82,6 @@ fn a_child_that_never_ends() {
     }
 }
 
-/// One box as it stood on the desktop.
 #[derive(Debug)]
 struct Seen {
     title: String,
@@ -108,41 +92,34 @@ struct Seen {
 
 fn text_of(window: HWND) -> String {
     let mut text = vec![0u16; 16 * 1024];
-    // SAFETY: the buffer outlives the call and its length is passed.
     let read = unsafe { GetWindowTextW(window, &mut text) };
     String::from_utf16_lossy(&text[..usize::try_from(read).unwrap_or(0)])
 }
 
 fn class_of(window: HWND) -> String {
     let mut name = [0u16; 64];
-    // SAFETY: as above.
     let read = unsafe { GetClassNameW(window, &mut name) };
     String::from_utf16_lossy(&name[..usize::try_from(read).unwrap_or(0)])
 }
 
 unsafe extern "system" fn collect(window: HWND, found: LPARAM) -> BOOL {
-    // SAFETY: `found` is the Vec the enumerating call below lent for its length.
     unsafe { (*(found.0 as *mut Vec<HWND>)).push(window) };
     true.into()
 }
 
 fn rect(window: HWND) -> RECT {
     let mut rect = RECT::default();
-    // SAFETY: the rectangle outlives the call.
     let _ = unsafe { GetWindowRect(window, &mut rect) };
     rect
 }
 
-/// The box on `desktop`, once its text is there.
 fn find(desktop: HDESK) -> Option<(HWND, Seen)> {
     let mut windows: Vec<HWND> = Vec::new();
-    // SAFETY: the Vec outlives both enumerations, which run to completion here.
     unsafe {
         let _ = EnumDesktopWindows(Some(desktop), Some(collect), LPARAM(&raw mut windows as isize));
     }
     let window = windows.into_iter().find(|window| class_of(*window) == "#32770")?;
     let mut children: Vec<HWND> = Vec::new();
-    // SAFETY: as above.
     unsafe {
         let _ = EnumChildWindows(Some(window), Some(collect), LPARAM(&raw mut children as isize));
     }
@@ -158,16 +135,12 @@ fn find(desktop: HDESK) -> Option<(HWND, Seen)> {
     Some((window, seen))
 }
 
-/// Run `ask` with its box on a private desktop, press `button`, and return the
-/// answer with the box as it stood; `None` when `ask` returned without one.
 fn on_private_desktop<T: Send>(
     button: MESSAGEBOX_RESULT,
     ask: impl FnOnce() -> T + Send,
 ) -> (T, Option<Seen>) {
     let name = HSTRING::from(format!("djinn-confirmation-{}", uuid::Uuid::new_v4()));
     const GENERIC_ALL: u32 = 0x1000_0000;
-    // SAFETY: the name outlives the call; the desktop is closed below, after
-    // the thread that used it has ended.
     let desktop = unsafe {
         CreateDesktopW(&name, None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL, None)
     }
@@ -175,11 +148,7 @@ fn on_private_desktop<T: Send>(
     let handle = desktop.0 as isize;
     let result = std::thread::scope(|scope| {
         let asking = scope.spawn(move || {
-            // SAFETY: this new thread owns no window or hook.
             unsafe { SetThreadDesktop(HDESK(handle as *mut _)) }.expect("the thread's desktop");
-            // Windows' text services can hold a box on a private desktop for half
-            // a minute or for good; without them it answers at once.
-            // SAFETY: this thread, before its first window.
             assert!(unsafe { ImmDisableIME(0) }.as_bool(), "text services off");
             ask()
         });
@@ -188,7 +157,6 @@ fn on_private_desktop<T: Send>(
         while !asking.is_finished() {
             if let Some((window, found)) = find(desktop) {
                 seen = Some(found);
-                // SAFETY: a message to this test's own box.
                 unsafe {
                     let _ = PostMessageW(
                         Some(window),
@@ -203,13 +171,10 @@ fn on_private_desktop<T: Send>(
         }
         (asking.join().expect("the asking thread"), seen)
     });
-    // SAFETY: no thread uses the desktop any more.
     let _ = unsafe { CloseDesktop(desktop) };
     result
 }
 
-/// A declaration whose every name is the application's attempt to blank,
-/// break out of or reword the box.
 fn hostile() -> AppDeclaration {
     AppDeclaration {
         routes: vec![
@@ -262,7 +227,6 @@ fn the_owner_reads_what_an_application_asks_for() {
     );
     assert_eq!(OwnerSettings::load(&settings).unwrap().refused_applications, vec![app]);
 
-    // A program the door identified is named by its path.
     let peer = peer_facts::Peer::Windows {
         sid: "S-1".into(),
         pid: 7,
@@ -298,7 +262,6 @@ fn a_request_too_long_to_show_is_refused_and_not_remembered() {
     assert!(seen.is_none(), "{seen:?}");
     assert!(!settings.exists(), "no answer was given, so none is kept");
 
-    // So is a program at a path too long to show: it is not cut.
     let peer = peer_facts::Peer::Windows {
         sid: "S-1".into(),
         pid: 7,
@@ -311,13 +274,11 @@ fn a_request_too_long_to_show_is_refused_and_not_remembered() {
     assert!(!settings.exists(), "no answer was given, so none is kept");
 }
 
-/// How large a box its text makes, for choosing the limits in `identity_ui`.
 #[test]
 #[ignore = "a measurement: prints box and label sizes for several message lengths"]
 fn measure_box_sizes() {
     use light_file_dialog::dialog::MessageBox;
     let word = |n: usize| "w".repeat(n);
-    // The widest letters, in one long line among short ones.
     let wide = |lines: usize, n: usize| format!("{}{}", "line
 ".repeat(lines - 1), "W".repeat(n));
     let cases = [

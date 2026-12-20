@@ -1,4 +1,3 @@
-# Native Canvas and bounded Cambium Swatch over one production fold set.
 assert snap folds == 0
 assert snap swatch_nodes == 5
 capture expanded

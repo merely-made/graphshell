@@ -1,7 +1,3 @@
-# The shipped document-core guest (transplanted from the P0/P1 probe). Standalone
-# with its own `[workspace]` and Rust 1.98.1 pin. Built to wasm32-wasip2;
-# the host test loads the
-# resulting component.
 [workspace]
 
 [package]
@@ -16,8 +12,6 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-# std build: on wasip2 this also imports the WASI world, so the host grants the
-# WASI floor. A no_std minimal-cap guest is a later tightening (plan §10.4).
 wit-bindgen = { version = "0.64", features = ["async"] }
 futures = { version = "0.3", default-features = false, features = ["async-await", "std"] }
 

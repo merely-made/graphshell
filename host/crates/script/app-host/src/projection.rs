@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Projection sessions to and from component guests (capability door C0, hosting contract
-//! R7).
-//!
-//! [`ProjectionGuest`] hosts a component that exports `projection-session`: a
-//! `projection-provider`, or a `projection-relay` given the session it re-offers. It is a
-//! [`SessionCalls`], so `WitCarrier::new(guest)` is a carrier like any other and a consumer
-//! cannot tell a guest from a native provider.
-//!
-//! [`Imports`] and [`link`] are the other side: they serve a native session, usually a
-//! [`WitServer`], to a component that imports one. A [`relay`](graphshell_endpoint::relay)
-//! served there gives the component several guests to mount, native or component, each on
-//! its own carrier.
-
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -29,7 +10,6 @@ use tokio::sync::oneshot;
 use wasmtime::Engine;
 use wasmtime::component::{Accessor, HasSelf, Linker, Resource, ResourceAny, ResourceTable};
 
-/// The host's record of a session a guest opened through its import.
 pub struct SessionRep(Session);
 
 mod relay {
@@ -42,22 +22,14 @@ mod relay {
     });
 }
 
-/// The generated imports, for a world of the caller's own to name in bindgen's `with`: the
-/// session, and the interfaces its values come from.
 pub use relay::mere::script::{projection_session as session, projections, scenes, scores};
 use session as ps;
 
 graphshell_endpoint::cross_session_values!(relay::mere::script);
 
-/// How a projection guest is run.
 #[derive(Clone, Copy, Debug)]
 pub struct Terms {
-    /// What each call may spend.
     pub budget: Budget,
-    /// How long a call to the guest's `wait-notice` may wait. It replaces the budget's
-    /// deadline for that call alone; the fuel still holds. A guest still waiting at the
-    /// limit is spent, and its carrier reports a disconnect. It does not bound
-    /// [`SessionCalls::poll_wait`], whose caller can stop polling.
     pub notice_wait: Duration,
 }
 
@@ -70,11 +42,8 @@ impl Default for Terms {
     }
 }
 
-/// The session a guest is served: the generated handler, usually a
-/// [`WitServer`](wit::WitServer).
 pub type Service = Box<dyn Handler + Send>;
 
-/// The session served to one guest, and the handles it holds.
 pub struct Imports {
     service: Option<Service>,
     table: ResourceTable,
@@ -106,11 +75,6 @@ impl Imports {
     }
 }
 
-/// Serve `projection-session` to a guest whose host data holds an [`Imports`].
-///
-/// # Errors
-///
-/// It is already linked.
 pub fn link<T: AsMut<Imports> + Send + 'static>(
     linker: &mut Linker<Guest<T>>,
 ) -> wasmtime::Result<()> {
@@ -161,7 +125,6 @@ impl ps::Host for Imports {
 }
 
 impl<T: Send + 'static> ps::HostSessionWithStore<T> for HasSelf<Imports> {
-    /// The store is free between polls, so the guest's other calls go on.
     async fn wait_notice(
         accessor: &Accessor<T, Self>,
         s: Served,
@@ -248,13 +211,11 @@ impl ps::HostSession for Imports {
     }
 }
 
-/// A `wait-notice` under way in the guest, and where its answer goes.
 struct Waiting {
     session: ResourceAny,
     answer: oneshot::Receiver<wasmtime::Result<Result<ps::Notice, ps::Failure>>>,
 }
 
-/// A live component that serves projection sessions.
 pub struct ProjectionGuest {
     store: GuestStore<Imports>,
     bindings: Arc<relay::ProjectionRelay>,
@@ -263,13 +224,6 @@ pub struct ProjectionGuest {
 }
 
 impl ProjectionGuest {
-    /// Instantiate a provider from the exact bytes supplied. `mounts` is the session a
-    /// relay re-offers; without it a component that imports one does not instantiate.
-    /// `engine` comes from [`crate::guarded_engine`]; keep a [`crate::Watchdog`] on it.
-    ///
-    /// # Errors
-    ///
-    /// The bytes are not a component of either world, or it failed to start.
     pub fn attach(
         engine: &Engine,
         bytes: &[u8],
@@ -303,7 +257,6 @@ impl ProjectionGuest {
         })
     }
 
-    /// The wait under way on `session`, started if there is none.
     fn waiting(&mut self, session: ResourceAny) -> wasmtime::Result<Waiting> {
         if let Some(at) = self.waiting.iter().position(|w| w.session == session) {
             return Ok(self.waiting.swap_remove(at));
@@ -323,7 +276,6 @@ fn gave_up(_: oneshot::error::RecvError) -> wasmtime::Error {
     wasmtime::format_err!("the wait was dropped")
 }
 
-/// A trap is the component gone: the session cannot go on.
 fn trapped(error: wasmtime::Error) -> Failure {
     Failure::Disconnected(format!(
         "the projection guest stopped: {}",
@@ -460,7 +412,6 @@ impl SessionCalls for ProjectionGuest {
     }
     fn close(&mut self, s: ResourceAny) -> Result<(), Failure> {
         if let Some(at) = self.waiting.iter().position(|w| w.session == s) {
-            // The guest lends the session to its wait, so the wait must return first.
             let mut answer = self.waiting.swap_remove(at).answer;
             let _ = self.suspend(&s);
             let ended = self.store.run(|store| async move {

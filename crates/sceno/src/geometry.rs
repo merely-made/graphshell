@@ -1,18 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Plain 2D geometry primitives.
-//!
-//! Deliberately dependency-free (no euclid, no kernel types): these are the
-//! wire shapes of the scene contract, serde-friendly today and archivable
-//! later. Hosts convert to their own geometry types at the boundary.
-
 use serde::{Deserialize, Serialize};
 
-/// A 2D point or displacement, in the units of whatever space carries it.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Vec2 {
@@ -28,7 +15,6 @@ impl Vec2 {
     }
 }
 
-/// A 2D extent (non-negative by convention; not enforced).
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Size2 {
@@ -42,7 +28,6 @@ impl Size2 {
     }
 }
 
-/// An axis-aligned rectangle: origin is the min corner.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rect {
@@ -55,7 +40,6 @@ impl Rect {
         Self { origin, size }
     }
 
-    /// The rect covering both `self` and `other`.
     pub fn union(self, other: Rect) -> Rect {
         let min_x = self.origin.x.min(other.origin.x);
         let min_y = self.origin.y.min(other.origin.y);
@@ -68,10 +52,6 @@ impl Rect {
     }
 }
 
-/// A 2D similarity transform: uniform scale, then rotation (radians,
-/// counter-clockwise), then translation. Uniform scale keeps footprint
-/// shapes similar under transform; non-uniform scale is a representation
-/// concern, not a placement one.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transform2 {
@@ -100,7 +80,6 @@ impl Transform2 {
         }
     }
 
-    /// Apply to a point: scale, rotate, translate.
     pub fn apply(&self, p: Vec2) -> Vec2 {
         let (sin, cos) = self.rotate.sin_cos();
         let sx = p.x * self.scale;
@@ -111,8 +90,6 @@ impl Transform2 {
         )
     }
 
-    /// The transform equivalent to applying `self` after `inner`
-    /// (`self.then(inner).apply(p) == self.apply(inner.apply(p))`).
     pub fn then(&self, inner: &Transform2) -> Transform2 {
         Transform2 {
             translate: self.apply(inner.translate),
@@ -121,9 +98,6 @@ impl Transform2 {
         }
     }
 
-    /// The transform undoing `self`, for carrying a point in an outer space
-    /// back into a local one (what picking needs). `None` when `scale` is
-    /// zero, which collapses the space and cannot be undone.
     pub fn inverse(&self) -> Option<Transform2> {
         if self.scale == 0.0 || !self.scale.is_finite() {
             return None;
@@ -152,7 +126,6 @@ mod tests {
             scale: 2.0,
             rotate: std::f32::consts::FRAC_PI_2,
         };
-        // (1, 0) scaled -> (2, 0), rotated 90° ccw -> (0, 2), translated -> (10, 2).
         let p = t.apply(Vec2::new(1.0, 0.0));
         assert!((p.x - 10.0).abs() < 1e-5 && (p.y - 2.0).abs() < 1e-5);
     }

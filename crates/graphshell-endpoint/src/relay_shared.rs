@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One relay as both an endpoint and a session gate.
-//!
-//! A server such as `WitServer` holds its endpoint and its gate apart, while a
-//! relay's sessions are both: the gate opens them and the endpoint serves
-//! them. [`SharedRelay`] is a handle to one [`Relay`], cloned into both places.
-//! It may cross threads when its carriers may, as the service a component
-//! imports must. One call at a time holds it.
-
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chirograph::{
@@ -27,7 +13,6 @@ use crate::{
     ResumableProjectionSource,
 };
 
-/// A handle to one relay, for a server that wants an endpoint and a gate.
 pub struct SharedRelay<K: Connect>(Arc<Mutex<Relay<K>>>);
 
 impl<K: Connect> Clone for SharedRelay<K> {
@@ -41,9 +26,6 @@ impl<K: Connect> SharedRelay<K> {
         Self(Arc::new(Mutex::new(relay)))
     }
 
-    /// The relay itself, for a caller that mounts guests, or inspects or closes
-    /// sessions. A panic in a carrier ends no one else's session, so a poisoned
-    /// lock is taken as it is.
     pub fn relay(&self) -> MutexGuard<'_, Relay<K>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -142,12 +124,6 @@ impl<K: Connect> ProjectionNoticeSource for SharedRelay<K> {
     }
 }
 
-/// The relay as a WIT server's gate, behind the server's own door.
-///
-/// The door admits the host and mints the session's id, as any server's gate
-/// does; only then does the relay open a guest session under that id. Every
-/// recheck asks the door first and the guest's state second, and a closed
-/// session is closed on both sides (D13, D19).
 #[cfg(feature = "wit")]
 pub struct GatedRelay<K: Connect, G> {
     pub relay: SharedRelay<K>,
@@ -174,7 +150,6 @@ mod gate {
         }
     }
 
-    /// The earlier of two optional deadlines; `None` is unbounded.
     fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
         match (a, b) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -182,13 +157,6 @@ mod gate {
         }
     }
 
-    /// What the host is told about a relayed session: the guest's endpoint,
-    /// under both the door's terms and the guest's. Both answered the host's
-    /// one `SessionOpen`, and the relay passes frames through unchanged, so
-    /// the session speaks the older of the two versions: minor versions are
-    /// additive, and a guest one minor behind still mounts. Different majors
-    /// share no wire and are refused. The status is the door's unless the
-    /// door is live, then the guest's; the session ends at the earlier bound.
     fn joined(door: SessionOpened, guest: SessionOpened) -> Result<SessionOpened, String> {
         if door.version.major != guest.version.major {
             return Err(format!(
@@ -268,7 +236,6 @@ mod gate {
     }
 
     impl<K: Connect, G: SessionGate> GatedRelay<K, G> {
-        /// Open a guest session for one the door admitted.
         fn relayed(
             &mut self,
             (id, admitted): (ProjectionSession, SessionOpened),
@@ -316,7 +283,6 @@ mod gate {
             self.relay.relay().status(session).map_err(failure)
         }
 
-        /// The guest's own lapse ends the wait on its carrier.
         fn wake_on_lapse(&mut self, session: &ProjectionSession, waker: &Waker) -> bool {
             self.door.wake_on_lapse(session, waker)
         }

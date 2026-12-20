@@ -1,7 +1,3 @@
-# The projection-session test guest (capability door C0, D18): runs
-# graphshell-endpoint's call script through its WIT carrier over the imported
-# session. Standalone workspace with its own toolchain pin, built to
-# wasm32-wasip2 by the host's build.rs; the host tests load the artifact.
 [workspace]
 
 [package]

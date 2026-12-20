@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::sync::{Arc, Mutex};
 
 use super::*;
@@ -64,8 +58,6 @@ fn remove(n: u128) -> CapturedDelta {
     }
 }
 
-/// Run `edit` with a recorder on, and return what the graph recorded:
-/// the change as a journal would hold it.
 fn recorded(graph: &mut Graph, edit: impl FnOnce(&mut Graph)) -> Vec<CapturedDelta> {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&seen);
@@ -86,7 +78,6 @@ pub(in crate::graph) fn apply_all(graph: &mut Graph, edits: &[CapturedDelta]) {
 
 type Nodes = Vec<(Uuid, Option<NodeState>)>;
 
-/// Every node's state and every relation, so two graphs compare whole.
 fn fingerprint(graph: &Graph) -> (Nodes, Vec<crate::persistence::PersistedSurfaceEdge>) {
     let mut ids: Vec<Uuid> = graph.nodes().map(|(_, node)| node.id).collect();
     ids.sort();
@@ -100,7 +91,6 @@ fn fingerprint(graph: &Graph) -> (Nodes, Vec<crate::persistence::PersistedSurfac
     (nodes, edges)
 }
 
-/// The graph before a change, the change as recorded, and the graph after.
 fn scene(base: &[CapturedDelta], edits: &[CapturedDelta]) -> (Graph, Vec<CapturedDelta>, Graph) {
     let mut graph = Graph::new();
     apply_all(&mut graph, base);
@@ -170,9 +160,6 @@ fn a_removed_node_comes_back_whole() {
 
 #[test]
 fn a_restored_node_keeps_its_visit_stamp_across_a_clock_tick() {
-    // Birth stamps visits with the clock. Make the node and the revert in
-    // one millisecond and apply it in the next: the stamp must still be the
-    // original, not the moment of the restore.
     let tick = |from: u64| while crate::time::unix_epoch_millis() == from {};
     let (before, after, revert, at) = (0..100)
         .find_map(|_| {
@@ -236,7 +223,6 @@ fn recreation_restores_facets_when_the_birth_clock_changes() {
         let mut live = before.clone();
         apply_all(&mut live, &[remove(2)]);
         apply_all(&mut live, &revert.edits[..1]);
-        // A later replay birth, even when original and planner both read 100.
         apply_all(
             &mut live,
             &[CapturedDelta::ReplayTouchNodeLastVisitedById {
@@ -269,7 +255,6 @@ fn tags_and_facets_revert_part_by_part() {
         ],
     );
     let mut live = after.clone();
-    // Another author changes custom.b afterwards; the rest still reverts.
     apply_all(&mut live, &[facet(1, "custom.b", "false")]);
     let revert = revert_change(&made, &before, &after, &live);
     assert_eq!(revert.kept, [Part::Facet(id(1), "custom.b".into())]);
@@ -301,7 +286,6 @@ fn an_undo_reverts_exactly_and_reverting_the_undo_redoes() {
     let undone = recorded(&mut live, |graph| apply_all(graph, &undo.edits));
     assert_eq!(fingerprint(&live), fingerprint(&before), "undo");
 
-    // Redo is the undo reverted, with the undo's own before and after.
     let after_undo = live.clone();
     let redo = revert_change(&undone, &after, &after_undo, &live);
     assert!(redo.kept.is_empty(), "{:?}", redo.kept);

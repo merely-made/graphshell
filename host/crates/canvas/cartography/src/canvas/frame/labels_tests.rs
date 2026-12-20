@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use euclid::default::{Box2D, Point2D};
 use kernel::geometry::PortablePoint;
 use kernel::graph::{Graph, NodeKey, apply};
@@ -35,7 +29,6 @@ fn a_caption_is_cut_to_one_short_line() {
 
 #[test]
 fn overlap_drops_the_worse_caption_and_the_budget_caps_the_rest() {
-    // 0 and 1 overlap; 1 is nearer the centre but 0 is selected.
     let mut candidates = vec![
         candidate(0, 0.0, true, 900.0),
         candidate(1, 50.0, false, 10.0),
@@ -58,7 +51,6 @@ fn overlap_drops_the_worse_caption_and_the_budget_caps_the_rest() {
     );
 }
 
-/// Nodes on a grid `spacing` world units apart, the bounded tier forced on.
 fn grid(count: usize, spacing: f32) -> (Canvas, Vec<NodeKey>) {
     let mut graph = Graph::new();
     let at = |i: usize| PortablePoint::new((i % 6) as f32 * spacing, (i / 6) as f32 * spacing);

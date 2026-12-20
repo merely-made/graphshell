@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit domain media on an admitted mere route. Uploads are local to the
-//! connection. A finished upload returns its immutable reference as card media;
-//! the application includes that reference in its validated graph edit.
-
 pub use catchment::MereBlobRef;
 use serde::{Deserialize, Serialize};
 

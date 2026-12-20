@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-// The route's complete material is hydrated once and is the view's one source.
-
 use kernel::geometry::PortablePoint;
 use kernel::graph::Graph;
 use kernel::graph::apply::add_node;
@@ -41,11 +36,9 @@ fn hydrated_material_is_the_models_source_and_its_list() {
     assert!(source.read_only);
     let keys: Vec<_> = panel.model().graph.nodes.iter().map(|n| n.key.clone()).collect();
     assert_eq!(keys, [1u128, 2].map(|n| uuid::Uuid::from_u128(n).to_string()));
-    // A new reading is a new stamp, so the view remounts on it.
     panel.hydrate(&material(false)).unwrap();
     panel.fill_source();
     assert_ne!(panel.model().source.as_ref().unwrap().stamp, source.stamp);
-    // Without a saved scene the arrangements are offered, spectral first.
     assert_eq!(panel.model().layout, "spectral.default");
     assert_eq!(panel.default_layout(), "spectral.default");
     panel.fail("closed".into());

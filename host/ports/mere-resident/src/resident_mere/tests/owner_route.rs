@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use mere_overmap::owner_window::OWNER_APPLICATION;
 use mere_overmap::route_session::MereRouteSession;
@@ -48,8 +45,6 @@ async fn the_owner_window_reads_the_sessions_graph_and_writes_nothing() {
         IntentResult::Accepted
     );
     let mut route = fixture.routes.owner_route(&mere, None).await.unwrap();
-    // The inherited pipe has no session plane. Refusing Close is local and
-    // leaves the same route usable for the reads below.
     let close = chirograph::wire::encode(&chirograph::CarrierRequest {
         id: 17,
         body: chirograph::CarrierRequestBody::Close,
@@ -85,7 +80,6 @@ async fn the_owner_window_reads_the_sessions_graph_and_writes_nothing() {
     assert_eq!(panel.model().sessions.len(), 1);
     assert_eq!(panel.model().sessions[0].id, route.attached());
 
-    // Nothing writes: every intent is refused, the notes and archive stay closed.
     let invocation = IntentInvocation {
         session: ProjectionSession(MERE_SESSIONS.into()),
         target: InstanceId(0),
@@ -104,7 +98,6 @@ async fn the_owner_window_reads_the_sessions_graph_and_writes_nothing() {
     let manifests = fixture.routes.owner_graph(&mere, None).await.unwrap();
     assert_eq!(manifests.sessions.len(), 1);
 
-    // A write elsewhere reaches the window as a notice, and the graph rereads.
     let projection = graph(&mut writer);
     assert_eq!(
         writer

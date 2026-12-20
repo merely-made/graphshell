@@ -1,11 +1,3 @@
-//! Async host for the Wasmtime-45 component-model-async maturity probe.
-//!
-//! Determines empirically whether Wasmtime 45's "very incomplete" async actually
-//! supports the one shape DocumentScript suspension needs: a host-fulfilled async
-//! import whose future stays pending across a yield, suspending and resuming the
-//! component call. If `RESULT:` prints with both fetches resolved and the host's
-//! "pending → resolving" interleaving is visible, suspension works on 45.
-
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Engine, Store};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
@@ -33,8 +25,6 @@ impl WasiView for H {
 impl host_io::Host for H {
     async fn fetch(&mut self, req: String) -> String {
         println!("  host: fetch('{req}') -> pending, yielding the executor...");
-        // The suspension window: the future is not ready on first poll. If WT45's
-        // async works, the component call parks here and the host stays live.
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         println!("  host: fetch('{req}') -> resolving");
         format!("resp:{req}")
@@ -48,8 +38,6 @@ async fn main() -> wasmtime::Result<()> {
     });
     println!("loading component: {path}");
 
-    // Async is always available in wasmtime 45 (the old `Config::async_support`
-    // is a deprecated no-op); component-model is on by default. No special config.
     let engine = Engine::default();
     let component = Component::from_file(&engine, &path)?;
 

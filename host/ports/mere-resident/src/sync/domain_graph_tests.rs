@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::super::personal_sync_host::domain_media::DomainMediaCache;
 use super::*;
 use crate::{
@@ -109,8 +106,6 @@ pub(crate) async fn exercise_domains(
     use pandect::Author;
     use pandect::domain_graph::GraphLineEvent;
 
-    // Each host holds its own lock state. This synthetic copy of an enrolled
-    // vault uses the same wallet material independently on the two hosts.
     let credentials = dir.join("independent-vault");
     let (first_host, _) = crate::resident_mere::fixture::retained_custody(&credentials);
     let (second_host, _) = crate::resident_mere::fixture::retained_custody(&credentials);
@@ -127,9 +122,6 @@ pub(crate) async fn exercise_domains(
         enrolled(&dir.join("first-reservoir"), Some(&first_vault), 2).await;
     let (second, reservoir_b, record_b, catalog_b) =
         enrolled(&dir.join("second-reservoir"), Some(&second_vault), 1).await;
-    // The writing resident goes through the real Djinn socket policy on
-    // Unix. Only the fixture's consent prompts are unattended. The writer
-    // key stays in the custodian, independently of the domain vault.
     #[cfg(unix)]
     let custodian = custodian_fixture::TestCustodian::start(
         "domain writer fixture",
@@ -177,7 +169,6 @@ pub(crate) async fn exercise_domains(
         writer.unlock_with_passphrase(custodian.passphrase.as_bytes()).unwrap();
     }
     let mint = a.author(create()).await.unwrap();
-    // A synthetic PCM take crosses multiple custody request frames.
     let samples: Vec<u8> = (0..600_000u32).map(|i| i.wrapping_mul(139) as u8).collect();
     let body = samples.as_slice();
     let reference = a.media_from_cache(&first_cache).stage(body).await.unwrap();
@@ -279,8 +270,6 @@ pub(crate) async fn exercise_domains(
         b.media_from_cache(&cache).read(&received).await.unwrap(),
         body
     );
-    // Both writers have seen the same head. Queue their edits before either
-    // receiver can admit its sibling's new operation.
     let left_gate = a.authoring.lock().await;
     let right_gate = b.authoring.lock().await;
     let edit = |title: &str| GraphRecord {
@@ -329,9 +318,6 @@ pub(crate) async fn exercise_domains(
     .await
     .expect("both devices see the explicit branch resolution");
 
-    // Reachability and a valid group key are not admission. Withdraw the
-    // sibling while the *domain* lane is live, without unpairing its node.
-    // Count that lane's own closure and refusal, not the personal graph's.
     let status = a.joined.lock().unwrap().as_ref().unwrap().status_handle();
     let previous = status.lock().unwrap().clone();
     let roster = a.transport.roster().await;
@@ -356,8 +342,6 @@ pub(crate) async fn exercise_domains(
     a.transport.set_roster(roster).await;
     a.close().await.unwrap();
     b.close().await.unwrap();
-    // Reopen the same history through the public application door. The
-    // durable causal file keeps the legacy journal out of both routes.
     first.serve(&record_a).await.unwrap();
     second.serve(&record_b).await.unwrap();
     let context = crate::resident_mere::fixture::context("woodshed");
@@ -486,7 +470,6 @@ pub(crate) async fn exercise_domains(
         resource: chirograph::ContentHash(received.content),
     };
     assert_eq!(right.resource(resource).unwrap().bytes, second_take);
-    // Different installed limits exercise the same edit before signing and on receipt.
     let add_node = || CapturedDelta::ReplayAddNodeWithIdIfMissing {
         id: Uuid::from_u128(422).to_string(),
         url: "mere:second-node".into(),

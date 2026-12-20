@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::sync::{Arc, Mutex};
 
 use super::*;
@@ -224,7 +218,6 @@ fn predicate_declarations_reused_origin_and_builtin_edits_are_atomic_errors() {
     );
     let mut graph = Graph::new();
     let deltas = capture(&mut graph);
-    // Core terms, and a workspace one: both settle their own placement.
     for kind in [
         mere::profile::core::ids::REL_USER_GROUPED,
         mere::profile::core::ids::REL_CITES,
@@ -449,8 +442,6 @@ fn predicate_declarations_nature_changes_leave_held_claims_in_both_strata_exact(
     );
 }
 
-/// D24: a mere's declarations compiled into a local pack layered after the
-/// core place a predicate where the per-predicate reading does.
 #[test]
 fn declarations_layered_as_a_local_pack_place_as_the_graph_does() {
     let mut graph = Graph::new();

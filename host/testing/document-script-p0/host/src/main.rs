@@ -1,17 +1,3 @@
-//! P0/P1 host runner for the DocumentScript substrate probe.
-//!
-//! Loads the direct-Rust `document-core` component, grants one capability (`log`)
-//! + the WASI floor, and drives host-authoritative turns of the §10.3 transaction
-//! contract: it owns the document and its revision, hands the script a copied
-//! snapshot (each node carrying an opaque stable `node-id` + a content-hash),
-//! receives an atomic batch of id-targeted mutations, and applies it against the
-//! cited revision — minting ids for new nodes, rejecting a stale revision with the
-//! current one, and rejecting an unknown node-id before any change lands.
-//!
-//! Synchronous (§10.8 sync probe; Wasmtime 45.0.2). Node identity is opaque +
-//! host-assigned (§10.3): the script can only name nodes the host put in the
-//! snapshot, so it cannot reach outside its grant.
-
 use std::path::PathBuf;
 
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
@@ -27,8 +13,6 @@ use crate::mere::script::document::{
     AppendArgs, DocumentQuery, DocumentView, InsertArgs, Mutation, SetTextArgs, ViewNode,
 };
 
-/// A node in the host's authoritative document. `id` is the opaque identity the
-/// script addresses; it is assigned once and never reused.
 struct DocNode {
     id: u64,
     parent: Option<u64>,
@@ -36,16 +20,13 @@ struct DocNode {
     text: String,
 }
 
-/// The host-owned document. The script never holds this; it sees only copied
-/// snapshots and references nodes by `id`.
 struct Doc {
-    nodes: Vec<DocNode>, // document order
+    nodes: Vec<DocNode>,
     revision: u64,
     next_id: u64,
 }
 
 impl Doc {
-    /// A small starting document: a root with two paragraphs.
     fn new() -> Self {
         Self {
             nodes: vec![
@@ -75,8 +56,6 @@ impl Doc {
         }
     }
 
-    /// A scoped snapshot: only `root` and its descendants (the `subtree` query).
-    /// Carries the current revision so a batch computed from it cites correctly.
     fn snapshot_subtree(&self, root: u64) -> DocumentView {
         let ids = self.subtree(root);
         DocumentView {
@@ -100,7 +79,6 @@ impl Doc {
         self.nodes.iter().position(|n| n.id == id)
     }
 
-    /// `id` plus every node reachable downward from it (for subtree removal).
     fn subtree(&self, id: u64) -> Vec<u64> {
         let mut out = vec![id];
         let mut i = 0;
@@ -116,15 +94,10 @@ impl Doc {
         out
     }
 
-    /// Apply a batch atomically against its cited revision. Validates every
-    /// referenced id before mutating, so a bad reference leaves the document
-    /// untouched. Returns the new revision on success.
     fn apply(&mut self, batch: ApplyBatch) -> Result<u64, TurnError> {
         if batch.expected_revision != self.revision {
             return Err(TurnError::RevisionConflict(self.revision));
         }
-        // Atomic precheck: an existing-node reference that the host does not know
-        // fails the whole batch before anything applies.
         for m in &batch.changes {
             let referenced = match m {
                 Mutation::SetText(a) => Some(a.node),
@@ -139,7 +112,7 @@ impl Doc {
             }
         }
         if batch.changes.is_empty() {
-            return Ok(self.revision); // a no-op turn does not advance the revision
+            return Ok(self.revision);
         }
         for m in batch.changes {
             self.apply_one(m);
@@ -195,8 +168,6 @@ impl Doc {
     }
 }
 
-/// FNV-1a over kind + text. A deterministic stand-in for the change-detection
-/// token; a real impl uses a subtree Merkle hash.
 fn content_hash(kind: &str, text: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in kind.bytes().chain(std::iter::once(0)).chain(text.bytes()) {
@@ -206,7 +177,6 @@ fn content_hash(kind: &str, text: &str) -> u64 {
     h
 }
 
-/// Host state: the document plus the WASI floor the std guest needs.
 struct HostState {
     doc: Doc,
     wasi: WasiCtx,
@@ -219,8 +189,6 @@ impl crate::mere::script::log::Host for HostState {
     }
 }
 
-/// The `inspect` capability: the guest calls this back during a turn to pull a
-/// (scoped) copied snapshot. Only nodes the host puts in the view are nameable.
 impl crate::mere::script::document_host::Host for HostState {
     fn inspect(&mut self, query: DocumentQuery) -> DocumentView {
         match query {
@@ -269,8 +237,6 @@ fn main() -> wasmtime::Result<()> {
     println!("\ninitial document (rev 0):");
     store.data().doc.dump();
 
-    // (event kind, payload). Covers all four id-targeted mutations, the stale
-    // revision (conflict), and an unknown node-id, plus a guest-side refusal.
     let turns = [
         ("set", "Edited intro via node-id."),
         ("append", "Appended under root's id."),

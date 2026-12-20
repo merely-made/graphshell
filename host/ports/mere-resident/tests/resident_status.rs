@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Harness plan rulings 7 to 9, in process: only djinn's own label reads the
-//! resident's status or stops it, the status route takes no intent, the stop
-//! reaches the run loop's signal, and a non-installed start names every
-//! default endpoint it would take. The harness reads djinn's wire forms with
-//! its own types, so they are held together here.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -103,8 +91,6 @@ async fn open(endpoint: &str, app: &str, route: &str) -> Result<AppBrokerClient,
     .await
 }
 
-/// Status names each admitted connection with what its label rests on and
-/// the OS account of its peer, and drops it when the connection ends.
 #[tokio::test(flavor = "multi_thread")]
 async fn status_reports_each_connection_with_its_identity_basis() {
     use ostiary::declaration::IdentityBasis;
@@ -225,7 +211,6 @@ async fn only_djinn_reads_the_status_and_stops_the_resident() {
         })
     };
 
-    // The positive control: djinn's label reads the status.
     let mut client = None;
     for _ in 0..100 {
         if let Ok(opened) = open(&endpoint, RESIDENT_APP, RESIDENT_STATUS_ROUTE).await {
@@ -294,7 +279,6 @@ async fn only_djinn_reads_the_status_and_stops_the_resident() {
         "the admitted inspector did not consume the receipt reader"
     );
 
-    // The status moves under the route, and the next read sees it.
     status.update(|status| status.ready = false);
     let mut again = open(&endpoint, RESIDENT_APP, RESIDENT_STATUS_ROUTE)
         .await
@@ -305,13 +289,9 @@ async fn only_djinn_reads_the_status_and_stops_the_resident() {
             .unwrap()
             .ready
     );
-    // The status route is read-only: a stop sent there is not accepted.
     assert!(resident_status::request_stop(&mut again).await.is_err());
     again.close().await.unwrap();
 
-    // Other applications are refused both routes before a session opens:
-    // Turnstone, known by its identity grant, is not granted the route, and an
-    // unknown application is not allowed at all.
     for route in [RESIDENT_STATUS_ROUTE, RESIDENT_CONTROL_ROUTE] {
         let id = AppRouteId::new(route).unwrap();
         for (app, expected) in [
@@ -333,7 +313,6 @@ async fn only_djinn_reads_the_status_and_stops_the_resident() {
         }
     }
 
-    // The stop reaches the signal the run loop waits on.
     let mut control = open(&endpoint, RESIDENT_APP, RESIDENT_CONTROL_ROUTE)
         .await
         .unwrap();
@@ -344,8 +323,6 @@ async fn only_djinn_reads_the_status_and_stops_the_resident() {
     server.abort();
 }
 
-/// Ruling 8, resident side: a start without `--installed` names each default
-/// endpoint it would take; the installed one takes them.
 #[test]
 fn a_non_installed_start_names_every_default_endpoint() {
     let (browser, app) = (default_device_endpoint(), default_app_endpoint());
@@ -365,8 +342,6 @@ fn a_non_installed_start_names_every_default_endpoint() {
     );
 }
 
-/// The harness's standard endpoints are the ones graphshell and castellan
-/// treat as the installed resident's.
 #[test]
 fn the_harness_walls_name_the_resident_defaults() {
     let walls = djinn_testkit::walls::standard_endpoints();
@@ -374,7 +349,6 @@ fn the_harness_walls_name_the_resident_defaults() {
     assert!(walls.contains(&default_device_endpoint()), "{walls:?}");
 }
 
-/// The harness reads the status route and the event file with its own types.
 #[test]
 fn the_harness_reads_djinns_wire_forms() {
     let status = fixture();
@@ -394,8 +368,6 @@ fn the_harness_reads_djinns_wire_forms() {
     assert_eq!(EVENTS_SCHEMA, djinn_testkit::status::EVENTS_SCHEMA);
 }
 
-/// A resident built before it reported its build still reads, with none
-/// (long-runs L5): the update adapter reads the installed one this way.
 #[test]
 fn an_older_residents_status_reads_with_no_build() {
     let mut old = serde_json::to_value(fixture()).unwrap();
@@ -405,8 +377,6 @@ fn an_older_residents_status_reads_with_no_build() {
     assert_eq!(read.pid, fixture().pid);
 }
 
-/// `djinn --version` prints what its build recorded (long-runs L5), the
-/// record this test is compiled with too.
 #[test]
 fn djinn_reports_its_build() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_djinn"))

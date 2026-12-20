@@ -1,24 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The tier's instance data as flat words, built on the CPU and uploaded as is.
-//!
-//! Positions are `[slots, 4]` f32 (`x, y, 0, 0`), the layout Seiche's resident
-//! graph publishes, so a bound GPU buffer can stand in for the upload. Node
-//! attributes are four words a node; links four words a link.
-
 use std::collections::HashMap;
 
 use kernel::graph::{GraphInputKey, NodeKey};
 
-/// Per-node flag bits, in the attribute's `meta` word and the shader.
 pub(crate) mod flags {
-    /// Alive and in scope: links to it are drawn.
     pub const VISIBLE: u32 = 1;
-    /// The GPU draws the body (a DOM gnode draws it otherwise).
     pub const BODY: u32 = 1 << 1;
     pub const SELECTED: u32 = 1 << 2;
     pub const HOVERED: u32 = 1 << 3;
@@ -26,18 +11,12 @@ pub(crate) mod flags {
     pub const PINNED: u32 = 1 << 5;
 }
 
-/// Shape ids in the attribute's `meta` word.
 pub(crate) mod shape {
-    /// Square, rounded square or circle: by corner radius.
     pub const ROUNDED: u32 = 0;
     pub const DIAMOND: u32 = 1;
     pub const HEXAGON: u32 = 2;
 }
 
-/// One node's attribute words: half side (world px), lift (world px),
-/// colour (`r | g << 8 | b << 16 | a << 24`), and `meta`:
-/// bits 0..2 shape, 2..10 flags, 16..24 corner radius as a fraction of the
-/// half side in 1/255ths.
 pub(crate) fn pack_node(
     half: f32,
     lift: f32,
@@ -55,7 +34,6 @@ pub(crate) fn pack_node(
     ]
 }
 
-/// A link's words: from slot, to slot, colour `rgba8`, width px (bits).
 pub(crate) fn pack_link(from: u32, to: u32, rgba: [u8; 4], width: f32) -> [u32; 4] {
     [
         from,
@@ -68,26 +46,20 @@ pub(crate) fn pack_link(from: u32, to: u32, rgba: [u8; 4], width: f32) -> [u32; 
     ]
 }
 
-/// The tier's CPU-side buffers and the slot map they are indexed by.
 #[derive(Default)]
 pub(crate) struct NodeCpuData {
-    /// Slot to node.
     pub keys: Vec<NodeKey>,
     pub slot_of: HashMap<NodeKey, u32>,
-    /// The graph structure the slots were built from.
     pub structure: Option<(GraphInputKey, usize)>,
     pub positions: Vec<f32>,
     pub attrs: Vec<u32>,
-    /// Body slots, back to front.
     pub order: Vec<u32>,
     pub links: Vec<u32>,
-    /// What the links were built from.
     pub links_key: Option<(GraphInputKey, [u64; 3])>,
     sort_scratch: Vec<u64>,
 }
 
 impl NodeCpuData {
-    /// Re-slot when the graph's structure changed. Returns whether it did.
     pub fn sync_slots(
         &mut self,
         structure: (GraphInputKey, usize),
@@ -130,8 +102,6 @@ impl NodeCpuData {
         (self.attrs[slot * 4 + 3] >> 2) & 0xff
     }
 
-    /// Body slots sorted back to front by projected ground depth
-    /// (`x sin yaw + y cos yaw`, rounded as the DOM's z-index is), ties by slot.
     pub fn sort_bodies(&mut self, yaw: f32) {
         let (s, c) = yaw.sin_cos();
         self.sort_scratch.clear();

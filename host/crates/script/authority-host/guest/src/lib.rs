@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `authority-guest` test fixture. The candidate is read as text: a candidate holding
-//! `Forbidden` is refused, `SPIN` never returns (the host's fuel cut-off shows it traps),
-//! `PANIC` panics, `GROW` asks for far more memory than any budget, and `LOG` logs. A
-//! before/after check refuses a transition whose after holds `Forbidden`.
-
 wit_bindgen::generate!({
     path: "../../wit",
     world: "causal-authority-guest",

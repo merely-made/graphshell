@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The gloss lens: its own assembled positions, cached independently of the
-//! canvas layout, with its scope, weights, and size-by-importance encoding.
-
 use super::*;
 
 #[test]
@@ -33,16 +24,12 @@ fn gloss_lens_assembles_and_caches_independent_positions() {
         .unwrap()
         .0;
 
-    // No gloss strategy => mirror the main view, no recompute needed.
     assert!(canvas.gloss_strategy().is_none());
     assert!(
         !canvas.gloss_needs_recompute(200, 200),
         "mirroring needs no recompute"
     );
 
-    // Setting a gloss lens asks for a recompute; the host supplies positions, which assemble into
-    // the gloss geometry independent of the live layout (here, custom positions a force-directed
-    // layout would never produce).
     canvas.set_gloss_strategy(Some("spectral.default".to_string()));
     assert!(
         canvas.gloss_needs_recompute(200, 200),
@@ -63,8 +50,6 @@ fn gloss_lens_assembles_and_caches_independent_positions() {
     );
     let (nodes, _edges, _rings) = canvas.gloss_geometry_cached();
     assert_eq!(nodes.len(), 2, "both positioned nodes appear");
-    // The independent-lens property: the gloss node sits at the SUPPLIED position (10, 20), not
-    // wherever the live force-directed layout would have put it.
     let a_id = canvas.graph().get_node(ak).unwrap().id;
     let a_node = nodes
         .iter()
@@ -76,7 +61,6 @@ fn gloss_lens_assembles_and_caches_independent_positions() {
         "the gloss uses the lens position, not the live layout"
     );
 
-    // A viewport change re-triggers; so does a topology change.
     assert!(
         canvas.gloss_needs_recompute(300, 200),
         "a viewport change re-triggers"
@@ -96,9 +80,6 @@ fn gloss_lens_assembles_and_caches_independent_positions() {
 
 #[test]
 fn gloss_overlays_resolve_into_rings_at_lens_positions() {
-    // A community halo over {a, b} plus a bridge emphasis on a: the gloss resolves the stored
-    // overlays into rings at the SUPPLIED lens positions (one ring per halo member + one bridge
-    // ring), so the second lens shows the cluster/broker structure under its own layout. (P6b.)
     let mut graph = Graph::new();
     let a = graph.add_node(
         "https://a.example".to_string(),
@@ -155,8 +136,6 @@ fn gloss_overlays_resolve_into_rings_at_lens_positions() {
 
 #[test]
 fn gloss_scope_selection_crops_the_lens_to_the_selection() {
-    // Three nodes a-b-c; the gloss lens places all three. Scoping to the selection (just a) crops
-    // the gloss to that node, dropping the induced edges to out-of-scope neighbours. (P6c, scope.)
     let mut graph = Graph::new();
     let a = graph.add_node(
         "https://a.example".to_string(),
@@ -220,9 +199,6 @@ fn gloss_scope_selection_crops_the_lens_to_the_selection() {
 
 #[test]
 fn gloss_scope_is_part_of_the_lens_cache_key() {
-    // The scope is in the gloss cache key, so turning on selection-scope (or changing the selection)
-    // forces the host to recompute the lens — re-laying-out the induced subgraph, not just cropping.
-    // (Graph signals — P6c, subgraph re-layout.)
     let mut graph = Graph::new();
     let _a = graph.add_node(
         "https://a.example".to_string(),
@@ -256,7 +232,6 @@ fn gloss_scope_is_part_of_the_lens_cache_key() {
         "unchanged inputs => cached"
     );
 
-    // Selecting + scoping changes the scope key, so the lens must recompute (subgraph re-layout).
     canvas.select_by_url("https://a.example");
     canvas.set_gloss_scope_selection(true);
     assert_eq!(
@@ -272,8 +247,6 @@ fn gloss_scope_is_part_of_the_lens_cache_key() {
 
 #[test]
 fn gloss_edges_carry_multiplicity_weight() {
-    // a-b connected by two distinct semantic relations (multiplicity 2), b-c by one: the gloss edge
-    // for a-b weighs more than the one for b-c, so the swatch draws it thicker. (P6c, edge thickness.)
     let mut graph = Graph::new();
     let a = graph.add_node(
         "https://a.example".to_string(),
@@ -336,8 +309,6 @@ fn gloss_edges_carry_multiplicity_weight() {
 
 #[test]
 fn weighted_edges_memo_skips_recompute_on_static_frames() {
-    // The kernel-query memo (cache C): a static frame must reuse the cached collapsed edge topology,
-    // and a structural change must refresh it. (Graph signals — query memos.)
     let mut graph = Graph::new();
     let a = graph.add_node(
         "https://a.example".to_string(),
@@ -360,7 +331,6 @@ fn weighted_edges_memo_skips_recompute_on_static_frames() {
         "a static frame reuses the cached edge topology"
     );
 
-    // A structural change bumps the kernel revision, so the next frame refreshes the memo.
     canvas.ingest_graph(|g| {
         g.add_node(
             "https://c.example".to_string(),
@@ -377,8 +347,6 @@ fn weighted_edges_memo_skips_recompute_on_static_frames() {
 
 #[test]
 fn gloss_size_by_importance_scales_nodes_by_the_signal() {
-    // A hub (degree 2) + two leaves (degree 1): degree importance gives the hub 1.0, a leaf 0.5, so
-    // the gloss size factor is larger for the hub when size-by-importance is on. (P6c, encoding.)
     let mut graph = Graph::new();
     let hub = graph.add_node(
         "https://hub.example".to_string(),
@@ -424,14 +392,12 @@ fn gloss_size_by_importance_scales_nodes_by_the_signal() {
         200,
         200,
     );
-    // Off: every size factor is exactly 1.0.
     let (nodes, _e, _r) = canvas.gloss_geometry_cached();
     assert!(
         nodes.iter().all(|(_, _, _, f)| (*f - 1.0).abs() < 1e-6),
         "uniform size when the encoding is off"
     );
 
-    // On: a frame recomputes importance; the hub's factor exceeds a leaf's.
     canvas.set_gloss_size_by_importance(true);
     let _ = canvas.frame(200, 200);
     let (nodes, _e, _r) = canvas.gloss_geometry_cached();
@@ -446,9 +412,6 @@ fn gloss_size_by_importance_scales_nodes_by_the_signal() {
 
 #[test]
 fn gloss_size_by_importance_survives_disabling_main_size_by_importance() {
-    // Review regression: turning the MAIN-view size-by-importance off cleared the importance cache
-    // (and used to leave it clean-empty), so a later gloss-only size encoding rendered every node at
-    // the uniform floor. The cache is now re-dirtied on disable, so the gloss still differentiates.
     let mut graph = Graph::new();
     let hub = graph.add_node(
         "https://hub.example".to_string(),
@@ -483,7 +446,6 @@ fn gloss_size_by_importance_survives_disabling_main_size_by_importance() {
     let hub_id = canvas.graph().get_node(hubk).unwrap().id;
     let l1_id = canvas.graph().get_node(l1k).unwrap().id;
 
-    // Main-view size-by-importance on, then off (clears the importance cache) — no structural change.
     canvas.set_size_by_importance(true);
     canvas.set_size_by_importance(false);
 
@@ -512,9 +474,6 @@ fn gloss_size_by_importance_survives_disabling_main_size_by_importance() {
 
 #[test]
 fn gloss_kanban_by_site_lens_always_recomputes() {
-    // Review regression: kanban.default groups by URL host (node content, which does NOT bump the
-    // structural revision), so its gloss lens must recompute every frame rather than cache on the
-    // revision — mirroring the main-view layout cache's special case.
     let mut graph = Graph::new();
     graph.add_node(
         "https://a.example".to_string(),

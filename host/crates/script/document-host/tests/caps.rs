@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! §11.4 verification: the always-linked `caps.granted()` discovery import. The
-//! document-core guest calls `granted()` in `activate` and logs the result; under
-//! the full grant (`run_turns`) it must see both application capabilities. This
-//! proves the import is linked regardless of grant and that the guest reads the
-//! host's real grant through it.
-
 use std::path::PathBuf;
 
 fn doc_wasm() -> PathBuf {
@@ -26,7 +14,6 @@ fn doc_wasm() -> PathBuf {
 
 #[tokio::test(flavor = "current_thread")]
 async fn guest_discovers_its_grant_via_caps_granted() {
-    // No turns — we only need `activate`, where the guest calls `granted()`.
     let log = document_host::run_turns(&doc_wasm(), &[])
         .await
         .expect("run_turns");

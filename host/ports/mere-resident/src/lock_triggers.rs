@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What locks the vault besides an explicit intent (vault lock rulings 3,
-//! 20, 73 to 75, 77): the OS session locking, suspend, and an idle window,
-//! each turned on or off per device in `lock.toml`.
-//!
-//! This is the policy, kept apart from the OS: signals come in as
-//! [`LockSignal`]s with the instant they were seen, so every rule runs on an
-//! injected clock in tests. The sources that produce them live with each
-//! platform.
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -31,7 +16,6 @@ mod os_windows;
 #[cfg(windows)]
 use os_windows as os;
 
-/// No OS sources here yet: the explicit lock only, and idle unknown.
 #[cfg(not(any(windows, target_os = "linux")))]
 mod os {
     use std::sync::Arc;
@@ -48,25 +32,18 @@ mod os {
     }
 }
 
-/// The settings file in djinn's app directory (ruling 77).
 pub const LOCK_SETTINGS_FILE: &str = "lock.toml";
 
-/// Where `lock.toml` lives for an app directory.
 pub fn settings_path(app_dir: &Path) -> PathBuf {
     app_dir.join(LOCK_SETTINGS_FILE)
 }
 
-/// Which triggers lock the vault on this device, and the idle window.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LockSettings {
-    /// Lock when the OS session locks (`Win+L`, `loginctl lock-session`).
     pub session_lock: bool,
-    /// Lock before the machine sleeps.
     pub suspend: bool,
-    /// Lock after `idle_minutes` without input.
     pub idle: bool,
-    /// The idle window, in minutes (ruling 20).
     pub idle_minutes: u32,
 }
 
@@ -82,14 +59,11 @@ impl Default for LockSettings {
 }
 
 impl LockSettings {
-    /// The idle window.
     pub fn idle_window(&self) -> Duration {
         Duration::from_secs(u64::from(self.idle_minutes) * 60)
     }
 }
 
-/// Read `lock.toml`. Absent means the defaults; malformed means the defaults
-/// and a warning, never "no locking" (ruling 77).
 pub fn load_settings(path: &Path) -> (LockSettings, Option<String>) {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -120,9 +94,6 @@ pub fn load_settings(path: &Path) -> (LockSettings, Option<String>) {
     }
 }
 
-/// The idle rule (rulings 20, 74). A reading of activity moves the instant
-/// the user was last active; an unknown reading moves nothing, so unknown
-/// counts as idle. It fires once per idle stretch.
 #[derive(Clone, Debug)]
 pub struct IdleRule {
     window: Duration,
@@ -131,7 +102,6 @@ pub struct IdleRule {
 }
 
 impl IdleRule {
-    /// A rule that counts from `now`.
     pub fn new(window: Duration, now: Instant) -> Self {
         Self {
             window,
@@ -140,8 +110,6 @@ impl IdleRule {
         }
     }
 
-    /// Take one reading at `now`: the time since the last input, or `None`
-    /// when it cannot be read. True once the window has passed idle.
     pub fn observe(&mut self, now: Instant, idle: Option<Duration>) -> bool {
         if let Some(idle) = idle {
             let active = now.checked_sub(idle).unwrap_or(self.last_active);
@@ -157,7 +125,6 @@ impl IdleRule {
         false
     }
 
-    /// Count afresh from `now`, after an unlock or a new window.
     pub fn rearm(&mut self, now: Instant, window: Duration) {
         self.window = window;
         self.last_active = now;
@@ -165,31 +132,21 @@ impl IdleRule {
     }
 }
 
-/// Something the OS said, as the policy sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LockSignal {
-    /// The OS session locked.
     SessionLocked,
-    /// The machine is about to sleep; the lock must finish before the
-    /// caller lets it.
     Suspending,
-    /// An idle reading: the time since the last input, or unknown.
     Idle(Option<Duration>),
 }
 
-/// Why a trigger locked the vault, for the event file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LockReason {
-    /// The OS session locked.
     SessionLock,
-    /// The machine was about to sleep.
     Suspend,
-    /// The idle window passed.
     Idle,
 }
 
 impl LockReason {
-    /// The event file's word for it.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SessionLock => "session-lock",
@@ -199,7 +156,6 @@ impl LockReason {
     }
 }
 
-/// The triggers as one policy: settings plus the idle rule.
 #[derive(Clone, Debug)]
 pub struct Triggers {
     settings: LockSettings,
@@ -207,29 +163,24 @@ pub struct Triggers {
 }
 
 impl Triggers {
-    /// Triggers under `settings`, counting idle from `now`.
     pub fn new(settings: LockSettings, now: Instant) -> Self {
         let idle = IdleRule::new(settings.idle_window(), now);
         Self { settings, idle }
     }
 
-    /// The settings in force.
     pub fn settings(&self) -> &LockSettings {
         &self.settings
     }
 
-    /// Take new settings; the idle window counts afresh.
     pub fn reconfigure(&mut self, settings: LockSettings, now: Instant) {
         self.idle.rearm(now, settings.idle_window());
         self.settings = settings;
     }
 
-    /// The vault was unlocked: idle counts from here.
     pub fn unlocked(&mut self, now: Instant) {
         self.idle.rearm(now, self.settings.idle_window());
     }
 
-    /// Whether `signal`, seen at `now`, locks the vault.
     pub fn decide(&mut self, signal: LockSignal, now: Instant) -> Option<LockReason> {
         match signal {
             LockSignal::SessionLocked if self.settings.session_lock => Some(LockReason::SessionLock),
@@ -256,7 +207,6 @@ mod tests {
         assert!(!rule.observe(t0 + 14 * MIN, Some(14 * MIN)));
         assert!(rule.observe(t0 + 15 * MIN, Some(15 * MIN)));
         assert!(!rule.observe(t0 + 16 * MIN, Some(16 * MIN)), "once per stretch");
-        // Input at 20 minutes: a fresh stretch.
         assert!(!rule.observe(t0 + 21 * MIN, Some(MIN)));
         assert!(!rule.observe(t0 + 34 * MIN, Some(14 * MIN)));
         assert!(rule.observe(t0 + 35 * MIN, Some(15 * MIN)));

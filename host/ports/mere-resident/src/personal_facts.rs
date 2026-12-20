@@ -1,13 +1,3 @@
-// Copyright 2026 Mark AB (markik)
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Admitted application client for the shared personal-facts mere.
-//! This owns no files or private authority. Every edit is a revision-checked
-//! candidate on the same resident journal/validation path as other meres.
-
 use chirograph::{
     CarrierRequestBody, CarrierResponseBody, ContentHash, IntentInvocation, IntentResult,
     ProjectionSnapshot,
@@ -44,9 +34,6 @@ pub struct PersonalFactsClient {
     sessions: Option<ProjectionSnapshot>,
 }
 impl PersonalFactsClient {
-    /// Connect to an already running admitted resident; never embed or open a
-    /// file. `declaration` is what `app` declares on every hello: the
-    /// reservoir, the identity route and `mere/personal-facts`.
     pub async fn open(endpoint: &str, app: AppId, declaration: AppDeclaration) -> Result<Self, String> {
         let mut reservoir = AppBrokerClient::open_declared_route_at(
             endpoint,
@@ -129,7 +116,7 @@ impl PersonalFactsClient {
                 identity.close().await.map_err(err)?;
                 result
             },
-            Err(_) => Vec::new(), // No invented profile; explicitly created contacts still work.
+            Err(_) => Vec::new(),
         };
         let application = app.as_str().to_string();
         let client = AppBrokerClient::open_declared_route_at(
@@ -164,7 +151,6 @@ impl PersonalFactsClient {
         Ok(bytes)
     }
     pub async fn refresh(&mut self) -> Result<(), String> {
-        // Clear previous material before a read, so denial/revocation cannot leave a usable cache.
         self.envelope = None;
         self.graph_projection = None;
         self.sessions = None;

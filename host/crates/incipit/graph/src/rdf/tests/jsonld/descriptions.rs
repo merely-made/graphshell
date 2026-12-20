@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -78,7 +72,6 @@ fn incomplete_multivalued_and_unasserted_descriptions_remain_rdf() {
             ));
         }
     }
-    // A complete asserted record does lift, without becoming another entity.
     let mut positive = classic_record(
         "description",
         "https://s.test/",
@@ -235,7 +228,6 @@ fn conflicting_description_and_cross_graph_base_do_not_select_a_claim() {
             .any(|edge| edge.subject == "https://different.test/")
     );
 
-    // Matching representations of one wrapper are the same assertion.
     let mut matching = classic_record(
         "match",
         "https://s.test/",
@@ -259,7 +251,6 @@ fn conflicting_description_and_cross_graph_base_do_not_select_a_claim() {
     assert_eq!(contribution.edges.len(), 1);
     assert_eq!(contribution.edges[0].statement_id.as_deref(), Some("match"));
 
-    // A complete record plus another incomplete scope stays descriptive.
     let mut multi_scope = classic_record(
         "scopes",
         "https://s.test/",

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -44,7 +38,6 @@ fn local_query_preserves_unbound_and_escaped_cells() {
     );
 }
 
-/// D16: a carrier this build lacks is refused by name, before anything binds.
 #[cfg(feature = "test-identity")]
 #[test]
 fn a_build_without_a_carrier_refuses_it_by_name() {

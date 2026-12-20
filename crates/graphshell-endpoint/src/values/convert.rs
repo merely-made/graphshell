@@ -1,19 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Conversions between WIT's types and the stack's own.
-
 use sceno::{InstanceId, SourceIx, SpaceId};
 
-/// This value as the other side's type. The error is the rule the value broke, for a
-/// message.
 pub trait Convert<T> {
-    /// # Errors
-    ///
-    /// The value breaks a rule of `T` that its own type does not state.
     fn convert(self) -> Result<T, String>;
 }
 
@@ -59,7 +46,6 @@ impl Convert<usize> for u64 {
     }
 }
 
-/// A name or number in a type of its own, and the bare value WIT carries.
 macro_rules! newtype {
     ($($domain:ty = $bare:ty),* $(,)?) => {$(
         impl $crate::values::Convert<$bare> for $domain {
@@ -78,7 +64,6 @@ macro_rules! newtype {
 
 newtype!(InstanceId = u32, SourceIx = u32, SpaceId = u32);
 
-/// A record whose fields have the same names on both sides.
 macro_rules! record {
     ($wit:ty = $domain:ty { $($field:ident),* $(,)? }) => {
         impl $crate::values::Convert<$wit> for $domain {
@@ -100,8 +85,6 @@ macro_rules! record {
     };
 }
 
-/// An enum whose cases have the same names on both sides: bare ones, then ones that carry
-/// a single value.
 macro_rules! cases {
     ($wit:ty = $domain:ty { $($bare:ident),* $(; $($full:ident),*)? }) => {
         impl $crate::values::Convert<$wit> for $domain {

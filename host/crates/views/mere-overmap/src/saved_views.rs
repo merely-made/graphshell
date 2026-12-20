@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Named linked-data questions in a selected, owner-granted resident session.
-//! Each read rematerializes that session. Every write uses its checked journal.
-
 mod records;
 pub use records::SourceMaterial;
 
@@ -113,8 +107,6 @@ fn session_card(
 async fn select(client: &mut AppBrokerClient, session: SessionId) -> Result<(), String> {
     let (catalog, cards) = materialization::catalog(client).await?;
     let (instance, card) = session_card(&catalog, &cards, session)?;
-    // The owner offers attach only on the other sessions. The subsequent complete
-    // materialization independently checks the requested session UUID.
     if !card.badges.iter().any(|badge| badge == "Attached") {
         invoke(
             client,
@@ -129,8 +121,6 @@ async fn select(client: &mut AppBrokerClient, session: SessionId) -> Result<(), 
 }
 
 impl SavedViewsClient {
-    /// Open the caller's existing explicit domain route on a running resident.
-    /// An optional session is selected through the ordinary catalog intent.
     pub async fn connect_existing(
         endpoint: &str,
         application: AppId,
@@ -156,7 +146,6 @@ impl SavedViewsClient {
         Self::bind(client, &app, domain.as_str(), session).await
     }
 
-    /// Borrow the pane's active app connection for an operation without disturbing its attachment.
     pub async fn borrow_held<'a>(
         client: &'a mut AppBrokerClient,
         application: &str,
@@ -172,7 +161,6 @@ impl SavedViewsClient {
 }
 
 impl<C: BorrowMut<AppBrokerClient>> SavedViewsClient<C> {
-    /// Reuse an active application connection without opening a route or switching its session.
     pub async fn from_held(
         mut client: C,
         application: &str,
@@ -296,7 +284,6 @@ impl<C: BorrowMut<AppBrokerClient>> SavedViewsClient<C> {
         view.check_scope(&self.scope, profile)?;
         self.edit(|graph| records::save(graph, view), || true).await
     }
-    /// Publish the definition and exactly its selected source graphs together.
     pub async fn share(
         &mut self,
         view: &SavedView,
@@ -305,7 +292,6 @@ impl<C: BorrowMut<AppBrokerClient>> SavedViewsClient<C> {
     ) -> Result<(), String> {
         self.share_if(view, profile, sources, || true).await
     }
-    /// Recheck the application's current authority immediately before submitting the complete edit.
     pub async fn share_if(
         &mut self,
         view: &SavedView,

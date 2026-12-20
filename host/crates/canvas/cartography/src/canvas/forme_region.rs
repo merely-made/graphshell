@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A forme's local tile regions embedded in the graph's world coordinates.
-//! This view constraint has a Forme identity, not a fabricated scalar-field identity.
-//! It holds active tile appearances while unrelated bodies keep their own law.
 use super::*;
 use paint_list_api::{
     ColorF, CommonPlacement, LayoutPoint, LayoutRect, PaintCmd, PathCommand, PathData, StrokeCap,
@@ -27,8 +18,6 @@ pub struct FormeRegion {
     pub visible: bool,
 }
 impl FormeRegion {
-    /// Project this field using the owning pane's complete viewport, including
-    /// orbit and foreshortening. Geometry is view intent; this never lays out nodes.
     pub fn screen_bounds(&self, viewport: Viewport) -> Option<[f32; 4]> {
         let camera = scene_paint::Camera {
             offset: viewport.offset,
@@ -81,7 +70,6 @@ impl FormeRegion {
     }
 }
 impl Canvas {
-    /// Replace only this view's forme constraints. Explicit item pins retain priority.
     pub fn set_forme_region(&mut self, region: Option<FormeRegion>) -> Result<(), String> {
         if let Some(r) = &region {
             if r.bounds.iter().any(|v| !v.is_finite())
@@ -138,8 +126,6 @@ impl Canvas {
             .as_ref()
             .is_some_and(|r| r.visible && r.contains(self.world_point_at(self.cursor)))
     }
-    /// View-only effect. None returns to hover/selection/unlocked behavior.
-    /// An override for another Forme is inert; it never changes placement.
     pub fn set_forme_guides(&mut self, value: Option<(uuid::Uuid, bool)>) -> bool {
         if self.forme_guides == value {
             return false;

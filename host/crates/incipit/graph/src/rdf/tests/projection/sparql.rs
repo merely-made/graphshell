@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[cfg(feature = "query")]
@@ -11,7 +5,6 @@ use super::*;
 fn sparql_selects_a_literal_and_an_edge_over_node_quads() {
     let graph = seed();
 
-    // A curated literal: A's schema:name.
     let names = mere::query::sparql(
         &graph,
         "SELECT ?name WHERE { <https://a.test> <https://schema.org/name> ?name }",
@@ -20,7 +13,6 @@ fn sparql_selects_a_literal_and_an_edge_over_node_quads() {
     assert_eq!(names.variables, vec!["name".to_string()]);
     assert_eq!(names.rows, vec![vec![Some("Article A".to_string())]]);
 
-    // A recognized semantic edge: A cites B (canonical Mere IRI).
     let cites = mere::query::sparql(
         &graph,
         "SELECT ?t WHERE { <https://a.test> <https://mere.computer/ns/rel#cites> ?t }",

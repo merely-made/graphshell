@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Admission of a Lua command pack (command packs CP1, D1 to D3).
-//!
-//! A pack is a directory holding `mod.toml` and the `.lua` files it names.
-//! Admission is a level (graph-behaviors D3 to D5):
-//!
-//! - **Conformant** (the default) is Mesocosm's door: all or nothing, an ABI
-//!   number, no unknown keys, every file declared, no path leaving the pack,
-//!   ids qualified by the pack, and one named refusal per failure, checked in
-//!   a fixed order so two machines refuse a pack with the same words.
-//! - **DevMode** loads what parses, tolerates undeclared files, skips
-//!   duplicates and unusable commands, and lists in `diagnostics` what
-//!   conformant would have refused. It never changes `grants`.
-//!
-//! Paths are compared as `Path` components and canonical forms, never as
-//! strings with a separator, so `a\b.lua` and `a/b.lua` are one file.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
@@ -28,10 +6,8 @@ use serde::{Deserialize, Serialize};
 use super::contributes::Contribution;
 use super::types::{Grants, ModManifest, ModType};
 
-/// The manifest's file name at the pack root.
 pub const LUA_PACK_MANIFEST: &str = "mod.toml";
 
-/// The pack format this build reads.
 pub const LUA_PACK_ABI: u32 = 1;
 
 const TOP_KEYS: &[&str] = &[
@@ -46,7 +22,6 @@ const TOP_KEYS: &[&str] = &[
 const GRANT_KEYS: &[&str] = &["classes", "commands"];
 const COMMAND_KEYS: &[&str] = &["kind", "id", "label", "effect", "source", "targets"];
 
-/// How strictly a pack, or a Wasm component, is admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AdmissionLevel {
@@ -54,7 +29,6 @@ pub enum AdmissionLevel {
     DevMode,
 }
 
-/// Why a pack, or one of its commands, would not be admitted conformant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PackRefusal {
     NoManifest {
@@ -64,16 +38,13 @@ pub enum PackRefusal {
         path: String,
         why: String,
     },
-    /// Not TOML, or not the shape the schema declares. Refused at both levels.
     MalformedSchema {
         path: String,
         why: String,
     },
-    /// A key the schema does not name, as a dotted path (`grants.extra`).
     UnknownField {
         key: String,
     },
-    /// `mod_type` is not `"lua"`.
     NotLuaPack {
         found: String,
     },
@@ -81,11 +52,9 @@ pub enum PackRefusal {
         found: u32,
         supported: u32,
     },
-    /// A `contributes` entry that is not a `command`.
     ForeignContribution {
         id: String,
     },
-    /// A command id that is not `<mod_id>:<name>`.
     UnqualifiedId {
         id: String,
         expected_prefix: String,
@@ -93,30 +62,24 @@ pub enum PackRefusal {
     DuplicateId {
         id: String,
     },
-    /// A declared path leaves the pack root. Refused before it is opened.
     PathEscape {
         declared: String,
     },
-    /// A command source that is not a `.lua` file.
     NotLuaSource {
         path: String,
     },
-    /// A `.lua` or `.toml` file in the pack that the manifest never declared.
     UndeclaredFile {
         path: String,
     },
-    /// The pack declares no commands.
     EmptyPack {
         root: String,
     },
-    /// Registry level: another mod already holds this id.
     DuplicateModId {
         mod_id: String,
     },
 }
 
 impl PackRefusal {
-    /// The refusal as the plain sentence a diagnostic prints.
     pub fn words(&self) -> String {
         match self {
             Self::NoManifest { root } => format!("no {LUA_PACK_MANIFEST} in {root}"),
@@ -148,35 +111,22 @@ impl PackRefusal {
     }
 }
 
-/// A pack that passed admission at `level`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdmittedPack {
     pub manifest: ModManifest,
     pub root: PathBuf,
     pub level: AdmissionLevel,
-    /// What conformant admission would have refused. Always empty when
-    /// `level` is `Conformant`.
     pub diagnostics: Vec<PackRefusal>,
-    /// Command source texts read at admission, by declared path (command
-    /// packs D10). Filled for `Conformant` only; a dev-mode pack reads live.
     pub sources: BTreeMap<String, String>,
 }
 
-/// Why installing, unloading or reloading a pack failed (command packs CP3).
-/// A failed reload or install leaves the previous state in place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PackLifecycleError {
-    /// The pack was not admitted.
     Refused(PackRefusal),
-    /// The registry has no `LuaPackRuntime`.
     NoRuntime,
-    /// No Lua pack has this id.
     UnknownPack(String),
-    /// A reload found a different `mod_id` at the pack's root.
     IdChanged { was: String, now: String },
-    /// The runtime would not activate the pack.
     Activation { mod_id: String, reason: String },
-    /// Removing the pack's commands failed; the pack is quarantined.
     Unload(super::types::ModUnloadError),
 }
 
@@ -211,13 +161,6 @@ struct RawPack {
     contributes: Vec<Contribution>,
 }
 
-/// Admit the pack at `root`.
-///
-/// # Errors
-///
-/// `Err` is the first refusal in check order, and
-/// at `DevMode` only a pack that cannot be read at all (no manifest, not
-/// TOML, wrong types).
 pub fn admit(root: &Path, level: AdmissionLevel) -> Result<AdmittedPack, PackRefusal> {
     let manifest_path = root.join(LUA_PACK_MANIFEST);
     if !manifest_path.is_file() {
@@ -323,9 +266,6 @@ pub fn admit(root: &Path, level: AdmissionLevel) -> Result<AdmittedPack, PackRef
     })
 }
 
-/// Check each contribution, record what conformant would refuse in `found`
-/// and the files it declares in `declared`, and return the commands that can
-/// load (dev mode keeps these; a duplicate or unusable one is dropped).
 fn check_commands(
     root: &Path,
     raw: &RawPack,
@@ -374,7 +314,6 @@ fn check_commands(
     loaded
 }
 
-/// Keys the schema does not name, as dotted paths, in a fixed order.
 fn unknown_keys(value: &toml::Value) -> Vec<String> {
     let mut unknown = Vec::new();
     let Some(top) = value.as_table() else {
@@ -415,7 +354,6 @@ fn unknown_keys(value: &toml::Value) -> Vec<String> {
     unknown
 }
 
-/// A declared path, resolved inside `root`, that exists as a file.
 fn declared_file(root: &Path, declared: &str) -> Result<PathBuf, PackRefusal> {
     let path = inside(root, declared)?;
     match std::fs::metadata(&path) {
@@ -431,9 +369,6 @@ fn declared_file(root: &Path, declared: &str) -> Result<PathBuf, PackRefusal> {
     }
 }
 
-/// Resolve `declared` under `root`, refusing a path that leaves it. The
-/// component walk refuses `..`, a root and a drive prefix without touching
-/// the disk; the canonical comparison then catches a link out.
 fn inside(root: &Path, declared: &str) -> Result<PathBuf, PackRefusal> {
     let escape = || PackRefusal::PathEscape {
         declared: declared.to_string(),
@@ -469,8 +404,6 @@ fn has_extension(path: &Path, wanted: &str) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case(wanted))
 }
 
-/// `.lua` and `.toml` files under `root`, other than the manifest, that the
-/// manifest did not declare, in sorted order.
 fn undeclared(root: &Path, declared: &BTreeSet<PathBuf>) -> Vec<PackRefusal> {
     let mut files = Vec::new();
     walk(root, &mut files);
@@ -504,7 +437,6 @@ fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// A relative path with `/` between its components on every platform.
 fn portable(path: &Path) -> String {
     path.components()
         .filter_map(|component| match component {

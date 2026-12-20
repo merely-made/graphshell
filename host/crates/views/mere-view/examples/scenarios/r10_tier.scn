@@ -1,6 +1,3 @@
-# Knot's overmap as a tier: sessions and archives are nodes on the graph's own
-# canvas, one level up. A session node opens in place into its card; an
-# archive node peeks on hover and pins a popover on click.
 log overmap tier: sessions and archives on the canvas, card and popover
 settle 2
 act tier

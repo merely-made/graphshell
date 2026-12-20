@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The warm handle index answers as a rebuilt one does after every write path.
 use super::node_facets::SEMANTIC_PROPERTIES;
 use super::*;
 use crate::types::{GraphScope, NodeProperty};
@@ -78,7 +71,6 @@ fn warm_index_tracks_semantic_writes_and_mutable_handouts() {
     let (key, id) = statement_on(&graph, a, b);
     assert_eq!(found(&graph, &id), Some(key));
 
-    // A payload handed out mutably is read live until the next note folds it.
     graph.get_relation_mut(key).unwrap().assertions.statements[0].statement_id = "renamed".into();
     assert_eq!(found(&graph, "renamed"), Some(key));
     assert_eq!(found(&graph, &id), None);
@@ -103,11 +95,9 @@ fn warm_index_tracks_literals_on_resources_and_surfaces() {
     assert!(!available(&graph, rb, &property("held", "1")));
     assert!(!graph.append_node_properties(b, vec![property("held", "1")]));
 
-    // A retained Surface literal claims its id against every Resource.
     assert!(graph.set_node_facet(c, SEMANTIC_PROPERTIES, &vec![property("legacy", "1")]));
     assert!(!available(&graph, rb, &property("legacy", "1")));
 
-    // Removal leaves a stale holder; the live check sees the id is free again.
     assert!(graph.retract_resource_property(ra, "held").unwrap());
     assert!(available(&graph, rb, &property("held", "1")));
     assert!(graph.append_node_properties(b, vec![property("held", "1")]));
@@ -133,7 +123,6 @@ fn wholesale_facet_replacement_clears_the_index() {
     assert!(!available(&graph, ra, &property("legacy", "1")));
 }
 
-/// The pre-index owner lookup: walk every Surface and Resource relation.
 fn owners_by_scan(graph: &Graph, id: &str) -> Vec<RelationKey> {
     use petgraph::visit::{EdgeRef, IntoEdgeReferences};
     graph
@@ -178,8 +167,6 @@ fn withdrawals_match_a_scan_and_a_state_rebuilt_from_scratch() {
         );
     }
     ids.push("absent".into());
-    // A reference graph clears its index before every operation, so each of
-    // its lookups is rebuilt from scratch; the live graph keeps its warm index.
     let mut reference = graph.clone();
     for id in &ids {
         assert_eq!(
@@ -193,7 +180,6 @@ fn withdrawals_match_a_scan_and_a_state_rebuilt_from_scratch() {
         let rebuilt = reference.withdraw_semantic_assertion(id, Some(7), Some("urn:w".into()));
         assert_eq!(live, rebuilt);
         assert_eq!(live, id != "absent");
-        // A second withdrawal of the same id applies nothing.
         assert!(!graph.withdraw_semantic_assertion(id, Some(8), None));
         for probe in &ids {
             assert_eq!(
@@ -212,7 +198,6 @@ fn withdrawals_match_a_scan_and_a_state_rebuilt_from_scratch() {
                 .map(|(k, s)| (k, s.withdrawn.clone())),
         );
     }
-    // Interleave a fresh assert after withdrawals: the index still tracks it.
     let spec = SemanticStatementSpec {
         predicate: "https://example.test/vocab#late".into(),
         ..Default::default()

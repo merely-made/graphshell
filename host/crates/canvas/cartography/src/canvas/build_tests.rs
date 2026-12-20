@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Tests for `build.rs` (sample graph, simulation construction, relation-edge
-//! builders). Split into a sibling file per the 600-LOC ceiling.
-
 use kernel::graph::fixtures::GraphFixtures;
 use std::collections::{HashMap, HashSet};
 
@@ -136,10 +127,6 @@ fn visible_relation_edges_keeps_one_tuple_per_cell_and_drops_hidden_ones() {
     );
 }
 
-/// The load-bearing check for the palette-as-custom-properties move: the sheet
-/// names no color, so if genet's cascade ever stopped substituting `var()` the
-/// gnodes would silently lose their fill. Assert the *resolved* computed color,
-/// not the sheet text.
 #[test]
 fn gnode_fill_resolves_from_the_palette_custom_properties() {
     let g = sample_graph();
@@ -160,8 +147,6 @@ fn gnode_fill_resolves_from_the_palette_custom_properties() {
     );
 }
 
-/// Each activation class pulls its own `--node-*` pair, and selection wins. This
-/// pins the class-to-var wiring the host relies on when it pushes node state.
 #[test]
 fn each_gnode_state_class_resolves_its_own_palette_entry() {
     let g = sample_graph();
@@ -190,8 +175,6 @@ fn each_gnode_state_class_resolves_its_own_palette_entry() {
     }
 }
 
-/// The representation ladder must reach properties that alter the rendered
-/// face, while leaving the gnode's measured box to the common geometry rule.
 #[test]
 fn representation_classes_change_caption_density_and_live_emphasis() {
     let g = sample_graph();

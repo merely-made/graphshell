@@ -14,8 +14,6 @@ members = [
     "crates/tinct",
     "crates/vector-sheet",
 ]
-# The hosting workspace sits above this contract root with its own lock (engine
-# split D37). Nothing in this workspace names it.
 exclude = ["host"]
 
 [workspace.package]
@@ -27,7 +25,6 @@ repository = "https://github.com/merely-made/graphshell"
 authors = ["Mark AB (markik)"]
 
 [workspace.dependencies]
-# The protocol layer's own crates. Nothing here names Mere.
 chirograph = { version = ">=0.1.0", path = "crates/chirograph" }
 graphshell-client = { version = ">=0.1.0", path = "crates/graphshell-client" }
 graphshell-endpoint = { version = "0.0.4", path = "crates/graphshell-endpoint" }
@@ -42,7 +39,6 @@ vector-sheet = { version = "0.0.1", path = "crates/vector-sheet" }
 
 base64 = "0.23"
 blake3 = "1"
-# The family's one CBOR codec (engine split D209): canonical encoding, strict decode.
 cbor-core = { version = "0.10", features = ["serde"] }
 ipc-channel = "0.23.1"
 serde = { version = "1", features = ["derive"] }

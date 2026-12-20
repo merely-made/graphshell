@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The carriers, each behind its own feature (graphshell:mere-cli D16), all
-//! through graphshell-host: the owner serves a [`query_host`] with
-//! `accept_one`, and a reader dials with `dial_projection_session_bound` and
-//! pages its rows over a [`NetworkCarrier`].
-//!
-//! [`query_host`]: graphshell_host::query_host::query_host
-
 use std::net::SocketAddr;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -44,12 +31,9 @@ pub fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-/// Where the owner listens, per carrier.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Listen {
-    /// Reticulum's TCP server address.
     pub listen: Option<SocketAddr>,
-    /// The loopback I2P SAM bridge.
     pub sam: Option<SocketAddr>,
 }
 
@@ -60,8 +44,6 @@ fn refused(via: Via) -> anyhow::Error {
     )
 }
 
-/// Bind `via` as `identity`, hand its ticket (and on Reticulum its `rns:`
-/// route) to `ready`, then admit readers until the process stops.
 pub async fn serve(
     via: Via,
     identity: &Identity,
@@ -69,7 +51,6 @@ pub async fn serve(
     host: &mut ResidentProjectionHost,
     ready: impl FnOnce(String, Option<String>) -> Result<()>,
 ) -> Result<()> {
-    // This device's carrier under the CLI's label, the key its contact lists (D94).
     let key = identity
         .carrier(TERMS.label)
         .map_err(|error| anyhow::anyhow!("this device's carrier: {error}"))?;
@@ -125,17 +106,12 @@ async fn accept_forever<T: Transport>(host: &mut ResidentProjectionHost, t: &T) 
     }
 }
 
-/// Where a reader joins a carrier's network, beyond what the invitation says.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Reach {
-    /// The loopback I2P SAM bridge.
     pub sam: Option<SocketAddr>,
-    /// A Reticulum transport node to join through, in place of the owner's
-    /// address on the card (graphshell:mere-cli D24).
     pub connect: Option<SocketAddr>,
 }
 
-/// Dial the owner `invite` names and read every row of `query`.
 pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, reach: Reach) -> Result<Vec<QueryRow>> {
     invite.check()?;
     ensure!(
@@ -148,7 +124,6 @@ pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, reach:
         identity.master_public_key().to_bytes() == invite.invitation.guest.root(),
         "this invitation was issued to another persona"
     );
-    // This device's carrier under the CLI's label, the key its contact lists (D94).
     let key = identity
         .carrier(TERMS.label)
         .map_err(|error| anyhow::anyhow!("this device's carrier: {error}"))?;
@@ -179,8 +154,6 @@ pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, reach:
                 None => invite.card.ticket.parse().context("the card's Reticulum address")?,
             };
             let t = reticulum(&key, transport::ReticulumInterface::TcpClient { addr }).await?;
-            // With the route the reader asks for a path to the owner; without
-            // it (a version 1 invitation) it waits to hear the owner announce.
             if let Some(route) = invite.rns_route()? {
                 ensure!(t.add_route(&route)? == owner, "the route names another peer");
             }

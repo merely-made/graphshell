@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Engine split P8, probe 3's content check (D147, D179): an arrangement edit
-//! made in Graphshell moves the journal but leaves every Resource-stratum
-//! quad as it was, compared both ways, and a Resource edit does not.
-
 use super::*;
 use crate::mere_host::{FIXTURE_DEVICE_TWO_ADDRESS, FIXTURE_PERSONA_ADDRESS, fixture_handlers};
 use incipit_session::access::AccessContext;
@@ -47,7 +37,6 @@ fn key(host: &MereHost<MemoryBackend>, n: u128) -> NodeKey {
         .expect("the node is in the graph")
 }
 
-/// Every Resource-stratum quad of `graph`, held and withdrawn, as N-Quads.
 fn resource_rows(graph: &Graph) -> BTreeSet<String> {
     let resources = RdfSource::resource_graph(graph);
     resources
@@ -57,7 +46,6 @@ fn resource_rows(graph: &Graph) -> BTreeSet<String> {
         .collect()
 }
 
-/// Every quad of the whole projection, surface included.
 fn all_rows(graph: &Graph) -> BTreeSet<String> {
     graph
         .held_quads()
@@ -107,7 +95,6 @@ fn an_arrangement_edit_leaves_every_resource_quad_and_a_resource_edit_does_not()
     );
     let cursor = host.graph_session().journal().live_cursor();
 
-    // An arrangement edit made in Graphshell: a frame takes a member.
     let (frame, member) = (key(&host, 1), key(&host, 3));
     let relation = host
         .mutate_product_graph(|graph| {
@@ -137,13 +124,11 @@ fn an_arrangement_edit_leaves_every_resource_quad_and_a_resource_edit_does_not()
         "no Resource quad was lost or gained"
     );
 
-    // Control: one corrupted Resource quad is caught.
     let mut corrupted = arranged.clone();
     let first = corrupted.pop_first().unwrap();
     corrupted.insert(first.replacen("https://arrangement.test/", "https://corrupt.test/", 1));
     assert_eq!(state_counts(&resources, &corrupted), (1, 1));
 
-    // A Resource edit changes the Resource quads.
     cites(&mut host, 3, 1, "https://arrangement.test/answers");
     let (edited, _) = state(&host);
     let (lost, gained) = state_counts(&resources, &edited);

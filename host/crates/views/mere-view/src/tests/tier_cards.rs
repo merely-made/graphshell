@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 #[test]
@@ -22,8 +18,6 @@ fn the_tier_puts_sessions_and_archives_on_the_canvas_one_level_up() {
         let tier = view.tier_height() as f32;
         assert!(tier > 0.0);
 
-        // Sessions and archives are canvas nodes in the tier; the graph's own
-        // nodes are laid out below it.
         let swatch = view.swatch();
         for (node, (id, (_, y))) in swatch.graph.nodes.iter().zip(swatch.projected_positions()) {
             let in_tier = !matches!(node.kind, MereNodeKind::Graph(_));
@@ -43,7 +37,6 @@ fn the_tier_puts_sessions_and_archives_on_the_canvas_one_level_up() {
             3
         );
 
-        // The shown session is marked, in words and as the current node.
         let shown = find(&dom, root, "data-key", &session_node_key(session_id(1)))
             .expect("a session is a canvas node");
         assert_eq!(
@@ -59,8 +52,6 @@ fn the_tier_puts_sessions_and_archives_on_the_canvas_one_level_up() {
             Some("Session Old draft, in the trash")
         );
 
-        // An archive is a node joined to the session it was saved from; one
-        // no live session holds says it is in the archive.
         let saved = find(&dom, root, "data-key", &archive_node_key("saved")).unwrap();
         assert_eq!(attr(&dom, saved, "aria-haspopup"), Some("dialog"));
         assert_eq!(attr(&dom, saved, "data-tier"), Some("archive"));
@@ -74,12 +65,10 @@ fn the_tier_puts_sessions_and_archives_on_the_canvas_one_level_up() {
         );
         assert!(find(&dom, root, "data-relation-id", "saved-from:composed").is_none());
 
-        // No column, no band, no card until one is opened.
         assert_eq!(count(&dom, root, "data-container", "session"), 0);
         assert!(find(&dom, root, "class", "mere-view-overmap").is_none());
     }
 
-    // New session is the tier's own control; a graph node is still the host's.
     let mint = find(&dom.borrow(), root, "data-request", "mint").unwrap();
     runner.dispatch_click(mint, PointerClick::at((1., 1.)));
     let alpha = find(&dom.borrow(), root, "data-key", "a").unwrap();
@@ -117,8 +106,6 @@ fn a_session_node_opens_in_place_into_its_card_one_at_a_time() {
         let node = find(&dom, root, "data-key", &morning).unwrap();
         assert_eq!(attr(&dom, node, "aria-expanded"), Some("true"));
 
-        // The card is the node's footprint: it sits where the canvas says,
-        // and the archive's route ends at its border, not its centre.
         let region = swatch
             .projected_node_footprint(&morning)
             .expect("footprint");
@@ -151,11 +138,9 @@ fn a_session_node_opens_in_place_into_its_card_one_at_a_time() {
             saved.1 > region.top + region.height || saved.1 < region.top,
             "the archive node moves clear of the card"
         );
-        // The card holds the session's archives as chips.
         assert!(find(&dom, card, "data-archive-chip", "saved").is_some());
     }
 
-    // The card's controls are the session's requests.
     for label in ["Save Morning reading to archive", "Fork Morning reading"] {
         let control = find(&dom.borrow(), root, "aria-label", label).unwrap();
         runner.dispatch_click(control, PointerClick::at((1., 1.)));
@@ -168,7 +153,6 @@ fn a_session_node_opens_in_place_into_its_card_one_at_a_time() {
         ]
     );
 
-    // Opening another session's node moves the one card there.
     let evening = find(
         &dom.borrow(),
         root,
@@ -184,7 +168,6 @@ fn a_session_node_opens_in_place_into_its_card_one_at_a_time() {
     assert_eq!(count(&dom.borrow(), root, "data-container", "session"), 1);
     assert!(find(&dom.borrow(), root, "aria-label", "Session Evening reading").is_some());
 
-    // Close returns focus to the session's node; so does Escape.
     let close = find(
         &dom.borrow(),
         root,
@@ -242,7 +225,6 @@ fn an_archive_node_peeks_on_hover_and_pins_a_popover_on_click() {
     runner.dispatch_hover(saved, hover(HoverPhase::Leave));
     assert!(find(&dom.borrow(), root, "role", "tooltip").is_none());
 
-    // A click pins the controls, and the first takes focus.
     runner.dispatch_click(saved, PointerClick::at((1., 1.)));
     let open = {
         let dom = dom.borrow();
@@ -263,7 +245,6 @@ fn an_archive_node_peeks_on_hover_and_pins_a_popover_on_click() {
         .unwrap()
     };
     assert_eq!(runner.focus(), Some(open));
-    // Hovering another node leaves a pinned popover where it is.
     let composed = find(
         &dom.borrow(),
         root,
@@ -284,15 +265,12 @@ fn an_archive_node_peeks_on_hover_and_pins_a_popover_on_click() {
     )
     .unwrap();
     runner.dispatch_click(select, PointerClick::at((1., 1.)));
-    // Escape dismisses and hands focus back to the archive's node.
     runner.set_focus(Some(open));
     runner.dispatch_key(escape());
     assert!(find(&dom.borrow(), root, "role", "dialog").is_none());
     let saved = find(&dom.borrow(), root, "data-key", &saved_key).unwrap();
     assert_eq!(runner.focus(), Some(saved));
 
-    // Open as session asks for the session and closes the popover, so the
-    // next click reaches the canvas rather than the dismiss layer.
     runner.dispatch_click(saved, PointerClick::at((1., 1.)));
     let open = find(
         &dom.borrow(),
@@ -305,7 +283,6 @@ fn an_archive_node_peeks_on_hover_and_pins_a_popover_on_click() {
     assert!(find(&dom.borrow(), root, "role", "dialog").is_none());
     assert_eq!(runner.state().view.archive_popover, None);
 
-    // A second archive's popover composes the two; an outside click closes it.
     let composed = find(
         &dom.borrow(),
         root,
@@ -344,7 +321,6 @@ fn an_archive_node_peeks_on_hover_and_pins_a_popover_on_click() {
         ]
     );
 
-    // A card's archive chip pins the same popover.
     let morning = find(
         &dom.borrow(),
         root,
@@ -380,7 +356,6 @@ fn a_card_or_popover_closes_when_its_session_or_archive_is_gone() {
     assert_eq!(host.view.expanded, None);
     assert_eq!(host.view.archive_popover, None);
 
-    // Without sessions, archives or minting there is no tier at all.
     let mut bare = tier_model();
     bare.sessions.clear();
     bare.archive = None;
@@ -409,7 +384,6 @@ fn loose_archives_hang_off_the_shelf_which_opens_into_its_card() {
             assert_eq!(attr(&dom, route, "data-kind"), Some(ON_SHELF));
         }
         assert!(find(&dom, root, "data-relation-id", "on-shelf:saved").is_none());
-        // New session and Compose are the tier's own controls.
         let mut controls = Vec::new();
         find_all(&dom, root, "class", &mut controls);
         let tier_controls = controls

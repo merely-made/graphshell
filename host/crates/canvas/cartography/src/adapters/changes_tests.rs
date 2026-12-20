@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::BTreeMap;
 
 use serde_json::Value;
@@ -13,13 +7,10 @@ use crate::adapters::matrix::tests::{SITE_REPOSITORY_ADAPTER, site_dataset};
 use crate::adapters::matrix::{MatrixCellKind, project_two_reading_matrix};
 use crate::reading::default_graph_reading_registry;
 
-/// Two real checkpoints of the site's repository authority, with the site's
-/// own reading of them; see the fixture's note.
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../../fixtures/site_checkpoints.json")).unwrap()
 }
 
-/// The two checkpoints as one v2 history, parsed at the boundary.
 fn site_history(compared: Option<&[&str]>) -> HostDatasetV2 {
     let fixture = fixture();
     let revisions = ["previous", "current"]
@@ -84,8 +75,6 @@ fn the_changes_reading_reproduces_the_sites_checkpoint_classes() {
             (Change::Removed, 5),
         ])
     );
-    // Every relationship that went touched a removed repository, so none is
-    // reported (Ruling 147b); the site's diff_graphs as written kept all 8.
     assert_eq!(
         changes
             .relationships
@@ -151,8 +140,6 @@ fn a_changes_axis_lists_removed_actors_after_current_ones() {
             sceno::SourceRef::new(SITE_REPOSITORY_ADAPTER, &entry.occurrence_id)
         );
     }
-    // A removed repository keeps its last label, and meets the current
-    // graph's columns as absences.
     let removed = changes
         .occurrences
         .iter()

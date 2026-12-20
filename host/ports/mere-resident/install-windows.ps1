@@ -1,9 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
@@ -80,7 +74,6 @@ function Find-DeviceHost([string]$ExecutablePath, [int]$ExceptPid = 0) {
 }
 
 $deviceSource = Resolve-Binary $DjinnBinary "Djinn resident"
-# Headless installations may omit the desktop companion.
 if (-not $MerePanelBinary) {
     $sibling = Join-Path (Split-Path -Parent $deviceSource) "mere-panel.exe"
     if (Test-Path -LiteralPath $sibling -PathType Leaf) { $MerePanelBinary = $sibling }
@@ -116,8 +109,6 @@ if ($MerePanelBinary) {
     Copy-Item -LiteralPath $panelSource -Destination (Join-Path $InstallRoot "mere-panel.exe") -Force
 }
 
-# --installed: this launch alone may bind the standard agent pipe and the
-# default browser and app pipes; any other djinn refuses them.
 $deviceArguments = "--installed --log-file ""$logFile"""
 $resolvedDataRoot = $null
 if ($DataRoot) {
@@ -218,9 +209,6 @@ try {
         Unregister-ScheduledTask -TaskName $PreviousTaskName -Confirm:$false
     }
 
-    # One inbound rule names the installed path (long-runs D5 (10)), made
-    # once, elevated, by the owner; updates replace djinn.exe in place and
-    # keep it. Printed, not created: this installer never elevates.
     $firewallRule = "New-NetFirewallRule -DisplayName 'Djinn resident' -Direction Inbound " +
         "-Action Allow -Profile Private -Program '$installedDevice'"
     $ruled = Get-NetFirewallApplicationFilter -PolicyStore ActiveStore |

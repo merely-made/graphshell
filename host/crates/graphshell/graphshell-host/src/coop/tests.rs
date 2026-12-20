@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 use incipit_session::{IncipitSession, IncipitSessions};
 use personae::InMemoryProvider;
@@ -174,7 +169,6 @@ fn exact_graph_identity_payload_and_stale_requests_are_refused_without_writes() 
             endpoint.invoke(call).unwrap(),
             IntentResult::Rejected { .. }
         ));
-        // An edit as JSON, or one trailed by a byte, is refused (D231).
         let mut call = invocation(&data, session.clone(), add());
         call.payload = serde_json::to_vec(&data.edit(add())).unwrap();
         assert!(matches!(

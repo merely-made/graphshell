@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use graphshell_host::{
     admission::PROJECTION_SERVICE,
@@ -80,8 +77,6 @@ pub(super) async fn listen(service: Weak<RemoteSearch>, transport: Arc<IrohTrans
         tokio::spawn(async move {
             let _slot = slot;
             let exchange = async {
-                // This prefix only selects a candidate policy; the bound hello
-                // must then present that exact signed invitation as its guest.
                 let mut id = [0u8; 32];
                 stream
                     .read_exact(&mut id)

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use kernel::persistence::{EdgeRecord, PersistedSurfaceEdge};
 use kernel::persistence::{GraphSnapshot, PersistedShownResource};
@@ -13,9 +7,6 @@ use mere::model::resource::ResourceNode;
 use muniment::WriteOp;
 use std::collections::HashMap;
 
-/// Each node's edges and shown binding, found through maps built once per
-/// prepare instead of a scan of every edge and binding per node (engine split
-/// D171: the Resource edge scan was 97% of a 100k publication).
 struct NodeLinks<'a> {
     snapshot: &'a GraphSnapshot,
     lookup: Lookup<'a>,
@@ -26,16 +17,12 @@ enum Lookup<'a> {
         resource_edges: HashMap<&'a str, Vec<usize>>,
         shown: HashMap<&'a str, &'a PersistedShownResource>,
     },
-    /// The scans the maps replaced, kept so a test can pin that both write
-    /// the same bytes.
     #[cfg(test)]
     Scan,
 }
-/// The links of `snapshot`, its maps built once.
 fn indexed_links(snapshot: &GraphSnapshot) -> NodeLinks<'_> {
     let mut shown = HashMap::new();
     for binding in &snapshot.shown_resources {
-        // The first binding wins, as the scan's `find` did.
         shown.entry(binding.surface_id.as_str()).or_insert(binding);
     }
     let lookup = Lookup::Maps {
@@ -81,7 +68,6 @@ impl<'a> NodeLinks<'a> {
         }
     }
 }
-/// Edge positions by endpoint, each list in edge order; a self-loop once.
 fn by_endpoint<E: EdgeRecord>(edges: &[E]) -> HashMap<&str, Vec<usize>> {
     let mut map: HashMap<&str, Vec<usize>> = HashMap::new();
     for (i, edge) in edges.iter().map(EdgeRecord::edge).enumerate() {
@@ -107,7 +93,6 @@ fn scanned<E: EdgeRecord + Clone>(edges: &[E], id: &str) -> Vec<(usize, E)> {
         .map(|(i, e)| (i, e.clone()))
         .collect()
 }
-/// Refuse a residency-limited view, which cannot become complete truth.
 pub(crate) fn refuse_residency_limited(graph: &Graph) -> Result<(), StoreError> {
     if graph
         .known_coverage()
@@ -123,11 +108,8 @@ pub(crate) fn refuse_residency_limited(graph: &Graph) -> Result<(), StoreError> 
 }
 #[cfg(test)]
 thread_local! {
-    /// Publications prepared on this thread, for tests that count them.
     pub(crate) static PREPARES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
-/// A complete publication prepared without touching storage. The caller owns
-/// when, and in which batch, its writes are applied.
 pub struct PreparedGraphPublication {
     ops: Vec<WriteOp>,
     generation: String,
@@ -143,21 +125,14 @@ impl PreparedGraphPublication {
     pub fn generation(&self) -> &str {
         &self.generation
     }
-    /// The content hash of the complete stored record at `address`.
     pub fn record_digest(&self, address: GraphAddress) -> Option<&str> {
         self.catalog.row(address).map(|row| row.hash.as_str())
     }
-    /// The Resource a Surface shows, from the complete catalog.
     pub fn shown_resource(&self, surface: Uuid) -> Option<Uuid> {
         self.catalog.row(GraphAddress::Surface(surface))?.shown
     }
 }
 impl<B: crate::graph_session::LegacyTransactionBackend> AddressableGraphStore<B> {
-    /// Publish immutable records and catalog, then their head pointer, in one
-    /// transaction that leaves out what the current head already holds and,
-    /// on a single-owner store, deletes what the new head supersedes (see the
-    /// [module docs](super)). Existing resident readers retain their prior
-    /// generation in memory until an explicit refresh.
     pub async fn write_recorded_graph(&self, graph: &Graph) -> Result<String, StoreError> {
         let prepared = self.prepare_recorded_graph(graph)?;
         let generation = prepared.generation.clone();
@@ -166,16 +141,12 @@ impl<B: crate::graph_session::LegacyTransactionBackend> AddressableGraphStore<B>
     }
 }
 impl<B: Backend> AddressableGraphStore<B> {
-    /// Encode a complete publication without writing. Refuses a residency-limited
-    /// view, which cannot become complete truth.
     pub fn prepare_recorded_graph(
         &self,
         graph: &Graph,
     ) -> Result<PreparedGraphPublication, StoreError> {
         self.prepare_with(graph, indexed_links, VERSION)
     }
-    /// `version` is [`VERSION`] outside tests; tests also write version 1
-    /// stores, to read them back.
     fn prepare_with(
         &self,
         graph: &Graph,
@@ -290,7 +261,6 @@ impl<B: Backend> AddressableGraphStore<B> {
             &mut catalog.navigation,
             &mut ops,
         )?;
-        // Versions 1 and 2 store the catalog whole; tests still write them.
         let bytes = if version >= 3 {
             super::tree::store_catalog(self, &mut catalog, &mut ops)?
         } else {
@@ -311,9 +281,6 @@ impl<B: Backend> AddressableGraphStore<B> {
             catalog,
         })
     }
-    /// Store `node`, built with each edge's snapshot position, which version 2
-    /// drops (engine split D175): a record changes only when its own content
-    /// or its edges do, not when an edge elsewhere moves the column.
     fn append_node(
         &self,
         catalog: &mut Catalog,

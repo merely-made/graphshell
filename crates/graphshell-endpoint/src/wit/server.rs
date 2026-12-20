@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Serving a complete endpoint through the generated handler.
-
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Display;
 use std::task::{Context, Poll, Waker};
@@ -29,13 +21,8 @@ use crate::{
     ResumableProjectionSource,
 };
 
-/// Admission and authority for the sessions a server opens.
 pub trait SessionGate {
-    /// Admit an Open: the session's id, derived from the channel's
-    /// admission, and the reply.
     fn open(&mut self, open: SessionOpen) -> Result<(ProjectionSession, SessionOpened), Failure>;
-    /// Admit an Open on the guest mounted at `mount`. Refused unless the gate says
-    /// otherwise, so admission to an endpoint is not admission to what it mounts.
     fn open_mount(
         &mut self,
         mount: &str,
@@ -45,15 +32,10 @@ pub trait SessionGate {
             "no session is admitted to {mount}"
         )))
     }
-    /// Recheck the session's authority before a call discloses anything
-    /// (D13): a lapse is `revoked` or `expired`.
     fn recheck(&mut self, session: &ProjectionSession) -> Result<(), Failure>;
-    /// Wake `waker` when the session's authority lapses, at once if it already has.
-    /// `false`, the default, is a gate that cannot; a wait then rechecks on a timer.
     fn wake_on_lapse(&mut self, _session: &ProjectionSession, _waker: &Waker) -> bool {
         false
     }
-    /// The session closed: dropped, or its channel ended.
     fn closed(&mut self, _session: &ProjectionSession) {}
 }
 
@@ -63,16 +45,12 @@ struct Opened {
     suspended: bool,
 }
 
-/// An endpoint and its gate behind the generated handler. Handles are
-/// minted per server, so a handle from another channel names nothing here.
 pub struct WitServer<E, G> {
     pub endpoint: E,
     pub gate: G,
     sessions: BTreeMap<u64, Opened>,
     next: u64,
-    /// The waits to wake when a notice may be theirs.
     waiting: Vec<Waker>,
-    /// How often a wait looks again when the endpoint or the gate cannot wake it.
     pub notice_poll: Duration,
     polls: u64,
 }
@@ -90,12 +68,10 @@ impl<E, G> WitServer<E, G> {
         }
     }
 
-    /// The sessions still open.
     pub fn open_sessions(&self) -> usize {
         self.sessions.len()
     }
 
-    /// How many times a notice wait has set a timer for want of a wakeup.
     pub fn notice_polls(&self) -> u64 {
         self.polls
     }
@@ -105,9 +81,6 @@ impl<E, G> WitServer<E, G> {
     }
 }
 
-/// Serve `server` on one channel until the consumer hangs up, then close
-/// every session the channel opened (D19). A call in flight when the channel
-/// breaks reaches the consumer as a disconnect.
 pub fn serve<E, G>(server: &mut WitServer<E, G>, channel: impl Serve) -> std::io::Result<()>
 where
     WitServer<E, G>: Handler,
@@ -120,8 +93,6 @@ where
     ended
 }
 
-/// An endpoint's typed failure in WIT's terms: a lapse keeps its status
-/// (D20), and a disconnect beyond this server stays a disconnect.
 fn crossed(f: CarrierFailure) -> Failure {
     match f.kind {
         FailureKind::Lapsed(SessionStatus::Revoked) => Failure::Revoked,
@@ -141,8 +112,6 @@ fn sealed<P: Enveloped>(payload: &P) -> Result<w::Envelope, Failure> {
     envelope::seal(payload).map_err(|e| Failure::Malformed(e.to_string()))
 }
 
-/// Refuse an endpoint's answer for another session: the reply does not name one, so the
-/// consumer could not tell.
 fn for_session(asked: &ProjectionSession, answered: &ProjectionSession) -> Result<(), Failure> {
     if asked == answered {
         return Ok(());
@@ -159,7 +128,6 @@ where
     E::Error: Display,
     G: SessionGate,
 {
-    /// The session behind a handle, after its authority is rechecked.
     fn admitted(&mut self, s: &Session) -> Result<&mut Opened, Failure> {
         let handle =
             handle_of(s).ok_or_else(|| Failure::Refused("malformed session handle".into()))?;
@@ -171,14 +139,12 @@ where
         Ok(opened)
     }
 
-    /// [`admitted`](Self::admitted), for a call that takes a suspended session up again.
     fn admit(&mut self, s: &Session) -> Result<ProjectionSession, Failure> {
         let opened = self.admitted(s)?;
         opened.suspended = false;
         Ok(opened.id.clone())
     }
 
-    /// Move the endpoint's notices into their sessions' queues, asking on behalf of one.
     fn collect_notices(&mut self, id: &ProjectionSession) -> Result<(), Failure> {
         while let Some(n) = self
             .endpoint
@@ -200,7 +166,6 @@ where
         }
     }
 
-    /// One look for the session's next notice. `Pending` has arranged a wakeup.
     fn look(&mut self, this: &Session, cx: &mut Context<'_>) -> Poll<Result<Notice, Failure>> {
         loop {
             let opened = self.admitted(this)?;
@@ -488,8 +453,6 @@ where
     ) -> Poll<Result<Notice, Failure>> {
         let found = self.look(this, cx);
         if found.is_ready() {
-            // The endpoint and the gate may know only the latest wait, this one: the others
-            // register again.
             self.wake_waits();
             let opened = handle_of(this).and_then(|handle| self.sessions.get(&handle));
             if let Some(opened) = opened {

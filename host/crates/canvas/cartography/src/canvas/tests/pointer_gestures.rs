@@ -1,16 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The pointer gestures of Scenograph editor plan track C1: a left-drag on
-//! empty canvas pans (SE23), a right-drag selects, and a right click asks the
-//! host for its context menu (SE26).
-
 use super::*;
 
-/// A canvas with one node held at world (100, 120), and that point on screen.
 fn one_node() -> (Canvas, NodeKey, (f32, f32)) {
     let mut graph = Graph::new();
     graph.add_node(

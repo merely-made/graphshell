@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
 
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-"""Contracts may not import their hosts. Host crates may not depend on ports.
-The toolkit's own checks now run in Cambium's scripts/check_port_boundaries.py.
-The Graphshell application's checks run in Turnstone.
-"""
 
 from __future__ import annotations
 
@@ -57,8 +47,6 @@ def workspace_project(checkout: pathlib.Path) -> str:
 
 
 def check_contracts(packages: list[dict]) -> None:
-    # Evaluate the contract workspace separately. The host is allowed to
-    # consume Cambium; the contracts beneath both are not.
     for package in packages:
         source = package["source"]
         if source and not source.startswith("git+"):
@@ -67,8 +55,6 @@ def check_contracts(packages: list[dict]) -> None:
         owner = project(source or package.get("repository"))
         checkout = next((p for p in manifest.parents if (p / ".git").exists()), None)
         if not source:
-            # Path aliases need not inherit repository metadata. A source
-            # archive may have no .git marker; use its workspace root then.
             for directory in manifest.parents:
                 workspace = workspace_project(directory)
                 if workspace:
@@ -113,8 +99,6 @@ def main() -> None:
             path = dependency.get("path")
             if path is None or not is_beneath(pathlib.Path(path), PORTS):
                 continue
-            # Every kind, dev-dependencies included: an example or test that
-            # mounts a product surface lives with that product (Mark, 2026-10-26).
             fail(
                 f"{manifest.relative_to(ROOT)} depends on port package "
                 f"{dependency['name']} at {pathlib.Path(path).relative_to(ROOT)}"

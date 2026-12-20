@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! One explicitly chosen holder-owned graph. Admission and transport are the
-//! Graphshell host's; Pandect owns the graph journal and acknowledged writes.
-//! This module never opens a vault or accepts an author from an edit payload.
 use crate::GraphSession;
 pub use crate::invitation::{Card, Contact, Invitation, InvitationParty, InvitationTerms, Signer};
 use crate::lifecycle::AdmittedEndpointContext;
@@ -33,7 +25,6 @@ use uuid::Uuid;
 
 pub mod control;
 pub mod network;
-/// The device-key label co-op's carrier is listed under (persona document D94).
 pub const LABEL: &str = "coop";
 pub const DOMAIN: &str = "mere.graphshell";
 pub const EDIT_INTENT: &str = "graphshell.coop.edit/v1";
@@ -50,7 +41,6 @@ pub fn now_ms() -> u64 {
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
-/// Co-op's invitation terms over the lifted invitation (case 1060).
 pub const TERMS: InvitationTerms = InvitationTerms {
     domain: DOMAIN,
     label: LABEL,
@@ -75,7 +65,6 @@ struct Saved {
     epoch: u64,
     invitation: Option<Invitation>,
     revocation: Option<SignedDelegationRevocation>,
-    /// A version 1 invitation was refused at load (D94): invite again.
     #[serde(skip)]
     refused: bool,
 }
@@ -87,11 +76,6 @@ mod access;
 pub use access::{GraphGuestAccess, read_guest_access};
 use access::read_saved;
 
-/// Only this object writes the selected session. Its lock also serializes an
-/// edit against a revocation, including the durable acknowledgement of each.
-/// A live application host supplies its existing graph under its own lock.
-/// `transact` must compare the stored journal position and install only after
-/// the same durable acknowledgement used by the ordinary graph view.
 pub trait GraphAuthority: Send + Sync {
     fn read(&self) -> GraphReading;
     fn transact(
@@ -122,7 +106,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         session.ensure_writable().map_err(|e| e.to_string())?;
         Self::load(backend, graph, owner, Some(session), None).await
     }
-    /// Attach without opening a second GraphSession or writer for this graph.
     pub async fn attach(
         backend: B,
         graph: SessionId,
@@ -179,14 +162,9 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
     pub fn epoch(&self) -> SceneEpoch {
         SceneEpoch(self.saved.epoch)
     }
-    /// Position in this selected graph's stored journal, not Pandect's
-    /// process-local notification counter. The separately stored epoch changes
-    /// on reopen; this pair is a projection position, not a content identity.
     pub fn revision(&self) -> Revision {
         self.read_graph().revision
     }
-    /// Only standalone owners hold a session here. An attached application's
-    /// session stays in that application's authority.
     pub fn graph(&self) -> Option<&GraphSession<B>> {
         self.graph.as_ref()
     }
@@ -352,7 +330,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
                     Some(Relation {
                         from: reading.graph.get_node(relation.from)?.id,
                         to: reading.graph.get_node(relation.to)?.id,
-                        // A recognized predicate by IRI; an open one or traversal as "related".
                         kind: relation
                             .kind
                             .id()
@@ -427,8 +404,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
                 vec![GraphDelta::SetNodeTitle { key, title }]
             },
         };
-        // Resolve stable IDs inside the transaction. Add + title is one journaled
-        // edit; no numeric key from the guest crosses the authority boundary.
         let author = Author::person(format!("personae:{}", hex(&root))).via("graphshell.coop");
         if let Some(authority) = &self.authority {
             authority.transact(edit.revision, author, deltas)?;
@@ -467,7 +442,6 @@ pub struct Data {
     pub authors: Vec<Author>,
     #[serde(default)]
     pub relations: Vec<Relation>,
-    /// Record actions disclosed by this owner for this admitted guest.
     #[serde(default)]
     pub record_actions: Vec<RecordAction>,
 }
@@ -509,8 +483,6 @@ impl Data {
     }
 }
 
-/// Per-admission view. No session chooser, archive, filesystem, or invite
-/// action is exposed to a guest. Even direct calls recheck durable policy.
 pub struct Endpoint<B> {
     owner: SharedOwner<B>,
     context: AdmittedEndpointContext,

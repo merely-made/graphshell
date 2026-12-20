@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Physics-host binding of Scenograph's opaque recipe carrier (F192–F195).
-//! Arrangement validation occurs here, before a controller is changed.
-
 use scenograph::DynamicsSlot;
 #[cfg(feature = "physics-engine")]
 use seiche::{DynamicsRunner, SettleError, Speed};
@@ -25,9 +16,6 @@ fn refused(place: &str, reason: impl ToString) -> BindError {
     }
 }
 
-/// Decode and validate the runnable spec, including the recipe's arrangement.
-/// An absent target keeps the existing seeded role default. Catalog aliases
-/// may identify the same arrangement; two unresolved names must match exactly.
 pub fn bind_slot(slot: &DynamicsSlot, arrangement: &str) -> Result<DynamicsSpec, BindError> {
     slot.validate()
         .map_err(|error| refused("dynamics", error))?;
@@ -55,7 +43,6 @@ pub fn bind_slot(slot: &DynamicsSlot, arrangement: &str) -> Result<DynamicsSpec,
     Ok(spec)
 }
 
-/// Resolve a variant's law preset through the same catalog used by the canvas.
 pub fn preset_slot(id: &str) -> Result<DynamicsSlot, String> {
     let law = PhysicsLaw::parse(id)
         .ok_or_else(|| format!("variant.dynamics.id: unknown law preset {id:?}"))?;
@@ -86,10 +73,6 @@ impl Progress {
                 "fixed-step execution requires an inline controller",
             ));
         }
-        // Position-writing kernels can move with zero reported body speed.
-        // Until they expose completion, only their explicit schedule or the
-        // caller's bound can end this preview. Keep ordinary Canvas budgets
-        // and rest detection unchanged.
         self.velocity_rest = canvas.roles.encoded == seiche::Axes::BOTH
             || !dynamics_spec::derive(spec)
                 .map_err(BindError::Refused)?
@@ -116,8 +99,6 @@ impl Progress {
     }
     pub(crate) fn step(&mut self, canvas: &mut Canvas) -> Option<SettleEnd> {
         canvas.step_dynamics_layout(self.velocity_rest);
-        // A complete recipe includes the anchored return. A cap, in contrast,
-        // is a snapshot cutoff, not the user's Pause/return-home operation.
         if canvas.returning_home() {
             return None;
         }
@@ -133,8 +114,6 @@ impl Progress {
         if law_finished {
             Some(SettleEnd::LawFinished)
         } else if wanted {
-            // A converging kernel can ask for another pass at zero body
-            // speed. Its own completion remains authoritative for this run.
             None
         } else if self.velocity_rest && canvas.settle_count() > self.settles {
             Some(SettleEnd::Rested)
@@ -166,10 +145,6 @@ impl DynamicsRunner for CanvasRunner<'_> {
 
 #[cfg(feature = "physics-engine")]
 impl Canvas {
-    /// Run an explicitly bounded preview through the live layout controller.
-    /// Use a separate preview canvas: this advances its bodies and recipe.
-    /// The user's speed and per-frame budget are restored even on refusal.
-    /// The bound stays explicit here; F202's editable default belongs to the host.
     pub fn settle_dynamics(
         &mut self,
         spec: &DynamicsSpec,

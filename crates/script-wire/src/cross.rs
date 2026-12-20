@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The same WIT value in two generators' types.
-
-/// This value as another generator's type for the same WIT type. `script-witgen`'s
-/// `cross_<interface>!` implements it both ways, for wit-bindgen's types in a guest and
-/// Wasmtime's in a host.
 pub trait Cross<T> {
     fn cross(self) -> T;
 }

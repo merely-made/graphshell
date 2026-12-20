@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Declarative, host-clocked transitions between scene revisions.
-//!
-//! A transition is derived from a validated [`SceneDiff`](crate::SceneDiff)
-//! and the snapshot it advances. Scenotime owns deterministic staging and
-//! interpolation; the host owns elapsed time and whether that clock advances.
-//! Consumers that do not construct a schedule continue to apply diffs as snaps.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use sceno::{InstanceId, ProjectedItem, Transform2, Vec2};
@@ -18,7 +5,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ApplyOutcome, DiffError, SceneDiff, SceneOp, SceneSnapshot};
 
-/// The three item-change classes a scene diff can expose to a transition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TransitionClass {
@@ -27,7 +13,6 @@ pub enum TransitionClass {
     Exit,
 }
 
-/// Pure easing applied inside each scheduled item's time window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TransitionEasing {
@@ -40,18 +25,11 @@ impl TransitionEasing {
         let progress = progress.clamp(0.0, 1.0);
         match self {
             Self::Linear => progress,
-            // Smoothstep has exact endpoints, is deterministic, and avoids
-            // importing a renderer-specific timing-function vocabulary.
             Self::EaseInOut => progress * progress * (3.0 - 2.0 * progress),
         }
     }
 }
 
-/// One change class's window within the whole transition.
-///
-/// Ratios are in `0..=1`. `stagger_ratio` reserves that fraction of the
-/// window for spreading item starts in stable instance order; the remainder
-/// is each item's playback duration. A zero stagger plays the class together.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TransitionStage {
     pub class: TransitionClass,
@@ -85,10 +63,6 @@ impl TransitionStage {
     }
 }
 
-/// Serializable instructions for staging one scene revision into the next.
-///
-/// Omitting a change class means it is not animated by this spec. The target
-/// snapshot remains authoritative and can still be installed at completion.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransitionSpec {
     pub duration_ms: u32,
@@ -152,7 +126,6 @@ impl TransitionSpec {
     }
 }
 
-/// A transition value independent of any renderer resource.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TransitionValue {
     pub transform: Transform2,
@@ -195,7 +168,6 @@ impl TransitionValue {
     }
 }
 
-/// One item's derived window and endpoints.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScheduledItem {
     pub instance: InstanceId,
@@ -206,7 +178,6 @@ pub struct ScheduledItem {
     pub to: TransitionValue,
 }
 
-/// A deterministic schedule derived from one validated diff and one spec.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransitionSchedule {
     pub duration_ms: u32,
@@ -214,7 +185,6 @@ pub struct TransitionSchedule {
     pub items: Vec<ScheduledItem>,
 }
 
-/// One sampled item at a host-supplied elapsed time.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TransitionSample {
     pub instance: InstanceId,
@@ -222,7 +192,6 @@ pub struct TransitionSample {
     pub value: TransitionValue,
 }
 
-/// The pure result for one host frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TransitionFrame {
     pub elapsed_ms: f32,
@@ -237,10 +206,6 @@ pub enum TransitionError {
 }
 
 impl TransitionSchedule {
-    /// Derive a schedule without mutating `before`.
-    ///
-    /// Applying `diff` to a clone supplies the target values and also reuses
-    /// scenotime's epoch, revision, table, and reference validation.
     pub fn from_diff(
         before: &SceneSnapshot,
         diff: &SceneDiff,
@@ -320,8 +285,6 @@ impl TransitionSchedule {
         })
     }
 
-    /// Evaluate the schedule at elapsed host time. Calling this repeatedly
-    /// with the same time is a paused frame and returns the same result.
     pub fn sample_at(&self, elapsed_ms: f32) -> TransitionFrame {
         let elapsed_ms = elapsed_ms.max(0.0);
         let whole = (elapsed_ms / self.duration_ms as f32).clamp(0.0, 1.0);

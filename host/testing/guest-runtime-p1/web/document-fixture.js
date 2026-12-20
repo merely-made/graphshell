@@ -1,23 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// A stand-in document for the supervisor (guest runtime plan, P1). It is NOT
-// under test and it is NOT Genet's DOM: it holds the native test page
-// (`<body><p>Hello</p></body>`, `page()` in `tests/document_script.rs`) as a
-// plain tree, produces the `document-view` the contract describes the way
-// `dom_view.rs` fills it, and applies a batch by the rules of `dom_view::apply`
-// for the cases the guard tests reach. Node ids are fixture numbers, not
-// Genet's. Reusing the real `dom_view.rs` needs a split of `document-host`
-// that is deferred.
-
 const FNV_OFFSET = 0xcbf29ce484222325n;
 const FNV_PRIME = 0x100000001b3n;
 const encoder = new TextEncoder();
 
-/** The change-detection token of `content_hash` in `src/lib.rs`: FNV-1a over kind, 0, text. */
 export function contentHash(kind, text) {
   let hash = FNV_OFFSET;
   const bytes = [...encoder.encode(kind), 0, ...encoder.encode(text)];
@@ -28,7 +12,6 @@ export function contentHash(kind, text) {
 }
 
 export class DocumentFixture {
-  /** Node id to `{ id, parent, kind, text, children }`. */
   #nodes = new Map();
   #root;
   #nextId = 1n;
@@ -49,7 +32,6 @@ export class DocumentFixture {
     return node.id;
   }
 
-  /** The nodes in document order. */
   #walk(id, out) {
     const node = this.#nodes.get(id);
     out.push(node);
@@ -57,7 +39,6 @@ export class DocumentFixture {
     return out;
   }
 
-  /** `dom_view::snapshot`: the whole document as a copied view. */
   view() {
     const nodes = this.#walk(this.#root, []).map((node) => ({
       id: node.id,
@@ -69,7 +50,6 @@ export class DocumentFixture {
     return { revision: this.revision, nodes };
   }
 
-  /** The text of every text node, in order. */
   texts() {
     return this.#walk(this.#root, []).filter((n) => n.kind === '#text').map((n) => n.text);
   }
@@ -121,11 +101,6 @@ export class DocumentFixture {
     }
   }
 
-  /**
-   * `dom_view::apply`: a stale revision is a conflict carrying the current
-   * one; an unknown node rejects the whole batch; an empty batch leaves the
-   * revision alone; otherwise every change applies and the revision advances.
-   */
   apply(batch) {
     if (batch.expectedRevision !== this.revision) {
       return { outcome: 'conflict', revision: this.revision };

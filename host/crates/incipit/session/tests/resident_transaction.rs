@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A resident edit and its addressable publication share one atomic write
-//! (resident host plan, Task 3 under Ruling 1). The fault backend stands in
-//! for storage that refuses, or that commits and then reports an error.
 #![cfg(not(target_arch = "wasm32"))]
 
 use incipit_session::addressable_graph::ResidencyRoots;
@@ -126,7 +117,6 @@ fn an_edit_and_its_publication_commit_together_or_not_at_all() {
                 .to_string()
                 .contains("injected transaction refusal")
         );
-        // Neither the edit nor a publication exists, and the session is untouched.
         assert_eq!(bytes(&backend.inner).await, before);
         assert_eq!(session.graph().node_count(), 0);
         assert_eq!(session.revision(), revision);
@@ -144,7 +134,6 @@ fn an_edit_and_its_publication_commit_together_or_not_at_all() {
             .unwrap();
         assert_eq!(view.generation(), generation);
         assert_eq!(view.graph().node_count(), 1);
-        // The next edit moves the publication with the session.
         let (_, second) = session
             .transact_deltas_published(author(), add(2), SystemTime::UNIX_EPOCH)
             .await
@@ -175,10 +164,8 @@ fn a_commit_that_reports_an_error_is_refused_on_retry_and_never_repeated() {
                 .to_string()
                 .contains("injected error after commit")
         );
-        // The host kept its acknowledged state; storage holds the edit.
         assert_eq!(session.graph().node_count(), 0);
         let committed = bytes(&backend.inner).await;
-        // Retrying the same command is refused, visibly, and writes nothing.
         backend.set(NORMAL);
         let retry = session
             .transact_deltas_published(author(), add(1), SystemTime::UNIX_EPOCH)
@@ -189,7 +176,6 @@ fn a_commit_that_reports_an_error_is_refused_on_retry_and_never_repeated() {
             "{retry:?}"
         );
         assert_eq!(bytes(&backend.inner).await, committed);
-        // Reopening shows the truth: one edit, one history entry, a matching publication.
         let reopened = sessions.open(id).await.unwrap();
         assert_eq!(reopened.graph().node_count(), 1);
         assert_eq!(reopened.changes().len(), changes + 1);
@@ -198,7 +184,6 @@ fn a_commit_that_reports_an_error_is_refused_on_retry_and_never_repeated() {
             .await
             .unwrap();
         assert_eq!(view.graph().node_count(), 1);
-        // The reopened host is the one that can continue.
         let mut reopened = reopened;
         reopened
             .transact_deltas_published(author(), add(2), SystemTime::UNIX_EPOCH)
@@ -230,10 +215,8 @@ fn a_competing_writer_and_an_unqualified_session_leave_the_publication_alone() {
         assert_eq!(bytes(&backend.inner).await, durable_state);
         assert_eq!(session.graph().node_count(), 0);
 
-        // A session without recorded placement cannot publish; nothing is written.
         let legacy_backend = FaultBackend::new();
         let legacy_sessions = MereSessions::new(legacy_backend.clone());
-        // An arbitrary baseline leaves placement unqualified.
         let mut legacy = legacy_sessions.begin(author(), Some(kernel::graph::Graph::new()));
         legacy.flush(SystemTime::UNIX_EPOCH).await.unwrap();
         let state = bytes(&legacy_backend.inner).await;
@@ -318,7 +301,6 @@ fn a_live_edit_is_observed_published_and_refused_whole_on_any_fault() {
             .transact_deltas_published(author(), add(5), SystemTime::UNIX_EPOCH)
             .await
             .unwrap();
-        // The observation is read from the published reader, as a display would.
         let view = sessions
             .open_resident_graph(session.id(), ResidencyRoots::default())
             .await
@@ -330,7 +312,6 @@ fn a_live_edit_is_observed_published_and_refused_whole_on_any_fault() {
             .unwrap()
             .to_string();
         let before = bytes(&backend.inner).await;
-        // A stale observation is refused before any write.
         let stale = session
             .transact_live(
                 author(),
@@ -343,7 +324,6 @@ fn a_live_edit_is_observed_published_and_refused_whole_on_any_fault() {
             matches!(stale, incipit_session::live_graph::LiveEditError::Stale(_)),
             "{stale:?}"
         );
-        // A storage refusal leaves the session, history and storage alone.
         backend.set(REFUSE);
         let cursor = session.journal().live_cursor();
         assert!(
@@ -356,7 +336,6 @@ fn a_live_edit_is_observed_published_and_refused_whole_on_any_fault() {
         assert_eq!(session.journal().live_cursor(), cursor);
         let key = session.graph().get_node_key_by_id(id).unwrap();
         assert_eq!(session.graph().node_is_pinned(key), Some(false));
-        // The same observation, once storage accepts, applies and publishes.
         backend.set(NORMAL);
         let (live, generation) = session
             .transact_live(author(), vec![pin(id, &digest)], SystemTime::UNIX_EPOCH)
@@ -370,7 +349,6 @@ fn a_live_edit_is_observed_published_and_refused_whole_on_any_fault() {
             .await
             .unwrap();
         assert_eq!(view.generation(), generation);
-        // The observation is spent: the record changed, so it cannot be replayed.
         let replay = session
             .transact_live(author(), vec![pin(id, &digest)], SystemTime::UNIX_EPOCH)
             .await

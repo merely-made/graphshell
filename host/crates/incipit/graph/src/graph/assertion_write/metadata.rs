@@ -1,13 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Graph {
-    /// Edit one exact held assertion without selecting a content-key survivor.
     pub fn update_assertion_metadata(
         &mut self,
         statement_id: &str,
@@ -149,9 +142,6 @@ impl Graph {
         true
     }
 
-    /// Ensure an assertion by its L13 reason key. Method version and note may
-    /// update on the same ID; a changed method IRI or evidence set creates a
-    /// new independently withdrawable assertion.
     pub fn try_assert_semantic_reason(
         &mut self,
         from: NodeKey,
@@ -162,8 +152,6 @@ impl Graph {
         self.try_assert_semantic_statement(from, to, spec)
     }
 
-    /// Confirm one exact held ID. Missing caller time is stamped once here;
-    /// an unknown or withdrawn ID is never selected by matching its content.
     pub fn reconfirm_semantic_assertion(
         &mut self,
         statement_id: &str,

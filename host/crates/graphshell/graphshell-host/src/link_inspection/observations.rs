@@ -1,11 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use cambium::{DetailRow, DetailSection};
 
 use super::LinkTarget;
 
-/// Text quote and half-open code-point range in the capture's canonical text.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct OccurrenceText {
     pub start: u64,
@@ -36,8 +32,6 @@ pub enum ObservationSource {
     ObservedDocument,
 }
 
-/// One directed observation from an admitted capture. These are never held
-/// statements and have no write or retention authority.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct LinkObservation {
     pub from: String,

@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use sceno::{Footprint, Vec2};
 use sceno_backdrops::*;
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
@@ -64,8 +59,6 @@ fn metre_uses_supplied_stress_and_keeps_mismatches_visible() {
     assert!(
         matches!(out.scene.items[stress.instance.0 as usize].footprint, Footprint::Rect { size } if size.h == 24.0)
     );
-    // Placed syllables are span-edit targets (4c4ea11d), so they are selectable
-    // and hit by their own rectangle; stress stays a candidate fact, not authority.
     assert!(stress.selectable);
     assert_eq!(out.scene.items[stress.instance.0 as usize].hit, None);
 }
@@ -194,7 +187,6 @@ fn ambiguous_occurrence_keys_are_refused_and_generation_tracks_facts() {
         unreachable!()
     };
     grid.lines[1].key = "line-1/syllable/0".into();
-    // Mark ruled (audit plan R5): input validation refuses first.
     assert_eq!(input.compile().unwrap_err().path, "metre.occurrences");
 }
 

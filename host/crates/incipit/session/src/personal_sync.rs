@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The personal graph's fold into incipit-graph (engine split D259). The
-//! protocol, its admission and its bookkeeping are pandect's and re-exported;
-//! [`IncipitFold`] is a copy of pandect's `KernelFold` arms (Mere 36a13570b,
-//! `personal_sync.rs`) and the two statement writers it calls (from
-//! `personal_sync/assertions.rs`), over this crate's graph. A replica's
-//! projection into this graph is `replica.projection_with(&IncipitFold)`;
-//! [`materialize`] is pandect's `materialize` into this graph.
-
 pub use pandect::personal_sync::*;
 
 use std::sync::Arc;
@@ -27,8 +13,6 @@ use pandect::access::{ACCESS_HISTORY_FACET, AccessHistory};
 use stickleback::{DataKeyring, MunimentStore};
 use uuid::Uuid;
 
-/// Project one retained operation set into incipit-graph, as pandect's
-/// `materialize` did into the kernel's.
 pub async fn materialize<B: Backend + Clone + Send + Sync + 'static>(
     store: &MunimentStore<B, PersonalGraphExt>,
     graph_id: [u8; 32],
@@ -39,7 +23,6 @@ pub async fn materialize<B: Backend + Clone + Send + Sync + 'static>(
     materialize_with(store, graph_id, roster, keyring, selection, &IncipitFold).await
 }
 
-/// incipit-graph's fold.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct IncipitFold;
 
@@ -110,7 +93,6 @@ impl PersonalFold<Graph> for IncipitFold {
                 asserted_at_ms,
                 basis,
             } => {
-                // Classified on the surface, where arrangement is a family.
                 let relation =
                     kernel::graph::RelationClaim::new(&relation.predicate, relation.label.clone());
                 if matches!(assertion_version, Some(1)) || relation.is_semantic() {
@@ -225,7 +207,6 @@ fn assert_statement(
             "exact relation assertion references a missing endpoint".into(),
         ));
     };
-    // Only a semantic relation carries a label.
     let label = relation
         .is_semantic()
         .then(|| relation.label.clone())
@@ -246,8 +227,6 @@ fn assert_statement(
         first_asserted_ms: at_ms,
         withdrawn: None,
     };
-    // Personal event validation and IdentityIndex establish the complete
-    // exact-ID contract before this deterministic fold reaches the writer.
     graph
         .try_assert_persisted_relation_statement(from, to, statement)
         .map_err(|error| PersonalGraphError::Excluded(error.to_string()))?;

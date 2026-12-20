@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bounded live capture of a resource pair for exact replacement.
-
 use std::collections::BTreeSet;
 use std::io::{self, Write};
 
@@ -17,7 +9,6 @@ use super::{EdgePayload, Graph, SemanticStatement};
 use crate::persistence::PersistedEdge;
 use crate::types::GraphScope;
 
-/// A bounded pair capture refused without returning any partial rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResourceEdgesBoundError {
     MissingEndpoint,
@@ -41,14 +32,6 @@ impl std::fmt::Display for ResourceEdgesBoundError {
 impl std::error::Error for ResourceEdgesBoundError {}
 
 impl Graph {
-    /// Capture all live rows for a directed resource pair, including session
-    /// assertions omitted from durable snapshots. This is suitable for exact
-    /// replacement, not a substitute for a durable graph snapshot.
-    ///
-    /// `max_edges` limits pair rows. `max_bytes` independently limits each of
-    /// the raw payload and returned row JSON arrays, including array framing.
-    /// Both limits are checked before cloning any persisted rows. Pair lookup
-    /// scans source adjacency metadata; unrelated payloads are not serialized.
     pub fn persisted_resource_edges_between_bounded(
         &self,
         from: Uuid,
@@ -147,8 +130,6 @@ where
     }
 }
 
-// Borrow the live data while matching PersistedEdge's JSON shape. The parity
-// test detects any change in the canonical conversion or serialized shape.
 #[derive(Serialize)]
 pub(super) struct BorrowedEdge<'a> {
     from_node_id: String,
@@ -185,7 +166,6 @@ impl Serialize for BorrowedStatement<'_> {
         let statement = self.0;
         let mut state = serializer.serialize_struct("PersistedSemanticStatement", 10)?;
         state.serialize_field("statement_id", &statement.statement_id)?;
-        // As the engine's record names it (D28): by UUID, and by IRI off core.
         let iri = mere::model::relation::stored::stored_iri(&statement.predicate);
         let uuid = mere::model::relation::stored::predicate_uuid(&statement.predicate);
         state.serialize_field("predicate_uuid", &Some(uuid))?;

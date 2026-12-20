@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `parser-guest` and `viewer-guest` worlds end to end over real components built in
-//! Mere: the claim, the host fixing the document's address, provenance and trust, the caps
-//! on payloads, a trap or a spin ending as a value, pinning, and the TOML fixture forms.
-
 use std::path::{Path, PathBuf};
 
 use document_host::mod_loader::{
@@ -117,7 +107,6 @@ fn refusals_and_bad_payloads_are_values_and_keep_the_instance() {
         host.parse(b"x", "application/x-fixture-nope", &c).unwrap_err(),
         ParseFailure::Refused(_)
     ));
-    // The same instance still parses.
     assert!(host.parse(b"# ok\n", NOTES, &c).is_ok());
 }
 
@@ -230,7 +219,6 @@ fn the_viewers_items_are_centred_on_their_translate_and_a_title_trap_traps() {
 
 #[test]
 fn a_viewer_that_reads_another_graph_format_does_not_attach() {
-    // The parser component has no viewer export: instantiation itself fails.
     let engine = guarded_engine().unwrap();
     assert!(ViewerHost::attach_bytes(&engine, &parser_guest_wasm().unwrap(), None, vec![], Limits::default()).is_err());
 }

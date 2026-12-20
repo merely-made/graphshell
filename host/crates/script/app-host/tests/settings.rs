@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Settings to an app participant (capability door K1, D22): an
-//! `app-settings` component attached through `AppScript` runs the shared
-//! call script on its imports, served by the same `SettingsServer` a native
-//! channel uses, and its transcript is the native one. Each participant's
-//! calls go to its own gate. Values cross Wasmtime unchanged.
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -38,7 +26,6 @@ fn guest_component() -> PathBuf {
     path
 }
 
-/// A gate the test can read after the participant has used it.
 #[derive(Clone, Default)]
 struct Shared(Arc<Mutex<FixtureGate>>);
 
@@ -48,7 +35,6 @@ impl SettingsGate for Shared {
     }
 }
 
-/// A participant whose grant covers no settings at all.
 struct NoGrant;
 
 impl SettingsGate for NoGrant {
@@ -57,7 +43,6 @@ impl SettingsGate for NoGrant {
     }
 }
 
-/// Counts emissions; the settings guest emits none.
 #[derive(Default)]
 struct Emits(usize);
 
@@ -76,7 +61,6 @@ fn participant(engine: &Engine, settings: Settings) -> AppScript<Emits> {
         Emits::default(),
         Vec::new(),
         settings,
-        // The transcript crosses as log lines, and a settings page is a long one.
         app_host::Budget { log_chars: 64 * 1024, ..app_host::Budget::interactive() },
     )
     .expect("app-settings participant attaches")
@@ -109,7 +93,6 @@ fn the_participant_matches_the_native_transcript() {
         Box::new(SettingsServer::new(FixtureOwner::default(), gate.clone())),
     );
     assert_eq!(transcript(&mut script), reference);
-    // The same questions reached the participant's gate.
     let asked = gate.0.lock().unwrap().asked.clone();
     assert_eq!(asked.len(), CALLS);
     assert_eq!(asked, native.gate.asked);
@@ -131,7 +114,6 @@ fn each_participant_answers_to_its_own_gate() {
         Box::new(SettingsServer::new(FixtureOwner::default(), NoGrant)),
     );
     assert_outcomes(&transcript(&mut a));
-    // The script stops at its first snapshot when it is refused.
     let refused = transcript(&mut b);
     assert_eq!(refused.len(), 1, "{refused:#?}");
     assert!(

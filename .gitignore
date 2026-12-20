@@ -1,9 +1,5 @@
-# Cargo build artifacts.
 target/
 
-# No Cargo.lock is tracked; see `house resolved show`.
 Cargo.lock
 
-# The mere:script WIT world that document-host's build script materialises from
-# graphshell-endpoint's build metadata (a build product, not a second copy).
 /host/crates/script/wit/

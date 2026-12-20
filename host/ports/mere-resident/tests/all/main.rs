@@ -1,7 +1,3 @@
-//! The single-process integration tests as one harness (long-runs D28): one
-//! test executable instead of one per file. Files that launch their own
-//! executable as a child stay in `tests/` as their own targets.
-
 mod app_projection_offers;
 mod application_consent;
 mod authority_guest;

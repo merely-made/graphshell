@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Mod projects MP2: the host's `check` and the optional build adapter (D1).
-
 use std::path::{Path, PathBuf};
 
 use document_host::mod_loader::{
@@ -85,7 +77,6 @@ fn the_runtime_records_the_check_on_the_install_record() {
         rt.record("mod:checked").and_then(|r| r.last_check).map(|e| e.note),
         Some("check passed".to_string())
     );
-    // Declaring no network leaves `net` unlinked, so the guest's import is named.
     let without = manifest(vec![]);
     let bad = rt
         .check(&without, &guest(), &World::document_core())
@@ -95,7 +86,6 @@ fn the_runtime_records_the_check_on_the_install_record() {
     assert!(note.note.contains("mere:script/net"), "{}", note.note);
 }
 
-/// A crate that builds to a component with no WIT of its own.
 fn write_project(dir: &Path) {
     std::fs::create_dir_all(dir.join("src")).expect("src");
     std::fs::write(
@@ -113,7 +103,6 @@ fn the_cargo_adapter_builds_a_fixture_project() {
     let project = dir.path().join("project");
     write_project(&project);
     let builder = CargoBuilder::new().with_target_dir(dir.path().join("out"));
-    // No toolchain here is a skip, as build.rs warns for its guests (mod-projects D13).
     let built = match builder.build(&project) {
         Ok(built) => built,
         Err(e @ (BuildError::ToolchainAbsent { .. } | BuildError::TargetMissing { .. })) => {
@@ -124,7 +113,6 @@ fn the_cargo_adapter_builds_a_fixture_project() {
     };
     assert!(built.path.exists());
     assert!(built.path.starts_with(dir.path()), "built outside the temp dir");
-    // It is a component the host can load.
     let report = check(&built.path, &Grant::allow_all(), &World::document_core()).expect("loads");
     assert_eq!(report.missing_exports.len(), 3, "an empty component exports nothing");
 

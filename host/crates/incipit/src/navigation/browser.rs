@@ -1,18 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Browser navigation policy used by Turnstone and Graphshell. Applications
-//! outside this graph browser family supply their own identities and routes.
-//! An explicit contextual route can nest neighborhoods or skip default levels.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ScopeLevel {
     Document,
-    /// An explicitly entered arrangement, never an implicit graph parent.
     Forme(uuid::Uuid),
     Neighborhood,
     #[default]
@@ -42,8 +32,6 @@ pub struct ScopePlace<G, M> {
     pub graph: G,
     pub root: Option<M>,
     pub focus: Option<M>,
-    /// Outer-to-inner parents. None admits legacy browser defaults; Some([])
-    /// explicitly names a root. Context identity stays separate from focus.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contexts: Option<Vec<ScopeContext<G, M>>>,
 }
@@ -166,8 +154,6 @@ impl<G: Clone + PartialEq, M: Clone + PartialEq> ScopePlace<G, M> {
         trail.reverse();
         trail
     }
-    /// Reconcile an external projection change with its real ancestor route.
-    /// A graph projection cannot keep a document's child contexts as parents.
     pub fn project(&self, level: ScopeLevel, root: Option<M>, focus: Option<M>) -> Self {
         let mut place = self
             .trail()

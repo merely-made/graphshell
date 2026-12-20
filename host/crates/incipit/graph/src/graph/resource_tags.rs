@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Identity-scoped tag concepts and separately attributable tagging assertions.
-
 use super::resource::TAGGED_WITH_IRI;
 use super::resource_content::{ContentError, TAG_CONCEPT};
 use super::{CapturedDelta, EdgePayload, Graph, NodeKey, ResourceNode, SemanticStatement};
@@ -22,9 +15,6 @@ impl Graph {
         self.resource_content(id, TAG_CONCEPT)
     }
 
-    /// Labels of the concepts `id` is tagged with. Walks the resource's own
-    /// outgoing edges: scanning every Resource edge per call made tagging each
-    /// node of a graph quadratic.
     pub fn resource_tag_labels(&self, id: Uuid) -> HashSet<String> {
         let Some(key) = self.resources.key_of(&id) else {
             return HashSet::new();
@@ -45,7 +35,6 @@ impl Graph {
             .collect()
     }
 
-    /// Content tags of the shown resource; raw Surface tags remain legacy fallback.
     pub fn node_content_tags(&self, key: NodeKey) -> Option<HashSet<String>> {
         let node = self.get_node(key)?;
         Some(
@@ -55,7 +44,6 @@ impl Graph {
         )
     }
 
-    /// Preserve an explicit SKOS concept's prepared IRI and declared owner.
     pub fn define_tag_concept(
         &mut self,
         id: Uuid,
@@ -73,7 +61,6 @@ impl Graph {
         self.write_resource_content(id, TAG_CONCEPT, &concept)
     }
 
-    /// Reuse an explicitly named concept, including one in another owner's vocabulary.
     pub fn tag_resource_with_concept(
         &mut self,
         resource_id: Uuid,
@@ -90,7 +77,6 @@ impl Graph {
         self.tag_resource_with_statement(resource_id, concept_iri, concept, statement)
     }
 
-    /// Tag with an explicit imported source rather than the host's Author fallback.
     pub fn tag_resource_with_asserter(
         &mut self,
         resource_id: Uuid,

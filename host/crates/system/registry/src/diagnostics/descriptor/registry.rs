@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::invariant::InvariantTracker;
 use crate::diagnostics::DiagnosticCorrelation;
 use std::{collections::HashMap, time::Duration};
@@ -29,10 +23,6 @@ impl Default for ChannelConfig {
 }
 
 impl ChannelConfig {
-    /// Descriptor policy seeds a new channel; an existing configured value
-    /// takes precedence, including configuration installed before registration.
-    /// Session retention keeps the collector's ordinary count setting. This
-    /// registry describes policy, not the downstream collector's enforced bound.
     fn from_descriptor(descriptor: &RuntimeChannelDescriptor) -> Self {
         Self {
             sample_rate: match descriptor.sampling {
@@ -262,9 +252,6 @@ impl DiagnosticsRegistry {
             return false;
         }
 
-        // Accumulate the configured fraction rather than rounding its
-        // reciprocal: SampleRate(0.75) must not silently become 0.5. Credit
-        // stays bounded below one, without a saturating lifetime counter.
         let credit = self.sample_credit.entry(normalized).or_insert(0.0);
         *credit += f64::from(config.sample_rate);
         if *credit >= 1.0 {
@@ -314,8 +301,6 @@ impl DiagnosticsRegistry {
         Ok(true)
     }
 
-    /// Legacy uncorrelated FIFO mode. Epoch time is independent of the keyed
-    /// monotonic API; this does not infer concurrency correlation.
     pub fn observe_channel_event(
         &mut self,
         channel_id: &str,
@@ -338,8 +323,6 @@ impl DiagnosticsRegistry {
         )
     }
 
-    /// Match producer-supplied run/source/operation keys, using a supplied
-    /// monotonic clock. No key means no access to this keyed API.
     pub fn observe_correlated_channel_event(
         &mut self,
         channel_id: &str,

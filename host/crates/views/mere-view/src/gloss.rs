@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! # gloss
-//!
-//! Host-neutral gloss domain utilities for Mere:
-//! - graph-outline snapshot vocabulary
-//! - gloss minimap geometry and Scene helpers
-//! - `EngineDocument` outline projection into `uxtree`
-
 use accesskit::{Node, NodeId, Role};
 use incipit::forme::GraphMemberId;
 use inker::{Block, EngineDocument, inline_text};
@@ -20,32 +7,23 @@ use cartography::canvas::NodeState;
 use tabard::theme::chrome::{ChromeTheme, Srgb};
 use uxtree::{UxTree, node_id_for_path};
 
-/// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Lifecycle stage marker.
 pub const STAGE: &str = "pre-alpha";
 
-/// Inset (px) of the swatch from the pane edges.
 const PAD: f32 = 16.0;
-/// Edge length (px) of a minimap node square.
 const NODE: f32 = 7.0;
-/// Fixed height (px) of the gloss "recent" section.
 const RECENT_H: f32 = 110.0;
-/// Depth ceiling independent of viewport.
 const MAX_OUTLINE_DEPTH: usize = 8;
 
-/// Approximate rendered row / header heights (px) for outline row capping.
 pub const OUTLINE_ROW_H: f32 = 22.0;
 pub const OUTLINE_HEADER_H: f32 = 18.0;
 
-/// Intent a gloss row queues on click.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GlossRowIntent {
     Select(String),
 }
 
-/// A real graph node backing an outline row.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GlossOutlineNode {
     pub member: GraphMemberId,
@@ -54,7 +32,6 @@ pub struct GlossOutlineNode {
     pub selected: bool,
 }
 
-/// One outline row.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GlossOutlineRow {
     pub depth: usize,
@@ -62,14 +39,12 @@ pub struct GlossOutlineRow {
     pub node: Option<GlossOutlineNode>,
 }
 
-/// Host-neutral outline projection for one frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GlossOutlineSnapshot {
     pub rows: Vec<GlossOutlineRow>,
     pub metrics: crate::glossary::GraphMetrics,
 }
 
-/// Cap outline rows to what the current pane height can show.
 pub fn cap_outline_rows(
     mut rows: Vec<GlossOutlineRow>,
     available_height: f32,
@@ -99,9 +74,6 @@ pub fn cap_outline_rows(
     rows
 }
 
-/// Build the gloss outline snapshot for one graph/frame, enriching pure
-/// `glossary::outline_rows` output with node state/selection supplied by the
-/// caller.
 pub fn build_outline_snapshot(
     graph: &Graph,
     mut node_presentation: impl FnMut(GraphMemberId) -> (NodeState, bool),
@@ -131,7 +103,6 @@ pub fn build_outline_snapshot(
     }
 }
 
-/// Split the gloss pane rect into minimap / outline / recent sections.
 pub fn gloss_sections(rect: [f32; 4]) -> ([f32; 4], [f32; 4], [f32; 4]) {
     let [x0, y0, x1, y1] = rect;
     let total_h = (y1 - y0).max(0.0);
@@ -144,7 +115,6 @@ pub fn gloss_sections(rect: [f32; 4]) -> ([f32; 4], [f32; 4], [f32; 4]) {
     (minimap_rect, outline_rect, recent_rect)
 }
 
-/// A chrome token at `alpha` as a premultiplied `[r, g, b, a]`.
 fn rgba(c: Srgb, alpha: f32) -> [f32; 4] {
     let [r, g, b, _] = c.to_array();
     [
@@ -155,18 +125,15 @@ fn rgba(c: Srgb, alpha: f32) -> [f32; 4] {
     ]
 }
 
-/// A chrome token as a CSS `rgb(...)` string.
 pub fn theme_rgb_css(c: Srgb) -> String {
     let [r, g, b, _] = c.to_array();
     format!("rgb({r}, {g}, {b})")
 }
 
-/// A minimap node's edge length (px).
 pub fn minimap_node_size(selected: bool, size_factor: f32) -> f32 {
     (if selected { NODE + 3.0 } else { NODE }) * size_factor
 }
 
-/// The minimap's fit transform.
 pub struct MinimapFit {
     scale: f32,
     off_x: f32,
@@ -176,7 +143,6 @@ pub struct MinimapFit {
 }
 
 impl MinimapFit {
-    /// `None` for an empty node set.
     pub fn compute(positions: &[(f32, f32)], w: u32, h: u32) -> Option<Self> {
         if positions.is_empty() {
             return None;
@@ -212,7 +178,6 @@ impl MinimapFit {
     }
 }
 
-/// Build the minimap's backdrop Scene: edges + signal rings only.
 pub fn minimap_backdrop_scene(
     edges: &[((f32, f32), (f32, f32), f32)],
     rings: &[((f32, f32), f32, [f32; 4])],
@@ -250,8 +215,6 @@ pub fn minimap_backdrop_scene(
     scene
 }
 
-/// Project the outline (heading list) of an `EngineDocument` into a
-/// uxtree subtree rooted at a gloss group.
 pub fn project_outline(doc: &EngineDocument) -> UxTree {
     let mut nodes = Vec::new();
     let root_path = format!("gloss/outline/{}", doc.address);
@@ -295,7 +258,6 @@ fn project_outline_block(
             let acc_id = node_id_for_path(&path);
             let mut acc_node = Node::new(Role::Heading);
             acc_node.set_label(inline_text(spans));
-            // AccessKit levels are zero-based: an h1 is level 0.
             acc_node.set_level((*level as usize).saturating_sub(1));
             nodes.push((acc_id, acc_node));
             child_ids.push(acc_id);

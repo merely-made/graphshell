@@ -1,18 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A personal-sync projection, and a stored legacy translation receipt refused.
-
 use std::sync::Arc;
 
 use super::*;
 
-/// The replica the kernel's host synced holds events signed before L7, so
-/// its projection is refused naming the operation and the form, and the
-/// session the kernel began from it is refused by name (long-runs D82, D87).
 #[cfg(all(feature = "personal-sync", not(target_arch = "wasm32")))]
 #[test]
 fn a_personal_sync_replica_and_its_session_written_before_l7_are_refused_by_name() {
@@ -25,7 +14,6 @@ fn a_personal_sync_replica_and_its_session_written_before_l7_are_refused_by_name
 
     pollster::block_on(async {
         let kernel = expected("sync");
-        // The replica's identity, roster and selection, as the kernel's had.
         let identity = Arc::new(InMemoryProvider::from_seed([0x5d; 32]));
         let roster = SyncRoster::new([identity.master_public_key().to_bytes()]);
         let selection = SyncSelection::default()
@@ -68,9 +56,6 @@ fn a_personal_sync_replica_and_its_session_written_before_l7_are_refused_by_name
     });
 }
 
-/// A session holding a stored `LegacySurfaceV1` translation receipt, which
-/// only the kernel's sessions wrote, is an old form (long-runs D78): it is
-/// refused naming the receipt, never opened empty, and left as it is.
 #[test]
 fn a_stored_legacy_receipt_is_refused_by_name() {
     pollster::block_on(async {

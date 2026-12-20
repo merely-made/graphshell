@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Proof-only line-JSON peer for a retained Woodshed comparison space.
-//!
-//! One process owns one redb store.  A host may carry the canonical signed
-//! operation records over HTTP, loopback, or another carrier; this example
-//! implements no transport and makes no networking claim.
-//!
-//! Authority is evaluated at a store-local proof clock.  Leaving removes the
-//! installed envelope and keeps history.  The founder revokes the member
-//! through Gemot's delegation lane, whose signed records ride the same
-//! export/import wire as Commons operations.
-
 use personae::AttestationKeys;
 use personae::delegation::Issue;
 use std::collections::BTreeSet;
@@ -52,7 +35,6 @@ const FORMAT: u16 = 1;
 const CONTAINER: [u8; 32] = [0xc3; 32];
 const MOOT: [u8; 32] = [0x71; 32];
 const ROOT_GRANT: [u8; 32] = [0x72; 32];
-/// Store clock before any proof-only advance.
 const DEFAULT_NOW_MS: u64 = 50;
 const GRANT_EXPIRES_MS: u64 = 1_000;
 const REVOCATION_NONCE: [u8; 32] = [0x91; 32];
@@ -97,15 +79,12 @@ impl Role {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Invitation {
     format: u16,
-    /// Canonical CBOR authority bytes carried as hex inside control JSON.
     authority_cbor_hex: String,
     moot_hex: String,
     container_hex: String,
     founder_root_hex: String,
 }
 
-/// This separately persisted fixture document is an explicit, public trust
-/// anchor plus signed delegations.  It is not a replacement authority system.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct AuthorityEnvelope {
     format: u16,
@@ -116,7 +95,6 @@ struct AuthorityEnvelope {
     certificates: Vec<SignedDelegationCertificate>,
 }
 
-/// Store-local proof clock and leave marker, persisted beside the envelope.
 #[derive(Serialize, Deserialize)]
 struct LocalRecord {
     now_ms: u64,
@@ -128,7 +106,6 @@ struct AuthorityState {
     delegations: MootDelegations,
 }
 
-/// Lifecycle verdict reported by status and enforced before participation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Lifecycle {
     NotJoined,
@@ -151,13 +128,10 @@ impl Lifecycle {
         }
     }
 
-    /// Exchange needs an installed envelope; the host rechecks expiry and
-    /// revocation before it syncs.
     fn installed(self) -> bool {
         !matches!(self, Self::NotJoined | Self::Left)
     }
 
-    /// This fixture's verdicts map one for one onto the coop contract's.
     fn coop_verdict(self) -> coop::Verdict {
         match self {
             Self::NotJoined => coop::Verdict::NotJoined,
@@ -192,7 +166,6 @@ enum Request {
     Contribute {
         comparison_utf8_hex: String,
     },
-    /// Negative-path-only command that makes a valid but unauthorized record.
     MintUnauthorized {
         comparison_utf8_hex: String,
     },
@@ -201,11 +174,8 @@ enum Request {
         operation_record_hex: String,
     },
     Status,
-    /// Remove the installed envelope; retained history stays.
     Leave,
-    /// Refuse unless installed authority admits this peer at the store clock.
     Recheck,
-    /// Proof-only: move the store clock forward.
     AdvanceClock {
         now_ms: u64,
     },
@@ -299,7 +269,6 @@ fn read_authority(path: &Path) -> Result<AuthorityEnvelope, String> {
     decode_cbor(bytes.as_slice()).map_err(|error| format!("authority CBOR: {error}"))
 }
 
-/// Structural checks only; time and revocation are judged at the store clock.
 fn validate_authority(
     envelope: &AuthorityEnvelope,
     container: [u8; 32],
@@ -334,7 +303,6 @@ fn validate_authority(
     Ok(delegations)
 }
 
-/// Classify `subject` with the Gemot authority the projection uses.
 fn verdict(
     authority: &AuthorityState,
     container: [u8; 32],
@@ -372,7 +340,6 @@ fn verdict(
     }
 }
 
-/// Named reason a peer that is not joined may not participate.
 fn refusal(
     authority: Option<&AuthorityState>,
     lifecycle: Lifecycle,
@@ -447,12 +414,8 @@ impl Peer {
         fs::write(&self.local_path, bytes).map_err(|error| error.to_string())
     }
 
-    /// Invitation certificates plus retained delegation-lane revocations.
     async fn authority_of(&self, envelope: &AuthorityEnvelope) -> Result<AuthorityState, String> {
         let mut delegations = validate_authority(envelope, self.container)?;
-        // Lane issuances only duplicate the invitation's certificates. Gemot's
-        // issuer and scope checks decide which revocations apply; the rest stay
-        // retained but inert.
         for operation in self
             .lane
             .operations()
@@ -470,7 +433,6 @@ impl Peer {
         })
     }
 
-    /// Installed authority, lifecycle verdict, and store clock.
     async fn standing(&self) -> Result<(Option<AuthorityState>, Lifecycle, u64), String> {
         let local = self.local()?;
         if !self.authority_path.exists() {
@@ -488,7 +450,6 @@ impl Peer {
         Ok((Some(authority), lifecycle, local.now_ms))
     }
 
-    /// This peer's authority, or the named reason it may not participate.
     async fn admitted(&self) -> Result<AuthorityState, String> {
         match self.standing().await? {
             (Some(authority), Lifecycle::Joined, _) => Ok(authority),
@@ -507,7 +468,6 @@ impl Peer {
         }
     }
 
-    /// Refuse candidate authority that does not admit this peer now.
     async fn require_joined(&self, envelope: &AuthorityEnvelope) -> Result<(), String> {
         let authority = self.authority_of(envelope).await?;
         let now_ms = self.local()?.now_ms;
@@ -590,7 +550,6 @@ impl Peer {
             hex::decode(encoded).map_err(|_| "operation_record_hex is not hex".to_string())?;
         let record: DropRecord = decode_cbor_strict(bytes.as_slice())
             .map_err(|error| format!("operation record CBOR: {error}"))?;
-        // Gemot delegation statements share this wire with Commons operations.
         if let Ok(Some(statement)) = decode_operation_record::<MootDelegationExt>(&record) {
             if statement.header.extensions.moot_id != MOOT {
                 return Err("delegation statement addresses another practice space".into());
@@ -632,7 +591,6 @@ impl Peer {
         }))
     }
 
-    /// Founder withdraws the member's delegation with a signed Gemot revocation.
     async fn revoke_member(&self) -> Result<Value, String> {
         if self.role != Role::Founder {
             return Err("only the founder may revoke a member".into());
@@ -662,8 +620,6 @@ impl Peer {
         let key = founder
             .derive_keypair(&delegation_signing_salt(&scope))
             .map_err(|error| error.to_string())?;
-        // author_revoke preflights against the lane's own fold, so the lane
-        // first records the issuance it withdraws.
         let lane_grants = self
             .lane
             .delegations(&authority.rules)
@@ -698,10 +654,6 @@ impl Peer {
         }))
     }
 
-    /// The revocation this peer's own certificate retained, when its
-    /// delegation was withdrawn. `by` and `at_ms` come from the signed
-    /// revocation statement carried on the delegation lane, not the local
-    /// clock, so they name the issuer and time it was authored.
     async fn own_revocation(
         &self,
         authority: &AuthorityState,
@@ -734,10 +686,6 @@ impl Peer {
         Ok(None)
     }
 
-    /// This peer's coop lifecycle contract report (K2), built from the same
-    /// authority evaluation `status` already performs. One grant is this
-    /// fixture's whole authority and its records are plaintext, so reading
-    /// only ever answers `Continues` (once revoked) or `Unknown` otherwise.
     async fn contract_report(
         &self,
         authority: Option<&AuthorityState>,
@@ -919,8 +867,6 @@ fn refused<T>(result: Result<T, String>, reason: &str) -> bool {
     matches!(result, Err(error) if error.starts_with(reason))
 }
 
-/// Leave keeps retained operations, refuses participation, and a new
-/// invitation re-joins.
 async fn check_leave(
     store: &Path,
     container: [u8; 32],
@@ -943,8 +889,6 @@ async fn check_leave(
         && peer.contribute("7b7d", false).await.is_ok())
 }
 
-/// Past the grant's expiry contribution and recheck are refused, and the
-/// clock never moves back.
 async fn check_expiry(
     store: &Path,
     container: [u8; 32],
@@ -982,8 +926,6 @@ async fn check_expiry(
         && peer.status().await?["lifecycle"] == "expired")
 }
 
-/// A revocation carried over the operation wire refuses recheck and withdraws
-/// a later write without deleting it.
 async fn check_revocation(store: &Path, container: [u8; 32]) -> Result<bool, String> {
     let mut founder = Peer::open(
         Role::Founder,
@@ -1004,7 +946,6 @@ async fn check_revocation(store: &Path, container: [u8; 32]) -> Result<bool, Str
         "only the founder",
     );
     handle(&mut founder, Request::RevokeMember).await?;
-    // Not yet synced, the member's local check still admits this later write.
     let later = member.contribute("7b7d", false).await?;
     founder
         .import(
@@ -1050,14 +991,6 @@ async fn check_revocation(store: &Path, container: [u8; 32]) -> Result<bool, Str
             }))
 }
 
-/// Drives the coop lifecycle contract's conformance harness (K2) against a
-/// founder store and a member store under one temp dir, exchanging records
-/// in-process the way `check_revocation` above already does by hand.
-///
-/// [`coop::LifecycleDriver`] is a sync trait; each method blocks on this
-/// driver's own dedicated runtime rather than the ambient one, so the driver
-/// must run on a plain OS thread with no Tokio context already on it (see
-/// `check_contract_conformance`).
 struct ContractDriver {
     runtime: tokio::runtime::Runtime,
     root: PathBuf,
@@ -1065,8 +998,6 @@ struct ContractDriver {
     founder: Peer,
     member: Option<Peer>,
     invitation: Option<Invitation>,
-    /// The last record this driver imported into the member, for
-    /// `replay_duplicate` to redeliver.
     last_operation_hex: Option<String>,
 }
 
@@ -1094,8 +1025,6 @@ impl coop::LifecycleDriver for ContractDriver {
             .as_ref()
             .ok_or_else(|| "member store not open".to_string())?;
         self.runtime.block_on(async {
-            // Another space's envelope, never written to disk: `require_joined`
-            // refuses it on the container binding alone.
             let envelope = fixture_envelope([0xee; 32])?;
             member.require_joined(&envelope).await
         })
@@ -1173,8 +1102,6 @@ impl coop::LifecycleDriver for ContractDriver {
     }
 
     fn restart(&mut self) -> Result<(), String> {
-        // Drop the live member store and reopen it from the same directory,
-        // so the next reconnect really rechecks rather than restoring.
         self.member = None;
         self.member = Some(Peer::open(
             Role::Member,
@@ -1251,11 +1178,6 @@ impl coop::LifecycleDriver for ContractDriver {
     }
 }
 
-/// Run [`coop::conform`] against a fresh [`ContractDriver`] under the
-/// fixture's declared capabilities. `LifecycleDriver` blocks on its own
-/// runtime internally, which panics if any ambient Tokio context is already
-/// driving the calling thread — so the caller runs this on a blocking-pool
-/// thread (`tokio::task::spawn_blocking`), never directly on an async task.
 fn check_contract_conformance(store: PathBuf, container: [u8; 32]) -> Value {
     let outcome = (|| {
         let mut driver = ContractDriver::open(&store.join("self-check-contract"), container)?;
@@ -1327,7 +1249,6 @@ async fn self_check(store: &Path, container: [u8; 32]) -> Result<Value, String> 
         .as_str()
         .ok_or("self-check generated no operation record")?
         .to_owned();
-    // A joined receiver, so the refusal is the container binding itself.
     let receiver = Peer::open(Role::Founder, &store.join("self-check-receiver"), container)?;
     write_authority(&receiver.authority_path, &envelope)?;
     let wrong_container_operation_rejected = refused(
@@ -1359,8 +1280,6 @@ async fn self_check(store: &Path, container: [u8; 32]) -> Result<Value, String> 
         .as_object()
         .is_some_and(|checks| checks.values().all(|value| value.as_bool() == Some(true)));
     checks["ok"] = json!(ok);
-    // Recorded beside the boolean checks, not folded into them: the ten-step
-    // walk itself, or the step whose verdict disagreed.
     checks["contract_conformance_detail"] = contract_conformance;
     Ok(checks)
 }

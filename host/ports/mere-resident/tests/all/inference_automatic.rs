@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Real resident settings, graph key agreement, app route and supervisor leases.
 #![cfg(feature = "inference-stages")]
 
 #[path = "../common/mod.rs"]
@@ -132,10 +125,7 @@ async fn exercise_inner(native: bool) {
     for (i, root) in roots.iter().enumerate() {
         let data = root.join("data");
         let mut posture = lending();
-        posture.allowed_resources.clear(); // explicit test posture permits device-addressed stages
-        // This test is about stage placement and recovery, not lending
-        // conditions; sensed idle on an interactive desktop reads 0, which
-        // would reclaim every lease while someone uses the machine (long-runs D9).
+        posture.allowed_resources.clear();
         posture.min_idle_ms = 0;
         write_device_settings(&data, Some(posture));
         let selected = if native {
@@ -207,7 +197,6 @@ async fn exercise_inner(native: bool) {
             }),
             ..owner(Some(lane()))
         };
-        // Round-trip through the production JSON shape before composition.
         let settings: mere_resident::settings::OwnerSettings =
             serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
         let (identity, wallet) = &vaults[i];
@@ -273,7 +262,6 @@ async fn exercise_inner(native: bool) {
             &data,
             &profile(),
             settings,
-            // This device's mesh keys, which discovery finds listed (D98).
             mere_resident::resident::MeshAuthor::Custody(
                 mere_resident::sync::listed_device::ListedCustody {
                     custody: Arc::clone(identity),
@@ -289,7 +277,6 @@ async fn exercise_inner(native: bool) {
             .bind_scope(transport::BlobScope::new(graph))
             .await
             .unwrap();
-        // Listed under its own persona (persona document D58).
         let device = mere_resident::sync::listed_device::ListedDevice::open(
             Arc::clone(identity),
             wallet.clone(),
@@ -437,9 +424,6 @@ async fn exercise_inner(native: bool) {
         let (stop, receive) = tokio::sync::oneshot::channel();
         stops.push(Some(stop));
         tasks.push(tokio::task::spawn_blocking(move || {
-            // Each software device drives its own resident loop, as separate
-            // processes do. A busy supervisor must not starve another device's
-            // shutdown or the app client's observation on a shared LocalSet.
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -467,8 +451,6 @@ async fn exercise_inner(native: bool) {
             });
         }));
     }
-    // The bridge alone supplies mesh endpoints and attestations. No stage
-    // addresses, assignments, jobs or credentials are supplied by this fixture.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(180);
     while board_store.board(mesh).await.unwrap().devices().len() < 3 {
         assert!(
@@ -483,9 +465,6 @@ async fn exercise_inner(native: bool) {
         "t4"
     };
     for (run, depart) in [("staged", false), ("departure", true), ("offline", false)] {
-        // Snapshot construction may wait behind sealed journal writes. Observe
-        // committed progress on a separate thread so removing the worker does
-        // not depend on the app carrier winning that scheduling race.
         let departure =
             if depart {
                 let lane = lane.clone();
@@ -719,8 +698,6 @@ async fn exercise_inner(native: bool) {
     drop(worker_lane);
     drop(planner);
     drop(services);
-    // Let each ResidentInference become its host's final owner and await the
-    // personal transport drain before the enclosing blob store closes.
     drop(hosts);
     for device in devices {
         device.shutdown().await.unwrap();

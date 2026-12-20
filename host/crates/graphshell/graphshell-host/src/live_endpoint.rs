@@ -1,44 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An endpoint whose scene actually moves, and only when it should.
-//!
-//! [`crate::resume::ResumeFixtureEndpoint`] has a fixed history: three
-//! revisions decided at construction, which is right for proving that resume
-//! picks the correct branch and wrong for proving anything about *what makes*
-//! a revision. C4a needs the second thing — "the native state revision changes
-//! only for the admitted intent" is a done-condition, and an endpoint whose
-//! revisions were written before any peer connected cannot earn it.
-//!
-//! So this one advances on invocation. Its whole rule is the match in
-//! [`LiveEndpoint::invoke`]:
-//!
-//! - the **admitted** intent, at the current revision, appends a diff and
-//!   returns [`IntentResult::Accepted`];
-//! - the **refused** intent is advertised exactly as visibly and always
-//!   returns [`IntentResult::Rejected`], changing nothing;
-//! - the **coloured** intent carries a bounded form (one required choice of
-//!   colour) and, accepted, appends a card titled with that colour; it is how
-//!   a host's draft form is proved against a real endpoint;
-//! - either intent raised against a stale revision returns
-//!   [`IntentResult::Stale`] with the current position, changing nothing.
-//!
-//! The refused intent is advertised on purpose. A receipt row that says "an
-//! intent the endpoint never offered was not performed" proves nothing about
-//! policy; the interesting claim is that a peer can *see* an action, invoke it
-//! correctly, and still be told no — with the revision standing still to show
-//! the refusal was real rather than an error in disguise.
-//!
-//! ## Not a product endpoint
-//!
-//! This serves receipts. It holds one scene in memory, has no store beneath
-//! it, and its authorization is a string comparison rather than a policy. A
-//! product endpoint answers to something; this answers to the receipt it makes
-//! possible.
-
 use std::collections::BTreeMap;
 
 use chirograph::{
@@ -60,27 +19,19 @@ use sceno::{
 };
 use scenotime::{Revision, SceneDiff, SceneEpoch, SceneOp, SceneSnapshot};
 
-/// The intent this endpoint performs.
 pub const ADMITTED_INTENT: &str = "mere.graphshell/live-fixture/append";
-/// The intent this endpoint advertises and always refuses.
 pub const REFUSED_INTENT: &str = "mere.graphshell/live-fixture/forbidden";
 
-/// The intent this endpoint performs with a chosen colour: a bounded form.
 pub const COLOURED_INTENT: &str = "mere.graphshell/live-fixture/append-coloured";
-/// The colours the coloured intent offers, as (value, label).
 pub const COLOURS: [(&str, &str); 3] = [("red", "Red"), ("blue", "Blue"), ("gold", "Gold")];
 
-/// The session this endpoint projects.
 pub const SESSION: &str = "live.graphshell/board";
 
 const EPOCH: SceneEpoch = SceneEpoch(1);
 
-/// Why a request against this endpoint could not be answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LiveEndpointError {
-    /// The request names a session this endpoint does not project.
     WrongSession,
-    /// The requested resource is not one this endpoint holds.
     NoSuchResource,
 }
 
@@ -93,18 +44,13 @@ impl std::fmt::Display for LiveEndpointError {
     }
 }
 
-/// A scene that grows one card per admitted intent.
 pub struct LiveEndpoint {
     session: ProjectionSession,
     scene: Scene,
     revision: Revision,
-    /// Every diff issued so far, so a resuming peer can be caught up rather
-    /// than re-snapshotted.
     history: Vec<ProjectionDiff>,
     resources: BTreeMap<ContentHash, Vec<u8>>,
-    /// Each card's title, by instance.
     labels: Vec<String>,
-    /// Set when a revision is issued, taken by the next notice poll.
     pending_notice: Option<CarrierNotice>,
 }
 
@@ -129,7 +75,6 @@ impl LiveEndpoint {
         }
     }
 
-    /// The request that selects this projection.
     pub fn request(&self) -> ProjectionRequest {
         ProjectionRequest {
             version: ProtocolVersion::V1,
@@ -138,17 +83,14 @@ impl LiveEndpoint {
         }
     }
 
-    /// The revision a peer should currently be able to reach.
     pub fn current_revision(&self) -> Revision {
         self.revision
     }
 
-    /// The session this endpoint projects.
     pub fn session(&self) -> &ProjectionSession {
         &self.session
     }
 
-    /// The actions every card advertises: one performed, one refused.
     fn actions() -> Vec<AdvertisedAction> {
         vec![
             AdvertisedAction {
@@ -190,7 +132,6 @@ impl LiveEndpoint {
         ]
     }
 
-    /// The presentation manifest for the scene as it currently stands.
     fn manifest(&self) -> PresentationManifest {
         let mut manifest = PresentationManifest::default();
         for index in 0..self.card_count() {
@@ -211,7 +152,6 @@ impl LiveEndpoint {
     }
 }
 
-/// One card, laid out along a row so a browser shows growth rather than a pile.
 fn card(source: SourceIx, x: f32) -> ProjectedItem {
     ProjectedItem {
         source,
@@ -228,7 +168,6 @@ fn card(source: SourceIx, x: f32) -> ProjectedItem {
     }
 }
 
-/// A card's title: its index, and its colour when one was chosen.
 fn card_label(index: u32, colour: Option<&str>) -> String {
     match colour {
         Some(colour) => format!("Card {index} · {colour}"),
@@ -311,8 +250,6 @@ impl PresentationSource for LiveEndpoint {
 impl ResumableProjectionSource for LiveEndpoint {
     type Error = LiveEndpointError;
 
-    /// Catch a peer up by diff when its position is one this endpoint still
-    /// remembers, and by snapshot when it is not.
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, Self::Error> {
         if request.session != self.session {
             return Err(LiveEndpointError::WrongSession);
@@ -335,8 +272,6 @@ impl ResumableProjectionSource for LiveEndpoint {
             .filter(|diff| diff.scene.base >= request.revision)
             .cloned()
             .collect();
-        // A gap means the peer is behind what this endpoint kept, which for an
-        // in-memory fixture only happens on a position it never issued.
         if diffs.is_empty() || diffs[0].scene.base != request.revision {
             return Ok(ResumeReply::Snapshot(Box::new(
                 self.snapshot(self.request())?,
@@ -357,13 +292,6 @@ impl ProjectionNoticeSource for LiveEndpoint {
 impl IntentSink for LiveEndpoint {
     type Error = LiveEndpointError;
 
-    /// The whole rule of this endpoint, and the reason it exists.
-    ///
-    /// Staleness is checked before authorization, deliberately: a peer holding
-    /// an old revision is told its *position* is wrong rather than that its
-    /// intent is forbidden, which is the difference between "resynchronize"
-    /// and "stop asking". Both refusals leave the revision exactly where it
-    /// was.
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, Self::Error> {
         if intent.session != self.session {
             return Err(LiveEndpointError::WrongSession);
@@ -404,15 +332,10 @@ impl IntentSink for LiveEndpoint {
 }
 
 impl LiveEndpoint {
-    /// Append a card natively — the host's own hand on the board — and ring
-    /// the bell. The one path that moves the scene, whether an admitted intent
-    /// reached it or the host changed the board while a peer was away (the
-    /// resume-on-reconnect receipt needs exactly that).
     pub fn append(&mut self) -> Revision {
         self.append_titled(None)
     }
 
-    /// Append a card, titled with `colour` when one was chosen.
     fn append_titled(&mut self, colour: Option<&str>) -> Revision {
         let index = self.card_count();
         let source = self
@@ -465,14 +388,6 @@ impl LiveEndpoint {
     }
 }
 
-/// One [`LiveEndpoint`] shared by every session a host serves.
-///
-/// A catalog route opens an endpoint per admitted session, which is right
-/// for a product and wrong for a board that must outlive any one visitor: a
-/// peer that drops and rejoins has to find the board where the host left it,
-/// with whatever changed while it was away. This wrapper is that board — one
-/// endpoint behind a lock, handed to each session as its own — so a native
-/// change during an outage is what the next session's poll rings for.
 #[derive(Clone)]
 pub struct SharedLiveEndpoint(std::sync::Arc<std::sync::Mutex<LiveEndpoint>>);
 
@@ -481,7 +396,6 @@ impl SharedLiveEndpoint {
         Self(std::sync::Arc::new(std::sync::Mutex::new(endpoint)))
     }
 
-    /// Run `f` on the board.
     pub fn with<R>(&self, f: impl FnOnce(&mut LiveEndpoint) -> R) -> R {
         let mut guard = self
             .0

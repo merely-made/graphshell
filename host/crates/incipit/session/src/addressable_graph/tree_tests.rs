@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Catalog version 3 (engine split D177): readers match the writer through
-//! trees of several levels, the store holds exactly what the head names, a
-//! damaged index chunk fails the reader, collection's decision reads only
-//! the chunks the new catalog lacks, version 2 stores are rewritten, and the
-//! generation does not depend on edit history.
 use super::super::collect::named_keys;
 use super::super::tree::{CHUNK_TARGET, TARGET};
 use super::tests::linked;
@@ -27,12 +16,10 @@ fn store(backend: &MemoryBackend) -> AddressableGraphStore<MemoryBackend> {
     AddressableGraphStore::new(backend.clone(), GRAPH)
 }
 
-/// Write with chunk target `target` on this thread.
 fn with_target(target: u64) {
     TARGET.with(|t| t.set(target));
 }
 
-/// Publish `graph` as `version` writes it, collecting as a publication does.
 async fn publish(backend: &MemoryBackend, graph: &Graph, version: u8) -> String {
     let store = store(backend);
     let prepared = store.prepare_with(graph, indexed_links, version).unwrap();
@@ -41,7 +28,6 @@ async fn publish(backend: &MemoryBackend, graph: &Graph, version: u8) -> String 
     generation
 }
 
-/// The keys under the graph's prefix besides `head`, `policy` and `swept`.
 async fn stored(backend: &MemoryBackend) -> BTreeSet<String> {
     let store = store(backend);
     let skip = ["head", "policy", "swept"].map(|k| store.key(k));
@@ -49,7 +35,6 @@ async fn stored(backend: &MemoryBackend) -> BTreeSet<String> {
     keys.into_iter().filter(|k| !skip.contains(k)).collect()
 }
 
-/// What the head names.
 async fn named(backend: &MemoryBackend) -> BTreeSet<String> {
     let store = store(backend);
     let (generation, catalog, _) = store.catalog().await.unwrap();
@@ -58,7 +43,6 @@ async fn named(backend: &MemoryBackend) -> BTreeSet<String> {
         .collect()
 }
 
-/// A fresh full reader gives `graph`'s snapshot and facets, byte for byte.
 async fn reads_back(backend: &MemoryBackend, graph: &Graph) {
     let view = store(backend)
         .open(ResidencyRoots::default())
@@ -78,8 +62,6 @@ fn depths(catalog: &Catalog) -> [u8; 5] {
     [&t.rows, &t.entries, &t.visits, &t.owners, &t.pending].map(|tree| tree.root().depth)
 }
 
-/// The edits the publications make, in turn: a title, a navigation, a
-/// statement, a new node, a pending observation, the statement withdrawn.
 fn edit(graph: &mut Graph, step: usize) {
     let id = |i: u128| Uuid::from_u128(i);
     match step % 6 {
@@ -187,7 +169,6 @@ fn a_changed_or_missing_index_chunk_fails_the_reader() {
         let (_, catalog, _) = store(&backend).catalog().await.unwrap();
         let rows = &catalog.trees.rows;
         assert!(rows.root().depth >= 2);
-        // The top and an index chunk one level above the leaves.
         let victims = [rows.root().top.unwrap(), rows.level(1)[0].to_owned()];
         for digest in victims {
             let key = store(&backend).chunk_key(&digest);
@@ -213,7 +194,6 @@ fn a_changed_or_missing_index_chunk_fails_the_reader() {
     });
 }
 
-/// A transaction's snapshot of a memory store, recording the keys read.
 struct Recording {
     keys: BTreeMap<String, Vec<u8>>,
     read: RefCell<Vec<String>>,
@@ -273,7 +253,6 @@ fn the_decision_reads_only_the_chunks_the_new_catalog_lacks() {
                 .cloned()
                 .collect();
             assert_eq!(read, lacking, "step {step}");
-            // Exactly the puts the head lacks and the deletes it supersedes.
             for op in &ops {
                 match op {
                     WriteOp::Put { key, .. } if key.ends_with("/swept") => {},
@@ -324,9 +303,6 @@ fn the_generation_does_not_depend_on_edit_history() {
         with_target(2);
         let mut base = linked(40);
         base.set_pending_link_retention(PendingLinkRetention::UntilPurged);
-        // The same edits in two orders, the first published after each. (A
-        // statement's id and a new node's visit record when they were made, so
-        // neither is made here.)
         let (mut first, mut second) = (base.clone(), base.clone());
         let one = MemoryBackend::new();
         publish(&one, &first, VERSION).await;
@@ -346,7 +322,6 @@ fn the_generation_does_not_depend_on_edit_history() {
         let generation = publish(&two, &second, VERSION).await;
         assert_eq!(store(&one).catalog().await.unwrap().0, generation);
         assert_eq!(stored(&one).await, stored(&two).await);
-        // Control: a different graph is another generation.
         edit(&mut second, 2);
         assert_ne!(publish(&two, &second, VERSION).await, generation);
         with_target(CHUNK_TARGET);

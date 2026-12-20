@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's replay-state tests (Mere 675fd8111, `replay_state_tests.rs`, and
-//! `graph_session.rs`'s second-tick check), over incipit-graph's replay state,
-//! which they test (engine split D272).
-
-//! The byte check agrees with the `Value` check it replaced, on every case
-//! where the two could part: non-finite floats, a zero's sign, skipped
-//! fields and map order; and the entry check of engine split D164 agrees
-//! with the whole-graph bytes on the same cases.
 use kernel::graph::Graph;
 use kernel::graph::apply::add_node;
 use kernel::graph::replay_state::{replay_bytes, state_bytes};
@@ -22,8 +8,6 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-/// Whether `a` and `b` compare equal, asserting the byte check and the old
-/// `Value` check give the same answer.
 fn agree(a: &impl Serialize, b: &impl Serialize) -> bool {
     let bytes = state_bytes(a).unwrap() == state_bytes(b).unwrap();
     let values = serde_json::to_value(a).unwrap() == serde_json::to_value(b).unwrap();
@@ -52,7 +36,6 @@ fn non_finite_floats_read_as_null_and_a_zero_has_no_sign() {
     }
     assert!(agree(&(-0.0f64,), &(0.0f64,)));
     assert!(agree(&json!({ "z": -0.0 }), &json!({ "z": 0.0 })));
-    // Controls: distinct finite values, and a number against null, differ.
     assert!(!agree(&scroll(Some(1.5)), &scroll(Some(2.5))));
     assert!(!agree(&scroll(Some(0.0)), &scroll(None)));
     assert!(!agree(&json!({ "z": 1 }), &json!({ "z": 1.0 })));
@@ -83,7 +66,6 @@ fn skipped_fields_are_unseen_by_both() {
 
 #[test]
 fn maps_compare_by_content_not_insertion() {
-    // preserve_order is off: a Value object iterates sorted, not as inserted.
     let mut map = serde_json::Map::new();
     map.insert("b".into(), Value::Null);
     map.insert("a".into(), Value::Null);
@@ -104,7 +86,6 @@ fn maps_compare_by_content_not_insertion() {
     }
     assert!(agree(&forward, &backward));
 
-    // A HashMap-backed state is held as the Value its facet writer makes.
     let presentation = |tags: [&str; 3]| {
         let mut state = NodeTagPresentationState::default();
         for tag in tags {
@@ -151,8 +132,6 @@ fn a_graph_writes_the_same_bytes_each_time_and_differs_when_it_does() {
     assert_ne!(old(&graph), old(&copy));
 }
 
-// ---- The entry check (engine split D164) against the whole-graph bytes ----
-
 use kernel::graph::NodeKey;
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
 use kernel::graph::fixtures::GraphFixtures;
@@ -167,8 +146,6 @@ use mere::model::NodeProperty;
 use mere::model::SemanticStatementSpec;
 use std::sync::{Arc, Mutex};
 
-/// The session edit's two sides: `edit` run on a recording clone of `graph`,
-/// and another clone with the captured deltas replayed onto it.
 fn sides(graph: &Graph, edit: impl FnOnce(&mut Graph)) -> (Graph, Graph, Vec<CapturedDelta>) {
     let mut candidate = graph.clone();
     let captured: Arc<Mutex<Vec<CapturedDelta>>> = Arc::default();
@@ -184,7 +161,6 @@ fn sides(graph: &Graph, edit: impl FnOnce(&mut Graph)) -> (Graph, Graph, Vec<Cap
     (candidate, replay, deltas)
 }
 
-/// The entry check's answer, asserted equal to the whole-graph byte check's.
 fn check(a: &Graph, b: &Graph) -> (bool, Decided) {
     let whole = replay_bytes(a).unwrap() == replay_bytes(b).unwrap();
     let (equal, decided) = replay_equal(a, b).unwrap();
@@ -195,7 +171,6 @@ fn check(a: &Graph, b: &Graph) -> (bool, Decided) {
     (equal, decided)
 }
 
-/// Answered from the entries, with at least one compared.
 fn by_entries(decided: Decided) -> bool {
     matches!(decided, Decided::Entries(n) if n > 0)
 }
@@ -227,7 +202,6 @@ fn statement(predicate: &str) -> SemanticStatementSpec {
     }
 }
 
-/// A durable Surface edge.
 fn contain(graph: &mut Graph, from: NodeKey, to: NodeKey) {
     let folder =
         kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER);
@@ -243,8 +217,6 @@ fn position(value: &str) -> Vec<NodeProperty> {
     )]
 }
 
-/// Three Surface nodes with a Surface edge, statements held by Resources,
-/// a literal property, facets, a field and a coupling.
 fn base() -> (Graph, Vec<NodeKey>) {
     let mut graph = Graph::new();
     let keys: Vec<NodeKey> = (1..=3)
@@ -323,7 +295,6 @@ fn an_edit_and_its_replay_compare_equal_by_their_entries() {
     );
     let (equal, decided) = check(&candidate, &replay);
     assert!(equal && by_entries(decided), "{decided:?}");
-    // Control: the same edit replayed without its last delta differs.
     let mut short = graph.clone();
     replay_captured_deltas_onto(&mut short, deltas[..deltas.len() - 1].iter().cloned());
     assert!(!check(&candidate, &short).0);
@@ -343,7 +314,6 @@ fn non_finite_floats_read_as_null_entry_by_entry() {
     b.add_field(field(region(f32::INFINITY)));
     let (equal, decided) = check(&a, &b);
     assert!(equal && by_entries(decided), "{decided:?}");
-    // Control: two finite values differ, and the walk says so itself.
     a.add_field(field(region(2.0)));
     b.add_field(field(region(3.0)));
     assert_eq!(check(&a, &b), (false, Decided::Walk));
@@ -365,8 +335,6 @@ fn a_zero_has_no_sign_entry_by_entry() {
 fn fields_the_snapshot_skips_are_unseen_entry_by_entry() {
     let (graph, keys) = base();
     let (mut a, b) = (graph.clone(), graph.clone());
-    // A second address is held but not written: the snapshot writes the
-    // primary one only. Raw or typed equality would see it.
     a.get_node_mut(keys[0])
         .unwrap()
         .addresses
@@ -378,7 +346,6 @@ fn fields_the_snapshot_skips_are_unseen_entry_by_entry() {
     );
     let (equal, decided) = check(&a, &b);
     assert!(equal && by_entries(decided), "{decided:?}");
-    // The legacy image columns are skipped by an entry's serde as well.
     let node = b.to_snapshot_at(0).nodes[0].clone();
     let mut legacy = node.clone();
     legacy.legacy_thumbnail_png = Some(vec![1]);
@@ -414,7 +381,6 @@ fn map_order_is_content_order_entry_by_entry() {
     }
     let (equal, decided) = check(&a, &b);
     assert!(equal && by_entries(decided), "{decided:?}");
-    // A node's tags are a set the snapshot sorts.
     for (side, order) in [
         (&mut a, ["one", "two", "three"]),
         (&mut b, ["three", "two", "one"]),
@@ -444,7 +410,6 @@ fn edges_written_in_another_order_compare_as_the_snapshot_sorts_them() {
     });
     let mut b = graph.clone();
     replay_captured_deltas_onto(&mut b, deltas.iter().rev().cloned());
-    // Surface edges are settled by their sort keys, with no pair listed.
     assert_eq!(check(&a, &b), (true, Decided::Entries(0)));
     let mut c = b.clone();
     contain(&mut c, keys[1], keys[0]);
@@ -464,12 +429,6 @@ fn resources_and_their_facets_compare_entry_by_entry() {
     assert!(!check(&a, &c).0, "control: a property on one side differs");
 }
 
-// ---- The replay check reads no clock (from pandect's `graph_session.rs`) ----
-
-/// The replay check's state reads no clock, so one graph compares equal
-/// across a wall-clock second. The control is the check's old form, a
-/// clock-dated snapshot per side, which differs across the same tick
-/// (reservoir plan ruling 47).
 #[test]
 fn the_replay_check_compares_equal_across_a_second_tick() {
     let add = |id: u128| CapturedDelta::ReplayAddNodeWithIdIfMissing {

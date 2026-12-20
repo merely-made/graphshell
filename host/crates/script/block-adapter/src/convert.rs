@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The contract's types and the WIT's, whichever host carried the call: wasmtime's here, or
-//! a web worker's, whose JSON the WIT types read and write.
-
 use crate::{
     BlockInput, Change, Claim, Command, CommandKind, Example, Field, GuestView, Row, RunResult,
     ViewAsk, ViewMode, wit,
@@ -14,10 +5,8 @@ use crate::{
 use graphshell_endpoint::values::{Convert, size};
 use std::collections::BTreeMap;
 
-/// Most bytes of one view, in the component model's value encoding.
 pub const MAX_VIEW_BYTES: usize = 1024 * 1024;
 
-/// An attribute list as the map it stands for.
 pub fn attrs(list: Vec<wit::Attr>) -> BTreeMap<String, String> {
     list.into_iter().map(|a| (a.key, a.value)).collect()
 }
@@ -108,7 +97,6 @@ impl From<wit::RunResult> for RunResult {
 impl TryFrom<wit::Claim> for Claim {
     type Error = String;
 
-    /// Refuses a claim of anything but one class.
     fn try_from(c: wit::Claim) -> Result<Self, String> {
         if c.class.is_empty() || c.class.contains(char::is_whitespace) {
             return Err("The adapter must claim one class name".into());
@@ -152,7 +140,6 @@ impl TryFrom<wit::Claim> for Claim {
 impl TryFrom<wit::ViewResult> for GuestView {
     type Error = String;
 
-    /// Refuses a view over [`MAX_VIEW_BYTES`], or a sheet a host should not paint.
     fn try_from(v: wit::ViewResult) -> Result<Self, String> {
         let bytes = size(&v);
         if bytes > MAX_VIEW_BYTES {

@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 import { digest, verifyPack, verifyPart, fetchBytes } from './verify.mjs';
 import { Runtime } from './runtime.mjs';
 
@@ -38,8 +33,6 @@ async function apply(result, kind) {
   receipt.refusals.push(...result.refusals);
   receipt.logs.push(...result.logs);
   for (const action of result.actions) {
-    // Check again when lowering, after the guest turn; an emitted action
-    // cannot outlive a revoked local grant or widen the disclosed addresses.
     if (action.name === 'capsule-library-view' && grants.includes('power:capsule-view')) showEntries(action.payload);
     if (action.name === 'open-address' && grants.includes('power:navigate')) await openAddress(action.payload.url);
   }

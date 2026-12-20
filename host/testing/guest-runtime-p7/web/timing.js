@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// Timing readings for the guest-in-a-page probe (guest runtime plan, P7): the
-// same cases on D1's route (P1's runners: the converted guest on the engine's
-// own wasm) and on the wasm-built Wasmtime running Pulley, in one process.
-// Each reading is a median over `rounds` runs and names its workload. Every
-// timed run is checked, so a number is never for a run that went wrong.
-
 import { loadBytes } from '../../guest-runtime-p1/web/env.js';
 import { runProjection as runProjectionD1 } from '../../guest-runtime-p1/web/run-projection.js';
 import { DocumentFixture } from '../../guest-runtime-p1/web/document-fixture.js';
@@ -17,16 +5,11 @@ import { APPLIED, ScriptSupervisor, TRAPPED } from '../../guest-runtime-p1/web/s
 import { PulleyHost, SLOT } from './pulley-host.js';
 
 const MIB = 1024 * 1024;
-/** Rounds of the whole-script readings and of the per-turn readings. */
 const ROUNDS = 7;
 const TURN_ROUNDS = 5;
-/** Document turns in one per-turn round. */
 const TURNS = 200;
-/** The cap the allocation bomb is timed to, as the native timing test uses. */
 const BOMB_CAP = 256 * MIB;
-/** Fuel for the runaway loop: a short and a long cut-off. */
 const LOOP_FUEL = [2_000_000, 50_000_000];
-/** A limit that no timed D1 turn reaches. */
 const NO_TIME_LIMIT = 600_000;
 
 export function median(samples) {
@@ -41,7 +24,6 @@ const summary = (samples) => ({
   rounds: samples.length,
 });
 
-/** Runs `fn` and returns how long it took, in ms. */
 async function timed(fn) {
   const started = performance.now();
   const value = await fn();
@@ -184,7 +166,6 @@ async function loopP7(load) {
   return readings;
 }
 
-/** Every reading, as one object. `load(path)` reads under this probe's root. */
 export async function timeAll(load) {
   return {
     note: 'Medians over the rounds named. Each timed run is checked (transcript equal, turns applied, traps as expected).',

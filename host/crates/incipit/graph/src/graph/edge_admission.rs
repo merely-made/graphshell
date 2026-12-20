@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Replayed edge sets meet the handle rule of `validate_active_resource_assertion_handles`
-//! before they replace what a pair holds.
-
 use super::Graph;
 use super::resource_content::{ContentError, PendingWrite};
 use crate::persistence::{PersistedEdge, PersistedSurfaceEdge};
@@ -14,10 +5,6 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 impl Graph {
-    /// Whether storing `write` leaves the graph passing checked open, judged by
-    /// the write's own handles through the handle index; the whole-graph rule
-    /// runs only to name the handle a colliding write claims. A collision the
-    /// write does not touch is left to checked open.
     pub(super) fn admit_write(&self, write: PendingWrite<'_>) -> Result<(), ContentError> {
         if self.write_collides(write) {
             return self.validate_handles_after(Some(write));
@@ -25,8 +12,6 @@ impl Graph {
         Ok(())
     }
 
-    /// Whether storing `edges` as every Resource edge from `from` to `to` leaves
-    /// the graph passing checked open. A set the write refuses anyway stores nothing.
     pub(crate) fn admit_resource_edges(
         &self,
         from: Uuid,
@@ -55,7 +40,6 @@ impl Graph {
         self.admit_write(PendingWrite::ResourceEdges(from, to, &rows))
     }
 
-    /// The same for the Surface edges between two nodes, by node id.
     pub(crate) fn admit_surface_edges(
         &self,
         from: Uuid,
@@ -82,7 +66,6 @@ impl Graph {
     }
 }
 
-/// The handles the replacement rows store, a row's repeats collapsing as they do on storage.
 fn row_handles<'a>(edges: impl IntoIterator<Item = &'a PersistedEdge>) -> Vec<String> {
     edges
         .into_iter()
@@ -96,15 +79,12 @@ fn row_handles<'a>(edges: impl IntoIterator<Item = &'a PersistedEdge>) -> Vec<St
         .collect()
 }
 
-/// Whether `rows` put a handle on a row the pair did not already hold it on. A
-/// restatement adds none, so it cannot collide and skips the scan.
 fn claims_new_handle(held: &BTreeSet<&str>, rows: &[String]) -> bool {
     let mut seen = BTreeSet::new();
     rows.iter()
         .any(|id| !seen.insert(id.as_str()) || !held.contains(id.as_str()))
 }
 
-/// Whether `edges` run exactly from `from` to `to` and none is a bare aggregate.
 pub(super) fn resource_rows_wellformed(from: Uuid, to: Uuid, edges: &[PersistedEdge]) -> bool {
     edges
         .iter()

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -304,7 +298,6 @@ fn checked_resource_load_rejects_reused_handles_and_conflicting_shown_resources(
         checked_rejection(&orphan_surface),
         ResourceSnapshotError::MissingSurface { .. }
     ));
-    // Schema 0 retains the historical permissive orphan handling.
     orphan_surface.assertion_schema = 0;
     let restored = Graph::try_from_snapshot(&orphan_surface).unwrap();
     assert_eq!(

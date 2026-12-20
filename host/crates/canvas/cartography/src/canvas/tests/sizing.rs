@@ -1,17 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Size channels — by importance, by recency — and the importance cache that
-//! feeds them (invalidation, restore, metric switches).
-
 use super::*;
 
 #[test]
 fn size_by_importance_sizes_nodes_by_the_degree_signal() {
-    // A hub linked to two leaves: hub degree 2 (importance 1.0), each leaf degree 1 (0.5).
     let mut graph = Graph::new();
     let hub = graph.add_node(
         "https://hub.example".to_string(),
@@ -40,14 +30,12 @@ fn size_by_importance_sizes_nodes_by_the_degree_signal() {
         .0;
     let aid = canvas.graph().get_node(ak).unwrap().id;
 
-    // Off by default: every node is the uniform footprint.
     assert_eq!(
         canvas.node_size(hk),
         36.0,
         "uniform until size-by-importance is on"
     );
 
-    // On: the most-connected node hits the cap (88), a 0.5-importance leaf is 36 + 0.5*52 = 62.
     canvas.set_size_by_importance(true);
     assert_eq!(
         canvas.node_size(hk),
@@ -59,7 +47,6 @@ fn size_by_importance_sizes_nodes_by_the_degree_signal() {
         "a leaf scales by its 0.5 importance"
     );
 
-    // Precedence: a manual override still wins over the importance size.
     canvas.set_node_size(aid, 100.0);
     assert_eq!(
         canvas.node_size(ak),
@@ -67,14 +54,12 @@ fn size_by_importance_sizes_nodes_by_the_degree_signal() {
         "a manual override beats the importance size"
     );
 
-    // Turning it off reverts to the uniform footprint (the hub has no manual override).
     canvas.set_size_by_importance(false);
     assert_eq!(canvas.node_size(hk), 36.0, "off => uniform again");
 }
 
 #[test]
 fn size_by_recency_grows_the_newest_node_and_shrinks_the_oldest() {
-    // Three nodes staggered in last_visited: oldest / middle / newest.
     let mut graph = Graph::new();
     let old = graph.add_node(
         "https://old.example".to_string(),
@@ -106,12 +91,9 @@ fn size_by_recency_grows_the_newest_node_and_shrinks_the_oldest() {
         key("https://new.example"),
     );
 
-    // Off by default: uniform.
     assert_eq!(canvas.node_size(nk), 36.0, "off => uniform");
 
     canvas.set_size_by_recency(true);
-    // Newest at the cap (88), oldest at the default (36), middle halfway
-    // (recency 0.5 => 36 + 0.5*(88-36) = 62).
     assert_eq!(canvas.node_size(nk), 88.0, "newest hits the cap");
     assert_eq!(canvas.node_size(ok), 36.0, "oldest reads the default");
     assert!(
@@ -120,7 +102,6 @@ fn size_by_recency_grows_the_newest_node_and_shrinks_the_oldest() {
         canvas.node_size(mk)
     );
 
-    // A manual override still wins.
     let nid = canvas.graph().get_node(nk).unwrap().id;
     canvas.set_node_size(nid, 100.0);
     assert_eq!(
@@ -135,7 +116,6 @@ fn size_by_recency_grows_the_newest_node_and_shrinks_the_oldest() {
 
 #[test]
 fn importance_cache_invalidates_on_topology_change() {
-    // a-b, both degree 1 => importance 1.0 each => both at the cap.
     let mut graph = Graph::new();
     let a = graph.add_node(
         "https://a.example".to_string(),
@@ -159,9 +139,6 @@ fn importance_cache_invalidates_on_topology_change() {
         "both nodes degree 1 => b is at the cap"
     );
 
-    // Add c linked to a: a becomes degree 2 (importance 1.0), b stays degree 1 (importance 0.5).
-    // The cache must invalidate on the topology change, so b drops from 88 to 62 (36 + 0.5*52);
-    // a stale cache would leave b at 88.
     canvas.ingest_graph(|g| {
         let c = g.add_node(
             "https://c.example".to_string(),
@@ -185,7 +162,6 @@ fn importance_cache_invalidates_on_topology_change() {
 
 #[test]
 fn size_by_importance_restore_recomputes_on_a_reused_canvas() {
-    // a-b, both degree 1 => importance 1.0 => size 88 when the mode is on.
     let mut graph = Graph::new();
     let a = graph.add_node(
         "https://a.example".to_string(),
@@ -203,14 +179,10 @@ fn size_by_importance_restore_recomputes_on_a_reused_canvas() {
         .unwrap()
         .0;
 
-    // Cycle the mode so the cache ends clean + empty with the mode OFF — the state a *reused*
-    // canvas is in at a session switch, just before the sidecar restore.
     canvas.set_size_by_importance(true);
     canvas.set_size_by_importance(false);
     assert_eq!(canvas.node_size(ak), 36.0, "off => default size");
 
-    // The restore turns it back on: it must force a recompute, not leave the cache empty (the
-    // bug the review caught). Without the fix, the node would stay at the default 36.
     canvas.apply_cartography_sizing(Vec::<(uuid::Uuid, f32)>::new(), false, true);
     assert_eq!(
         canvas.node_size(ak),
@@ -221,7 +193,6 @@ fn size_by_importance_restore_recomputes_on_a_reused_canvas() {
 
 #[test]
 fn importance_metric_switches_degree_vs_betweenness() {
-    // Bowtie: triangles {0,1,2} and {2,3,4} share the bridge node 2.
     let mut graph = Graph::new();
     let n: Vec<_> = (0..5)
         .map(|i| {
@@ -247,7 +218,6 @@ fn importance_metric_switches_degree_vs_betweenness() {
         .0;
     canvas.set_size_by_importance(true);
 
-    // Degree (default): the bridge (degree 4) is the max; a peripheral (degree 2) is mid (62).
     assert_eq!(
         canvas.node_size(k2),
         88.0,
@@ -258,7 +228,6 @@ fn importance_metric_switches_degree_vs_betweenness() {
         "a peripheral is mid-sized under degree"
     );
 
-    // Betweenness: the bridge stays max; the peripheral lies on no cross-paths => ~0 => default.
     canvas.set_importance_metric(ImportanceMetric::Betweenness);
     assert_eq!(
         canvas.node_size(k2),

@@ -1,20 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shared, read-only relationship navigation over the kernel's canonical projection.
-//! Hosts retain navigation admission, actions, graph ownership and persistence.
-//! Direction and kind are retained even when several relations share a member.
 pub mod browser;
 
 use kernel::graph::{Graph, RelationTerm};
 use kernel::workspace::ids as ws;
 use mere::profile::core::ids;
 
-/// A bounded, live one-hop neighborhood over canonical projected relations.
-/// A missing root is refused; an isolated root remains a one-member scope.
 pub fn neighborhood_members(graph: &Graph, root: uuid::Uuid) -> Option<Vec<uuid::Uuid>> {
     let (key, _) = graph.get_node_by_id(root)?;
     let mut members = std::collections::BTreeSet::from([root]);
@@ -33,8 +22,6 @@ pub fn neighborhood_members(graph: &Graph, root: uuid::Uuid) -> Option<Vec<uuid:
     Some(members.into_iter().collect())
 }
 
-/// Live membership for a graph-bearing destination. Presentation remains with
-/// the host; an empty graph is a valid, empty preview.
 pub fn scope_members<G: Clone + PartialEq>(
     graph: &Graph,
     place: &browser::ScopePlace<G, uuid::Uuid>,
@@ -51,13 +38,10 @@ pub fn scope_members<G: Clone + PartialEq>(
     }
 }
 
-/// How hosts list relationship rows: one page size and one wording, so the
-/// same document reads the same in every Related list.
 pub const RELATIONSHIPS_PAGE_SIZE: usize = 6;
 pub const RELATIONSHIPS_NOUN: &str = "relationships";
 pub const NO_RELATIONSHIPS: &str = "No relationships recorded for this document";
 
-/// A relationship row's second line: how the other document relates, and where it is.
 pub fn relationship_detail<G>(row: &RelationshipRow<G>) -> String {
     format!("{} · {}", row.relationship, row.address)
 }
@@ -111,7 +95,6 @@ pub fn relationships<G: Copy + Eq + std::hash::Hash>(
             kind: relation.kind.clone(),
             incoming: relation.from != key,
         };
-        // Open predicates share one row per member and direction, as before.
         if seen.insert((node.id, target.incoming, relation.kind.selector())) {
             rows.push(RelationshipRow {
                 relationship: relationship_label(&relation.kind, target.incoming),
@@ -130,11 +113,6 @@ pub fn relationships<G: Copy + Eq + std::hash::Hash>(
     rows
 }
 
-/// A relationship's text, out of and into the document: its predicate's pack
-/// label or inverse label (declared-lens D29, D33), traversal's from the
-/// traversal predicate's row (D34), an undeclared predicate's the core pack's
-/// defaults (D39). A non-semantic one is qualified by its predicate's short
-/// label, lowercased (D43).
 fn relationship_label(kind: &RelationTerm, incoming: bool) -> String {
     let id = if kind.is_traversal() {
         Some(ws::REL_TRAVERSAL)
@@ -155,10 +133,6 @@ mod tests {
     use kernel::graph::apply::{add_node, assert_relation};
     use kernel::graph::fixtures::GraphFixtures;
 
-    /// D29, D33, D42, D43: a predicate's text both ways, its short noun (also
-    /// the qualifier, lowercased) and a family's name are the packs' labels;
-    /// traversal's are its predicate row's (D34); an undeclared predicate's
-    /// are the core pack's defaults (D39).
     #[test]
     fn relationship_and_family_text_is_the_packs() {
         let cites = RelationTerm::of(ids::REL_CITES);

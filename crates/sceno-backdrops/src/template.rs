@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Source-disclosed sequence structure, independent of words, chords or clocks.
-//! Integer ticks describe alignment; hosts do not infer performance or validity.
 use sceno::{SourceRef, Vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -29,7 +22,6 @@ pub struct TemplateGroup {
     pub key: String,
     pub lane: u16,
     pub span: Span,
-    /// Parent must precede child. Depth is bounded to three levels.
     pub parent: Option<String>,
     pub label: String,
 }
@@ -133,9 +125,7 @@ pub struct TemplateOccurrence {
     pub source: SourceRef,
     pub label: String,
     pub detail: String,
-    /// Absent alignment remains an unplaced reading.
     pub placement: Option<Placement>,
-    /// Declared alignment to an expectation, not a claim of conformity.
     pub slot: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

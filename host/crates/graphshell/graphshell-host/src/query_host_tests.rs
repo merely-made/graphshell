@@ -55,7 +55,6 @@ fn dataset() -> Arc<IndexedDataset> {
     )
 }
 
-/// The owner's side: the host, its end of the transport and its clock.
 struct Owner {
     host: ResidentProjectionHost,
     server: MemoryTransport,
@@ -74,7 +73,6 @@ impl Owner {
     }
 }
 
-/// The guest's side: its end of the transport and its invitation.
 #[derive(Clone)]
 struct Dialer {
     client: Arc<MemoryTransport>,
@@ -120,7 +118,6 @@ fn fixture() -> (Owner, Dialer) {
 
 type Guest = NetworkCarrier<<MemoryTransport as transport::Transport>::Stream>;
 
-/// Dial with the invitation and open the session, or say why admission refused.
 fn dial(fixture: &Dialer, handle: &tokio::runtime::Handle) -> Result<Guest, String> {
     let hello = fixture
         .invitation
@@ -145,7 +142,6 @@ fn dial(fixture: &Dialer, handle: &tokio::runtime::Handle) -> Result<Guest, Stri
     }
 }
 
-/// Every row of `query`, a small page at a time.
 fn ask(carrier: &mut Guest, query: &str) -> Result<Vec<QueryRow>, String> {
     let mut request = QueryRequest::first(ProjectionSession("guest".into()), query);
     request.max_bytes = 40;
@@ -212,8 +208,6 @@ async fn the_granted_query_answers_and_another_is_refused() {
     served.finished().await.unwrap().unwrap();
 }
 
-/// Ask once, let the owner withdraw the grant (`withdraw`), then ask on the
-/// open session and dial again: both must be refused.
 async fn withdrawn(withdraw: impl FnOnce(&mut Owner)) {
     let (mut owner, dialer) = fixture();
     let handle = tokio::runtime::Handle::current();
@@ -260,8 +254,6 @@ async fn an_expired_invitation_is_refused() {
     withdrawn(|owner| owner.clock.store(EXPIRES + 1, Ordering::SeqCst)).await;
 }
 
-/// The host is already waiting for a peer when the owner revokes: admission
-/// reads the ledger once the peer arrives, so the dial is refused outright.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_grant_revoked_while_the_host_waits_is_refused_at_admission() {
     let (mut owner, dialer) = fixture();

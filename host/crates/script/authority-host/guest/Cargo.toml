@@ -1,6 +1,3 @@
-# The authority-guest test fixture: a component that is the authority for the domain
-# `fixture`. Standalone workspace with its own toolchain pin, built to wasm32-wasip2 by the
-# host's build.rs. A Mere-built fixture: no test in Mere loads any other project's guest.
 [workspace]
 
 [package]

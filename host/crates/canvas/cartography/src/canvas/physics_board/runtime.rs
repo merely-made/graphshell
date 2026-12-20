@@ -1,16 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl PhysicsBoard {
-    /// Reconcile the bodies to `items`: departed items drop, new ones spawn
-    /// at their slot, existing ones keep their simulated position; every
-    /// slot is re-anchored. Returns how many items are new. New items earn a
-    /// settle burst.
     pub fn sync(&mut self, items: Vec<BoardItem>) -> usize {
         let mut fresh = 0;
         for item in &items {
@@ -34,8 +24,6 @@ impl PhysicsBoard {
             self.key_move = None;
             self.physics.set_dragging(false);
         }
-        // Every body, at its slot; `sync_nodes` leaves an existing body where
-        // the simulation put it and spawns the new ones where told.
         self.physics.sync_nodes(
             items
                 .iter()
@@ -48,9 +36,6 @@ impl PhysicsBoard {
                 .collect(),
         );
         self.physics.sync_edges(self.edges());
-        // An encoded axis is pinned to its value (F28), so a card whose value
-        // moved goes there on that axis; its free axes keep what physics gave
-        // them, as every axis of an unencoded card does.
         if self.encoded.any() {
             let old: HashMap<&str, (f32, f32)> = self
                 .items
@@ -78,12 +63,8 @@ impl PhysicsBoard {
         self.sync_roles();
         self.rebuild_forces();
         self.settle_for_choice();
-        // A card whose site moved into a pinned group stops being dragged.
         self.end_withdrawn_drag();
-        // So a host that syncs and draws in one frame sees the fresh item.
         self.physics.refresh(&mut self.view);
-        // A far side that has not answered yet has not seen the new bodies:
-        // they are where the inline backend would have put them, at their slots.
         if matches!(self.physics, seiche::Physics::Remote(_)) {
             for item in &self.items {
                 let key = self.keys[&item.id];
@@ -96,9 +77,6 @@ impl PhysicsBoard {
         fresh
     }
 
-    /// The pairs of items the law reads as edges, so linked cards cluster
-    /// (stack-lift D3). A pair naming an item the board does not hold is
-    /// kept and reads once it arrives. Changed links earn a settle burst.
     pub fn set_links(&mut self, links: Vec<(String, String)>) {
         if links == self.links {
             return;
@@ -109,7 +87,6 @@ impl PhysicsBoard {
         self.settle_for_choice();
     }
 
-    /// The links between held items, as the backend's keys.
     pub(super) fn edges(&self) -> Vec<(NodeKey, NodeKey)> {
         self.links
             .iter()
@@ -117,24 +94,18 @@ impl PhysicsBoard {
             .collect()
     }
 
-    /// Advance one frame, folding the freshest layout into the board's view.
-    /// Returns whether the board is still moving. The backend owns the settle
-    /// budget, so a law that never rests simply holds a budget that never runs
-    /// out (see [`settle_for_choice`](Self::settle_for_choice)).
     pub fn tick(&mut self) -> bool {
         let settling = self.physics.advance_frame(&mut self.view);
         let budget_ended = self.rest.budget_ended(self.physics.is_settling());
         if self.dragging.is_some() {
             self.rest.arm();
         } else if !self.halted && (self.rest.rested(self.physics.rms_speed()) || budget_ended) {
-            // At rest, or the budget spent with the cards still moving (F63).
             self.start_home();
         }
         self.rest.step(&mut self.physics);
         settling || self.rest.gliding()
     }
 
-    /// At rest, every anchored card away from its slot glides home (F45).
     pub(super) fn start_home(&mut self) {
         let glide: Vec<_> = self
             .items
@@ -149,7 +120,6 @@ impl PhysicsBoard {
         self.rest.start(&mut self.physics, glide);
     }
 
-    /// A disturbance releases the cards held at home to their springs.
     pub(super) fn unpark(&mut self) {
         let pinned: HashSet<NodeKey> = self
             .items
@@ -161,16 +131,10 @@ impl PhysicsBoard {
             .release(&mut self.physics, |key| pinned.contains(&key));
     }
 
-    /// How many anchored cards are held at home. Receipt introspection.
     pub fn anchored_home_count(&self) -> usize {
         self.rest.parked_count()
     }
 
-    /// Begin a transient drag of an item. The body is pinned at its current
-    /// simulated position so the first pointer move cannot jump it, while the
-    /// other bodies continue responding to the board's forces. A card that
-    /// does not advertise drag refuses it: a pinned card, which stays in its
-    /// arrangement, or one whose drag the binding withdrew (G9).
     pub fn drag_start(&mut self, id: &str) -> bool {
         let Some(&key) = self.keys.get(id) else {
             return false;
@@ -188,8 +152,6 @@ impl PhysicsBoard {
         true
     }
 
-    /// Move the currently-held item in score coordinates. This only updates
-    /// the pinned body; it does not rebuild forces or reset any other body.
     pub fn drag_move(&mut self, x: f32, y: f32) -> bool {
         if !x.is_finite() || !y.is_finite() {
             return false;
@@ -201,10 +163,6 @@ impl PhysicsBoard {
         true
     }
 
-    /// Release the held item back to the dynamic solver, by its role: a
-    /// seeded card stays where it was dropped, an anchored card eases back to
-    /// its slot. An encoded axis goes back to its value at once, since the
-    /// data, not the drop, says where the card is on it.
     pub fn drag_end(&mut self) -> bool {
         self.key_move = None;
         let Some(key) = self.dragging.take() else {
@@ -212,7 +170,6 @@ impl PhysicsBoard {
         };
         self.physics.unpin(key);
         self.physics.set_dragging(false);
-        // Dropped at rest: the pointer's last step is not a throw.
         if let Some(item) = self.items.iter().find(|item| self.keys[&item.id] == key)
             && let Some(at) = self.view.position_of(key)
         {
@@ -225,8 +182,6 @@ impl PhysicsBoard {
         true
     }
 
-    /// Start a keyboard move of card `id`, the pointerless drag (F67): a drag
-    /// the host's arrows steer, refused as a drag is.
     pub fn begin_key_move(&mut self, id: &str) -> bool {
         let Some(at) = self.position(id) else {
             return false;
@@ -238,7 +193,6 @@ impl PhysicsBoard {
         true
     }
 
-    /// The card a keyboard move holds.
     pub fn key_moving(&self) -> Option<&str> {
         self.key_move?;
         let key = self.dragging?;
@@ -248,7 +202,6 @@ impl PhysicsBoard {
             .map(|(id, _)| id.as_str())
     }
 
-    /// Nudge the held card by `(dx, dy)` in the score's units.
     pub fn key_move_by(&mut self, dx: f32, dy: f32) -> bool {
         let Some((origin, at)) = self.key_move else {
             return false;
@@ -261,9 +214,6 @@ impl PhysicsBoard {
         true
     }
 
-    /// End the keyboard move: `drop` (Enter) releases the card where it is,
-    /// by its role; otherwise (Escape) it goes back where the move began,
-    /// then is released.
     pub fn end_key_move(&mut self, drop: bool) -> bool {
         let Some((origin, _)) = self.key_move else {
             return false;
@@ -280,9 +230,6 @@ impl PhysicsBoard {
         true
     }
 
-    /// Halt motion for a paused board. An active drag is cancelled and its
-    /// body is returned to the dynamic solver before the halt, so a later
-    /// `sync` or choice change can explicitly reawaken the board.
     pub fn halt(&mut self) {
         self.key_move = None;
         if let Some(key) = self.dragging.take() {
@@ -294,25 +241,19 @@ impl PhysicsBoard {
         self.physics.halt();
     }
 
-    /// Whether the board still needs frames for settling, a drag, or a
-    /// deliberately continuous law.
     pub fn is_settling(&self) -> bool {
         self.physics.is_settling()
     }
 
-    /// Where the item is now, in the score's units.
     pub fn position(&self, id: &str) -> Option<(f32, f32)> {
         let key = self.keys.get(id)?;
         self.view.position_of(*key).map(|p| (p.x, p.y))
     }
 
-    /// The bodies' kinetic energy: live inline, the last snapshot's figure
-    /// offloaded.
     pub fn energy(&self) -> f32 {
         self.physics.kinetic_energy()
     }
 
-    /// The distance between two items, in the score's units.
     pub fn gap(&self, a: &str, b: &str) -> Option<f32> {
         let (ax, ay) = self.position(a)?;
         let (bx, by) = self.position(b)?;

@@ -1,47 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The stream carrier: an endpoint reached across a connection.
-//!
-//! The third carrier, beside the `stdio` and `local` carriers, and
-//! the one that makes remote projection real rather than architectural. It
-//! carries the protocol over any byte stream and knows nothing about how that
-//! stream was obtained: who dialled, which ALPN they asked for, and whether
-//! anyone was admitted are all decided before a [`NetworkCarrier`] exists.
-//!
-//! That ignorance is the point. Admission vocabulary belongs to the service
-//! being reached, so it lives in the port that owns the service, and the
-//! carrier stays a carrier. `ports/graphshell`'s `network_carrier` module
-//! supplies the projection service's half: the ALPN, the initiator binding,
-//! and the dial that produces an admitted stream to hand to [`NetworkCarrier::over`].
-//!
-//! ## The blocking surface is deliberate
-//!
-//! [`Carrier`] blocks, and this carrier drives an async stream behind it on a
-//! runtime it holds. That was settled when the in-process carrier showed
-//! blocking to be a stdio assumption rather than a protocol truth: an async
-//! trait would colour every session holder and hub caller above it, to serve
-//! one carrier that can perfectly well own its runtime.
-//!
-//! So the blocking calls below must run on a thread that is not a runtime
-//! worker, which is the shape every current caller already has. Calling them
-//! from inside an async context panics, which is tokio telling the truth
-//! rather than a limitation of this crate.
-//!
-//! The case that reopens the decision is a browser reaching a *remote*
-//! endpoint, where no thread may block. The answer there is an async sibling
-//! trait, not a conversion.
-//!
-//! ## Why it reads [`CarrierOutput`] rather than [`CarrierResponse`]
-//!
-//! An admitted server loop writes bare responses and stdio writes an envelope,
-//! but [`CarrierOutput`] is untagged and its two variants are structurally
-//! disjoint, so one decode reads both. That is what lets a notice interleave
-//! with responses on a stream that never framed them separately.
-
 use std::collections::VecDeque;
 
 use chirograph::wire::ItemAssembler;
@@ -52,24 +8,16 @@ use chirograph::{
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::runtime::{Handle, Runtime};
 
-/// The runtime a blocking carrier drives its stream on.
-///
-/// Borrowing is the ordinary case and the safer one: a stream produced by a
-/// transport is driven by that transport's runtime, and handing the carrier
-/// the same handle keeps one runtime responsible for one connection. An owned
-/// runtime is for a caller that has no runtime of its own to lend.
 pub enum CarrierRuntime {
     Owned(Runtime),
     Borrowed(Handle),
 }
 
 impl CarrierRuntime {
-    /// A runtime of this carrier's own, for a caller that has none to lend.
     pub fn owned() -> std::io::Result<Self> {
         Ok(Self::Owned(Runtime::new()?))
     }
 
-    /// The runtime the transport already runs on.
     pub fn borrowed(handle: Handle) -> Self {
         Self::Borrowed(handle)
     }
@@ -82,10 +30,6 @@ impl CarrierRuntime {
     }
 }
 
-/// A synchronous client for one endpoint at the far end of a stream.
-///
-/// Constructed over a stream that has already cleared whatever admission its
-/// service requires, so this type never decides who may connect.
 pub struct NetworkCarrier<S> {
     runtime: CarrierRuntime,
     writer: WriteHalf<S>,
@@ -96,7 +40,6 @@ pub struct NetworkCarrier<S> {
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin> NetworkCarrier<S> {
-    /// Speak the protocol over an admitted stream.
     pub fn over(stream: S, runtime: CarrierRuntime) -> Self {
         let (reader, writer) = tokio::io::split(stream);
         Self {
@@ -128,7 +71,6 @@ where
     })
 }
 
-/// The read half and the items it has delivered in part.
 struct Incoming<R> {
     reader: R,
     items: ItemAssembler,
@@ -180,8 +122,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Carrier for NetworkCarrier<S> {
         }
         let id = self.next_id;
         self.next_id += 1;
-        // Disjoint field borrows: the runtime is read while the stream halves
-        // and the notice queue are written.
         let Self {
             runtime,
             writer,
@@ -193,8 +133,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Carrier for NetworkCarrier<S> {
             write_request(writer, &CarrierRequest { id, body }).await?;
             loop {
                 match read_output(incoming).await? {
-                    // A revision bell that arrived while this request was in
-                    // flight. Queue it and keep waiting for the answer.
                     CarrierOutput::Notice(notice) => notices.push_back(notice),
                     CarrierOutput::Response(response) => {
                         return match_response(response, id);
@@ -208,11 +146,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Carrier for NetworkCarrier<S> {
         self.notices.pop_front()
     }
 
-    /// Block until the endpoint rings.
-    ///
-    /// Unlike the in-process carrier, there is something real to wait for: a
-    /// remote endpoint produces notices on its own schedule, and this is the
-    /// call that lets a host wait on one rather than poll for it.
     fn wait_for_notice(&mut self) -> Result<CarrierNotice, CarrierError> {
         if let Some(notice) = self.take_notice() {
             return Ok(notice);
@@ -236,12 +169,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Carrier for NetworkCarrier<S> {
         })
     }
 
-    /// Close the stream.
-    ///
-    /// Saying goodbye at the protocol level is the client's own move, through
-    /// `CarrierRequestBody::Close`, exactly as it is over stdio: a carrier
-    /// that injected a verb of its own would answer for a client that may have
-    /// already sent one. A second call is a no-op rather than an error.
     fn shutdown(&mut self) -> Result<(), CarrierError> {
         if self.closed {
             return Ok(());
@@ -260,16 +187,13 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Carrier for NetworkCarrier<S> {
     }
 }
 
-/// A response is this request's answer only if it says so.
 fn match_response(response: CarrierResponse, id: u64) -> Result<CarrierResponseBody, CarrierError> {
     if response.id != id {
-        // The stream has lost its place, which no further request can recover.
         return Err(CarrierError::Disconnected(format!(
             "carrier response id {} did not match request {id}",
             response.id
         )));
     }
-    // The one place an endpoint's own answer arrives: the session is fine.
     response
         .body
         .map_err(chirograph::CarrierFailure::into_error)
@@ -293,9 +217,6 @@ mod tests {
         CarrierOutput::Response(CarrierResponse { id, body: Ok(body) })
     }
 
-    /// A carrier whose far end is a task the test wrote. These cases are about
-    /// framing; the port's round-trip receipt is what proves the carrier
-    /// against a real served loop.
     fn scripted(
         runtime: &Runtime,
         script: Vec<CarrierOutput>,
@@ -307,7 +228,6 @@ mod tests {
                 server.write_all(&item).await.unwrap();
                 server.flush().await.unwrap();
             }
-            // Held open so the carrier's reads block rather than hit EOF.
             std::future::pending::<()>().await;
         });
         NetworkCarrier::over(client, CarrierRuntime::borrowed(runtime.handle().clone()))
@@ -325,9 +245,6 @@ mod tests {
 
     #[test]
     fn a_notice_in_flight_is_queued_rather_than_mistaken_for_an_answer() {
-        // The case the untagged envelope exists for: a revision bell arrives
-        // between a request and its response. It must not be read as the
-        // answer, and it must not be dropped either.
         let runtime = Runtime::new().unwrap();
         let mut carrier = scripted(
             &runtime,
@@ -346,8 +263,6 @@ mod tests {
 
     #[test]
     fn waiting_for_a_notice_blocks_until_the_endpoint_rings() {
-        // The behaviour the in-process carrier cannot have and a remote one
-        // must: something real to wait for.
         let runtime = Runtime::new().unwrap();
         let (client, mut server) = tokio::io::duplex(64 * 1024);
         runtime.spawn(async move {

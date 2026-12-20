@@ -1,15 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
 fn nested_graph_survives_snapshot_roundtrip() {
-    // The one-node containment ruling: a node bearing a graph (Node.nested)
-    // keeps its world across save/load, and an unbearing node stays None.
     let mut graph = Graph::new();
     let bearer = graph.add_node("mere://denizen/ab12".to_string(), Point2D::new(0.0, 0.0));
     let plain = graph.add_node("https://a.test/".to_string(), Point2D::new(0.0, 0.0));
@@ -31,8 +23,6 @@ fn nested_graph_survives_snapshot_roundtrip() {
     );
     let (_, rplain) = restored.get_node_by_url("https://a.test/").unwrap();
     assert_eq!(rplain.nested, None);
-    // The plain node stayed unbearing in the ORIGINAL too (the setter targeted
-    // one key, not the graph).
     assert_eq!(graph.get_node(plain).unwrap().nested, None);
 }
 
@@ -260,7 +250,6 @@ fn test_snapshot_roundtrips_fields_and_couplings() {
             max_y: 4.0,
         }),
     );
-    // A retired field must keep its definition through the round-trip.
     let retired = FieldId::from_uuid(Uuid::from_u128(0xF2));
     graph.add_field(Field::new(
         retired,
@@ -315,7 +304,6 @@ fn test_snapshot_roundtrips_fields_and_couplings() {
 
 #[test]
 fn test_snapshot_roundtrips_open_coupling_response() {
-    // The open response tail (a non-force family carried by IRI) persists faithfully.
     let mut graph = Graph::new();
     graph.add_node("https://a.com".to_string(), Point2D::new(0.0, 0.0));
     let fid = FieldId::from_uuid(Uuid::from_u128(0xF3));

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Placement of new assertions and exact access to already held handles.
-
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 use uuid::Uuid;
 
@@ -101,8 +93,6 @@ impl Graph {
         Ok(matches.into_iter().next().map(|(id, key)| (key, id)))
     }
 
-    /// Assert over held Resources without creating or selecting a Surface.
-    /// Held handles keep their recorded placement, even after a nature change.
     pub fn try_assert_semantic_statement_by_resource_ids(
         &mut self,
         from: Uuid,
@@ -210,7 +200,6 @@ impl Graph {
         if self.get_node(from).is_none() || self.get_node(to).is_none() {
             return Err(StatementWriteError::MissingEndpoint);
         }
-        // Resolve conflicts before creating records or changing any association.
         let stratum = self
             .effective_predicate_stratum(predicate)
             .map_err(StatementWriteError::Declaration)?;
@@ -255,8 +244,6 @@ impl Graph {
         }
     }
 
-    /// New assertions follow the stored declaration. Reassertions keep their handle's store.
-    /// A conflict or missing endpoint returns an error without partial writes.
     pub fn try_assert_semantic_statement(
         &mut self,
         from: NodeKey,
@@ -267,9 +254,6 @@ impl Graph {
         self.try_assert_semantic_statement_with_clock(from, to, spec, true)
     }
 
-    /// Import without a carried ID: retain the source time if present, but do
-    /// not create chronology when the source supplied none. Content ensure
-    /// keeps repeated imports idempotent until the source provides identity.
     pub fn try_import_semantic_statement(
         &mut self,
         from: NodeKey,
@@ -332,7 +316,6 @@ impl Graph {
         Ok((key, outcome))
     }
 
-    /// Carried handles may update their claim, but cannot select a different claim or store.
     pub fn try_assert_persisted_semantic_statement(
         &mut self,
         from: NodeKey,
@@ -372,8 +355,6 @@ impl Graph {
                 return Err(StatementWriteError::HandleCollision(statement.statement_id));
             }
             if existing.withdrawn.is_some() {
-                // A stale exact-ID import is observed but cannot revive a
-                // tombstone. Causal history may still carry later events.
                 return Ok(owner);
             }
             let statement_id = statement.statement_id.clone();
@@ -401,8 +382,6 @@ impl Graph {
         Ok(key)
     }
 
-    /// Apply an exact-ID withdrawal. Unknown IDs are explicitly unapplied;
-    /// callers with causal event streams must defer/reject until admitted.
     pub fn withdraw_semantic_assertion(
         &mut self,
         statement_id: &str,
@@ -419,8 +398,6 @@ impl Graph {
         )
     }
 
-    /// Import/replay path: preserve missing time and never synthesize the
-    /// clock. It returns false for unknown IDs so an event is not acknowledged.
     pub fn apply_imported_semantic_withdrawal(
         &mut self,
         statement_id: &str,
@@ -430,8 +407,6 @@ impl Graph {
         self.withdraw_semantic_assertion_record(statement_id, AssertionWithdrawal { at_ms, by })
     }
 
-    /// Apply an imported exact-ID withdrawal only when its authored pair owns
-    /// the assertion. Source events with no carried time remain undated.
     pub fn apply_imported_semantic_withdrawal_for_pair(
         &mut self,
         from: NodeKey,
@@ -447,8 +422,6 @@ impl Graph {
             && self.apply_imported_semantic_withdrawal(statement_id, at_ms, by)
     }
 
-    /// Authored pair-checked exact-ID withdrawal. It records the current time
-    /// and configured writer only after verifying the owning bucket.
     pub fn withdraw_semantic_assertion_for_pair(
         &mut self,
         from: NodeKey,
@@ -516,12 +489,10 @@ impl Graph {
         }
     }
 
-    /// Records the pair as the engine store holds it after a composite edit.
     pub(crate) fn capture_resource_pair(&self, from: Uuid, to: Uuid) {
         self.record_delta(&self.resources.pair_delta(from, to).into());
     }
 
-    /// All-family aliases retain exact owner, ID, basis and lifecycle admission.
     pub fn find_assertion(&self, id: &str) -> Option<(RelationKey, &SemanticStatement)> {
         self.find_semantic_statement(id)
     }
@@ -545,7 +516,6 @@ impl Graph {
         self.try_assert_persisted_semantic_statement(from, to, statement)
     }
 
-    /// Compatibility spelling for authored exact-ID withdrawal.
     pub fn retract_assertion(&mut self, statement_id: &str) -> bool {
         self.withdraw_semantic_assertion(statement_id, None, None)
     }

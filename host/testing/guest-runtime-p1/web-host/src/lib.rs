@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The fixture projection server, callable from a page (guest runtime plan, P1).
-//!
-//! In a web build the host is Rust compiled to wasm and the guest is a
-//! component the browser runs itself. This crate is the host half: the same
-//! `WitServer` the native test uses, with each call exposed in the value
-//! shapes the converted guest's glue expects. A session crosses as its opaque
-//! handle bytes, so no table lives here.
-//!
-//! The second guest (the document guest) needs two more things from its host
-//! on this engine: the `net.fetch` rules (`FetchGate`) and the memory cap
-//! (`limitMemory`). Both are below the fixture server, each over a plain Rust
-//! module that the native tests run.
-
 use graphshell_endpoint::wit::bindings::{Handler, Session};
 use graphshell_endpoint::wit::testkit::{CALLS_BEFORE_REVOCATION, CountdownGate, FixtureEndpoint};
 use graphshell_endpoint::wit::{Failure, Notice, WitServer};
@@ -25,12 +6,10 @@ use wasm_bindgen::prelude::*;
 
 mod fetch_gate;
 mod memory_cap;
-// The native fetch rules, compiled from the same file `document-host` uses.
 #[path = "../../../../crates/script/document-host/src/net.rs"]
 #[allow(dead_code)]
 mod net;
 
-/// A WIT variant as the glue reads one: `{ tag, val }`.
 fn variant(tag: &str, val: Option<JsValue>) -> JsValue {
     let object = Object::new();
     let _ = Reflect::set(&object, &"tag".into(), &tag.into());
@@ -40,8 +19,6 @@ fn variant(tag: &str, val: Option<JsValue>) -> JsValue {
     object.into()
 }
 
-/// A `failure`, thrown to the glue, which reads a thrown value as the error
-/// arm of a `result`.
 fn failure(failure: Failure) -> JsValue {
     match failure {
         Failure::Revoked => variant("revoked", None),
@@ -86,7 +63,6 @@ impl FixtureHost {
         self.server.discover().map_err(failure)
     }
 
-    /// `[session handle, opened payload]`.
     pub fn open(&mut self, request: Vec<u8>) -> Result<Array, JsValue> {
         let (session, opened) = self.server.open(request).map_err(failure)?;
         let pair = Array::new();
@@ -129,7 +105,6 @@ impl FixtureHost {
         self.server.session_suspend(&Session(session)).map_err(failure)
     }
 
-    /// A notice, or `undefined` when none is waiting.
     #[wasm_bindgen(js_name = takeNotice)]
     pub fn take_notice(&mut self, session: Vec<u8>) -> JsValue {
         self.server
@@ -150,7 +125,6 @@ impl FixtureHost {
         self.server.drop_session(Session(session));
     }
 
-    /// Sessions the guest closed, as the gate recorded them.
     #[wasm_bindgen(js_name = closedSessions)]
     pub fn closed_sessions(&self) -> usize {
         self.server.gate.closed.len()
@@ -162,7 +136,6 @@ impl FixtureHost {
     }
 }
 
-/// The `net.fetch` rules of one script, for the worker that runs it.
 #[wasm_bindgen]
 pub struct FetchGate {
     gate: fetch_gate::FetchGate,
@@ -175,14 +148,11 @@ impl FetchGate {
         Self { gate: fetch_gate::FetchGate::new(origins, max_fetches_per_turn) }
     }
 
-    /// A fresh per-turn budget.
     #[wasm_bindgen(js_name = beginTurn)]
     pub fn begin_turn(&mut self) {
         self.gate.begin_turn();
     }
 
-    /// The `net.fetch` response record the glue expects, or a thrown string,
-    /// which the glue reads as the error arm of the `result`.
     pub fn fetch(&mut self, url: &str) -> Result<JsValue, JsValue> {
         let response = self.gate.fetch(url).map_err(JsValue::from)?;
         let object = Object::new();
@@ -194,7 +164,6 @@ impl FetchGate {
     }
 }
 
-/// `module` with its memory limited to `max_pages` 64 KiB pages.
 #[wasm_bindgen(js_name = limitMemory)]
 pub fn limit_memory(module: &[u8], max_pages: u32) -> Result<Vec<u8>, JsValue> {
     memory_cap::limit_memory(module, u64::from(max_pages)).map_err(JsValue::from)

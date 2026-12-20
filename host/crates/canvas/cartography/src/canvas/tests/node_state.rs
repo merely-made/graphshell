@@ -1,19 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Per-node state, shape, and hidden-edge bookkeeping, plus the pick geometry
-//! that follows a node's resolved size.
-
 use super::*;
 
 #[test]
 fn remove_focused_drops_the_node_and_reports_its_id() {
     let mut canvas = Canvas::new();
     canvas.visit("https://a.example");
-    canvas.visit("https://b.example"); // focus on b
+    canvas.visit("https://b.example");
     let before = canvas.graph().nodes().count();
     let removed = canvas.remove_focused();
     assert!(
@@ -38,7 +29,6 @@ fn remove_focused_drops_the_node_and_reports_its_id() {
         before - 1,
         "the removed node is reconciled out of the layout"
     );
-    // Nothing focused → a second remove is a no-op.
     assert!(canvas.remove_focused().is_none(), "no focus → no removal");
 }
 
@@ -46,7 +36,7 @@ fn remove_focused_drops_the_node_and_reports_its_id() {
 fn hide_selected_edges_then_show_all_round_trips() {
     let mut canvas = Canvas::new();
     canvas.visit("https://a.example");
-    canvas.visit("https://b.example"); // the browse trail links a — b
+    canvas.visit("https://b.example");
     let a = canvas
         .graph()
         .get_node_by_url("https://a.example")
@@ -73,7 +63,6 @@ fn hide_selected_edges_then_show_all_round_trips() {
         "hiding clears the selection"
     );
     assert_eq!(canvas.hidden_link_keys().len(), 1);
-    // The relation itself survives (hiding is display-only).
     assert!(
         canvas.graph().projected_relations().count() >= 1,
         "the relation is not deleted"
@@ -104,7 +93,6 @@ fn set_node_states_resolves_uuids_to_keys() {
         "uuid resolves to its key"
     );
 
-    // An unknown node id is filtered out (no panic, no stale entry).
     let mut other = HashMap::new();
     other.insert(uuid::Uuid::from_u128(0xdead_beef), NodeState::Closed);
     canvas.set_node_states(other);
@@ -131,7 +119,6 @@ fn set_node_shapes_resolves_uuids_to_keys() {
         "uuid resolves to its key"
     );
 
-    // An unknown node id is filtered out (no panic, no stale entry).
     let mut other = HashMap::new();
     other.insert(uuid::Uuid::from_u128(0xdead_beef), NodeShape::RoundedSquare);
     canvas.set_node_shapes(other);
@@ -145,8 +132,8 @@ fn set_node_shapes_resolves_uuids_to_keys() {
 fn connected_members_reaches_the_whole_trail() {
     let mut canvas = Canvas::new();
     let a = canvas.visit("https://a.example");
-    canvas.visit("https://b.example"); // a — b (browse trail)
-    canvas.visit("https://c.example"); // b — c
+    canvas.visit("https://b.example");
+    canvas.visit("https://c.example");
     let a_id = canvas.graph().get_node(a).unwrap().id;
     let comp = canvas.connected_members(a_id);
     assert_eq!(
@@ -196,14 +183,13 @@ fn connected_members_joins_surfaces_showing_the_same_resource() {
 #[test]
 fn selected_members_reflects_the_selection() {
     let mut canvas = Canvas::new();
-    let a = canvas.visit("https://a.example"); // visit selects the node
+    let a = canvas.visit("https://a.example");
     let a_id = canvas.graph().get_node(a).unwrap().id;
     assert_eq!(canvas.selected_members(), vec![a_id]);
 }
 
 #[test]
 fn size_tiers_step_snap_and_clamp() {
-    // The on-graph size editor steps a node through the five presets. (Node-rep — size tiers.)
     let a_id = uuid::Uuid::from_u128(0xb);
     let mut g = Graph::new();
     g.add_node_with_id(
@@ -214,20 +200,15 @@ fn size_tiers_step_snap_and_clamp() {
     let mut canvas = Canvas::with_graph(g);
     let (key, _) = canvas.graph().get_node_by_id(a_id).unwrap();
 
-    // The default size (36) reads as tier 1, the second notch.
     assert_eq!(canvas.node_size_tier(key), 1);
-    // Step up to tier 2 — the override snaps onto the ladder at that preset.
     assert_eq!(canvas.step_node_size_tier(a_id, 1), 2);
     assert_eq!(canvas.node_size(key), crate::canvas::SIZE_TIERS[2]);
-    // Step down past the bottom clamps at tier 0 (no underflow).
     assert_eq!(canvas.step_node_size_tier(a_id, -5), 0);
     assert_eq!(canvas.node_size(key), crate::canvas::SIZE_TIERS[0]);
 }
 
 #[test]
 fn node_size_drives_the_pick_radius() {
-    // Decision 5: a node sized in the view picks (and collides) at its true face,
-    // not the uniform default — so a grown node is grabbable across its whole face.
     let mut canvas = Canvas::new();
     let id = canvas.add_node_at((0.0, 0.0), "mere://big");
     let (key, _) = canvas.graph().get_node_by_id(id).unwrap();
@@ -236,14 +217,12 @@ fn node_size_drives_the_pick_radius() {
         .position_of(key)
         .expect("the new node has a position");
 
-    // 30px from the center misses at the default 36px footprint (radius 18)...
     let probe = euclid::default::Point2D::new(center.x + 30.0, center.y);
     assert!(
         canvas.view.hit_test(probe).is_none(),
         "default footprint shouldn't reach 30px out"
     );
 
-    // ...but an 80px face (radius 40) reaches it.
     canvas.set_node_size(id, 80.0);
     assert_eq!(
         canvas.view.hit_test(probe),
@@ -251,7 +230,6 @@ fn node_size_drives_the_pick_radius() {
         "the grown face grabs from 30px out"
     );
 
-    // Clearing the override reverts the pick radius to the default.
     canvas.clear_node_size(id);
     assert!(
         canvas.view.hit_test(probe).is_none(),
@@ -261,18 +239,15 @@ fn node_size_drives_the_pick_radius() {
 
 #[test]
 fn alt_left_drag_orbits_the_camera() {
-    // The deferred iso-camera orbit gesture: with Alt held, a left-drag yaws + reclines the camera
-    // instead of picking / marqueeing. (Isometric camera — orbit gesture.)
     let mut canvas = Canvas::new();
     let (yaw0, tilt0) = (canvas.yaw(), canvas.tilt());
 
     canvas.set_alt(true);
     canvas.pointer_down(PointerButton::Left, 400.0, 300.0);
-    canvas.cursor_moved(500.0, 360.0); // drag right (yaw) + down (recline tilt)
+    canvas.cursor_moved(500.0, 360.0);
     assert!(canvas.yaw() != yaw0, "horizontal Alt+drag yawed the camera");
     assert!(canvas.tilt() < tilt0, "downward Alt+drag reclined the tilt");
 
-    // Releasing ends the orbit: a later move (Alt still held, no press) must not keep orbiting.
     canvas.pointer_up(PointerButton::Left, 500.0, 360.0);
     let (yaw1, tilt1) = (canvas.yaw(), canvas.tilt());
     canvas.cursor_moved(600.0, 420.0);
@@ -282,7 +257,6 @@ fn alt_left_drag_orbits_the_camera() {
         "no orbit after the drag ends"
     );
 
-    // And a plain (no-Alt) left drag does not orbit — it stays the pick / marquee gesture.
     canvas.set_alt(false);
     let yaw2 = canvas.yaw();
     canvas.pointer_down(PointerButton::Left, 100.0, 100.0);

@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The saved scene as the canvas captures and restores it (dynamics grammar
-//! plan, F142, F151). The stored shapes and facet ids are
-//! pandect's; this module reads and writes them against the
-//! canvas's vocabularies, so Graphshell and Turnstone share one capture, one
-//! restore, one validation and one version 2/3 conversion.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kernel::geometry::PortablePoint;
@@ -28,28 +16,22 @@ use super::{
     PhysicsMassSource, PhysicsOverlay, Role, RoleTable,
 };
 
-/// A spec as a scene carries it.
 pub fn saved_dynamics(spec: &DynamicsSpec) -> SavedDynamics {
     SavedDynamics::from_value(
         serde_json::to_value(spec).expect("a dynamics spec always serializes"),
     )
 }
 
-/// The spec a scene carries, read through seiche's path-tracking reader: a
-/// refusal names where it sits (F113).
 pub fn read_dynamics(dynamics: &SavedDynamics) -> Result<DynamicsSpec, String> {
     dynamics_spec::read(dynamics.value()).map_err(|error| format!("dynamics spec: {error}"))
 }
 
-/// The scene's spec, read, derived and bound over the canvas's catalog
-/// (graph-free); a refusal names the id and where it sits (F97, F113, F149).
 pub fn scene_spec(scene: &SavedSceneV3) -> Result<DynamicsSpec, String> {
     let spec = read_dynamics(&scene.dynamics)?;
     dynamics_spec::bind(&spec).map_err(|error| format!("dynamics spec: {error}"))?;
     Ok(spec)
 }
 
-/// The arrangement the scene's target names, or [`DEFAULT_ARRANGEMENT`].
 pub fn scene_arrangement(scene: &SavedSceneV3) -> Result<String, String> {
     Ok(scene_spec(scene)?
         .target
@@ -58,18 +40,12 @@ pub fn scene_arrangement(scene: &SavedSceneV3) -> Result<String, String> {
         .unwrap_or_else(|| DEFAULT_ARRANGEMENT.to_string()))
 }
 
-/// What a scene read from its facet can fail on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SceneReadError {
-    /// The stored value is not a scene of its version.
     Malformed(String),
-    /// A scene whose spec is refused, or whose conversion meets an unknown id,
-    /// does not open (F97, F143, F154).
     Refused(String),
 }
 
-/// The scene a facet holds: version 4 as it is, an older one converted
-/// (F142), and its spec checked either way.
 pub fn read_scene(stored: StoredScene<'_>) -> Result<SavedSceneV3, SceneReadError> {
     let scene = match stored {
         StoredScene::V4(value) => serde_json::from_value::<SavedSceneV3>(value.clone())
@@ -84,8 +60,6 @@ pub fn read_scene(stored: StoredScene<'_>) -> Result<SavedSceneV3, SceneReadErro
     Ok(scene)
 }
 
-/// [`SavedRolesV1`] parsed: items by member, since node keys are a canvas's
-/// own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SavedRoles {
     pub default: Role,
@@ -102,8 +76,6 @@ impl SavedRoles {
         }
     }
 
-    /// The canvas's table, items rebound from members to `graph`'s keys; a
-    /// member the graph lacks is dropped.
     pub fn table(&self, graph: &Graph) -> RoleTable {
         RoleTable {
             default: self.default,
@@ -116,7 +88,6 @@ impl SavedRoles {
         }
     }
 
-    /// A canvas's table, items by member.
     pub fn from_table(table: &RoleTable, graph: &Graph) -> Self {
         Self {
             default: table.default,
@@ -129,7 +100,6 @@ impl SavedRoles {
         }
     }
 
-    /// The saved form, by role id.
     pub fn saved(&self) -> SavedRolesV1 {
         SavedRolesV1 {
             default: self.default.id().to_string(),
@@ -147,11 +117,6 @@ impl SavedRoles {
     }
 }
 
-/// The roles a version-2 scene opens with, and the anchored stiffness. A
-/// scene saved before G7 has only its pull: the canvas anchored every item at
-/// that pull while playing, so a positive pull reads as anchored at it and
-/// zero as seeded, and the scene behaves as it did. An unknown role id fails
-/// rather than falling back.
 pub fn v2_roles(scene: &SavedSceneV2) -> Result<(SavedRoles, f32), String> {
     let parse = |id: &str| Role::parse(id).ok_or_else(|| format!("unknown arrangement role {id}"));
     let Some(saved) = &scene.arrangement_roles else {
@@ -174,12 +139,6 @@ pub fn v2_roles(scene: &SavedSceneV2) -> Result<(SavedRoles, f32), String> {
     Ok((roles, scene.arrangement_pull))
 }
 
-/// A version-2 or version-3 scene as a version-4 scene (F142). A spec it
-/// carries wins, and the flat fields fill only what it lacks: the target when
-/// it has none, the damping when its realization leaves it unset (F153).
-/// Without a spec the flat fields become one, an unknown law, overlay or
-/// source id failing with the id (F143, F154), and an unknown role id as
-/// before.
 pub fn scene_from_v2(scene: SavedSceneV2) -> Result<SavedSceneV3, String> {
     let mut spec = match &scene.dynamics {
         Some(dynamics) => read_dynamics(dynamics)?,
@@ -204,7 +163,6 @@ pub fn scene_from_v2(scene: SavedSceneV2) -> Result<SavedSceneV3, String> {
     })
 }
 
-/// The flat physics fields as a choice; an unknown id fails with it.
 fn v2_choice(scene: &SavedSceneV2) -> Result<PhysicsChoice, String> {
     let kind = |id: &str, what: &str| {
         PhysicsKindSource::parse(id).ok_or_else(|| format!("unknown {what} source {id}"))
@@ -230,9 +188,6 @@ fn v2_choice(scene: &SavedSceneV2) -> Result<PhysicsChoice, String> {
     })
 }
 
-/// The flat arrangement fields as the spec's target: the layout, the anchored
-/// stiffness and the roles, read as [`v2_roles`] reads them; group roles keyed
-/// by site, the only group source before G4b1.
 fn v2_target(scene: &SavedSceneV2) -> Result<Target, String> {
     let (roles, stiffness) = v2_roles(scene)?;
     Ok(Target {
@@ -254,14 +209,6 @@ fn v2_target(scene: &SavedSceneV2) -> Result<Target, String> {
     })
 }
 
-// Scenes under another set of ids: a codicil's export and import, a fork's
-// carry (F159). A member the copy leaves out is dropped.
-
-/// A spec's target item roles under a copy's new ids, as the scene's own
-/// item roles are: an item the copy leaves out is dropped (dynamics grammar
-/// plan, G4a; F105's item roles are keyed by node UUID).
-/// A spec this reader refuses rides on unchanged, to be refused where the
-/// scene opens (F114).
 fn remap_dynamics(
     dynamics: &SavedDynamics,
     remap: &impl Fn(Uuid) -> Option<Uuid>,
@@ -283,8 +230,6 @@ pub fn remap_spec(spec: &DynamicsSpec, remap: &impl Fn(Uuid) -> Option<Uuid>) ->
     spec
 }
 
-/// A scene's representations under a copy's new ids; a member the copy
-/// leaves out is dropped.
 fn remap_cartography(
     cartography: &CartographyGeometry,
     remap: &impl Fn(Uuid) -> Option<Uuid>,
@@ -324,8 +269,6 @@ fn remap_cartography(
     )
 }
 
-/// A version-4 scene under a copy's new ids: the selection, the
-/// representations and the spec's target items (F159).
 pub fn remap_scene(scene: &SavedSceneV3, ids: &HashMap<Uuid, Uuid>) -> SavedSceneV3 {
     let remap = |id: Uuid| ids.get(&id).copied();
     SavedSceneV3 {
@@ -340,8 +283,6 @@ pub fn remap_scene(scene: &SavedSceneV3, ids: &HashMap<Uuid, Uuid>) -> SavedScen
     }
 }
 
-/// A version-3 or version-2 scene facet a copied node carries, under the
-/// copy's new ids, kept in its own version (F159).
 fn remap_scene_v2(scene: &SavedSceneV2, ids: &HashMap<Uuid, Uuid>) -> SavedSceneV2 {
     let remap = |id: Uuid| ids.get(&id).copied();
     SavedSceneV2 {
@@ -363,8 +304,6 @@ fn remap_scene_v2(scene: &SavedSceneV2, ids: &HashMap<Uuid, Uuid>) -> SavedScene
     }
 }
 
-/// A copied node's facet: a saved scene under the copy's new ids, anything
-/// else as it was. A scene this reader cannot read is copied unchanged.
 pub fn remap_scene_facet(
     facet: &str,
     value: &serde_json::Value,
@@ -384,9 +323,6 @@ pub fn remap_scene_facet(
     remapped.unwrap_or_else(|| value.clone())
 }
 
-/// The scene an export carries: its selection, representations and target
-/// items narrowed to the exported members (F159). A spec this reader
-/// refuses rides on unchanged, to be refused where the scene opens (F114).
 pub fn filter_scene(mut scene: SavedSceneV3, members: &HashSet<Uuid>) -> SavedSceneV3 {
     scene.selected.retain(|id| members.contains(id));
     if let Ok(mut spec) = read_dynamics(&scene.dynamics) {
@@ -401,8 +337,6 @@ pub fn filter_scene(mut scene: SavedSceneV3, members: &HashSet<Uuid>) -> SavedSc
     scene
 }
 
-/// Graph-free rejection before a scene changes anything: its spec reads and
-/// binds, and its camera and positions are finite.
 pub fn validate_scene(scene: &SavedSceneV3) -> Result<(), String> {
     prepare_scene(scene).map(|_| ())
 }
@@ -433,9 +367,6 @@ fn prepare_scene(scene: &SavedSceneV3) -> Result<PreparedScene, String> {
 }
 
 impl Canvas {
-    /// The canvas as a scene: its dynamics spec (its target naming
-    /// `arrangement`), the selection less derived members, whether physics is
-    /// paused, the camera and the cartography geometry.
     pub fn capture_scene(
         &self,
         name: &str,
@@ -463,9 +394,6 @@ impl Canvas {
         })
     }
 
-    /// Validate, then replace the canvas's graph with `owner` and dress it
-    /// with `scene`. Members the scene names that the graph lacks are skipped
-    /// by the member-keyed restoration APIs.
     pub fn restore_scene(
         &mut self,
         owner: &Graph,
@@ -477,10 +405,6 @@ impl Canvas {
         self.dress_scene(scene, prepared, Some(viewport))
     }
 
-    /// [`Self::restore_scene`] on the graph the canvas already holds (a
-    /// session switch having set it). With a `viewport` the arrangement is
-    /// recorded as computed for it, so the saved positions stand; without
-    /// one the host records that itself, on its first frame.
     pub fn apply_scene(
         &mut self,
         scene: &SavedSceneV3,
@@ -521,7 +445,6 @@ impl Canvas {
         self.apply_cartography_materials(scene.cartography.material_iter());
         self.apply_cartography_faces(scene.cartography.face_iter());
         self.apply_cartography_scene_state(&scene.cartography);
-        // Binding was checked above, before the graph changed.
         self.set_dynamics_spec(&spec)
             .map_err(|error| format!("dynamics spec: {error}"))?;
         self.seed_cartography(scene.cartography.iter());

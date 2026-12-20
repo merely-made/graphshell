@@ -1,34 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! # incipit
-//!
-//! The names by which a work is found: mere's workspace identity vocabulary.
-//! An *incipit* is the opening words that identified a manuscript before books
-//! carried title pages.
-//!
-//! Identity vocabulary, and no graph truth: [`GraphId`] names a graph at app
-//! scope, [`SessionId`] names a durable session, and [`ShelfmarkV1`] cites the
-//! authority inputs and projection needed to reconstitute one view. `crawl`
-//! can tag material with a `GraphId`, `frisket` can bind panes to graphs, and a
-//! projection host can preserve a shelfmark without any of them reaching for
-//! graph authority.
-//!
-//! Extracted from the former `frame` crate (2026-07-14), which fused this
-//! vocabulary with the pane model. The panes are now [`frisket`]; the ids are
-//! here.
-//!
-//! [`curation`] re-exports the contract for what a view chooses to show
-//! of a graph: subgraph specifications and folds.
-//!
-//! `forme`, behind the `arrangement` feature, is the workbench arrangement
-//! authority: what a workbench is, projected from graph members and edges.
-//!
-//! [`frisket`]: https://docs.rs/frisket
-
 #![doc(html_root_url = "https://docs.rs/incipit/0.0.1")]
 
 use std::collections::BTreeMap;
@@ -36,7 +5,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub use curation;
-// A pane's durable view state and its sidecar (engine split D78).
 #[cfg(feature = "view")]
 pub mod view;
 #[cfg(feature = "arrangement")]
@@ -50,38 +18,22 @@ pub mod roster;
 #[cfg(feature = "graph")]
 pub mod trail;
 
-/// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Lifecycle stage marker.
 pub const STAGE: &str = "pre-alpha";
 
-/// The first shared scene-citation envelope.
 pub const SHELFMARK_V1_SCHEMA: &str = "mere.shelfmark/1";
 
-/// A source authority the resolver can find without learning its native
-/// record shape.
-///
-/// `adapter` names the resolver and `record` is its opaque locator. Mer3ly, for
-/// example, puts its dataset and revision cursor in that record. Incipit never
-/// parses either product's authority.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShelfmarkAuthorityV1 {
     pub adapter: String,
     pub record: String,
 }
 
-/// One named input to a projection.
-///
-/// The expected generation sits beside the authority and reading that produce
-/// it. This is what makes a composed projection checkable input by input
-/// instead of reducing several authorities to one aggregate hash.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShelfmarkInputV1 {
     pub authority: ShelfmarkAuthorityV1,
     pub reading: String,
-    /// Adapter-owned reading parameters needed for reconstitution, serialized
-    /// once by that adapter and preserved opaquely here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading_parameters: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -89,13 +41,6 @@ pub struct ShelfmarkInputV1 {
     pub expects_generation: String,
 }
 
-/// A compact citation for a reconstitutable projection.
-///
-/// `inputs` is an ordered map because roles such as `rows` and `columns` are
-/// part of a composed recipe and deterministic serialization is receipt
-/// currency. Delta sections are opaque serialized records defined by their
-/// owning targets. Incipit preserves them without gaining Scenograph,
-/// Chirograph, or product dependencies.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShelfmarkV1 {
     pub schema: String,
@@ -115,7 +60,6 @@ impl ShelfmarkV1 {
         }
     }
 
-    /// Refuse citations that cannot name and check every required input.
     pub fn validate(&self) -> Result<(), ShelfmarkError> {
         if self.schema != SHELFMARK_V1_SCHEMA {
             return Err(ShelfmarkError::UnsupportedSchema(self.schema.clone()));
@@ -156,8 +100,6 @@ pub enum ShelfmarkError {
     InvalidDeltaSection(String),
 }
 
-// The graph and session ids live in catchment, below both the workspace and
-// pandect (engine split P4, D60; F4, Mark: "catchment"). Named here as before.
 pub use catchment::{GraphId, SessionId};
 
 #[cfg(test)]

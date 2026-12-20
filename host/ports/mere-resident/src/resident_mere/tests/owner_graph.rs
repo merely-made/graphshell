@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -117,8 +114,6 @@ async fn owner_browses_an_existing_record_while_turnstone_is_denied() {
     );
 }
 
-/// Two independent Djinn identities and stores, exchanging the same files as
-/// the desktop. Only the sockets are restricted to loopback.
 #[tokio::test(flavor = "multi_thread")]
 async fn remote_search_requires_the_issued_mere_and_the_invited_reader() {
     use crate::remote_search::RemoteSearch;
@@ -155,7 +150,6 @@ async fn remote_search_requires_the_issued_mere_and_the_invited_reader() {
     let guest_id = PersonaId::for_master(&bob.master_public_key().to_bytes());
     let a = fixture(owner_id.as_uuid().as_u128(), "notes").await;
     let b = fixture(guest_id.as_uuid().as_u128(), "notes").await;
-    // Each device keeps its wallet beside its data root (D94).
     crate::resident_mere::fixture::seed_device_wallet(a._root.path(), alice.master_public_key().to_bytes());
     crate::resident_mere::fixture::seed_device_wallet(b._root.path(), bob.master_public_key().to_bytes());
     let server = make(&a, alice.clone());

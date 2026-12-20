@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One owner inviting one guest into one session, over the holder's custody
-//! identity. Lifted from Graphshell co-op (stack lift plan, case 1060) so a
-//! second product admits its peers the same way.
-//!
-//! A [`Contact`] is a person's device as its signed documents show it, with
-//! the carrier key it lists under the product's label (persona document
-//! D94); an [`Invitation`] is the owner's delegation to one guest's carrier
-//! for one session, which the guest presents in its hello and the owner checks
-//! on admission ([`Invitation::admits`]); a [`Card`] is the owner's contact
-//! plus the transport ticket a guest dials. [`InvitationTerms`] carries what
-//! differs per product: the admission domain, the device-key label, the
-//! network label and the projection path. Nothing here signs except through
-//! an [`InvitationParty`]'s carrier and the holder's [`Signer`]; the root acts
-//! stay in the custodian. A saved version 1 contact, invitation or card is
-//! refused with [`INVITE_AGAIN`].
-
 mod contact;
 #[cfg(any(test, feature = "test-signer"))]
 mod test_party;
@@ -42,12 +20,8 @@ use personae::IdentityProvider;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// The action an invitation to one query grants (graphshell:mere-cli D7).
 pub const QUERY_ACTION: &str = "query";
 
-/// What one product's invitations name. Each party's carrier is its
-/// device's carrier key under `label`; a grant covers `domain` at
-/// `path_root/<session>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvitationTerms {
     pub domain: &'static str,
@@ -63,12 +37,9 @@ impl InvitationTerms {
     pub fn network(&self, owner: [u8; 32], session: Uuid) -> [u8; 32] {
         *blake3::hash(&[self.network_label, &owner, session.as_bytes()].concat()).as_bytes()
     }
-    /// The path a grant of one query names: its digest below the session.
     pub fn query_path(&self, session: Uuid, query: &ContentHash) -> String {
         format!("{}/query/{query}", self.path(session))
     }
-    /// The session and query an admitted action under these terms was
-    /// granted, or `None` when it was not a query grant.
     pub fn granted_query(&self, action: &RequestedAction) -> Option<(Uuid, ContentHash)> {
         if action.domain != self.domain || action.action != QUERY_ACTION {
             return None;
@@ -106,8 +77,6 @@ impl InvitationTerms {
     }
 }
 
-/// Root acts stay in the custodian, and the owner presents its device as a
-/// party. Tests inject an in-memory owner explicitly.
 pub trait Signer: IdentityProvider + InvitationParty {
     fn certificate(
         &self,
@@ -117,9 +86,6 @@ pub trait Signer: IdentityProvider + InvitationParty {
     -> Result<SignedDelegationRevocation, String>;
 }
 
-/// An in-memory owner, which tests inject explicitly; a product's owner signs
-/// through its custodian. Test builds only: no product enables `test-signer`
-/// outside its dev-dependencies (stack-lift D4).
 #[cfg(any(test, feature = "test-signer"))]
 impl Signer for personae::InMemoryProvider {
     fn certificate(
@@ -154,8 +120,6 @@ impl Signer for castellan_client::custody_identity::CustodyIdentity {
     }
 }
 
-/// The owner's grant to one guest for one session. The serialized field keeps
-/// co-op's name, `graph`, so invitations saved before the lift still load.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Invitation {
@@ -166,15 +130,11 @@ pub struct Invitation {
     pub guest: Contact,
     pub write: bool,
     pub grant: SignedDelegationCertificate,
-    /// The one query this invitation grants, by digest (D7); `None` grants
-    /// the session. Absent from saved session invitations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<ContentHash>,
 }
 
 impl Invitation {
-    /// Issue a grant from `signer`, the owner, to `guest` for `session`,
-    /// valid until `expires` (milliseconds), at most thirty days ahead.
     pub fn issue(
         signer: &dyn Signer,
         terms: &InvitationTerms,
@@ -187,8 +147,6 @@ impl Invitation {
         Self::issue_grant(signer, terms, session, guest, write, None, now, expires)
     }
 
-    /// Issue a read-only grant of exactly one query, named by its digest
-    /// (graphshell:mere-cli D7), from `signer` to `guest`.
     pub fn issue_query(
         signer: &dyn Signer,
         terms: &InvitationTerms,
@@ -273,8 +231,6 @@ impl Invitation {
         Ok(())
     }
 
-    /// What this invitation's guest asks admission for: the session's
-    /// `connect`, or its one query.
     pub fn action(&self, terms: &InvitationTerms) -> RequestedAction {
         match &self.query {
             Some(query) => RequestedAction {
@@ -290,8 +246,6 @@ impl Invitation {
         }
     }
 
-    /// Whether `peer` is this invitation's guest with live, sufficient access.
-    /// The owner keeps revocation; pass whether it has revoked this grant.
     pub fn guest_access(&self, peer: [u8; 32], write: bool, revoked: bool, now: u64)
     -> Result<[u8; 32], String> {
         if self.guest.peer() != peer {
@@ -309,8 +263,6 @@ impl Invitation {
         Ok(self.guest.root())
     }
 
-    /// The owner's admission check: the admitted principal is this guest,
-    /// asking for exactly this invitation's action with exactly this grant.
     pub fn admits(
         &self,
         terms: &InvitationTerms,
@@ -329,7 +281,6 @@ impl Invitation {
         Ok(())
     }
 
-    /// The owner's revocation of this grant.
     pub fn revoke(&self, signer: &dyn Signer, now: u64) -> Result<SignedDelegationRevocation, String> {
         if signer.master_public_key().to_bytes() != self.owner.root() {
             return Err("only the owner can end guest access".into());
@@ -345,8 +296,6 @@ impl Invitation {
         ))
     }
 
-    /// The guest's hello for this invitation, signed by its device's carrier
-    /// key under the terms' label, bound to its transport peer id.
     pub fn hello(
         &self,
         terms: &InvitationTerms,
@@ -357,9 +306,6 @@ impl Invitation {
         self.hello_bound(terms, party, profile, &projection_binding(local_peer))
     }
 
-    /// [`Self::hello`] bound to what the opened session reports, for a carrier
-    /// whose binding is known only once it is open
-    /// ([`crate::network_carrier::dial_projection_session_bound`]).
     pub fn hello_bound(
         &self,
         terms: &InvitationTerms,
@@ -371,7 +317,6 @@ impl Invitation {
         if key.public_key().to_bytes() != self.guest.peer() {
             return Err("contact or invitation belongs to another graph or person".into());
         }
-        // The hello's subject is the carrier itself, as the grant names it.
         let signing = personae::InMemoryProvider::from_seed(key.to_seed());
         let mut nonce = [0; 32];
         getrandom::fill(&mut nonce).expect("operating system random source");
@@ -389,7 +334,6 @@ impl Invitation {
     }
 }
 
-/// The owner's contact and the transport ticket a guest dials.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Card {
@@ -444,7 +388,6 @@ mod tests {
         assert!(invitation.guest_access(invitation.guest.peer(), false, false, 2_000_001).is_err());
         assert!(Invitation::issue(&owner, &TERMS, session,
             Contact::create(&owner, &TERMS).unwrap(), false, 1_000_000, 2_000_000).is_err());
-        // A saved invitation reads back as the same grant.
         let read: Invitation = serde_json::from_value(json).unwrap();
         assert_eq!(read, invitation);
     }

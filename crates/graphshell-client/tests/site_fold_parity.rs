@@ -1,33 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The site's dependency fold, expressed as the fold fact (site canvas plan,
-//! S5; Rulings 149 to 152).
-//!
-//! `scenotime/tests/fixtures/mer3ly_projection_trace.json` is the
-//! `projection-trace.json` the mer3ly site build wrote at merelyllc.com
-//! `6a0d85d` (mere pinned at `7a5bedd1`), built with
-//! `cargo run --bin site -- --output <dir>`. Its fold step is the
-//! site's `visibility_diff` (`crates/repo-graph/src/lib.rs`): Mere gains a
-//! `["fold", 1]` channel and each target of a relation leaving Mere is set
-//! `visible: false`; the expand step reverses both, and the projection
-//! proof's JavaScript computes the "+N" from the same relations.
-//!
-//! `mer3ly_projection_trace_folded.json` is that trace with the two steps
-//! rewritten as the fact: `AddFold` with Mere as its member stand-in and the
-//! rule `Descendants { root: Mere, family: depends_on, direction: Outgoing }`,
-//! then `TombstoneFold`. Every other step is the site's, unchanged. This
-//! test derives it afresh and holds the committed copy to it; set
-//! `MERE_WRITE_FIXTURES=1` to rewrite it.
-//!
-//! What is asserted: at every position the fact-based trace shows exactly the
-//! items the site's trace shows, carries the same "+N" on the same stand-in,
-//! and leaves every item's placement as the site's; and freezing the folded
-//! position lists the group instead of dropping its members.
-
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
 use graphshell_client::frozen::FrozenScene;
@@ -64,8 +34,6 @@ fn instance_of(snapshot: &SceneSnapshot, id: &str) -> InstanceId {
     InstanceId(index as u32)
 }
 
-/// The host's half of Ruling 151: it chooses the members, here by following
-/// `depends_on` relations out of Mere, and records how.
 fn mere_dependencies(snapshot: &SceneSnapshot) -> Fold {
     let root = instance_of(snapshot, ROOT);
     let mut members = vec![root];
@@ -95,7 +63,6 @@ fn mere_dependencies(snapshot: &SceneSnapshot) -> Fold {
     }
 }
 
-/// The site's trace with its fold and expand steps rewritten as the fact.
 fn folded_trace(site: &SceneTrace) -> SceneTrace {
     let (base, steps) = site.clone().into_parts();
     let mut fold = None;
@@ -125,7 +92,6 @@ fn folded_trace(site: &SceneTrace) -> SceneTrace {
     SceneTrace::from_steps(base, steps).expect("the fact-based chain holds")
 }
 
-/// What the site shows at one position: each active item's own flag.
 fn site_shown(snapshot: &SceneSnapshot) -> Vec<bool> {
     snapshot
         .tables
@@ -135,16 +101,12 @@ fn site_shown(snapshot: &SceneSnapshot) -> Vec<bool> {
         .collect()
 }
 
-/// What a fact reader shows: the flag, and no fold hiding it.
 fn fact_shown(snapshot: &SceneSnapshot) -> Vec<bool> {
     (0..snapshot.tables.items.len())
         .map(|index| snapshot.is_shown(InstanceId(index as u32)))
         .collect()
 }
 
-/// The site's "+N" per item: an item carrying the fold channel counts the
-/// distinct targets of relations leaving it, as `dependencyIds` does over
-/// the proof's relations (the base table, before any edit).
 fn site_badges(snapshot: &SceneSnapshot, base: &SceneSnapshot) -> Vec<usize> {
     snapshot
         .tables
@@ -182,9 +144,6 @@ fn fact_badges(snapshot: &SceneSnapshot) -> Vec<usize> {
     badges
 }
 
-/// The site wrote its trace with a scenotime that predates folds. Read and
-/// written back by this one, it is the same bytes: a fold-free scene carries
-/// no fold key, so older readers meet nothing new.
 #[test]
 fn a_fold_free_trace_writes_back_byte_identical() {
     let bytes = include_str!(
@@ -264,10 +223,6 @@ fn the_rule_reaches_what_the_site_hides() {
     let base = site.base();
     let fold = mere_dependencies(base);
     let root = instance_of(base, ROOT);
-    // The site hides the direct targets of every relation leaving Mere,
-    // whatever its kind; the rule follows depends_on transitively. On this
-    // data they agree: renders_with only repeats genet, and the one
-    // depends_on path onward (knot-editor) leads back to Mere.
     let direct = base
         .tables
         .relations

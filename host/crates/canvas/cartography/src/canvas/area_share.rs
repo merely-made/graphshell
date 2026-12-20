@@ -1,28 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! How much room each node holds, and whether room follows mass: the Density
-//! law's signature, measured from positions alone so it reads any law.
-//!
-//! A node's area share is its discrete Voronoi cell: a raster over the nodes'
-//! bounding box, grown by half the mean nearest-neighbour distance, with each
-//! raster cell given to its nearest node. From the shares come the Spearman
-//! rank correlation of mass against area and the coefficient of variation of
-//! `mass / area` (zero when density is perfectly even).
-
-/// Raster cells along the longer side of the measured box.
 const RASTER: usize = 128;
 
-/// Each point's discrete Voronoi area, in world units², in input order.
 pub(crate) fn area_shares(points: &[(f32, f32)]) -> Vec<f32> {
     area_shares_and_rim(points).0
 }
 
-/// The areas, and whether each point's cell reaches the measured box's rim
-/// (its area then depends on the clip, not on its neighbours alone).
 pub(crate) fn area_shares_and_rim(points: &[(f32, f32)]) -> (Vec<f32>, Vec<bool>) {
     let n = points.len();
     if n < 2 {
@@ -61,7 +42,6 @@ pub(crate) fn area_shares_and_rim(points: &[(f32, f32)]) -> (Vec<f32>, Vec<bool>
     (area, rim)
 }
 
-/// The mean distance from each point to its nearest other point.
 fn mean_nearest(points: &[(f32, f32)]) -> f32 {
     let mut total = 0.0;
     for (i, a) in points.iter().enumerate() {
@@ -76,7 +56,6 @@ fn mean_nearest(points: &[(f32, f32)]) -> f32 {
     total / points.len() as f32
 }
 
-/// A uniform bucket grid over the points, for nearest-point queries.
 struct Buckets {
     lo: (f32, f32),
     size: f32,
@@ -111,8 +90,6 @@ impl Buckets {
         )
     }
 
-    /// The nearest point to `p`: rings of buckets outward until the ring is
-    /// farther than the best found.
     fn nearest(&self, points: &[(f32, f32)], p: (f32, f32)) -> usize {
         let (c, r) = self.index(p);
         let mut best = (f32::MAX, 0usize);
@@ -142,7 +119,6 @@ impl Buckets {
     }
 }
 
-/// Ranks with ties averaged (1-based).
 fn ranks(values: &[f32]) -> Vec<f32> {
     let mut order: Vec<usize> = (0..values.len()).collect();
     order.sort_by(|&a, &b| values[a].total_cmp(&values[b]));
@@ -162,7 +138,6 @@ fn ranks(values: &[f32]) -> Vec<f32> {
     ranks
 }
 
-/// Spearman's rank correlation; zero when either side is constant.
 pub(crate) fn spearman(a: &[f32], b: &[f32]) -> f32 {
     let (ra, rb) = (ranks(a), ranks(b));
     let n = ra.len() as f32;
@@ -182,8 +157,6 @@ pub(crate) fn spearman(a: &[f32], b: &[f32]) -> f32 {
     cov / (va * vb).sqrt()
 }
 
-/// `(Spearman of mass against area share, CV of mass / area)` over the
-/// points; zeros with fewer than two points.
 pub(crate) fn mass_area_stats(points: &[(f32, f32)], masses: &[f32]) -> (f32, f32) {
     if points.len() < 2 {
         return (0.0, 0.0);
@@ -213,8 +186,6 @@ mod tests {
         assert_eq!(ranks(&[5.0, 1.0, 5.0]), vec![2.5, 1.0, 2.5]);
     }
 
-    /// A square lattice shares its area evenly; a point given a wider gap
-    /// around it gets the bigger cell.
     #[test]
     fn a_lattice_shares_evenly_and_a_gap_is_room() {
         let mut points = Vec::new();
@@ -231,7 +202,6 @@ mod tests {
         let (rank, cv) = mass_area_stats(&points, &vec![1.0; points.len()]);
         assert_eq!(rank, 0.0, "uniform mass has no rank");
         assert!(cv < 0.06, "even lattice cv {cv}");
-        // Push the inner neighbours of point 14 away: it gains room.
         let mut spread = points.clone();
         for &i in &[8, 13, 15, 20] {
             let (x, y) = spread[i];

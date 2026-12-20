@@ -1,8 +1,3 @@
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Co-op reuses the one resident host of an existing session.
 use super::*;
 use graphshell_host::coop::{self, GraphAuthority, GraphReading, Owner, control, network};
 use personae::IdentityProvider;
@@ -55,7 +50,6 @@ struct Activity {
     ledger: Arc<std::sync::RwLock<notochord::RevocationLedger>>,
     _stop: tokio::sync::oneshot::Sender<()>,
 }
-// Lifetime follows the resident, not the window; reconnect never opens another writer.
 #[derive(Default)]
 pub(super) struct Activities(SyncMutex<HashMap<SessionId, Activity>>);
 impl Activities {

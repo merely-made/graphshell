@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! The one mapping from a surface theme to the sheet painter's roles.
-//!
-//! `sheet-leaf` paints a guest's vector sheet in three roles and names no theme; every pane
-//! that paints one (the block pane, the Mod viewer) takes its colours from here, so a web page
-//! and a native window read one mapping (mod projects D50).
-
 use cartography::canvas::backdrop_surface::SurfaceTheme;
 
 use crate::{ColorF, SheetTheme};
@@ -22,8 +11,6 @@ fn colour(c: [f32; 4]) -> ColorF {
     }
 }
 
-/// The roles from a surface theme. Ink is the theme's text, accent its root colour and muted
-/// its guide colour.
 pub fn from_surface(theme: &SurfaceTheme) -> SheetTheme {
     SheetTheme {
         ink: colour(theme.text),
@@ -32,7 +19,6 @@ pub fn from_surface(theme: &SurfaceTheme) -> SheetTheme {
     }
 }
 
-/// The pane background of a surface theme, which text runs must read against.
 pub fn ground_of(theme: &SurfaceTheme) -> ColorF {
     ColorF {
         r: theme.ground[0],
@@ -42,9 +28,6 @@ pub fn ground_of(theme: &SurfaceTheme) -> ColorF {
     }
 }
 
-/// The surface theme a derived palette gives (the web page's `backdrop_theme` reads the same
-/// roles): ground is the background, text the body text, root the secondary
-/// colour, guide the dim text at 0.35 alpha.
 pub fn surface_of(palette: &tabard::ModePalette) -> SurfaceTheme {
     macro_rules! c {
         ($s:expr) => {

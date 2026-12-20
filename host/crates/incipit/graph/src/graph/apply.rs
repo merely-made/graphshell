@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use euclid::default::Point2D;
 use hodograph::TransitionKind;
 use uuid::Uuid;
@@ -26,8 +20,6 @@ use crate::types::{
 
 #[derive(Debug, Clone)]
 pub enum GraphDelta {
-    /// Insert-if-missing, as replay does: an `id` already present keeps its node
-    /// and URL, records nothing, and the result carries that node's key.
     AddNode {
         id: Option<Uuid>,
         url: String,
@@ -61,7 +53,6 @@ pub enum GraphDelta {
         to_id: Uuid,
         selector: RelationSelector,
     },
-    /// Replays a recorded event whole: its minted id and attribution included.
     ReplayAppendTraversalByIds {
         from_id: Uuid,
         to_id: Uuid,
@@ -206,8 +197,6 @@ pub enum GraphDelta {
     ReplaySetImportRecords {
         import_records: Vec<ImportRecord>,
     },
-    /// Replace every relation from one node to another with these, in
-    /// persisted form: undo's exact edge write.
     ReplaySetEdgesByIds {
         from_id: Uuid,
         to_id: Uuid,
@@ -235,9 +224,6 @@ pub enum GraphDelta {
         to: NodeKey,
         selector: RelationSelector,
     },
-    /// Append a traversal event to the `from → to` edge (creating the
-    /// edge if absent). `timestamp_ms = None` stamps now-via-the-kernel;
-    /// `Some(t)` uses the supplied timestamp (importers, replay).
     AppendTraversal {
         from: NodeKey,
         to: NodeKey,
@@ -252,9 +238,6 @@ pub enum GraphDelta {
         key: NodeKey,
         new_url: String,
     },
-    /// Attach a stored image reference under a role. The host stores the blob
-    /// first and passes the handle; no pixels travel through the delta spine
-    /// (node-image externalization, phase 3).
     SetNodeImage {
         key: NodeKey,
         role: ImageRole,
@@ -264,7 +247,6 @@ pub enum GraphDelta {
         key: NodeKey,
         mime_hint: Option<String>,
     },
-    /// Attach a representation already deposited in a muniment blob store.
     SetNodeContent {
         key: NodeKey,
         content: Option<super::ContentHash>,
@@ -277,13 +259,11 @@ pub enum GraphDelta {
         key: NodeKey,
         is_pinned: bool,
     },
-    /// Set one arbitrary, namespaced facet through the durable delta spine.
     SetNodeFacet {
         key: NodeKey,
         facet: String,
         value: serde_json::Value,
     },
-    /// Remove one arbitrary, namespaced facet through the durable delta spine.
     RemoveNodeFacet {
         key: NodeKey,
         facet: String,
@@ -305,127 +285,93 @@ pub enum GraphDelta {
         key: NodeKey,
         suppressed: bool,
     },
-    /// Replace a node's persisted navigation history (entries + current
-    /// index). The clamping rule is: `current_index` is treated as `0` when
-    /// `entries` is empty, otherwise it is clamped to `entries.len() - 1`.
-    /// Sole sanctioned write surface for `Node::history`; the underlying
-    /// `Graph` setter is `pub(crate)` so this delta is the only way to
-    /// mutate the field from outside `kernel`.
     UpdateNodeHistory {
         key: NodeKey,
         entries: Vec<String>,
         current_index: usize,
     },
-    /// Replace the durable import-record table with a normalized whole-table snapshot.
     SetImportRecords {
         import_records: Vec<ImportRecord>,
     },
-    /// Delete one durable import record by id.
     DeleteImportRecord {
         record_id: String,
     },
-    /// Suppress or unsuppress one node membership within an import record.
     SetImportRecordMembershipSuppressed {
         record_id: String,
         key: NodeKey,
         suppressed: bool,
     },
-    /// Replace one node's import provenance; the kernel rebuilds import records from it.
     SetNodeImportProvenance {
         key: NodeKey,
         import_provenance: Vec<NodeImportProvenance>,
     },
-    /// Stamp one node's last-visited clock from the kernel clock.
     TouchNodeLastVisited {
         key: NodeKey,
     },
-    // --- Write-path migration (2026-07-01): the variants below complete the
-    // Phase 6.5 boundary. Every primitive durable mutation shell/runtime code
-    // performs now has a delta; the raw mutators are `pub(crate)`. ---
-    /// Navigate a node in place: record the visit in its own browse history and
-    /// update its Primary URL. No new node, no edge.
     NavigateNode {
         key: NodeKey,
         url: String,
     },
-    /// Navigate with the transition known by the initiating host.
     NavigateNodeWithTransition {
         key: NodeKey,
         url: String,
         transition: TransitionKind,
     },
-    /// Anchor a freshly-minted `child` node's history under `parent`'s current
-    /// visit (the navigated-from anchor; call before the child's first navigate).
     BranchHistory {
         child: NodeKey,
         parent: NodeKey,
     },
-    /// Step a node back one visit in its own history (result:
-    /// [`GraphDeltaResult::HistoryStepped`] carries the revealed URL).
     NodeHistoryBack {
         key: NodeKey,
     },
-    /// Step a node forward one visit in its own history.
     NodeHistoryForward {
         key: NodeKey,
     },
-    /// Add a durable semantic tag (also appends to the presentation order).
     InsertNodeTag {
         key: NodeKey,
         tag: String,
     },
-    /// Remove a durable semantic tag (also drops its presentation entries).
     RemoveNodeTag {
         key: NodeKey,
         tag: String,
     },
-    /// Set (or clear) a node's inline authored content body (knot note source).
     SetNodeBody {
         key: NodeKey,
         body: Option<String>,
     },
-    /// Append an open literal property (dedup by exact predicate+value pair).
     AppendNodeProperty {
         key: NodeKey,
         property: NodeProperty,
     },
-    /// Add a provenance-bearing classification record (dedup by scheme+value).
     AddNodeClassification {
         key: NodeKey,
         classification: NodeClassification,
     },
-    /// Remove a classification record identified by `(scheme, value)`.
     RemoveNodeClassification {
         key: NodeKey,
         scheme: ClassificationScheme,
         value: String,
     },
-    /// Update the status of a classification record identified by `(scheme, value)`.
     SetNodeClassificationStatus {
         key: NodeKey,
         scheme: ClassificationScheme,
         value: String,
         status: ClassificationStatus,
     },
-    /// Promote one classification record to primary within its scheme.
     SetNodePrimaryClassification {
         key: NodeKey,
         scheme: ClassificationScheme,
         value: String,
     },
-    /// Record cross-graph / extraction derivation provenance on a node.
     RecordNodeDerivation {
         key: NodeKey,
         derivation: NodeDerivation,
     },
-    /// Set or clear a tag-icon override for a durable user tag.
     SetNodeTagIconOverride {
         key: NodeKey,
         tag: String,
         icon: Option<BadgeIcon>,
     },
-    /// Assert a plain semantic edge carrying a raw predicate IRI (the
-    /// unrecognized-predicate ingest path), creating the edge if absent.
     AssertSemanticPredicate {
         from: NodeKey,
         to: NodeKey,
@@ -438,7 +384,6 @@ pub enum GraphDelta {
     ReplayRetireFieldById {
         field_id: String,
     },
-    /// Remove a field outright: undo's inverse of adding one.
     ReplayRemoveFieldById {
         field_id: String,
     },
@@ -455,28 +400,22 @@ pub enum GraphDelta {
     ReplayRetractCouplingById {
         coupling_id: String,
     },
-    /// Add (or replace by id) a field — field-layer truth.
     AddField {
         field: Field,
     },
-    /// Retire a field (lifecycle to Retired; couplings stop evaluating).
     RetireField {
         id: FieldId,
     },
-    /// Add (or replace by id) a coupling binding a field to a node selector.
     AddCoupling {
         coupling: Coupling,
     },
-    /// Set the strength of every coupling bound to `field`.
     SetFieldCouplingStrength {
         field: FieldId,
         strength: f32,
     },
-    /// Reactivate a retired field.
     ActivateField {
         id: FieldId,
     },
-    /// Remove one coupling binding by id.
     RetractCoupling {
         id: CouplingId,
     },
@@ -492,23 +431,13 @@ pub enum GraphDeltaResult {
     TraversalAppended(bool),
     NodeMetadataUpdated(bool),
     NodeUrlUpdated(Option<String>),
-    /// A history back/forward step: the revealed URL, or `None` at the
-    /// root/tip (the cursor did not move).
     HistoryStepped(Option<String>),
-    /// A field-layer mutation: whether anything actually changed.
     FieldChanged(bool),
-    /// An import-record mutation: whether anything actually changed.
     ImportRecordsUpdated(bool),
-    /// A mutation with no observable result (e.g. navigate, branch-history).
     Applied,
-    /// Storing the write would leave the graph failing checked open, so nothing
-    /// changed and nothing was recorded. Replay reports it instead of dropping it.
     Refused(super::resource_content::ContentError),
 }
 
-/// Journal a new node's visit stamp. Creating a node reads the clock, and
-/// replay would read it again, so the journal keeps the time this graph holds
-/// (reservoir plan V2: replay reproduces the graph).
 fn capture_visit_stamp(graph: &Graph, key: NodeKey) {
     let Some(node_id) = graph.get_node(key).map(|node| node.id) else {
         return;
@@ -1793,14 +1722,6 @@ pub fn apply_graph_delta(graph: &mut Graph, delta: GraphDelta) -> GraphDeltaResu
     result
 }
 
-// --- Ergonomic wrappers (write-path migration, 2026-07-01) ---
-//
-// Thin constructors over [`apply_graph_delta`] for the deltas whose result the
-// caller almost always unwraps. They keep the funnel — every one routes through
-// `apply_graph_delta`, so a future recording hook (the event log) instruments
-// exactly one function — while sparing hot call sites the enum-unwrap noise.
-
-/// Record a live visit with the cause known by its initiating host.
 fn navigate_node_with_transition(
     graph: &mut Graph,
     key: NodeKey,
@@ -1825,8 +1746,6 @@ fn navigate_node_with_transition(
     true
 }
 
-/// Add a node (fresh random id when `id` is `None`; not available on wasm
-/// without an explicit id) and return its key.
 pub fn add_node(
     graph: &mut Graph,
     id: Option<Uuid>,
@@ -1839,8 +1758,6 @@ pub fn add_node(
     }
 }
 
-/// Assert a relation between two nodes, returning the edge key (or `None` when
-/// either endpoint is gone).
 pub fn assert_relation(
     graph: &mut Graph,
     from: NodeKey,
@@ -1862,7 +1779,6 @@ pub fn assert_relation(
     }
 }
 
-/// Assert a semantic statement of `predicate` in a specific named-graph scope.
 pub fn assert_semantic_relation_in_scope(
     graph: &mut Graph,
     from: NodeKey,
@@ -1874,7 +1790,6 @@ pub fn assert_semantic_relation_in_scope(
     graph.assert_semantic_relation_in_scope(from, to, predicate, label, graph_scope)
 }
 
-/// Assert an open-predicate semantic statement in a specific named-graph scope.
 pub fn assert_semantic_predicate_in_scope(
     graph: &mut Graph,
     from: NodeKey,
@@ -1885,8 +1800,6 @@ pub fn assert_semantic_predicate_in_scope(
     graph.assert_semantic_predicate_in_scope(from, to, predicate, graph_scope)
 }
 
-/// Step a node back one visit in its own browse history, returning the
-/// revealed URL (`None` at the root).
 pub fn node_history_back(graph: &mut Graph, key: NodeKey) -> Option<String> {
     match apply_graph_delta(graph, GraphDelta::NodeHistoryBack { key }) {
         GraphDeltaResult::HistoryStepped(url) => url,
@@ -1894,8 +1807,6 @@ pub fn node_history_back(graph: &mut Graph, key: NodeKey) -> Option<String> {
     }
 }
 
-/// Step a node forward one visit in its own browse history, returning the
-/// revealed URL (`None` at the tip).
 pub fn node_history_forward(graph: &mut Graph, key: NodeKey) -> Option<String> {
     match apply_graph_delta(graph, GraphDelta::NodeHistoryForward { key }) {
         GraphDeltaResult::HistoryStepped(url) => url,

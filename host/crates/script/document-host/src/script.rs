@@ -1,43 +1,23 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Quota, turn outcome, and the DocumentScript run loop.
-
 use std::time::Duration;
 
 use super::*;
 use crate::mod_loader::InstallRecord;
 
-/// Default per-turn `net.fetch` budget (§A6). Generous for a real turn (a handful of
-/// API calls), a hard ceiling on a fetch flood. Per *turn*, reset each `handle-event`,
-/// so total egress is bounded by this times the host-paced turn rate.
 pub(crate) const DEFAULT_MAX_FETCHES_PER_TURN: u32 = 32;
 
-/// Default [`Quota::fetch_wait`].
 pub(crate) const DEFAULT_FETCH_WAIT: Duration = Duration::from_secs(10);
 
-/// Per-turn resource quota for a [`DocumentScript`] (§11.7-6: fixed constants for
-/// P2). `mem_bytes` caps the instance's linear memory; `epoch_deadline_ticks` is
-/// how many 5ms watchdog ticks a single guest call may run before it is trapped;
-/// `max_fetches_per_turn` caps `net.fetch` calls within one turn (§A6).
 #[derive(Clone, Copy, Debug)]
 pub struct Quota {
     pub mem_bytes: usize,
     pub epoch_deadline_ticks: u64,
     pub max_fetches_per_turn: u32,
-    /// How long one `net.fetch` may take. A turn that stands still for one is not running,
-    /// so the time is left out of its deadline.
     pub fetch_wait: Duration,
-    /// Fuel per call. A backstop behind the deadline.
     pub fuel: u64,
 }
 
 impl Default for Quota {
     fn default() -> Self {
-        // ~64 MiB and ~1s wall (200 * 5ms): generous for a turn, fatal to a runaway.
         Self {
             mem_bytes: 64 * 1024 * 1024,
             epoch_deadline_ticks: 200,
@@ -59,28 +39,15 @@ impl From<Quota> for Budget {
     }
 }
 
-/// The outcome of delivering one event to a [`DocumentScript`]. The script's batch
-/// (if any) has already been applied to the live DOM; this reports what happened
-/// without leaking the WIT types to the caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TurnOutcome {
-    /// The batch applied (or was an empty no-op); carries the resulting revision.
     Applied(u64),
-    /// Optimistic-concurrency conflict: the script cited a stale revision. Carries
-    /// the current revision to rebase against.
     Conflict(u64),
-    /// A mutation referenced an unknown / out-of-scope node id; nothing applied.
     UnknownNode(u64),
-    /// The script declined the event, or the host refused the batch. Carries why.
     Refused(String),
-    /// A page mod's turn was refused: the page's DOM changed, other than by this
-    /// mod's own replays, since the copy or the last replay (mod projects D24).
-    /// Nothing applied to the copy or the page.
     PageMoved,
 }
 
-/// Run one guest call with a watchdog that lives only as long as it, so nothing spins
-/// between turns.
 pub(crate) fn guarded<'a, R, F>(
     store: &'a mut GuestStore<ScriptHost>,
     call: impl FnOnce(&'a mut wasmtime::Store<Guest<ScriptHost>>) -> F,
@@ -92,7 +59,6 @@ where
     store.run(call)
 }
 
-/// One `handle-event`, a WIT async function: the store's event loop runs until it returns.
 pub(crate) async fn turn(
     bindings: &DocumentCore,
     store: &mut wasmtime::Store<Guest<ScriptHost>>,
@@ -103,16 +69,11 @@ pub(crate) async fn turn(
         .await?
 }
 
-/// Why [`DocumentScript::reload`] left the old instance attached.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReloadError {
-    /// The new component does not match its grants or the world; each mismatch named.
     Check(CheckReport),
-    /// The new component could not be read or is not a component.
     Refused(String),
-    /// The new component failed to instantiate (an unlinked import is named).
     Instantiate(String),
-    /// The new component's `activate` trapped.
     Activate(String),
 }
 
@@ -135,24 +96,12 @@ impl std::fmt::Display for ReloadError {
 
 impl std::error::Error for ReloadError {}
 
-/// A live DocumentScript attached to a caller-provided page [`ScriptedDom`] — the
-/// P2.5 seam the content actor consumes. It owns the wasm instance plus the page
-/// DOM (which the script mutates) for the attachment's lifetime; the caller renders
-/// from [`dom`](Self::dom) and reads [`revision`](Self::revision) to gate
-/// re-renders. Every guest call runs under its [`Quota`] (§11.2),
-/// so a runaway or memory-bomb script is contained and the host survives. A sync
-/// surface for the sync content-actor
-/// thread.
 pub struct DocumentScript {
     store: GuestStore<ScriptHost>,
     bindings: DocumentCore,
 }
 
 impl DocumentScript {
-    /// Attach `component_path` to a live page `dom` under `grant` + `quota`, running
-    /// `activate`. Fails if a required capability is denied (instantiation fails) or
-    /// `activate` traps. The page DOM moves into the instance; recover the
-    /// (script-mutated) DOM with [`detach`](Self::detach).
     pub fn attach(
         component_path: &Path,
         dom: ScriptedDom,
@@ -164,12 +113,6 @@ impl DocumentScript {
         Self::attach_with(component_path, None, dom, grant, quota, fetcher, net_origins)
     }
 
-    /// [`attach`](Self::attach) against an install record: the only way to attach a
-    /// `.cwasm`, which must hash to the build the record names (mod projects D4).
-    ///
-    /// # Errors
-    ///
-    /// As `attach`, and a refusal when the file does not match the record.
     pub fn attach_pinned(
         component_path: &Path,
         record: &InstallRecord,
@@ -190,7 +133,6 @@ impl DocumentScript {
         )
     }
 
-    /// Instantiate `component_path` over `dom` under the guards, before `activate`.
     fn instantiate(
         component_path: &Path,
         pin: Option<&InstallRecord>,
@@ -203,9 +145,6 @@ impl DocumentScript {
         let engine = guarded_engine()?;
         let (mut store, bindings) =
             build_instance(&engine, component_path, dom, grant, quota.into(), pin)?;
-        // The network backend for `net.fetch` (None = unconfigured -> fetch errors)
-        // plus the origin allowlist gating which URLs it may reach (§E1) and the
-        // per-turn fetch cap (§A6).
         store.data_mut().fetcher = fetcher;
         store.data_mut().net_origins = net_origins;
         store.data_mut().max_fetches_per_turn = quota.max_fetches_per_turn;
@@ -236,18 +175,6 @@ impl DocumentScript {
         guarded(store, |store| bindings.call_activate(store))
     }
 
-    /// Replace the running component with the one at `component_path`, keeping the
-    /// document (mod projects MP3, D3). The new component is checked against `grant`
-    /// and the `document-core` world, instantiated, handed the document and
-    /// activated; only then does the old instance deactivate and go. Instance-held
-    /// state is lost; the document and its revision carry over. A new component that
-    /// fails check, instantiation or activation leaves the old instance attached,
-    /// the document untouched. With a `record`, the new component loads against it
-    /// and a failure is kept as its `last_trap` (a failed check as its `last_check`).
-    ///
-    /// # Errors
-    ///
-    /// Why the new component was not attached.
     pub fn reload(
         &mut self,
         component_path: &Path,
@@ -282,7 +209,6 @@ impl DocumentScript {
             net_origins,
         )
         .map_err(|e| fail(&mut record, ReloadError::Instantiate(format!("{e:#}"))))?;
-        // Hand the document over, activate, and hand it back if activation fails.
         let doc = std::mem::replace(&mut self.store.data_mut().dom, ScriptedDom::new());
         let revision = self.store.data().revision;
         store.data_mut().dom = doc;
@@ -291,8 +217,6 @@ impl DocumentScript {
             self.store.data_mut().dom = std::mem::replace(&mut store.data_mut().dom, ScriptedDom::new());
             return Err(fail(&mut record, ReloadError::Activate(format!("{e:#}"))));
         }
-        // The new instance owns the document; the old one deactivates and drops. Its
-        // own teardown trap changes nothing: it is gone either way.
         let old = &self.bindings;
         let _ = guarded(&mut self.store, |store| old.call_deactivate(store));
         self.store = store;
@@ -300,15 +224,10 @@ impl DocumentScript {
         Ok(())
     }
 
-    /// What the guest has logged through `log` since this instance attached.
     pub fn guest_logs(&self) -> &[String] {
         self.store.logs()
     }
 
-    /// Deliver one event under the guards; apply the returned batch to the live DOM;
-    /// report the outcome. `Err` means the guest call **trapped** (epoch-cancelled
-    /// runaway or memory-bomb) — the host survives and the DOM is unchanged; the
-    /// caller should detach the script.
     pub fn deliver_event(&mut self, kind: &str, payload: &str) -> wasmtime::Result<TurnOutcome> {
         Ok(match self.call_event(kind, payload)? {
             Ok(batch) => self.commit_batch(batch),
@@ -316,8 +235,6 @@ impl DocumentScript {
         })
     }
 
-    /// Run the guest's `handle-event` under the guards and return its batch
-    /// without applying it.
     pub(crate) fn call_event(
         &mut self,
         kind: &str,
@@ -327,12 +244,11 @@ impl DocumentScript {
             kind: kind.to_string(),
             payload: payload.to_string(),
         };
-        self.store.data_mut().fetches_this_turn = 0; // fresh per-turn fetch budget (§A6)
+        self.store.data_mut().fetches_this_turn = 0;
         let bindings = &self.bindings;
         guarded(&mut self.store, |store| turn(bindings, store, ev))
     }
 
-    /// Apply a batch to the held DOM against its revision.
     pub(crate) fn commit_batch(&mut self, batch: ApplyBatch) -> TurnOutcome {
         let h = self.store.data_mut();
         match dom_view::apply(&mut h.dom, &mut h.revision, batch) {
@@ -349,19 +265,14 @@ impl DocumentScript {
         }
     }
 
-    /// The live (possibly script-mutated) page DOM, for the caller to render.
     pub fn dom(&self) -> &ScriptedDom {
         &self.store.data().dom
     }
 
-    /// The current host-side revision (bumped on every applied batch). The caller
-    /// gates a re-render on this changing.
     pub fn revision(&self) -> u64 {
         self.store.data().revision
     }
 
-    /// Run `deactivate` (guarded) and return the page DOM to the caller. A trap in
-    /// `deactivate` is reported as `Err`, but the DOM is still recovered on success.
     pub fn detach(mut self) -> wasmtime::Result<ScriptedDom> {
         let bindings = &self.bindings;
         guarded(&mut self.store, |store| bindings.call_deactivate(store))?;

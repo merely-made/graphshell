@@ -1,46 +1,22 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The vector sheet: what a guest block returns when its view is a drawing.
-//!
-//! A `sceno` scene names regions and carries no rendered content. A guest whose view is
-//! engraved (notation, a diagram) returns a sheet beside the scene: ordered fills and
-//! strokes over compound paths, paint named by theme role (never by colour), and text runs.
-//! The host paints it with its own theme and fonts; the guest never draws and never
-//! chooses a colour. It crosses as WIT's `sheets.sheet` (wasm components D1);
-//! [`VectorSheet::validate`] holds the rules a type cannot state.
-
 use std::fmt;
 
-/// Most drawing operations in one sheet.
 pub const MAX_OPS: usize = 50_000;
-/// Most path segments in one sheet, across all operations.
 pub const MAX_SEGMENTS: usize = 400_000;
-/// Longest text run, in bytes.
 pub const MAX_TEXT_BYTES: usize = 256;
 
-/// How a fill decides what is inside a compound path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FillRule {
     NonZero,
     EvenOdd,
 }
 
-/// A theme role. The host maps it to its own colour; a guest cannot name a colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
-    /// Primary ink: staff lines, note heads, digits.
     Ink,
-    /// Emphasis: the selected event.
     Accent,
-    /// De-emphasised ink.
     Muted,
 }
 
-/// Role plus opacity in `0..=1`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Paint {
     pub role: Role,
@@ -70,15 +46,11 @@ pub enum Join {
     Bevel,
 }
 
-/// One path segment. A path is a sequence of subpaths, each starting with `Move`; `Close`
-/// ends a subpath. Compound paths (counters, holes) are several subpaths in one path.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Seg {
     Move(f32, f32),
     Line(f32, f32),
-    /// Quadratic: control, then end point.
     Quad(f32, f32, f32, f32),
-    /// Cubic: two controls, then end point.
     Cubic(f32, f32, f32, f32, f32, f32),
     Close,
 }
@@ -102,7 +74,6 @@ impl Path {
     }
 }
 
-/// Where a text run's `x` sits relative to the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Anchor {
     Start,
@@ -110,7 +81,6 @@ pub enum Anchor {
     End,
 }
 
-/// The host font family a text run asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Face {
     Reading,
@@ -131,7 +101,6 @@ pub enum Op {
         join: Join,
         paint: Paint,
     },
-    /// Top-left of the text box at `(x, y)` for `Anchor::Start`; the host shapes the text.
     Text {
         x: f32,
         y: f32,
@@ -143,7 +112,6 @@ pub enum Op {
     },
 }
 
-/// An ordered drawing in a `width` by `height` box of device-independent pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VectorSheet {
     pub width: f32,
@@ -151,7 +119,6 @@ pub struct VectorSheet {
     pub ops: Vec<Op>,
 }
 
-/// The rule a sheet broke.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SheetError(pub &'static str);
 
@@ -180,7 +147,6 @@ fn paint_valid(p: &Paint) -> bool {
 }
 
 impl VectorSheet {
-    /// Check bounds before painting; a host refuses a sheet that fails.
     pub fn validate(&self) -> Result<(), SheetError> {
         if !(finite(self.width) && finite(self.height) && self.width > 0.0 && self.height > 0.0) {
             return Err(SheetError("size must be positive and finite"));
@@ -240,7 +206,6 @@ mod tests {
             height: 40.0,
             ops: vec![
                 Op::Fill {
-                    // A ring: two subpaths, even-odd leaves the counter empty.
                     path: Path {
                         segs: [Path::rect(0.0, 0.0, 20.0, 20.0).segs, Path::rect(5.0, 5.0, 10.0, 10.0).segs]
                             .concat(),

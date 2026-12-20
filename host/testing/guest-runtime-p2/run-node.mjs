@@ -1,7 +1,3 @@
-// Guest runtime plan, P2: run a module compiled to Pulley bytecode on a
-// Wasmtime that is itself a wasm module, inside this JavaScript engine.
-//   node run-node.mjs <wasm-host.wasm> <module.cwasm> <expected>
-// Prints one JSON object; exit 0 when run() returned the expected value.
 import { readFileSync } from 'node:fs';
 
 const [hostPath, modulePath, expectedText] = process.argv.slice(2);
@@ -31,7 +27,6 @@ const result = {
   passed: value === expected,
   value,
   expected,
-  // Each call also builds an engine and deserializes the module.
   runMs: Number(samples[ROUNDS >> 1].toFixed(1)),
   fastestMs: Number(samples[0].toFixed(1)),
   slowestMs: Number(samples[ROUNDS - 1].toFixed(1)),

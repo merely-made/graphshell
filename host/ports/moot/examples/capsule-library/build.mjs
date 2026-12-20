@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// jco is a development dependency for this proof, not a platform dependency.
 import { readFile, writeFile, mkdir, cp, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, join, dirname } from 'node:path';
@@ -14,7 +7,6 @@ import { toolkitSources } from './toolkit-sources.mjs';
 import { blake3 } from '@noble/hashes/blake3.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-// The app supplies web/applets. Its parent is the web Cargo workspace.
 if (!process.argv[2] || !process.argv[3]) {
   throw new Error('Pass the proof run’s site directory and the app’s applet runtime directory (web/applets)');
 }

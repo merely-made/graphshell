@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What the custody tests' fixture applications declare, and the owner
-//! grants admitting them (capability door D24). Each declares only the calls
-//! its tests make; an ordinary application declares status alone.
-
 #![allow(dead_code)]
 
 use djinn::door::app_admission::AppRouteGrants;
@@ -38,7 +28,6 @@ pub fn declaration(app: &str) -> AppDeclaration {
     }
 }
 
-/// Grant each of `apps` exactly its declaration.
 pub fn grant(grants: &AppRouteGrants, apps: &[&str]) {
     mere_resident::applications::install(
         grants,

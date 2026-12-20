@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! C4a's composition receipt: the whole native stack over real DTLS.
-//!
-//! `webrtc_session`'s own tests prove the join sequence over memory frames;
-//! the carrier's suite proves frames and the pump over DTLS. This test is the
-//! composition neither can claim: one real loopback WebRTC pair — real ICE,
-//! real DTLS, real SCTP — carrying the join, Notochord admission, the frame
-//! pump, and a Graphshell session served by `serve_admitted_session` to the
-//! event-driven `SessionDriver`. Everything the C4a fixture binary does,
-//! minus HTTP signaling and a browser.
-
 use std::sync::RwLock;
 use std::time::Duration;
 
@@ -50,7 +34,6 @@ fn profile() -> ProfileRef {
     }
 }
 
-/// Drive one operation of the event-driven adapter over wire items.
 async fn drive<R, W>(
     driver: &mut SessionDriver,
     write: &mut W,
@@ -86,11 +69,8 @@ where
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_browser_shaped_peer_joins_and_is_served_over_real_dtls() {
     let outcome = tokio::time::timeout(Duration::from_secs(30), async {
-        // One real WebRTC pair. The answerer half is the host fixture's
-        // carrier; the offerer half plays the browser.
         let (host_carrier, mut peer_carrier) = loopback_pair(CarrierConfig::default()).await;
 
-        // The invitation, split the way a real join splits it.
         let host_provider = InMemoryProvider::from_seed([1; 32]);
         let issue = issue_invite(
             &host_provider,
@@ -126,8 +106,6 @@ async fn a_browser_shaped_peer_joins_and_is_served_over_real_dtls() {
         let ledger = RevocationLedger::new();
         let limits = policy.limits.clamped();
 
-        // Host side: join over the live carrier, then serve the admitted
-        // session — the exact composition the fixture binary runs.
         let host_policy = policy.clone();
         let host = async move {
             let mut served = serve_webrtc_join(
@@ -162,9 +140,6 @@ async fn a_browser_shaped_peer_joins_and_is_served_over_real_dtls() {
             )
             .await
             .expect("the serve loop ends without a session error");
-            // The polite ending: flush the final answer before the carrier
-            // goes. Dropping `served` here instead is the bug this receipt
-            // caught — the driver cancels under the close reply.
             served
                 .finish()
                 .await
@@ -172,8 +147,6 @@ async fn a_browser_shaped_peer_joins_and_is_served_over_real_dtls() {
             summary
         };
 
-        // Peer side: join, then drive the session the way the browser will —
-        // the event-driven adapter over the pumped byte stream.
         let peer = async {
             let fingerprints = peer_carrier
                 .fingerprints()
@@ -262,17 +235,6 @@ async fn a_browser_shaped_peer_joins_and_is_served_over_real_dtls() {
     outcome.expect("the whole composition completes inside its budget");
 }
 
-/// The C4a done-conditions, over one real WebRTC pair and the product host.
-///
-/// The test above proves the plumbing composes. This proves the *claims*: a
-/// browser-shaped peer joins, the resident host serves it through the same
-/// catalog route a dialled peer gets, and the peer invokes one admitted intent
-/// and one refused one — with the native revision moving exactly once.
-///
-/// Nothing here is a fixture standing in for the product path.
-/// `serve_admitted` is the entry a pre-admitted carrier uses, and the endpoint
-/// comes from `ResidentEndpointCatalog` exactly as it would for a peer that
-/// dialled a transport.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
     let outcome = tokio::time::timeout(Duration::from_secs(30), async {
@@ -313,9 +275,6 @@ async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
         let ledger = RevocationLedger::new();
         let limits = policy.limits.clamped();
 
-        // The product host, with the live endpoint on a catalog route. The
-        // revision this test watches lives inside the endpoint the catalog
-        // builds, so it is read back over the wire rather than from a handle.
         let mut catalog = ResidentEndpointCatalog::new();
         catalog
             .register_resumable_notifying("live", "C4 live board", |_context| {
@@ -341,7 +300,6 @@ async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
             .await
             .expect("the join admits over real DTLS");
 
-            // Pre-admitted: the door decided, the product host serves.
             let projection = host
                 .serve_admitted(served.session, || NOW_MS)
                 .expect("the resident host serves a pre-admitted session");
@@ -368,9 +326,6 @@ async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
 
             let (reader, writer, peer_control) = peer_carrier.into_parts();
             let (stream, pump) = stream_over_frames(reader, writer);
-            // Returned, not dropped: `CarrierControl` cancels its driver on
-            // drop, so letting it fall here would kill the peer's own carrier
-            // the instant this block ended.
             (stream, pump, peer_control)
         };
 
@@ -379,17 +334,10 @@ async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
 
         let (read, mut write) = tokio::io::split(stream);
         let mut items = graphshell_host::wire::ItemReader::new(read);
-        // The profile is the negotiation, not a formality: an empty one
-        // supports no offer, so every advertised action reads as unadvertised
-        // and `invoke` refuses before anything reaches the wire. Declaring
-        // what this peer can actually present is what makes the endpoint's
-        // offers selectable.
         let mut driver = SessionDriver::new(chirograph::CapabilityProfile::new([
             chirograph::PresentationCapability::NativeGlyph,
         ]));
 
-        // Discover and mount, so the client holds a real acknowledgement to
-        // invoke against.
         let start = driver.discover().expect("discovery starts");
         drive(&mut driver, &mut write, &mut items, start)
             .await
@@ -413,8 +361,6 @@ async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
             .expect("the client acknowledged the snapshot")
             .revision;
 
-        // The action to invoke, taken from what the endpoint advertised —
-        // never hand-built, so the test can only invoke what a peer can see.
         let action_for = |driver: &SessionDriver, intent: &str| {
             driver
                 .core()
@@ -432,8 +378,6 @@ async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
                 .unwrap_or_else(|| panic!("the endpoint advertises {intent}"))
         };
 
-        // The refused intent first, so any revision movement afterwards
-        // cannot be blamed on ordering.
         let refused = action_for(&driver, live_endpoint::REFUSED_INTENT);
         let start = driver
             .core_mut()
@@ -452,7 +396,6 @@ async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
             "the advertised-but-forbidden action is refused: {result:?}"
         );
 
-        // Resnapshot to read the native position back over the wire.
         let start = driver
             .core_mut()
             .expect("core")
@@ -472,7 +415,6 @@ async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
             "a refused intent must leave the native revision exactly where it was"
         );
 
-        // Now the admitted one.
         let admitted = action_for(&driver, live_endpoint::ADMITTED_INTENT);
         let start = driver
             .core_mut()
@@ -488,10 +430,6 @@ async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
         };
         assert_eq!(*result, IntentResult::Accepted);
 
-        // The acceptance rang the bell. A discovery round trip lets the host
-        // flush it, and the bell then drives the ordinary resume — which the
-        // host must answer by *diff*, not by refusing. The first headed run
-        // found the refusal: the catalog registration had erased resume.
         let start = driver.core_mut().expect("core").poll();
         let start = driver.begin(start).expect("poll encodes");
         drive(&mut driver, &mut write, &mut items, start)
@@ -525,7 +463,6 @@ async fn the_admitted_intent_moves_the_revision_and_the_refused_one_does_not() {
             "the admitted intent moved the native revision exactly once, and the diff carried it"
         );
 
-        // End politely, in the order `ServedJoin::finish` documents.
         let start = driver.core_mut().expect("core").close();
         let start = driver.begin(start).expect("close encodes");
         let closed = drive(&mut driver, &mut write, &mut items, start)

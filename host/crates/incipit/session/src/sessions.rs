@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A mere's sessions over incipit-graph (engine split D256, D257, D260, D265).
-//!
-//! pandect's sessions are generic over the graph; what a host installs on
-//! them is three hooks: how it publishes its graph, how it reads a stored
-//! legacy translation, and how its codicils are named and redacted. These
-//! are incipit's, each the kernel's hook with this crate's graph, and
-//! [`IncipitSessions::new`] installs all three as pandect's
-//! `MereSessions::new` installed the kernel's.
-//!
-//! The session methods pandect defined only for mere-kernel's graph are here
-//! as extension traits with the same names, so a caller changes its imports,
-//! not its calls. They reach the session's store through pandect's
-//! `backend()` (engine split D268), so each keeps pandect's signature.
-
 use std::time::SystemTime;
 
 use kernel::graph::Graph;
@@ -39,7 +19,6 @@ use crate::graph_codicil::{
 };
 use crate::live_graph::{LiveApplied, LiveEditError, ObservedCommand, preflight};
 
-/// incipit-graph's publication: the addressable store's, as the kernel's was.
 pub static INCIPIT_PUBLICATION: PublicationHook<Graph> = PublicationHook {
     check: |graph| {
         crate::addressable_graph::refuse_residency_limited(graph).map_err(SessionError::Store)
@@ -49,9 +28,6 @@ pub static INCIPIT_PUBLICATION: PublicationHook<Graph> = PublicationHook {
     published: incipit_published,
 };
 
-/// incipit-graph's codicil hook: the same five schema ids as the kernel's
-/// (D266, "the kernel's and incipit's both name v4") and the kernel's
-/// redaction over this crate's snapshot.
 pub static INCIPIT_CODICIL: CodicilHook<Graph> = CodicilHook {
     graph_schema: GRAPH_SNAPSHOT_SCHEMA_ID,
     profiled_schema: PROFILED_GRAPH_SNAPSHOT_SCHEMA_ID,
@@ -78,8 +54,6 @@ fn incipit_prepare(
     })
 }
 
-/// Snapshot reconstruction synthesizes visit times; the exact authoritative
-/// facet sidecar replaces them before the generation is named.
 fn incipit_revision(
     graph: &Graph,
     backend: SessionBackend<'_>,
@@ -104,8 +78,6 @@ fn incipit_published(backend: SessionBackend<'_>, container: Uuid) -> PublishedG
     })
 }
 
-/// The refusals before an addressable publication: an unqualified writer
-/// and a residency-limited graph (engine split D171).
 fn check_resident_publishable<B: Backend>(
     session: &GraphSession<B, Graph>,
 ) -> Result<(), SessionError> {
@@ -117,25 +89,16 @@ fn check_resident_publishable<B: Backend>(
     crate::addressable_graph::refuse_residency_limited(session.graph()).map_err(SessionError::Store)
 }
 
-/// A mere's sessions over incipit-graph: pandect's `MereSessions` methods
-/// that were defined only for mere-kernel's graph, over this crate's.
 #[allow(async_fn_in_trait)]
 pub trait IncipitSessions<B: Backend + Clone>: Sized {
-    /// Sessions with incipit's publication and codicil hooks, as pandect's
-    /// `MereSessions::new` installed the kernel's.
     fn new(backend: B) -> Self;
 
-    /// Open a session. One holding a legacy translation is refused by name
-    /// and left as it is (long-runs D78).
     async fn open(&self, id: SessionId) -> Result<GraphSession<B, Graph>, SessionError>;
 
-    /// Begin a new session in memory, from `baseline` or empty.
     fn begin(&self, author: Author, baseline: Option<Graph>) -> GraphSession<B, Graph>;
 
-    /// Begin from a caller-qualified recorded graph.
     fn begin_recorded(&self, author: Author, baseline: Option<Graph>) -> GraphSession<B, Graph>;
 
-    /// Open an archive as a new read-only session after checking it.
     async fn open_codicil_checked(
         &self,
         id: eidetic::ManifestId,
@@ -145,8 +108,6 @@ pub trait IncipitSessions<B: Backend + Clone>: Sized {
     where
         B: eidetic::Store;
 
-    /// [`open_codicil_checked`](Self::open_codicil_checked) from the
-    /// resident's own Eidetic store.
     async fn open_codicil_from_checked(
         &self,
         store: &mut dyn eidetic::Store,
@@ -155,16 +116,12 @@ pub trait IncipitSessions<B: Backend + Clone>: Sized {
         validate: impl FnOnce(&Graph) -> Result<(), String>,
     ) -> Result<GraphSessionManifest, SessionError>;
 
-    /// The resident graph of session `id`'s root container.
     async fn open_resident_graph(
         &self,
         id: SessionId,
         roots: ResidencyRoots,
     ) -> Result<ResidentGraph<B>, SessionError>;
 
-    /// Fork the connected component around node `seed` out of `parent`
-    /// (Turnstone's tear-out), as a new session: incipit's component copy
-    /// through pandect's [`pick`](MereSessions::pick).
     #[cfg(not(target_arch = "wasm32"))]
     async fn fork_component(
         &self,
@@ -257,25 +214,16 @@ impl<B: Backend + Clone> IncipitSessions<B> for MereSessions<B, Graph> {
     }
 }
 
-/// A session over incipit-graph: pandect's `GraphSession` methods that were
-/// defined only for mere-kernel's graph, over this crate's.
 #[allow(async_fn_in_trait)]
 pub trait IncipitSession<B: Backend + Clone>: Sized {
-    /// Open session `id` in `backend`, with incipit's hooks.
     async fn open(backend: B, id: SessionId) -> Result<Self, SessionError>;
 
-    /// The addressable store of this session's root graph, for a host that
-    /// stages its own settings writes beside the policy.
     fn resident_store(&self) -> AddressableGraphStore<B>;
 
-    /// Checkpoint, then publish the whole graph to the addressable store.
     async fn publish_resident_checkpoint(&mut self) -> Result<String, SessionError>
     where
         B: LegacyTransactionBackend;
 
-    /// Preflight observed stable-ID commands against this complete writer,
-    /// then apply their live deltas and the resulting addressable
-    /// publication in one atomic write. Returns the published generation.
     async fn transact_live(
         &mut self,
         author: Author,
@@ -309,8 +257,6 @@ impl<B: Backend + Clone> IncipitSession<B> for GraphSession<B, Graph> {
                 "addressable publication requires qualified recorded placement".into(),
             ));
         }
-        // Refuse before checkpointing too: a limited view cannot become the
-        // authority for an existing session's baseline or journal.
         if self
             .graph()
             .known_coverage()
@@ -339,8 +285,6 @@ impl<B: Backend + Clone> IncipitSession<B> for GraphSession<B, Graph> {
         B: LegacyTransactionBackend,
     {
         self.ensure_writable()?;
-        // The complete current records are what external observations were
-        // taken against; the resident graph's filtered copy is never hashed.
         check_resident_publishable(self)?;
         let source = self
             .resident_store()
@@ -350,9 +294,6 @@ impl<B: Backend + Clone> IncipitSession<B> for GraphSession<B, Graph> {
         let created = program.created.clone();
         let (applied, generation) = self
             .transact_change(at, true, move |candidate| {
-                // pandect's own `try_edit_as` is private; `edit_now` records
-                // the same change, and a refusal from the program leaves the
-                // detached candidate uncommitted.
                 let (refused, applied) =
                     candidate.edit_now(author.clone(), |graph| program.apply(graph, &author))?;
                 refused.map(|()| applied)
@@ -383,11 +324,6 @@ mod tests {
         }
     }
 
-    /// pandect's `publication_preflights_refuse_without_preparing` (Mere
-    /// 36a13570b, `graph_session_transaction_tests.rs`) through incipit's
-    /// publication hook, without the parts that reach pandect's private
-    /// fields: a revision prepares once, a reconcile without a receipt
-    /// prepares nothing, and an unqualified writer is refused before any.
     #[test]
     fn publication_preflights_refuse_without_preparing() {
         let prepares = || crate::addressable_graph::PREPARES.with(std::cell::Cell::get);

@@ -1,21 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The board's camera and its relation-reading layout (stack-lift D3, Mark:
-//! "A relation-reading force on the board"). The scene's relations become
-//! the board's links, which its law reads as edges, so linked cards cluster;
-//! a camera with fixed cards frames where the board holds them, and zooms
-//! and pans over that instead of shrinking the cards.
-
 use crate::canvas::board_scene::{BoardRect, BoardScene};
 use crate::canvas::physics_board::PhysicsBoard;
 
 impl BoardScene {
-    /// The links the board's law reads: each drawable relation once, as an
-    /// unordered pair of card ids.
     pub fn links(&self) -> Vec<(String, String)> {
         let mut seen = std::collections::BTreeSet::new();
         self.relations
@@ -29,8 +15,6 @@ impl BoardScene {
             .collect()
     }
 
-    /// The region the board holds the cards' centres in, or the scene's
-    /// bounds when it holds none: what a camera with fixed cards frames.
     pub(crate) fn held_frame(&self, board: &PhysicsBoard) -> BoardRect {
         let mut held = self.cards.iter().map(|card| self.position(card, board));
         let Some((x, y)) = held.next() else { return self.bounds };
@@ -69,14 +53,9 @@ mod tests {
         BoardRelation { from: from.into(), to: to.into(), kind: None }
     }
 
-    /// Two triangles of linked cards, dealt alternately along a row: under
-    /// the board's default law each triangle gathers, so a card ends nearer
-    /// its own triangle than the other. Control: the same cards unlinked
-    /// show no such split.
     #[test]
     fn linked_cards_cluster_and_unlinked_ones_do_not() {
         let ids = ["a0", "b0", "a1", "b1", "a2", "b2"];
-        // Not quite a line: a collinear start leaves every force on that line.
         let cards: Vec<BoardCard> =
             ids.iter().enumerate().map(|(i, id)| card(id, i as f32 * 300.0, (i % 2) as f32 * 50.0)).collect();
         let triangle = |p: &str| vec![relate(&format!("{p}0"), &format!("{p}1")),
@@ -112,9 +91,6 @@ mod tests {
         assert_eq!(scene.links(), vec![("a".to_string(), "b".to_string())]);
     }
 
-    /// With fixed cards a card's drawn size is its footprint at every zoom
-    /// and viewport; the camera's zoom spreads the centres about the middle.
-    /// Control: without fixed cards the same zoom scales the card too.
     #[test]
     fn the_camera_zooms_the_layout_and_fixed_cards_keep_their_size() {
         let scene = BoardScene { cards: vec![card("a", 0.0, 0.0), card("b", 4000.0, 0.0)], ..Default::default() };

@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The envelope's interoperability vectors (engine split D210). Any drift in
-//! the encoding, a renamed field included, fails here; a deliberate change
-//! rewrites them with `CHIROGRAPH_BLESS_VECTORS=1` and bumps the schema in
-//! `wire/projection.cddl`.
-
 use std::path::PathBuf;
 
 use cbor_core::Value;
@@ -23,8 +12,6 @@ fn vectors() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("wire/vectors")
 }
 
-/// Diagnostic notation of an envelope, its payload written as `<< ... >>` so
-/// the scene reads as text and still parses to the same bytes.
 fn diagnostic(bytes: &[u8]) -> String {
     let mut envelope = Value::decode_owned(bytes).unwrap();
     let payload = envelope.remove("payload").unwrap();
@@ -32,8 +19,6 @@ fn diagnostic(bytes: &[u8]) -> String {
     envelope.insert("payload", Value::from("\u{1}payload"));
     let text =
         format!("{envelope:#?}").replace("\"\\u0001payload\"", &format!("<<\n{payload:#?}\n>>"));
-    // cbor-core's pretty notation ends every entry with a comma, and its
-    // parser refuses one before a closing bracket.
     let lines: Vec<&str> = text.lines().collect();
     let mut out = String::new();
     for (at, line) in lines.iter().enumerate() {
@@ -67,8 +52,6 @@ fn unhex(text: &str) -> Vec<u8> {
         .collect()
 }
 
-/// The checked-in vector named `name`: its hex is these bytes, its
-/// diagnostic notation parses to them, and they open as `value`.
 fn check<P>(name: &str, value: &P)
 where
     P: envelope::Enveloped + PartialEq + std::fmt::Debug,
@@ -146,8 +129,6 @@ fn the_vectors_conform_to_the_schema() {
     for name in ["keyframe", "keyframe-no-engine", "diff"] {
         validate(&schema, name).unwrap_or_else(|error| panic!("{name}: {error}"));
     }
-    // Negative controls: the same vectors against a schema that renames one
-    // field, outside and inside the embedded payload.
     for (from, to, name) in [
         ("\"epoch\": u64,", "\"epochs\": u64,", "keyframe"),
         ("\"generation\": u64,", "\"generation\": tstr,", "keyframe"),

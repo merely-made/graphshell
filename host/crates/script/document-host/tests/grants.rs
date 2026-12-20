@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! P2.3 verification: the capability grant drives which imports get linked, and a
-//! denied *required* capability makes instantiation fail — the capability boundary
-//! enforced by the runtime (§10.4 / §11.4). The document-core guest imports
-//! `mere:script/document-host` (it calls `inspect`), so omitting that import must
-//! fail instantiation; granting it must succeed.
-
 use std::path::PathBuf;
 
 use document_host::Grant;
@@ -43,20 +31,13 @@ async fn denying_document_capability_fails_instantiation() {
 
 #[test]
 fn granted_names_reflect_the_grant() {
-    // allow_all grants log + document-host + net (the three application capabilities).
     let all = Grant::allow_all().granted_names();
     assert_eq!(all.len(), 3);
     assert!(all.contains(&"mere:script/net".to_string()));
-    // deny_document keeps only log (document + net denied).
     let denied = Grant::deny_document().granted_names();
     assert_eq!(denied, vec!["mere:script/log".to_string()]);
 }
 
-/// The one-grant unification (participant gate B3): the SAME servitor
-/// authority a participant's gate consults derives this world's import grant.
-/// A subject whose caps cover doc/ instantiates; a subject granted only its
-/// scenario world fails at instantiation — unimported means unreachable,
-/// decided by the one grant.
 #[tokio::test(flavor = "current_thread")]
 async fn authority_derived_grant_gates_instantiation() {
     use servitor::Grant as IssuedGrant;
@@ -64,10 +45,6 @@ async fn authority_derived_grant_gates_instantiation() {
 
     let scripter = Subject::new([1; 32]);
     let bystander = Subject::new([2; 32]);
-    // Capabilities are typed now: these are hierarchical scopes, which cover by
-    // segment prefix, so `doc` covers `doc/log` and friends. `PrefixAuthority`
-    // became `GrantTable` in the same round — the matching rule moved onto the
-    // capability, so the table no longer names it.
     let authority = GrantTable::new()
         .with_grant(IssuedGrant::new(
             scripter,

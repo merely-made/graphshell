@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `authority-guest` world: a pure component that exports `domain-authority` and
-//! imports only `log`, so the gate to a domain can touch no key, vault, clock or store.
-
 use wit_parser::{Resolve, WorldItem};
 
 fn resolve() -> Resolve {

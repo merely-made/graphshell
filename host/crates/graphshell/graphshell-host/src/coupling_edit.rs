@@ -1,22 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One exact coupling's authored strength draft, independent of selection.
-//!
-//! The draft holds the coupling and its owning field as they were when it
-//! began, a text the person edits with its own undo, and refuses to produce a
-//! candidate if either changed underneath it. Writing the candidate is the
-//! host's: it goes through the host's journal and author, never a second store.
-
 use kernel::graph::{Coupling, CouplingId, Field, Graph};
 
 #[derive(Clone, Debug)]
 pub struct StrengthDraft {
-    /// The graph the draft was begun against; a host refuses a draft that
-    /// names another.
     pub graph_id: uuid::Uuid,
     pub baseline: Coupling,
     owner: Field,

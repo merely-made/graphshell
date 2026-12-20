@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 pub(super) fn compile_metre(out: &mut BackdropScene, src: sceno::SourceIx, grid: &MetreGrid) {
@@ -35,8 +29,6 @@ pub(super) fn compile_metre(out: &mut BackdropScene, src: sceno::SourceIx, grid:
             .collect(),
     };
     draw_template(out, src, &template);
-    // Free verse retains source text without inventing syllable positions.
-    // Caption width reserves presentation space only.
     let caption_width = |line: &VerseLine| line.text.chars().count() as f32 * 11.0;
     let text_right = grid
         .lines

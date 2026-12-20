@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::{State, View};
 use cambium::{FileEvent, FileFilter, button, open_file};
 use mere_overmap::owner_window::{Focus, RemoteControl, RemoteStatus, Request};

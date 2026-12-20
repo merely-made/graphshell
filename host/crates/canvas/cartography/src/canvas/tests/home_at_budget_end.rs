@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! F63, "Home at budget end too": when a settle budget ends with the bodies
-//! still moving, anchored items still run the home step, so a dragged
-//! anchored item finishes exactly at its position. G9's probe is the
-//! receipt: before, the board's dragged anchored card stopped 58.191 units
-//! short at its own stiffness and 2.326 short at the canvas's while another
-//! card moved (`Code/testing/mere/grammar-g9/f63-probe-before.log`).
-
 use super::*;
 use seiche::Role;
 
@@ -22,9 +9,6 @@ fn card(id: &str, x: f32, y: f32) -> BoardItem {
     }
 }
 
-/// The board: a seeded card dragged, then an anchored one, a pinned card
-/// beside them. Returns how far the anchored card ends from its position
-/// and how many frames its settle budget ran.
 fn board_probe(stiffness: Option<f32>) -> (f32, u32) {
     let mut board = PhysicsBoard::new();
     if let Some(stiffness) = stiffness {
@@ -60,12 +44,6 @@ fn board_probe(stiffness: Option<f32>) -> (f32, u32) {
     ((a.0 - 300.0).hypot(a.1), frames)
 }
 
-/// The canvas: four anchored items in a row, playing; one is dragged and
-/// released while a second is dragged beside it. With `budget` the playing
-/// canvas is then given a finite settle budget, which no public path does
-/// today (a pick pauses and play runs unbounded), to reach the budget's end
-/// with the bodies moving. Returns how far the dragged item ends from its
-/// position and the frames run.
 fn canvas_probe(budget: Option<u32>) -> (f32, u32) {
     let mut graph = Graph::new();
     let keys: Vec<_> = (0..4)
@@ -130,9 +108,6 @@ fn canvas_probe(budget: Option<u32>) -> (f32, u32) {
     (off(&canvas), frames)
 }
 
-/// The board, at its own anchored stiffness and at the canvas's, ends the
-/// dragged anchored card exactly home although its budget runs out with
-/// the cards still moving.
 #[test]
 fn the_board_finishes_home_at_the_budgets_end() {
     let offs: Vec<f32> = [None, Some(seiche::DEFAULT_ANCHOR_STIFFNESS)]
@@ -149,9 +124,6 @@ fn the_board_finishes_home_at_the_budgets_end() {
     assert_eq!(offs, [0.0, 0.0], "exactly home at both stiffnesses");
 }
 
-/// The canvas: played, the item dragged while another moves comes exactly
-/// home by the speed floor; on a finite budget that ends while things
-/// move, it comes exactly home by F63's step.
 #[test]
 fn the_canvas_finishes_home_played_and_at_a_budgets_end() {
     let offs: Vec<f32> = [None, Some(30)]

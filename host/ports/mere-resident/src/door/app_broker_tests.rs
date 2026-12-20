@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! End-to-end tests for the first-party door.
-//!
-//! Kept beside `app_broker` rather than inside it: the module is at its size
-//! budget, and these tests drive a whole session rather than checking a part.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -28,7 +17,6 @@ use chirograph::{
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use ostiary::app_admission::{AppAdmissionError, AppHello, AppId, AppRouteId};
 use ostiary::declaration::{AppDeclaration, NamePattern};
-/// Short enough for macOS `SUN_LEN` (104 bytes) under its temp dir.
 #[cfg(not(windows))]
 fn short_sock_name(tag: &str) -> String {
     format!("gs-{tag}-{}.sock", &uuid::Uuid::new_v4().simple().to_string()[..8])
@@ -38,14 +26,10 @@ use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
 type AppMessage = WireMessage<chirograph::CarrierRequest, castellan_client::custody::CustodyCall>;
 type AppHostMessage = WireHostMessage<chirograph::CarrierResponse, chirograph::CarrierNotice, Result<castellan_client::custody::CustodyAnswer, castellan_client::custody::CustodyRefusal>>;
 
-/// The hello an admitted application sends: the identity route, declared. The
-/// door admits by declaration only (capability door D24), so a bare label
-/// hello is refused before any challenge.
 fn identity_hello(app: &str) -> AppHello {
     AppHello::for_route(AppId::new(app), AppRouteId::new("identity").unwrap()).declaring(declaring(&["identity"]))
 }
 
-/// A declaration naming exactly `routes`.
 fn declaring(routes: &[&str]) -> AppDeclaration {
     AppDeclaration {
         routes: routes.iter().map(|route| NamePattern::exact(*route)).collect(),
@@ -57,8 +41,6 @@ fn resident_host() -> Arc<FixedIdentity> {
     FixedIdentity::new(0x91)
 }
 
-/// A surface shaped like the one the receipts lane composes: a card that names
-/// a capture, and a reader that can reach that capture in the store.
 fn receipt_surface(capture: &[u8]) -> (DeviceSurface, ContentHash) {
     let hash = ContentHash::of(capture);
     let bytes = capture.to_vec();
@@ -85,9 +67,6 @@ fn receipt_surface(capture: &[u8]) -> (DeviceSurface, ContentHash) {
     )
 }
 
-/// The whole point of the door: turnstone opens a session and reads a
-/// receipt's capture bytes out of the resident store, through the same
-/// endpoint the browser is served.
 #[tokio::test]
 async fn turnstone_opens_a_session_and_reads_a_capture() {
     let capture = b"a headed screenshot, or near enough".to_vec();
@@ -186,8 +165,6 @@ async fn turnstone_opens_a_session_and_reads_a_capture() {
             "the admitted application sees the receipt card",
         );
 
-        // The capture itself: named by the card, held in the store, never
-        // staged. This is the read-through path, exercised end to end.
         write_cbor_message_async(
             &mut app_writer,
             &AppMessage::Request {
@@ -227,9 +204,6 @@ async fn turnstone_opens_a_session_and_reads_a_capture() {
     assert!(served.unwrap().is_some(), "the session ran to a summary");
 }
 
-/// An application this device does not admit is turned away at the hello,
-/// before a challenge is ever written. A refused client learns nothing about
-/// the host beyond the refusal.
 #[tokio::test]
 async fn an_unadmitted_application_never_sees_a_challenge() {
     let personae = resident_host();
@@ -252,16 +226,12 @@ async fn an_unadmitted_application_never_sees_a_challenge() {
     )
     .await;
     assert!(served.is_err(), "an unadmitted application is refused");
-    // Both halves: `tokio::io::split` keeps the duplex open while either one
-    // lives, so dropping only the writer would leave the read below waiting
-    // on an end that never comes.
     drop(host_writer);
     drop(host_reader);
     let refused = refusal_then_end(&mut app_reader).await;
     assert_eq!(refused, AppAdmissionError::NotAllowed(AppId::new("not-ours")));
 }
 
-/// A refused client reads one typed refusal (capability door D24), then the end.
 async fn refusal_then_end(reader: &mut (impl tokio::io::AsyncRead + Unpin)) -> AppAdmissionError {
     let patience = std::time::Duration::from_secs(5);
     let first = tokio::time::timeout(patience, read_cbor_message_async::<_, AppHostMessage>(&mut *reader)).await;
@@ -273,9 +243,6 @@ async fn refusal_then_end(reader: &mut (impl tokio::io::AsyncRead + Unpin)) -> A
     refusal
 }
 
-/// A known application cannot turn its name into product authority. Route
-/// grants are checked before Graphshell admission and therefore before the
-/// catalog is allowed to construct product state.
 #[tokio::test]
 async fn an_ungranted_route_never_opens_its_product_endpoint() {
     let personae = resident_host();
@@ -317,8 +284,6 @@ async fn an_ungranted_route_never_opens_its_product_endpoint() {
     );
 }
 
-/// The browser's connect frame does not open an application session. The two
-/// doors do not accept each other's wire, in either direction.
 #[tokio::test]
 async fn the_browser_connect_frame_does_not_open_an_application_session() {
     let personae = resident_host();
@@ -379,8 +344,6 @@ async fn response<R: tokio::io::AsyncRead + Unpin>(reader: &mut R) -> CarrierRes
 
 use base64::Engine as _;
 
-/// The client against the served endpoint, over the real transport: a named
-/// pipe here, the socket path on Unix. This is the exact code turnstone runs.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_client_reads_cards_over_the_served_endpoint() {
     let capture = b"capture bytes for the client test".to_vec();
@@ -407,8 +370,6 @@ async fn the_client_reads_cards_over_the_served_endpoint() {
         .await;
     });
 
-    // The server binds asynchronously; retry the connect briefly rather than
-    // sleeping a guessed amount.
     let mut client = None;
     let mut last_error = String::new();
     for _ in 0..50 {
@@ -433,9 +394,6 @@ async fn the_client_reads_cards_over_the_served_endpoint() {
     let mut client =
         client.unwrap_or_else(|| panic!("the client never connected, last: {last_error}"));
 
-    // The endpoint offers the Personae cards beside the supplemental one;
-    // the receipt card is found by title, the way a renderer groups them by
-    // adapter rather than assuming it is served alone.
     let cards = client.read_cards().await.unwrap();
     let receipt = cards
         .iter()
@@ -443,7 +401,6 @@ async fn the_client_reads_cards_over_the_served_endpoint() {
         .expect("the receipt card is among the offers");
     assert_eq!(receipt.card.media, vec![hash], "the card names its capture");
 
-    // Read the capture the card names, exactly as a renderer would.
     let opened = client.open_session().await.unwrap();
     let session =
         chirograph::ProjectionSession(opened.descriptor.projections[0].request.session.0.clone());
@@ -454,10 +411,6 @@ async fn the_client_reads_cards_over_the_served_endpoint() {
     server.abort();
 }
 
-/// A route the door did not know when it opened: the host grants it and
-/// registers its endpoint while serving, and the next connection on it opens,
-/// the endpoint told which application the door admitted (reservoir plan §7
-/// item 20).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_route_granted_while_serving_opens_for_the_next_connection() {
     use ostiary::route::ResidentEndpointRoute;
@@ -481,7 +434,6 @@ async fn a_route_granted_while_serving_opens_for_the_next_connection() {
     };
     let late = || AppRouteId::new("late").unwrap();
 
-    // Wait for the door on the route it opened with.
     let mut ready = false;
     for _ in 0..50 {
         if let Ok(client) = AppBrokerClient::open_declared_route_at(
@@ -540,8 +492,6 @@ async fn a_route_granted_while_serving_opens_for_the_next_connection() {
     server.abort();
 }
 
-/// Persisted denials override default access, and an ambient route is refused
-/// without opt-in. Neither case may reach even the Graphshell challenge.
 #[tokio::test]
 async fn denials_and_ambient_refusals_precede_product_construction() {
     use ostiary::route::ResidentEndpointRoute;
@@ -577,7 +527,6 @@ async fn denials_and_ambient_refusals_precede_product_construction() {
         let (host, client) = tokio::io::duplex(16 * 1024);
         let (mut reader, mut writer) = tokio::io::split(host);
         let (mut client_reader, mut client_writer) = tokio::io::split(client);
-        // Declared, so the refusal is the denial or missing grant, not the bare hello.
         let hello = AppHello::for_route(id, path).declaring(declaring(&[route]));
         write_cbor_message_async(&mut client_writer, &hello).await.unwrap();
         let result = serve_app_connection_for_tests(

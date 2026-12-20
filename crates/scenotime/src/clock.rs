@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The host's elapsed clock for one transition.
-//!
-//! A schedule is sampled at an elapsed time the host supplies (see
-//! [`crate::TransitionSchedule::sample_at`]); the host also owns whether that
-//! clock advances. This is the small piece every host of a transition
-//! otherwise rewrites: it turns frame timestamps into elapsed time that
-//! pausing does not charge.
-
-/// The host-owned elapsed clock for one projection transition.
-///
-/// Browser frame timestamps enter through [`observe`](Self::observe). Pausing
-/// keeps observing the host so resuming cannot charge the paused interval to
-/// the transition. Scenotime sees only the resulting elapsed value.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProjectionClock {
     elapsed_ms: f32,

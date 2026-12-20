@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The custody route, served as djinn serves it (dramatis repo plan, D5,
-//! D11, D12): an application reads the identity, gets the derived keys its
-//! declaration names and its owner grants and nothing else (capability door
-//! D24), and an app the door does not know, or a door that is not there,
-//! leaves the identity pending.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -53,8 +41,6 @@ fn resident_host() -> Arc<PersonaeHost<InMemoryStorage>> {
     ))
 }
 
-/// The fixture application: identity reads, a sealing secret released, the
-/// per-session endpoint keys signed with, and the Reticulum station roots.
 fn app_declaration() -> AppDeclaration {
     use CustodyOperation as Op;
     AppDeclaration {
@@ -72,7 +58,6 @@ fn app_declaration() -> AppDeclaration {
     }
 }
 
-/// The vault's command line: status and its administrative commands.
 fn vault_declaration() -> AppDeclaration {
     AppDeclaration {
         routes: vec![NamePattern::exact("custody")],
@@ -146,8 +131,6 @@ async fn an_app_reads_and_releases_through_djinn_and_nothing_else_leaves() {
     assert_eq!(roster.chosen, ProfileId("default".into()));
     assert_eq!(roster.entries.len(), 1);
 
-    // The released secret is the vault's own bytes for its salt, and only
-    // them (persona document D93).
     let mut released = client
         .release(KeySource::Persona, vec![b"fixture.seal".to_vec()])
         .await
@@ -158,8 +141,6 @@ async fn an_app_reads_and_releases_through_djinn_and_nothing_else_leaves() {
     );
     assert_eq!(released.master, host.master_public_key());
 
-    // The control: a salt outside the declaration stays in djinn, and so
-    // does anything from a wallet the resident does not have.
     for salt in [b"knot".to_vec(), Vec::new()] {
         assert!(matches!(
             client.release(KeySource::Persona, vec![salt]).await,
@@ -176,8 +157,6 @@ async fn an_app_reads_and_releases_through_djinn_and_nothing_else_leaves() {
         Err(CustodyClientError::Refused(CustodyRefusal::NoWallet))
     ));
 
-    // Signing happens inside djinn: the signature verifies under the derived
-    // key, which never crossed.
     let session = graphshell_door::profile::session_salt("receipt");
     let (public_key, signature) = client
         .sign(
@@ -196,8 +175,6 @@ async fn an_app_reads_and_releases_through_djinn_and_nothing_else_leaves() {
     );
     assert_eq!(signature.len(), 64);
 
-    // Administrative CLI operations stay in the live keeper and return public
-    // output only. An application that did not declare them cannot use them.
     let command = CustodyCall::VaultCommand {
         profile: ProfileId("default".into()),
         command: "new-profile".into(),
@@ -233,8 +210,6 @@ async fn an_app_reads_and_releases_through_djinn_and_nothing_else_leaves() {
             && !script.contains("PRIVATE KEY")));
     assert_eq!(cli.status().await.unwrap().lock, VaultLockView::Unlocked);
 
-    // An application the door does not know is refused before custody
-    // answers, which the app shows as pending (D12).
     let unknown = open(&endpoint, "someone-elses-app").await;
     assert!(matches!(&unknown, Err(error) if error.is_pending()));
 }

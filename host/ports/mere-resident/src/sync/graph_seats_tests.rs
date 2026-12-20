@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A listed device's seat beside an attested one (persona document D78,
-//! D79, D83), every step as the lane carries it.
-
 use std::convert::Infallible;
 
 use incipit_session::personal_sync::{
@@ -38,8 +29,6 @@ fn signer(seed: u8) -> impl FnOnce(&[u8; 64]) -> Result<[u8; 64], Infallible> {
     move |hash| Ok(key(seed).sign(hash).to_bytes())
 }
 
-/// Persona `master` listing one device whose author key (`author`) and
-/// carrier key sit under this graph's label: its writer and two documents.
 pub(crate) fn listed(master: u8, author: u8) -> (Writer, String, String) {
     let label = personal_graph_device_label(GRAPH);
     let listing = PersonaDocument::new(public(master))
@@ -62,7 +51,6 @@ pub(crate) fn listed(master: u8, author: u8) -> (Writer, String, String) {
     (writer, persona, device)
 }
 
-/// The graph's writers once `writer` has presented its documents in its log.
 pub(crate) async fn presented(
     writer: Writer,
     persona: String,
@@ -122,7 +110,6 @@ async fn an_attested_device_seats_a_listed_one_its_documents_name() {
     let device_prekey = prekey(persona, &device_opened.publish.unwrap());
     let created = step(owner_root, owner.create().unwrap());
 
-    // Until the graph's documents list its writer, the seat stands for no one.
     let unread = owner
         .absorb_admitted(&[device_prekey.clone()], &roster, &GraphWriters::default())
         .unwrap();
@@ -130,7 +117,6 @@ async fn an_attested_device_seats_a_listed_one_its_documents_name() {
     assert_eq!(unread.ineligible, 1);
     let unseated = Seats::read(GRAPH, &[device_prekey.clone()], &GraphWriters::default());
     assert_eq!(unseated.root_of(&device.member()), None);
-    // Nor while the roster leaves its persona out.
     let outside = owner
         .absorb_admitted(
             &[device_prekey.clone()],
@@ -153,7 +139,6 @@ async fn an_attested_device_seats_a_listed_one_its_documents_name() {
     );
     assert_eq!(seats.root_of(&owner.member()), Some(owner_root));
 
-    // Seated off the lane alone, the listed device reads what the owner seals.
     let added = step(owner_root, owner.add(device.member()).unwrap());
     let learned = device
         .absorb_admitted(&[owner_prekey, created, added], &roster, &writers)

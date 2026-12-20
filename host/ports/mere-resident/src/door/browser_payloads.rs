@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The browser door's payload translation (engine split D231). The extension
-//! writes identity intent payloads as JSON, and the identity endpoint reads
-//! only canonical CBOR, so each known intent is parsed into its Rust type here
-//! and re-encoded. An intent this door does not know is refused before it
-//! reaches the endpoint.
-
 use chirograph::{CarrierRequest, CarrierRequestBody};
 use dramatis::intents::{
     CreateProfileIntentV1, DEVICE_REVOKE_INTENT, LockVaultIntentV1, PROFILE_CREATE_INTENT,
@@ -26,8 +14,6 @@ fn typed<T: Serialize + DeserializeOwned>(json: &[u8]) -> Result<Vec<u8>, String
     chirograph::wire::encode(&value).map_err(|error| error.to_string())
 }
 
-/// One identity intent's JSON payload as the canonical CBOR the endpoint
-/// reads. An empty payload stays empty.
 pub(crate) fn identity_payload(intent: &str, json: &[u8]) -> Result<Vec<u8>, String> {
     if json.is_empty() {
         return Ok(Vec::new());
@@ -42,7 +28,6 @@ pub(crate) fn identity_payload(intent: &str, json: &[u8]) -> Result<Vec<u8>, Str
     }
 }
 
-/// Translate an intent request's payload in place; other requests pass.
 pub(crate) fn translate(request: &mut CarrierRequest) -> Result<(), String> {
     if let CarrierRequestBody::Intent(intent) = &mut request.body {
         intent.payload = identity_payload(&intent.intent, &intent.payload)?;

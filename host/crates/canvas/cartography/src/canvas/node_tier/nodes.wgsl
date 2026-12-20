@@ -1,7 +1,3 @@
-// Node bodies and links, instanced. Positions come from a storage buffer by
-// slot, so a link reads both endpoints from the same buffer the bodies do and
-// stays attached by construction. Output is premultiplied alpha.
-
 struct Globals {
     offset: vec2<f32>,
     viewport: vec2<f32>,
@@ -45,7 +41,6 @@ const FLAG_HOVERED: u32 = 8u;
 const FLAG_FOCUSED: u32 = 16u;
 const FLAG_PINNED: u32 = 32u;
 
-// Camera::to_screen, with the node's lift (world px) raising it on screen.
 fn project(p: vec2<f32>, lift: f32) -> vec2<f32> {
     let rx = p.x * g.cos_yaw - p.y * g.sin_yaw;
     let ry = p.x * g.sin_yaw + p.y * g.cos_yaw;
@@ -68,12 +63,10 @@ fn unpack(c: u32) -> vec4<f32> {
     ) / 255.0;
 }
 
-// Pixel coverage of a signed distance in layout px (negative inside).
 fn cover(sd: f32) -> f32 {
     return clamp(0.5 - sd * g.scale, 0.0, 1.0);
 }
 
-// `rgb` at alpha `a` over a premultiplied destination.
 fn over(dst: vec4<f32>, rgb: vec3<f32>, a: f32) -> vec4<f32> {
     return vec4<f32>(rgb * a + dst.rgb * (1.0 - a), a + dst.a * (1.0 - a));
 }
@@ -106,8 +99,6 @@ fn vs_node(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     return out;
 }
 
-// Shape ids: 0 rounded (radius is a fraction of the half side), 1 diamond,
-// 2 hexagon (the outlines `Silhouette::outline` gives, pointy-top).
 fn body_distance(p: vec2<f32>, half_px: f32, shape: u32, radius_fraction: f32) -> f32 {
     if (shape == 1u) {
         return (abs(p.x) + abs(p.y) - half_px) * 0.70710678;
@@ -120,7 +111,6 @@ fn body_distance(p: vec2<f32>, half_px: f32, shape: u32, radius_fraction: f32) -
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
-// The band `inner..inner + width` outside the body.
 fn ring(sd: f32, inner: f32, width: f32) -> f32 {
     return cover(sd - inner - width) * (1.0 - cover(sd - inner));
 }
@@ -172,7 +162,6 @@ fn vs_link(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     out.across = 0.0;
     let seen = (((fa.flagword >> 2u) & FLAG_VISIBLE) != 0u) && (((fb.flagword >> 2u) & FLAG_VISIBLE) != 0u);
     if (!seen) {
-        // Outside the clip volume: dropped.
         out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         return out;
     }

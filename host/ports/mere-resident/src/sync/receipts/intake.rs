@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resident host's side: pending receipts become one signed turn each.
-//!
-//! Ingest can happen anywhere — a CLI, a test, a future importer — but
-//! **authoring belongs to the resident host alone**, because it holds the
-//! signing identity and the log. So ingest deposits an events file in an
-//! inbox and this picks it up. The file is the hand-off: readable JSON, so
-//! an owner can see what is about to be authored on their behalf, and it
-//! names the source directory because staging the capture bytes into the
-//! replicating store is the host's job, not ingest's.
-//!
-//! Everything here is ordinary library code with tests rather than logic
-//! reachable only by running the host, which is the same reason
-//! `device_sync`'s settings and pairing work sits beside it.
-
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -26,49 +6,27 @@ use serde::{Deserialize, Serialize};
 
 use incipit_session::personal_sync::PersonalGraphEvent;
 
-/// Where the resident host looks for receipts waiting to be authored.
 pub fn inbox_dir(data_root: &Path) -> PathBuf {
     data_root.join("receipts").join("inbox")
 }
 
-/// Where applied files are moved. Kept rather than deleted: it is the local
-/// record of what this device authored, and it is what a person reads when
-/// asking why a receipt did or did not arrive.
 fn applied_dir(inbox: &Path) -> PathBuf {
     inbox.join("applied")
 }
 
-/// What a deposited receipt hands the host.
-///
-/// Carries the source directory as well as the events, because the bytes are
-/// the host's job: ingest can compute a capture's hash anywhere, but only the
-/// host can put it in the store that replicates. A receipt whose availability
-/// facts named blobs the host never held would advertise captures no peer
-/// could ever fetch.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct InboxEntry {
-    /// The receipt directory the artifacts can be read from.
     pub source: PathBuf,
-    /// The events to author, in the order ingest produced them.
     pub events: Vec<PersonalGraphEvent>,
 }
 
-/// One receipt waiting to be authored.
 #[derive(Clone, Debug)]
 pub struct PendingReceipt {
-    /// The file it came from.
     pub path: PathBuf,
-    /// Where its artifact bytes live.
     pub source: PathBuf,
-    /// The events to author, in the order ingest produced them.
     pub events: Vec<PersonalGraphEvent>,
 }
 
-/// One immutable hand-off owned by the resident intake loop.
-///
-/// The claim moves the file out of the producer's namespace before reading it.
-/// Dropping a claim leaves it recoverable on the next scan. Only one resident
-/// intake loop may claim an inbox; producers may deposit concurrently.
 #[derive(Debug)]
 pub struct ClaimedReceipt {
     receipt: PendingReceipt,
@@ -79,9 +37,6 @@ impl ClaimedReceipt {
         &self.receipt
     }
 
-    /// Archive exactly this claim after successful authoring. The unique claim
-    /// directory keeps separate versions of the same receipt. A failed rename
-    /// leaves the claim available for retry; no copy/remove window is needed.
     pub fn mark_applied(self) -> io::Result<()> {
         let claim = self.receipt.path.parent().expect("claim directory");
         let inbox = claim.parent().and_then(Path::parent).expect("claim inbox");
@@ -91,11 +46,6 @@ impl ClaimedReceipt {
     }
 }
 
-/// The captures an entry's events refer to, as `(file name, blake3)`.
-///
-/// Read back out of the artifacts facet rather than passed alongside it, so
-/// there is one statement of what a receipt's captures are and the host
-/// stages exactly what the graph will claim.
 pub fn captures_in(events: &[PersonalGraphEvent]) -> Vec<(String, [u8; 32])> {
     let mut found = Vec::new();
     for event in events {
@@ -134,12 +84,6 @@ fn parse_hex32(hex: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
-/// Deposit a receipt's events for the resident host to author.
-///
-/// Named by node id, so re-ingesting the same receipt overwrites its pending
-/// file rather than queueing a second copy of the same facts.
-/// If the platform refuses atomic replacement, returns an error and leaves
-/// the old deposit intact.
 pub fn write_to_inbox(
     inbox: &Path,
     node: uuid::Uuid,
@@ -153,19 +97,10 @@ pub fn write_to_inbox(
         events: events.to_vec(),
     };
     let json = serde_json::to_string_pretty(&entry).map_err(std::io::Error::other)?;
-    // Readers must never observe a partially serialized hand-off. Unlike a
-    // settings document, intake cannot recover a temporarily displaced target
-    // from a .previous file, so installation uses a single atomic rename.
     muniment::atomic_file::write_bytes_atomic(&path, json.as_bytes())?;
     Ok(path)
 }
 
-/// Every receipt waiting in `inbox`, oldest name first.
-///
-/// A file that does not parse is **skipped, not fatal**: one malformed
-/// hand-off must not wedge the intake loop for every later receipt. The
-/// file stays put so it can be looked at. This is an inspection snapshot, not
-/// an acknowledgement token. The resident uses [`claim_pending`] instead.
 pub fn pending(inbox: &Path) -> std::io::Result<Vec<PendingReceipt>> {
     if !inbox.exists() {
         return Ok(Vec::new());
@@ -180,14 +115,6 @@ pub fn pending(inbox: &Path) -> std::io::Result<Vec<PendingReceipt>> {
     Ok(found)
 }
 
-/// Recover unfinished claims, then claim new receipts before reading them.
-///
-/// New deposits for a node with an unfinished claim wait until the next scan,
-/// preventing a failed old turn from being retried after a newer version. A
-/// crash after authoring but before archiving can replay a turn: this is
-/// recoverable at-least-once delivery, not an exactly-once log protocol.
-/// Malformed claims move to `rejected/` with a warning and retain their bytes
-/// for inspection, allowing a corrected deposit for the same node to proceed.
 pub fn claim_pending(inbox: &Path) -> io::Result<Vec<ClaimedReceipt>> {
     if !inbox.exists() {
         return Ok(Vec::new());
@@ -209,8 +136,6 @@ pub fn claim_pending(inbox: &Path) -> io::Result<Vec<ClaimedReceipt>> {
     for claim in claims {
         let paths = entry_paths(&claim)?;
         if paths.is_empty() {
-            // Interrupted between reserving the directory and moving a file.
-            // Never remove a nonempty directory or an unrecognized artifact.
             let _ = std::fs::remove_dir(&claim);
         }
         for path in paths {
@@ -234,8 +159,6 @@ pub fn claim_pending(inbox: &Path) -> io::Result<Vec<ClaimedReceipt>> {
         }
         let claim = loop {
             let name = uuid::Uuid::new_v4().to_string();
-            // Also avoid an archived claim's name; a successful archive is
-            // never replaced, even if a generated id happens to repeat.
             if applied_dir(inbox).join(&name).exists() {
                 continue;
             }
@@ -291,9 +214,6 @@ fn read_claim(path: PathBuf, inbox: &Path) -> io::Result<Option<ClaimedReceipt>>
     if let Some(receipt) = read_entry(path.clone())? {
         return Ok(Some(ClaimedReceipt { receipt }));
     }
-    // Keep malformed bytes for inspection without blocking a corrected deposit
-    // for this node. Restoring them to the producer's path could overwrite a
-    // newer deposit, so rejected claims retain their unique identity.
     let claim = path.parent().expect("claim directory");
     let rejected = inbox.join("rejected");
     std::fs::create_dir_all(&rejected)?;
@@ -366,7 +286,6 @@ mod tests {
         );
     }
 
-    /// One bad hand-off must not wedge every later receipt.
     #[test]
     fn a_malformed_file_is_skipped_not_fatal() {
         let dir = tempfile::tempdir().unwrap();
@@ -382,8 +301,6 @@ mod tests {
         );
     }
 
-    /// The `applied/` directory lives inside the inbox, so the scan must not
-    /// mistake it for a receipt.
     #[test]
     fn the_applied_directory_is_not_scanned_as_a_receipt() {
         let dir = tempfile::tempdir().unwrap();
@@ -420,8 +337,6 @@ mod tests {
         write_to_inbox(&inbox, node, &old_source, &old_events).unwrap();
         let claim = claim_pending(&inbox).unwrap().pop().unwrap();
 
-        // The real resident awaits staging and authoring in this interval.
-        // A producer may replace both the source and the events for this node.
         let new_path = write_to_inbox(&inbox, node, &new_source, &new_events).unwrap();
         let authored = claim.receipt();
         assert_eq!(authored.source, old_source);
@@ -459,8 +374,6 @@ mod tests {
         write_to_inbox(&inbox, node, &dir.path().join("original"), &events()).unwrap();
         let claim = claim_pending(&inbox).unwrap().pop().unwrap();
         let claimed_path = claim.receipt().path.clone();
-        // A restart after authoring has exactly this same file state. Retrying
-        // may append a duplicate operation; it must not lose the hand-off.
         drop(claim);
         let newer = write_to_inbox(&inbox, node, &dir.path().join("newer"), &events()).unwrap();
 

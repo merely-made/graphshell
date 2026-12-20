@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Address-access facts over incipit-graph. The records, their schema and
-//! their Eidetic lane are pandect's and re-exported; the three reads and
-//! writes of a node's access history are copied from pandect's `access.rs`
-//! (Mere 36a13570b) over this crate's graph.
-
 pub use pandect::access::*;
 
 use eidetic::PrivacyClass;
@@ -33,7 +22,6 @@ struct LegacyAccessHistory {
     records: Vec<LegacyAccessRecord>,
 }
 
-/// Read one node's access history. An absent facet is an empty history.
 pub fn access_history(graph: &Graph, key: NodeKey) -> Result<AccessHistory, AccessError> {
     let node = graph.get_node(key).ok_or(AccessError::UnknownNode)?;
     let Some(value) = graph
@@ -80,7 +68,6 @@ pub fn access_history(graph: &Graph, key: NodeKey) -> Result<AccessHistory, Acce
     })
 }
 
-/// Append an access through the host extension gate.
 pub fn record_access(
     graph: &mut Graph,
     key: NodeKey,
@@ -110,9 +97,6 @@ pub fn record_access(
     .map(|_| ())
 }
 
-/// Append one complete observation to the derived node cache. Duplicate stable
-/// record ids are idempotent. The caller separately saves the same record as
-/// the append-only Eidetic authority.
 pub fn record_observation(
     graph: &mut Graph,
     key: NodeKey,

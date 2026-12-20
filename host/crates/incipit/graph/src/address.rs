@@ -1,67 +1,28 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Address types and URL classification helpers.
-//!
-//! All functions here are WASM-clean: they rely on `url::Url::parse`,
-//! `mime_guess`, and `infer` — no platform I/O.
-
 use rkyv::{Archive, Deserialize, Serialize};
 
-/// Address type hint for renderer selection.
-///
-/// Always derived from the URL scheme — never stored independently.
-/// Obtain via `node.primary_address().address_kind()`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Archive, Serialize, Deserialize)]
 pub enum AddressKind {
-    /// Served over HTTP/HTTPS — default; Servo renders.
     #[default]
     Http,
-    /// Local filesystem path (`file://` URL).
     File,
-    /// Inline data URL payload.
     Data,
-    /// Graphshell clip-address route (`verso://clip/...` or legacy `graphshell://clip/...`).
     GraphshellClip,
-    /// Local filesystem directory path.
     Directory,
-    /// Any other or unresolved scheme.
     Unknown,
 }
 
-/// Typed address carrying both the scheme classification and the raw URL string.
-///
-/// Replaces the two-field stopgap of `url: String` + `AddressKind`. The raw
-/// URL string is always recoverable via [`Address::as_url_str`]. Structured
-/// parsing (hostname extraction, path manipulation) continues to happen at the
-/// render/utility layer via `cached_host_from_url` and host-side address utilities.
-///
-/// Uses `String` payloads rather than `url::Url` / `PathBuf` so the type
-/// remains `rkyv`-serializable and WASM-clean without pulling parser
-/// dependencies into the graph model layer.
 #[derive(Debug, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
 #[rkyv(derive(Debug, PartialEq))]
 pub enum Address {
-    /// HTTP or HTTPS content URL.
     Http(String),
-    /// Local filesystem file (`file://` URL, non-directory).
     File(String),
-    /// Inline data URL payload (`data:` scheme).
     Data(String),
-    /// Graphshell clip route (`verso://clip/<id>` or `graphshell://clip/<id>`).
-    /// The payload is the clip id, not the full URL.
     Clip(String),
-    /// Local filesystem directory path (`file://` URL ending with `/`).
     Directory(String),
-    /// Any other or unresolved scheme — stores the raw URL.
     Custom(String),
 }
 
 impl Address {
-    /// Return the raw URL string for this address.
     pub fn as_url_str(&self) -> &str {
         match self {
             Address::Http(s)
@@ -73,10 +34,6 @@ impl Address {
         }
     }
 
-    /// Derive the legacy `AddressKind` from this address.
-    ///
-    /// Provided as a bridge accessor during the migration so callers that
-    /// still pattern-match on `AddressKind` continue to compile unchanged.
     pub fn address_kind(&self) -> AddressKind {
         match self {
             Address::Http(_) => AddressKind::Http,
@@ -95,27 +52,13 @@ impl periplus::ContainerAddress for Address {
     }
 }
 
-/// Role of an address claim on a node.
-///
-/// Per the [node identity + duplicates brief](https://github.com/merely-made/mere/blob/main/design_docs/mere_docs/research/2026-05-18_node_identity_and_duplicates_brief.md):
-/// a node carries a `Vec<AddressClaim>`; one of them must be `Primary`
-/// (the canonical retrieval target), the rest are `Alias`es (equivalent
-/// addresses — mirrors, cross-protocol pairs, user-declared aliases).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Archive, Serialize, Deserialize)]
 #[rkyv(derive(Debug, PartialEq))]
 pub enum AddressRole {
-    /// Canonical retrieval target. Exactly one Primary per node.
     Primary,
-    /// Equivalent address pointing at the same content (mirror,
-    /// cross-protocol pair, declared alias).
     Alias,
 }
 
-/// An address claim attached to a graph node.
-///
-/// Multiple claims per node enable user-declared aliases (mirrors,
-/// cross-protocol equivalents) without conflating identity with address.
-/// Identity is `Node.id: Uuid`; addresses are properties.
 #[derive(Debug, Clone, PartialEq, Eq, Archive, Serialize, Deserialize)]
 #[rkyv(derive(Debug, PartialEq))]
 pub struct AddressClaim {
@@ -124,7 +67,6 @@ pub struct AddressClaim {
 }
 
 impl AddressClaim {
-    /// Construct a Primary claim.
     pub fn primary(address: Address) -> Self {
         Self {
             address,
@@ -132,7 +74,6 @@ impl AddressClaim {
         }
     }
 
-    /// Construct an Alias claim.
     pub fn alias(address: Address) -> Self {
         Self {
             address,
@@ -140,16 +81,11 @@ impl AddressClaim {
         }
     }
 
-    /// True if this claim has `Primary` role.
     pub fn is_primary(&self) -> bool {
         matches!(self.role, AddressRole::Primary)
     }
 }
 
-/// Construct a typed [`Address`] from a raw URL string.
-///
-/// Uses the same scheme-detection logic as the legacy `address_kind_from_url`,
-/// but embeds the URL (or clip id for clip routes) directly in the variant.
 pub fn address_from_url(url: &str) -> Address {
     let lower = url.to_ascii_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") {
@@ -169,7 +105,6 @@ pub fn address_from_url(url: &str) -> Address {
     }
 }
 
-/// Infer `AddressKind` from a URL scheme.
 pub fn address_kind_from_url(url: &str) -> AddressKind {
     let lower = url.to_ascii_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") {
@@ -190,8 +125,6 @@ pub fn address_kind_from_url(url: &str) -> AddressKind {
 }
 
 fn file_url_uses_directory_syntax(url: &str) -> bool {
-    // AddressKind classification must be deterministic from URL semantics alone,
-    // independent of local filesystem state.
     url::Url::parse(url)
         .ok()
         .is_some_and(|parsed| parsed.path().ends_with('/'))
@@ -203,23 +136,13 @@ pub fn cached_host_from_url(url: &str) -> Option<String> {
         .and_then(|parsed| parsed.host_str().map(str::to_owned))
 }
 
-/// Detect MIME type from URL + optional content bytes.
-///
-/// Detection order:
-/// 1) Extension lookup via `mime_guess` (cheap, synchronous)
-/// 2) Content-byte sniffing via `infer` only when extension lookup is
-///    missing or ambiguous
-///
-/// Returns `None` when neither source yields a known MIME type.
 pub fn detect_mime(url: &str, content_bytes: Option<&[u8]>) -> Option<String> {
     let no_fragment = url.split('#').next().unwrap_or(url);
     let no_query = no_fragment.split('?').next().unwrap_or(no_fragment);
-    // Strip file:// scheme so mime_guess sees a plain path.
     let path = no_query
         .strip_prefix("file://")
         .unwrap_or(no_query)
         .trim_start_matches('/');
-    // Reconstruct a rooted path string for mime_guess.
     let guess_path = format!("/{path}");
     let guessed: Vec<String> = mime_guess::from_path(&guess_path)
         .into_iter()

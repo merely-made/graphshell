@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Resident identity authority served over the browser native-messaging edge.
-
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -35,12 +27,10 @@ use graphshell_host::session_notices::serve_admitted_session_notifying;
 pub enum BrowserHostError {
     #[error(transparent)]
     Carrier(#[from] BrowserCarrierError),
-    /// The operating system could not supply the challenge nonce.
     #[error(transparent)]
     Nonce(#[from] ostiary::wire::NonceError),
     #[error("local browser grant failed: {0}")]
     Delegation(#[from] DelegationError),
-    /// The door's kept keys are unavailable (rulings 40, 46).
     #[error("the door's kept keys are unavailable: {0}")]
     DoorKeys(personae::IdentityError),
     #[error(transparent)]
@@ -49,17 +39,10 @@ pub enum BrowserHostError {
     Catalog(#[from] ResidentEndpointCatalogError),
     #[error("browser session task failed: {0}")]
     Task(#[from] tokio::task::JoinError),
-    /// The session task ended without answering: it panicked or was
-    /// cancelled with its resident's tasks.
     #[error("browser session task ended without answering")]
     TaskEnded(#[from] tokio::sync::oneshot::error::RecvError),
 }
 
-/// Serve one browser-launched native-messaging process.
-///
-/// This is shared by the installed host and the headed approval receipt host,
-/// so the receipt exercises the product carrier rather than a second wire
-/// implementation.
 pub async fn serve_identity_native_messages<P, A, R, W>(
     identity: &P,
     personae: Arc<A>,
@@ -86,7 +69,6 @@ where
     .await
 }
 
-/// Serve the admitted resident-device surface with additional public cards.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn serve_identity_native_messages_with_cards<P, A, R, W>(
     identity: &P,
@@ -115,11 +97,6 @@ where
     .await
 }
 
-/// Serve one browser-native session through a host-configured catalog route.
-///
-/// The browser first completes ordinary native-message admission. Only then
-/// does the host open `route` from `catalog`, using the resulting admitted
-/// context. The route is supplied by the host process, never by the browser.
 #[allow(clippy::too_many_arguments)]
 pub async fn serve_catalog_native_messages<P, A, R, W>(
     identity: &P,
@@ -175,7 +152,6 @@ where
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
 {
-    // Only the identity session's payloads are translated from JSON (D231).
     let identity_edge = matches!(selected_endpoint, BrowserSessionEndpoint::Identity { .. });
     let challenge = BrowserChallenge::fresh()?;
     write_native_message_async(
@@ -225,9 +201,6 @@ where
             })
         },
         BrowserSessionEndpoint::Catalog { mut catalog, route } => {
-            // Route selection occurs after admission and before `Connected`.
-            // A missing route therefore never yields a live browser session,
-            // and the endpoint only sees the narrow admitted context.
             let mut endpoint = catalog.open(route.id(), &endpoint_context)?;
             spawn_tracked_with_handle(async move {
                 let revocations = RwLock::new(revocations);
@@ -390,8 +363,6 @@ mod tests {
                 cards: vec![supplemental],
                 released_blobs: Vec::new(),
                 decisions: Default::default(),
-                // This test serves only what it stages; read-through is the
-                // resident host's composition, not the broker's.
                 blob_reader: None,
             },
         );
@@ -464,8 +435,6 @@ mod tests {
             )
             .await
             .unwrap();
-            // What bridge.js reads, as JSON: the native host opened the
-            // keyframe's envelope before this hop (engine split D220).
             let message =
                 read_native_message_async::<_, serde_json::Value>(&mut browser_reader)
                     .await

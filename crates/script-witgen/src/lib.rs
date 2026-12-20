@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Binds WIT for native code (capability door D17, D18): a small generator
-//! of our own over an exactly pinned `wit-parser`. It binds one WIT
-//! interface: plain types, a blocking client over any `Transport`, and a
-//! `Handler` trait with a dispatcher. Values are written in wRPC's value encoding (D15) by the
-//! runtime in `script-wire`; calls travel under wRPC's names (`open`,
-//! `session.snapshot`, `session` for a constructor, `[drop]session`);
-//! resources travel as opaque handle bytes.
-//!
-//! Covers the synchronous Component Model: every primitive, records,
-//! variants, enums, flags, options, results, tuples of up to sixteen, lists,
-//! type aliases, resources with methods, static functions and constructors,
-//! and types `use`d from other interfaces, which are emitted as sibling
-//! modules. An `async func` is a poll on the `Handler`, which a blocking channel
-//! parks on, and an ordinary call on the client. Streams, futures, maps and fixed-length lists
-//! are refused, not guessed.
-
 mod cross;
 mod values;
 
@@ -45,8 +23,6 @@ const KEYWORDS: &[&str] = &[
     "unsized", "virtual", "yield",
 ];
 
-/// A snake-case Rust identifier, escaped where it is a keyword. `self`,
-/// `super` and `crate` cannot be raw, so they take a trailing `_`.
 fn ident(name: &str) -> String {
     let snake = name.to_snake_case();
     match snake.as_str() {
@@ -56,7 +32,6 @@ fn ident(name: &str) -> String {
     }
 }
 
-/// An upper-camel Rust type name; `Self` takes a trailing `_`.
 fn type_name(name: &str) -> String {
     let camel = name.to_upper_camel_case();
     if camel == "Self" {
@@ -66,18 +41,14 @@ fn type_name(name: &str) -> String {
     }
 }
 
-/// A flag's associated constant.
 fn const_name(name: &str) -> String {
     name.to_snake_case().to_uppercase()
 }
 
-/// Generate Rust for `interface` from the WIT file at `wit`.
 pub fn generate(wit: &Path, interface: &str) -> Result<String> {
     generate_with(wit, interface, &[])
 }
 
-/// [`generate`], naming types borrowed from other interfaces where they are already bound:
-/// each `(interface, Rust path)` in `bound` is referred to, not emitted.
 pub fn generate_with(wit: &Path, interface: &str, bound: &[(&str, &str)]) -> Result<String> {
     let (resolve, package) = read(wit)?;
     let mut elsewhere = BTreeMap::new();
@@ -87,9 +58,6 @@ pub fn generate_with(wit: &Path, interface: &str, bound: &[(&str, &str)]) -> Res
     bind(&resolve, named(&resolve, package, interface)?, elsewhere)
 }
 
-/// Generate Rust for one interface of an already-resolved package: its
-/// items at the top level, and each interface it borrows types from as a
-/// module of types beside them.
 pub fn generate_interface(resolve: &Resolve, id: InterfaceId) -> Result<String> {
     bind(resolve, id, BTreeMap::new())
 }
@@ -149,7 +117,6 @@ fn bind(
     Ok(out)
 }
 
-/// The module an interface's types live in when another borrows them.
 fn module(resolve: &Resolve, id: InterfaceId) -> String {
     let iface = &resolve.interfaces[id];
     let name = iface.name.as_deref().unwrap_or("anonymous");
@@ -168,7 +135,6 @@ fn module(resolve: &Resolve, id: InterfaceId) -> String {
     }
 }
 
-/// Every interface whose types `id` uses, dependencies first.
 fn borrowed(resolve: &Resolve, id: InterfaceId, deps: &mut Vec<InterfaceId>) -> Result<()> {
     for &ty in resolve.interfaces[id].types.values() {
         if let TypeDefKind::Type(Type::Id(other)) = resolve.types[ty].kind {
@@ -189,9 +155,7 @@ struct Gen<'a> {
     resolve: &'a Resolve,
     top: InterfaceId,
     current: InterfaceId,
-    /// Interfaces bound somewhere else, and the path to their types.
     elsewhere: &'a BTreeMap<InterfaceId, String>,
-    /// Whether the types also read and write the JSON of the objects jco makes.
     json: bool,
     out: String,
 }
@@ -230,7 +194,6 @@ impl Gen<'_> {
         })
     }
 
-    /// A named type as seen from the module being generated.
     fn path(&self, owner: TypeOwner, name: &str) -> Result<String> {
         let TypeOwner::Interface(owner) = owner else {
             bail!("unsupported type owned by a world");
@@ -301,8 +264,7 @@ impl Gen<'_> {
             TypeDefKind::Resource => {
                 writeln!(
                     out,
-                    "/// A `{name}` handle: opaque bytes the provider minted.\n\
-                     #[derive(Clone, Debug, PartialEq, Eq)]\n\
+                    "#[derive(Clone, Debug, PartialEq, Eq)]\n\
                      pub struct {rust}(pub Vec<u8>);\n\
                      impl Wire for {rust} {{\n\
                      \x20   fn put(&self, out: &mut Vec<u8>) {{ self.0.put(out) }}\n\
@@ -412,8 +374,7 @@ impl Gen<'_> {
                 let bytes = f.flags.len().div_ceil(8);
                 writeln!(
                     out,
-                    "/// A set of `{name}` flags; bit `i` is the `i`th flag.\n\
-                     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]\n\
+                    "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]\n\
                      pub struct {rust}(pub u64);\nimpl {rust} {{"
                 )?;
                 for (i, flag) in f.flags.iter().enumerate() {
@@ -439,7 +400,6 @@ impl Gen<'_> {
         Ok(())
     }
 
-    /// `(rust name, receiver resource, params after the receiver)`.
     fn shape<'f>(
         &self,
         f: &'f Function,
@@ -475,13 +435,10 @@ impl Gen<'_> {
         }
     }
 
-    /// The name a call travels under, as wRPC names it.
     fn key(f: &Function) -> &str {
-        // Only a kind's tag holds a bracket.
         f.name.rsplit(']').next().unwrap_or(&f.name)
     }
 
-    /// `(rust type, wire key)` for each resource.
     fn resources(&self) -> Vec<(String, String)> {
         self.resolve.interfaces[self.current]
             .types
@@ -492,7 +449,7 @@ impl Gen<'_> {
     }
 
     fn handler(&mut self, functions: &[&Function]) -> Result<()> {
-        let mut trait_src = String::from("/// The provider side.\npub trait Handler {\n");
+        let mut trait_src = String::from("pub trait Handler {\n");
         let mut arms = String::new();
         for f in functions {
             let key = Self::key(f);
@@ -541,8 +498,7 @@ impl Gen<'_> {
         self.out.push_str(&trait_src);
         writeln!(
             self.out,
-            "/// Answer one request frame: the call's name, then its arguments.\n\
-             pub fn dispatch<H: Handler>(handler: &mut H, mut frame: &[u8]) -> std::io::Result<Vec<u8>> {{\n\
+            "pub fn dispatch<H: Handler>(handler: &mut H, mut frame: &[u8]) -> std::io::Result<Vec<u8>> {{\n\
              \x20   let input = &mut frame;\n\
              \x20   let mut out = Vec::new();\n\
              \x20   match String::take(input)?.as_str() {{\n{arms}\
@@ -557,8 +513,7 @@ impl Gen<'_> {
 
     fn client(&mut self, functions: &[&Function]) -> Result<()> {
         let mut src = String::from(
-            "/// The consumer side: one blocking call per function.\n\
-             pub struct Client<T: Transport>(pub T);\n\
+            "pub struct Client<T: Transport>(pub T);\n\
              impl<T: Transport> Client<T> {\n",
         );
         for f in functions {

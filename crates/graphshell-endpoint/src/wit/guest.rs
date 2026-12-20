@@ -1,21 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The projection session inside a component: what a guest that imports one, exports one,
-//! or does both would otherwise write by hand over wit-bindgen's types.
-
-/// Defines `struct $imports`, the imported projection session as
-/// [`SessionCalls`](crate::wit::SessionCalls). `$script` is the module wit-bindgen put the
-/// `mere:script` imports in, usually `mere::script`. The crate needs wit-bindgen's `async`
-/// feature, and a blocking `wait_notice` an async export to block in. Invoke it once, and
-/// [`cross_session_values!`](crate::cross_session_values) beside it.
 #[macro_export]
 macro_rules! import_session {
     ($imports:ident, $($script:ident)::+) => {
-        /// The imported projection session.
         struct $imports;
 
         const _: () = {
@@ -28,10 +13,6 @@ macro_rules! import_session {
 
             type Waiting = Pin<Box<dyn Future<Output = Result<Notice, Failure>>>>;
 
-            /// An imported session, and the wait on it. The wait borrows the resource, so it
-            /// is declared, and dropped, first. Dropping it cancels the call, which may
-            /// block, so `end_wait` does it in the wait's own async task and not in the
-            /// session's synchronous drop.
             pub struct Open {
                 waiting: std::cell::RefCell<Option<Waiting>>,
                 s: Rc<imported::Session>,
@@ -136,7 +117,6 @@ macro_rules! import_session {
                     &mut self,
                     s: &Open,
                 ) -> Result<Option<Notice>, Failure> {
-                    // The wait under way has the next one.
                     if s.waiting.borrow().is_some() {
                         return Ok(None);
                     }
@@ -164,12 +144,6 @@ macro_rules! import_session {
     };
 }
 
-/// Exports a projection session from `$component` through a
-/// [`Handler`](crate::wit::bindings::Handler). `$exported` is the module wit-bindgen put
-/// the exported `projection_session` in. `$server` makes the handler, once, on the first
-/// call; a failure to make it is that call's answer, and the next call tries again. One call ends
-/// another's wait, which needs wit-bindgen's `inter-task-wakeup` feature. Invoke
-/// [`cross_session_values!`](crate::cross_session_values) beside it.
 #[macro_export]
 macro_rules! export_session {
     ($component:ident, $($exported:ident)::+, $handler:ty, $server:expr) => {
@@ -200,8 +174,6 @@ macro_rules! export_session {
                 })
             }
 
-            /// One exported session: the handler's handle for it, and whether it is waited
-            /// on.
             pub struct Held(Session, Cell<bool>);
 
             struct Waited<'a>(&'a Cell<bool>);
@@ -298,8 +270,6 @@ macro_rules! export_session {
                 fn take_notice(&self) -> Result<Option<exported::Notice>, exported::Failure> {
                     with(|h| h.session_take_notice(&self.0)).cross()
                 }
-                /// The handler is free between polls, for the session's other calls. One
-                /// wait at a time: a second task cannot take over what the first waits on.
                 async fn wait_notice(&self) -> Result<exported::Notice, exported::Failure> {
                     if self.1.replace(true) {
                         let busy = Failure::Refused("the session is already waited on".into());
@@ -317,8 +287,6 @@ macro_rules! export_session {
     };
 }
 
-/// Every value a projection session exchanges, converted between ours and another
-/// generator's types. `$script` is the module holding theirs, usually `mere::script`.
 #[macro_export]
 macro_rules! cross_session_values {
     ($($script:ident)::+) => {

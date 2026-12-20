@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit public synthetic resident for the Cleromancy C1 headed lane.
-//! This executable never selects or opens an installed user identity.
-
 use armillary::tasks::ResidentTasks;
 use castellan::{
     authority::PersonaeHost,
@@ -42,7 +33,6 @@ const MARKER: &[u8] = b"cleromancy-c1 public synthetic fixture/v1\n";
 const PUBLIC_PASSPHRASE: &[u8] = b"C1 public synthetic identity only";
 const PUBLIC_SEED: [u8; 32] = [0xc1; 32];
 
-/// The fixture profile's master public key, which the persona is (D21, D23).
 fn fixture_chain_root() -> personae::carry::PersonaChainRoot {
     personae::carry::PersonaChainRoot(Ed25519Keypair::from_seed(PUBLIC_SEED).public_key().to_bytes())
 }
@@ -51,11 +41,6 @@ fn fixture_persona() -> PersonaId {
     fixture_chain_root().persona_id()
 }
 
-/// Explicit fixture provisioning, separate from owner startup and read-only
-/// inspection. Uses the normal portable vault and typed wallet bootstrap so
-/// ordinary Cleromancy can unlock the same public identity and own the same
-/// disk after the synthetic helper has stopped. No reservoir is opened and
-/// no graph, session, view or archive is fabricated here.
 fn provision_fixture_wallet(root: &std::path::Path) -> Result<(), String> {
     use castellan::custody::wallet::{
         ensure_wallet_state, load_identity_seed_read_only, save_identity_seed,
@@ -162,14 +147,6 @@ impl InspectApplication {
     }
 }
 
-/// Inspect an established, running public fixture, reading no reservoir files.
-/// Default inspection sends no intents. A requested session may use only its
-/// advertised connection-local Attach, recorded in JSON; inspection never
-/// ensures, mints, forks, trashes, edits a graph, or saves a view. Explicit
-/// route opening retains the owner's normal startup behavior: if no live
-/// session exists, the owner may mint one. Qualification uses this mode only
-/// after the actual product has established live sessions, and checks that
-/// durable bytes/counts do not change across inspection.
 async fn inspect(
     endpoint: &str,
     application: InspectApplication,
@@ -210,8 +187,6 @@ async fn read_projection(
         if offer.codec != PresentationCodec::PortableCardV1 {
             return Err("inspect projection has another presentation role".into());
         }
-        // AppBrokerClient verifies response namespace, requested hash, and
-        // the actual byte address before these bytes enter the card cache.
         let bytes = client
             .resource(snapshot.session.clone(), offer.resource)
             .await
@@ -288,9 +263,6 @@ async fn inspect_connected(
             }
             Uuid::parse_str(&attached[0].0).map_err(|e| e.to_string())?
         };
-        // Find the target by its stable source UUID in this exact admitted
-        // session catalog. Unknown, trashed or no-longer-offered targets do
-        // not buy an unchecked attachment path.
         let (instance, _) = sessions
             .scene
             .active_items_in_order()
@@ -382,9 +354,6 @@ async fn inspect_connected(
     {
         return Err("inspect material has another schema/application/session/position".into());
     }
-    // The resident ran the domain's installed authority guest over this graph before it
-    // served it (cycle breaks P3); this host no longer re-runs a product validator, since
-    // Mere does not link the application that owns the domain. It still reads the graph.
     material.clone().into_graph()?;
     let ui_sessions = source_cards(&sessions, &cards, session_item::SESSIONS_SOURCE)?
         .into_iter()
@@ -451,8 +420,6 @@ async fn main() {
     );
     let endpoint = args[0].clone();
     let root = PathBuf::from(&args[1]);
-    // This is deliberately a fixed mode enum, not an arbitrary application
-    // argument. Refuse unknown modes before any connection or file mutation.
     let inspection = match args[2].as_str() {
         "inspect" => Some(InspectApplication::Graphshell),
         "inspect-cleromancy" => Some(InspectApplication::Cleromancy),
@@ -560,8 +527,6 @@ async fn main() {
         .update(|catalog| reservoir.register(catalog, Some(routes.clone())))
         .await
         .unwrap();
-    // Clients ensure through the same owner route after attachment. No
-    // product graph or session is fabricated by this startup fixture.
     let tasks = ResidentTasks::new();
     let (scope, door, address) = (tasks.clone(), catalog.clone(), endpoint.clone());
     let mut server = tokio::spawn(async move {
@@ -610,7 +575,6 @@ async fn main() {
         .await;
     drop(routes);
     drop(reservoir);
-    // Prove the exclusive reservoir handle was released before reporting.
     ResidentReservoir::open(&root.join("shared"), keys)
         .await
         .unwrap();

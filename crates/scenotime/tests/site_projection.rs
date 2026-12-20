@@ -1,33 +1,13 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The site's projection proof, replayed as a `SceneTrace` (site canvas plan,
-//! S4's done-condition).
-//!
-//! `fixtures/mer3ly_projection_scene.json` is the `projection-scene.json` the
-//! mer3ly site build wrote at merelyllc.com `00b3997` (the projection code is
-//! unchanged from `acb6bd6`), built with
-//! `cargo run --bin site -- --output <dir>` against mere `ea9e6da7`.
-//! Its schema is `mer3ly.portable-projection/v1`. Only its `snapshot` and
-//! `default_trace` are read here: each step's `selection` becomes the host
-//! annotation, and its `diff` the step's diff.
-
 use scenotime::{SceneDiff, SceneSnapshot, SceneTrace, TraceStep};
 use serde::Deserialize;
 use serde_json::Value;
 
-/// The two fields of the site's artifact this test reads; the rest is the
-/// site's.
 #[derive(Deserialize)]
 struct SiteArtifact {
     snapshot: SceneSnapshot,
     default_trace: Vec<SiteStep>,
 }
 
-/// The site's `ProjectionStep`, verbatim.
 #[derive(Deserialize)]
 struct SiteStep {
     label: String,
@@ -53,8 +33,6 @@ fn as_trace(artifact: &SiteArtifact) -> SceneTrace {
     SceneTrace::from_steps(artifact.snapshot.clone(), steps).expect("the site's chain holds")
 }
 
-/// The site's native consumer (`consume_portable_projection`), position by
-/// position: clone the snapshot and apply each step's diff in turn.
 fn native_replay(artifact: &SiteArtifact) -> Vec<SceneSnapshot> {
     let mut snapshot = artifact.snapshot.clone();
     let mut positions = vec![snapshot.clone()];

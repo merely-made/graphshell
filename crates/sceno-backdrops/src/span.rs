@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The placed span a disclosed occurrence names. Moved from `scenomise::span_edit`
-//! with its `SceneInput` method, which cannot be implemented outside this crate.
-
 use crate::template::Span;
 use crate::{SceneFacts, SceneInput};
 
@@ -19,8 +10,6 @@ pub struct SpanTarget {
 }
 
 impl SceneInput {
-    /// Only supplied, placed occurrences; expected roles/groups are not edit targets.
-    /// This discloses geometry, not permission to mutate its source.
     #[must_use]
     pub fn span_target(&self, key: &str) -> Option<SpanTarget> {
         match &self.facts {

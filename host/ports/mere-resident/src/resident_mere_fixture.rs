@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A live mere over a reservoir, its route and one shared app door, for tests.
-//!
-//! Compiled for this crate's own tests and, behind the `test-fixtures` feature,
-//! for consumers that drive the route from outside (Knot's overlay tests).
-
 use super::*;
 use crate::resident_reservoir::{
     EnsureMereV1, RESERVOIR_ENSURE_MERE_INTENT, ResidentReservoir,
@@ -18,7 +7,6 @@ use djinn::door::app_admission::AllowedAppRoutes;
 use graphshell_host::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpointSession};
 use uuid::Uuid;
 
-/// A mere client's declaration, co-op routes included.
 pub(super) fn mere_client() -> ostiary::declaration::AppDeclaration {
     let mut declaration = crate::resident_reservoir::mere_client_declaration();
     declaration.routes.push(ostiary::declaration::NamePattern::prefix("coop/"));
@@ -44,16 +32,10 @@ fn retained_chain_root() -> personae::carry::PersonaChainRoot {
     personae::carry::PersonaChainRoot(master.public_key().to_bytes())
 }
 
-/// The persona of [`retained_custody`]'s wallet: its profile's master key
-/// (persona document D21, D23).
 pub(crate) fn retained_persona() -> PersonaId {
     retained_chain_root().persona_id()
 }
 
-/// A real custodian host with a wallet and a staged epoch under `root`,
-/// reopened if it is already there, and the sealing that uses it.
-/// A wallet at `dir` holding `master`'s persona and this device, as the
-/// resident keeps beside its vault: co-op lists its carrier there (D94).
 pub(crate) fn seed_device_wallet(dir: &std::path::Path, master: [u8; 32]) {
     castellan::custody::os_kek::install_memory_os_kek(dir);
     castellan::custody::wallet::ensure_wallet_state(
@@ -80,7 +62,6 @@ pub(crate) fn retained_custody(
     let fresh = !dir.exists();
     let storage = SealedProfileStorage::open_with_key(dir.join("vault"), [0x63; 32]);
     if fresh {
-        // A reopen is in this process, so the store installed here serves it.
         castellan::custody::os_kek::install_memory_os_kek(&dir);
         castellan::custody::wallet::ensure_wallet_state(&dir, chain_root, "Retained fixture")
             .unwrap();
@@ -101,8 +82,6 @@ pub(crate) fn retained_custody(
     (host, sealing)
 }
 
-/// A reservoir with its route and the mere routes over one shared door,
-/// and the mere for `domain` ensured through the reservoir route.
 pub struct Fixture {
     pub(super) retained_host: Option<Arc<RetainedHost>>,
     pub(super) _root: tempfile::TempDir,
@@ -113,8 +92,6 @@ pub struct Fixture {
     pub routes: MereRoutes,
 }
 
-/// The stand-in authority for a fixture domain: refuses a candidate carrying a
-/// facet version no grammar here knows (`v999`).
 pub(super) fn standin_authority() -> crate::GraphValidator {
     Arc::new(|graph| {
         if serde_json::to_string(graph.facets()).is_ok_and(|facets| facets.contains("v999")) {
@@ -137,8 +114,6 @@ pub(super) async fn fixture_with_validator(
     fixture_serving(persona_n, domain, validator, None).await
 }
 
-/// The fixture, with its routes also registered in a dialable host's
-/// catalog (`crate::resident_projection`).
 pub(super) async fn fixture_serving(
     persona_n: u128,
     domain: &str,
@@ -185,7 +160,6 @@ pub(super) async fn fixture_inner(
         vec![
             crate::applications::grant_for(&AppId::new("turnstone"), &crate::resident_reservoir::mere_client_declaration(), None),
             crate::applications::grant_for(&AppId::new("knot-editor"), &crate::resident_reservoir::mere_client_declaration(), None),
-            // Only Graphshell has a co-op grant in this fixture.
             crate::applications::grant_for(&AppId::new("graphshell"), &mere_client(), None),
         ],
     );
@@ -209,16 +183,12 @@ pub(super) async fn fixture_inner(
         dramatis::view::VaultProtectionView::Ephemeral,
     ));
     let wallet = root.path().join("coop-wallet");
-    // A reopen is in this process, so the key store installed first serves it.
     if !wallet.exists() {
         seed_device_wallet(&wallet, personae::IdentityProvider::master_public_key(owner.as_ref()).to_bytes());
     }
     let routes = routes
         .with_coop_custody(owner.clone(), &wallet)
         .with_profile_subject_authority(owner);
-    // Mere links no application's authority (cycle breaks P3). A fixture that names no
-    // validator gets Mere's defaults and, for its domain, a stand-in that refuses a
-    // facet it does not know, so the tests of the route's own behaviour keep a gate.
     let routes = if let Some(validator) = validator {
         routes.with_domain_validator(domain, validator)
     } else if domain == "divination" {
@@ -271,7 +241,6 @@ pub(super) async fn fixture_inner(
 }
 
 impl Fixture {
-    /// The scratch directory the fixture's data root lives in.
     pub fn root(&self) -> &std::path::Path {
         self._root.path()
     }

@@ -1,20 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The spawn guard (harness plan ruling 8): every child gets a complete
-//! environment the harness built, and the guard refuses it before spawning
-//! when any root or endpoint is not redirected under the run, a standard
-//! endpoint appears, or a variable it does not know would reach the child.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::walls::is_under;
 
-/// Roots every child must have, each pointing under the run's directory.
 pub const REDIRECTED_ROOTS: &[&str] = &[
     "LOCALAPPDATA",
     "APPDATA",
@@ -30,11 +18,9 @@ pub const REDIRECTED_ROOTS: &[&str] = &[
     "MERE_ROOT",
 ];
 
-/// Endpoint variables every child must have, none of them standard.
 pub const REDIRECTED_ENDPOINTS: &[&str] =
     &["GRAPHSHELL_APP_ENDPOINT", "GRAPHSHELL_DEVICE_ENDPOINT"];
 
-/// Variables that would point a child at the user's own state; never passed.
 pub const FORBIDDEN: &[&str] = &[
     "SSH_AUTH_SOCK",
     "DJINN_DATA_ROOT",
@@ -43,8 +29,6 @@ pub const FORBIDDEN: &[&str] = &[
     "DBUS_SESSION_BUS_ADDRESS",
 ];
 
-/// Copied from the harness's own environment: what a process needs to run,
-/// and nothing that names a user root.
 #[cfg(windows)]
 pub const PASSED_THROUGH: &[&str] = &[
     "SystemRoot",
@@ -63,14 +47,11 @@ pub const PASSED_THROUGH: &[&str] = &[
 #[cfg(not(windows))]
 pub const PASSED_THROUGH: &[&str] = &["PATH", "LANG", "LC_ALL", "USER", "LOGNAME", "TZ"];
 
-/// Flags only the installed resident is launched with.
 const FORBIDDEN_FLAGS: &[&str] = &["--installed"];
-/// Endpoint flags a resident must carry, each redirected.
 pub const ENDPOINT_FLAGS: &[&str] = &[
     "--browser-endpoint",
     "--app-endpoint",
 ];
-/// Path flags that must point under the run.
 const PATH_FLAGS: &[&str] = &[
     "--dir",
     "--data-root",
@@ -80,31 +61,25 @@ const PATH_FLAGS: &[&str] = &[
     "--custodian",
 ];
 
-/// What is spawned: a resident must carry every endpoint flag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpawnKind {
     Resident,
     Command,
 }
 
-/// Why a spawn was refused, before anything started.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("spawn refused: {0}")]
 pub struct Refusal(pub String);
 
-/// What the guard checks a spawn against.
 #[derive(Clone, Debug)]
 pub struct Guard {
     pub run_dir: PathBuf,
-    /// Pipe names must carry it, so two runs cannot share an endpoint.
     pub run_token: String,
     pub standard_endpoints: Vec<String>,
-    /// Session buses the harness itself started (Linux).
     pub owned_buses: BTreeSet<String>,
 }
 
 impl Guard {
-    /// Check a child's complete environment and arguments.
     pub fn check(
         &self,
         kind: SpawnKind,
@@ -193,8 +168,6 @@ impl Guard {
     }
 }
 
-/// A child environment: the pass-through set from this process, the
-/// redirects under `root`, and the endpoint variables.
 pub fn isolated_env(
     root: &Path,
     app_endpoint: &str,
@@ -226,7 +199,6 @@ pub fn isolated_env(
     env
 }
 
-/// The directories [`isolated_env`] names, created so the child finds them.
 pub fn create_roots(env: &BTreeMap<String, String>) -> std::io::Result<()> {
     for name in REDIRECTED_ROOTS {
         if let Some(value) = env.get(*name) {
@@ -290,8 +262,6 @@ mod tests {
             .unwrap();
     }
 
-    /// C1: each missing redirect, each standard endpoint and each leak is
-    /// refused by name.
     #[test]
     fn every_missing_or_standard_redirect_is_refused() {
         let dir = std::env::temp_dir().join("djinn-testkit-guard");
@@ -306,7 +276,6 @@ mod tests {
                 "{name}: {refused:?}"
             );
         }
-        // A deliberately unredirected root (C4): the real value leaks through.
         let mut env = good(&dir);
         env.insert(
             "LOCALAPPDATA".into(),
@@ -371,8 +340,6 @@ mod tests {
         );
     }
 
-    /// An SSH client may reach this run's agent endpoint, and only that:
-    /// the standard agent and any other path are refused.
     #[test]
     fn ssh_auth_sock_is_never_allowed() {
         let dir = std::env::temp_dir().join("djinn-testkit-guard");

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Producer-owned shape. The caller supplies the requirements independently
-//! of the returned bytes: enumerating the files that happen to exist would
-//! silently turn a missing dependency into a smaller document.
 use super::*;
 use eidetic::{Hash, SchemaRef};
 
@@ -31,9 +25,6 @@ impl SourceLayout {
     }
 }
 
-/// Borrow an immutable generation from the editor. The document owner, not
-/// this adapter, must authorize vault reads and supply their frozen bytes.
-/// Never read a path or the current graph to reopen an older generation.
 pub struct DocumentParts<'a> {
     pub revision: &'a Revision,
     pub layout: &'a SourceLayout,
@@ -78,8 +69,6 @@ impl Producer for DocumentParts<'_> {
     }
 }
 
-// Context selection may add evidence and dependencies but it may not swap
-// any part of the editor's revision. Fingerprint before transferring ownership.
 #[derive(PartialEq)]
 pub(super) struct Witness {
     working: Hash,

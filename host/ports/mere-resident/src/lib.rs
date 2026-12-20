@@ -1,20 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Mere's concrete resident composition, served by independent Djinn.
-//!
-//! This package constructs Knot, graph/reservoir, Distillery and published-site
-//! services and supplies their authorities and shutdown order. Djinn owns the
-//! application door and resident task lifetime. Custodian remains a separately
-//! protected authority using custody-wire. Executable names remain `djinn`.
-
 #![doc(html_no_source)]
 
 
-// pandect's graph-generic types over this crate's graph, one alias each (engine split D244).
 pub(crate) type DroppedChoice = pandect::DroppedChoice<kernel::graph::Graph>;
 pub(crate) type GraphAdmissionValidator = pandect::GraphAdmissionValidator<kernel::graph::Graph>;
 pub(crate) type GraphCandidate = pandect::graph_codicil::GraphCandidate<kernel::graph::Graph>;
@@ -60,7 +46,6 @@ pub mod resident_reservoir;
 pub mod retained_custody;
 pub mod reservoir_custody;
 mod reservoir_migration;
-// Session worker declarations and their runner, from pandect (engine split D43).
 pub mod session_workers;
 pub mod supervisor;
 pub mod resident_site;

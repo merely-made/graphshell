@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What the relay component's tests share: its bytes, a gate revoked from outside, and a
-//! host that polls only when it is woken.
-
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -32,7 +23,6 @@ pub fn relay_component() -> Vec<u8> {
     std::fs::read(path).expect("the relay component is built")
 }
 
-/// This host is unoptimized.
 pub fn terms() -> Terms {
     let mut terms = Terms::default();
     terms.budget.epoch_deadline_ticks = 12_000;
@@ -59,7 +49,6 @@ pub fn snapshot(
     guest.snapshot(session, ask)
 }
 
-/// Admits as the fixture does, until it is revoked from outside.
 #[derive(Clone)]
 pub struct Revocable(Arc<Mutex<(CountdownGate, bool, Option<Waker>)>>);
 
@@ -108,7 +97,6 @@ impl SessionGate for Revocable {
     }
 }
 
-/// Counts its wakeups.
 #[derive(Default)]
 pub struct Woken(pub AtomicUsize);
 
@@ -128,7 +116,6 @@ impl Woken {
         guest.poll_wait(session, &mut Context::from_waker(&waker))
     }
 
-    /// Poll as an executor would, only when woken.
     pub fn until_ready(
         self: &Arc<Self>,
         guest: &mut ProjectionGuest,

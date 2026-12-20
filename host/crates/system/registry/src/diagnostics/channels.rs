@@ -1,33 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Diagnostic channel name catalog — the canonical `&'static str`
-//! identifiers for every diagnostic channel the runtime emits into.
-//!
-//! These were originally declared as `pub(crate) const` in the shell-side
-//! `shell/desktop/runtime/registries/mod.rs` (lines 213-581 pre-Slice-53)
-//! but were referenced *both* by that runtime body (which calls
-//! `registry.register_channel(CHANNEL_X, descriptor)`) and by the
-//! canonical descriptor file at `registries/atomic/diagnostics.rs` (which
-//! held the `DiagnosticChannelDescriptor` literals keyed by the same
-//! constants). The cross-file pairing was the keystone blocker for
-//! extracting `register-diagnostics` and ~7 other registry crates that
-//! emit on these channels (`mod-loader`, `action`, `agent`, `identity`,
-//! `input`, `theme`, `workflow`, `workbench-surface`).
-//!
-//! Slice 53 promotes the catalog into this crate. The shell-side runtime
-//! re-exports the lot via `pub(crate) use registry::diagnostics::channels::*;`
-//! so existing call sites resolve unchanged. Visibility was widened
-//! `pub(crate) → pub` per proposal §6.
-//!
-//! Adding a channel: add a `pub const CHANNEL_X: &str = "namespace.name";`
-//! here, then register a matching `DiagnosticChannelDescriptor` in
-//! [`super::descriptor`]. The `namespace:name` key form follows the
-//! CLAUDE.md general code rule.
-
 pub const CHANNEL_PROTOCOL_RESOLVE_STARTED: &str = "registry.protocol.resolve_started";
 pub const CHANNEL_PROTOCOL_RESOLVE_SUCCEEDED: &str = "registry.protocol.resolve_succeeded";
 pub const CHANNEL_PROTOCOL_RESOLVE_FAILED: &str = "registry.protocol.resolve_failed";

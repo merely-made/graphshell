@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use paint_list_api::{
     ColorF, CommonPlacement, LayerSpec, LayoutPoint, PathCommand, PathData, RectItem, StrokeCap,
@@ -34,7 +28,7 @@ fn nested_transforms_cull_in_screen_space_and_keep_stack_order() {
     let commands = vec![
         transform(50.0, 20.0, 2.0),
         transform(-20.0, 0.0, 0.5),
-        rect(0.0, 0.0), // screen (10,20), visible
+        rect(0.0, 0.0),
         rect(150.0, 0.0),
         PaintCmd::PopTransform,
         PaintCmd::PopTransform,
@@ -74,9 +68,6 @@ fn crossing_and_grazing_edges_survive_but_distant_edges_do_not() {
 
 #[test]
 fn a_visible_caption_is_independent_of_its_offscreen_body() {
-    // Two primitives in one node transform: the body is offscreen while its
-    // right-hand caption box crosses the viewport. Never cull the whole node
-    // using only its center or face bounds.
     let commands = vec![
         transform(-50.0, 20.0, 1.0),
         rect(0.0, 0.0),
@@ -183,7 +174,6 @@ fn culling_preserves_gpu_pixels_and_detects_a_lost_crossing_edge() {
     let kept = visible_commands(&commands, bounds(0.0, 0.0, 100.0, 100.0));
     assert!(kept.len() < commands.len() / 2);
     assert_eq!(render(&kept), expected, "culling changed visible pixels");
-    // Positive control: endpoint-only culling would lose this crossing edge.
     assert_ne!(
         render(&kept[1..]),
         expected,

@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! The block adapter contract, and the native host that runs a guest through it.
-//!
-//! An adapter claims one Djot div class. A block pane looks it up by class and calls it with a
-//! copied [`BlockInput`]; the adapter proposes [`Change`]s, returns the complete desired
-//! attribute map, and may return a [`GuestView`] (a `sceno` scene naming the regions plus a
-//! vector sheet the host paints). A call may answer [`AdapterError::Pending`] when the host
-//! cannot answer in the frame (a web Worker). [`GuestAdapter`] answers in process over the
-//! `block-guest` world through `block-host`. Pack review is the caller's: the adapter is
-//! attached to bytes and the powers the caller granted. Nothing here names an app or a guest's
-//! owner.
-
 use sceno::{Footprint, Scene};
 use std::collections::BTreeMap;
 use vector_sheet::VectorSheet;
@@ -21,13 +5,11 @@ use vector_sheet::VectorSheet;
 mod convert;
 #[cfg(feature = "guest")]
 mod guest;
-/// The contract as the WIT types it, for a host that carries the calls itself.
 pub use graphshell_endpoint::values::block_adapter as wit;
 pub use convert::{MAX_VIEW_BYTES, attrs};
 #[cfg(feature = "guest")]
 pub use guest::{GuestAdapter, GuestEngine};
 
-/// One proposed edit to one row, as the pane shows it for review.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
     pub index: usize,
@@ -38,23 +20,15 @@ pub struct Change {
     pub use_update: bool,
 }
 
-/// The hidden text command a class offers to draw the swatch: `run`'s argument is the block's
-/// address and its result is a scene document (`SceneInput` JSON). It is never listed as a
-/// button.
 pub const BACKDROP_SCENE: &str = "backdrop-scene";
 
-/// What a command is for. Mirrors the WIT `command-kind`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommandKind {
-    /// Proposes changes the user reviews, then applies.
     Choice,
-    /// Writes new attributes at once.
     Write,
-    /// Produces text to export.
     Text,
 }
 
-/// A text field the pane shows for an adapter: a label and its default text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
     pub label: String,
@@ -66,7 +40,6 @@ pub struct Command {
     pub id: String,
     pub label: String,
     pub kind: CommandKind,
-    /// A field whose text is sent as `run`'s argument.
     pub arg: Option<Field>,
 }
 
@@ -83,48 +56,36 @@ pub struct Example {
     pub attrs: BTreeMap<String, String>,
 }
 
-/// What an adapter claims. Called once when the adapter is registered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Claim {
-    /// The Djot div class it edits.
     pub class: String,
-    /// The attribute that carries its structured source, if it has one.
     pub source_key: Option<String>,
     pub source_versions: Vec<u32>,
-    /// The pane's pattern field for this class, sent as [`BlockInput::pattern`].
     pub pattern: Option<Field>,
     pub commands: Vec<Command>,
     pub views: Vec<ViewMode>,
     pub example: Option<Example>,
 }
 
-/// One selectable row of a block: a bar of a progression, a line of a verse. `index` is what
-/// [`BlockInput::selected`] and [`Change::index`] refer to; it need not be dense.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub index: u32,
     pub label: String,
 }
 
-/// A copied snapshot of one block; never a handle into the document.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct BlockInput {
     pub class: String,
     pub body: String,
     pub attrs: BTreeMap<String, String>,
-    /// Content hash of the whole document source.
     pub revision: String,
-    /// Selected rows or bars.
     pub selected: Vec<u32>,
-    /// The pane's pattern field for this adapter.
     pub pattern: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunResult {
-    /// The complete attribute map after an explicit write.
     Attrs(BTreeMap<String, String>),
-    /// Text for an export.
     Text(String),
 }
 
@@ -135,7 +96,6 @@ pub struct ViewAsk {
     pub selected: Option<(u32, u32)>,
 }
 
-/// One focusable event region read from a view's scene.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EventRegion {
     pub bar: u32,
@@ -147,7 +107,6 @@ pub struct EventRegion {
     pub label: String,
 }
 
-/// A view: a scene that names the regions, and the sheet the host paints.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GuestView {
     pub scene: Scene,
@@ -158,8 +117,6 @@ pub struct GuestView {
 }
 
 impl GuestView {
-    /// The event regions the scene names: one per region that has a label and a member item
-    /// whose source id is `bar:<n>/event:<m>`. Items without that id are not events.
     pub fn regions(&self) -> Vec<EventRegion> {
         let mut out = Vec::new();
         for region in &self.scene.regions {
@@ -202,9 +159,7 @@ fn parse_event_id(id: &str) -> Option<(u32, u32)> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AdapterError {
-    /// The adapter cannot answer in this frame; ask again after the host wakes.
     Pending,
-    /// The adapter refused, with the text to show.
     Refused(String),
 }
 
@@ -231,23 +186,17 @@ impl std::fmt::Display for AdapterError {
 
 pub type Answer<T> = Result<T, AdapterError>;
 
-/// An adapter for one block class.
 pub trait BlockAdapter {
     fn claim(&self) -> &Claim;
-    /// The block's selectable rows, in order.
     fn rows(&self, block: &BlockInput) -> Answer<Vec<Row>>;
-    /// Proposed edits for the selection; `command` is a [`CommandKind::Choice`] command.
     fn choices(&self, block: &BlockInput, command: &str) -> Answer<Vec<Change>>;
-    /// The complete desired attribute map after the user's decisions.
     fn apply(
         &self,
         block: &BlockInput,
         command: &str,
         changes: &[Change],
     ) -> Answer<BTreeMap<String, String>>;
-    /// An explicit write or text export.
     fn run(&self, block: &BlockInput, command: &str, arg: &str) -> Answer<RunResult>;
-    /// A view, or `Ok(None)` when the adapter has none.
     fn view(&self, block: &BlockInput, ask: &ViewAsk) -> Answer<Option<GuestView>>;
 }
 
@@ -311,7 +260,6 @@ mod tests {
         assert!(GuestView::try_from(huge).unwrap_err().contains("the cap is"));
     }
 
-    /// What jco's objects for the same WIT look like once written as JSON.
     #[test]
     fn a_view_reads_from_a_web_workers_json() {
         let view = event_scene("bar:0/event:0", true);

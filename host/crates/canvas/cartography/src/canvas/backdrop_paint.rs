@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::{collections::HashSet, time::Duration};
 
 use emblem::{Palette, Rgba, ViewBox};
@@ -19,12 +13,9 @@ pub(super) use cadence::WashPresentation;
 
 const WASH_ALPHA: u8 = (TIER_ALPHA[2] * 255.0) as u8;
 const MOTIF_ALPHA: u8 = WASH_ALPHA / 2;
-// sRGB's linearization slope is at most 2.275, so limiting each channel
-// to this interval caps relative luminance distance at 0.183.
 const CHANNEL_DISTANCE: f32 = 0.08;
 
 impl Canvas {
-    /// Paint the held view's content wash beneath territory. Off by default.
     pub fn set_content_backdrop(&mut self, enabled: bool) {
         if !enabled && self.content_backdrop {
             self.wash = WashPresentation::default();
@@ -32,12 +23,10 @@ impl Canvas {
         self.content_backdrop = enabled;
     }
 
-    /// Whether the content-responsive wash is enabled.
     pub fn content_backdrop_enabled(&self) -> bool {
         self.content_backdrop
     }
 
-    /// Physical pixels per logical canvas pixel, used for wash detail selection.
     pub fn set_content_backdrop_device_scale(&mut self, scale: f32) {
         self.content_backdrop_scale = if scale.is_finite() && scale > 0.0 {
             scale
@@ -46,12 +35,6 @@ impl Canvas {
         };
     }
 
-    /// Export the selected wash arm in top-down world proportions with the active theme.
-    /// An absent or outdated scope has no export until the next frame.
-    ///
-    /// # Errors
-    ///
-    /// Returns the Emblem SVG error if the retained wash cannot be serialized.
     #[cfg(feature = "backdrop-svg")]
     pub fn content_backdrop_svg(&self) -> Result<Option<String>, emblem::svg::SvgError> {
         if !self.content_backdrop
@@ -116,8 +99,6 @@ fn wash_world_transform(digest: &ViewDigest) -> LayoutTransform {
 }
 
 fn wash_height(transform: &LayoutTransform) -> f32 {
-    // Project the view box's vertical side to get its raster height, including
-    // the ground plane's yaw and foreshortening.
     let view = ViewBox::default();
     transform.m21.hypot(transform.m22) * (view.max_y - view.min_y)
 }
@@ -132,8 +113,6 @@ fn wash_palette(ground: ColorF, colors: [[f32; 3]; PALETTE_ENTRIES]) -> Palette 
             _ => WASH_ALPHA,
         };
         let a = f32::from(alpha);
-        // Clamp in the premultiplied byte domain so quantization also respects
-        // the interval. A transparent slot resolves to [0, 0, 0, 0].
         let channel = |i: usize| {
             let low = ((ground[i] - CHANNEL_DISTANCE).max(0.0) * a).ceil();
             let high = ((ground[i] + CHANNEL_DISTANCE).min(1.0) * a).floor();

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use kernel::geometry::PortablePoint;
 use kernel::graph::Graph;
@@ -153,8 +147,6 @@ fn both_strata_and_resource_aliases_keep_exact_display_pairs_and_bucket_directio
                     assert_eq!(bucket.displayed_from, source_from.to_string());
                     assert_eq!(bucket.displayed_to, source_to.to_string());
                 } else {
-                    // Resource claims project onto every displayed alias pair;
-                    // their source direction remains within the same Resource sides.
                     let source_is_left = ids[..2].contains(source_from);
                     assert_eq!(
                         ids[..2]

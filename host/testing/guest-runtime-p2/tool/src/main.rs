@@ -1,23 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `precompile <out.cwasm>` writes the probe module as Pulley bytecode for a
-//! 32-bit host with no virtual memory and no signals, which is what Wasmtime is
-//! when it is itself built for wasm32. `time` runs the same module natively on
-//! the compiler and on Pulley and prints both.
-
 use std::time::Instant;
 
 use wasmtime::{Config, Engine, Instance, Module, Store};
 
-/// Loop turns in the probe module: enough work to time an interpreter.
 const TURNS: u32 = 50_000_000;
-/// The multiplier of the loop's running hash.
 const FACTOR: u32 = 31;
-/// Native timing rounds; the median is printed.
 const ROUNDS: usize = 5;
 
 fn module_text() -> String {
@@ -33,7 +19,6 @@ fn module_text() -> String {
     )
 }
 
-/// What the module must return, worked out here so every run has a check.
 fn expected() -> i32 {
     let mut acc: u32 = 0;
     for i in 0..TURNS {
@@ -42,7 +27,6 @@ fn expected() -> i32 {
     acc as i32
 }
 
-/// The settings of an engine with no virtual memory and no signal handlers.
 fn embedded(config: &mut Config) {
     config.signals_based_traps(false);
     config.memory_init_cow(false);

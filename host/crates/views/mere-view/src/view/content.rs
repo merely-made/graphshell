@@ -1,11 +1,5 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
-/// The overmap band: each session a container node with the archives saved
-/// from it on it, the archive shelf, and minting last.
 pub(super) fn overmap<State, Action, Change, Request>(
     view: &MereView<'_>,
     band: u32,
@@ -158,7 +152,6 @@ where
         let on_change = on_change.clone();
         move |state: &mut State, key: Option<String>| on_change(state, MereViewEvent::Focus(key))
     };
-    // A tier node opens its own widget; every other node is the host's.
     let tier = tier_shown(view.model);
     let model = view.model;
     let cards: Vec<TierCard> = model
@@ -297,9 +290,6 @@ where
     )
 }
 
-/// The pending merge's card, over the view below its bar: each conflict with
-/// its three values, its choices and a hand value to write, then Apply and
-/// Cancel.
 pub(super) fn merge_card<State, Action, Change, Request>(
     view: &MereView<'_>,
     merge: &MergeModel,
@@ -387,8 +377,6 @@ where
     )
 }
 
-/// One conflict: its part, its base, source and target values, its choices
-/// and the hand value field.
 pub(super) fn merge_conflict<State, Action, Change, Request>(
     view: &MereView<'_>,
     conflict: &MergeConflictEntry,

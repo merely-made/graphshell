@@ -1,37 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Scene-edit history as a record: a base snapshot and the labelled steps
-//! taken from it.
-//!
-//! A [`SceneTrace`] is a value. It validates its chain when it is built or
-//! read, and replays to any step on request; it keeps no cursor, no redo
-//! stack and no step bound. Editing behaviour (where a viewer stands, undo,
-//! redo, truncate-on-commit) belongs to the host, which can keep traces in
-//! Cambium's `backstep`. A position to share travels in the host's own
-//! link or citation, not here.
-//!
-//! This is scene-edit history only. Authority-revision history, the sequence
-//! of source checkpoints a projection was drawn from, is a different history
-//! and is not modelled here.
-
 use serde::{Deserialize, Serialize, Serializer};
 
 use crate::{DiffError, Revision, SceneDiff, SceneSnapshot, SnapshotError};
 
-/// The scene-trace wire version this reader writes and reads.
 pub const SCENE_TRACE_VERSION: u16 = 1;
 
-/// One labelled step in a scene trace.
-///
-/// A step without a diff leaves the scene as it was; a host uses one for an
-/// act that is not a scene change, such as a selection. `annotation` is the
-/// host's own record of the step (a selection, a tool, a reason). Scenotime
-/// stores it verbatim and never reads it. A JSON `null` annotation reads back
-/// as absent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TraceStep {
@@ -43,7 +15,6 @@ pub struct TraceStep {
 }
 
 impl TraceStep {
-    /// A step that changes the scene.
     pub fn diff(label: impl Into<String>, diff: SceneDiff) -> Self {
         Self {
             label: label.into(),
@@ -52,7 +23,6 @@ impl TraceStep {
         }
     }
 
-    /// A step that leaves the scene as it was.
     pub fn mark(label: impl Into<String>) -> Self {
         Self {
             label: label.into(),
@@ -61,44 +31,28 @@ impl TraceStep {
         }
     }
 
-    /// The same step carrying the host's annotation.
     pub fn with_annotation(mut self, annotation: serde_json::Value) -> Self {
         self.annotation = Some(annotation);
         self
     }
 }
 
-/// A rejected scene trace, or a position it does not have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TraceError {
     UnsupportedVersion {
         found: u16,
     },
     InvalidBase(SnapshotError),
-    /// Step `index` does not chain from the scene before it, or does not
-    /// replay onto it.
     Step {
         index: usize,
         error: DiffError,
     },
-    /// A position past the last step. Positions run from `0`, the base, to
-    /// the number of steps.
     OutOfRange {
         position: usize,
         steps: usize,
     },
 }
 
-/// A base snapshot and the chained steps taken from it.
-///
-/// Position `n` means "after the first `n` steps": position `0` is the base
-/// and position [`len`](Self::len) is the end. Every step counts, with or
-/// without a diff, so a host's step numbers survive steps that change nothing.
-///
-/// The chain is checked whenever a trace is built or deserialized: the base is
-/// valid, every diff is in the base's epoch, each diff's base is the revision
-/// the steps before it reached (a step without a diff does not advance it),
-/// each diff advances the revision, and each replays.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SceneTrace {
     base: SceneSnapshot,
@@ -106,12 +60,10 @@ pub struct SceneTrace {
 }
 
 impl SceneTrace {
-    /// A trace with no steps.
     pub fn new(base: SceneSnapshot) -> Result<Self, TraceError> {
         Self::from_steps(base, Vec::new())
     }
 
-    /// A trace from its parts, refused unless the chain holds.
     pub fn from_steps(base: SceneSnapshot, steps: Vec<TraceStep>) -> Result<Self, TraceError> {
         base.validate().map_err(TraceError::InvalidBase)?;
         let mut head = base.clone();
@@ -129,7 +81,6 @@ impl SceneTrace {
         &self.steps
     }
 
-    /// The number of steps, which is also the last position.
     pub fn len(&self) -> usize {
         self.steps.len()
     }
@@ -142,8 +93,6 @@ impl SceneTrace {
         (self.base, self.steps)
     }
 
-    /// The scene at `position`: the base with the first `position` steps
-    /// replayed onto it. Pure; the trace is not changed.
     pub fn snapshot_at(&self, position: usize) -> Result<SceneSnapshot, TraceError> {
         let steps = self.steps.get(..position).ok_or(TraceError::OutOfRange {
             position,
@@ -156,8 +105,6 @@ impl SceneTrace {
         Ok(head)
     }
 
-    /// The revision the trace reaches at `position`, without building the
-    /// scene.
     pub fn revision_at(&self, position: usize) -> Result<Revision, TraceError> {
         let steps = self.steps.get(..position).ok_or(TraceError::OutOfRange {
             position,
@@ -170,13 +117,11 @@ impl SceneTrace {
             .unwrap_or(self.base.revision))
     }
 
-    /// The scene after every step.
     pub fn head(&self) -> SceneSnapshot {
         self.snapshot_at(self.steps.len())
             .expect("a validated trace replays to its end")
     }
 
-    /// This trace with `step` added at the end, refused unless it chains.
     pub fn appended(&self, step: TraceStep) -> Result<Self, TraceError> {
         let mut head = self.head();
         advance(&mut head, self.steps.len(), &step)?;
@@ -188,8 +133,6 @@ impl SceneTrace {
         })
     }
 
-    /// This trace's first `position` steps. A prefix of a valid chain is
-    /// valid, so only the position is checked.
     pub fn truncated(&self, position: usize) -> Result<Self, TraceError> {
         let steps = self.steps.get(..position).ok_or(TraceError::OutOfRange {
             position,
@@ -202,9 +145,6 @@ impl SceneTrace {
     }
 }
 
-/// Apply one step to `head`, requiring it to chain rather than relying on
-/// `apply_diff`'s tolerance: a repeated or older diff is a successful no-op on
-/// a live wire, but in a trace it is a broken chain.
 fn advance(head: &mut SceneSnapshot, index: usize, step: &TraceStep) -> Result<(), TraceError> {
     let Some(diff) = &step.diff else {
         return Ok(());
@@ -231,7 +171,6 @@ fn advance(head: &mut SceneSnapshot, index: usize, step: &TraceStep) -> Result<(
     head.apply_diff(diff).map(|_| ()).map_err(refuse)
 }
 
-/// The trace as written: a version, the base and the steps.
 #[derive(Serialize)]
 struct WireRef<'a> {
     version: u16,
@@ -312,7 +251,6 @@ mod tests {
         }
     }
 
-    /// Select, raise, select again, raise again: four steps, two diffs.
     fn trace() -> SceneTrace {
         SceneTrace::from_steps(
             base(),
@@ -396,7 +334,6 @@ mod tests {
     fn a_broken_chain_is_refused() {
         let refuse = |steps| SceneTrace::from_steps(base(), steps).map(|_| ());
 
-        // Wrong base: the mark does not advance the revision.
         assert!(matches!(
             refuse(vec![
                 TraceStep::diff("Raise", layer(10, 11, 1)),
@@ -408,7 +345,6 @@ mod tests {
                 error: DiffError::MissingBase { .. }
             })
         ));
-        // A repeated diff is a no-op on a live wire, but not in a trace.
         assert!(matches!(
             refuse(vec![
                 TraceStep::diff("Raise", layer(10, 11, 1)),
@@ -419,7 +355,6 @@ mod tests {
                 error: DiffError::MissingBase { .. }
             })
         ));
-        // Wrong epoch.
         let mut foreign = layer(10, 11, 1);
         foreign.epoch = SceneEpoch(4);
         assert!(matches!(
@@ -429,7 +364,6 @@ mod tests {
                 error: DiffError::WrongEpoch { .. }
             })
         ));
-        // A revision that does not advance.
         assert!(matches!(
             refuse(vec![TraceStep::diff("Still", layer(10, 10, 1))]),
             Err(TraceError::Step {
@@ -437,7 +371,6 @@ mod tests {
                 error: DiffError::InvalidRevision { .. }
             })
         ));
-        // A diff that chains but does not replay.
         let dangling = SceneDiff {
             operations: vec![SceneOp::TombstoneRelation {
                 index: RelationId(7),
@@ -451,7 +384,6 @@ mod tests {
                 error: DiffError::InvalidOperation(_)
             })
         ));
-        // An invalid base.
         let mut broken = base();
         broken.tables.item_order.clear();
         assert!(matches!(

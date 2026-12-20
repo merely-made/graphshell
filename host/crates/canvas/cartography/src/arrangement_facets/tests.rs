@@ -17,7 +17,6 @@ fn a_rewrite_clears_positions_absent_from_the_new_set() {
     let a = Uuid::from_u128(1);
     let b = Uuid::from_u128(2);
     write_arrangement_positions(&mut store, [(a, (1.0, 1.0)), (b, (2.0, 2.0))]);
-    // The next save has no position for b (deleted / unplaced).
     write_arrangement_positions(&mut store, [(a, (5.0, 5.0))]);
     assert_eq!(read_arrangement_positions(&store), vec![(a, (5.0, 5.0))]);
 }
@@ -62,8 +61,6 @@ fn malformed_and_non_finite_payloads_are_skipped() {
     store
         .set(bad_shape, facet.clone(), json!([7.0, 8.0]), &AcceptAll)
         .unwrap();
-    // JSON has no NaN literal; a null coordinate stands in for the
-    // unparsable case (as_f64 fails the same way).
     store
         .set(
             bad_nan,
@@ -113,7 +110,6 @@ fn each_family_rewrite_clears_only_its_own_facet() {
     let a = Uuid::from_u128(1);
     write_arrangement_sizes(&mut store, [(a, 48.0)]);
     write_arrangement_faces(&mut store, [(a, "bare")]);
-    // Rewriting sizes to empty must not disturb the face facet.
     write_arrangement_sizes(&mut store, []);
     assert!(read_arrangement_sizes(&store).is_empty());
     assert_eq!(
@@ -150,7 +146,6 @@ fn seed_round_trips_and_none_is_the_recipe_seed() {
     let mut seed = read_arrangement_seed(&store).unwrap();
     seed.sort_by_key(|(id, _)| *id);
     assert_eq!(seed, vec![(a, (1.0, 2.0)), (b, (-3.5, 0.0))]);
-    // Resetting to the recipe seed clears the stale places.
     write_arrangement_seed(&mut store, None::<[(Uuid, (f32, f32)); 0]>);
     assert_eq!(read_arrangement_seed(&store), None);
 }

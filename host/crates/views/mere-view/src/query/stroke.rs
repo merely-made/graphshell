@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Bounded native geometry for authored relation cues.
 use super::StrokeCue;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,9 +9,6 @@ pub struct StrokePart {
     pub rounded: bool,
 }
 
-/// At most 32 pieces per relation, even for a distant pair of appearances.
-/// Explicit geometry avoids a renderer turning a one-sided styled border
-/// into its solid fallback. Density adapts beyond that finite piece budget.
 pub fn stroke_parts(cue: StrokeCue, length: f64) -> Vec<StrokePart> {
     if !length.is_finite() || length <= 0.0 {
         return vec![];

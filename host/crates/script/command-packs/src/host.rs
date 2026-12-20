@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An app's installed packs (Knot macro packs D4, lifted from Turnstone's
-//! command packs CP4 host): one registry, its runner, and the pack list the
-//! app keeps under `<data_root>/command-packs/installed.json`, with levels,
-//! refusal history and each pack's last failed reload.
-//!
-//! The host is app-neutral: the app names its data root and the argument
-//! schema of the invocations a run collects, offers its own commands, lists
-//! the pack commands on its targets and dispatches what a run returns.
-
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -25,11 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::{CommandContext, PackRunner};
 
 const INSTALLED_FILE: &str = "installed.json";
-/// The directory under the data root that holds the pack list.
 pub const PACKS_DIR: &str = "command-packs";
 const HISTORY: usize = 8;
 
-/// A pack's admission level, as the manager names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Level {
@@ -66,11 +49,9 @@ struct Installed {
     level: Level,
 }
 
-/// One pack as a manager shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PackRow {
     pub id: String,
-    /// The manifest's display name, or the id when it has none.
     pub name: String,
     pub level: Level,
     pub status: String,
@@ -79,27 +60,19 @@ pub struct PackRow {
     pub last_failure: Option<String>,
 }
 
-/// What a manager shows: installed packs and the pack folders in the packs
-/// directory that are not installed yet.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PackListing {
     pub rows: Vec<PackRow>,
     pub available: Vec<PathBuf>,
 }
 
-/// One accepted run: the requests it made and what ran to make them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PackRun {
     pub invocations: Vec<Invocation>,
-    /// The pack's id (its manifest `mod_id`).
     pub pack: String,
-    /// The pack's display name, or its id.
     pub pack_name: String,
-    /// The command's manifest label.
     pub label: String,
     pub level: Level,
-    /// Lowercase hex SHA-256 of the source text that ran: the admitted text
-    /// for a conformant pack, the bytes read for this run in dev mode.
     pub source_sha256: String,
 }
 
@@ -110,7 +83,6 @@ struct State {
     refusals: VecDeque<String>,
 }
 
-/// The registry, its runner and the app-owned pack list.
 pub struct PackHost {
     directory: PathBuf,
     commands: Arc<Mutex<CommandSet>>,
@@ -124,9 +96,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl PackHost {
-    /// A host over `data_root/command-packs` whose runs collect invocations
-    /// under `schema`, reinstalling the packs its list names. A pack that no
-    /// longer admits is noted, not fatal.
     pub fn open(data_root: &Path, schema: &str) -> Self {
         let commands = Arc::new(Mutex::new(CommandSet::new()));
         let runner = Arc::new(PackRunner::new(commands.clone(), schema));
@@ -142,7 +111,6 @@ impl PackHost {
         host
     }
 
-    /// The packs directory, `<data_root>/command-packs`.
     pub fn directory(&self) -> &Path {
         &self.directory
     }
@@ -184,11 +152,6 @@ impl PackHost {
         state.refusals.truncate(HISTORY);
     }
 
-    /// Install the pack at `root` at `level`; the new pack's id.
-    ///
-    /// # Errors
-    ///
-    /// The admission or activation refusal, also kept in the history.
     pub fn install(&self, root: &Path, level: Level) -> Result<String, String> {
         let result = lock(&self.registry).install_lua_pack(root, level.admission());
         match result {
@@ -213,12 +176,6 @@ impl PackHost {
         }
     }
 
-    /// Re-admit and swap in pack `id`; a failure leaves the last good version
-    /// active and is kept as the pack's last failed reload.
-    ///
-    /// # Errors
-    ///
-    /// Why the reload failed.
     pub fn reload(&self, id: &str) -> Result<(), String> {
         let result = lock(&self.registry).reload_lua_pack(id);
         let mut state = lock(&self.state);
@@ -235,17 +192,11 @@ impl PackHost {
         }
     }
 
-    /// Reload every installed pack; the failures, one line each.
     pub fn reload_all(&self) -> Vec<String> {
         let ids: Vec<String> = lock(&self.state).installed.keys().cloned().collect();
         ids.iter().filter_map(|id| self.reload(id).err()).collect()
     }
 
-    /// Unload pack `id` and drop it from the list.
-    ///
-    /// # Errors
-    ///
-    /// An unknown pack, or commands that would not unregister.
     pub fn unload(&self, id: &str) -> Result<(), String> {
         lock(&self.registry)
             .unload_lua_pack(id)
@@ -257,12 +208,6 @@ impl PackHost {
         Ok(())
     }
 
-    /// Move pack `id` to `level`: unload and install again from its root.
-    /// A refusal at the new level puts the old one back.
-    ///
-    /// # Errors
-    ///
-    /// An unknown pack, or the refusal at the new level.
     pub fn set_level(&self, id: &str, level: Level) -> Result<(), String> {
         let Some(old) = lock(&self.state).installed.get(id).cloned() else {
             return Err(format!("no pack {id}"));
@@ -283,13 +228,10 @@ impl PackHost {
         }
     }
 
-    /// The pack commands listed on `target` (command packs D13, D14).
     pub fn commands_for(&self, target: &str) -> Vec<Command> {
         self.runner.commands_for(target)
     }
 
-    /// Offer the host's commands to packs: a pack may only request a command
-    /// the host declares, and its effect class is the host's word.
     pub fn offer(&self, host: &CommandSet) {
         let pack_ids: Vec<String> = {
             let registry = lock(&self.registry);
@@ -312,21 +254,10 @@ impl PackHost {
         }
     }
 
-    /// Run pack command `id`; a refusal is kept for the status view.
-    ///
-    /// # Errors
-    ///
-    /// The refusal, worded for the status view.
     pub fn run(&self, id: &str, context: &CommandContext) -> Result<Vec<Invocation>, String> {
         self.run_detailed(id, context).map(|run| run.invocations)
     }
 
-    /// Run pack command `id` and say what ran: the pack, its level and the
-    /// hash of the source text, for a host that records provenance.
-    ///
-    /// # Errors
-    ///
-    /// As [`run`](Self::run).
     pub fn run_detailed(&self, id: &str, context: &CommandContext) -> Result<PackRun, String> {
         let refused = |why: String| {
             let line = format!("{id} refused: {why}");
@@ -370,18 +301,14 @@ impl PackHost {
         })
     }
 
-    /// Record a refusal found while dispatching what a pack asked for.
     pub fn note_refusal(&self, line: String) {
         self.note(line);
     }
 
-    /// Recent refusals, newest first.
     pub fn refusals(&self) -> Vec<String> {
         lock(&self.state).refusals.iter().cloned().collect()
     }
 
-    /// What the pack status view shows: recent refusals, newest first, then
-    /// each pack's last failed reload.
     pub fn status_lines(&self) -> Vec<String> {
         let state = lock(&self.state);
         let mut lines: Vec<String> = state.refusals.iter().cloned().collect();
@@ -397,7 +324,6 @@ impl PackHost {
         lines
     }
 
-    /// Installed packs, and pack folders in the packs directory not yet installed.
     pub fn listing(&self) -> PackListing {
         let installed: Vec<PathBuf> = lock(&self.state)
             .installed
@@ -418,7 +344,6 @@ impl PackHost {
         }
     }
 
-    /// The manager's rows, one per installed pack.
     pub fn rows(&self) -> Vec<PackRow> {
         let registry = lock(&self.registry);
         let state = lock(&self.state);

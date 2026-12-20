@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::tree::{TreeRef, Trees};
 use super::*;
 use hodograph::{EntrySnapshot, OwnerSnapshot, StemmaSnapshot, VisitSnapshot};
@@ -23,8 +17,6 @@ pub(super) struct IndexRow {
     pub pinned: bool,
     pub declaration: bool,
 }
-/// A catalog in memory, and versions 1 and 2's stored form. From version 3
-/// the lists are stored as trees a [`Root`] names (engine split D177).
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Catalog {
     pub version: u8,
@@ -33,16 +25,11 @@ pub(super) struct Catalog {
     pub navigation: NavigationIndex,
     pub orphan_facets: NodeFacetStore,
     pub pending: PendingIndex,
-    /// Built once per catalog: by `parse_catalog` for a stored one, on the
-    /// first lookup for a prepared one. Not stored.
     #[serde(skip)]
     pub index: std::sync::OnceLock<RowIndex>,
-    /// The trees the lists are stored as (version 3). Not stored.
     #[serde(skip)]
     pub trees: Trees,
 }
-/// A version 3 catalog as stored: its lists as trees, the rest whole. Its
-/// digest is the generation, and it names every row through the trees.
 #[derive(Serialize, Deserialize)]
 pub(super) struct Root {
     pub version: u8,
@@ -56,7 +43,6 @@ pub(super) struct Root {
 pub(super) struct NavigationRoot {
     pub entries: TreeRef,
     pub visits: TreeRef,
-    /// Each owner's digest with its identity.
     pub owners: TreeRef,
     pub digest: String,
 }
@@ -65,9 +51,6 @@ pub(super) struct PendingRoot {
     pub retention: kernel::graph::PendingLinkRetention,
     pub owners: TreeRef,
 }
-/// Each row's position by address, and the Surfaces showing each Resource in
-/// row order (engine split D177: `row` was a scan, so a full reader's
-/// selection was quadratic, 23.6 s of a 32.8 s open at 100k).
 #[derive(Clone, Default)]
 pub(super) struct RowIndex {
     at: BTreeMap<GraphAddress, usize>,
@@ -77,7 +60,6 @@ impl RowIndex {
     fn of(entries: &[IndexRow]) -> Self {
         let mut index = Self::default();
         for (i, row) in entries.iter().enumerate() {
-            // The first row wins, as the scan's `find` did.
             index.at.entry(row.address).or_insert(i);
             if let Some(resource) = row.shown {
                 index.showing.entry(resource).or_default().push(i);
@@ -99,14 +81,7 @@ pub(super) struct NavigationIndex {
     pub identities: Vec<NodeHistoryOwner>,
     pub digest: String,
 }
-/// The catalog version this binary writes. Version 2 records list their
-/// edges without version 1's snapshot index (engine split D175); version 3
-/// stores the catalog's lists as content-defined trees (D177) and its records
-/// as version 2 does.
 pub(super) const VERSION: u8 = 3;
-/// A stored node. Each edge with both endpoints in the stratum is listed by
-/// both endpoints' records, in snapshot order; the reader merges the two copies
-/// by pair and restores the snapshot's order from content (D175).
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) enum StoredNode {
     Surface {
@@ -127,9 +102,6 @@ impl StoredNode {
         }
     }
 }
-/// A version 1 record: each edge with its position in the snapshot's edge
-/// column. It still loads, the position ignored; the next publication
-/// rewrites it.
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
 pub(super) enum StoredNodeV1 {
@@ -174,8 +146,6 @@ pub(super) fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, StoreE
 pub(super) fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, StoreError> {
     serde_json::from_slice(bytes).map_err(|e| fail(e.to_string()))
 }
-/// A record at `key` that did not decode: refused by name when it is in an
-/// old form (long-runs D77, D82).
 pub(super) fn named(key: &str, error: StoreError) -> StoreError {
     match &error {
         StoreError::Codec(text) => match kernel::old_form::form_in(text) {
@@ -197,14 +167,10 @@ pub(super) fn checked<T: serde::de::DeserializeOwned>(
     }
     decode(bytes)
 }
-/// A stored catalog: whole (versions 1 and 2) or a root naming trees (3).
 pub(super) enum Stored {
     Whole(Box<Catalog>),
     Root(Box<Root>),
 }
-/// The catalog stored at `generation`, checked against it, decoded as its
-/// version wrote it. A whole one is [finished](finish); a root's trees are
-/// still to read.
 pub(super) fn parse_catalog(bytes: &[u8], generation: &str) -> Result<Stored, StoreError> {
     #[derive(Deserialize)]
     struct Version {
@@ -219,7 +185,6 @@ pub(super) fn parse_catalog(bytes: &[u8], generation: &str) -> Result<Stored, St
         _ => Err(fail("unsupported addressable graph version")),
     }
 }
-/// `catalog` with its row index built: one row per address.
 pub(super) fn finish(catalog: Catalog) -> Result<Catalog, StoreError> {
     let index = RowIndex::of(&catalog.entries);
     if index.at.len() != catalog.entries.len() {
@@ -236,7 +201,6 @@ impl Catalog {
         let at = *self.index().at.get(&address)?;
         Some(&self.entries[at])
     }
-    /// The rows of the Surfaces showing `resource`, in row order.
     pub fn showing(&self, resource: Uuid) -> impl Iterator<Item = &IndexRow> {
         let rows = self.index().showing.get(&resource);
         rows.into_iter().flatten().map(|&i| &self.entries[i])
@@ -271,7 +235,6 @@ impl<B: Backend> AddressableGraphStore<B> {
         };
         Ok((generation, catalog, size))
     }
-    /// The record `row` names, decoded as its catalog's `version` wrote it.
     pub(super) async fn node(&self, row: &IndexRow, version: u8) -> Result<StoredNode, StoreError> {
         let key = self.record_key(row.address, &row.hash);
         let bytes = self.required(&key).await?;

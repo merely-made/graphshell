@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bounded Moot composition proof. Build the guest with wasm32-wasip2, then:
-//! `cargo run -p mere-moot --example capsule-library -- run <component.wasm> <empty-root>`.
-//! Run the browser build script against `<root>/site` afterward. The native
-//! host is headless; the browser host is an example, not Graphshell integration.
 #[path = "capsule-library/model.rs"]
 mod model;
 #[path = "capsule-library/native.rs"]
@@ -261,8 +251,6 @@ async fn publish(root: &Path, component_path: &Path) -> Result<(), AnyError> {
         shares.push(receipt.operation);
         ids.push(id);
     }
-    // Select Alice v1 and Bob, then replace only the collection's Alice ref.
-    // The old signed pack, payload and original Shared operation remain retained.
     for (index, included) in [(0, true), (1, true), (0, false), (2, true)] {
         let heads = source
             .authorized_collection(COLLECTION, now_ms())
@@ -334,8 +322,6 @@ async fn publish(root: &Path, component_path: &Path) -> Result<(), AnyError> {
         )
         .await?;
     let (_, mut records) = read_plain_drop(Cursor::new(&metadata), DropLimits::default())?;
-    // export_plain_drop includes lane evidence blobs. Capsule/app payloads are
-    // supplied explicitly, and absent from the separately served index drop.
     for (blob_hash, bytes) in blobs {
         records.push(DropRecord::BlobChunk {
             blob_hash,
@@ -483,8 +469,6 @@ async fn retain(root: &Path, index_only: bool) -> Result<(), AnyError> {
             "index participant fetched full drop",
         )?;
     } else {
-        // Signed Standing records the distinct hosting undertaking. Full
-        // production hosting bounds remain outside this proof's wire grammar.
         receiving
             .record_standing_authorized_for_identity(
                 &owner,
@@ -638,8 +622,6 @@ async fn project(root: &Path) -> Result<(), AnyError> {
     )?;
     let component = &blobs[app_part.blob.0.as_bytes()];
     fs::write(site.join("library.wasm"), component)?;
-    // Installation binds verified code to a local participant key. Artifact
-    // revisions and keyholder identity are separate, as in Servitor's model.
     let native = native::run(
         component,
         entries.clone(),

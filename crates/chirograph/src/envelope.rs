@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The projection wire's envelope (engine split D181, D207 to D210).
-//!
-//! A keyframe or a diff crosses a carrier as one CBOR map: a version,
-//! the payload's kind, its required identity (the engine revision or a
-//! declared no-engine marker, the projection epoch and revision), the payload
-//! as embedded canonical CBOR,
-//! and a domain-separated BLAKE3 over all of it. `wire/projection.cddl` is
-//! the schema and `wire/vectors/` pins the bytes. Signing stays with each
-//! carrier.
-
 use std::fmt;
 
 use cbor_core::{DecodeOptions, Value};
@@ -22,10 +6,8 @@ use serde::de::DeserializeOwned;
 
 use crate::{EngineRevision, ProjectionDiff, ProjectionSnapshot, Revision, SceneEpoch};
 
-/// The envelope version this build writes and the only one it reads.
 pub const ENVELOPE_VERSION: u64 = 1;
 
-/// The BLAKE3 key-derivation context the digest is computed under.
 pub const ENVELOPE_DOMAIN: &str = "graphshell projection envelope v1";
 
 const VERSION: &str = "version";
@@ -37,7 +19,6 @@ const PAYLOAD: &str = "payload";
 const DIGEST: &str = "digest";
 const FIELDS: [&str; 7] = [VERSION, KIND, ENGINE, EPOCH, REVISION, PAYLOAD, DIGEST];
 
-/// What an envelope carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnvelopeKind {
     Keyframe,
@@ -59,24 +40,16 @@ impl EnvelopeKind {
     }
 }
 
-/// The identity an envelope binds its payload to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnvelopeIdentity {
-    /// `None` is the declared no-engine marker, written as `null`: a
-    /// projection no engine backs. The field itself is never omitted (D217).
     pub engine: Option<EngineRevision>,
     pub epoch: SceneEpoch,
     pub revision: Revision,
 }
 
-/// A payload that travels in the envelope and states its own identity.
 pub trait Enveloped: Serialize + DeserializeOwned {
     const KIND: EnvelopeKind;
 
-    /// # Errors
-    ///
-    /// [`EnvelopeError::MissingIdentity`] when the payload's identity is
-    /// incomplete.
     fn identity(&self) -> Result<EnvelopeIdentity, EnvelopeError>;
 }
 
@@ -92,8 +65,6 @@ impl Enveloped for ProjectionSnapshot {
     }
 }
 
-/// A diff names both its base and target engine revisions or neither; the
-/// header carries the target and the digest binds the base inside the payload.
 impl Enveloped for ProjectionDiff {
     const KIND: EnvelopeKind = EnvelopeKind::Diff;
 
@@ -111,25 +82,16 @@ impl Enveloped for ProjectionDiff {
     }
 }
 
-/// Why an envelope was not written or not accepted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EnvelopeError {
-    /// Bytes that decode but are not in deterministic form (RFC 8949 section 4.2.1).
     NonCanonical(String),
-    /// Bytes that are not one well-formed CBOR item of the envelope's shape.
     Malformed(String),
     UnknownVersion(u64),
-    /// A kind this build does not know, or not the one asked for.
     Kind(String),
-    /// The engine revision, epoch or revision is absent, from the header or
-    /// from the payload.
     MissingIdentity(&'static str),
-    /// A field the schema does not name.
     UnknownField(String),
     DigestMismatch,
-    /// The header's identity is not the payload's own.
     IdentityMismatch,
-    /// The payload did not encode or decode as its type.
     Payload(String),
 }
 
@@ -160,11 +122,6 @@ fn decode_strict(bytes: &[u8]) -> Result<Value<'_>, EnvelopeError> {
         })
 }
 
-/// Encode a payload as its canonical CBOR, the bytes the envelope embeds.
-///
-/// # Errors
-///
-/// [`EnvelopeError::Payload`] when the value does not serialize.
 pub fn payload_bytes<P: Serialize>(payload: &P) -> Result<Vec<u8>, EnvelopeError> {
     Value::serialized(payload)
         .map(|value| value.encode())
@@ -179,12 +136,6 @@ fn digest_of(unsigned: &Value<'_>) -> [u8; 32] {
     *hasher.finalize().as_bytes()
 }
 
-/// Seal a payload in an envelope.
-///
-/// # Errors
-///
-/// [`EnvelopeError::MissingIdentity`] for a diff that names only one of its
-/// engine revisions, or [`EnvelopeError::Payload`] when it does not serialize.
 pub fn seal<P: Enveloped>(payload: &P) -> Result<Vec<u8>, EnvelopeError> {
     let identity = payload.identity()?;
     let engine = Value::serialized(&identity.engine)
@@ -202,17 +153,10 @@ pub fn seal<P: Enveloped>(payload: &P) -> Result<Vec<u8>, EnvelopeError> {
     Ok(envelope.encode())
 }
 
-/// Open an envelope holding a `P`.
-///
-/// # Errors
-///
-/// Every refusal [`Envelope::read`] makes, a kind other than `P`'s, a
-/// payload that does not decode, or a header that is not the payload's own.
 pub fn open<P: Enveloped>(bytes: &[u8]) -> Result<P, EnvelopeError> {
     Envelope::read(bytes)?.payload()
 }
 
-/// An envelope whose digest verified, with its payload still encoded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Envelope<'a> {
     pub kind: EnvelopeKind,
@@ -221,13 +165,6 @@ pub struct Envelope<'a> {
 }
 
 impl<'a> Envelope<'a> {
-    /// Read and verify an envelope's header without decoding its payload.
-    ///
-    /// # Errors
-    ///
-    /// Non-canonical or malformed bytes, an unknown version or kind, a field
-    /// the schema does not name, a missing identity, or a digest that does
-    /// not match.
     pub fn read(bytes: &'a [u8]) -> Result<Self, EnvelopeError> {
         let mut envelope = decode_strict(bytes)?;
         let map = envelope
@@ -280,17 +217,10 @@ impl<'a> Envelope<'a> {
         })
     }
 
-    /// The payload's canonical CBOR, as embedded.
     pub fn payload_bytes(&self) -> &'a [u8] {
         self.payload
     }
 
-    /// Decode the payload as a `P` and check that it is what the header says.
-    ///
-    /// # Errors
-    ///
-    /// A kind other than `P`'s, payload bytes that are not canonical or not
-    /// a `P`, or a payload whose own identity differs from the header's.
     pub fn payload<P: Enveloped>(&self) -> Result<P, EnvelopeError> {
         if self.kind != P::KIND {
             return Err(EnvelopeError::Kind(self.kind.name().to_string()));

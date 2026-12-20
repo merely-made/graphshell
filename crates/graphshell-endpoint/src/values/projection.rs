@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! [`projections`](super::projections) and chirograph's own types.
-//!
-//! A request or reply that names its session in chirograph has no conversion here: the
-//! WIT resource holds the session, so the carrier and the server put it back.
-
 use std::collections::BTreeSet;
 
 use chirograph as d;

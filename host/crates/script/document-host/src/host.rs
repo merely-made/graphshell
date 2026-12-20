@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! ScriptHost store data + wasmtime host-trait impls and linker setup.
-
 use std::time::Duration;
 
 use guest_sandbox::Waits;
@@ -13,39 +5,19 @@ use wasmtime::component::{Accessor, HasSelf};
 
 use super::*;
 
-/// What this host keeps for one instance: the live DOM, its host-side revision and the
-/// network backend with its bounds.
 pub struct ScriptHost {
     pub(crate) dom: ScriptedDom,
     pub(crate) revision: u64,
-    /// The injected network backend for `net.fetch` (§11.7-7). `None` = no backend
-    /// (a `net.fetch` call returns an error); set by [`DocumentScript::attach`].
     pub(crate) fetcher: Option<std::sync::Arc<dyn NetFetcher>>,
-    /// The origin allowlist this instance's `net.fetch` may reach (§E1 origin-scoped
-    /// net): exact hosts or `*.suffix` globs. Empty = reach nothing (a net-granted
-    /// script with no declared origins is denied every fetch). The host enforces this
-    /// at the `net.fetch` boundary *before* the backend runs, so `net` means "may
-    /// reach these origins", not "open internet". Set by [`DocumentScript::attach`].
     pub(crate) net_origins: Vec<String>,
-    /// `net.fetch` calls made in the current turn (§A6), reset to 0 at each turn start.
     pub(crate) fetches_this_turn: u32,
-    /// The per-turn `net.fetch` cap; a call past it is refused. Set from `Quota` at
-    /// [`DocumentScript::attach`]; [`new_host`] seeds the default for the turn drivers.
     pub(crate) max_fetches_per_turn: u32,
-    /// How long one fetch may take, from `Quota`.
     pub(crate) fetch_wait: Duration,
-    /// The store's account of the time its turns stand still for a fetch.
     pub(crate) waits: Waits,
 }
 
 impl crate::mere::script::net::Host for ScriptHost {}
 
-/// `net.fetch(request)` (§11.7-7), a WIT async function: the store is not held while the
-/// backend works, so the script may compute or open another fetch meanwhile. The backend
-/// (netfetcher for http(s), errand for smolweb) is the embedder's. Linked only under
-/// the `net` grant, and gated here to the instance's origin allowlist (§E1): `net`
-/// means "may reach these origins", so a cross-origin URL is refused before the
-/// backend runs (closes the credentialed-SSRF / cross-origin-exfil channel).
 impl<T: Send + 'static> crate::mere::script::net::HostWithStore<T> for HasSelf<ScriptHost> {
     async fn fetch(
         accessor: &Accessor<T, Self>,
@@ -65,10 +37,7 @@ impl<T: Send + 'static> crate::mere::script::net::HostWithStore<T> for HasSelf<S
 }
 
 impl ScriptHost {
-    /// Every check a request passes before the backend sees it.
     fn begin_fetch(&mut self, url: String) -> Result<(Fetching, Waits, Duration), String> {
-        // Per-turn rate cap first (§A6): bound how many fetches one turn can issue, so
-        // a granted script cannot flood egress in a loop. Reset each turn.
         if self.fetches_this_turn >= self.max_fetches_per_turn {
             return Err(format!(
                 "net.fetch: per-turn request limit reached ({})",
@@ -76,11 +45,6 @@ impl ScriptHost {
             ));
         }
         self.fetches_this_turn += 1;
-        // Origin gate: the script may only reach its granted origins (default
-        // same-origin), so a granted `net` cannot exfiltrate to or read an arbitrary
-        // third-party host. Enforced before the backend is even consulted.
-        // The check and the backend both get the parser's serialization, so they cannot read
-        // two hosts out of one string.
         let url = match url::Url::parse(&url) {
             Ok(parsed) if parsed.host_str().is_some() => String::from(parsed),
             Ok(_) => return Err(format!("net.fetch: {url} names no host")),
@@ -91,7 +55,6 @@ impl ScriptHost {
                 "net.fetch: {url} is outside this script's net origins"
             ));
         }
-        // Uncredentialed by contract (D8): a URL carrying userinfo never reaches the backend.
         if url_carries_credentials(&url) {
             return Err("net.fetch: URLs carrying credentials are refused".to_string());
         }
@@ -103,8 +66,6 @@ impl ScriptHost {
     }
 }
 
-/// The `inspect` capability: the guest calls this back during a turn to pull a
-/// (scoped) copied snapshot of the live DOM. Only nodes in the view are nameable.
 impl crate::mere::script::document_host::Host for ScriptHost {
     async fn inspect(
         &mut self,
@@ -118,19 +79,13 @@ impl crate::mere::script::document_host::Host for ScriptHost {
     }
 }
 
-/// The result of driving a sequence of turns.
 pub struct TurnLog {
-    /// One human-readable line per turn (applied / rejected / declined).
     pub outcomes: Vec<String>,
-    /// The guest's captured `log` output.
     pub guest_logs: Vec<String>,
-    /// The final document, document order: `(id, kind, text)`.
     pub final_rows: Vec<(u64, String, String)>,
-    /// The final revision.
     pub final_revision: u64,
 }
 
-/// This host's state over `dom` at revision 0, with no network backend.
 pub(crate) fn new_host(dom: ScriptedDom) -> ScriptHost {
     ScriptHost {
         dom,
@@ -144,10 +99,6 @@ pub(crate) fn new_host(dom: ScriptedDom) -> ScriptHost {
     }
 }
 
-/// Instantiate the `document-core` component at `component_path` over a seeded
-/// live `ScriptedDom`, `activate` it, drive `(kind, payload)` turns applying each
-/// returned batch against the live DOM + revision, `deactivate`, and report.
-/// Async because exports are invoked via `call_async`.
 pub async fn run_turns(component_path: &Path, turns: &[(&str, &str)]) -> wasmtime::Result<TurnLog> {
     let engine = guarded_engine()?;
     let (mut store, bindings) = build_instance(

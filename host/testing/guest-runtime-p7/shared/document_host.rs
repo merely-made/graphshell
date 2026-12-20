@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The document guest's host (guest runtime plan, P7): the `document-core`
-//! bindings, a fixture document, the fetch rules of `document-host` (its
-//! `net.rs` compiled from the same file) and the three native guards: a fuel
-//! limit, an epoch deadline and a `StoreLimits` memory cap. One call to
-//! `run_turn` is what `document-host`'s `run_guarded` is: a fresh store, the
-//! guest activated, one event delivered.
-//!
-//! The document is a fixture, not Genet's DOM (P1 Findings 13): the native
-//! test page `<body><p>Hello</p></body>` as a plain tree. A guard run needs
-//! only `inspect` and the batch's outcome, so the fixture applies the four
-//! mutations by the rules of `dom_view::apply` and nothing more.
-
 use wasmtime::component::{Component, HasSelf, Linker};
 use wasmtime::{Engine, ResourceLimiter, Store, StoreLimits, StoreLimitsBuilder};
 
@@ -26,14 +8,11 @@ wasmtime::component::bindgen!({
 
 use mere::script::document::{DocumentQuery, DocumentView, Mutation, ViewNode};
 
-// The native fetch rules, from the same file `document-host` uses.
 #[path = "../../../crates/script/document-host/src/net.rs"]
 #[allow(dead_code)]
 mod net;
 use net::host_in_origins;
 
-/// The change-detection token of `content_hash` in `document-host`'s
-/// `src/lib.rs`: FNV-1a over kind, 0, text.
 fn content_hash(kind: &str, text: &str) -> u64 {
     const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
     const PRIME: u64 = 0x0100_0000_01b3;
@@ -51,7 +30,6 @@ struct Node {
     text: String,
 }
 
-/// The fixture document: nodes in document order, with a revision.
 pub struct Document {
     nodes: Vec<Node>,
     next_id: u64,
@@ -59,7 +37,6 @@ pub struct Document {
 }
 
 impl Document {
-    /// `<body><p>Hello</p></body>`, as the native tests' `page()`.
     pub fn page() -> Self {
         let mut doc = Document {
             nodes: Vec::new(),
@@ -85,7 +62,6 @@ impl Document {
         id
     }
 
-    /// The text of every text node, joined by commas.
     pub fn texts(&self) -> String {
         let texts: Vec<&str> = self
             .nodes
@@ -136,9 +112,6 @@ impl Document {
         }
     }
 
-    /// `dom_view::apply` for the cases a guard run reaches: a stale revision is
-    /// a conflict, an unknown node rejects the batch, an empty batch leaves the
-    /// revision alone, otherwise every change applies and the revision advances.
     fn apply(&mut self, expected: u64, changes: &[Mutation]) -> Applied {
         if expected != self.revision {
             return Applied::Conflict(self.revision);
@@ -200,7 +173,6 @@ impl Document {
     }
 }
 
-/// How the fixture document took a batch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Applied {
     Applied(u64),
@@ -208,17 +180,11 @@ pub enum Applied {
     UnknownNode(u64),
 }
 
-/// What guards a turn runs under. `None` leaves a guard off.
 #[derive(Debug, Clone)]
 pub struct Limits {
-    /// Wasmtime fuel for the whole turn (activate and the event).
     pub fuel: Option<u64>,
-    /// Epochs the turn may see before its deadline. Needs something to tick.
     pub epoch_deadline: Option<u64>,
-    /// Tick the engine's epoch on every Nth host import call (0 = never). One
-    /// thread has no watchdog, so the host's own imports are the only clock.
     pub tick_every_imports: u64,
-    /// A `StoreLimits` cap on linear memory, in bytes.
     pub memory_cap: Option<usize>,
     pub origins: Vec<String>,
     pub max_fetches_per_turn: u32,
@@ -237,8 +203,6 @@ impl Default for Limits {
     }
 }
 
-/// `StoreLimits` with a record of what it did: the largest memory it allowed
-/// and how many growths it denied. The cap itself is `StoreLimits`'.
 struct Watched {
     inner: StoreLimits,
     peak_bytes: usize,
@@ -271,7 +235,6 @@ impl ResourceLimiter for Watched {
     }
 }
 
-/// The store data of one script.
 pub struct ScriptHost {
     pub doc: Document,
     pub logs: Vec<String>,
@@ -285,7 +248,6 @@ pub struct ScriptHost {
 }
 
 impl ScriptHost {
-    /// Counts an import call and ticks the epoch every Nth.
     fn imported(&mut self) {
         self.import_calls += 1;
         if self.tick_every != 0 && self.import_calls % self.tick_every == 0 {
@@ -313,8 +275,6 @@ impl mere::script::caps::Host for ScriptHost {
 }
 
 impl mere::script::net::Host for ScriptHost {
-    // The per-turn count first, then the origin, then the echo fetcher, in
-    // `document-host`'s order and words.
     fn fetch(
         &mut self,
         req: mere::script::net::Request,
@@ -348,33 +308,23 @@ impl mere::script::document_host::Host for ScriptHost {
     }
 }
 
-/// How a turn ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// The guest returned a batch and the document took it.
     Applied(u64),
-    /// The guest returned a batch the document refused.
     Rejected(Applied),
-    /// The guest returned a turn error (its own refusal, such as a fetch).
     Refused(String),
-    /// The turn trapped: fuel, an epoch deadline, a memory cap or the guest.
     Trapped(String),
 }
 
 pub struct Turn {
     pub outcome: Outcome,
-    /// Fuel left when the turn ended, when fuel was on.
     pub fuel_left: Option<u64>,
-    /// The largest linear memory the limiter allowed, in bytes.
     pub memory_peak_bytes: usize,
-    /// Growths the `StoreLimits` cap denied.
     pub growths_denied: u32,
     pub text: String,
     pub revision: u64,
 }
 
-/// The linker for the document guests, with the WASI stubs, and the stubs'
-/// output (the guest's standard error).
 pub fn linker(engine: &Engine) -> wasmtime::Result<(Linker<ScriptHost>, crate::stubs::StubOutput)> {
     let mut linker = Linker::new(engine);
     let output = crate::stubs::add_wasi_stubs(&mut linker)?;
@@ -388,9 +338,6 @@ pub fn linker(engine: &Engine) -> wasmtime::Result<(Linker<ScriptHost>, crate::s
     Ok((linker, output))
 }
 
-/// A script that is attached: its store and guest persist across turns, as a
-/// `DocumentScript` does. A trap ends it, as natively: the instance is not
-/// entered again.
 pub struct Script {
     store: Store<ScriptHost>,
     guest: DocumentCore,
@@ -398,11 +345,9 @@ pub struct Script {
     ended: bool,
 }
 
-/// What "no fuel limit" and "no epoch deadline" mean: budgets no turn reaches.
 const UNLIMITED_FUEL: u64 = i64::MAX as u64;
 const UNLIMITED_EPOCHS: u64 = u64::MAX / 2;
 
-/// A turn that ended in a trap.
 fn trapped(error: &wasmtime::Error) -> Outcome {
     Outcome::Trapped(match error.downcast_ref::<wasmtime::Trap>() {
         Some(trap) => trap.to_string(),
@@ -411,9 +356,6 @@ fn trapped(error: &wasmtime::Error) -> Outcome {
 }
 
 impl Script {
-    /// A fresh store under `limits`, the guest instantiated and activated.
-    /// Fuel and epochs are always compiled in (`config::guarded`): "off" is a
-    /// budget no turn reaches.
     pub fn attach(
         engine: &Engine,
         linker: &Linker<ScriptHost>,
@@ -454,13 +396,10 @@ impl Script {
         })
     }
 
-    /// The fuel each turn is given, when fuel is limited.
     pub fn fuel_limit(&self) -> Option<u64> {
         self.limits.fuel
     }
 
-    /// Delivers one event under a fresh per-turn budget (fuel, epoch deadline
-    /// and fetch count), and applies the batch the guest returns.
     pub fn deliver(&mut self, kind: &str, payload: &str) -> Turn {
         let fuel = self.limits.fuel.unwrap_or(UNLIMITED_FUEL);
         let outcome = if self.ended {
@@ -508,8 +447,6 @@ impl Script {
     }
 }
 
-/// One turn, as `run_guarded` runs it: attach under `limits`, then deliver
-/// `kind` with `payload`. A trap while attaching is reported as a trapped turn.
 pub fn run_turn(
     engine: &Engine,
     linker: &Linker<ScriptHost>,

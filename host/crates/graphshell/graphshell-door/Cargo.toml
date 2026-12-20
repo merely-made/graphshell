@@ -10,22 +10,13 @@ publish = false
 
 [features]
 default = []
-# The projection client and carrier over the application connection, and the
-# endpoint that forwards over it.
 projection-door = ["dep:ostiary", "ostiary/native", "dep:serde_json", "dep:tokio"]
-# Portable messages for the application projection provider route.
 projection-offer = ["dep:ostiary", "dep:serde", "dep:serde_json"]
-# The client and wire of the resident's blob custody route (cycle breaks P2a).
 blob-door = ["projection-door", "dep:serde", "dep:sceno"]
-# `DoorBlobSource`: a Murm `BlobSource` over a blob door session, so a supervised
-# application that holds no store serves verified streams (cycle breaks P2 step 3).
 blob-serve = ["blob-door", "dep:transport", "dep:async-trait", "dep:bytes"]
-# The native runner for a projection offer.
 projection-provider = ["projection-offer", "ostiary/native", "dep:tokio"]
-# The Graphshell application's identity: the persona in use, as djinn releases it.
 profile = ["dep:ostiary", "ostiary/native", "dep:castellan-client", "castellan-client/client", "dep:dramatis", "dep:insigne", "dep:personae"]
 
-# Graphshell's declaration on the door hello (moved from the app, engine split S1).
 declaration = ["dep:ostiary"]
 
 [dependencies]
@@ -48,7 +39,6 @@ personae = { workspace = true, optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["io-util", "macros", "rt", "rt-multi-thread", "time"] }
-# The app-door wire tests read the frame and build a keyframe.
 cbor-core.workspace = true
 sceno.workspace = true
 

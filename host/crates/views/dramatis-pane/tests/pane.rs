@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The pane as a host renders it: retained views, layout, focus and intent
-//! routing, with the same expectations the Dramatis window's tests held.
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -103,7 +95,6 @@ impl Rig {
     fn sent(&self) -> Vec<Request> {
         self.fake.sent.borrow().clone()
     }
-    /// What the host does on the worker's wake: take the reply and redraw.
     fn answer(&mut self, snapshot: Option<Snapshot>, notice: &str) {
         self.fake.replies.borrow_mut().push((
             Reply {
@@ -267,8 +258,6 @@ fn authentication_can_retry_after_a_presented_busy_state_and_cancellation() {
     let change = r.button("Change passphrase");
     assert!(r.h.click_on(&change));
     assert!(r.h.state().pane.busy());
-    // While Djinn is at its prompt the control stays but is disabled and out
-    // of the keyboard order: a second press queues nothing.
     r.h.layout_at(860.0, 720.0);
     r.h.click_on(&change);
     assert_eq!(r.sent().len(), 1);

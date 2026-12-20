@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -58,7 +52,6 @@ fn attach_manual_creates_sibling() {
         },
     });
 
-    // 3 should be sibling of 2 (child of 1)
     assert_eq!(tree.parent_of(&3), Some(&1));
 }
 
@@ -193,7 +186,6 @@ fn detach_non_recursive_reparents_children() {
 
     assert_eq!(tree.member_count(), 2);
     assert!(!tree.contains(&2));
-    // 3 should have been reparented to 1
     assert!(tree.contains(&3));
 }
 
@@ -227,15 +219,12 @@ fn cycle_focus_wraps() {
     tree.apply(NavAction::ToggleExpand(1));
     tree.apply(NavAction::ToggleExpand(2));
 
-    // Select first
     tree.apply(NavAction::Select(1));
     assert_eq!(tree.active(), Some(&1));
 
-    // Cycle next
     tree.apply(NavAction::CycleFocus(FocusDirection::Next));
     assert_eq!(tree.active(), Some(&2));
 
-    // Cycle next wraps to first
     tree.apply(NavAction::CycleFocus(FocusDirection::Next));
     assert_eq!(tree.active(), Some(&1));
 }
@@ -314,14 +303,12 @@ fn reparent_rejects_cycle_via_nav() {
         },
     });
 
-    // Try to reparent 1 under 3 — would create 1→2→3→1 cycle
     let result = tree.apply(NavAction::Reparent {
         member: 1,
         new_parent: 3,
     });
     assert!(!result.structure_changed);
 
-    // Tree should be unchanged
     assert_eq!(tree.topology().roots(), &[1]);
     assert_eq!(tree.parent_of(&2), Some(&1));
     assert_eq!(tree.parent_of(&3), Some(&2));
@@ -341,7 +328,6 @@ fn duplicate_attach_is_noop() {
         provenance: Provenance::Anchor,
     });
 
-    // Should be a no-op
     assert!(!result.structure_changed);
     assert_eq!(tree.member_count(), 1);
     tree.topology().assert_invariants();
@@ -351,7 +337,6 @@ fn duplicate_attach_is_noop() {
 fn actions_on_nonexistent_member_are_noop() {
     let mut tree = GraphTree::<u64>::new(LayoutMode::TreeStyleTabs, ProjectionLens::Traversal);
 
-    // All of these should be no-ops on an empty tree
     let r = tree.apply(NavAction::Select(99));
     assert!(!r.session_changed);
     let r = tree.apply(NavAction::Activate(99));
@@ -371,5 +356,3 @@ fn actions_on_nonexistent_member_are_noop() {
     });
     assert!(!r.structure_changed);
 }
-
-// --- Layout tests ---

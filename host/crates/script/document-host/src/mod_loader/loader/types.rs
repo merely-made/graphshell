@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::path::PathBuf;
 
 use hest::EffectClass;
@@ -15,8 +9,6 @@ use super::contributes::Contribution;
 pub enum ModType {
     Native,
     Wasm,
-    /// A Lua command pack (command packs D1): commands only, admitted by
-    /// [`super::lua_pack`].
     Lua,
 }
 
@@ -39,8 +31,6 @@ pub enum ModCapability {
     Exec,
 }
 
-/// What a pack may have run: whole effect classes, named host command ids,
-/// or both (command packs D2). A class grant covers later commands in it (D3).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grants {
     #[serde(default)]
@@ -54,23 +44,11 @@ pub struct ModManifest {
     pub mod_id: String,
     pub display_name: String,
     pub mod_type: ModType,
-    /// Dependency names other mods can require (`ProtocolRegistry`).
     pub provides: Vec<String>,
-    /// Dependency names this mod needs, matched against `provides`.
     pub requires: Vec<String>,
-    /// What this mod adds to the GUI, by kind and id. Defaults empty; set by
-    /// the manifest reader or [`ModManifest::with_contributes`], not
-    /// [`ModManifest::new`]. Activation is checked against it.
     pub contributes: Vec<Contribution>,
     pub capabilities: Vec<ModCapability>,
-    /// Origin globs this mod's wasm binds as a DocumentScript (the "installed
-    /// extension" auto-attach form). Empty = not a document-script mod. When
-    /// non-empty, the mod's `module_path` is the component a host attaches over a
-    /// page whose origin matches one of these globs (exact host or `*.suffix`).
-    /// Defaults empty; set by the manifest reader, not [`ModManifest::new`].
     pub document_script_origins: Vec<String>,
-    /// Effect classes and host command ids a Lua pack may have run. Empty for
-    /// every other mod type.
     pub grants: Grants,
 }
 
@@ -178,9 +156,6 @@ impl ModActivationError {
         }
     }
 
-    /// The mod registered `record`, which its manifest's `contributes` does
-    /// not declare. `applied_records` are everything it registered, for
-    /// rollback.
     pub fn undeclared(
         mod_id: &str,
         record: ModExtensionRecord,
@@ -197,7 +172,6 @@ impl ModActivationError {
         &self.reason
     }
 
-    /// The record that broke the manifest's declaration, if that was the cause.
     pub fn undeclared_record(&self) -> Option<&ModExtensionRecord> {
         self.undeclared.as_ref()
     }

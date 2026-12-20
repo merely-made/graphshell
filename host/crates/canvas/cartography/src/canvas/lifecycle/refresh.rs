@@ -1,25 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Canvas {
-    /// Apply a structural mutation to the session graph and reconcile every derived
-    /// view, so externally-ingested nodes/edges (e.g. a linked-data merge) join the
-    /// spatial field. Kernel structural/membership changes require reconciliation
-    /// even when `mutate` reports false. On a reported or observed change,
-    /// the newly-added nodes are fanned out around the current selection (they are
-    /// minted at the origin, which the force sim must not stack), and the settle
-    /// restarts. Returns whether the graph changed.
-    ///
-    /// canvas-host stays free of the linked-data bridge: the host passes the merge
-    /// in as a closure over [`Graph`].
     pub fn ingest_graph<F: FnOnce(&mut Graph) -> bool>(&mut self, mutate: F) -> bool {
-        // A reused graph slot is not the same live member. The kernel authors
-        // these witnesses during each mutation, including within this closure.
         let before: std::collections::HashMap<_, _> = self
             .graph
             .nodes()
@@ -68,10 +50,6 @@ impl Canvas {
         true
     }
 
-    /// Install returned owner data when its physical topology is unchanged.
-    /// Refuse additions, removals or changed projected relations before mutation;
-    /// the caller uses structural ingest for those. Like recorded metadata
-    /// refresh, this rebuilds derived data without restarting the settled layout.
     pub fn refresh_same_topology_graph(&mut self, source: &Graph) -> Result<(), String> {
         if self.graph.node_count() != source.node_count()
             || self.graph.nodes().any(|(key, node)| {
@@ -97,12 +75,10 @@ impl Canvas {
         Ok(())
     }
 
-    /// Refresh runtime cache and known coverage independently of geometry.
     pub fn refresh_semantic_context(&mut self, source: &Graph) {
         self.graph.copy_semantic_context_from(source);
     }
 
-    /// Refresh exact hosted content without restarting layout or physics.
     pub fn refresh_recorded_metadata(
         &mut self,
         deltas: &[kernel::graph::CapturedDelta],
@@ -204,9 +180,6 @@ impl Canvas {
             .validate_active_resource_assertion_handles()
             .map_err(|error| error.to_string())?;
         let actual = scratch.to_snapshot();
-        // The snapshot keeps Resource records, and the parallel edges of one
-        // pair, in the order they were added; the shown bindings are already
-        // in Surface id order.
         let content = |snapshot: &kernel::persistence::GraphSnapshot| {
             let mut records: Vec<_> = snapshot
                 .resources

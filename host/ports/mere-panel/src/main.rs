@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use cambium::{TitleBarSlot, button, el};
 use cambium_genet_winit_host::{
     HostHooks, HostOptions, Init, WindowCommands, desktop_window, inert_hooks,

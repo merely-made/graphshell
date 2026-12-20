@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `IndexedDataset::refresh` from captured edits against a fresh `for_graph`.
-
 use std::sync::{Arc, Mutex};
 
 use crate::graph::apply::{
@@ -55,8 +47,6 @@ fn rows(dataset: &IndexedDataset, query: &str, view: View) -> Vec<Vec<Option<Str
     rows
 }
 
-/// A containment relation, which stays in the surface graph and projects
-/// from `from`'s source with `to`'s IRI (semantic relations go to resources).
 fn surface_link(graph: &mut Graph, from: NodeKey, to: NodeKey) {
     let relation =
         crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER);
@@ -72,11 +62,9 @@ fn surface_link(graph: &mut Graph, from: NodeKey, to: NodeKey) {
     );
 }
 
-/// One random edit; an asserted statement's id joins `held`.
 fn edit(graph: &mut Graph, rng: &mut Rng, keys: &mut Vec<NodeKey>, held: &mut Vec<String>) {
     let pick = |rng: &mut Rng, keys: &[NodeKey]| keys[rng.next(keys.len())];
     match rng.next(22) {
-        // Replace the resource a surface shows with another, or clear it.
         20 | 21 => {
             let surface_id = graph.get_node(pick(rng, keys)).unwrap().id;
             let resources: Vec<_> = graph.resources.resource_nodes().map(|r| r.id()).collect();
@@ -161,8 +149,6 @@ fn edit(graph: &mut Graph, rng: &mut Rng, keys: &mut Vec<NodeKey>, held: &mut Ve
     }
 }
 
-/// Random edit sequences, each batch refreshed from its captured edits, equal
-/// a fresh `for_graph` in both views and answer the same queries.
 #[test]
 fn refreshed_datasets_match_a_fresh_build() {
     let (mut incremental, mut rebuilt, mut fallbacks) = (0, 0, 0);
@@ -243,8 +229,6 @@ fn refreshed_datasets_match_a_fresh_build() {
     assert!(fallbacks > 0, "node removals fell back: {fallbacks}");
 }
 
-/// A node's new URL renames it in its in-neighbours' containment edges and
-/// their reifiers; the refresh re-projects them instead of rebuilding.
 #[test]
 fn an_iri_change_reprojects_the_in_neighbours() {
     let mut graph = Graph::new();
@@ -261,7 +245,6 @@ fn an_iri_change_reprojects_the_in_neighbours() {
         graph_scope: GraphScope::User,
         ..Default::default()
     };
-    // A Surface edge, whose quads live in `a`'s source and name `c`'s IRI.
     surface_link(&mut graph, a, c);
     graph
         .assert_semantic_statement(a, c, spec("https://v.test/held"))
@@ -280,8 +263,6 @@ fn an_iri_change_reprojects_the_in_neighbours() {
     dataset.verify_against_fresh(&graph).unwrap();
 }
 
-/// The source split is the whole projection: indexing by source equals
-/// indexing the held and withdrawn walks.
 #[test]
 fn indexing_by_source_equals_the_whole_walk() {
     let mut rng = Rng(0x2545_F491_4F6C_DD1D);
@@ -320,8 +301,6 @@ fn indexing_by_source_equals_the_whole_walk() {
     assert_eq!(by_source.len(), whole.len());
 }
 
-/// A refresh not told of a node edit leaves the dataset wrong, which the
-/// check catches: the instrument can see a missed source.
 #[test]
 fn a_missed_source_is_caught_by_the_check() {
     let mut graph = Graph::new();
@@ -343,8 +322,6 @@ fn a_missed_source_is_caught_by_the_check() {
     assert!(dataset.verify_against_fresh(&graph).is_err());
 }
 
-/// Two nodes at one URL with one title emit the same row; retitling one must
-/// keep the row the other still emits.
 #[test]
 fn a_row_two_sources_emit_stays_until_both_drop_it() {
     let mut graph = Graph::new();

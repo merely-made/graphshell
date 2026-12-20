@@ -1,15 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `time-native <module.wasm> <expected>` runs the module under Wasmer
-//! natively and prints the median time, compile included.
-
 use std::time::Instant;
 
-/// Timing rounds; the median is printed.
 const ROUNDS: usize = 5;
 
 fn main() {

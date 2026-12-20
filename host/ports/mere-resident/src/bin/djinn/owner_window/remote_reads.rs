@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Network work must not hold the private window's event loop. Replacing a
-//! query or leaving a graph drops its task and its right to deliver a result.
 use mere_overmap::owner_window::{Focus, Frame, SearchHit};
 use mere_resident::remote_search::RemoteSearch;
 use std::sync::Arc;

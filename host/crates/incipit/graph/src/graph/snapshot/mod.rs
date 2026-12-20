@@ -1,24 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graph snapshot serialization.
-//!
-//! Originally a single `graph/snapshot.rs` (724 LOC); split per the
-//! 2026-05-11 kernel decomposition pass into three sub-modules:
-//!
-//! - [`to`] — `Graph::to_snapshot`
-//! - [`from`] — `Graph::from_snapshot`
-//!
-//! This `mod.rs` keeps the small shared pieces: the
-//! `remove_url_mapping` helper (used by both directions),
-//! [`containment_parent_url`] (used by `from_snapshot` and by graph
-//! mutators in `mod.rs`'s impl block), and the rkyv trait impls
-//! (`Archive` / `Serialize` / `Deserialize`) plus `impl Default for
-//! Graph`, all of which are short standalone items.
-
 use rkyv::{Archive, Archived, Deserialize, Place, Resolver, Serialize, rancor::Fallible};
 
 use super::Graph;
@@ -43,7 +22,6 @@ mod handle_tests;
 mod tests;
 
 impl Graph {
-    /// Map `url` to `key` in the URL index.
     pub(crate) fn add_url_mapping(&mut self, url: &str, key: NodeKey) {
         if !self.url_to_nodes.contains_key(url) {
             let keys = mere::model::Shared::new(vec![key]);
@@ -54,7 +32,6 @@ impl Graph {
     }
 
     pub(crate) fn remove_url_mapping(&mut self, url: &str, key: NodeKey) {
-        // Reads first: a persistent map copies its path on any write.
         let Some(keys) = self.url_to_nodes.get(url) else {
             return;
         };

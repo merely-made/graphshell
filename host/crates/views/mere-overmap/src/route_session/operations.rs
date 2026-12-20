@@ -1,15 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl MereRouteSession {
-    /// A panel over the route `descriptor` describes, read as `application`:
-    /// the id the host was admitted under. Its saved view is the
-    /// application's `<application>.mere` view.
     pub fn from_descriptor(
         descriptor: EndpointDescriptor,
         profile: CapabilityProfile,
@@ -84,7 +75,6 @@ impl MereRouteSession {
         result.refresh()?;
         Ok(result)
     }
-    /// The application's view of the mere that this panel keeps.
     pub fn view_name(&self) -> String {
         format!("{}.mere", self.application)
     }
@@ -147,9 +137,6 @@ impl MereRouteSession {
             .map(|(key, _)| key)
     }
 
-    /// Current actions on one exact disclosed graph record. A record key is
-    /// not an endpoint item ID; repeated appearances do not select a first
-    /// match. This uses the already admitted route, never source-name lookup.
     pub fn record_actions(
         &self,
         key: &str,
@@ -195,8 +182,6 @@ impl MereRouteSession {
         Ok((target, core.current_actions(&self.graph, *instance)?))
     }
 
-    /// A selected-record command uses the existing owner contract and exact
-    /// observed target. The owner still authorizes and enacts it.
     pub fn invoke_record_command(
         &mut self,
         key: String,
@@ -225,9 +210,6 @@ impl MereRouteSession {
     pub fn in_flight(&self) -> bool {
         self.current.is_some() || !self.tasks.is_empty() || self.driver.is_awaiting()
     }
-    /// A mounted panel may be idle or purged while its carrier is reconnecting.
-    /// Scenario waits must also hold through the transport's real admission,
-    /// before the replacement projection driver has any requests to await.
     pub fn in_flight_with_transport(&self, transport: &graphshell_client::RemoteSession) -> bool {
         self.in_flight() || transport.in_flight()
     }
@@ -253,7 +235,6 @@ impl MereRouteSession {
         if matches!(&request,MereViewRequest::Host(key) if key=="refresh") {
             return self.refresh();
         }
-        // A choice stays with this panel until Apply sends them all.
         if let MereViewRequest::Merge(MergeRequest::Choose(key, option)) = &request {
             let known = self.merge.as_ref().is_some_and(|merge| {
                 merge

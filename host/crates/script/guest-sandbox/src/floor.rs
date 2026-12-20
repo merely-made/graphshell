@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The WASI a guest's standard library is linked, without sockets.
-
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -23,17 +15,12 @@ use wasmtime_wasi::{HostMonotonicClock, HostWallClock, WasiCtx, WasiCtxBuilder, 
 
 use crate::Guest;
 
-/// Which WASI a world gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Floor {
-    /// The same inputs give the same answer: the clock is the host's tick, randomness is
-    /// seeded, and waiting traps.
     Pure,
-    /// The real clock and real randomness.
     Interactive,
 }
 
-/// The WASI interfaces both floors link, without versions.
 const FLOOR: &[&str] = &[
     "wasi:cli/environment",
     "wasi:cli/exit",
@@ -57,7 +44,6 @@ const FLOOR: &[&str] = &[
     "wasi:random/random",
 ];
 
-/// Whether the floor links the WASI interface `name` (without its version).
 #[must_use]
 pub fn offers(name: &str) -> bool {
     FLOOR.contains(&name)
@@ -68,11 +54,6 @@ impl HasData for Io {
     type Data<'a> = &'a mut ResourceTable;
 }
 
-/// Link the floor: the interfaces [`offers`] names.
-///
-/// # Errors
-///
-/// An interface is already linked.
 pub fn link_wasi<T: Send + 'static>(
     l: &mut Linker<Guest<T>>,
     floor: Floor,
@@ -81,7 +62,6 @@ pub fn link_wasi<T: Send + 'static>(
     error::add_to_linker::<_, Io>(l, |g| g.ctx().table)?;
     poll::add_to_linker::<_, Io>(l, |g| g.ctx().table)?;
     streams::add_to_linker::<_, Io>(l, |g| g.ctx().table)?;
-    // The wall clock reads the context's, which is the tick under `Pure`.
     wall_clock::add_to_linker::<_, WasiClocks>(l, |g| g.clocks())?;
     match floor {
         Floor::Pure => monotonic_clock::add_to_linker::<_, TickClock>(l, |g| g.tick_clock())?,
@@ -105,8 +85,6 @@ pub fn link_wasi<T: Send + 'static>(
     Ok(())
 }
 
-/// A clock that moves only when the host sets it: the circuit or frame tick, in
-/// nanoseconds. Zero until then.
 #[derive(Clone, Default)]
 pub(crate) struct TickClock(Arc<AtomicU64>);
 
@@ -166,7 +144,6 @@ impl monotonic_clock::Host for TickClock {
     }
 }
 
-/// A seeded generator (splitmix64): the same bytes for the same seed on every device.
 struct Seeded(u64);
 
 impl rand::TryRng for Seeded {
@@ -191,10 +168,8 @@ impl rand::TryRng for Seeded {
     }
 }
 
-/// The seed until the host sets one. Any fixed value serves: every device uses the same.
 pub(crate) const SEED: u64 = 0x6d65_7265_0001;
 
-/// The context behind a floor: no preopens, arguments, environment, network or stdio.
 pub(crate) fn context(floor: Floor, clock: &TickClock, seed: u64) -> WasiCtx {
     let mut builder = WasiCtxBuilder::new();
     if floor == Floor::Pure {

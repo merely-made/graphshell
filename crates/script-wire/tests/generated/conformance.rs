@@ -17,7 +17,6 @@ impl Wire for Color {
         })
     }
 }
-/// A set of `perms` flags; bit `i` is the `i`th flag.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Perms(pub u64);
 impl Perms {
@@ -72,7 +71,6 @@ impl Wire for Numbers {
         })
     }
 }
-/// A `token` handle: opaque bytes the provider minted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Token(pub Vec<u8>);
 impl Wire for Token {
@@ -192,14 +190,12 @@ impl Wire for Bag {
         })
     }
 }
-/// A `handle` handle: opaque bytes the provider minted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Handle(pub Vec<u8>);
 impl Wire for Handle {
     fn put(&self, out: &mut Vec<u8>) { self.0.put(out) }
     fn take(input: &mut &[u8]) -> std::io::Result<Self> { Ok(Self(Wire::take(input)?)) }
 }
-/// The provider side.
 pub trait Handler {
     fn handle_new(&mut self, seed: u32) -> Handle;
     fn handle_make(&mut self, name: String) -> Handle;
@@ -208,7 +204,6 @@ pub trait Handler {
     fn r#type(&mut self, r#loop: u32) -> Result<Handle, Shape>;
     fn drop_handle(&mut self, this: Handle);
 }
-/// Answer one request frame: the call's name, then its arguments.
 pub fn dispatch<H: Handler>(handler: &mut H, mut frame: &[u8]) -> std::io::Result<Vec<u8>> {
     let input = &mut frame;
     let mut out = Vec::new();
@@ -240,7 +235,6 @@ pub fn dispatch<H: Handler>(handler: &mut H, mut frame: &[u8]) -> std::io::Resul
     if !input.is_empty() { return Err(bad("trailing bytes".into())); }
     Ok(out)
 }
-/// The consumer side: one blocking call per function.
 pub struct Client<T: Transport>(pub T);
 impl<T: Transport> Client<T> {
     pub fn handle_new(&mut self, seed: u32) -> std::io::Result<Handle> {

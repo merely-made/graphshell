@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::door::app_broker::AppEndpointCatalog;
 use chirograph::{IntentInvocation, IntentResult, ProjectionSession, ResourceRequest};
@@ -55,9 +52,6 @@ async fn paired_review_crosses_listed_devices_and_reopens_without_the_origin() {
     let left_device = ListedDevice::open(left_custody.clone(), left_wallet.clone(), GRAPH).unwrap();
     let right_device =
         ListedDevice::open(right_custody.clone(), right_wallet.clone(), GRAPH).unwrap();
-    // As in device enrollment, both signed device documents stand under
-    // one later persona document listing both devices. Independently
-    // created single-device persona documents would be competing lists.
     use insigne::document::persona::PersonaDocument;
     let left_document =
         PersonaDocument::parse_signed(&left_device.documents().unwrap().persona).unwrap();

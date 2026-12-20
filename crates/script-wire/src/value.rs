@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! wRPC's value encoding (capability door D15) for the synchronous Component
-//! Model types.
-
 use std::io;
 
 pub trait Wire: Sized {
@@ -14,7 +5,6 @@ pub trait Wire: Sized {
     fn take(input: &mut &[u8]) -> io::Result<Self>;
 }
 
-/// A value's length in the encoding.
 pub fn size<T: Wire>(value: &T) -> usize {
     let mut out = Vec::new();
     value.put(&mut out);
@@ -45,7 +35,6 @@ fn take_leb(input: &mut &[u8], bits: u32) -> io::Result<u64> {
             .ok_or_else(|| bad("short integer".into()))?;
         *input = rest;
         let part = u64::from(byte & 0x7f);
-        // The last byte may carry only the bits the type has left.
         if shift + 7 > bits && part >> (bits - shift) != 0 {
             return Err(bad("integer overflows its type".into()));
         }
@@ -57,7 +46,6 @@ fn take_leb(input: &mut &[u8], bits: u32) -> io::Result<u64> {
     Err(bad("integer too long".into()))
 }
 
-/// Signed LEB128.
 fn put_sleb(out: &mut Vec<u8>, mut n: i64) {
     loop {
         let byte = (n & 0x7f) as u8;
@@ -71,7 +59,6 @@ fn put_sleb(out: &mut Vec<u8>, mut n: i64) {
     }
 }
 
-/// Signed LEB128 of at most `bits`, refusing a value outside the type.
 fn take_sleb(input: &mut &[u8], bits: u32) -> io::Result<i64> {
     let mut n = 0i128;
     let mut shift = 0;
@@ -105,7 +92,6 @@ fn take_bytes<'a>(input: &mut &'a [u8], n: usize) -> io::Result<&'a [u8]> {
     Ok(head)
 }
 
-/// A variant or function discriminant: LEB128 u32.
 pub fn put_disc(out: &mut Vec<u8>, d: u32) {
     put_leb(out, d.into())
 }
@@ -114,7 +100,6 @@ pub fn take_disc(input: &mut &[u8]) -> io::Result<u32> {
     take_leb(input, 32).map(|n| n as u32)
 }
 
-/// Decode a whole reply, refusing trailing bytes.
 pub fn finish<T: Wire>(mut reply: &[u8]) -> io::Result<T> {
     let value = T::take(&mut reply)?;
     if !reply.is_empty() {
@@ -187,7 +172,6 @@ signed!(i16, 16);
 signed!(i32, 32);
 signed!(i64, 64);
 
-/// Floats are little-endian, with every NaN written as the canonical one.
 impl Wire for f32 {
     fn put(&self, out: &mut Vec<u8>) {
         let bits = if self.is_nan() {
@@ -220,7 +204,6 @@ impl Wire for f64 {
     }
 }
 
-/// A char is its UTF-8 bytes, with no length: the first byte says how many.
 impl Wire for char {
     fn put(&self, out: &mut Vec<u8>) {
         let mut buf = [0; 4];
@@ -241,12 +224,10 @@ impl Wire for char {
     }
 }
 
-/// Flags: a little-endian bitset of `bytes` bytes.
 pub fn put_flags(out: &mut Vec<u8>, bits: u64, bytes: usize) {
     out.extend_from_slice(&bits.to_le_bytes()[..bytes])
 }
 
-/// Flags of `count` flags, refusing a bit past the last.
 pub fn take_flags(input: &mut &[u8], count: usize) -> io::Result<u64> {
     let mut buf = [0; 8];
     buf[..count.div_ceil(8)].copy_from_slice(take_bytes(input, count.div_ceil(8))?);
@@ -275,8 +256,6 @@ impl Wire for u64 {
     }
 }
 
-/// A list: its length, then each element. A `u8` element is its byte, so
-/// `list<u8>` comes out as wRPC's length-prefixed bytes.
 impl<T: Wire> Wire for Vec<T> {
     fn put(&self, out: &mut Vec<u8>) {
         put_leb(out, self.len() as u64);
@@ -286,8 +265,6 @@ impl<T: Wire> Wire for Vec<T> {
     }
     fn take(input: &mut &[u8]) -> io::Result<Self> {
         let n = take_leb(input, 32)? as usize;
-        // Every element takes at least a byte, except `()`: never trust a
-        // claimed length past what the input could hold.
         let mut items = Vec::with_capacity(n.min(input.len()));
         for _ in 0..n {
             items.push(T::take(input)?);
@@ -348,7 +325,6 @@ impl<T: Wire, E: Wire> Wire for Result<T, E> {
     }
 }
 
-/// A tuple: its elements in order.
 macro_rules! tuple {
     ($($t:ident $i:tt),+) => {
         impl<$($t: Wire),+> Wire for ($($t,)+) {

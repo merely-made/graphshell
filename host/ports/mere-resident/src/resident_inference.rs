@@ -1,22 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resident inference lane (resident inference and recall plan, I1).
-//!
-//! One esp inference actor, owned by Distillery's [`InferenceLane`], served
-//! on the `inference.ask` route to Turnstone (ruling 8). The lane borrows the
-//! Distillery lane's model library (ruling 3), so settings that name it
-//! without a Distillery lane are refused before anything opens, as are
-//! settings that name it in a build without the `inference` feature.
-//!
-//! [`InferenceLane`]: distillery::inference::InferenceLane
-
 use crate::settings::OwnerSettings;
 
-/// The graph's compute space is a name, independent of any device root.
 pub fn compute_space(graph: [u8; 32]) -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
     hash.update(b"mere.djinn/personal-inference-mesh/v1");
@@ -30,8 +13,6 @@ pub(crate) mod mesh_discovery;
 #[cfg(feature = "inference")]
 pub const INFERENCE_DATA_SALT: &[u8] = b"mere.djinn/inference/data/v1";
 
-/// Refuse inference settings this build or this resident cannot honour.
-/// Called before any lane opens, so a refusal leaves nothing to unwind.
 pub fn validate(owner: &OwnerSettings) -> Result<(), String> {
     if owner.inference.is_none() {
         return Ok(());
@@ -107,14 +88,11 @@ pub use lane::ResidentInference;
 #[cfg(feature = "inference")]
 pub mod personal;
 
-/// Without the feature the lane cannot exist: [`validate`] refuses its
-/// settings, so no value of this type is ever made.
 #[cfg(not(feature = "inference"))]
 pub enum ResidentInference {}
 
 #[cfg(not(feature = "inference"))]
 impl ResidentInference {
-    /// Uninhabited without the feature.
     pub fn register(
         &self,
         _: &mut graphshell_host::endpoint_catalog::ResidentEndpointCatalog,
@@ -125,7 +103,6 @@ impl ResidentInference {
         match *self {}
     }
 
-    /// Uninhabited without the feature.
     pub async fn close(self) -> Result<(), String> {
         match self {}
     }
@@ -143,7 +120,6 @@ mod lane {
 
     use crate::settings::{InferenceLaneSettings, InferenceModelSettings};
 
-    /// The open lane.
     pub struct ResidentInference {
         lane: InferenceLane,
         personal: Option<std::sync::Arc<crate::sync::personal_sync_host::PersonalSyncHost>>,
@@ -155,7 +131,6 @@ mod lane {
     }
 
     impl ResidentInference {
-        /// Start the actor on the model the settings name.
         pub fn open(
             settings: &InferenceLaneSettings,
             library: Option<std::sync::Arc<tokio::sync::Mutex<muniment::RedbBackend>>>,
@@ -271,7 +246,6 @@ mod lane {
             })
         }
 
-        /// Retain the endpoint/key owner until after the private lane drains.
         pub fn retain_personal_sync(
             &mut self,
             host: std::sync::Arc<crate::sync::personal_sync_host::PersonalSyncHost>,
@@ -279,7 +253,6 @@ mod lane {
             self.personal = Some(host);
         }
 
-        /// The sealed record authority, for in-process evidence readers.
         pub fn journal(
             &self,
         ) -> Option<
@@ -290,7 +263,6 @@ mod lane {
             self.journal.as_ref()
         }
 
-        /// The lane itself, for in-process callers.
         pub fn lane(&self) -> &InferenceLane {
             &self.lane
         }
@@ -306,8 +278,6 @@ mod lane {
             })
         }
 
-        /// Register `inference.ask`; each admitted session gets its own
-        /// endpoint over the one lane.
         pub fn register(
             &self,
             catalog: &mut ResidentEndpointCatalog,
@@ -321,13 +291,11 @@ mod lane {
             Ok(Self::route())
         }
 
-        /// The route descriptor granted to a first-party client.
         pub fn route() -> ResidentEndpointRoute {
             ResidentEndpointRoute::new(INFERENCE_ASK_ROUTE, INFERENCE_ASK_NOTICE_POLL)
                 .expect("the inference route is valid")
         }
 
-        /// Cancel unfinished runs and join the lane's threads.
         pub async fn close(self) -> Result<(), String> {
             let closed = tokio::task::spawn_blocking(move || self.lane.close())
                 .await
@@ -337,10 +305,6 @@ mod lane {
                 Some(journal) => journal.shutdown().await,
                 None => Ok(()),
             };
-            // When the enclosing task scope has released its watchers and
-            // sessions, this is the final host owner. Await its transport drain
-            // before the resident checks shared blob custody for borrowers.
-            // An embedded caller retaining its own host keeps that ownership.
             let personal = match self.personal {
                 Some(host) => match std::sync::Arc::try_unwrap(host) {
                     Ok(host) => host

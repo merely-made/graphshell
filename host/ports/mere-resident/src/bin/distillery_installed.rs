@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Installed Distillery configuration, answered by the running resident.
-//!
-//! This binary intentionally stops before starting a resident. The remaining
-//! construction inputs are a mesh-owned store/retention policy and a
-//! device-owned `HostConfig`/`ResidentSettings`; accepting defaults here would
-//! make Distillery the unchosen scheduler and device-policy authority.
-//!
-//! It opens no vault (dramatis repo plan, D5): `inspect` asks djinn's custody
-//! route for the roster and the protection, and says the identity is pending
-//! when djinn is absent or Locked (D12). It lives in djinn's package since
-//! DR-C because the client is graphshell's, and graphshell already depends on
-//! distillery, so distillery cannot depend back.
-
 use std::path::PathBuf;
 
 use distillery::{InstalledAuthority, InstalledSettings};
@@ -24,11 +5,8 @@ use ostiary::app_admission::{AppId, configured_app_endpoint};
 use castellan_client::custody_client::BlockingCustodyClient;
 use personae::ProfileId;
 
-/// The application name this tool connects to djinn as.
 const APP: &str = "distillery";
 
-/// What this tool declares (Mere's capability door D24): djinn's status and
-/// roster, to check the configured profile. No key is released to it.
 fn declaration() -> ostiary::declaration::AppDeclaration {
     use ostiary::declaration::{AppDeclaration, CustodyOperation, CustodyUse, NamePattern};
     AppDeclaration {

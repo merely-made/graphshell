@@ -1,7 +1,12 @@
-# Copyright 2026 Mark Alan Boykin
-# SPDX-License-Identifier: MPL-2.0
+import json
+import os
+import queue
+import shlex
+import subprocess
+import sys
+import threading
 
-"""Drive the ignored Unix M4/M5 test on two hosts with the same test binary.
+USAGE_TEXT = """Drive the ignored Unix M4/M5 test on two hosts with the same test binary.
 
     cargo test -p mere-resident --lib --no-run
     python domain_fleet.py HOST_A HOST_B path/to/first/test-binary path/to/second/test-binary
@@ -10,14 +15,6 @@ Binary paths are absolute or relative to each remote home directory. The
 driver exchanges only public bootstrap material, barriers and the final
 revision. Each process creates its own disposable profile and custodian.
 """
-
-import json
-import os
-import queue
-import shlex
-import subprocess
-import sys
-import threading
 
 TEST = "sync::domain_graph::tests::fleet::paired_domain_peer"
 
@@ -102,5 +99,5 @@ def run(host_a, host_b, path_a, path_b):
 
 if __name__ == "__main__":
     if len(sys.argv) != 5:
-        sys.exit(__doc__)
+        sys.exit(USAGE_TEXT)
     run(*sys.argv[1:])

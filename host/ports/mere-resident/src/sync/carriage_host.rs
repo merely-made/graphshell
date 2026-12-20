@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resident host for the epoch carriage lane.
-//!
-//! Joins one graph's carriage topic, admits slots through
-//! [`CarriageAdmissionPolicy`], and answers recovery: a device that lost its
-//! wrapped-epoch record asks its slot back from a peer replica while the
-//! lease is live, without re-pairing. The lane grammar (design_docs,
-//! 2026-08-18) is what this hosts; the replica-set ruling (wallet roster
-//! grants carriage, pairing list routes) is enforced by who gets a lease
-//! issued and who gets paired, not here.
-//!
-//! Two ways onto the wire. [`CarriageHost::open`] binds its own endpoint,
-//! mirroring `PersonalSyncHost`'s wiring; [`CarriageHost::attach`] joins the
-//! carriage topic on the sync host's already-bound endpoint, which is the
-//! grammar's sibling-topic ruling made physical. The fold was unblocked by
-//! `add_topics`, the append form of `set_topics`, so the second lane's
-//! overlay tag no longer clobbers the first's.
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -43,35 +20,21 @@ use super::carriage::{
 
 use p2panda_store::topics::TopicStore;
 
-/// Everything opening a carriage host needs to know.
 pub struct CarriageHostConfig {
-    /// The personal graph whose carriage topic this host joins.
     pub graph: [u8; 32],
-    /// Where the carriage store lives, beside the graph's own store.
     pub store_path: PathBuf,
-    /// One trusted issuer root per persona of the owner (the M5 shape).
     pub trusted_roots: Vec<[u8; 32]>,
-    /// The ceilings this host can assert beyond the absolute backstop.
     pub ceilings: CarriageCeilings,
-    /// Peer tickets to dial and tag onto the carriage overlay.
     pub peer_tickets: Vec<String>,
-    /// Paired node ids to tag onto the overlay, dialable via discovery.
     pub paired_nodes: Vec<[u8; 32]>,
-    /// Where the endpoint binds: [`BindIps::WILDCARD`] for a real run,
-    /// [`BindIps::LOOPBACK`] for a single-host test (long-runs D1).
     pub bind: BindIps,
-    /// Local discovery; a real run uses `Some(Active)`, and a single-host test
-    /// `None`, since an mDNS socket alone draws a firewall rule on Windows.
     pub mdns: Option<MdnsDiscoveryMode>,
 }
 
-/// One device's seat on one graph's carriage topic.
 pub struct CarriageHost {
     graph: [u8; 32],
     store: MunimentStore<RedbBackend, CarriageExt>,
     joined: JoinedSpace<CarriageExt>,
-    /// Owned in standalone mode; `None` when attached to the personal sync
-    /// host's endpoint, which then outlives and closes the transport.
     transport: Option<IrohOverlay>,
     node_id: [u8; 32],
     writer: SigningKey,
@@ -103,20 +66,11 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// This device's carriage key for one graph: a device carrier under a
-/// per-graph label, bound by tickets and listed in no document (dramatis
-/// persona document D96). It also signs this device's carriage log.
 fn carriage_label(graph: [u8; 32]) -> Vec<u8> {
     let hex: String = graph.iter().map(|byte| format!("{byte:02x}")).collect();
     format!("carriage-{hex}").into_bytes()
 }
 
-/// Rebuild the held-slot view from the store, newest issue per slot.
-///
-/// This is what makes admission's ordering check honest across a restart: the
-/// view is the store's, not a cache that could survive the store changing
-/// under it. A prune leaves at most the head per (author, slot) log, but two
-/// authors may have written one slot, so the fold still takes the max.
 async fn scan_held(
     store: &MunimentStore<RedbBackend, CarriageExt>,
     graph: [u8; 32],
@@ -234,16 +188,6 @@ impl CarriageHost {
         })
     }
 
-    /// Join the carriage topic on an already-bound personal sync endpoint,
-    /// instead of opening a second endpoint per device.
-    ///
-    /// This is the fold the module header used to rule out: it became
-    /// possible when `add_topics` landed as the append form of `set_topics`,
-    /// so the carriage overlay tag no longer clobbers the graph lane's. The
-    /// writer identity stays carriage's own device key; only the wire is
-    /// shared. Peers reach an attached host through the sync host's ticket
-    /// and pairing, which is the layering ruling made physical: the pairing
-    /// list routes, and it routes both lanes at once.
     pub async fn attach(
         keys: &dyn DeviceKeyProvider,
         persona: PersonaId,
@@ -300,8 +244,6 @@ impl CarriageHost {
         self.node_id
     }
 
-    /// A dial ticket, in standalone mode only. An attached host shares the
-    /// sync host's endpoint, so peers dial that host's ticket.
     pub async fn ticket(&self) -> Result<String, CarriageHostError> {
         let Some(transport) = &self.transport else {
             return Err(CarriageHostError::Transport(
@@ -314,9 +256,6 @@ impl CarriageHost {
             .map_err(|error| CarriageHostError::Transport(error.to_string()))
     }
 
-    /// Join the carriage lane over any endpoint, own or shared: the one
-    /// intake both constructors speak, so an attached host admits exactly
-    /// what a standalone one would.
     async fn join_lane(
         graph: [u8; 32],
         store: MunimentStore<RedbBackend, CarriageExt>,
@@ -364,9 +303,6 @@ impl CarriageHost {
                         }
                         Ok(_) => true,
                         Err(error) => {
-                            // Same discipline as the graph lane: a refused
-                            // slot and a broken intake both answer false, so
-                            // the cause survives only if logged here.
                             tracing::warn!(%error, "carriage lane refused or failed an incoming slot");
                             false
                         }
@@ -377,13 +313,6 @@ impl CarriageHost {
         .await?)
     }
 
-    /// Publish one slot version: sign the lease, chain it onto this writer's
-    /// per-slot log, admit it through the same policy peers apply, and only
-    /// then push it onto the live lane.
-    ///
-    /// Going through admission locally is what makes issue-side mistakes
-    /// loud: a lease that violates a ceiling is refused here, at the issuer,
-    /// rather than silently dropped by every peer.
     pub async fn publish_slot(
         &self,
         issuer: &(impl LeaseKey + ?Sized),
@@ -425,10 +354,6 @@ impl CarriageHost {
             Some(operation) => (operation.header.seq_num + 1, Some(operation.hash)),
             None => (0, None),
         };
-        // p2panda 0.7.1 made the header's CBOR cache, size and digest private
-        // and folded signing into the builder: `build` encodes, signs and
-        // caches the digest in one step, so the struct-literal + `sign` pair
-        // has no equivalent. `body` sets payload_size and payload_hash.
         let header = Header::builder()
             .body(body.as_bytes())
             .seq_num(seq_num)
@@ -469,12 +394,6 @@ impl CarriageHost {
         Ok(())
     }
 
-    /// Recover one slot's record bytes, refusing an expired lease on read.
-    ///
-    /// This is the whole point of the lane: the caller lost its wallet file
-    /// and gets it back from what peers replicated, then unwraps it with the
-    /// pairing key it still holds. `None` is honest for both "never held" and
-    /// "held but expired", because a replica must not serve stale material.
     pub async fn recover(&self, slot: BlindedSlotId) -> Result<Option<Vec<u8>>, CarriageHostError> {
         let lease = { self.held.read().await.get(&slot).copied() };
         let Some(lease) = lease else {
@@ -510,19 +429,15 @@ impl CarriageHost {
         Ok(None)
     }
 
-    /// How many live slots peers could recover from this host right now.
     pub async fn held_count(&self) -> usize {
         self.held.read().await.len()
     }
 
-    /// The purge dry run over this host's held slots.
     pub async fn propose_purge(&self) -> CarriagePurgeProposal {
         let held = self.held.read().await.clone();
         propose_carriage_purge(now_ms(), Some(&held))
     }
 
-    /// Execute a reviewed purge: delete each expired slot's operations and
-    /// drop them from the held view. Refuses a blocked proposal outright.
     pub async fn execute_purge(
         &self,
         proposal: &CarriagePurgeProposal,

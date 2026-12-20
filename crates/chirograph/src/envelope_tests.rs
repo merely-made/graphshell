@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Each refusal beside its positive control: the same construction, left
-//! intact, opens.
-
 use sceno::{Footprint, ProjectedItem, Representation, Scene, SourceRef, Transform2};
 use scenotime::{SceneDiff, SceneOp};
 
@@ -65,8 +56,6 @@ fn diff() -> ProjectionDiff {
     }
 }
 
-/// The sealed keyframe, decoded, edited, re-digested and re-encoded: an
-/// envelope whose digest is honest about whatever the edit did.
 fn forge(edit: impl FnOnce(&mut Value<'static>)) -> Vec<u8> {
     let bytes = seal(&keyframe()).unwrap();
     let mut envelope = Value::decode_owned(&bytes).unwrap();
@@ -102,7 +91,6 @@ fn sealing_is_deterministic() {
 fn non_canonical_bytes_are_refused() {
     let bytes = seal(&keyframe()).unwrap();
     assert!(open::<ProjectionSnapshot>(&bytes).is_ok(), "control");
-    // `"epoch": 3` with the 3 in a one-byte argument instead of inline.
     let epoch = [0x65, b'e', b'p', b'o', b'c', b'h', 0x03];
     let at = bytes
         .windows(epoch.len())
@@ -123,8 +111,6 @@ fn a_non_canonical_payload_is_refused_under_an_honest_digest() {
     assert!(open::<ProjectionSnapshot>(&honest).is_ok(), "control");
     let unsorted = forge(|envelope| {
         let payload = envelope.get(PAYLOAD).unwrap().as_bytes().unwrap().to_vec();
-        // The payload map's first two entries, swapped, so its keys are out
-        // of canonical order.
         let value = Value::decode(&payload).unwrap();
         let map = value.as_map().unwrap();
         let mut entries: Vec<_> = map.iter().collect();
@@ -272,8 +258,6 @@ fn an_unknown_payload_field_is_refused() {
 fn a_digest_mismatch_is_refused() {
     let bytes = seal(&keyframe()).unwrap();
     assert!(open::<ProjectionSnapshot>(&bytes).is_ok(), "control");
-    // One letter of the projection session inside the payload, changed: still
-    // canonical CBOR and still a snapshot, but not what was digested.
     let session = b"projection-session";
     let at = bytes
         .windows(session.len())

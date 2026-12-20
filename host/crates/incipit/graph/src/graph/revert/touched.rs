@@ -1,13 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Touched {
-    /// What `edits` name.
     pub fn of<'a>(edits: impl IntoIterator<Item = &'a CapturedDelta>) -> Self {
         let mut touched = Self::default();
         for edit in edits {
@@ -26,7 +19,6 @@ impl Touched {
         }
     }
 
-    // Exhaustive on purpose: a new edit kind must say what it touches.
     pub(super) fn add(&mut self, edit: &CapturedDelta) {
         use CapturedDelta as D;
         match edit {
@@ -109,8 +101,6 @@ impl Touched {
         }
     }
 
-    /// Whether these edits reach `part`: how a caller learns who changed a
-    /// part that undo kept.
     pub fn reaches(&self, part: &Part) -> bool {
         match part {
             Part::Node(id)

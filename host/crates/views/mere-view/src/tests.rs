@@ -1,11 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! The view tree against Knot's requirements (reservoir plan V2b), as far as a
-//! tree can show them. Painting, tile sizing on screen and theming are the
-//! headed harness's.
-
 use std::{cell::RefCell, rc::Rc};
 
 use cambium::{DomHandle, GenetAppRunner, PointerClick};
@@ -186,13 +178,11 @@ fn the_view_is_a_labelled_region_holding_the_hosts_actions_and_layouts() {
     assert_eq!(attr(&dom, root, "data-status"), Some("ready"));
     assert_eq!(attr(&dom, root, "data-width"), Some("wide"));
 
-    // Requirement 3: the host's action slot, and minting.
     let new = find(&dom, root, "data-action", "new").expect("New");
     assert_eq!(text(&dom, new), "New");
     assert!(find(&dom, root, "data-action", "open").is_some());
     assert!(find(&dom, root, "data-request", "mint").is_some());
 
-    // Requirement 6: the layouts the host offers, the one in force pressed.
     let spectral = find(&dom, root, "data-layout", "spectral.default").expect("Spectral");
     let grid = find(&dom, root, "data-layout", "grid.default").expect("Grid");
     assert_eq!(attr(&dom, spectral, "aria-pressed"), Some("true"));
@@ -220,7 +210,6 @@ fn requests_go_to_the_host_and_change_nothing_themselves() {
             MereViewRequest::Activate("a".into()),
         ]
     );
-    // Requirement 2: nothing moved until the host acts.
     assert_eq!(runner.state().model, model());
 }
 
@@ -268,7 +257,6 @@ fn every_node_is_a_labelled_target_with_a_stable_key_and_its_state_in_words() {
     let (dom, runner) = runner(Host::new(model(), 900, 600));
     let dom = dom.borrow();
     let root = runner.root();
-    // Requirements 4 and 7.
     for (key, label) in [
         ("a", "Alpha"),
         ("b", "Beta, unavailable"),
@@ -285,7 +273,6 @@ fn relations_keep_their_provenance_and_parallel_ones_stay_apart() {
     let (dom, runner) = runner(Host::new(model(), 900, 600));
     let dom = dom.borrow();
     let root = runner.root();
-    // Requirement 5.
     let link = find(&dom, root, "data-relation-id", "ab-link").expect("link");
     let note = find(&dom, root, "data-relation-id", "ab-note").expect("note");
     assert_ne!(link, note, "two relations on one pair stay two cells");
@@ -319,7 +306,6 @@ fn a_declined_request_is_shown_as_the_host_worded_it() {
 
 #[test]
 fn empty_unavailable_and_building_say_so_plainly_with_the_hosts_action() {
-    // Requirement 8.
     let states = [
         (
             ViewStatus::Empty(StatusNote {
@@ -391,8 +377,6 @@ fn hover_and_focus_are_the_views_own_state() {
 
 #[test]
 fn the_structural_sheet_names_no_colour() {
-    // Requirement 9: colour is the host's, through its own sheet and tokens.
-    // The only colour the sheet may name is the host's current one.
     let sheet = MERE_VIEW_CSS.to_ascii_lowercase();
     for colour in ["#", "rgb(", "rgba(", "hsl(", "hsla("] {
         assert!(!sheet.contains(colour), "the sheet names {colour:?}");
@@ -539,7 +523,6 @@ mod tier_actions;
 #[path = "tests/source.rs"]
 mod source;
 
-// Desktop embedders navigate a private view even when their source is read-only.
 #[cfg(feature = "front-canvas")]
 #[test]
 fn front_camera_is_pane_local_and_refits_after_switch() {
@@ -550,7 +533,6 @@ fn front_camera_is_pane_local_and_refits_after_switch() {
         swatch.projected_positions()[0].1
     };
     let initial = point(&h);
-    // Hit targets must agree with the very first painted frame, before input.
     let _leaf = tier_view(&h).paint_leaf(|_| sprigging::ColorF { r:0.1,g:0.2,b:0.3,a:1. });
     assert_eq!(point(&h),initial);
     h.view.apply(MereViewEvent::CameraZoom((80., 65.), -140.));

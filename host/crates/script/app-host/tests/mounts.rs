@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One relay component over several component guests (wasm components W5): the host names
-//! the guest it opens, and a lapse or a trap in one leaves the others served.
-//!
-//! host, relay component, native relay, then one component per session at each route, each
-//! over its own native fixture.
-
 mod common;
 
 use std::sync::Arc;
@@ -22,8 +10,6 @@ use graphshell_endpoint::relay::{GatedRelay, HostSession, Relay, SharedRelay};
 use graphshell_endpoint::wit::testkit::{Bell, CountdownGate, FixtureEndpoint};
 use graphshell_endpoint::wit::{Failure, SessionCalls, WitCarrier, WitServer};
 
-/// The relay component, the bell in the guest at `steady`, and the door of the guest at
-/// `lapsing`. A session on `frail` opens, and its next call traps.
 fn rig() -> (ProjectionGuest, Bell, Revocable, Watchdog) {
     let engine = guarded_engine().unwrap();
     let dog = watchdog(&engine);

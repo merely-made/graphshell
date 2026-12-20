@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Separate from signed review. Only endpoint tickets and the expected
-//! content digest travel over the controller. The selected archive must
-//! arrive over the direct session, not a shared directory or stdin.
 use super::{receive, send};
 use eidetic::{
     Hash, ManifestId, MemoryBackend, Store,
@@ -135,8 +129,6 @@ async fn portable_collection_peer() {
         inspect(&mut db, root).await;
         conn.stream.write_u8(1).await.unwrap();
         conn.stream.flush().await.unwrap();
-        // Let the carrier deliver the acknowledgement while the controller
-        // waits for the sender to observe it and grant shutdown.
         let stop = tokio::task::spawn_blocking(receive::<String>)
             .await
             .unwrap();

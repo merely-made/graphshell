@@ -1,31 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! View-local graph folds (mer3ly site plan, Rulings 153, 163 and 164).
-//!
-//! A fold is curation, not a source-graph group: it records which source
-//! members one view draws as a single stand-in. Members are opaque strings,
-//! so this crate stays serde-only (SE73); a host converts its own ids at its
-//! edge. A host serving a scene lowers this record into `sceno::Fold`, which
-//! has the same stand-in, rule and label.
-//!
-//! The wire is versioned. [`FOLD_RECORD_VERSION`] 1 was forme's UUID record
-//! with no stand-in, rule or label; it still loads, migrated by
-//! [`FoldRecordV1::migrate`] to a summary stand-in with neither. Any other
-//! unknown version is refused rather than read with new semantics.
-
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// The record's current wire version.
 pub const FOLD_RECORD_VERSION: u16 = 2;
 
-/// Stable identity of one fold, distinct from every source member. Opaque:
-/// the host mints it (pictograph uses a UUID string).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct FoldId(String);
@@ -46,40 +24,30 @@ impl fmt::Display for FoldId {
     }
 }
 
-/// How relations crossing a fold boundary read in the current projection.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FoldBoundaryPolicy {
-    /// Internal cells disappear. Boundary cells attach to the stand-in and
-    /// bundle only with cells of the same relation family.
     #[default]
     BundleByRelationFamily,
 }
 
-/// A direction through relations, from the rule's root.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FoldDirection {
     Outgoing,
     Incoming,
 }
 
-/// What a view draws in the fold's place.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FoldStandIn {
-    /// One member stays drawn, carrying the "+N" of the others.
     Member(String),
-    /// A synthetic body stands for every member.
     Summary {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         label: Option<String>,
     },
 }
 
-/// How the host chose the members. Recorded, never re-run here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FoldRule {
     Selection,
-    /// `root` and everything reachable from it through relations of `family`,
-    /// followed in `direction`.
     Descendants {
         root: String,
         family: String,
@@ -87,11 +55,6 @@ pub enum FoldRule {
     },
 }
 
-/// One durable, view-local fold.
-///
-/// `members` are kept sorted and distinct so serialization, undo comparisons
-/// and boundary accounting agree. `source_scope` is opaque: it lets a host
-/// refuse a fold made against another graph, cursor or lens.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "FoldRecordWire")]
 pub struct FoldRecord {
@@ -102,13 +65,11 @@ pub struct FoldRecord {
     pub stand_in: FoldStandIn,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<FoldRule>,
-    /// The host's own words for the fold. Never blank when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     pub boundary_policy: FoldBoundaryPolicy,
 }
 
-/// The version 1 record, as forme wrote it (UUIDs read as strings).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FoldRecordV1 {
     pub version: u16,
@@ -119,8 +80,6 @@ pub struct FoldRecordV1 {
 }
 
 impl FoldRecordV1 {
-    /// The version 2 record a version 1 one means (Ruling 164): the same id,
-    /// scope and members, a summary stand-in, no rule and no label.
     pub fn migrate(self) -> FoldRecord {
         FoldRecord {
             version: FOLD_RECORD_VERSION,
@@ -135,20 +94,16 @@ impl FoldRecordV1 {
     }
 }
 
-/// Why a fold record was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FoldRecordError {
     UnsupportedVersion {
         found: u16,
     },
-    /// A version 2 record names no stand-in.
     MissingStandIn,
-    /// A version 1 record carries a field version 1 never had.
     NotVersionOne,
     TooFewMembers {
         count: usize,
     },
-    /// Members are not sorted and distinct.
     Unordered,
     StandInNotMember(String),
     RootNotMember(String),
@@ -180,9 +135,6 @@ impl fmt::Display for FoldRecordError {
 impl std::error::Error for FoldRecordError {}
 
 impl FoldRecord {
-    /// A fold over `members`, sorted and deduplicated. Refused when fewer
-    /// than two distinct members remain, or when the stand-in, the rule's
-    /// root or the label does not hold.
     pub fn new(
         id: FoldId,
         source_scope: impl Into<String>,
@@ -208,7 +160,6 @@ impl FoldRecord {
         Ok(record)
     }
 
-    /// A selection fold drawn as an unlabelled summary.
     pub fn selection(
         id: FoldId,
         source_scope: impl Into<String>,
@@ -224,7 +175,6 @@ impl FoldRecord {
         )
     }
 
-    /// Check the record alone; whether its members exist is the host's check.
     pub fn validate(&self) -> Result<(), FoldRecordError> {
         if self.version != FOLD_RECORD_VERSION {
             return Err(FoldRecordError::UnsupportedVersion {
@@ -259,14 +209,12 @@ impl FoldRecord {
         Ok(())
     }
 
-    /// Whether the fold has `member` among its members.
     pub fn contains(&self, member: &str) -> bool {
         self.members
             .binary_search_by(|probe| probe.as_str().cmp(member))
             .is_ok()
     }
 
-    /// The member that stays drawn, when the stand-in is a member.
     pub fn stand_in_member(&self) -> Option<&str> {
         match &self.stand_in {
             FoldStandIn::Member(member) => Some(member),
@@ -274,7 +222,6 @@ impl FoldRecord {
         }
     }
 
-    /// The members the fold hides: all but a member stand-in.
     pub fn hidden(&self) -> impl Iterator<Item = &str> {
         let keep = self.stand_in_member();
         self.members
@@ -283,18 +230,15 @@ impl FoldRecord {
             .filter(move |member| Some(*member) != keep)
     }
 
-    /// The "+N" the stand-in carries.
     pub fn hidden_count(&self) -> usize {
         self.hidden().count()
     }
 
-    /// Whether two folds share a member. Active folds never do.
     pub fn overlaps(&self, other: &FoldRecord) -> bool {
         self.members.iter().any(|member| other.contains(member))
     }
 }
 
-/// Every version's fields, read before the version picks a meaning.
 #[derive(Deserialize)]
 struct FoldRecordWire {
     version: u16,
@@ -438,8 +382,6 @@ mod tests {
         assert_eq!(serde_json::from_str::<FoldRecord>(&wire).unwrap(), fold);
     }
 
-    /// Ruling 164: a saved version 1 record loads as a summary with no rule
-    /// and no label, keeping its id and members, and writes back as version 2.
     #[test]
     fn a_saved_version_one_record_migrates_on_load() {
         let v1 = format!(

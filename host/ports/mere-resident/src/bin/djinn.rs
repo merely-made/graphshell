@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Resident Djinn authority.
-//!
-//! One process owns the selected Personae profile and the
-//! private browser-session broker. The browser-launched executable is only a
-//! relay into this process.
-
 #[cfg(feature = "personal-sync")]
 #[path = "djinn/owner_window.rs"]
 mod owner_window;
@@ -71,79 +59,42 @@ const DATA_ROOT_ENV: &str = "DJINN_DATA_ROOT";
 const SESSION_SECONDS_ENV: &str = "DJINN_BROWSER_SESSION_SECONDS";
 struct Args {
     vault_dir: PathBuf,
-    /// `--profile`, when given. `None` means custody's own choice decides:
-    /// the custodian's configured profile, or in a build with
-    /// `in-process-custody` the family ladder after the open.
     profile: Option<ProfileId>,
     browser_endpoint: String,
-    /// Where first-party applications connect. A separate door from the
-    /// browser one, on purpose: see `ostiary::app_admission`.
     app_endpoint: String,
     data_root: Option<PathBuf>,
     log_file: Option<PathBuf>,
-    /// Tracing directives (`info,iroh_gossip=debug`), in place of patching
-    /// the subscriber.
     log_filter: String,
-    /// The lifecycle event file (`resident_events`).
     events_file: Option<PathBuf>,
-    /// Opt-in bounded lifecycle diagnostics configuration.
     diagnostics_config: Option<PathBuf>,
-    /// The installer launched this process: it alone may bind the default
-    /// endpoints.
     installed: bool,
-    /// Print a running resident's status from its app door, and exit.
     resident_status: bool,
     resident_diagnostics: bool,
-    /// Ask a running resident to stop through its app door, and exit.
     stop_resident: bool,
-    /// Ask a running resident to launch a granted application, and exit.
     launch: Option<String>,
     mere_panel: Option<mere_overmap::owner_window::Focus>,
-    /// Receipt control: leave one blob-store holder outside the task scope,
-    /// so a graceful stop must fail its borrower check.
     control_unjoined_holder: bool,
-    /// Enrol a vault passphrase typed at the terminal, and exit.
     enroll_passphrase: bool,
-    /// Unlock a running resident with a passphrase typed at the terminal.
     unlock: bool,
-    /// Lock a running resident's vault, and exit.
     lock: bool,
-    /// With `--unlock`: have the resident show its own prompt instead.
     native: bool,
-    /// Prefer an enrolled passphrase over OS presence in native unlock prompts.
     prefer_passphrase: bool,
-    /// `--passphrase-fd 0`: the harness's passphrase on standard input
-    /// (vault lock ruling 65).
     #[cfg(feature = "passphrase-fd")]
     passphrase_fd: Option<u32>,
-    /// `--custodian <client-file>`: the harness's custodian, in place of the
-    /// installed client file.
     #[cfg(feature = "passphrase-fd")]
     custodian: Option<PathBuf>,
-    /// Command-line overrides folded over the profile's stored settings.
     #[cfg(feature = "personal-sync")]
     sync_overrides: SyncOverrides,
-    /// Peer tickets stay arguments rather than settings: a ticket is only
-    /// valid until that peer rebinds, so storing one would go stale.
     #[cfg(feature = "personal-sync")]
     sync_peer_tickets: Vec<String>,
-    /// Pair a device into this profile's settings and exit, rather than
-    /// starting the host.
     #[cfg(feature = "personal-sync")]
     pair: Option<PairRequest>,
-    /// Forget a device and exit.
     #[cfg(feature = "personal-sync")]
     unpair: Option<String>,
-    /// Print what the other device needs in order to pair, and exit.
     #[cfg(feature = "personal-sync")]
     pairing_facts: bool,
-    /// Nodes to author as the host starts. See `device_sync::SeedNote`: this
-    /// is a stopgap until typed intents over the admitted session exist.
     #[cfg(feature = "personal-sync")]
     seed_notes: Vec<device_sync::SeedNote>,
-    /// Blob operations to run once as the host starts. Same reason as
-    /// `seed_notes`: this process owns the store and must keep running to
-    /// serve what it stages.
     #[cfg(feature = "personal-sync")]
     blob_actions: Vec<device_sync::BlobAction>,
 }
@@ -153,7 +104,6 @@ struct PairRequest {
     node_id: String,
     root: Option<String>,
     label: String,
-    /// Relayed for a device that cannot announce itself.
     prekey: Option<String>,
 }
 
@@ -167,7 +117,6 @@ impl Args {
 async fn main() {
     let build = build_identity();
     if std::env::args().skip(1).eq(["--version"]) {
-        // Field order as declared: version, commit, dirty.
         println!("{}", serde_json::to_string(&build).expect("a build serializes"));
         return;
     }
@@ -182,7 +131,6 @@ async fn main() {
     if let Some(path) = &args.custodian {
         mere_resident::custodian_launch::use_fixture(path.clone());
     }
-    // Enrolment edits the vault directory and reports; it hosts nothing.
     if args.enroll_passphrase {
         match enroll(&args) {
             Ok(message) => {
@@ -195,8 +143,6 @@ async fn main() {
             },
         }
     }
-    // Status, stop and unlock talk to a running resident; this process hosts
-    // nothing.
     if args.resident_status
         || args.resident_diagnostics
         || args.stop_resident
@@ -215,8 +161,6 @@ async fn main() {
             },
         }
     }
-    // Pairing is a management operation, not a run of the host: it edits the
-    // settings and reports, so it writes to the console rather than the log.
     #[cfg(feature = "personal-sync")]
     {
         let management = match (&args.pair, &args.unpair, args.pairing_facts) {
@@ -303,8 +247,6 @@ async fn main() {
 
 const DEFAULT_LOG_FILTER: &str = "info";
 
-/// This binary's version and commit as its build recorded them (long-runs
-/// L5, `mere_resident::build_identity`); a malformed record refuses to start.
 fn build_identity() -> BuildV1 {
     BuildV1::recorded(
         env!("CARGO_PKG_VERSION"),
@@ -333,7 +275,6 @@ fn enroll(args: &Args) -> Result<String, String> {
     }
 }
 
-/// The custodian holds the vault, so its passphrase is enrolled there.
 #[cfg(not(feature = "in-process-custody"))]
 fn enroll(_: &Args) -> Result<String, String> {
     Err(
@@ -343,9 +284,6 @@ fn enroll(_: &Args) -> Result<String, String> {
     )
 }
 
-/// Only the installed resident binds the default endpoints (djinn test
-/// harness plan, ruling 8). The installer says which process that is by
-/// passing `--installed`; any other run names its own endpoints.
 fn refuse_default_endpoints(args: &Args) -> Result<(), String> {
     let taken = resident_status::default_endpoints_taken(
         args.installed,
@@ -363,16 +301,12 @@ fn refuse_default_endpoints(args: &Args) -> Result<(), String> {
     ))
 }
 
-/// `--resident-status`, `--stop-resident` and `--unlock`, over the app door.
-/// Unlock rides the control route only: the status route never carries a
-/// passphrase (vault lock ruling 41).
 async fn resident_client(args: &Args) -> Result<String, String> {
     let route = if args.stop_resident || args.unlock || args.lock || args.mere_panel.is_some() || args.launch.is_some() {
         RESIDENT_CONTROL_ROUTE
     } else {
         RESIDENT_STATUS_ROUTE
     };
-    // Read before the door opens, so a cancelled prompt opens nothing.
     let passphrase = match args.unlock && !args.native {
         true => Some(
             dramatis_resident::enrollment::read_from_terminal("Vault passphrase: ")
@@ -383,7 +317,6 @@ async fn resident_client(args: &Args) -> Result<String, String> {
     let route = AppRouteId::new(route).map_err(|error| error.to_string())?;
     let mut client = match resident_status::open_resident_route(&args.app_endpoint, route).await {
         Ok(client) => client,
-        // No resident answers: unlock the custodian itself (custody D20).
         Err(_) if passphrase.is_some() => {
             let settings = mere_resident::ssh_certificate::settings_path(&owner_settings::default_app_dir());
             return mere_resident::custodian_unlock::unlock_direct(passphrase.as_deref().map_or(&[], |p| p.as_bytes()), &settings);
@@ -425,7 +358,6 @@ async fn resident_client(args: &Args) -> Result<String, String> {
         resident_status::request_stop(&mut client)
             .await
             .map_err(|error| error.to_string())?;
-        // The resident is leaving; its door may close before ours does.
         let _ = client.close().await;
         return Ok("stop accepted".into());
     }
@@ -449,10 +381,6 @@ async fn resident_client(args: &Args) -> Result<String, String> {
 #[cfg(feature = "personal-sync")]
 type PinnedLaunch = Arc<dyn Fn(&str, Option<&str>) -> Result<(), String> + Send + Sync>;
 
-/// Launch a granted application by the launch its owner grant pins
-/// (capability door plan, I1 and D11): the Linux launch's program and
-/// arguments, or on Windows the pinned image. The launch is live until the
-/// process exits. Applications without a pinned launch are refused.
 #[cfg(feature = "personal-sync")]
 fn pinned_launcher(
     grants: &AppRouteGrants,
@@ -503,8 +431,6 @@ fn pinned_launcher(
                 .name(format!("launched-{app}"))
                 .spawn(move || {
                     let _ = child.wait();
-                    // End the launch before the child's handle closes, while
-                    // its process id still names it.
                     djinn::door::launch::end_process(&grants, &process);
                     drop(child);
                 })
@@ -673,9 +599,6 @@ fn parse_args() -> Result<Args, String> {
             "--sync-peer" => {
                 sync_peers.push(argv.next().ok_or("--sync-peer needs a value")?);
             },
-            // Prefer this over --sync-peer: a ticket embeds the peer's current
-            // address and is rebuilt on every bind, so a stored one is stale
-            // after that device restarts. A node id is stable.
             #[cfg(feature = "personal-sync")]
             "--sync-peer-node" => {
                 let value = argv.next().ok_or("--sync-peer-node needs a value")?;
@@ -702,10 +625,6 @@ fn parse_args() -> Result<Args, String> {
             "--pair-label" => {
                 pair_label = argv.next().ok_or("--pair-label needs a value")?;
             },
-            // Only needed for a device with no roster root here. It cannot
-            // author, so it cannot announce itself, and this device relays what
-            // it disclosed instead. Validated now rather than at relay time, so
-            // a mistyped paste fails where the person can still see it.
             #[cfg(feature = "personal-sync")]
             "--pair-prekey" => {
                 let value = argv.next().ok_or("--pair-prekey needs a value")?;
@@ -815,10 +734,6 @@ fn parse_args() -> Result<Args, String> {
     })
 }
 
-/// Print what the other device needs in order to pair with this one.
-///
-/// Reaches custody but not the store, so it works while the resident host is
-/// running and holding the store's lock.
 #[cfg(feature = "personal-sync")]
 fn report_pairing_facts(args: &Args) -> Result<String, String> {
     let custody = cli_custody(args)?;
@@ -827,10 +742,6 @@ fn report_pairing_facts(args: &Args) -> Result<String, String> {
     let owner = owner_settings::OwnerSettings::load(&owner_settings::settings_path(&app_dir, &profile_id))
         .map_err(|error| error.to_string())?;
     custody.host.name_device(owner.device_label);
-    // The data root is where the key group's sealed session lives, so passing
-    // it is what makes the pre-key appear in these facts. Resolving it the
-    // same way the resident host does keeps the two from disagreeing about
-    // where this device's session is.
     let data_root =
         device_sync::resolve_data_root(&app_dir, &args.vault_dir, args.data_root.clone())
             .map_err(|error| error.to_string())?;
@@ -865,9 +776,6 @@ fn report_pairing_facts(args: &Args) -> Result<String, String> {
 #[cfg(feature = "personal-sync")]
 fn unpair_device(args: &Args, node_id: &str) -> Result<String, String> {
     let node = owner_settings::parse_hex32(node_id).map_err(|error| error.to_string())?;
-    // Pairing settings are per-profile, so unpairing the wrong profile's
-    // settings would silently unpair nothing. Resolving reaches custody once;
-    // this is a one-shot command that exits.
     let profile_id = resolve_cli_profile(args)?;
     let outcome = pairing::unpair_device(&owner_settings::default_app_dir(), &profile_id, node)
         .map_err(|error| error.to_string())?;
@@ -881,8 +789,6 @@ fn unpair_device(args: &Args, node_id: &str) -> Result<String, String> {
     })
 }
 
-/// Resolve the profile for a one-shot CLI flow that does not otherwise use
-/// custody: the profile custody holds.
 #[cfg(feature = "personal-sync")]
 fn resolve_cli_profile(args: &Args) -> Result<ProfileId, String> {
     Ok(cli_custody(args)?.host.current_profile_id())
@@ -954,9 +860,6 @@ fn init_logging(path: Option<&Path>, filter: &str) -> Result<(), std::io::Error>
     Ok(())
 }
 
-/// Reach custody before anything else exists: a locked custodian (or, in a
-/// build with `in-process-custody`, a passphrase vault) waits on the
-/// resident's own prompt (vault lock rulings 42, 62 to 66).
 async fn start_custody(
     args: &Args,
     events: &EventLog,
@@ -966,7 +869,6 @@ async fn start_custody(
     let profile = args.profile.clone();
     let native_ui = args.native_identity_ui();
     let events = events.clone();
-    // A dialog or a terminal read blocks; it gets a thread of its own.
     tokio::task::spawn_blocking(move || {
         let mut waiting = |event: &str, fields: serde_json::Value| events.emit(event, fields);
         let passphrase_given = given.is_some();
@@ -987,7 +889,6 @@ async fn start_custody(
     .map_err(|error| error.to_string())?
 }
 
-/// The harness's passphrase, when this build reads one (ruling 65).
 fn given_passphrase(args: &Args) -> Result<Option<zeroize::Zeroizing<String>>, String> {
     #[cfg(feature = "passphrase-fd")]
     return args
@@ -1001,7 +902,6 @@ fn given_passphrase(args: &Args) -> Result<Option<zeroize::Zeroizing<String>>, S
     }
 }
 
-/// A one-shot command's custody: the same start, asked at the terminal.
 #[cfg(feature = "personal-sync")]
 fn cli_custody(args: &Args) -> Result<startup_vault::OpenedCustody, String> {
     let given = given_passphrase(args)?;
@@ -1045,7 +945,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         ready: false,
         startup_unlock,
         protection: protection.into(),
-        // The host's lock state follows once it exists (below).
         lock: VaultLockView::Unlocked.into(),
         endpoints: ResidentEndpointsV1 {
             browser: args.browser_endpoint.clone(),
@@ -1060,26 +959,17 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     })
     .with_events(events.clone());
     let stop = StopSignal::default();
-    // What Graphshell's doors and the custody route serve (dramatis repo
-    // plan, D15): custody and its native surface. The wallet sits beside
-    // the vault (persona document D24), so Djinn names none.
     let keeper = Arc::new(Keeper::new(Arc::clone(&personae)).with_ui(Arc::new(args.native_identity_ui())));
-    // The status follows the lock (ruling 31's watch channel; harness H4).
-    // The doors' kept keys are captured now, while unlocked, so the doors
-    // stay open through any later lock (rulings 40, 46). A resident that
-    // starts locked (ruling 42, L3) captures them at its first unlock.
     if let Err(error) = mere_resident::door::local_session::DoorIdentity::door_keys(keeper.as_ref())
     {
         tracing::warn!(%error, "door keys not captured at start");
     }
-    // `djinn --unlock` arrives here over the control route (ruling 41).
     let unlocker: resident_status::Unlocker = {
         let personae = Arc::clone(&personae);
         Arc::new(move |passphrase: &[u8]| {
             tokio::task::block_in_place(|| personae.unlock_with_passphrase(passphrase))
         })
     };
-    // `djinn --unlock --native` shows the resident's own prompt (ruling 47).
     let native_unlocker: resident_status::NativeUnlocker = {
         let personae = Arc::clone(&personae);
         let native_ui = args.native_identity_ui();
@@ -1091,15 +981,12 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                     dramatis_resident::native::NativeIdentityAction::UnlockVault,
                 )
             };
-            // A dialog blocks; the worker it holds is handed over meanwhile.
             match tokio::task::block_in_place(prompt) {
                 dramatis_resident::native::NativeIdentityResult::UnlockedVault => Ok(()),
                 other => Err(format!("the native unlock ended: {other:?}")),
             }
         })
     };
-    // What locks the vault besides an explicit act: the session locking,
-    // sleep and idle, each set in lock.toml (vault lock rulings 3, 73 to 77).
     let _lock_triggers = {
         let locker = Arc::clone(&personae);
         let reported = events.clone();
@@ -1132,10 +1019,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     let owner =
         owner_settings::OwnerSettings::load(&owner_settings::settings_path(&app_dir, &profile_id))?;
     personae.name_device(owner.device_label.clone());
-    // Declared applications receive what their declaration names and these
-    // grants allow (capability door plan, M1).
     let application_grants = owner.application_grants()?;
-    // Who the owner had granted at start: what removal is judged against.
     let granted_at_start: Vec<ostiary::app_admission::AppId> = owner
         .applications
         .iter()
@@ -1154,8 +1038,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     let retained_persona = owner.content.retained_persona;
     #[cfg(feature = "personal-sync")]
     if let Some(persona) = owner.content.retained_persona {
-        // An in-process host holds its wallet beside its vault (persona document
-        // D24); a custodian holds its own and reads no path from here.
         let wallet = personae.wallet_dir().unwrap_or_else(|| data_root.clone());
         keeper.configure_payload_custody(profile_id.clone(), persona, wallet)?;
     }
@@ -1171,7 +1053,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         &data_root,
         &profile_id,
         owner,
-        // The lane's mesh keys: this device's, in custody (persona document D98).
         mere_resident::resident::MeshAuthor::Custody(mere_resident::sync::listed_device::ListedCustody {
             custody: Arc::clone(&personae),
             wallet: personae.wallet_dir().unwrap_or_else(|| data_root.clone()),
@@ -1179,12 +1060,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         transport::BindIps::WILDCARD,
     )
     .await?;
-    // The reservoir lives under the family-shared root, not this resident's
-    // data root: every application of the identity reaches the same meres.
     #[cfg(feature = "personal-sync")]
-    //
-    // The persona is custody's to name: the wallet's index is a disclosure
-    // from the custodian, never a file Djinn lists.
     match resident
         .open_reservoir(
             &pandect::shared_root::shared_root(),
@@ -1215,27 +1091,11 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         tracing::info!(app, "supervised application named; it starts once the door is up");
     }
 
-    // The works run for the whole length of the loop and need `&mut` on the
-    // lane the entire time, while the Knot arm of the same `select!` still
-    // needs `&mut` on the resident. Lifting the lane out for the duration
-    // splits a borrow Rust cannot split on its own; it goes back in below,
-    // before the ordered shutdown that owns its close.
-    // Chronicle carries an immutable, resident-owned projection source into
-    // the app catalog. Clone that narrow handle before lifting the mutable
-    // works into their run loop, preserving the deliberate borrow split.
     let distillery_chronicle = resident.distillery_chronicle_observer();
     let mut works = None;
 
-    // Keep every broker future inside this async block.  Its captures, most
-    // notably the blob-store clones held by personal sync, are dropped before
-    // the resident begins its ordered shutdown. What the block spawns (door
-    // connections, sync's watchers) is not dropped with it, so it runs in a
-    // task scope that is cancelled and joined below. Boxed: the loop's future
-    // is large, and the scope must not carry it on the main thread's stack.
     let lifetime = Resident::new();
     if args.control_unjoined_holder {
-        // A receipt control: one blob-store holder outside the scope, which
-        // the shutdown's borrower check must refuse.
         let held = resident.blobs();
         tokio::spawn(async move {
             let _held = held;
@@ -1270,7 +1130,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         .await
         {
             Ok(started) => started,
-            // Persona document D87: run on without that graph's sync, and say why.
             Err(error) => match error.listed_refusal() {
                 Some(refusal) => {
                     tracing::warn!(%refusal, "custody refused the listed personal graph; sync is off");
@@ -1312,40 +1171,29 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             }
         }
         works = resident.take_distillery();
-        // Both doors are served from the same surface handle, so an application
-        // and a browser on this device see one set of cards rather than two.
         #[cfg(feature = "personal-sync")]
         let app_surface = supplemental_cards.clone();
         #[cfg(not(feature = "personal-sync"))]
         let app_surface: Option<mere_resident::door::device_broker::DeviceSurfaceHandle> = None;
-        // The catalog and grants are shared with the door, so a mere ensured
-        // while it serves gets its route then (reservoir plan Â§7 item 20).
         let mut unopened_meres = std::collections::BTreeSet::new();
         #[cfg(feature = "personal-sync")]
         let (allowed_app_routes, app_catalog, blob_door) = {
             let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
-            // Every route below is served to the declared applications whose
-            // owner grant names it; none is granted by label (D24).
             let grants = AppRouteGrants::new(AllowedAppRoutes::none());
             grants.update(|routes| routes.serve(AllowedAppRoutes::identity_route()));
-            // Served to the declared applications whose grant names it.
             let route = catalog
                 .update(|catalog| resident.register_published_site_route(catalog))
                 .await?;
             grants.update(|routes| routes.serve(route));
-            // Scoped leases on the resident's blob store, for the declared
-            // applications whose grant names `blob-custody-v1` (P2a).
             let blob_door = mere_resident::resident_blob_door::BlobDoor::new(resident.blobs());
             let route = catalog
                 .update(|catalog| blob_door.register(catalog))
                 .await?;
             grants.update(|routes| routes.serve(route));
-            // Owner-only and read-only: where each paired device is now.
             let route = catalog
                 .update(|catalog| DeviceDirectoryEndpoint::register(device_directory, catalog))
                 .await?;
             resident_devices::grant(&grants, route);
-            // Owner-only: the resident's own status, and its stop.
             let route = catalog
                 .update(|catalog| ResidentStatusEndpoint::register(status.clone(), catalog))
                 .await?;
@@ -1353,12 +1201,8 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             let open_full = pinned_launcher(&grants, &application_grants);
             let launch = open_full.clone();
             let launcher: resident_status::Launcher = Arc::new(move |app| launch(app, None));
-            // Custody, for the declared applications granted it (D5, D24).
             mere_resident::custody::grant(&grants)?;
             mere_resident::applications::install(&grants, application_grants);
-            // The reservoir and each mere on its own route (V2, step 5):
-            // those the reservoir holds now, and each one ensured later,
-            // reached by the applications whose grant names them.
             let routes = resident.reservoir().reservoir().map(|reservoir| {
                 MereRoutes::new(
                     pandect::shared_root::shared_root(),
@@ -1377,10 +1221,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                 .with_profile_subject_authority(personae.clone())
                 .with_resident_defaults()
                 .expect("resident domains register once")
-                // Retained page text is sealed by the custodian under the
-                // shared retained lane, or not kept: the resident has no
-                // plaintext path. Without a configured wallet persona it
-                // says so.
                 .with_retained_sealing(match retained_persona {
                     Some(persona) => mere_resident::retained_custody::RetainedSealing::custodial(
                         personae.clone(),
@@ -1438,8 +1278,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                     .await?;
                 grants.update(|routes| routes.serve(route));
             }
-            // The inference lane, for Turnstone's grant (resident inference
-            // plan, ruling 8).
             if let Some(route) = catalog
                 .update(|catalog| resident.register_inference_route(catalog))
                 .await?
@@ -1467,7 +1305,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             unopened_meres,
         });
         app_catalog.set_connection_ledger(resident_status::ConnectionLedger::new(status.clone()));
-        // An application nobody has granted is put to the owner (D25).
         app_catalog.set_consent(std::sync::Arc::new(mere_resident::applications::OwnerConsent::new(
             owner_settings::settings_path(&app_dir, &profile_id),
             allowed_app_routes.clone(),
@@ -1476,9 +1313,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         app_catalog
             .set_provider_permissions(projection_providers)
             .await?;
-        // Removing an application's grant from the owner's settings takes
-        // effect now, including its blob custody sessions (cycle breaks P2
-        // remainder), and not at the next connection.
         let mut grant_watch = blob_door.map(|door| {
             mere_resident::applications::GrantWatch::new(
                 owner_settings::settings_path(&app_dir, &profile_id),
@@ -1489,8 +1323,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         });
         let mut grant_tick = tokio::time::interval(Duration::from_secs(2));
         grant_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        // Binding is startup work: a ready resident must already own every
-        // endpoint. Keep serving lazy so the resident loop owns their lifetime.
         let app_listener = LocalListener::bind(&args.app_endpoint, "first-party")
             .await
             .map_err(|error| format!("could not bind app endpoint {}: {error}", args.app_endpoint))?;
@@ -1589,12 +1421,8 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                             };
                             tracing::info!(event, "vault lock state changed");
                             events.emit(event, json!({}));
-                            // The supervised application follows the lock
-                            // (ruling 48). The stop runs after lock()
-                            // returned: that window is logged.
                             let since = std::time::Instant::now();
                             if now == VaultLockView::Unlocked {
-                                // Kept from the first unlock on (ruling 46).
                                 let _ = mere_resident::door::local_session::DoorIdentity::door_keys(
                                     keeper.as_ref(),
                                 );
@@ -1640,8 +1468,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                     }
                 }
                 _ = supervise_tick.tick(), if resident.supervised_enabled() && supervise_active && !maintenance_stopping.load(std::sync::atomic::Ordering::SeqCst) => {
-                    // Starts the application once the door is up, and again
-                    // if it exits while the vault stays unlocked.
                     match resident.ensure_supervised(&args.app_endpoint) {
                         Ok(true) => tracing::info!("supervised application started"),
                         Ok(false) => {},
@@ -1665,7 +1491,6 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     }))
     .await;
     tracing::info!(?drained.tasks, "resident task shutdown report");
-    // Return borrowed works before the product's ordered close.
     resident.restore_distillery(works);
     let report = drained.finish(|| async move {
         let domains = match causal_routes {
@@ -1707,13 +1532,9 @@ fn watch_service<'a>(
     })
 }
 
-/// Report exactly what the works did, without building a second lifecycle
-/// model beside the receipts.
 #[cfg(feature = "personal-sync")]
 fn observe_distillery(receipt: &ResidentReceipt) {
     match receipt {
-        // A supervisor turn with nothing to do is the common case at any
-        // useful tick cadence, so it stays out of the INFO log.
         ResidentReceipt::Tick { steps }
             if steps.is_empty()
                 || steps
@@ -1733,14 +1554,12 @@ fn observe_distillery(receipt: &ResidentReceipt) {
         ResidentReceipt::MaintenanceIdle => {
             tracing::debug!("Distillery frontier unchanged; nothing to checkpoint")
         },
-        // Non-fatal and expected: a live lease is the ordinary reason.
         ResidentReceipt::MaintenanceFailed { error } => {
             tracing::warn!(%error, "Distillery maintenance refused")
         },
         ResidentReceipt::DevicePresented => {
             tracing::info!("Distillery presented this device's documents")
         },
-        // Non-fatal: the next maintenance presents again.
         ResidentReceipt::PresentFailed { error } => {
             tracing::warn!(%error, "Distillery could not present this device's documents")
         },

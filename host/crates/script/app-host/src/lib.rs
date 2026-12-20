@@ -1,43 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `app-core` component host — the ENVELOPE lane (ruled with Mark
-//! 2026-07-23).
-//!
-//! A component that wants to act on the host app imports one interface:
-//! `actions.emit(action-envelope)`, where the envelope is `{name, payload}`.
-//! The app's WHOLE action surface is reachable through it — there is no
-//! curated per-action interface, because a curated interface would be a
-//! second authority that can drift from the gate's, and would change shape
-//! every time an action is added (so a pack compiled against one install
-//! could not run on another). One envelope is one stable ABI; the grant is
-//! the only thing that varies.
-//!
-//! What decides an emission is therefore NOT this crate. This host is
-//! app-agnostic: it moves the envelope across the boundary and hands it to a
-//! host-supplied [`ActionSink`], which decodes it, classifies it into a
-//! capability RING, and checks the emitting participant's grant (turnstone's `ring`
-//! module). A [`Refusal`] comes straight back to the guest as a typed error,
-//! so a component learns "denied: session" synchronously rather than trapping
-//! or silently no-op'ing.
-//!
-//! The sink COLLECTS; it never re-enters the app. A host function cannot hold
-//! `&mut App` while the app is inside a wasm call, so an allowed emission is
-//! queued in the sink and the app drains it after the turn returns — the same
-//! shape the piccolo lane already uses (evaluate, collect Actions, lower them
-//! through the ordinary spine under the participant's author).
-//!
-//! A participant built for the `app-settings` world (capability door K1,
-//! D22) also reaches the `settings` interface, attached with
-//! [`AppScript::attach_with_settings`]: its calls go to that participant's
-//! [`Settings`], an owner behind a gate holding its grant.
-//!
-//! Containment is [`guest_sandbox`]'s: every call gets a fresh [`Budget`]. A misbehaving
-//! component traps; the host survives.
-
 pub mod projection;
 
 use std::future::Future;
@@ -50,8 +10,6 @@ use wasmtime::Engine;
 use wasmtime::component::{Component, HasSelf, Linker};
 
 wasmtime::component::bindgen!({
-    // The shared `mere:script` contract (one WIT, many worlds) — the same
-    // package document-host binds, so the two hosts never drift.
     path: "../wit",
     world: "app-core",
     exports: { default: async },
@@ -62,9 +20,6 @@ wasmtime::component::bindgen!({
     },
 });
 
-/// The `app-settings` world (capability door K1, D22): `app-core` plus the
-/// settings interface. Its `log`, `caps` and `actions` are `app-core`'s, so
-/// one host implementation serves both worlds.
 mod app_settings {
     wasmtime::component::bindgen!({
         path: "../wit",
@@ -83,21 +38,12 @@ use app_settings::mere::script::settings as ws;
 
 settings_wit::cross_settings!(app_settings::mere::script::settings);
 
-/// One participant's settings: an owner and the gate holding that
-/// participant's grant, as a [`settings_wit::SettingsServer`]. The gate is
-/// asked before every call the participant makes.
 pub type Settings = Box<dyn settings_wit::bindings::Handler + Send>;
 
-/// Why an emission did not become an action. Returned to the guest as the
-/// WIT `emit-error`, so a refusal is part of the contract rather than a trap.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// The action's ring is not covered by this participant's grant, or the ring
-    /// is host-only (gate management: never grantable to anyone).
     Denied(String),
-    /// No action by that name in this host build.
     Unknown(String),
-    /// The name is known but the payload did not parse for it.
     Malformed(String),
 }
 
@@ -112,16 +58,10 @@ impl Refusal {
     }
 }
 
-/// The host app's decision seam. The app implements this over its own action
-/// vocabulary: decode the envelope, classify + authorize it, and QUEUE the
-/// result for lowering after the turn. Returning `Ok` means "accepted for
-/// lowering", not "already applied".
 pub trait ActionSink: Send {
     fn emit(&mut self, name: &str, payload: &str) -> Result<(), Refusal>;
 }
 
-/// What this host keeps for one instance: the app's sink and, under `app-settings`, the
-/// participant's settings.
 pub struct AppHostState<S: ActionSink> {
     sink: S,
     settings: Option<Settings>,
@@ -157,19 +97,13 @@ impl<S: ActionSink> ws::Host for AppHostState<S> {
     }
 }
 
-/// Settings are linked only under `app-settings`, which always has them.
 const NO_SETTINGS: &str = "no settings for this participant";
 
-/// The world an instance was bound as.
 enum Bindings {
     Core(AppCore),
     Settings(app_settings::AppSettings),
 }
 
-/// One live `app-core` or `app-settings` instance: the store (holding the
-/// sink) plus bindings. Drive it with [`activate`](Self::activate) /
-/// [`on_event`](Self::on_event) / [`deactivate`](Self::deactivate), draining
-/// the sink between turns.
 pub struct AppScript<S: ActionSink + 'static> {
     store: GuestStore<AppHostState<S>>,
     bindings: Bindings,
@@ -177,12 +111,6 @@ pub struct AppScript<S: ActionSink + 'static> {
 }
 
 impl<S: ActionSink + 'static> AppScript<S> {
-    /// Instantiate the component at `path` on `engine` with `sink` backing
-    /// `emit`. `granted` is what `caps.granted()` reports (the grant is
-    /// authoritative elsewhere; this is the guest's read-only window onto it,
-    /// so a component can skip a feature instead of emitting into a denial).
-    /// Every call gets a fresh `budget`. The engine must come from
-    /// [`guarded_engine`]; keep a [`Watchdog`] running on it.
     pub async fn attach(
         engine: &Engine,
         path: &Path,
@@ -194,9 +122,6 @@ impl<S: ActionSink + 'static> AppScript<S> {
         Self::attach_component(engine, &component, sink, granted, budget).await
     }
 
-    /// Instantiate an `app-core` component from the exact bytes supplied by
-    /// the caller. Hosts can read and verify a body once, then pass those same
-    /// bytes here without reopening a mutable path.
     pub async fn attach_bytes(
         engine: &Engine,
         bytes: &[u8],
@@ -208,9 +133,6 @@ impl<S: ActionSink + 'static> AppScript<S> {
         Self::attach_component(engine, &component, sink, granted, budget).await
     }
 
-    /// Instantiate an `app-settings` component: an `app-core` participant
-    /// that also reaches `settings`, whose calls go to this participant's
-    /// own owner and gate.
     pub async fn attach_with_settings(
         engine: &Engine,
         component: &Component,
@@ -251,10 +173,6 @@ impl<S: ActionSink + 'static> AppScript<S> {
     fn linker(engine: &Engine) -> wasmtime::Result<Linker<Guest<AppHostState<S>>>> {
         let mut linker = Linker::new(engine);
         guest_sandbox::link_wasi(&mut linker, Floor::Interactive)?;
-        // All three imports are intrinsic to the world: `log` and `caps` name
-        // no authority, and `actions` is gated per EMISSION by the sink (the
-        // ring check), not by linking. Unlinking it would only make a
-        // component fail to instantiate rather than learn why it was refused.
         guest_sandbox::link_log(&mut linker)?;
         guest_sandbox::link_caps(&mut linker)?;
         crate::mere::script::actions::add_to_linker::<_, HasSelf<AppHostState<S>>>(
@@ -282,8 +200,6 @@ impl<S: ActionSink + 'static> AppScript<S> {
         }
     }
 
-    /// Deliver one host event. The component emits during this call; the
-    /// accepted emissions land in the sink, which the caller drains after.
     pub async fn on_event(&mut self, kind: &str, payload: &str) -> wasmtime::Result<()> {
         match &self.bindings {
             Bindings::Core(b) => b.call_on_event(self.store.armed(), kind, payload).await,
@@ -306,18 +222,15 @@ impl<S: ActionSink + 'static> AppScript<S> {
         &mut self.store.data_mut().sink
     }
 
-    /// The guest's captured `log` output, oldest first.
     pub fn logs(&self) -> &[String] {
         self.store.logs()
     }
 }
 
-/// Drive one call from sync code, its waits bounded by the budget's deadline.
 fn wait<R>(budget: Budget, call: impl Future<Output = wasmtime::Result<R>>) -> wasmtime::Result<R> {
     guest_sandbox::block_on(budget.deadline(), Floor::Interactive, call)
 }
 
-/// The blocking face of [`AppScript`] for sync hosts (turnstone's spine is sync).
 impl<S: ActionSink + 'static> AppScript<S> {
     pub fn attach_blocking(
         engine: &Engine,
@@ -335,7 +248,6 @@ impl<S: ActionSink + 'static> AppScript<S> {
         ))
     }
 
-    /// Blocking counterpart to [`Self::attach_with_settings`].
     pub fn attach_with_settings_blocking(
         engine: &Engine,
         component: &Component,
@@ -354,7 +266,6 @@ impl<S: ActionSink + 'static> AppScript<S> {
         ))
     }
 
-    /// Blocking counterpart to [`Self::attach_bytes`].
     pub fn attach_blocking_bytes(
         engine: &Engine,
         bytes: &[u8],

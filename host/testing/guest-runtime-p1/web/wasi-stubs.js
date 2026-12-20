@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// The WASI a wasip2 guest's standard library reaches for, as little of it as
-// the two test guests read (guest runtime plan, P1). Nothing here grants the
-// guest anything: no files, no network, no environment. Output is collected
-// so a panic message from the guest can be shown.
-
 export const written = { stdout: '', stderr: '' };
 
 const decoder = new TextDecoder();

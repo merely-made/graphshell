@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `block-guest` component host.
-//!
-//! A guest block adapter is a pure component: it imports only `log` and `caps` and exports
-//! `block-adapter` (`describe`, `choices`, `apply`, `run`, `view`). Everything crosses the
-//! boundary as copied values. This crate instantiates the world and exposes its calls with
-//! the contract's WIT types; the pane's `BlockAdapter` wraps it. It knows no
-//! adapter and no document.
-//!
-//! Containment is [`guest_sandbox`]'s, on its pure floor: the guest sees the host's tick and
-//! seeded randomness. A misbehaving component traps; the host survives, and the caller
-//! drops the instance.
-
 use std::path::Path;
 
 pub use guest_sandbox::{
@@ -27,7 +9,6 @@ use wasmtime::Engine;
 use wasmtime::component::Linker;
 
 wasmtime::component::bindgen!({
-    // The shared `mere:script` contract (one WIT, many worlds).
     path: "../wit",
     world: "block-guest",
     exports: { default: async },
@@ -38,7 +19,6 @@ wasmtime::component::bindgen!({
     },
 });
 
-/// The value types of `block-adapter`, for callers to build and read.
 pub use graphshell_endpoint::values::block_adapter as wit;
 
 graphshell_endpoint::cross_scenes!(mere::script::scenes);
@@ -48,17 +28,12 @@ graphshell_endpoint::cross_block_adapter!(exports::mere::script::block_adapter);
 #[cfg(feature = "test-support")]
 pub mod test_support;
 
-/// One live `block-guest` instance. Every call gets a fresh [`Budget`], so a turn that
-/// spins traps instead of hanging the pane. Keep a [`Watchdog`] running on the engine.
 pub struct BlockGuestHost {
     store: GuestStore<()>,
     bindings: BlockGuest,
 }
 
 impl BlockGuestHost {
-    /// Instantiate a component from the exact bytes supplied: a host reads and verifies a
-    /// body once, then passes those same bytes here. `granted` is what `caps.granted()`
-    /// reports to the guest. The world is pure, so its clock is the host's tick.
     pub fn attach_bytes_blocking(
         engine: &Engine,
         bytes: &[u8],
@@ -86,12 +61,10 @@ impl BlockGuestHost {
         Self::attach_bytes_blocking(engine, &bytes, granted, budget)
     }
 
-    /// Set the clock the guest reads: the pane's frame tick.
     pub fn set_tick(&mut self, at: std::time::Duration) {
         self.store.set_tick(at);
     }
 
-    /// The guest's captured `log` output, oldest first.
     pub fn logs(&self) -> &[String] {
         self.store.logs()
     }

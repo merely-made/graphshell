@@ -15,48 +15,26 @@ path = "src/lib.rs"
 
 [features]
 default = []
-# `incipit::forme`, the workbench arrangement authority (the former
-# `mere-forme` crate, merged 2026-11-08 under engine split D28). The default
-# stays ids and curation on serde and uuid alone.
 arrangement = ["dep:serde_json", "dep:taffy", "dep:petgraph"]
-# Native on-disk persistence of `FormeDocument`s (`incipit::forme::store`).
-# Off so wasm consumers stay `std::fs`-free; the native host enables it.
 arrangement-store = ["arrangement"]
-# `incipit::view`: a pane's durable view state (`ViewIntent`) and its sidecar,
-# moved from pandect (engine split D44, D78). It names Graphshell's contract
-# root (sceno's link keys, hest's command choices); the sidecar writes through
-# muniment's atomic file.
-# Old hidden-relation tags read through the engine's old-name reader (D19).
 view = ["dep:serde_json", "dep:sceno", "dep:hest", "dep:muniment", "dep:mere"]
-# `incipit::{navigation, trail, roster}`: read-side vocabularies over the
-# kernel graph (moved from the mere facade, engine split D58). Brings the
-# kernel and forme; the default stays ids and curation.
 graph = ["arrangement", "dep:kernel", "dep:mere"]
 
 [dependencies]
-# The graph and session ids live in catchment and are re-exported here
-# (engine split P4, D60).
 catchment.workspace = true
 curation.workspace = true
 serde.workspace = true
 uuid.workspace = true
 serde_json = { version = "1.0", optional = true }
 kernel = { workspace = true, optional = true }
-# The names the kernel re-exported from the engine, at their home (engine split D141).
 mere = { workspace = true, optional = true }
 sceno = { workspace = true, optional = true }
 hest = { workspace = true, optional = true }
 muniment = { workspace = true, optional = true }
-# Split-pane layout only (`forme/tree/layout.rs`); no taffy type is persisted.
-# Match servo-layout 0.9 so Turnstone builds one upstream Taffy
-# (Eidetic's convergence plan D11).
 taffy = { version = "0.16", optional = true }
-# `forme::derive_topology` walks a petgraph graph. Every arrangement consumer
-# already builds petgraph 0.8 through the kernel, so it is not gated further.
 petgraph = { version = "0.8", features = ["serde-1"], optional = true }
 
 [dev-dependencies]
-# The view sidecar's relation-tag test pins the kernel's tag ordinals.
 kernel = { workspace = true, features = ["fixtures"] }
 mere.workspace = true
 serde_json = "1"

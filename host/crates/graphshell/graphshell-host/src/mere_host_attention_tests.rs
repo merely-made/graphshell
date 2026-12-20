@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Arrangements follow; attention stays (engine split D133, contract C7): the
-//! view log carries arrangement only, and the device's attention lives in a
-//! slot no other reader of the journal sees.
-
 use super::*;
 use attention::decode_view;
 use incipit::view::{AttentionState, CameraSnapshot, VIEW_INTENT_SCHEMA_V1};
@@ -65,7 +55,6 @@ async fn open<B: Backend + Clone>(backend: B, id: SessionId) -> MereHost<B> {
         .expect("open the session")
 }
 
-/// A host on a new session with two nodes and one arrangement, stored.
 async fn written(backend: &MemoryBackend) -> (MereHost<MemoryBackend>, SessionId) {
     let mut host = MereHost::empty(backend.clone(), persona(), fixture_handlers(), context());
     host.through("graphshell".into(), |h| h.apply_edits(vec![node(1), node(2)]))
@@ -124,13 +113,11 @@ fn a_store_written_before_c7_reopens_and_its_v1_entries_keep_their_arrangement()
         assert!(host.was_reopened());
         let canvas = ViewKey::new("graphshell", "canvas").unwrap();
 
-        // Positive control: the stored value really carries attention keys.
         let stored = host.graph_session().view(&canvas).unwrap();
         assert_eq!(stored.schema, VIEW_INTENT_SCHEMA_V1);
         assert!(stored.value.get("camera").is_some_and(|v| !v.is_null()));
         assert!(stored.value.get("focus").is_some_and(|v| !v.is_null()));
 
-        // The arrangement reads unchanged, at the current cursor and at N.
         let latest = arrangement("spectral.default", &["assertion-a", "assertion-b"]);
         assert_eq!(host.view("graphshell", "canvas"), Some(latest));
         let first = arrangement("phyllotaxis.default", &["assertion-a"]);
@@ -139,11 +126,9 @@ fn a_store_written_before_c7_reopens_and_its_v1_entries_keep_their_arrangement()
         assert_eq!(decode_view(at_n), Some(first.clone()));
         assert_eq!(host.view("graphshell", "reading"), Some(ViewIntent::default()));
 
-        // Attention found in v1 entries is dropped on read (D133 F1).
         assert_eq!(host.attention("graphshell", "canvas"), None);
         assert_eq!(host.attention("graphshell", "reading"), None);
 
-        // A new write is v2; the old entry stays v1.
         let next = arrangement("timeline.updated", &["assertion-c"]);
         host.set_view("graphshell", "canvas", next.clone())
             .await
@@ -184,7 +169,6 @@ fn a_v2_view_entry_never_holds_camera_focus_or_mirror_tiles() {
             }
         }
         assert!(views >= 2, "the view and its log were both checked");
-        // Positive control: the same words are in the attention slot's bytes.
         let slot = backend.list("graphs/").await.unwrap();
         assert_eq!(slot.len(), 1, "one attention slot: {slot:?}");
         let bytes = backend.get(&slot[0]).await.unwrap().unwrap();
@@ -206,8 +190,6 @@ fn attention_on_one_device_appears_in_nothing_another_reader_of_the_log_sees() {
         let cursor = host.graph_session().journal().live_cursor();
         let view = host.view("graphshell", "canvas");
 
-        // What replicates is the journal and the view log: everything under
-        // `sessions/`. A second device holds exactly that.
         let device_b = MemoryBackend::new();
         for (key, bytes) in session_bytes(&device_a).await {
             assert!(!contains(&bytes, FOCUS), "{key} carries A's focus");
@@ -222,7 +204,6 @@ fn attention_on_one_device_appears_in_nothing_another_reader_of_the_log_sees() {
         );
         assert!(device_b.list("graphs/").await.unwrap().is_empty());
 
-        // Device A reads its own attention back after a reopen.
         drop(host);
         let again = open(device_a, id).await;
         assert_eq!(again.attention("graphshell", "canvas"), Some(attention()));
@@ -245,7 +226,6 @@ fn attention_is_accepted_on_a_read_only_archive_and_the_log_stays_byte_identical
             .await
             .unwrap();
         drop(host);
-        // The shape an opened codicil has: a stored session marked read-only.
         let manifest_key = format!("sessions/{}/manifest.json", id.as_uuid());
         let mut manifest: serde_json::Value =
             serde_json::from_slice(&backend.get(&manifest_key).await.unwrap().unwrap()).unwrap();
@@ -299,8 +279,6 @@ fn view_handoff_copies_only_layout_and_device_focus_once() {
         )
         .await
         .unwrap();
-        // The attached host may have cached attention before another holder
-        // of the graph wrote it. The handoff must read the stored slot.
         let mut target = open(backend.clone(), id).await;
         old.set_attention("graphshell", "graphshell.mere", attention())
             .await
@@ -376,7 +354,6 @@ fn view_handoff_keeps_existing_turnstone_records_even_if_layout_is_opaque() {
             reopened.attention("turnstone", "turnstone.mere"),
             Some(device_choice)
         );
-        // The marker-only commit prevents a later clear from being undone.
         reopened
             .set_attention("turnstone", "turnstone.mere", AttentionState::default())
             .await
@@ -416,7 +393,6 @@ fn view_handoff_refuses_a_competing_layout_without_writing_focus() {
             Some(ViewIntent::default())
         );
         assert_eq!(reopened.attention("turnstone", "turnstone.mere"), None);
-        // A fresh pass carries the missing focus and leaves the default layout.
         reopened.handoff_turnstone_view().await.unwrap();
         assert_eq!(
             reopened.view("turnstone", "turnstone.mere"),

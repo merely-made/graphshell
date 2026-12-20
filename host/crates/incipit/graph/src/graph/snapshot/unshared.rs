@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Which entries of the replay state two graphs do not share (engine split
-//! D164).
-//!
-//! Every graph entry sits behind an `Arc` and every write copies it first, so
-//! two graphs cloned from one another share every entry neither has written
-//! since. The replay state ([`to_snapshot_at`](Graph::to_snapshot_at) and the
-//! facet store) of a shared entry is the same on both sides; [`Graph::
-//! unshared_state`] walks the stores by pointer and lists, for each entry that
-//! is not shared, its persisted form on either side, in the shape the snapshot
-//! writes it. The caller compares those as bytes.
-//!
-//! The walk only decides what it can prove. Equal listed entries mean equal
-//! states. A listed pair that differs means the states differ, because each
-//! listed entry stands at the same place in both snapshots. Anything else (a
-//! store laid out differently on the two sides, Surface edges that sort apart)
-//! comes back as [`Unshared::Whole`], for the caller to compare whole.
-
 use super::super::*;
 use super::to::{persisted_coupling, persisted_field, persisted_node};
 use crate::persistence::{
@@ -31,7 +8,6 @@ use petgraph::stable_graph::{EdgeIndex, NodeIndex, StableGraph};
 use petgraph::visit::{EdgeIndexable, NodeIndexable};
 use serde::Serialize;
 
-/// One entry of the replay state, as the snapshot or facet store writes it.
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum StateEntry<'a> {
@@ -39,31 +15,22 @@ pub enum StateEntry<'a> {
     Field(PersistedField),
     Coupling(PersistedCoupling),
     Resource(Option<PersistedResourceRecord>),
-    /// The Resource edges of one (from, to) pair, in snapshot order.
     ResourcePair(Vec<PersistedEdge>),
     ImportRecords(&'a [ImportRecord]),
     Navigation(&'a SharedNavigationMemory),
-    /// One node's facets; absent writes `null`, which no present node does.
     Facets(Option<&'a periplus::NodeFacets>),
 }
 
-/// What [`Graph::unshared_state`] found.
 #[derive(Debug)]
 pub enum Unshared<'a> {
-    /// The states are equal exactly when each pair writes the same bytes.
     Entries(Vec<(StateEntry<'a>, StateEntry<'a>)>),
-    /// The states differ, for the reason named.
     Differ(&'static str),
-    /// The walk cannot vouch either way; compare the whole states.
     Whole(&'static str),
 }
 
-/// Stops the walk with a verdict other than a list.
 type Walk<T> = Result<T, Unshared<'static>>;
 
 impl Graph {
-    /// The replay-state entries `self` and `other` do not share, as pairs to
-    /// compare (see the [module docs](self)).
     pub fn unshared_state<'a>(&'a self, other: &'a Graph) -> Unshared<'a> {
         let mut pairs = Vec::new();
         let walked = (|| {
@@ -107,7 +74,6 @@ impl Graph {
     }
 }
 
-/// Surface nodes, in the snapshot's (index) order.
 fn surface_nodes<'a>(
     a: &'a Graph,
     b: &'a Graph,
@@ -127,7 +93,6 @@ fn surface_nodes<'a>(
     Ok(())
 }
 
-/// Whether node slot `i` holds a node of one identity on both sides.
 fn same_identity<N: periplus::Identified, E>(
     a: &StableGraph<Shared<N>, Shared<E>>,
     b: &StableGraph<Shared<N>, Shared<E>>,
@@ -144,8 +109,6 @@ fn same_identity<N: periplus::Identified, E>(
     })
 }
 
-/// Edge slots that do not hold one shared payload between the same two node
-/// slots on both sides.
 fn unshared_edge_slots<E>(
     a: &StableGraph<impl Sized, Shared<E>>,
     b: &StableGraph<impl Sized, Shared<E>>,
@@ -162,8 +125,6 @@ fn unshared_edge_slots<E>(
         .collect()
 }
 
-/// Surface edges, which the snapshot sorts by their plain JSON bytes: the
-/// unshared ones must sort to the same keys on both sides.
 fn surface_edges(a: &Graph, b: &Graph) -> Walk<()> {
     let (ga, gb) = (a.inner.inner(), b.inner.inner());
     let slots = unshared_edge_slots(ga, gb);
@@ -193,7 +154,6 @@ fn surface_edges(a: &Graph, b: &Graph) -> Walk<()> {
     }
 }
 
-/// A map of shared entries, in key order.
 fn keyed<'a, T>(
     a: &'a BTreeMap<Uuid, Shared<T>>,
     b: &'a BTreeMap<Uuid, Shared<T>>,
@@ -214,7 +174,6 @@ fn keyed<'a, T>(
     Ok(())
 }
 
-/// Resources, in index order: a record is the node and its facets.
 fn resources<'a>(
     a: &'a Graph,
     b: &'a Graph,
@@ -236,10 +195,6 @@ fn resources<'a>(
     Ok(())
 }
 
-/// Resource edges, which the snapshot writes pair by pair in (from, to)
-/// order, each pair's edges in adjacency order. Every insertion takes a fresh
-/// `Arc`, so a pair whose edges are all shared, in the same slots, holds them
-/// in the same order on both sides; every other pair is listed whole.
 fn resource_edges<'a>(
     a: &'a Graph,
     b: &'a Graph,

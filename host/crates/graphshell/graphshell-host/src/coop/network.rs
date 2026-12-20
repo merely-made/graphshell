@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! The product composition of Graphshell's existing admitted carrier and host.
 use super::*;
 use castellan_client::custody_identity::CustodyIdentity;
 use ostiary::route::ResidentEndpointRoute;
@@ -23,7 +17,6 @@ pub fn profile() -> ProfileRef {
         revision: 1,
     }
 }
-/// The custody identity, naming this machine `device_label` (D97).
 pub fn identity(device_label: Option<String>) -> Result<Arc<CustodyIdentity>, String> {
     CustodyIdentity::connect_declared_timeout(
         graphshell_door::declaration::APP,
@@ -33,21 +26,15 @@ pub fn identity(device_label: Option<String>) -> Result<Arc<CustodyIdentity>, St
     .map(|identity| Arc::new(identity.with_device_label(device_label)))
         .map_err(|e| format!("identity pending: {e}"))
 }
-/// Bind a real run's carrier: every interface, no relay.
 pub async fn bind(party: &dyn InvitationParty) -> Result<Arc<IrohTransport>, String> {
     bind_with_relays(party, &[], BindIps::WILDCARD).await
 }
 
-/// Bind with relays explicitly selected by the holder. Reachability never
-/// changes graph admission, and no public relay is selected implicitly.
-/// `bind` is [`BindIps::WILDCARD`] for a real run and
-/// [`BindIps::LOOPBACK`] for a single-host test (long-runs D1).
 pub async fn bind_with_relays(
     party: &dyn InvitationParty,
     relays: &[transport::RelayUrl],
     bind: BindIps,
 ) -> Result<Arc<IrohTransport>, String> {
-    // This device's carrier under co-op's label, the key its contact lists.
     let key = party.carrier(TERMS.label)?;
     let mut builder = IrohTransport::builder_for(&key)
         .alpns(vec![projection_alpn()])
@@ -61,8 +48,6 @@ pub async fn bind_with_relays(
         .map(Arc::new)
         .map_err(|e| e.to_string())?;
     if !relays.is_empty() {
-        // The contact is kept for this activity's lifetime. Do not freeze a
-        // LAN-only ticket while its explicitly configured relay is connecting.
         let ready = tokio::time::timeout(Duration::from_secs(15), async {
             loop {
                 let address = transport.endpoint_addr().await.map_err(|e| e.to_string())?;
@@ -94,7 +79,6 @@ pub async fn card(
         ticket: transport.ticket().await.map_err(|e| e.to_string())?,
     })
 }
-/// Small, public handoff artifacts use replacement, never partial writes.
 pub fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
     muniment::atomic_file::write_bytes_with_backup(path, &bytes).map_err(|e| e.to_string())
@@ -131,8 +115,6 @@ pub fn host<B: pandect::graph_session::LegacyTransactionBackend + Clone + Send +
         vec![profile()],
         Some(4),
     );
-    // The base policy owns connect beneath projection; this selector narrows
-    // every admission to the exact issued certificate, subject and graph path.
     let selector = Arc::new(
         move |principal: &notochord::AdmittedPrincipal, chain: &[SignedDelegationCertificate]| {
             owner
@@ -167,8 +149,6 @@ pub struct Guest {
     _transport: Arc<IrohTransport>,
 }
 impl Guest {
-    /// Current transport observations, including which route carries traffic.
-    /// This reads the existing carrier; it never establishes another session.
     pub fn peer_paths(&self) -> Result<Vec<transport::PeerPath>, String> {
         let peer = transport::PeerID::from_bytes(&self.invitation.owner.peer())
             .map_err(|e| e.to_string())?;
@@ -177,8 +157,6 @@ impl Guest {
             .map_err(|e| e.to_string())
     }
 
-    /// The native product worker drives the shared item pump on this runtime.
-    /// Transport and host accept tasks remain asynchronous.
     pub fn connect(
         runtime: &tokio::runtime::Runtime,
         party: &dyn InvitationParty,
@@ -265,7 +243,6 @@ impl Guest {
             .map_err(|_| "holder response timed out".to_string())?
         })
     }
-    /// Consume the host's pushed revision bell; an idle view sends no polls.
     pub fn poll(&mut self) -> Result<(), String> {
         let outcome = (|| {
             if !self.dirty {
@@ -381,8 +358,6 @@ mod tests {
         let identity = personae::InMemoryProvider::from_seed([0x71; 32]);
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
-        // A bound, non-serving listener keeps the test's port from being
-        // reused by an actual relay while exercising readiness failure.
         let relay = format!("http://{address}/").parse().unwrap();
         let result = bind_with_relays(&identity, &[relay], BindIps::LOOPBACK).await;
         assert!(matches!(result, Err(error) if error.contains("configured co-op relay")));
@@ -465,8 +440,6 @@ mod tests {
                 .request(CarrierRequestBody::Snapshot(foreign))
                 .is_err()
         );
-        // A malicious peer bypassing Guest::connect's helpful prechecks still
-        // cannot use the invited guest's certificate on its own carrier key.
         let wrong = personae::InMemoryProvider::from_seed([91; 32]);
         let wrong_transport = runtime
             .block_on(bind_with_relays(&wrong, &[], BindIps::LOOPBACK))

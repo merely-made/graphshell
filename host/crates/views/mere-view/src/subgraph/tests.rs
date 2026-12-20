@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Tests for the per-session subgraph index (`lib.rs`). Split into a
-//! sibling file per the 600-LOC ceiling.
-
 use crate::subgraph::*;
 use incipit::forme::{SubgraphBinding, SubgraphKind, SubgraphSpec};
 use kernel::graph::Graph;
@@ -57,7 +48,6 @@ fn record_branch_mints_a_branched_subgraph_anchored_on_the_node() {
         SubgraphBinding::Branched { reason, .. } => assert_eq!(reason, "tearout-branch"),
         other => panic!("expected a Branched binding, got {other:?}"),
     }
-    // It is distinct from the default session subgraph.
     assert_eq!(g.subgraphs().len(), 2);
 }
 
@@ -96,11 +86,10 @@ fn linked_component_subgraph_derives_and_reconciles_on_drift() {
             kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         );
     };
-    link(&mut graph, a, b); // A–B connected; C isolated
+    link(&mut graph, a, b);
     let a_id = graph.get_node(a).unwrap().id;
     let c_id = graph.get_node(c).unwrap().id;
 
-    // A Linked Component subgraph seeded on A derives {A, B}.
     let mut idx = SessionSubgraphs::new();
     let spec = SubgraphSpec {
         kind: SubgraphKind::Component,
@@ -119,7 +108,6 @@ fn linked_component_subgraph_derives_and_reconciles_on_drift() {
         "no drift yet, reconcile is a no-op"
     );
 
-    // Connect C into the component; reconcile re-derives + auto-applies.
     link(&mut graph, b, c);
     let delta = idx.reconcile(&graph, id).expect("the component grew");
     assert_eq!(delta.added, vec![c_id], "C joined A's component");
@@ -146,7 +134,7 @@ fn linked_ego_subgraph_is_radius_bounded() {
         );
     };
     link(&mut graph, a, b);
-    link(&mut graph, b, c); // A–B–C chain
+    link(&mut graph, b, c);
     let a_id = graph.get_node(a).unwrap().id;
 
     let mut idx = SessionSubgraphs::new();
@@ -178,7 +166,7 @@ fn reconcile_all_updates_linked_rosters_on_drift() {
             kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_HYPERLINK),
         );
     };
-    link(&mut graph, a, b); // A–B; C isolated
+    link(&mut graph, a, b);
     let a_id = graph.get_node(a).unwrap().id;
 
     let mut idx = SessionSubgraphs::new();
@@ -192,7 +180,7 @@ fn reconcile_all_updates_linked_rosters_on_drift() {
     assert!(idx.has_linked(), "the index has a Linked subgraph");
     assert!(!idx.reconcile_all(&graph), "no drift yet → no change");
 
-    link(&mut graph, b, c); // C joins A's component
+    link(&mut graph, b, c);
     assert!(idx.reconcile_all(&graph), "reconcile_all reports the drift");
     assert_eq!(
         idx.get(id).unwrap().anchors.len(),
@@ -278,9 +266,6 @@ fn toggle_family_selector_narrows_a_linked_subgraphs_derivation() {
     assert_eq!(idx.get(id).unwrap().anchors.len(), 2, "now just A, B");
 }
 
-// ---- Revision gate (recursive-query experiment E2) -------------------------
-
-/// A–B linked, C isolated; returns (graph, a_key, b_key, c_key).
 fn ab_graph_with_isolated_c() -> (
     Graph,
     kernel::graph::NodeKey,
@@ -341,7 +326,6 @@ fn reconcile_all_skips_derivation_when_the_graph_revision_is_unchanged() {
     );
     assert_eq!(idx.get(id).unwrap().anchors, roster, "roster is stable");
 
-    // The forced path re-walks even though nothing changed, and finds no drift.
     assert!(!idx.force_reconcile_all(&graph));
     assert_eq!(idx.derive_calls.get(), walks + 1, "force bypassed the gate");
     assert_eq!(
@@ -359,7 +343,7 @@ fn reconcile_derives_and_reports_the_added_member_after_the_graph_moves() {
     let before = graph.revision();
     let walks = idx.derive_calls.get();
 
-    hyperlink(&mut graph, b, c); // C joins A's component
+    hyperlink(&mut graph, b, c);
     assert_ne!(
         graph.revision(),
         before,
@@ -372,7 +356,6 @@ fn reconcile_derives_and_reports_the_added_member_after_the_graph_moves() {
     assert_eq!(idx.get(id).unwrap().anchors.len(), 3, "roster is A, B, C");
     assert_eq!(idx.reconciled_revision(id), Some(graph.revision()));
 
-    // Now at the new revision the gate engages again.
     assert!(!idx.reconcile_all(&graph));
     assert_eq!(idx.derive_calls.get(), walks + 1);
 }

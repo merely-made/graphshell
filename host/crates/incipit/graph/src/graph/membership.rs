@@ -1,18 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Runtime membership witnesses, authored at the kernel's insertion boundary.
-//! These are not persisted identity, a graph revision, or an authorization lease.
 use super::{Graph, Node, NodeKey};
 use uuid::Uuid;
 
-/// One live surface membership. Cloning a graph preserves it; removing and
-/// recreating a member creates a new witness, even with the same UUID/key.
-/// Snapshot materialization starts new runtime lives. There is no numeric or
-/// serialization API: durable identity remains the member UUID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SurfaceNodeLifetime(u64);
 
@@ -28,16 +16,11 @@ impl SurfaceNodeLifetime {
 }
 
 impl Graph {
-    /// Observe membership without allocating or changing its life.
     pub fn surface_node_lifetime(&self, id: Uuid) -> Option<SurfaceNodeLifetime> {
         self.inner.key_of(&id)?;
         self.surface_node_lifetimes.get(&id).copied()
     }
 
-    /// All surface insertions, including copy and snapshot materialization,
-    /// share this boundary and its one contract: insert-if-missing. An id that
-    /// is already a member keeps its node and membership untouched, and the
-    /// flag is `false`; callers then skip their own indices and revisions.
     pub(super) fn insert_surface_node(&mut self, node: Node) -> (NodeKey, bool) {
         let id = node.id;
         if let Some(key) = self.inner.key_of(&id) {

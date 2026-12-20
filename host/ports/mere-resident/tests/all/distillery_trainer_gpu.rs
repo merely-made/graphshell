@@ -1,78 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The receipt for the GPU-composed trainer: the same lane, the same synthetic
-//! fixture, the same forcing question — what does `device: "gpu"` do on *this*
-//! machine, with the adapter named rather than assumed.
-//!
-//! `distillery_trainer.rs` already proves the composition on the CPU. This file
-//! changes exactly one field, `distillery.trainer.device` from `"cpu"` to
-//! `"gpu"`, and there are two honest answers to that, decided by hardware and
-//! not by the test: a machine with a discrete or integrated adapter must train
-//! on it (discrete preferred), and a machine with neither must be *refused*.
-//! The receipt asks [`distillery::best_gpu`] which machine it is on, prints the
-//! answer, and then proves the corresponding claim. Neither branch is a skip;
-//! a log reader can tell from the printed branch line which of the two this
-//! run proved.
-//!
-//! ## The composing branch
-//!
-//! Three things that word is supposed to mean:
-//!
-//! 1. **The adapter is the GPU the probe confirmed, and it was checked.**
-//!    [`ResidentDistillery::trainer_adapter`] reports the adapter the wgpu
-//!    runtime named *before* the device was constructed, and it is asserted to
-//!    be that class — discrete, else integrated — matched out of the class it
-//!    asked for rather than substituted.
-//!    This is the load-bearing assertion of the whole file. cubecl's
-//!    `select_from_adapter_list`, asked for `DiscreteGpu(0)` on a machine with
-//!    no discrete adapter, falls through to the unclassified `Other` list and
-//!    returns whatever is there; it panics only when that list is short too.
-//!    A receipt that merely observed "the job completed on device gpu" would
-//!    pass identically on a machine that had quietly run on an unclassified
-//!    adapter, which is the exact failure this lane was built to refuse.
-//! 2. **The advertised fact followed the composition.** `HostFacts::gpu` is
-//!    read back off the *installed* host, the same way the CPU receipt reads
-//!    the installed policy, and asserted `true`. Composing a GPU trainer and
-//!    advertising no GPU, or advertising a GPU with no GPU resource behind it,
-//!    are both lies to the ring; this checks the one that can happen here.
-//! 3. **Real training happened on it.** The same synthetic llama fixture, the
-//!    same held-out partition, the same trainer job — driven through the
-//!    resident on `SystemClock` to `Step::Completed`, and the committed
-//!    `TrainReceipt` read back out of the blob space. Both trainer arms this
-//!    build carries, in sequence on the one composed adapter: the lane hands
-//!    the resource the *inner* wgpu device it probed, and the autodiff trainer
-//!    wraps that with `Device::autodiff` itself, so the arm changes nothing
-//!    about the composition and everything about what runs on it.
-//!
-//! The tally assertion is deliberately *strict improvement* and nothing
-//! sharper. The CPU receipt's 6/6-against-4/6 numbers are ndarray's; f32
-//! reductions on a GPU need not reproduce them bit for bit, and pinning the
-//! exact figures would make this a test about floating-point luck rather than
-//! about the trainer. What the receipt owes is the measurement it actually
-//! took, printed, plus the claim that the adapter beat the untuned base on
-//! held-out cases.
-//!
-//! ## The refusing branch
-//!
-//! On a machine with neither a discrete nor an integrated adapter — a headless
-//! box, a VM with only a software rasteriser — the claim under
-//! test is the *refusal*, and it is the more valuable of the two: it is the
-//! branch where cubecl would have handed the lane something it did not ask for.
-//! The receipt asserts that opening the resident with `device: "gpu"` fails,
-//! that the refusal names both the setting it refused and the adapter facts
-//! that were found instead (or the absence, when nothing was found), and that
-//! no resident was composed. Passing here without training anything is the
-//! whole point: the lane declining to advertise a GPU it cannot name is the
-//! behaviour, not a shortfall of it.
-//!
-//! It runs wherever the lane composes at all — Windows, Linux and macOS, the
-//! three platforms this crate can read physical memory on, which is the one
-//! fact `HostFacts` refuses to invent.
-
 #![cfg(feature = "trainer-gpu")]
 
 #[path = "../common/mod.rs"]
@@ -98,39 +23,25 @@ use eidetic::typed::load_typed;
 use eidetic::{ModelAdapterManifest, NoFetcher};
 use mesh::ResourceId;
 
-/// A failure bound, not an expectation. The run is stopped by the observer
-/// seeing `Step::Completed`; this only decides how long a *stuck* run is given
-/// before the assertions below call it. Generous, because a first GPU run pays
-/// shader compilation on top of the training itself.
 const FAILURE_BOUND: Duration = Duration::from_secs(600);
 
-/// Whichever of the two claims this machine's hardware supports, proved.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all() {
     let directory = tempfile::tempdir().expect("temporary resident root");
     let data_root = directory.path().join("data");
     let (_, identity) = open_vault(directory.path());
 
-    // The posture explicitly permits the trainer, and nothing else. An empty
-    // `allowed_resources` would admit this job by permitting everything, which
-    // would prove nothing about the owner having agreed to train.
     let mut posture = lending();
     posture.allowed_resources = vec![TRAINER_RESOURCE.into()];
     posture.accepted_checkpoints = vec!["restart".into()];
     write_device_settings(&data_root, Some(posture));
 
-    // The one field that differs from the CPU receipt.
     let mut trains = lane();
     trains.trainer = Some(TrainerLaneSettings {
         device: "gpu".into(),
         library_root: None,
     });
 
-    // Which machine is this? The same question `gpu_trainer_device`
-    // is about to ask inside the composition, asked here first so the receipt
-    // knows which of the two claims it owes — and printed either way, because
-    // a reader of the log is entitled to know what the machine proved rather
-    // than only that something passed.
     let probe = best_gpu();
     match &probe {
         Ok((_, facts)) => println!("djinn GPU probe: {facts}"),
@@ -142,10 +53,6 @@ async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all
             "branch: no discrete or integrated adapter on this machine — proving the lane REFUSES \
              `device: \"gpu\"` rather than composing on what is here"
         );
-        // What the refusal has to carry: the runtime's own account of what it
-        // found instead, so the owner reading this message can tell what their
-        // machine actually has, which is the difference between a refusal and
-        // a wall.
         let found = probe.as_ref().err().map(ToString::to_string).unwrap_or_default();
 
         let refusal = refusal_from(
@@ -181,8 +88,6 @@ async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all
             !refusal.contains("close blob custody"),
             "the refusal must unwind cleanly, not report a second failure: {refusal}"
         );
-        // `refusal_from` is the "nothing was composed" assertion: an `Ok` here
-        // would be a live resident, which it shuts down and then fails on.
         return;
     };
 
@@ -207,7 +112,6 @@ async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all
         .take_distillery()
         .expect("the lane was composed and can be driven");
 
-    // 1. The adapter, named. Not "a GPU" — this one.
     let adapter = works
         .trainer_adapter()
         .expect("a lane that composed a GPU trainer knows which adapter it composed on")
@@ -233,10 +137,6 @@ async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all
     );
     assert!(!adapter.backend.trim().is_empty(), "{adapter:?}");
 
-    // 2. The owner's posture and the composed GPU fact both reached the
-    //    supervisor. The facts are read off the installed host rather than
-    //    recomputed, for the same reason the policy is: a composition that
-    //    claims it reached the supervisor has to be checkable there.
     let installed = works.authority().host().policy().clone();
     assert_eq!(
         installed.allowed_resources,
@@ -255,11 +155,6 @@ async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all
         .model_library()
         .expect("a lane that stated a trainer composed a model library");
 
-    // 3. Author the base model triple and the corpus into that library —
-    //    through the resident's own handle, because redb is single-writer and
-    //    the trainer is about to write into the same file. Byte-identical to
-    //    the CPU receipt's fixture, so the two runs' tallies are about the
-    //    device and not about the data.
     let (base_model_ref, tokenizer_ref, corpus_ref) = {
         let mut store = library.lock().await;
         author_fixture(&mut store, "djinn-gpu-trainer-receipt").await
@@ -277,8 +172,6 @@ async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all
     };
     let mut observed: Vec<Step> = Vec::new();
 
-    // 4. The v0 arm on the composed adapter. The same hyperparameters the CPU
-    //    receipt uses, for the same reason.
     let posted = run_trainer_job(
         &mut works,
         &request("djinn-gpu-trainer-receipt", finite_difference_settings()),
@@ -324,15 +217,6 @@ async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all
         adapter.device_type,
     );
 
-    // 5. The autodiff arm on the same adapter.
-    //
-    //    Djinn hands the resource the *inner* wgpu device that
-    //    `gpu_trainer_device` probed and composed — the trainer wraps
-    //    it with `Device::autodiff` itself, and burn panics on a device that
-    //    is already autodiff, so wrapping here would turn the one lane that
-    //    knows which adapter it is on into the one lane that cannot run v1.
-    //    Nothing about the composition changes for the arm; only the request
-    //    does.
     #[cfg(feature = "trainer-autodiff")]
     {
         let posted = run_trainer_job(
@@ -371,7 +255,6 @@ async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all
         );
     }
 
-    // 6. And the library is a real file, at the derived persona-scoped path.
     let derived = data_root.join("models").join("works").join("library.redb");
     assert!(
         derived.is_file(),
@@ -386,13 +269,6 @@ async fn the_gpu_lane_trains_on_a_confirmed_adapter_or_refuses_to_compose_at_all
         .expect("clean ordered resident shutdown");
 }
 
-/// Everything a published adapter owes its receipt, checked in the persona's
-/// own library.
-///
-/// The tally assertion is *strict improvement* and nothing sharper, on both
-/// arms. The CPU receipt's figures are ndarray's; f32 reductions on a GPU need
-/// not reproduce them bit for bit, and pinning the exact numbers would make
-/// this a test about floating-point luck rather than about the trainer.
 async fn assert_published_adapter(
     library: &Arc<tokio::sync::Mutex<muniment::RedbBackend>>,
     receipt: &TrainReceipt,

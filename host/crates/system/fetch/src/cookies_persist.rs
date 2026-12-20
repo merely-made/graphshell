@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Durable, persona-keyed persistence of the session jar (`persona-cookies`).
-
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
@@ -17,9 +9,6 @@ use serde::{Deserialize, Serialize};
 
 use super::{COOKIES_DIRTY, session_jar};
 
-/// One persisted cookie. A serde mirror of netfetcher's `CookieRecord` (whose
-/// `same_site` is the `cookie` crate's enum, not directly serde-friendly), encoded as
-/// JSON in its own per-cookie blob in the durable store.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct PersistedCookie {
     name: String,
@@ -29,9 +18,7 @@ pub(crate) struct PersistedCookie {
     path: String,
     secure: bool,
     http_only: bool,
-    /// 0 = Strict, 1 = Lax, 2 = None; absent = unspecified.
     same_site: Option<u8>,
-    /// Absolute expiry in Unix seconds; absent = session cookie.
     expires: Option<f64>,
 }
 
@@ -74,13 +61,8 @@ impl PersistedCookie {
     }
 }
 
-/// A cookie's durable identity: `(domain, path, name)`, the RFC 6265 tuple that
-/// uniquely names a cookie. The unit of incremental persistence.
 type CookieKey = (String, String, String);
 
-/// A mirror of what is currently written to the durable store, per persona, so a
-/// persist writes only the cookies that *changed* (incremental) rather than the whole
-/// jar each time. Populated on [`load_cookies`] and kept in step by [`persist_cookies`].
 pub(crate) fn last_persisted() -> &'static Mutex<HashMap<CookieKey, PersistedCookie>> {
     static LAST: OnceLock<Mutex<HashMap<CookieKey, PersistedCookie>>> = OnceLock::new();
     LAST.get_or_init(|| Mutex::new(HashMap::new()))
@@ -90,11 +72,6 @@ pub(crate) fn cookie_key_of(c: &PersistedCookie) -> CookieKey {
     (c.domain.clone(), c.path.clone(), c.name.clone())
 }
 
-/// The durable-store blob key for one cookie under `persona`. Keyed by persona so one
-/// persona's session never bleeds into another (the native session store's hard
-/// partition; v0 is the single default persona, but the key already partitions), then
-/// by the hex-encoded `(domain, path, name)` identity (hex so a path's `/` can't
-/// collide with the key's own separators).
 pub(crate) fn cookie_blob_key(persona: PersonaId, key: &CookieKey) -> String {
     let identity = format!("{}\u{0}{}\u{0}{}", key.0, key.1, key.2);
     let hex: String = identity.bytes().map(|b| format!("{b:02x}")).collect();
@@ -105,12 +82,6 @@ pub(crate) fn cookie_prefix(persona: PersonaId) -> String {
     format!("cookies/{}/", persona.0)
 }
 
-/// Persist the shared jar to the durable `store` for `persona`, writing only the
-/// cookies that changed since the last persist and deleting blobs for cookies that are
-/// gone (expired / cleared). Dirty-gated, so a fetch that set no cookies is a no-op.
-/// Each cookie is its own small blob, so one `Set-Cookie` writes one blob, not the
-/// whole jar. Runs the async store to completion on the calling (UI) thread, like the
-/// rest of meerkat's eidetic use.
 pub fn persist_cookies(store: &mut dyn Store, persona: PersonaId) {
     if !COOKIES_DIRTY.swap(false, Ordering::Relaxed) {
         return;
@@ -128,7 +99,6 @@ pub fn persist_cookies(store: &mut dyn Store, persona: PersonaId) {
     };
     let mut any_failed = false;
 
-    // Writes: new or changed cookies only.
     for (key, cookie) in &current {
         if shadow.get(key) == Some(cookie) {
             continue;
@@ -152,7 +122,6 @@ pub fn persist_cookies(store: &mut dyn Store, persona: PersonaId) {
         }
     }
 
-    // Deletes: cookies that were persisted but are gone from the jar now.
     let removed: Vec<CookieKey> = shadow
         .keys()
         .filter(|k| !current.contains_key(*k))
@@ -170,17 +139,11 @@ pub fn persist_cookies(store: &mut dyn Store, persona: PersonaId) {
         }
     }
 
-    // A failed write/delete leaves the shadow out of step; re-arm so the next change
-    // retries it rather than the failure being silently dropped.
     if any_failed {
         COOKIES_DIRTY.store(true, Ordering::Relaxed);
     }
 }
 
-/// Load `persona`'s persisted cookies from the durable `store` into the shared jar at
-/// startup, so a login survives an app restart, and seed the persisted-shadow so the
-/// first persist after load does not rewrite everything. A persona with no stored
-/// cookies (first run) leaves the jar empty.
 pub fn load_cookies(store: &mut dyn Store, persona: PersonaId) {
     let keys = match pollster::block_on(store.list(&cookie_prefix(persona))) {
         Ok(keys) => keys,

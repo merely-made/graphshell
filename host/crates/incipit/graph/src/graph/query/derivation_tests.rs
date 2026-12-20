@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use euclid::default::Point2D;
 
@@ -27,7 +21,6 @@ fn shown_joins_cost_zero_and_hidden_resources_carry_relation_hops() {
         resource.id()
     });
     let [a, alias, c, d, isolated] = std::array::from_fn::<_, 5, _>(|i| {
-        // Equal UUIDs in different strata must not join accidentally.
         let id = if i == 3 {
             hidden
         } else {
@@ -126,7 +119,6 @@ fn shown_joins_cost_zero_and_hidden_resources_carry_relation_hops() {
     assert_eq!(graph.revision(), revision, "walking is read-only");
 }
 
-/// An A–B–C chain plus an isolated D. Returns the graph and `[a, b, c, d]` uuids.
 fn chain_plus_isolate() -> (Graph, [uuid::Uuid; 4]) {
     let mut g = Graph::new();
     let a = g.add_node("https://a".to_string(), Point2D::new(0.0, 0.0));
@@ -175,7 +167,6 @@ fn ego_members_is_radius_bounded() {
 #[test]
 fn the_selector_projection_changes_the_derived_shape() {
     use crate::graph::RelationSelector;
-    // A —Semantic→ B —Containment→ C. The same three nodes, two relation families.
     let mut g = Graph::new();
     let a = g.add_node("https://a".to_string(), Point2D::new(0.0, 0.0));
     let b = g.add_node("https://b".to_string(), Point2D::new(1.0, 0.0));
@@ -200,7 +191,6 @@ fn the_selector_projection_changes_the_derived_shape() {
     let containment = [mere::model::RelationSelector::family(
         mere::profile::core::ids::FAMILY_CONTAINMENT,
     )];
-    // Whole graph under no projection; Semantic stops at B; Containment never leaves A.
     assert_eq!(
         g.component_members(a_id, &[]).len(),
         3,
@@ -218,12 +208,6 @@ fn the_selector_projection_changes_the_derived_shape() {
     );
 }
 
-/// Q2 (ruled 2026-09-12): an antiparallel pair carrying different
-/// families on each arc (n1->n2 Semantic hyperlink, n2->n1 Traversal,
-/// the shape `tests/snapshot_basic.rs::test_snapshot_preserves_edge_types`
-/// pins as two separate edges) is crossed by a selector-projected walk
-/// from either end, because `edge_matches_selectors` scans the whole
-/// pair rather than the first arc `find_edge_key` happens to return.
 #[test]
 fn antiparallel_pair_is_crossed_from_either_end() {
     use crate::graph::{NavigationTrigger, RelationSelector};
@@ -270,7 +254,6 @@ fn antiparallel_pair_is_crossed_from_either_end() {
             );
         }
     }
-    // A family on neither arc still excludes.
     let sel = [mere::model::RelationSelector::family(
         mere::profile::core::ids::FAMILY_CONTAINMENT,
     )];

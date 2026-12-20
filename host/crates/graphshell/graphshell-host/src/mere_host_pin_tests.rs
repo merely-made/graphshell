@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Engine split P8, probe 2 and the stale-intent check (Graphshell's engine
-//! binding plan, E1 and E2): a scene built from a pinned view names that pin's
-//! engine revision and keeps its graph after later edits, and an intent made
-//! in a scene the engine has moved past comes back stale.
-
 use super::*;
 use crate::handlers::{OpenAddressV1, intent_id};
 use crate::mere_host::{FIXTURE_DEVICE_TWO_ADDRESS, FIXTURE_PERSONA_ADDRESS, fixture_handlers};
@@ -46,7 +35,6 @@ fn node(n: u128) -> CapturedDelta {
     }
 }
 
-/// An edit that does not come through this host: its counter does not move.
 fn edit_elsewhere(host: &mut MereHost<MemoryBackend>, n: u128) {
     host.graph_session_mut()
         .apply_now(
@@ -103,13 +91,11 @@ fn a_pinned_scene_names_its_pin_and_keeps_its_graph_after_a_later_edit() {
     assert_eq!(held.engine_revision, Some(named(&identity)));
     assert_eq!(held.tables.items.len(), 2);
 
-    // A later engine edit leaves the held view's scene as it was.
     edit_elsewhere(&mut host, 3);
     assert!(host.graph_session().journal().live_cursor() > cursor);
     let after = scene(&mut host);
     assert_eq!(after, held, "the pinned scene is unchanged by a later edit");
 
-    // A scene built from a different cursor names that cursor and differs.
     let other = host.graph_session().pin(earlier).unwrap();
     let other_identity = other.revision_identity();
     host.show_pinned(other).unwrap();
@@ -118,15 +104,12 @@ fn a_pinned_scene_names_its_pin_and_keeps_its_graph_after_a_later_edit() {
     assert_eq!(from_earlier.engine_revision, Some(named(&other_identity)));
     assert_ne!(from_earlier.tables.items, held.tables.items);
 
-    // A new live view names the live revision and shows the later edit.
     let dropped = host.follow_live().expect("a pin was shown");
     assert_eq!(dropped.cursor(), earlier);
     let live = scene(&mut host);
     let live_revision = host.graph_session().live_revision().unwrap();
     assert_eq!(live.engine_revision, Some(named(&live_revision)));
     assert_ne!(live.engine_revision, held.engine_revision);
-    // The earlier pin had no node 2, so its slot was tombstoned there and
-    // the live view gives it a new one within the epoch (D6).
     assert_eq!(live.active_item_count(), 3);
     assert_eq!(live.tables.items.len(), 4);
 }
@@ -153,7 +136,6 @@ fn an_intent_from_a_view_the_engine_moved_past_is_stale_and_applies_from_a_curre
     let mut host = host();
     host.apply_edits(vec![node(1), node(2)]).unwrap();
 
-    // A pinned view at the live revision is current: its action applies.
     let cursor = host.graph_session().journal().live_cursor();
     host.show_pinned(host.graph_session().pin(cursor).unwrap())
         .unwrap();
@@ -163,7 +145,6 @@ fn an_intent_from_a_view_the_engine_moved_past_is_stale_and_applies_from_a_curre
         IntentResult::Accepted
     );
 
-    // Pin the revision that action made, then edit the live graph elsewhere.
     let cursor = host.graph_session().journal().live_cursor();
     host.show_pinned(host.graph_session().pin(cursor).unwrap())
         .unwrap();
@@ -184,7 +165,6 @@ fn an_intent_from_a_view_the_engine_moved_past_is_stale_and_applies_from_a_curre
     );
     assert_eq!(host.access_history_for(&url(1)).unwrap().records.len(), 1);
 
-    // The same action from a current view applies.
     host.follow_live();
     let fresh = scene(&mut host);
     assert_eq!(fresh.engine_revision, Some(current.clone()));
@@ -192,7 +172,6 @@ fn an_intent_from_a_view_the_engine_moved_past_is_stale_and_applies_from_a_curre
         fresh.revision > old.revision,
         "one counter value, one engine revision"
     );
-    // The counter moved too; the reply still names the engine revision.
     assert_eq!(
         host.invoke(old_action).unwrap(),
         IntentResult::stale_at_engine(fresh.epoch, fresh.revision, Some(current.clone()))

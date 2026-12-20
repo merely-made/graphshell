@@ -1,44 +1,24 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What one guest instance may spend.
-
 use std::time::Duration;
 
 use wasmtime::ResourceLimiter;
 
 use crate::WATCHDOG_TICK;
 
-/// One instance's limits. Every field is the host's to set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
-    /// Linear memory, all of the instance's memories together.
     pub mem_bytes: usize,
-    /// Watchdog ticks ([`WATCHDOG_TICK`]) one call may run or wait.
     pub epoch_deadline_ticks: u64,
-    /// Fuel one call may burn. The same on every machine, unlike the deadline.
     pub fuel: u64,
-    /// Host memory the values of one call may take as they leave the guest: a list's length
-    /// is the guest's word, read before the list is. Past it the call traps, so it stands
-    /// above the largest value any host takes, which a host can then refuse by name.
     pub transfer_bytes: usize,
-    /// Elements, all of the instance's tables together.
     pub table_elements: usize,
     pub instances: usize,
     pub tables: usize,
     pub memories: usize,
-    /// `log` lines kept, and characters of each.
     pub log_lines: usize,
     pub log_chars: usize,
 }
 
 impl Budget {
-    /// For a pure world: fuel is the limit and the deadline, ten seconds, only backs it up,
-    /// so a slow machine gives the same answer. The fuel is kept low enough to run out first
-    /// on Pulley too, which is 8 to 32 times slower (guest runtime plan, Findings 17 to 20).
     #[must_use]
     pub const fn pure() -> Self {
         Self {
@@ -55,8 +35,6 @@ impl Budget {
         }
     }
 
-    /// For a world with effects: the deadline, one second, is the limit and the fuel backs
-    /// it up.
     #[must_use]
     pub const fn interactive() -> Self {
         Self {
@@ -66,7 +44,6 @@ impl Budget {
         }
     }
 
-    /// The deadline as time.
     #[must_use]
     pub fn deadline(&self) -> Duration {
         let ticks = u32::try_from(self.epoch_deadline_ticks).unwrap_or(u32::MAX);
@@ -74,21 +51,17 @@ impl Budget {
     }
 }
 
-/// The stricter one: [`Budget::pure`].
 impl Default for Budget {
     fn default() -> Self {
         Self::pure()
     }
 }
 
-/// Counts an instance's memory and table growth against its budget. Wasmtime's own
-/// `StoreLimits` caps each memory alone, so a guest with several could hold several caps.
 pub(crate) struct Limiter {
     budget: Budget,
     memory: usize,
     elements: usize,
     pub(crate) peak_memory: usize,
-    /// The growth just allowed, undone if the engine then fails to make it.
     last_memory: usize,
     last_elements: usize,
 }

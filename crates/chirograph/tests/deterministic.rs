@@ -1,15 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The sealed bytes against RFC 8949 section 4.2.1's core deterministic encoding, read
-//! here from the RFC's text rather than through the encoder that wrote them.
-
 use std::path::PathBuf;
 
-/// Read one item and return what follows it, or the rule it breaks.
 fn item(bytes: &[u8]) -> Result<&[u8], String> {
     let (&head, rest) = bytes.split_first().ok_or("the input ends early")?;
     let (major, info) = (head >> 5, head & 0x1f);
@@ -64,7 +54,6 @@ fn item(bytes: &[u8]) -> Result<&[u8], String> {
     }
 }
 
-/// A float is in the shortest of the three widths that keeps its value.
 fn float(width: usize, bits: u64) -> Result<(), String> {
     let shorter = match width {
         8 => {
@@ -77,7 +66,6 @@ fn float(width: usize, bits: u64) -> Result<(), String> {
             match exponent {
                 0 => fraction == 0,
                 255 | 113..=142 => fraction & 0x1fff == 0,
-                // A half's subnormals: the leading one and what is kept fit ten bits.
                 103..=112 => (fraction | 0x80_0000) & ((1 << (126 - exponent)) - 1) == 0,
                 _ => false,
             }
@@ -105,7 +93,6 @@ fn unhex(text: &str) -> Vec<u8> {
         .collect()
 }
 
-/// The control: each rule, broken once, and the examples of RFC 8949's appendix A.
 #[test]
 fn the_reader_knows_the_rules() {
     for good in [

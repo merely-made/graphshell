@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Who this CLI speaks as: the custodian's persona, connected as app
-//! `mere-cli` (graphshell:mere-cli D9, D15), or a seed file in a
-//! `test-identity` build (D13).
-
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,12 +8,9 @@ use ostiary::declaration::{
     AppDeclaration, CustodyOperation, CustodyUse, NamePattern, SaltPattern, SaltUse,
 };
 
-/// The label the custodian admits this CLI under.
 pub const APP: &str = "mere-cli";
-/// The delegation scope its invitations are signed under.
 pub const DOMAIN: &str = "mere.query";
 
-/// What a CLI invitation names: one query below one serve session (D7).
 pub const TERMS: InvitationTerms = InvitationTerms {
     domain: DOMAIN,
     label: "mere-cli",
@@ -31,14 +18,11 @@ pub const TERMS: InvitationTerms = InvitationTerms {
     path_root: "/services/projection/mere-query",
 };
 
-/// The CLI's declaration to the custodian: its device carrier label and the
-/// one delegation scope it signs, nothing of Graphshell's (D15, D94).
 pub fn declaration() -> AppDeclaration {
     use CustodyOperation as Op;
     AppDeclaration {
         routes: vec![NamePattern::exact("custody"), NamePattern::exact("identity")],
         custody: CustodyUse {
-            // Its carrier is this device's, listed under its label (D94).
             operations: [
                 Op::Status,
                 Op::Release,
@@ -51,8 +35,6 @@ pub fn declaration() -> AppDeclaration {
             .into(),
             device_labels: vec![NamePattern::exact("mere-cli")],
             acts: vec![
-                // The WebRTC door signs its invites and challenges with this
-                // salt's key in custody, whichever app runs the door.
                 SaltUse::persona(SaltPattern::Exact(
                     "mere.graphshell/webrtc-host-signing/v1".into(),
                 )),
@@ -66,7 +48,6 @@ pub fn declaration() -> AppDeclaration {
 
 pub type Identity = Arc<dyn Signer + Send + Sync>;
 
-/// The custodian's persona, or the seed file a test build names.
 pub fn identity(seed: Option<&Path>, device_label: Option<&str>) -> Result<Identity> {
     if let Some(path) = seed {
         return seeded(path);

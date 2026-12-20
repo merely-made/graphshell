@@ -1,28 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The TileLayout ⇄ forme bridge: derive a geometry-free [`Arrangement`] plus a
-//! Tree-projection [`TreeGeometry`] from the live split tree, and rebuild the
-//! split tree from that pair — losslessly.
-//!
-//! Per the composition spine (§9): the `(Arrangement, TreeGeometry)` pair is the
-//! *persisted / canonical* form (forme owns the semantic arrangement, the
-//! geometry store owns the per-projection layout), and the [`TileLayout`]'s `Pane`
-//! split tree is the *live working model* — the derived cache the host mutates
-//! (the verified tiling logic in [`super::tree`]). [`TileLayout::to_arrangement`]
-//! derives the canonical pair after an edit (to persist); [`TileLayout::from_arrangement`]
-//! rebuilds the working tree on load. With the geometry present the rebuild is
-//! exact; without it the TileLayout falls back to the arrangement's default flat
-//! projection ([`project_tree`]) — the "responsive from one saved geometry" story.
-//!
-//! Boundary: forme's arrangement stays honestly semantic — membership
-//! (`MemberIntent`) + tab grouping (`StackedWith`); the *tree shape* (axis,
-//! nesting, order), fractions, and active tab live in the geometry sidecar,
-//! because "the tree shape is a projection, not arrangement truth" (spine §2).
-
 use std::collections::{HashMap, HashSet};
 
 use incipit::forme::{Arrangement, ArrangementNodeId, GraphMemberId};
@@ -34,10 +9,6 @@ use crate::ProjectionKind;
 use crate::projection_geometry::{TreeBranch, TreeGeometry};
 use crate::tree_projection::{PlanSlot, project_tree};
 
-/// The on-disk form of a tiled layout: the canonical `(Arrangement, geometry)`
-/// pair the bridge derives, written beside the session graph so split shape, tab
-/// stacks, and the active tab survive a restart. The live `Pane` tree itself is
-/// not serde - it is the derived working model, rebuilt from this on load.
 #[derive(Serialize, Deserialize)]
 struct PersistedTileLayout {
     arrangement: Arrangement,
@@ -45,12 +16,6 @@ struct PersistedTileLayout {
 }
 
 impl TileLayout {
-    /// Derive the canonical `(Arrangement, TreeGeometry)` pair from the live split
-    /// tree: the arrangement is the semantic content (each open member a
-    /// `MemberIntent`, members sharing a cell joined by `StackedWith`), the
-    /// geometry is the Tree-projection layout (the split skeleton, fractions, and
-    /// active tab). The geometry is `None` for an empty TileLayout. The inverse of
-    /// [`from_arrangement`](Self::from_arrangement); the two round-trip.
     pub fn to_arrangement(&self) -> (Arrangement, Option<TreeGeometry>) {
         let mut arr = Arrangement::new();
         if let Some(root) = &self.root {
@@ -61,13 +26,6 @@ impl TileLayout {
         (arr, geom)
     }
 
-    /// Rebuild a tiled (Tree-mode) TileLayout from a canonical pair. With `geom`
-    /// present the split tree is reconstructed exactly (reconciled against the
-    /// arrangement's membership — a geometry leaf the arrangement no longer
-    /// carries is dropped, its cell collapsed); with `geom` `None` the TileLayout
-    /// takes the arrangement's default flat projection ([`project_tree`]: each
-    /// root member a side-by-side cell, `StackedWith` members collapsed into a
-    /// tab-stack). Always lands in [`ProjectionKind::Tree`].
     pub fn from_arrangement(arrangement: &Arrangement, geom: Option<&TreeGeometry>) -> Self {
         let root = match geom {
             Some(g) => {
@@ -76,8 +34,6 @@ impl TileLayout {
                 let mut g = g.clone();
                 g.sanitize();
                 let mut pane = geom_to_pane(&g);
-                // Reconcile: drop any geometry member the arrangement dropped,
-                // reusing the tree's verified remove + collapse.
                 let mut members = Vec::new();
                 pane.collect_members(&mut members);
                 for m in members {
@@ -95,21 +51,11 @@ impl TileLayout {
         }
     }
 
-    /// The A4 invariant: the live `Pane` tree holds nothing the canonical
-    /// `(Arrangement, geometry)` pair cannot reproduce, i.e.
-    /// `from_arrangement(to_arrangement(self))` rebuilds an identical split tree. This
-    /// is what lets the Pane tree be a pure *derived working cache* over the canonical
-    /// pair (the TileLayout half of "two projections of one arrangement"). Fuzz-proven
-    /// over random gesture sequences (see the property test) and asserted on every
-    /// persist in debug builds.
     pub fn canonical_roundtrips(&self) -> bool {
         let (arrangement, geometry) = self.to_arrangement();
         TileLayout::from_arrangement(&arrangement, geometry.as_ref()).root == self.root
     }
 
-    /// Serialize this TileLayout's canonical `(Arrangement, geometry)` pair to JSON for
-    /// session persistence. An empty TileLayout still round-trips (a `None` geometry).
-    /// The host writes the string beside the session graph.
     pub fn to_persisted_json(&self) -> Result<String, serde_json::Error> {
         debug_assert!(
             self.canonical_roundtrips(),
@@ -122,10 +68,6 @@ impl TileLayout {
         })
     }
 
-    /// Rebuild a tiled TileLayout from session-persisted JSON, keeping only members in
-    /// `present` (the live graph's members) so a tile whose node was deleted between
-    /// sessions is reconciled away and its cell collapsed. `None` on a parse error -
-    /// the host falls back to an empty [`TileLayout::new`].
     pub fn from_persisted_json(json: &str, present: &HashSet<GraphMemberId>) -> Option<Self> {
         let pw: PersistedTileLayout = serde_json::from_str(json).ok()?;
         let mut wb = TileLayout::from_arrangement(&pw.arrangement, pw.geometry.as_ref());
@@ -138,7 +80,6 @@ impl TileLayout {
     }
 }
 
-/// A `Pane` split tree mirrored as geometry (structure + fractions + active).
 fn pane_to_geom(pane: &Pane) -> TreeGeometry {
     match pane {
         Pane::Stack(s) => TreeGeometry::Stack {
@@ -158,7 +99,6 @@ fn pane_to_geom(pane: &Pane) -> TreeGeometry {
     }
 }
 
-/// Geometry mirrored back into a `Pane` split tree (the inverse of [`pane_to_geom`]).
 fn geom_to_pane(geom: &TreeGeometry) -> Pane {
     match geom {
         TreeGeometry::Stack { members, active } => Pane::Stack(Stack {
@@ -178,9 +118,6 @@ fn geom_to_pane(geom: &TreeGeometry) -> Pane {
     }
 }
 
-/// Walk the tree, registering each member as a `MemberIntent` and joining members
-/// that share a cell with `StackedWith` (the semantic tab grouping that survives
-/// re-projection). Split structure is geometry, so no `SplitWith` here.
 fn build_arrangement(
     pane: &Pane,
     arr: &mut Arrangement,
@@ -207,9 +144,6 @@ fn build_arrangement(
     }
 }
 
-/// The arrangement's default flat projection as a `Pane` tree: root members
-/// laid side-by-side along a Row, `StackedWith` members collapsed into a
-/// tab-stack cell. `None` for an arrangement with no tile-bearing members.
 fn flat_pane(arrangement: &Arrangement) -> Option<Pane> {
     let plan = project_tree(arrangement);
     let cells: Vec<Pane> = plan
@@ -249,7 +183,6 @@ mod tests {
         Uuid::from_u128(n)
     }
 
-    /// A TileLayout built from a raw root, in Tree mode (the bridge's target mode).
     fn tiled(root: Pane) -> TileLayout {
         TileLayout {
             mode: ProjectionKind::Tree,
@@ -257,7 +190,6 @@ mod tests {
         }
     }
 
-    /// `wb -> (arrangement, geometry) -> wb` reproduces the split tree exactly.
     fn assert_round_trips(wb: &TileLayout) {
         let (arr, geom) = wb.to_arrangement();
         let back = TileLayout::from_arrangement(&arr, geom.as_ref());
@@ -316,8 +248,6 @@ mod tests {
 
     #[test]
     fn nested_split_with_tabs_round_trips() {
-        // [ 1 | (2,3 tabbed, active 1) / 4 ] — a Row whose 2nd column is a Column
-        // split of a 2-tab stack over a leaf.
         assert_round_trips(&tiled(Pane::Split {
             axis: SplitAxis::Row,
             children: vec![
@@ -367,11 +297,9 @@ mod tests {
             ],
         });
         let (arr, _) = wb.to_arrangement();
-        // Three members, all present.
         let mut members = arr.referenced_members();
         members.sort();
         assert_eq!(members, vec![m(1), m(2), m(3)]);
-        // 2 and 3 are StackedWith; 1 is not stacked with anything.
         let stacked = arr
             .edges()
             .filter(|e| e.kind == incipit::forme::ArrangementEdgeKind::StackedWith)
@@ -381,8 +309,6 @@ mod tests {
 
     #[test]
     fn no_geometry_falls_back_to_flat_projection() {
-        // Build an arrangement of three members, two stacked, then rebuild with
-        // NO geometry: the flat projection is [1] | (2,3) — two side-by-side cells.
         let mut arr = Arrangement::new();
         let a = arr.add_member_intent(m(1));
         let b = arr.add_member_intent(m(2));
@@ -397,8 +323,6 @@ mod tests {
 
     #[test]
     fn geometry_reconciles_a_dropped_member() {
-        // Geometry references {1,2,3}; the arrangement only carries {1,3} (member 2
-        // was closed). Rebuild drops 2 and collapses its cell.
         let geom = TreeGeometry::Split {
             axis: crate::projection_geometry::Axis::Row,
             children: vec![
@@ -428,7 +352,6 @@ mod tests {
         );
     }
 
-    /// A small deterministic PRNG (LCG) so the fuzz test is reproducible in CI.
     fn lcg(state: &mut u64) -> u32 {
         *state = state
             .wrapping_mul(6364136223846793005)
@@ -436,13 +359,6 @@ mod tests {
         (*state >> 33) as u32
     }
 
-    /// Property: a TileLayout built by ANY sequence of public mutators round-trips
-    /// through `(Arrangement, geometry)` with its split tree bit-identical. Many
-    /// seeds exercise the degenerate shapes the hand-written cases miss - single-
-    /// child collapses, asymmetric nests, transient one-member stacks, nudged
-    /// dividers. This is the safety net the panel asked for before persistence
-    /// touches disk: if any shape round-trips imperfectly, a restart would reload a
-    /// subtly wrong layout.
     #[test]
     fn random_gesture_sequences_round_trip() {
         let pool: Vec<GraphMemberId> = (1..=6u128).map(m).collect();
@@ -488,7 +404,6 @@ mod tests {
                         wb.activate(a);
                     },
                 }
-                // Occasionally nudge a top-level divider, exercising the fraction path.
                 if lcg(&mut st) % 3 == 0 {
                     let f0 = 0.1 + (lcg(&mut st) % 80) as f32 / 100.0;
                     let f1 = 0.1 + (lcg(&mut st) % 80) as f32 / 100.0;

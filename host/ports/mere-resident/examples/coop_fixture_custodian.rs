@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The co-op harness's custodian (Turnstone `support/graphshell-coop`,
-//! engine-split D130): `djinn_custodian::fixture` served from this process
-//! over a new synthetic passphrase vault, with the packaged Djinn grants at
-//! consent `none`. A production `passphrase-fd` Djinn reaches it through the
-//! client file printed here, handed to it as `--custodian`. Never an installed
-//! custodian: no service manager, no confinement, no root-owned client file.
-//!
-//! Usage: coop_fixture_custodian <new-directory> <profile>
-//! The first line of stdin is the vault passphrase (the same one Djinn reads
-//! on `--passphrase-fd 0`). One JSON readiness line goes to stdout; the
-//! custodian serves until stdin reaches EOF or reads `quit`.
-
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
@@ -31,7 +13,6 @@ fn main() -> Result<(), String> {
     if args.next().is_some() || !root.is_absolute() {
         return Err(usage.into());
     }
-    // A new directory only: a fixture must never open an existing vault.
     std::fs::create_dir(&root).map_err(|e| format!("fixture requires a new directory: {e}"))?;
     #[cfg(unix)]
     {
@@ -63,8 +44,6 @@ fn main() -> Result<(), String> {
             mechanism: None,
         },
     )?;
-    // A fresh synthetic wallet belongs to this fixture's custodian. The
-    // resident releases it through the normal passphrase-backed custody path.
     let owner = personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed(seed).public_key().to_bytes());
     let persona = owner.persona_id();
     castellan::custody::wallet::create_wallet_padlock_with_passphrase(&fixture.wallet, passphrase)

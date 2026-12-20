@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use sceno::{Backdrop, Footprint, Representation, Scene, Size2, Transform2};
 
@@ -17,8 +11,6 @@ fn a_violation_survives_the_wire_a_remote_viewer_reads() {
     let snapshot = SceneSnapshot::from_dense(SceneEpoch(1), Revision(1), scene).expect("snapshot");
     assert_eq!(snapshot.tables.unmet_holds.len(), 1);
 
-    // The done-condition names a remote viewer, so serialize it: the
-    // distinction has to survive the hop, not merely exist in memory.
     let wire = serde_json::to_string(&snapshot).expect("serialize");
     let far_side: SceneSnapshot = serde_json::from_str(&wire).expect("deserialize");
     assert_eq!(far_side.tables.unmet_holds[0].source.id, "ghost");
@@ -30,9 +22,6 @@ fn a_violation_survives_the_wire_a_remote_viewer_reads() {
 
 #[test]
 fn a_remote_viewer_can_tell_placed_as_pinned_from_pin_unmet() {
-    // A1's done-condition, stated whole. Carrying only the failures would
-    // leave every unremarked item ambiguous: unpinned, or pinned and
-    // honored, with nothing on the wire to separate them.
     let mut scene = Scene::new();
     let source = scene.intern_source(SourceRef::new("fixture", "kept"));
     scene.items.push(ProjectedItem {

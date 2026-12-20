@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Query authoring lifecycle, independent of a UI, executor, graph or store.
-//! The owner validates each request and acknowledges persistence explicitly.
-//! Rebinding retires UI interest; it does not cancel an accepted owner write.
 use super::QueryViewSpec;
 use uuid::Uuid;
 
@@ -26,8 +17,6 @@ impl Scope {
     }
 }
 
-/// Correlates a completion to one instance, binding and operation. A reopened
-/// draft in the same session also gets a new binding generation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestId {
     pub instance: Uuid,
@@ -53,7 +42,6 @@ pub struct SaveRequest {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
     Save(SaveRequest),
-    /// Retry the same owner operation, including its previously created IDs.
     Retry {
         id: RequestId,
         scope: Scope,
@@ -65,12 +53,9 @@ pub enum SaveResult {
         owner: Uuid,
         access: Option<Uuid>,
     },
-    /// The owner retains the pending write. The editor must not submit a new
-    /// create operation or claim that the failed acknowledgement rolled back.
     Unconfirmed {
         reason: String,
     },
-    /// The owner refused the request before accepting a pending write.
     Refused {
         reason: String,
     },
@@ -149,8 +134,6 @@ impl Editor {
         self.draft = Some(spec);
         self.status = "Query draft opened".into();
     }
-    /// The caller invokes this on removal or owner change. Late completions
-    /// cannot resurrect the retired draft, even if the same owner reopens.
     pub fn retire(&mut self) {
         self.generation = self
             .generation
@@ -207,8 +190,6 @@ impl Editor {
             scope: self.scope.clone()?,
         })
     }
-    /// Returns the explicitly acknowledged appearance the host may open. A
-    /// successful save need not create or open an appearance in another host.
     pub fn complete(&mut self, completion: Completion) -> Option<Uuid> {
         let id = match self.state {
             SaveState::Saving(id) | SaveState::Unconfirmed(id) => id,

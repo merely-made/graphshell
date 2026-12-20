@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The diff between two snapshots of one epoch, for a producer that builds
-//! whole scenes and retains the deltas between them (engine binding E3).
-//!
-//! Slots are compared by index. A slot present in both and changed is an
-//! update; a slot past the older table is an append; a slot the newer table no
-//! longer reaches is a tombstone. What a diff cannot say comes back as `None`:
-//! a tombstoned slot filled again, a tombstone past the older table, or a
-//! change to the held placements, which no operation carries.
-
 use sceno::InstanceId;
 
 use crate::{
@@ -20,10 +5,6 @@ use crate::{
 };
 
 impl SceneSnapshot {
-    /// The diff that takes this snapshot to `next`, naming both engine
-    /// revisions when both snapshots carry one. `None` when the two are not
-    /// one epoch, `next` is not later, only one names an engine revision, or
-    /// the change is one a diff cannot express.
     pub fn diff_to(&self, next: &SceneSnapshot) -> Option<SceneDiff> {
         if next.epoch != self.epoch
             || next.revision <= self.revision
@@ -43,8 +24,6 @@ impl SceneSnapshot {
         })
     }
 
-    /// The operations that take this snapshot's tables to `next`'s, whatever
-    /// the revisions. Empty when the tables already agree.
     pub fn operations_to(&self, next: &SceneSnapshot) -> Option<Vec<SceneOp>> {
         operations(&self.tables, &next.tables)
     }
@@ -114,7 +93,6 @@ fn operations(prev: &SceneTables, next: &SceneTables) -> Option<Vec<SceneOp>> {
     Some(ops)
 }
 
-/// Relations, regions and folds.
 fn figures(prev: &SceneTables, next: &SceneTables, ops: &mut Vec<SceneOp>) -> Option<()> {
     slots(
         &prev.relations,
@@ -164,7 +142,6 @@ fn figures(prev: &SceneTables, next: &SceneTables, ops: &mut Vec<SceneOp>) -> Op
     )
 }
 
-/// The whole-scene values: placed-relation outcomes, bounds, generation.
 fn scalars(prev: &SceneTables, next: &SceneTables, ops: &mut Vec<SceneOp>) {
     if prev.relation_constraints != next.relation_constraints
         || prev.arrangement_order != next.arrangement_order
@@ -186,8 +163,6 @@ fn scalars(prev: &SceneTables, next: &SceneTables, ops: &mut Vec<SceneOp>) {
     }
 }
 
-/// One stable-slot table. `None` when a tombstone would be filled again or
-/// a tombstone lies past the older table, neither of which a diff can say.
 fn slots<T: Clone + PartialEq>(
     prev: &[Option<T>],
     next: &[Option<T>],
@@ -214,7 +189,6 @@ fn slots<T: Clone + PartialEq>(
     Some(())
 }
 
-/// Items and their order, which share a slot.
 fn items(prev: &SceneTables, next: &SceneTables, ops: &mut Vec<SceneOp>) -> Option<()> {
     for (index, slot) in next.items.iter().enumerate() {
         let id = InstanceId(index as u32);

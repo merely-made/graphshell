@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Sealing for a mere's retained page text, through the custodian.
-//!
-//! Page text is written only through [`CustodialRetained`]: every value in
-//! `retained.redb` is sealed by the custodian's retained-payload operation
-//! (`ResidentCustody::payload`), so the key never enters this process, and a
-//! locked or absent custody pauses writing instead of falling back to
-//! plaintext. The resident has no plaintext production path; a resident
-//! composed without a wallet answers "paused: not configured".
-//!
-//! The lane is [`RETAINED_LANE`], one name shared by every application that
-//! keeps or reads page text. A custody-door client (Turnstone's retained
-//! clips, Graphshell) whose declaration names this payload scope derives the
-//! identical binding, so either side's kept text opens in the other's goal
-//! surface. This resident derives the same binding itself:
-//! `(lane, profile, master public key)`, as the custodian does for an app.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -30,14 +8,11 @@ use eidetic::{Hash, PayloadSealer, SealedBlobRef};
 use pandect::{RetainedCustody, SharedSealer};
 use personae::{PersonaId, ProfileId};
 
-/// The payload lane shared by Graphshell and Turnstone for retained page text.
 pub const RETAINED_LANE: &str = "mere.retained-page-text/shared-v1";
 
 const NO_KEY: &str = "The vault is unlocked, but no sealing key is staged for retained page text (no wallet or key epoch for this persona).";
 const LOCKED: &str = "The vault is locked; page text is not being kept or read.";
 
-/// How a resident seals retained page text: the sealer for the values and the
-/// gate that pauses writing. There is no unsealed variant.
 #[derive(Clone)]
 pub struct RetainedSealing {
     pub(crate) sealer: SharedSealer,
@@ -46,7 +21,6 @@ pub struct RetainedSealing {
 }
 
 impl RetainedSealing {
-    /// No wallet is composed: nothing is written, and the person is told why.
     pub fn unconfigured() -> Self {
         Self {
             vault: None,
@@ -55,10 +29,6 @@ impl RetainedSealing {
         }
     }
 
-    /// Seal under the custodian for `persona`'s wallet at `wallet_root`,
-    /// admitted to `profile`. Works for any [`ResidentCustody`]: the
-    /// in-process host of the daemon and the embedded resident, and the
-    /// remote custodian's host.
     pub fn custodial(
         host: Arc<dyn ResidentCustody>,
         wallet_root: PathBuf,
@@ -91,7 +61,6 @@ impl RetainedSealing {
         }
     }
 
-    /// An explicit sealer and gate, for tests that supply their own.
     pub fn with(sealer: SharedSealer, gate: Arc<dyn RetainedCustody>) -> Self {
         Self {
             sealer,
@@ -118,7 +87,6 @@ impl PayloadSealer for Refusing {
     }
 }
 
-/// The custodian-backed sealer and gate.
 pub struct CustodialRetained {
     lane: String,
     bound_master: Option<[u8; 32]>,
@@ -147,9 +115,6 @@ impl CustodialRetained {
         self.host
             .payload(&self.wallet_root, self.persona, request, scope)
             .map_err(|refusal| match refusal {
-                // The custodian answers "locked" for a missing sealing key as
-                // well (no wallet or staged epoch for the persona). An unlocked
-                // vault must not be reported as locked: say what is missing.
                 CustodyRefusal::Locked if self.bound_master.is_some() => {
                     eidetic::Error::new(if self.host.is_locked() {
                         "the persona vault is locked"

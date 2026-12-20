@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The blocking fetch handle: what a host builds once and hands to anything
-//! that needs bytes on its own thread (a decoder, a downloader, a feed reader).
-//! Design and decisions: `design_docs/mere_docs/implementation_strategy/2026-09-20_ranged_fetch_plan.md`.
-
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,38 +12,29 @@ use netfetcher::{
 use tokio::runtime::Runtime;
 use url::Url;
 
-/// A byte range of a remote object. `end` is inclusive; `None` reads to the end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Range {
     pub start: u64,
     pub end: Option<u64>,
 }
 
-/// What came back with a body: where it really came from and how to recognise
-/// the same representation later.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Facts {
-    /// The address after redirects.
     pub final_url: String,
     pub content_type: Option<String>,
-    /// The server's declared length of the body it sent, when it gave one.
     pub content_length: Option<u64>,
     pub etag: Option<String>,
     pub last_modified: Option<String>,
 }
 
-/// One honoured range.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RangeReply {
     pub bytes: Vec<u8>,
-    /// Offset of `bytes[0]` in the object.
     pub start: u64,
-    /// Length of the whole object.
     pub total: u64,
     pub facts: Facts,
 }
 
-/// A whole body held in memory.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Body {
     pub bytes: Vec<u8>,
@@ -62,23 +43,14 @@ pub struct Body {
 
 #[derive(Debug)]
 pub enum FetchError {
-    /// The address did not parse or is not something this handle fetches.
     BadAddress(String),
-    /// No response: connection, TLS, policy block or timeout.
     Unreachable(String),
-    /// A response, but not a usable one.
     Status(u16),
-    /// The server answered a ranged request with the whole object.
     RangeIgnored,
-    /// `if_range` no longer names the object: the representation changed.
     Changed,
-    /// A 206 whose `Content-Range` is missing, malformed or not what was asked.
     BadRange(String),
-    /// The body is larger than the caller's limit.
     TooLarge { limit: u64 },
-    /// The body stopped or failed partway.
     Body(io::Error),
-    /// The caller's sink refused bytes.
     Sink(io::Error),
 }
 
@@ -100,11 +72,7 @@ impl std::fmt::Display for FetchError {
 
 impl std::error::Error for FetchError {}
 
-/// Blocking fetches under one host policy. Call from a plain thread, never from
-/// inside an async runtime.
 pub trait Fetch: Send + Sync {
-    /// A full host request. Implementations without this capability explicitly
-    /// refuse it instead of turning a POST or policy choice into a plain GET.
     fn read_request(
         &self,
         _request: &ResourceRequest,
@@ -115,8 +83,6 @@ pub trait Fetch: Send + Sync {
         ))
     }
 
-    /// One byte range. With `if_range` (an ETag or Last-Modified from an earlier
-    /// reply), a changed object is [`FetchError::Changed`] rather than wrong bytes.
     fn read_range(
         &self,
         url: &str,
@@ -124,10 +90,8 @@ pub trait Fetch: Send + Sync {
         if_range: Option<&str>,
     ) -> Result<RangeReply, FetchError>;
 
-    /// A whole body of at most `limit` bytes, for small things such as a feed.
     fn read_all(&self, url: &str, accept: Option<&str>, limit: u64) -> Result<Body, FetchError>;
 
-    /// A whole body streamed into `sink`, never held whole. `limit` bounds it.
     fn read_into(
         &self,
         url: &str,
@@ -136,22 +100,16 @@ pub trait Fetch: Send + Sync {
     ) -> Result<Facts, FetchError>;
 }
 
-/// The stores a host owns and every fetch in one scope shares. What a scope is
-/// (a persona, a session, a graph) is the host's business, not this crate's.
 #[derive(Clone)]
 pub struct Stores {
     pub cookies: Arc<dyn CookieStore>,
     pub cache: Arc<dyn HttpCache>,
     pub hsts: Arc<dyn HstsStore>,
     pub alt_svc: Arc<dyn AltSvcStore>,
-    /// The wire every fetch in this scope goes through: where a proxy, an
-    /// onion or garlic lane, or a test double plugs in. `None` is netfetcher's
-    /// default, direct HTTP.
     pub transport: Option<Arc<dyn Transport>>,
 }
 
 impl Stores {
-    /// Process-lifetime stores; a host with durable ones supplies its own.
     pub fn in_memory() -> Self {
         Self {
             cookies: Arc::new(InMemoryCookieJar::new()),
@@ -162,7 +120,6 @@ impl Stores {
         }
     }
 
-    /// A netfetcher context over these stores. Cheap: the stores are shared.
     pub fn context(&self) -> FetchContext {
         let mut context = FetchContext::permissive();
         context.cookies = Box::new(Shared(self.cookies.clone()));
@@ -176,7 +133,6 @@ impl Stores {
     }
 }
 
-/// netfetcher's context owns boxes; a host's stores are shared. This bridges.
 struct Shared<T: ?Sized>(Arc<T>);
 
 impl CookieStore for Shared<dyn CookieStore> {
@@ -224,18 +180,15 @@ impl AltSvcStore for Shared<dyn AltSvcStore> {
     }
 }
 
-/// [`Fetch`] over netfetcher: one runtime, one context, one set of stores.
 pub struct NetFetch {
     runtime: Arc<Runtime>,
     context: FetchContext,
-    /// Longest wait for response headers, and for each body chunk after them.
     patience: Duration,
 }
 
 impl NetFetch {
     pub const DEFAULT_PATIENCE: Duration = Duration::from_secs(30);
 
-    /// A handle with a small runtime of its own.
     pub fn new(stores: &Stores) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -245,7 +198,6 @@ impl NetFetch {
         Ok(Self::on(stores, Arc::new(runtime)))
     }
 
-    /// A handle on a runtime the host already runs.
     pub fn on(stores: &Stores, runtime: Arc<Runtime>) -> Self {
         Self {
             runtime,
@@ -259,7 +211,6 @@ impl NetFetch {
         self
     }
 
-    /// Send, and wait for headers.
     fn send(&self, request: Request) -> Result<Response, FetchError> {
         self.send_with_timeout(request, self.patience)
     }
@@ -281,7 +232,6 @@ impl NetFetch {
         Ok(response)
     }
 
-    /// Drain a body into `take`, stopping past `limit`.
     fn drain(
         &self,
         response: Response,
@@ -362,7 +312,6 @@ impl Fetch for NetFetch {
             content_type,
             bytes,
             status,
-            // netfetcher exposes only the numeric status.
             status_text: String::new(),
             headers,
             response_type,
@@ -388,8 +337,6 @@ impl Fetch for NetFetch {
                 .headers
                 .push(("if-range".to_owned(), validator.to_owned()));
         }
-        // Never the HTTP cache: once a whole object is stored, netfetcher answers
-        // a ranged request with all of it (pinned in this crate's tests).
         request.cache = CacheMode::NoStore;
 
         let response = self.send(request)?;
@@ -459,12 +406,9 @@ impl Fetch for NetFetch {
     ) -> Result<Facts, FetchError> {
         let requested = parse(url)?;
         let mut request = Request::get(requested.clone());
-        // Identity, so the sink receives the object's own bytes and the declared
-        // length is the length written.
         request
             .headers
             .push(("accept-encoding".to_owned(), "identity".to_owned()));
-        // A download is custody, not a cache entry.
         request.cache = CacheMode::NoStore;
         let response = self.send(request)?;
         if !(200..300).contains(&response.status) {
@@ -483,17 +427,12 @@ impl Fetch for NetFetch {
     }
 }
 
-/// The handle as Genet's [`ResourceFetcher`]: a document engine's images and
-/// stylesheets come through the same policy as every other fetch in the scope.
-/// Serves `http` and `https`; every other scheme goes to the fallback, or is
-/// `None` without one.
 pub struct Resources<F = NoFallback> {
     fetch: Arc<dyn Fetch>,
     limit: u64,
     fallback: F,
 }
 
-/// No fetcher behind [`Resources`]: a scheme it does not serve is not served.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoFallback;
 
@@ -510,7 +449,6 @@ impl ResourceFetcher for NoFallback {
 }
 
 impl Resources {
-    /// The default cap on one resource body, Genet's own default policy.
     pub const DEFAULT_LIMIT: u64 = 8 * 1024 * 1024;
 
     pub fn new(fetch: Arc<dyn Fetch>) -> Self {
@@ -528,7 +466,6 @@ impl<F> Resources<F> {
         self
     }
 
-    /// Hand every scheme this handle does not serve to `fallback`.
     pub fn with_fallback<G: ResourceFetcher>(self, fallback: G) -> Resources<G> {
         Resources {
             fetch: self.fetch,
@@ -550,8 +487,6 @@ impl<F: ResourceFetcher> ResourceFetcher for Resources<F> {
         let response = self.fetch_request(&ResourceRequest::plain_get(url))?;
         (200..300).contains(&response.status).then(|| {
             let mut legacy = response.into_legacy_response();
-            // The byte-document view historically exposes the MIME essence;
-            // rich callers retain the original Content-Type header.
             legacy.content_type = legacy
                 .content_type
                 .map(|value| value.split(';').next().unwrap_or(&value).trim().to_owned());

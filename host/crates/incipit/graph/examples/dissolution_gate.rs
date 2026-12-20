@@ -1,53 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The lane-D gate measurement: can Container + facets match the current rkyv
-//! `Node` on snapshot load and hot graph ops?
-//!
-//! Run: `cargo run --release -p incipit-graph --example dissolution_gate`
-//! Node count overrides with `DISSOLUTION_GATE_NODES` (default 50_000, the
-//! scale the node-image plan measured at).
-//!
-//! # What this isolates, and why the plan's wording needed sharpening
-//!
-//! The plan asks whether "Container + facet-sidecar equivalents" can match the
-//! current rkyv `Node`. Read naively that compares two things at once, because
-//! today's `PersistedNode` is **rkyv** while `Container` is serde-only and
-//! `NodeFacets` holds `serde_json::Value`. Measured that way, the dissolved
-//! shape would lose on codec choice and tell us nothing about dissolution.
-//!
-//! So the arms hold the codec constant and vary the shape:
-//!
-//! - **A** — today: fat node, images inline, rkyv.
-//! - **A-post-D0** — same shape, images as refs. D0 lands before D1 either way,
-//!   so this, not A, is D1's real baseline.
-//! - **B** — dissolved: container + facet sidecar, images as refs, rkyv. Same
-//!   codec as A-post-D0, so the delta is structural.
-//! - **C** — dissolved, but encoded the way the facet types are actually shaped
-//!   today (JSON). This is a codec cost, reported separately so it cannot be
-//!   mistaken for the cost of dissolving.
-//! - **C..G, the codec race** — the *same* open payload (containers +
-//!   `serde_json::Value` facet maps) through serde_json, ciborium, cbor4ii,
-//!   rmp-serde (named), and minicbor-serde. Identical in-memory target, so the
-//!   only variable is codec engineering; "is ciborium letting CBOR down" is
-//!   answered by measurement, not intuition.
-//!
-//! Arms are built, measured, and dropped one at a time; the image-bearing arm
-//! alone is a few hundred MB.
-
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use rkyv::{Archive, Deserialize, Serialize};
-
-// ---------------------------------------------------------------------------
-// Arm A — the current fat node, mirrored. Field-for-field with `PersistedNode`
-// as of 2026-07-26 minus the enum-typed columns, which carry no bytes for a
-// default session and would only add noise to a size comparison.
-// ---------------------------------------------------------------------------
 
 #[derive(Archive, Serialize, Deserialize, Clone)]
 struct FatNode {
@@ -79,13 +33,6 @@ struct FatSnapshot {
     timestamp_secs: u64,
 }
 
-// ---------------------------------------------------------------------------
-// Arm B — the dissolved shape. Container carries what the plan's field map
-// sends to Container homes; everything else rides the sidecar, keyed by node.
-// Facet values are strings here because that is the shape a binary codec can
-// carry; arm C measures what `serde_json::Value` costs instead.
-// ---------------------------------------------------------------------------
-
 #[derive(Archive, Serialize, Deserialize, Clone)]
 struct ThinContainer {
     id: String,
@@ -110,17 +57,10 @@ struct ThinSnapshot {
     timestamp_secs: u64,
 }
 
-// ---------------------------------------------------------------------------
-// Synthetic session. Proportions follow the node-image plan's finding that
-// inline imagery dominated heap at 50k nodes, so most nodes carry one.
-// ---------------------------------------------------------------------------
-
 const THUMB_BYTES: usize = 6 * 1024;
 const FAVICON_BYTES: usize = 1200;
 
 fn tag_for(i: usize) -> String {
-    // A small vocabulary, so the hot tag-filter op matches a realistic slice
-    // rather than one node.
     format!("topic-{}", i % 64)
 }
 
@@ -155,8 +95,6 @@ fn fat_nodes(count: usize, inline_images: bool) -> Vec<FatNode> {
         .collect()
 }
 
-/// The same session, dissolved. Image bytes become refs (D0), the Container
-/// homes take their fields, and the rest becomes facet rows.
 fn thin_session(count: usize) -> (Vec<ThinContainer>, Vec<FacetRow>) {
     let mut containers = Vec::with_capacity(count);
     let mut facets = Vec::with_capacity(count);
@@ -201,8 +139,6 @@ fn thin_session(count: usize) -> (Vec<ThinContainer>, Vec<FacetRow>) {
     (containers, facets)
 }
 
-/// Arm C: the dissolved shape encoded the way the live facet types are shaped
-/// today, `serde_json::Value` in a `BTreeMap` per node.
 fn json_facets(count: usize) -> Vec<(String, BTreeMap<String, serde_json::Value>)> {
     let (_, rows) = thin_session(count);
     rows.into_iter()
@@ -217,8 +153,6 @@ fn json_facets(count: usize) -> Vec<(String, BTreeMap<String, serde_json::Value>
         .collect()
 }
 
-/// The open-map payload every self-describing codec races on: identical
-/// in-memory types, so decode cost differences are pure codec engineering.
 type OpenPayload = (
     Vec<ThinContainerJson>,
     Vec<(String, BTreeMap<String, serde_json::Value>)>,
@@ -241,13 +175,7 @@ fn open_payload(count: usize) -> OpenPayload {
     (containers, json_facets(count))
 }
 
-// ---------------------------------------------------------------------------
-// Measurement
-// ---------------------------------------------------------------------------
-
 fn time_it(label: &str, mut f: impl FnMut()) -> Duration {
-    // One warm pass so allocator and cache state are not charged to the first
-    // measured run, then take the best of three.
     f();
     let mut best = Duration::MAX;
     for _ in 0..3 {
@@ -285,7 +213,6 @@ fn main() {
 
     let mut results: Vec<ArmResult> = Vec::new();
 
-    // --- Arm A: today, images inline -------------------------------------
     {
         println!("A  fat node, images inline, rkyv");
         let snapshot = FatSnapshot {
@@ -325,7 +252,6 @@ fn main() {
         });
     }
 
-    // --- Arm A-post-D0: today's shape, images as refs ---------------------
     {
         println!("\nA' fat node, images as refs (post-D0), rkyv");
         let snapshot = FatSnapshot {
@@ -365,7 +291,6 @@ fn main() {
         });
     }
 
-    // --- Arm B: dissolved, same codec ------------------------------------
     {
         println!("\nB  container + facet sidecar, image refs, rkyv");
         let (containers, facets) = thin_session(count);
@@ -407,7 +332,6 @@ fn main() {
         });
     }
 
-    // --- The open-map codec race: C..G, identical in-memory target --------
     let payload = open_payload(count);
 
     let mut race = |name: &'static str,
@@ -476,7 +400,6 @@ fn main() {
         &|b| minicbor_serde::from_slice(b).unwrap(),
     );
 
-    // --- Verdict table ----------------------------------------------------
     println!("\n{:-<78}", "");
     println!(
         "{:<42} {:>10} {:>10} {:>10}",
@@ -494,7 +417,6 @@ fn main() {
     }
     println!("{:-<78}", "");
 
-    // The gate compares B against A', not against A: D0 lands first either way.
     let baseline = &results[1];
     let dissolved = &results[2];
     let json = &results[3];
@@ -533,8 +455,6 @@ fn main() {
     );
 }
 
-/// Container mirror with owned `String` fields for the JSON arm (rkyv's derive
-/// is not needed here and its archived types do not deserialize from JSON).
 #[derive(serde::Serialize, serde::Deserialize)]
 struct ThinContainerJson {
     id: String,

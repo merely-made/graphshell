@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The attached resident owns the co-op authority. The custodian retains its signing keys.
-
 use castellan_client::custody::{CustodyEpoch, KeySource};
 use dramatis_resident::custody_host::ResidentCustody;
 use graphshell_host::coop;
@@ -111,7 +106,6 @@ impl OwnerIdentity {
         Ok((attestation, signature))
     }
 
-    /// This device as a party, for this invitation's label only.
     fn party_for(&self, label: &str) -> Result<ResidentParty, String> {
         if label != self.terms.label {
             return Err("not this invitation's label".into());
@@ -123,8 +117,6 @@ impl OwnerIdentity {
     }
 }
 
-/// The wallet a resident's device keys live in: the custody's own, or the
-/// data root beside it (persona document D24). A custodian reads no path.
 pub(crate) fn wallet_root(
     custody: &dyn ResidentCustody,
     data_root: &std::path::Path,
@@ -132,9 +124,6 @@ pub(crate) fn wallet_root(
     custody.wallet_dir().unwrap_or_else(|| data_root.to_path_buf())
 }
 
-/// This device as an invitation party over the resident's custody: the
-/// carrier under a label from its device keys, and its documents listing it
-/// (persona document D94).
 pub(crate) struct ResidentParty {
     custody: Arc<dyn ResidentCustody>,
     wallet: std::path::PathBuf,
@@ -186,7 +175,6 @@ impl IdentityProvider for OwnerIdentity {
         self.master
     }
 
-    /// The owner releases no key: its carrier comes from this device's keys.
     fn derive_keypair(&self, _salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
         Err(IdentityError::DerivationFailed(
             "an invitation owner releases no key (persona document D92)".into(),
@@ -200,7 +188,6 @@ impl IdentityProvider for OwnerIdentity {
     }
 }
 
-/// The owner presents this device, its carrier under the terms' label.
 impl coop::InvitationParty for OwnerIdentity {
     fn documents(&self, label: &str) -> Result<(String, String), String> {
         self.party_for(label)?.documents(label)

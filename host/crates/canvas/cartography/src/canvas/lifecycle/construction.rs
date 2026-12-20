@@ -1,42 +1,18 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Canvas {
-    /// A new canvas over an **empty** session graph. The host grows it with
-    /// [`visit`](Canvas::visit) as the user navigates (the graph-rooted browse
-    /// loop). For an isolated demo / the standalone bin, use
-    /// [`with_sample_graph`](Canvas::with_sample_graph).
     pub fn new() -> Self {
         Self::from_graph(Graph::new())
     }
 
-    /// A new canvas over a small built-in sample graph (a ring + spokes), seeded
-    /// into a tight central spiral so the first settle is visible. The standalone
-    /// `canvas-host` bin and the canvas tests use this; meerkat uses
-    /// [`new`](Canvas::new) and drives the graph through [`visit`](Canvas::visit).
     pub fn with_sample_graph() -> Self {
         Self::from_graph(sample_graph())
     }
 
-    /// Build an canvas over a **restored** session `graph`: park every node at the
-    /// origin and halt (do not auto-settle), so the host can then apply the saved
-    /// layout from its cartography sidecar via [`view`](Canvas::view) / physics
-    /// seeding without the sim re-scrambling first. Positions are no longer graph
-    /// truth (S2), so they no longer ride the graph snapshot. (Persistence host seam, S3.)
     pub fn with_graph(graph: Graph) -> Self {
         Self::with_graph_on(graph, None)
     }
 
-    /// [`with_graph`](Canvas::with_graph) with the simulation on the far side of
-    /// `transport` (a Web Worker) and no engine built here: every physics call
-    /// the canvas makes becomes a data command, and the layout comes back as
-    /// updates, folded when the host advances a frame. Until the far side is
-    /// ready the canvas draws its seed and the commands queue in order.
     pub fn with_graph_remote(graph: Graph, transport: Box<dyn seiche::Transport>) -> Self {
         Self::with_graph_on(graph, Some(transport))
     }
@@ -56,41 +32,23 @@ impl Canvas {
         canvas
     }
 
-    /// Re-point this canvas at a different session `graph` **in place**, keeping the
-    /// (possibly offloaded) physics actor and the node-children pool alive. The
-    /// graph is replaced wholesale, every derived view is reconciled to it
-    /// (departed nodes drop, the spring topology and node pool rebuild), per-graph
-    /// interaction state (selection, hidden edges, drags, pushed node states/shapes)
-    /// is cleared, and every node is parked at the origin and halted so the host can
-    /// re-apply the switched-to session's saved layout from its cartography sidecar
-    /// without the sim re-scrambling first (positions are no longer graph truth, S2).
-    /// This is the Model-A graph swap the multi-graph switch drives. (Multi-graph MG2.)
     pub fn set_graph(&mut self, graph: Graph) {
-        // Carry a transient scope's intent by member UUID across an explicit
-        // switch, never by the old graph's reusable slots.
         let scope_members: Option<Vec<_>> = self.scope.as_ref().map(|scope| {
             scope
                 .iter()
                 .filter_map(|key| self.graph.get_node(*key).map(|node| node.id))
                 .collect()
         });
-        // An explicit graph switch ends every runtime cache life, even if the
-        // incoming graph is a clone with the same kernel witnesses.
         let retired = std::mem::take(&mut self.cache_memberships);
         self.retire_member_caches(&retired);
         self.physics
             .sync_nodes_retiring(Vec::new(), retired.keys().copied().collect());
-        // Node keys can be reused by another graph; release this view's local
-        // holds before syncing bodies under the replacement graph.
         for key in self.forme_held.drain() {
             self.physics.unpin(key);
         }
         self.graph = graph;
         self.wash = Default::default();
-        // A graph switch ends every child life, even if member UUIDs recur.
         self.described_keys = Default::default();
-        // NodeKeys do not survive a graph swap; an exact scope resolves its
-        // authored IDs again against the replacement.
         if let Some(roster) = self.exact_scope.clone() {
             self.scope = Some(self.resolve_exact_scope(&roster));
         } else if let Some(members) = scope_members {
@@ -144,8 +102,6 @@ impl Canvas {
         self.channels = crate::signals::ChannelRegistry::new();
         self.drag = None;
         self.pinned_nodes.clear();
-        // Attention and seeds are keyed by node; the host's suggestion settings
-        // and the pages' link offers (keyed by member) outlive the swap.
         let suggestions = std::mem::take(&mut self.grammar.suggestions);
         let links = std::mem::take(&mut self.grammar.links);
         self.grammar = Default::default();
@@ -177,16 +133,10 @@ impl Canvas {
         self.generation += 1;
     }
 
-    /// Build an canvas over `graph`: its [`build_simulation`], the node-children
-    /// pool, and a default camera. Shared by [`new`](Canvas::new) (empty),
-    /// [`with_sample_graph`](Canvas::with_sample_graph), and
-    /// [`with_graph`](Canvas::with_graph).
     pub(crate) fn from_graph(graph: Graph) -> Self {
         Self::from_graph_on(graph, None)
     }
 
-    /// [`from_graph`](Canvas::from_graph) on the backend `transport` names: in
-    /// process when `None`.
     fn from_graph_on(graph: Graph, transport: Option<Box<dyn seiche::Transport>>) -> Self {
         let (physics, view) = match transport {
             #[cfg(feature = "physics-engine")]
@@ -195,8 +145,6 @@ impl Canvas {
                 let view = sim.view();
                 (Physics::inline(sim, SETTLE_TICKS), view)
             },
-            // No engine in this build and no transport named: the physics is
-            // unavailable, and the canvas keeps its seed layout and says so.
             #[cfg(not(feature = "physics-engine"))]
             None => crate::canvas::seiche_bridge::remote_physics(
                 &graph,
@@ -363,7 +311,6 @@ impl Canvas {
         canvas.channels.bind_graph(&canvas.graph);
         canvas.described_keys.reconcile(&canvas.graph);
         canvas.reconcile_member_lifetimes();
-        // Construction establishes the footprint baseline before any layout is cached.
         canvas.strategy_footprints = canvas
             .graph
             .nodes()

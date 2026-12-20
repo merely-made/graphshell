@@ -1,15 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// Fetch a smolweb URL through [`errand`], following redirects up to
-/// the caller's redirect budget, and fold the response into a [`Fetched`] the nematic engines
-/// render. Input and certificate statuses stay typed so the host can continue
-/// the protocol conversation; terminal failures remain displayable prose.
 #[cfg(feature = "smolweb")]
 pub(super) async fn smolweb_fetch<F>(
     url: &str,
@@ -43,12 +33,6 @@ where
     })
 }
 
-/// Fetch a successful smolweb response without decoding its body. Page loads
-/// and binary subresources share redirect, timeout, certificate, and protocol
-/// status handling through this one path.
-/// Titan targets and Spartan URLs with any query component (including an empty
-/// `?`) require explicit Submit. Reads refuse these before transport at every
-/// redirect hop, rather than sending an upload through ordinary acquisition.
 #[cfg(feature = "smolweb")]
 pub(super) async fn smolweb_fetch_response<F>(
     url: &str,
@@ -67,9 +51,6 @@ where
         .checked_add(policy.timeout)
         .ok_or_else(|| FetchFailure::Failed("client request deadline overflow".into()))?;
     for _ in 0..=policy.max_redirects {
-        // These exchanges have submission semantics even with an empty body.
-        // Check every redirect before transport, so read acquisition never
-        // borrows the authority of the separate explicit Submit command.
         admit_smolweb_read(&current)?;
         admit_smolweb_hop(hop_admission, &current)?;
         let response_url = current.clone();
@@ -168,28 +149,17 @@ pub(super) fn smolweb_input_failure(
     FetchFailure::InputRequired {
         url: current.to_string(),
         prompt: response.meta.clone(),
-        // Gemini status 11 is the sensitive-input form. Other protocols
-        // currently expose only an ordinary input code.
         sensitive: response.raw_status == Some(11),
     }
 }
 
-/// The content-type to render a smolweb response under, in nematic's vocabulary.
-/// Most schemes carry their own media type (gemini/spartan `text/gemini`, a gopher
-/// menu `application/gopher-menu`, a gopher text file `text/plain`); finger has no
-/// type of its own, so it is tagged `text/x-finger` to reach the finger engine.
 #[cfg(feature = "smolweb")]
 pub(super) fn smolweb_content_type(url: &url::Url, response: &errand::Response) -> String {
     match errand::Scheme::parse(url.scheme()) {
-        // Protocols whose content type must be fixed regardless of the response
-        // meta field, so the host routes to the correct nematic engine.
         Some(errand::Scheme::Finger) => "text/x-finger".to_string(),
         Some(errand::Scheme::Nex) => "application/x-nex".to_string(),
         Some(errand::Scheme::Guppy) => "application/x-guppy".to_string(),
         Some(errand::Scheme::Titan) => "application/x-titan".to_string(),
-        // MIME routing strips parameters only when it compares types. Keep the
-        // complete success value here so response language/charset survive the
-        // host's existing content_type seam.
         _ => response
             .mime()
             .map_or_else(|| "text/gemini".to_string(), |_| response.meta.clone()),

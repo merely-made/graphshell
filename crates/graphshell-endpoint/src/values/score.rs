@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! [`scores`](super::scores) and sceno's score.
-
 use sceno as d;
 
 use super::convert::{Convert, cases, record};
@@ -128,8 +120,6 @@ impl Convert<w::Score> for d::Score {
     }
 }
 
-/// Reads an older score in this reader's meaning and refuses a newer one, as sceno's own
-/// decoder does.
 impl Convert<d::Score> for w::Score {
     fn convert(self) -> Result<d::Score, String> {
         d::Score {

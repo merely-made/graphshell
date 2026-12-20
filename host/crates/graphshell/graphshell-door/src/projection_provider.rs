@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Native application-side runner for a projection offer.
 use super::projection_offer::{
     ProviderAnswer, ProviderCall, ViewerContext, Work, WorkOperation, WorkOutcome, WorkResult,
 };
@@ -15,14 +9,6 @@ use ostiary::app_admission::AppRouteId;
 use ostiary::app_client::{AppClientError, AppConnection};
 use std::{collections::BTreeMap, fmt::Display, time::Duration};
 
-/// Serve until the host withdraws the lease or the connection fails. The factory
-/// creates a separate endpoint for each admitted viewer. Its limit is the lower
-/// of the host limit and `own_max_sessions`, which must be positive. Context
-/// values are host assertions, not credentials. Dropping the runner on
-/// disconnect drops all instances. In-flight synchronous work cannot be interrupted;
-/// after cancellation its worker finishes and drops its endpoint instances.
-/// Do not cancel an in-progress native read and
-/// then reuse the connection: native framing is not cancellation safe.
 pub async fn serve<E, F>(
     mut connection: AppConnection,
     route: AppRouteId,
@@ -69,8 +55,6 @@ where
                     ));
                 }
                 last_work_id = work.id;
-                // Only one blocking job exists per provider. It owns the map
-                // while executing, so cancellation drops it after the job ends.
                 let (new_sessions, new_factory, result) = tokio::task::spawn_blocking(move || {
                     let result = execute(work, &mut sessions, limit, &mut factory);
                     (sessions, factory, result)
@@ -406,7 +390,6 @@ mod tests {
                     }
                 }
             ));
-            // Closing before the next answer makes the runner report disconnect.
         });
         let result = serve(
             connection,

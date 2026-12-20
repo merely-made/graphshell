@@ -1,4 +1,3 @@
 /target
 /guest/target
 /guest-bomb/target
-# No guest lock is tracked; a lock on disk is used, one for a commit comes from `house resolved show`.

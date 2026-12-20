@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::sync::{
     domain_graph::{CustodyWriter, GraphReplica},
@@ -11,8 +5,6 @@ use crate::sync::{
 };
 
 impl MereRoutes {
-    // Direct lower-level fixture for inspecting ciphertext arrival and racing writers.
-    // Production joins the store once through the admitted route's owner.
     #[cfg(test)]
     pub(crate) async fn replicate_domain(
         &self,
@@ -55,8 +47,6 @@ impl MereRoutes {
         if installed.vault.is_some() && installed.vault != record.vault {
             return Err("replication vault differs from the enrolled domain".into());
         }
-        // The network stores signed ciphertext under persona custody. It can
-        // catch up at cold start even before the independent custodian is available.
         let vault = record.vault.map(|id| {
             let routes = Arc::downgrade(&self.inner);
             let keys = keys.clone();

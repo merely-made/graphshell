@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Engine binding E4 (D1, D2): the Resource digest the host reports for a
-//! pinned view is unchanged by an arrangement edit made in Graphshell and
-//! moves with a Resource statement edit.
-
 use super::*;
 use crate::mere_host::{FIXTURE_DEVICE_TWO_ADDRESS, FIXTURE_PERSONA_ADDRESS, fixture_handlers};
 use incipit_session::access::AccessContext;
@@ -66,7 +56,6 @@ fn cites(host: &mut MereHost<MemoryBackend>, from: u128, to: u128, predicate: &s
     .unwrap();
 }
 
-/// A frame takes a member: an arrangement edit made in Graphshell.
 fn arrange(host: &mut MereHost<MemoryBackend>, frame: u128, member: u128) {
     let (frame, member) = (key(host, frame), key(host, member));
     let relation = host
@@ -84,8 +73,6 @@ fn arrange(host: &mut MereHost<MemoryBackend>, frame: u128, member: u128) {
     assert!(relation.is_some(), "the arrangement edit applied");
 }
 
-/// Show a pin at the live cursor and report its digest, checking that the
-/// host hands back the one the pin keeps.
 fn pin_and_digest(host: &mut MereHost<MemoryBackend>) -> (pandect::GraphRevision, ResourceDigest) {
     let cursor = host.graph_session().journal().live_cursor();
     let pin = host.graph_session().pin(cursor).unwrap();
@@ -108,7 +95,6 @@ fn pin_and_digest(host: &mut MereHost<MemoryBackend>) -> (pandect::GraphRevision
     (host.pinned().unwrap().revision_identity(), digest)
 }
 
-/// Every quad of a pinned view's whole projection, surface included.
 fn all_rows(host: &MereHost<MemoryBackend>) -> BTreeSet<String> {
     let graph = host.pinned().expect("a pin is shown").graph();
     graph
@@ -122,7 +108,6 @@ fn assert_same_digest(before: &ResourceDigest, after: &ResourceDigest, what: &st
     assert_eq!(before, after, "the Resource digest moved across {what}");
 }
 
-/// Three nodes citing in a chain, so the Resource stratum is not empty.
 fn cited_host() -> MereHost<MemoryBackend> {
     let mut host = host();
     host.apply_edits(vec![node(1), node(2), node(3)]).unwrap();
@@ -139,8 +124,6 @@ fn an_arrangement_edit_keeps_the_reported_digest_and_a_resource_edit_moves_it() 
 
     arrange(&mut host, 1, 3);
     let (arranged_at, arranged) = pin_and_digest(&mut host);
-    // Positive control: the edit is a real journal edit that a quad-level
-    // instrument sees in the whole projection.
     assert!(
         arranged_at.cursor > start.cursor,
         "the arrangement moved the journal"
@@ -162,7 +145,6 @@ fn an_arrangement_edit_keeps_the_reported_digest_and_a_resource_edit_moves_it() 
     );
     assert_ne!(edited.digest, before.digest);
 
-    // The older pin still reports what it did: the digest is the pin's.
     let earlier = host.graph_session().pin(start.cursor).unwrap();
     host.show_pinned(earlier).unwrap();
     assert_same_digest(
@@ -197,9 +179,6 @@ fn the_digest_is_a_pins_and_the_live_view_has_none() {
     ));
 }
 
-/// No host path puts a blank node in the Resource stratum (the projection
-/// mints named nodes only), so the refusal is checked where it becomes the
-/// host's error: Mere's real refusal converts and keeps its quad.
 #[test]
 fn a_blank_node_refusal_becomes_the_hosts_error() {
     let blank = mere::parse_nquads(

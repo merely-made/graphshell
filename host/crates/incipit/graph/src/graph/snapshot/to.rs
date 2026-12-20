@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `Graph::to_snapshot` — serialize the runtime graph into a
-//! [`GraphSnapshot`] for persistence.
-//!
-//! Extracted from `graph/snapshot.rs` per the 2026-05-11 kernel
-//! decomposition pass (the original file was 724 LOC).
-
 use petgraph::visit::EdgeRef;
 
 use super::super::*;
@@ -24,20 +12,13 @@ pub(crate) use mere::model::edge_encode::{
 };
 
 impl Graph {
-    /// The graph's snapshot, dated now by the wall clock.
     pub fn to_snapshot(&self) -> GraphSnapshot {
         self.to_snapshot_at(crate::time::unix_epoch_seconds())
     }
 
-    /// The graph's snapshot dated `timestamp_secs`, reading no clock: two
-    /// snapshots of one graph at one date are equal whenever they are taken
-    /// (reservoir plan ruling 47).
     pub fn to_snapshot_at(&self, timestamp_secs: u64) -> GraphSnapshot {
         let nodes = self.nodes().map(|(_, node)| persisted_node(node)).collect();
 
-        // Edge slots are reused, so storage order is history; the snapshot is
-        // in the order of each edge's JSON bytes, so comparisons need no sort of
-        // their own. The statements inside an edge keep their exact order.
         let mut edges: Vec<_> = self
             .inner
             .inner()
@@ -92,12 +73,9 @@ impl Graph {
     }
 }
 
-/// One Surface node as the snapshot writes it.
 pub(crate) fn persisted_node(node: &Node) -> PersistedNode {
     PersistedNode {
         node_id: node.id.to_string(),
-        // Legacy wire field only. Hostnames are derived from the
-        // Container's primary address and are never stored anew.
         cached_host: None,
         title: node.title.clone(),
         tags: {
@@ -109,17 +87,12 @@ pub(crate) fn persisted_node(node: &Node) -> PersistedNode {
         import_provenance: Vec::new(),
         is_pinned: false,
         images: node.images.clone(),
-        // Never written: a saved snapshot carries references only.
         legacy_thumbnail_png: None,
         legacy_thumbnail_width: 0,
         legacy_thumbnail_height: 0,
         legacy_favicon_rgba: None,
         legacy_favicon_width: 0,
         legacy_favicon_height: 0,
-        // Scroll / form draft left for Turnstone's BrowserNodeState
-        // sidecar (boundary pass slice C); the snapshot now carries
-        // only the last-visited clock here. `session_state` itself
-        // stays for legacy readers and the one-time load migration.
         session_state: Some(PersistedNodeSessionState {
             scroll_x: None,
             scroll_y: None,
@@ -134,7 +107,6 @@ pub(crate) fn persisted_node(node: &Node) -> PersistedNode {
             Address::Directory(s) => PersistedAddress::Directory(s.clone()),
             Address::Custom(s) => PersistedAddress::Custom(s.clone()),
         },
-        // Written for backward compat: pre-Stage C.2 readers use this field.
         url: node.primary_address().as_url_str().to_string(),
         classifications: Vec::new(),
         mime_hint: node.media_type.clone(),
@@ -149,12 +121,10 @@ pub(crate) fn persisted_node(node: &Node) -> PersistedNode {
     }
 }
 
-/// One field as the snapshot writes it.
 pub(crate) fn persisted_field(f: &Field) -> PersistedField {
     PersistedField {
         id: f.id.as_uuid().to_string(),
         name: f.name.clone(),
-        // The recursive AST rides as a JSON blob (see persistence_fields).
         definition_json: serde_json::to_string(&f.definition).unwrap_or_default(),
         extent: match &f.extent {
             FieldExtent::Global => PersistedFieldExtent::Global,
@@ -181,7 +151,6 @@ pub(crate) fn persisted_field(f: &Field) -> PersistedField {
     }
 }
 
-/// One coupling as the snapshot writes it.
 pub(crate) fn persisted_coupling(c: &Coupling) -> PersistedCoupling {
     PersistedCoupling {
         id: c.id.as_uuid().to_string(),
@@ -210,8 +179,6 @@ pub(crate) fn persisted_coupling(c: &Coupling) -> PersistedCoupling {
 }
 
 impl Graph {
-    /// One edge's relations in persisted form: the one place live relations
-    /// become a `PersistedEdge`, for snapshots and for undo's exact edge write.
     pub(crate) fn persisted_edge(
         &self,
         from: NodeKey,
@@ -229,15 +196,12 @@ impl Graph {
         persisted_surface_edge(from_node_id, to_node_id, payload)
     }
 
-    /// Every live Surface edge from `from` to `to`, in exact capture order.
-    /// Retains session arrangements that durable snapshots intentionally omit.
     pub fn persisted_edges_between(&self, from: NodeKey, to: NodeKey) -> Vec<PersistedSurfaceEdge> {
         self.inner
             .inner()
             .edges_connecting(from, to)
             .map(|edge| {
                 let mut persisted = self.persisted_edge(from, to, edge.weight());
-                // Pair captures/undo retain session arrangements too.
                 persisted.assertions = Some(
                     edge.weight()
                         .assertions()

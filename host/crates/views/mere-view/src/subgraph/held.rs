@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The indexed query dataset a [`super::SessionSubgraphs`] holds across its
-//! reconcile paths, so saved SPARQL subgraphs at one graph revision share one build.
 use std::sync::{Mutex, PoisonError};
 
 use incipit::forme::{SubgraphKind, SubgraphSpec};
@@ -14,11 +6,9 @@ use mere::query::{IndexedDataset, sparql_resource_members_on};
 
 use super::DerivedMembers;
 
-/// A cache, not content: never serialized, cloned as empty.
 #[derive(Default)]
 pub(super) struct HeldDataset {
     dataset: Mutex<Option<IndexedDataset>>,
-    /// Test-only observable: how many times the dataset was built.
     #[cfg(test)]
     pub(super) builds: std::sync::atomic::AtomicUsize,
 }
@@ -36,8 +26,6 @@ impl std::fmt::Debug for HeldDataset {
 }
 
 impl HeldDataset {
-    /// Derive a `Sparql` spec's members over the held dataset, rebuilding it
-    /// when it is not current for `graph`. `None` for any other kind.
     pub(super) fn derive(
         &self,
         graph: &Graph,

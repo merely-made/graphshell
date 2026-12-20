@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A guest that hosts a guest (hosting relay P4): the relay component
-//! imports a projection session, served here by the native `WitServer`, and
-//! exports it again through graphshell-endpoint's `Relay`. The call script
-//! run against its export through `WitCarrier` matches the native
-//! transcript.
-
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -52,14 +40,11 @@ fn a_guest_hosting_a_guest_matches_the_native_transcript() {
     native.join().unwrap();
     assert_outcomes(&reference);
 
-    // The provider behind the relay never revokes: the relay's own door does, after the
-    // script's allowance.
     let provider = WitServer::new(FixtureEndpoint::default(), CountdownGate::new(usize::MAX));
     let engine = guarded_engine().unwrap();
     let _dog = watchdog(&engine);
     let bytes = std::fs::read(relay_component()).unwrap();
     let mut terms = Terms::default();
-    // This host is unoptimized.
     terms.budget.epoch_deadline_ticks = 12_000;
     let guest = ProjectionGuest::attach(&engine, &bytes, Some(Box::new(provider)), terms).unwrap();
     let mut carrier = WitCarrier::new(guest);
@@ -80,7 +65,6 @@ fn a_relay_with_nothing_mounted_does_not_start() {
     );
 }
 
-/// The wait may outlast the budget's deadline, and the host still ends it.
 #[test]
 fn a_quiet_notice_wait_ends_at_its_own_limit() {
     let provider = WitServer::new(FixtureEndpoint::default(), CountdownGate::new(usize::MAX));

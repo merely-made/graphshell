@@ -1,16 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// One cheap check per anisotropy candidate on the 200-node graph, the
-/// aligned start (0°) against a turned one (22.5°): a finer grid, the
-/// domain moved half a cell under the same seed, and a wider blur. Then,
-/// on four dealt starts, the rank where the ruled stop lands against the
-/// rank under the pass cap alone: an early stop, or the law's own rest.
 #[test]
 #[ignore = "wander probe: anisotropy checks and stop against cap"]
 fn density_anisotropy_checks() {
@@ -66,8 +55,6 @@ fn density_anisotropy_checks() {
     }
 }
 
-/// The 12-node sample over eight dealt starts: the rank where the ruled stop
-/// lands against the rank under the pass cap alone.
 #[test]
 #[ignore = "wander probe: the sample's stop against its cap over dealt starts"]
 fn density_sample_stop_against_cap() {
@@ -104,9 +91,6 @@ fn density_sample_stop_against_cap() {
     }
 }
 
-/// The later stops measured: every variant over sixteen dealt starts, the
-/// rank, CV and overlaps where it stops against the seed's, and the passes
-/// (seconds of flow) it took. `DENSITY_GRAPH` picks one graph.
 #[test]
 #[ignore = "wander probe: later stops over sixteen dealt starts"]
 fn density_stop_variants() {
@@ -167,7 +151,6 @@ fn density_stop_variants() {
                 passes,
             );
         }
-        // The negative control on the same dealt starts: Springs' rank.
         let springs: Vec<f32> = (0..4u64)
             .map(|k| {
                 let mut canvas = seeded_dealt(graph.clone(), k as f32 * 2.399_963, k + 1);

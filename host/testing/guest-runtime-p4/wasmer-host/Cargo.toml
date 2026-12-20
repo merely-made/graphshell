@@ -1,6 +1,3 @@
-# Guest runtime plan, P4: the P3 module run by Wasmer. Natively Wasmer
-# compiles it; built for wasm32 with its `js` backend, Wasmer hands it to the
-# JavaScript engine it is running in. Its own workspace.
 [package]
 name = "wasmer-host"
 version = "0.0.1"

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Per-mere reconciliation over the resident's paired transport.
-
 use super::personal_sync_host::{PersonalSyncHost, domain_media::DomainProtection};
 use castellan_client::custody::KeySource;
 use catchment::SessionId;
@@ -109,8 +101,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             }
         })
         .await?;
-        // Domain operations have their own writer checks. The peer asking
-        // for the log must also pass the personal graph's door (D57, D64).
         let joined = JoinedSpace::join_gated::<_, u64, _, _, _>(
             &endpoint,
             &gossip,
@@ -145,8 +135,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         .await
         .map_err(|e| e.to_string())?;
         let joined = Arc::new(std::sync::Mutex::new(Some(joined)));
-        // A roster change must also close existing sessions. Never keep
-        // the domain store alive through the longer-lived graph host.
         let weak = Arc::downgrade(&joined);
         let rejudge = move || {
             let Some(lane) = weak.upgrade() else { return false };
@@ -156,7 +144,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             true
         };
         transport.follow(rejudge.clone());
-        // A peer can dial between joining and registering the follower.
         rejudge();
         transport
             .register_sibling_topic(overlay)
@@ -185,7 +172,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         Ok(self.media_from_cache(owner.domain_media_cache().await?))
     }
 
-    /// Media access uses this same registered mere and the live custody gates.
     pub(crate) fn media_from_cache<'a>(
         &'a self,
         cache: &'a super::personal_sync_host::domain_media::DomainMediaCache,
@@ -369,8 +355,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         let id = *op.hash.as_bytes();
         accept(&self.transport, &self.log, &op).await?;
         self.generation.fetch_add(1, Ordering::SeqCst);
-        // The durable log is authoritative. A subscriber that missed this live
-        // publication can still pull it through the next reconciliation round.
         let joined = self.joined.lock().map_err(|_| "domain sync unavailable")?;
         if let Err(error) = joined.as_ref().ok_or("domain sync closed")?.publish(op) {
             tracing::warn!(%error, "domain revision queued for reconciliation")
@@ -379,8 +363,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
     }
 }
 
-// Only admitted operations have unique writer positions. Walk parked dependencies
-// by signed hash so competing claims remain visible until the log decides their slot.
 fn parked_dependencies(
     committed: &[DomainOperation],
     parked: &[DomainOperation],

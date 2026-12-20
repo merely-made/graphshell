@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The verbs the WIT session gained for parity with the wire (hosting relay
-//! P3): a query page and a retained-pages read, over OS pipes.
 #![cfg(all(feature = "wit-testkit", any(unix, windows)))]
 
 use chirograph::{

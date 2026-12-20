@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An invited reader over Reticulum, on loopback TCP: straight to the owner's
-//! address on the card, and through a transport node the reader names, where
-//! the invitation's `rns:` route finds the owner (graphshell:mere-cli D23, D24).
 #![cfg(all(feature = "reticulum", feature = "test-identity"))]
 
 mod common;
@@ -26,7 +17,6 @@ fn free_address() -> String {
     format!("127.0.0.1:{port}")
 }
 
-/// A Reticulum invitation is version 2 and carries the owner's route.
 fn carries_a_route(invite: &Value) {
     assert_eq!(invite["version"], 2);
     let route = invite["route"]
@@ -38,8 +28,6 @@ fn carries_a_route(invite: &Value) {
     );
 }
 
-/// A reader refuses a route that names another peer, and a route on a
-/// version 1 invitation, before it dials.
 fn refuses_a_bad_route(dir: &Path, invite: &Value) {
     let other = PrivateIdentity::from_secret_bytes(&[7u8; 64])
         .public()
@@ -101,8 +89,6 @@ fn a_reader_reaches_the_owner_through_a_transport_node_by_its_route() {
     let listen = free_address();
     let node_address = free_address();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    // The node forwards packets and answers path requests from what it has
-    // heard. The reader joins here, never at the owner's address.
     let node = runtime.block_on(async {
         let node = Endpoint::new(PrivateIdentity::from_secret_bytes(&[9u8; 64]));
         node.enable_routing();

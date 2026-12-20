@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The surface/resource join at scale (engine split P5 L3): each surface shows
-//! its own resource, and the resources form a `cites` ring. Times the join
-//! reads (`shown_resource_id` then the resource, and `surface_ids_showing_resource`),
-//! the resource edge walk, the composed RDF projection, the held index build,
-//! and one edit followed by `is_current` and a rebuild. Medians of seven runs.
-//!
-//! `cargo run --release -p incipit-graph --features query --example join_scale -- 10000 100000`
-
 use kernel::graph::apply::add_node;
 use kernel::graph::{Graph, NodeKey};
 use mere::model::SemanticStatementSpec;

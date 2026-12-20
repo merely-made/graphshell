@@ -1,24 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Test-fixture escape hatch over the `pub(crate)` graph mutators (write-path
-//! migration, 2026-07-01).
-//!
-//! Production code routes every primitive durable mutation through
-//! [`apply_graph_delta`](super::apply::apply_graph_delta) — the Phase 6.5
-//! single-write-path boundary, enforced by `pub(crate)` visibility on the raw
-//! mutators. Test fixtures building sample graphs would gain nothing from that
-//! routing (they are not runtime paths and will never be event-logged), so this
-//! extension trait re-exposes the raw mutators to them with call sites
-//! unchanged: enable the kernel `fixtures` cargo feature in `dev-dependencies`
-//! and `use kernel::graph::fixtures::GraphFixtures;` in the test module.
-//!
-//! The feature must never be enabled by a non-dev dependency — that would
-//! reopen the boundary this module deliberately tunnels through for tests.
-
 use euclid::default::Point2D;
 use uuid::Uuid;
 
@@ -28,8 +7,6 @@ use super::{
 };
 use mere::model::edge_payload::EdgePayload;
 
-/// Raw-mutator access for test fixtures. Every method delegates to the
-/// `pub(crate)` inherent mutator of the same name.
 pub trait GraphFixtures {
     #[cfg(not(target_arch = "wasm32"))]
     fn add_node(&mut self, url: String, position: Point2D<f32>) -> NodeKey;
@@ -69,8 +46,6 @@ pub trait GraphFixtures {
     fn get_node_mut(&mut self, key: NodeKey) -> Option<&mut Node>;
     fn get_edge_mut(&mut self, key: EdgeKey) -> Option<&mut SurfaceEdge>;
     fn get_relation_mut(&mut self, key: RelationKey) -> Option<&mut EdgePayload>;
-    /// The facet store, unchecked: a test that must hold a graph checked open
-    /// would refuse. Production installs through `install_facets`.
     fn facets_mut(&mut self) -> &mut NodeFacetStore;
 }
 

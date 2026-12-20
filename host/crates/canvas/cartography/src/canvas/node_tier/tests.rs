@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The bounded gnode tier and the tier's instance data over a real canvas
-//! frame. The pass itself needs an adapter and is checked in `gpu_tests`.
-
 use std::collections::{HashMap, HashSet};
 
 use kernel::geometry::PortablePoint;
@@ -18,7 +9,6 @@ use crate::canvas::{Canvas, NodeShape};
 
 const CAP: usize = 40;
 
-/// 500 nodes on a screen-filling grid with a few links, tier forced on.
 fn grid_canvas() -> (Canvas, Vec<NodeKey>) {
     let mut graph = Graph::new();
     let keys: Vec<NodeKey> = (0..500)
@@ -43,8 +33,6 @@ fn holders(canvas: &Canvas) -> HashMap<NodeKey, usize> {
     canvas.node_tier.assigner.holders().collect()
 }
 
-/// The on-screen node farthest from the viewport centre, which distance alone
-/// would never choose.
 fn farthest_on_screen(canvas: &Canvas, keys: &[NodeKey]) -> NodeKey {
     keys.iter()
         .copied()
@@ -75,7 +63,6 @@ fn the_pool_is_bounded_and_every_other_node_is_gpu_only() {
     assert_eq!(shown, CAP);
     let held: HashSet<NodeKey> = holders(&canvas).into_keys().collect();
     assert!(keys.iter().filter(|key| !held.contains(key)).count() >= 400);
-    // The held nodes carry their caption; the pool's elements are recycled.
     assert!(
         canvas
             .node_tier
@@ -137,13 +124,11 @@ fn instances_carry_shape_state_and_flags_and_links_name_slots() {
         cpu.attrs[slot..slot + 4].try_into().unwrap()
     };
     let bits = |key: NodeKey| (attr(key)[3] >> 2) & 0xff;
-    // Selected and focused (the only selection), held by a gnode so not drawn.
     assert_eq!(
         bits(far) & (flags::SELECTED | flags::FOCUSED | flags::VISIBLE),
         21
     );
     assert_eq!(bits(far) & flags::BODY, 0);
-    // A node the GPU draws.
     let drawn = keys
         .iter()
         .copied()
@@ -151,15 +136,12 @@ fn instances_carry_shape_state_and_flags_and_links_name_slots() {
         .unwrap();
     assert_eq!(bits(drawn) & (flags::BODY | flags::VISIBLE), 3);
     assert_eq!(bits(drawn) & flags::SELECTED, 0);
-    // The hexagon rides its shape id; the amber of selection its colour.
     assert_eq!(attr(keys[5])[3] & 3, super::data::shape::HEXAGON);
     assert_eq!(attr(far)[2] & 0xffffff, 232 | 150 << 8 | 40 << 16);
-    // Bodies drawn are exactly the slots with the BODY bit.
     let bodies = (0..cpu.slots())
         .filter(|&s| cpu.flags_of(s) & flags::BODY != 0)
         .count();
     assert_eq!(cpu.order.len(), bodies);
-    // Three links, each naming the slots of its endpoints.
     assert_eq!(cpu.links.len(), 12);
     let ends: HashSet<(u32, u32)> = cpu
         .links
@@ -194,7 +176,6 @@ fn node_body_rect_reads_the_dom_for_a_gnode_and_the_billboard_for_the_rest() {
     let dom = canvas.node_body_rect(held).expect("a gnode has a rect");
     let held_body = canvas.node_billboard(held).unwrap().screen_rect();
     assert!((dom.0 - held_body.min.x).abs() < 1.0 && (dom.2 - held_body.max.x).abs() < 1.0);
-    // Off screen reads as nothing, as it did on the DOM path.
     canvas.camera.offset = (5000.0, 5000.0);
     canvas.frame(1000, 800);
     assert_eq!(canvas.node_body_rect(plain), None);
@@ -242,7 +223,6 @@ fn swapping_one_hidden_link_for_another_rebuilds_the_link_list() {
     canvas.set_hidden_link_keys([first.clone()]);
     canvas.frame(1000, 800);
     assert!(!drawn(&canvas, 0, 1) && drawn(&canvas, 30, 31));
-    // Same count, different member.
     canvas.set_hidden_link_keys([second]);
     canvas.frame(1000, 800);
     assert!(drawn(&canvas, 0, 1) && !drawn(&canvas, 30, 31));

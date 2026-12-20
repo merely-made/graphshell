@@ -1,21 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Query tests — address-kind detection, MIME hint, connectivity
-//! (hop distances, shortest path, reachability, weak / strong
-//! components), neighbor accessors, tag pruning, frame-layout hints.
-
 use super::super::*;
 
-// These connectivity APIs deliberately traverse Surface topology.
 fn surface_group() -> crate::graph::RelationClaim {
     crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED)
 }
-
-// --- MIME / address-kind detection tests ---
 
 #[test]
 fn node_created_with_http_url_has_http_address_kind() {
@@ -56,11 +43,8 @@ fn node_created_with_http_url_has_no_mime_hint_by_default() {
         Point2D::new(0.0, 0.0),
     );
     let node = graph.get_node(key).unwrap();
-    // Plain HTTP URLs without a recognisable extension yield no MIME hint.
     assert!(node.media_type.is_none());
 }
-
-// Address type and function tests have moved to `kernel::address::tests`.
 
 #[test]
 fn node_address_field_is_consistent_with_url_and_address_kind_at_creation() {
@@ -73,7 +57,6 @@ fn node_address_field_is_consistent_with_url_and_address_kind_at_creation() {
     );
     assert_eq!(node.primary_address().address_kind(), AddressKind::Http);
     assert_eq!(node.primary_address().as_url_str(), node.url());
-    // Invariant: exactly one Primary claim per node at creation.
     assert_eq!(node.addresses.len(), 1);
     assert_eq!(node.addresses[0], address_from_url("https://example.com"));
 }
@@ -101,13 +84,11 @@ fn navigation_to_a_new_host_clears_the_favicon_a_same_host_path_keeps_it() {
         crate::types::ImageRole::Favicon,
         crate::types::ImageRef::new([3u8; 32], 1, 1),
     );
-    // A same-host path change keeps the favicon (still the same site's icon).
     graph.update_node_url(key, "https://a.test/two".to_string());
     assert!(
         graph.get_node(key).unwrap().favicon().is_some(),
         "a same-host navigation keeps the favicon"
     );
-    // A different host invalidates it.
     graph.update_node_url(key, "https://b.test/".to_string());
     assert!(
         graph.get_node(key).unwrap().favicon().is_none(),

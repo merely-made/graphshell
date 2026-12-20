@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use sceno::{
     Backdrop, Fold, InstanceId, ProjectedItem, Rect, Region, RoutedRelation, SourceIx, SourceRef,
     Space, SpaceId, StandIn,
@@ -15,7 +9,6 @@ use crate::{
     SnapshotError,
 };
 
-/// One idempotent transition within a scene epoch.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SceneDiff {
@@ -23,18 +16,13 @@ pub struct SceneDiff {
     pub base: Revision,
     pub revision: Revision,
     pub operations: Vec<SceneOp>,
-    /// The engine revision of the scene this diff applies to, named with
-    /// [`Self::engine_revision`] or not at all (engine binding E3). Absent
-    /// from the wire when unset, as on [`SceneSnapshot`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_engine: Option<EngineRevision>,
-    /// The engine revision of the scene this diff produces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine_revision: Option<EngineRevision>,
 }
 
 impl SceneDiff {
-    /// A diff that names no engine revision.
     pub fn new(
         epoch: SceneEpoch,
         base: Revision,
@@ -51,7 +39,6 @@ impl SceneDiff {
         }
     }
 
-    /// This diff, naming the engine revisions of its base and target.
     pub fn with_engine(mut self, base: EngineRevision, target: EngineRevision) -> Self {
         self.base_engine = Some(base);
         self.engine_revision = Some(target);
@@ -59,8 +46,6 @@ impl SceneDiff {
     }
 }
 
-/// Stable-slot scene changes. Additions append at the named index; tombstones
-/// remain allocated until a new epoch begins.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum SceneOp {
@@ -139,8 +124,6 @@ pub enum SceneOp {
     TombstoneRegion {
         index: RegionId,
     },
-    /// Fold: the members are hidden behind the stand-in from this revision.
-    /// Refolding after an unfold appends a new slot.
     AddFold {
         index: FoldId,
         value: Fold,
@@ -149,16 +132,13 @@ pub enum SceneOp {
         index: FoldId,
         value: Fold,
     },
-    /// Change only what is drawn in the fold's place.
     SetFoldStandIn {
         index: FoldId,
         stand_in: StandIn,
     },
-    /// Unfold: the fact goes, and the members show as they were.
     TombstoneFold {
         index: FoldId,
     },
-    /// Replace placed-relation outcomes and arrangement slot order together.
     SetRelationConstraints {
         reports: Vec<sceno::RelationConstraintReport>,
         order: Vec<InstanceId>,
@@ -194,8 +174,6 @@ pub enum DiffError {
         base: Revision,
         revision: Revision,
     },
-    /// The diff names an engine revision other than the one the scene holds,
-    /// at its base or, for a repeat of the held revision, at its target.
     Diverged {
         held: Option<EngineRevision>,
         named: Option<EngineRevision>,
@@ -205,8 +183,6 @@ pub enum DiffError {
 }
 
 impl SceneSnapshot {
-    /// Apply a diff transactionally. A repeated or older target revision is a
-    /// successful no-op; a future diff with a missing base requests resync.
     pub fn apply_diff(&mut self, diff: &SceneDiff) -> Result<ApplyOutcome, DiffError> {
         if self.check_diff(diff)? == ApplyOutcome::AlreadyApplied {
             return Ok(ApplyOutcome::AlreadyApplied);
@@ -217,15 +193,6 @@ impl SceneSnapshot {
         Ok(ApplyOutcome::Applied)
     }
 
-    /// Apply a diff in place, to a scene the caller has staged for a whole
-    /// suffix, so the suffix costs one clone rather than one per diff
-    /// (engine split D201). Checks as [`Self::apply_diff`] does; after an
-    /// error the scene may be part changed and the caller discards it.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::apply_diff`], and [`DiffError::Diverged`] when the diff
-    /// names another engine revision than the scene holds.
     pub fn apply_diff_staged(&mut self, diff: &SceneDiff) -> Result<ApplyOutcome, DiffError> {
         if self.check_diff(diff)? == ApplyOutcome::AlreadyApplied {
             return Ok(ApplyOutcome::AlreadyApplied);
@@ -234,8 +201,6 @@ impl SceneSnapshot {
         Ok(ApplyOutcome::Applied)
     }
 
-    /// Check a diff's epoch, base and target, and the engine revisions it
-    /// names, before anything is applied.
     fn check_diff(&self, diff: &SceneDiff) -> Result<ApplyOutcome, DiffError> {
         if self.epoch != diff.epoch {
             return Err(DiffError::WrongEpoch {
@@ -248,7 +213,6 @@ impl SceneSnapshot {
             named: named.clone(),
         };
         if diff.revision <= self.revision {
-            // A repeat of the held revision must name the identity held.
             if diff.revision == self.revision
                 && diff.engine_revision.is_some()
                 && diff.engine_revision != self.engine_revision

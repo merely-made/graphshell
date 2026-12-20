@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Subgraph binding reconciliation.
-//!
-//! When a linked subgraph's graph-truth membership changes, the tree must
-//! detect the delta, propose reconciliation to the host, and apply the
-//! chosen outcome. This module implements the delta computation and
-//! outcome application described in
-//! `subgraph_projection_binding_spec.md §7`.
-
 use std::collections::HashSet;
 
 use crate::forme::MemberId;
@@ -23,11 +9,6 @@ use crate::forme::member::Lifecycle;
 use crate::forme::nav::TreeIntent;
 use crate::forme::tree::GraphTree;
 
-/// Compute the roster delta between a linked subgraph's expected members
-/// (from graph truth) and the tree's current members for that subgraph.
-///
-/// `graph_truth_members` is the authoritative member set as derived from
-/// the graph using the subgraph's edge projection spec.
 pub fn compute_roster_delta<N: MemberId>(
     tree: &GraphTree<N>,
     subgraph_id: SubgraphId,
@@ -60,10 +41,6 @@ pub fn compute_roster_delta<N: MemberId>(
     }
 }
 
-/// Build a reconciliation proposal for a linked subgraph that has drifted
-/// from graph truth.
-///
-/// Returns `None` if the delta is empty (no reconciliation needed).
 pub fn propose_reconciliation<N: MemberId>(
     tree: &GraphTree<N>,
     subgraph_id: SubgraphId,
@@ -81,10 +58,6 @@ pub fn propose_reconciliation<N: MemberId>(
     })
 }
 
-/// Apply a reconciliation choice to the tree.
-///
-/// Returns intents for the host to act on (activation requests for new
-/// members, dismissal requests for removed members, etc.).
 pub fn apply_reconciliation<N: MemberId>(
     tree: &mut GraphTree<N>,
     proposal: &ReconciliationProposal<N>,
@@ -95,7 +68,6 @@ pub fn apply_reconciliation<N: MemberId>(
 
     match choice {
         ReconciliationChoice::ApplyKeepLinked => {
-            // Add new members to the tree with subgraph membership.
             for member in &proposal.delta.added {
                 if tree.get(member).is_none() {
                     tree.apply(crate::forme::nav::NavAction::Attach {
@@ -106,7 +78,6 @@ pub fn apply_reconciliation<N: MemberId>(
                         },
                     });
                 }
-                // Tag with subgraph membership.
                 if let Some(entry) = tree.get_mut(member) {
                     if !entry.subgraph_membership.contains(&gid) {
                         entry.subgraph_membership.push(gid);
@@ -115,13 +86,10 @@ pub fn apply_reconciliation<N: MemberId>(
                 intents.push(TreeIntent::MemberAttached(member.clone()));
             }
 
-            // Remove members no longer in graph truth.
             for member in &proposal.delta.removed {
                 if let Some(entry) = tree.get_mut(member) {
                     entry.subgraph_membership.retain(|id| *id != gid);
                 }
-                // If the member has no remaining subgraph memberships and is Cold,
-                // detach it entirely.
                 let should_detach = tree
                     .get(member)
                     .map(|e| e.subgraph_membership.is_empty() && e.lifecycle == Lifecycle::Cold)
@@ -142,14 +110,12 @@ pub fn apply_reconciliation<N: MemberId>(
         },
 
         ReconciliationChoice::KeepAsUnlinkedSession => {
-            // Convert binding to UnlinkedSession.
             if let Some(subgraph) = tree.subgraphs_mut().iter_mut().find(|g| g.id == gid) {
                 subgraph.binding = SubgraphBinding::UnlinkedSession;
             }
         },
 
         ReconciliationChoice::SaveAsNewFork { ref reason } => {
-            // Branch: preserve current roster, change binding to Branched.
             if let Some(subgraph) = tree.subgraphs_mut().iter_mut().find(|g| g.id == gid) {
                 let parent_spec = match &subgraph.binding {
                     SubgraphBinding::Linked { spec } => spec.clone(),
@@ -171,18 +137,12 @@ pub fn apply_reconciliation<N: MemberId>(
         },
 
         ReconciliationChoice::Cancel => {
-            // No-op: discard the proposal, tree unchanged.
         },
     }
 
     intents
 }
 
-/// Detect whether a manual operation (user-initiated attach/detach) on a
-/// member that belongs to a linked subgraph should trigger a fork.
-///
-/// Returns the subgraph ID and a fork reason if the operation diverges
-/// from the linked spec.
 pub fn detect_fork_on_manual_override<N: MemberId>(
     tree: &GraphTree<N>,
     member: &N,
@@ -204,10 +164,6 @@ pub fn detect_fork_on_manual_override<N: MemberId>(
     None
 }
 
-/// Transition a linked subgraph to Branched state.
-///
-/// Called when `detect_fork_on_manual_override` fires and the host
-/// decides (or auto-policy decides) that the override should fork.
 pub fn apply_fork<N: MemberId>(tree: &mut GraphTree<N>, subgraph_id: SubgraphId, reason: String) {
     if let Some(subgraph) = tree
         .subgraphs_mut()
@@ -216,7 +172,7 @@ pub fn apply_fork<N: MemberId>(tree: &mut GraphTree<N>, subgraph_id: SubgraphId,
     {
         let parent_spec = match &subgraph.binding {
             SubgraphBinding::Linked { spec } => spec.clone(),
-            _ => return, // Not linked — nothing to fork.
+            _ => return,
         };
         subgraph.binding = SubgraphBinding::Branched {
             parent_spec,
@@ -225,30 +181,12 @@ pub fn apply_fork<N: MemberId>(tree: &mut GraphTree<N>, subgraph_id: SubgraphId,
     }
 }
 
-// ---------------------------------------------------------------------------
-// Containment lens derivation
-// ---------------------------------------------------------------------------
-
-/// Input for containment lens derivation: origin/domain groupings
-/// supplied by the host from ContainmentRelation edges.
-///
-/// The forme crate doesn't know about edge types, so the host
-/// extracts containment relationships and passes them as group lists.
 #[derive(Clone, Debug)]
 pub struct ContainmentGroup<N: MemberId> {
-    /// Label for this containment group (e.g. domain name, folder path).
     pub label: String,
-    /// Members that belong to this group.
     pub members: Vec<N>,
 }
 
-/// Derive a containment-oriented topology for tree members.
-///
-/// Given containment groups, returns a list of (parent, children) pairs
-/// that the host can apply as topology via `NavAction::Reparent`.
-///
-/// Members not in any group are collected under a synthetic "ungrouped"
-/// parent (the first member of the ungrouped set).
 pub fn derive_containment_topology<N: MemberId>(
     tree: &GraphTree<N>,
     groups: &[ContainmentGroup<N>],
@@ -258,7 +196,6 @@ pub fn derive_containment_topology<N: MemberId>(
     let mut result: Vec<(N, Vec<N>)> = Vec::new();
 
     for group in groups {
-        // The first member in the group becomes the parent.
         let valid_members: Vec<N> = group
             .members
             .iter()
@@ -266,7 +203,6 @@ pub fn derive_containment_topology<N: MemberId>(
             .cloned()
             .collect();
         if valid_members.len() < 2 {
-            // Single-member or empty groups don't need hierarchy.
             for m in &valid_members {
                 grouped.insert(m.clone());
             }
@@ -380,9 +316,7 @@ mod tests {
         let intents =
             apply_reconciliation(&mut tree, &proposal, ReconciliationChoice::ApplyKeepLinked);
 
-        // Member 3 should now exist in the tree.
         assert!(tree.get(&3).is_some());
-        // And should be tagged with subgraph 0.
         assert!(tree.get(&3).unwrap().subgraph_membership.contains(&0));
         assert!(!intents.is_empty());
     }
@@ -390,12 +324,10 @@ mod tests {
     #[test]
     fn apply_keep_linked_removes_cold_unaffiliated_members() {
         let mut tree = make_tree_with_linked_subgraph(&[1, 2, 3], &[1, 2, 3]);
-        // Make member 3 Cold so it can be auto-detached.
         tree.apply(NavAction::SetLifecycle(3, Lifecycle::Cold));
         let proposal = propose_reconciliation(&tree, 0, &[1, 2], "test").unwrap();
         apply_reconciliation(&mut tree, &proposal, ReconciliationChoice::ApplyKeepLinked);
 
-        // Member 3 should be detached (no remaining subgraph membership + Cold).
         assert!(tree.get(&3).is_none());
     }
 
@@ -444,9 +376,7 @@ mod tests {
         let proposal = propose_reconciliation(&tree, 0, &[1, 2, 3], "test").unwrap();
         apply_reconciliation(&mut tree, &proposal, ReconciliationChoice::Cancel);
 
-        // No member 3 should exist.
         assert!(tree.get(&3).is_none());
-        // Binding should still be Linked.
         assert!(matches!(
             tree.subgraphs()[0].binding,
             SubgraphBinding::Linked { .. }
@@ -465,7 +395,6 @@ mod tests {
     #[test]
     fn detect_fork_ignores_unlinked() {
         let mut tree = make_tree_with_linked_subgraph(&[1, 2], &[1, 2]);
-        // Convert to unlinked.
         tree.subgraphs_mut()[0].binding = SubgraphBinding::UnlinkedSession;
         let result = detect_fork_on_manual_override(&tree, &1, "dismiss");
         assert!(result.is_none());
@@ -510,9 +439,9 @@ mod tests {
 
         let topology = derive_containment_topology(&tree, &groups);
         assert_eq!(topology.len(), 2);
-        assert_eq!(topology[0].0, 1); // parent of first group
-        assert_eq!(topology[0].1, vec![2, 3]); // children
-        assert_eq!(topology[1].0, 4); // parent of second group
-        assert_eq!(topology[1].1, vec![5]); // children
+        assert_eq!(topology[0].0, 1);
+        assert_eq!(topology[0].1, vec![2, 3]);
+        assert_eq!(topology[1].0, 4);
+        assert_eq!(topology[1].1, vec![5]);
     }
 }

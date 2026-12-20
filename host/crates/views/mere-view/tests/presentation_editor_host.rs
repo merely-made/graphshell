@@ -1,11 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 #![cfg(feature = "presentation-editor")]
-//! An independent host embeds rule controls, routes their effects to Scenograph,
-//! and supplies durable acknowledgements without a Graphshell or browser owner.
 use cambium::{el, lens};
 use cambium_genet_winit_host::Harness;
 use mere_view::{
@@ -175,7 +168,6 @@ fn second_host_reconciles_conflict_without_losing_private_draft() {
         host.conflict = true;
         host.sync();
     });
-    // Conflict refuses writes until the independent host refreshes its baseline.
     let _ = host.click_on(&Selector::role("button").containing("Apply rule draft"));
     assert!(!host.state().editor.has_effects());
     assert!(host.click_on(&Selector::role("button").containing("Reconcile saved rules")));
@@ -192,7 +184,6 @@ fn second_host_reconciles_conflict_without_losing_private_draft() {
         PrimitiveKind::Field
     );
     assert_eq!(host.state().stored.generation, 2);
-    // The reconciled remote version remains available through saved undo.
     assert!(host.click_on(&Selector::role("button").containing("Undo saved rules")));
     host.update(Host::accept);
     assert_eq!(

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Exercise the actual Linux UI-to-owner-policy boundary with a fake GUI backend.
-//! Each child owns its environment; no real dialog, vault or owner state is used.
 #![cfg(target_os = "linux")]
 
 use std::os::unix::fs::PermissionsExt;
@@ -36,8 +28,6 @@ printf 'unexpected synthetic backend invocation\n' >&2
 exit 88
 "#;
 
-// Exit codes and output follow Zenity 4.2.2 as measured on Fedora 45: an unknown
-// option exits 255, and a timeout exits 5 after printing the default tag.
 const ZENITY: &str = r#"#!/bin/sh
 case " $* " in
   *" --radiolist "*)

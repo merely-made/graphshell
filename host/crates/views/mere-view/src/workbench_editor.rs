@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Reusable Cambium controls for Forme layout editing. The host performs every
-//! effect and supplies the current capability/status snapshot.
 use cambium::{AnyView, GenetCtx, GenetElement, el, focusable_if, on_click};
 use std::collections::VecDeque;
 
@@ -23,7 +15,6 @@ pub enum Effect {
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
-    /// A view that stores nothing: no control is offered, only the notice.
     pub read_only: bool,
     pub editing: bool,
     pub dirty: bool,

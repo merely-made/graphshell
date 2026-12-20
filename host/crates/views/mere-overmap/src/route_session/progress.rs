@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl MereRouteSession {
@@ -51,7 +45,6 @@ impl MereRouteSession {
                     self.inspected = None;
                 }
                 self.fill_source();
-                // The saved scene keeps the owner's own placement.
                 if let Some(strategy) = self
                     .transient_layout
                     .as_ref()
@@ -87,7 +80,6 @@ impl MereRouteSession {
                     let archive = self.snapshot(archive)?;
                     mere_route::fill_archive(&mut self.model, &sessions, &archive, &self.cards);
                 }
-                // Choices hold only for conflicts still pending.
                 let pending: Vec<String> = self
                     .merge
                     .iter()

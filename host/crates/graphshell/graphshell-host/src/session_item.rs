@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The session item's server-side builders (reservoir plan §7 item 31): the
-//! card and advertised actions a resident's mere route shows for the attached
-//! session, built over a live `GraphSession`. Graphshell's own view never
-//! shows it. The route's wire vocabulary (projection names, intents, schemas
-//! and payloads) is `mere_overmap::wire`, which every reader of a mere route
-//! speaks (§7 item 37).
-
 use chirograph::{AdvertisedAction, CardValueV1, IntentEffect, PortableCardV1};
 use crate::GraphSession;
 use mere_overmap::wire::{
@@ -19,7 +6,6 @@ use mere_overmap::wire::{
 };
 use muniment::Backend;
 
-/// What the session item offers.
 pub fn actions() -> Vec<AdvertisedAction> {
     vec![
         advertised(
@@ -60,7 +46,6 @@ pub fn actions() -> Vec<AdvertisedAction> {
     ]
 }
 
-/// The session item's card.
 pub fn card<B: Backend>(session: &GraphSession<B>) -> PortableCardV1 {
     let manifest = session.manifest();
     PortableCardV1 {

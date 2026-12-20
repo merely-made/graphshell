@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The remote session against a scripted board endpoint speaking wire
-//! items. The board answers as the real serve loop does: the response, then
-//! whatever bells are queued, before the next read.
-
 use std::collections::VecDeque;
 
 use chirograph::{
@@ -54,15 +44,12 @@ fn action(intent: &str, label: &str, bounded: bool) -> AdvertisedAction {
     }
 }
 
-/// A board of cards that appends on `APPEND` or `CHOOSE`, refuses
-/// `FORBIDDEN`, and answers a stale position as stale.
 struct Board {
     session: ProjectionSession,
     revision: u64,
     cards: usize,
     notices: VecDeque<CarrierNotice>,
     resume_reply: Option<ResumeReply>,
-    /// The verbs answered, in order.
     log: Vec<&'static str>,
 }
 
@@ -149,8 +136,6 @@ impl Board {
         }
     }
 
-    /// Move the board, as the host does natively or for an accepted intent,
-    /// and ring the bell.
     fn append(&mut self) {
         self.cards += 1;
         self.revision += 1;
@@ -235,7 +220,6 @@ impl Board {
     }
 }
 
-/// Carry every queued item to the board and every answer back until quiet.
 fn pump(remote: &mut RemoteSession, board: &mut Board) {
     for _ in 0..64 {
         let outgoing = remote.take_outgoing();
@@ -577,7 +561,6 @@ fn a_stale_position_is_answered_as_stale_and_the_bell_still_resumes() {
     let (mut remote, mut board) = mounted();
     remote.invoke_action(index_of(&remote, CHOOSE));
     remote.form.choose("colour", "blue");
-    // The board moves while the form is open; its bell has not arrived.
     board.append();
     remote.submit_draft();
     pump(&mut remote, &mut board);
@@ -599,7 +582,7 @@ fn reconnect_keeps_the_mount_and_resumes_the_missed_change_with_a_snapshot() {
     remote.take_events();
 
     remote.disconnect();
-    remote.disconnect(); // Repeated terminal requests leave the retained core safe.
+    remote.disconnect();
     assert_eq!(remote.status(), "disconnecting");
     assert!(remote.in_flight(), "the close has not landed");
     assert!(!remote.driver().is_awaiting());
@@ -607,7 +590,6 @@ fn reconnect_keeps_the_mount_and_resumes_the_missed_change_with_a_snapshot() {
     assert_eq!(remote.status(), "disconnected");
     assert!(!remote.in_flight());
 
-    // The host moves on without us.
     board.append();
     remote.reconnecting();
     assert_eq!(remote.status(), "reconnecting");
@@ -689,7 +671,7 @@ fn transport_termination_clears_wire_work_and_keeps_the_scene_disconnected() {
     assert_eq!(remote.driver().queued_notices(), 1);
 
     remote.channel_closed();
-    remote.channel_closed(); // Terminal cleanup is idempotent.
+    remote.channel_closed();
     assert!(!remote.in_flight());
     assert_eq!(remote.pending(), None);
     assert!(!remote.driver().core().unwrap().is_awaiting());
@@ -705,7 +687,6 @@ fn transport_termination_clears_wire_work_and_keeps_the_scene_disconnected() {
         "old transport work was discarded"
     );
 
-    // The same retained core can rediscover on a new link and return to live.
     let mut board = Board::new();
     remote.reconnecting();
     remote.rejoined();
@@ -731,8 +712,6 @@ fn a_transport_failure_clears_driver_work_and_disconnects_the_mount() {
     assert_eq!(mounted.status, SessionStatus::Disconnected);
     assert!(!mounted.scene.tables.items.is_empty());
 
-    // The sender closes the channel after reporting its failure; the receive
-    // pump's reasonless close callback must not replace that first diagnosis.
     remote.channel_closed();
     assert_eq!(remote.status(), "error: connection reset");
     assert!(!remote.in_flight());
@@ -829,12 +808,6 @@ fn the_first_bounded_form_opens_from_any_client() {
     assert_eq!(form.target.as_ref().unwrap().observed_revision, Revision(1));
 }
 
-/// The viewer's own actions (dynamics grammar plan, F64): listed beside the
-/// endpoint's on each card, carried out by the host's handler with nothing
-/// written for the endpoint, even under an intent the endpoint also
-/// advertises; an unlisted intent or unknown card is refused unhandled. The
-/// control: the endpoint's own action of that intent does go on the wire,
-/// so the check would see carrier traffic.
 #[test]
 fn local_actions_are_listed_and_run_by_the_host_never_the_carrier() {
     struct Viewer {
@@ -919,16 +892,12 @@ fn local_actions_are_listed_and_run_by_the_host_never_the_carrier() {
     );
     assert_eq!(viewer.invoked.len(), 1, "refusals call no handler");
 
-    // The control: the endpoint's own APPEND is written, and appends.
     remote.invoke_action(index_of(&remote, APPEND));
     assert!(remote.in_flight(), "on the wire");
     pump(&mut remote, &mut board);
     assert_eq!(cards(&remote), 2);
 }
 
-/// A second draft submitted while the first awaits its answer is refused by
-/// the core before anything is sent. The adapter keeps owning the first
-/// operation, so all three layers still agree and the first answer completes.
 #[test]
 fn a_refused_draft_leaves_the_adapters_pending_as_it_was() {
     let (mut remote, mut board) = mounted();
@@ -955,8 +924,6 @@ fn a_refused_draft_leaves_the_adapters_pending_as_it_was() {
     assert!(!remote.in_flight());
 }
 
-/// A query endpoint, as graphshell-host's `QueryEndpoint` answers: no
-/// projections, and pages of one granted query's rows.
 fn query_answer(item: &[u8], granted: &str, rows: &[chirograph::QueryRow]) -> Vec<u8> {
     let request: CarrierRequest = chirograph::wire::decode(item).expect("a request item");
     let body = match request.body {

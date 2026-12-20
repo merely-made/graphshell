@@ -1,24 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The memory cap for a guest on a JavaScript engine's wasm support.
-//!
-//! A guest's core module declares its own memory with no maximum, and the
-//! engine offers no per-instance limit, so the cap is written into the module
-//! before it is compiled: the memory section's maximum becomes the cap and
-//! every other section is copied through byte for byte. The engine then
-//! refuses `memory.grow` past it, as `StoreLimits` does natively.
-
 use wasm_encoder::{MemorySection, MemoryType, Module, RawSection};
 use wasmparser::{Parser, Payload};
 
-/// `module` with every declared memory limited to `max_pages` pages. A module
-/// with no memory section comes back unchanged. A memory that already has a
-/// smaller maximum keeps it; one whose minimum exceeds the cap is an error,
-/// since it could never be created within the limit.
 pub fn limit_memory(module: &[u8], max_pages: u64) -> Result<Vec<u8>, String> {
     let mut out = Module::new();
     for payload in Parser::new(0).parse_all(module) {
@@ -61,11 +43,8 @@ mod tests {
     };
 
     const CAP_PAGES: u64 = 512;
-    /// The id of the memory section in the binary format.
     const MEMORY_SECTION_ID: u8 = 5;
 
-    /// A module with one function `f` returning 7 and a memory declared
-    /// `memory`, or no memory when `None`.
     fn module(memory: Option<MemoryType>) -> Vec<u8> {
         let mut types = TypeSection::new();
         types.ty().function([], [ValType::I32]);
@@ -95,7 +74,6 @@ mod tests {
         MemoryType { minimum, maximum: None, memory64: false, shared: false, page_size_log2: None }
     }
 
-    /// The limits of the module's memories, read back from the bytes.
     fn memories(module: &[u8]) -> Vec<(u64, Option<u64>)> {
         let mut found = Vec::new();
         for payload in Parser::new(0).parse_all(module) {
@@ -109,7 +87,6 @@ mod tests {
         found
     }
 
-    /// Every section other than the memory section, as (id, bytes).
     fn other_sections(module: &[u8]) -> Vec<(u8, Vec<u8>)> {
         Parser::new(0)
             .parse_all(module)

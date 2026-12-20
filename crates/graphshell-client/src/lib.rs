@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Transport-independent, endpoint-scoped projection state.
-
 mod accepted_labels;
 pub mod action_draft;
 pub mod core;
@@ -42,7 +34,6 @@ use serde::{Deserialize, Serialize};
 
 use accepted_labels::{AcceptedLabels, LabelChanges};
 
-/// The local cache entry for one disclosed remote projection.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MountedScene {
     pub status: SessionStatus,
@@ -51,7 +42,6 @@ pub struct MountedScene {
     pub cache_policy: CachePolicy,
 }
 
-/// A decoded representation plus the semantics that survive fallback.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedPresentation {
     pub semantics: PresentationSemantics,
@@ -67,7 +57,6 @@ pub enum ResolvedContent {
     LabeledPlaceholder,
 }
 
-/// Resolution is explicit about bytes that have not arrived yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PresentationResolution {
     Ready(ResolvedPresentation),
@@ -126,35 +115,21 @@ pub enum ResumeApplyError {
     InvalidDiff(ClientDiffError),
 }
 
-/// A renderer-neutral accessibility projection owned by the Graphshell client.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccessibilityTree {
     pub label: String,
-    /// Items a reader reaches, in order. Members a fold hides are not here;
-    /// they are listed under their fold in [`Self::folds`].
     pub children: Vec<AccessibleItem>,
-    /// The scene's folds, each a group a reader can open.
     pub folds: Vec<AccessibleFold>,
 }
 
-/// One fold as a reader meets it: what stands in, the "+N", what it hides,
-/// and why, when the fold says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccessibleFold {
     pub fold: scenotime::FoldId,
-    /// The member drawn in the fold's place, also present in
-    /// [`AccessibilityTree::children`]; `None` for a summary stand-in.
     pub stand_in: Option<InstanceId>,
-    /// The stand-in's name.
     pub label: String,
-    /// The count the stand-in carries, `+N`.
     pub badge: String,
-    /// The hidden members, with their names.
     pub hidden: Vec<(InstanceId, String)>,
-    /// What the fold is, as a reader announces it: the host's label when the
-    /// fold carries one, else the membership rule as a sentence.
     pub description: Option<String>,
-    /// The membership rule as a sentence, whatever the label says.
     pub rule: Option<String>,
 }
 
@@ -163,39 +138,23 @@ pub struct AccessibleItem {
     pub instance: InstanceId,
     pub label: String,
     pub role: SemanticRole,
-    /// What the endpoint advertises for the item; invoking one submits it.
     pub actions: Vec<AdvertisedAction>,
-    /// What the viewer itself offers on the item, filled by the host
-    /// ([`LocalActions`]): invoking one calls the host's handler and never
-    /// the carrier, so a local action never leaves the device, and an
-    /// endpoint advertising the same intent keeps its own invocation
-    /// (dynamics grammar plan, F64).
     pub local_actions: Vec<AdvertisedAction>,
-    /// The fold this item stands in for, when it is a fold's member
-    /// stand-in; its group is in [`AccessibilityTree::folds`].
     pub stands_in_for: Option<scenotime::FoldId>,
 }
 
-/// A mounted item a host's local action is offered on or invoked for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LocalActionTarget<'a> {
     pub session: &'a ProjectionSession,
     pub instance: InstanceId,
-    /// The item's source, as the scene names it.
     pub source: Option<&'a sceno::SourceRef>,
 }
 
-/// The viewer's own actions on mounted items (F64): which it offers, and
-/// carrying one out. Supplied by the host at the call; the client holds no
-/// handler and so never routes a local action anywhere else.
 pub trait LocalActions {
     fn actions(&self, item: &LocalActionTarget<'_>) -> Vec<AdvertisedAction>;
-    /// Carry out `action`, one of [`Self::actions`] for `item`. Whether it
-    /// was carried out.
     fn invoke(&mut self, item: &LocalActionTarget<'_>, action: &AdvertisedAction) -> bool;
 }
 
-/// No local actions: the tree as the endpoint alone describes it.
 pub struct NoLocalActions;
 
 impl LocalActions for NoLocalActions {
@@ -207,13 +166,10 @@ impl LocalActions for NoLocalActions {
     }
 }
 
-/// Why a local action was not carried out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LocalActionError {
     UnknownSession,
-    /// No active item has this instance.
     UnknownItem,
-    /// The host does not list this intent for the item.
     NotListed,
 }
 
@@ -223,8 +179,6 @@ pub enum StoreProtection {
     EncryptedAtRest,
 }
 
-/// Injected storage. Graphshell decides what may persist; the host decides how
-/// bytes are protected and where they live.
 pub trait ProjectionStore {
     type Error;
 
@@ -259,19 +213,15 @@ struct PersistedResource {
     bytes: Vec<u8>,
 }
 
-/// Curation state. It receives scenes but never obtains source truth.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClientState {
     mounted: BTreeMap<ProjectionSession, MountedScene>,
     labels: BTreeMap<ProjectionSession, AcceptedLabels>,
     snapshot_generation: u64,
-    // Disclosure stays session-scoped even when two endpoints advertise the
-    // same content hash. Cross-session reuse requires an explicit later policy.
     resources: BTreeMap<ProjectionSession, BTreeMap<ContentHash, Vec<u8>>>,
 }
 
 impl ClientState {
-    /// Replace one endpoint's last acknowledged epoch-preserving snapshot.
     pub fn apply_snapshot(
         &mut self,
         snapshot: ProjectionSnapshot,
@@ -305,8 +255,6 @@ impl ClientState {
         Ok(())
     }
 
-    /// Apply scene, presentation, resource-invalidation, and status changes as
-    /// one client transaction.
     pub fn apply_diff(
         &mut self,
         diff: &ProjectionDiff,
@@ -324,8 +272,6 @@ impl ClientState {
         let mut labels = LabelChanges::default();
         let outcome = stage_diff(&mut next, diff, &mut resources, &mut labels)?;
         if matches!(outcome, DiffApplication::Applied(_)) {
-            // All fallible validation precedes commit. Resource bytes are
-            // kept in place and unrelated sessions are skipped.
             self.commit_label_changes(&diff.session, &next, base, labels);
             self.mounted.insert(diff.session.clone(), next);
             resources.commit(&diff.session, &mut self.resources);
@@ -333,7 +279,6 @@ impl ClientState {
         Ok(outcome)
     }
 
-    /// Verify and cache one resource only if this session advertised it.
     pub fn apply_resource(&mut self, response: ResourceResponse) -> Result<(), ResourceCacheError> {
         let mounted = self
             .mounted
@@ -367,8 +312,6 @@ impl ClientState {
         Ok(())
     }
 
-    /// Resolve the richest supported offer, or a semantic placeholder when no
-    /// offered codec fits the client's capabilities.
     pub fn resolve(
         &self,
         session: &ProjectionSession,
@@ -430,8 +373,6 @@ impl ClientState {
         }))
     }
 
-    /// The semantic tree is available from the manifest before optional bytes
-    /// arrive, so fallback does not erase names or actions.
     pub fn accessibility_tree(
         &self,
         session: &ProjectionSession,
@@ -440,8 +381,6 @@ impl ClientState {
         self.accessibility_tree_with(session, profile, &NoLocalActions)
     }
 
-    /// [`Self::accessibility_tree`], each item also carrying the host's own
-    /// actions on it (F64).
     pub fn accessibility_tree_with(
         &self,
         session: &ProjectionSession,
@@ -521,8 +460,6 @@ impl ClientState {
         })
     }
 
-    /// Carry out a local action the host lists for an item: its handler is
-    /// called, and nothing is sent to the endpoint (F64).
     pub fn invoke_local(
         &self,
         session: &ProjectionSession,
@@ -562,15 +499,11 @@ impl ClientState {
         })
     }
 
-    /// Resume from the acknowledged epoch and revision, naming the engine
-    /// revision of the mounted scene when it has one (engine binding E3).
     pub fn resume_request(&self, session: &ProjectionSession) -> Option<ResumeRequest> {
         let mounted = self.mounted.get(session)?;
         Some(resume_from(session, &mounted.scene))
     }
 
-    /// Apply one endpoint resume reply as a transaction. A broken replay keeps
-    /// the last acknowledged scene available for stale display.
     pub fn apply_resume(
         &mut self,
         session: &ProjectionSession,
@@ -596,8 +529,6 @@ impl ClientState {
                 Ok(ResumeApplication::Current(ack))
             },
             ResumeReply::Diffs(diffs) => {
-                // One clone stages the whole suffix; each diff applies to it
-                // in place (engine split D201).
                 let mut next = self
                     .mounted
                     .get(session)
@@ -617,8 +548,6 @@ impl ClientState {
                         DiffApplication::Applied(ack) | DiffApplication::AlreadyApplied(ack) => {
                             last_ack = ack
                         },
-                        // Nothing staged is kept: resume from what is
-                        // acknowledged, not from where the suffix broke.
                         DiffApplication::Resynchronize(_) => {
                             return Ok(ResumeApplication::Resynchronize(
                                 self.resume_request(session).unwrap(),
@@ -680,11 +609,6 @@ impl ClientState {
         }
     }
 
-    /// The grant behind this session ran out on schedule.
-    ///
-    /// Separate from [`Self::mark_stale`] because staleness is about the scene
-    /// falling behind and this is about authority ending: a stale session can
-    /// resume, an expired one needs a new admission.
     pub fn mark_expired(&mut self, session: &ProjectionSession) {
         if let Some(mounted) = self.mounted.get_mut(session) {
             if mounted.status != SessionStatus::Revoked {
@@ -693,7 +617,6 @@ impl ClientState {
         }
     }
 
-    /// The grant behind this session was withdrawn by its issuer.
     pub fn mark_revoked(&mut self, session: &ProjectionSession) {
         if let Some(mounted) = self.mounted.get_mut(session) {
             mounted.status = SessionStatus::Revoked;
@@ -859,8 +782,6 @@ impl ClientState {
     }
 }
 
-/// Deferred cache changes for one session. A whole replay validates before
-/// this is committed, so a rejected suffix cannot invalidate accepted bytes.
 #[derive(Default)]
 struct ResourceChanges {
     invalidated: BTreeSet<ContentHash>,
@@ -893,8 +814,6 @@ fn stage_diff(
     if diff.version.major != chirograph::ProtocolVersion::V1.major {
         return Err(ClientDiffError::UnsupportedVersion);
     }
-    // `next` is already the caller's staged copy, so the diff applies to it
-    // in place. Its base and target are checked before anything applies.
     let outcome = match next.scene.apply_diff_staged(&diff.scene) {
         Ok(outcome) => outcome,
         Err(
@@ -926,9 +845,6 @@ fn stage_diff(
     next.presentation.apply_changes(&diff.presentation);
     validate_presentation(next).map_err(ClientDiffError::InvalidPresentation)?;
     if let Some(status) = diff.status {
-        // Lapse statuses are terminal for this admitted projection. A replay
-        // may recover stale/disconnected state, but it cannot revive authority
-        // that expired or was revoked under the same session id.
         next.status = transition_status(next.status, status);
         resources.purge |=
             next.status == SessionStatus::Revoked && next.cache_policy.purge_on_revocation;
@@ -936,7 +852,6 @@ fn stage_diff(
     Ok(DiffApplication::Applied(ack))
 }
 
-/// A resume from a scene's epoch and revision, naming its engine revision.
 fn resume_from(session: &ProjectionSession, scene: &SceneSnapshot) -> ResumeRequest {
     ResumeRequest::new(session.clone(), scene.epoch, scene.revision)
         .with_engine(scene.engine_revision.clone())
@@ -988,7 +903,6 @@ fn check_persistence_policy<E>(
     }
 }
 
-/// The source a scene item was projected from.
 fn source_of<'a>(
     scene: &'a SceneSnapshot,
     item: &sceno::ProjectedItem,

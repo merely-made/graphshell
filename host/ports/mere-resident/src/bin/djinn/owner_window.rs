@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use mere_overmap::owner_window::{CatalogEntry, Focus, Frame, Page, Request, SearchHit};
 use mere_resident::resident_mere::MereRoutes;
 use mere_resident::resident_mere::owner_route::OwnerRoute;
@@ -64,7 +61,6 @@ pub(super) fn opener(
             let mut lease = None::<remote_reads::Lease>;
             let mut lookup = remote_reads::Task::<remote_reads::Matches>::default();
             let mut graph_read = remote_reads::Task::<Frame>::default();
-            // The open owner route: its generation and the focus it shows.
             let mut route = None::<OpenRoute>;
             let mut generation = 0u64;
             loop {
@@ -229,7 +225,6 @@ pub(super) fn opener(
                         routes.as_ref(),
                     )
                     .await;
-                    // Send the opening before the items that follow it.
                     if previous.as_ref() != Some(&frame) {
                         if !send(&mut output, &frame).await {
                             break;
@@ -351,8 +346,6 @@ async fn remote_command(
     Ok(Some(Frame::Notice(message.into())))
 }
 
-/// Only read sessions already served under the current persona or its admitted
-/// replicas. A catalog row by itself never authorizes reading a saved record.
 async fn search_readable(
     reservoir: Option<ResidentReservoir>,
     routes: Option<&MereRoutes>,
@@ -475,7 +468,6 @@ async fn snapshot(
     }
 }
 
-/// An owner route open on the pipe.
 struct OpenRoute {
     generation: u64,
     focus: Focus,
@@ -483,9 +475,6 @@ struct OpenRoute {
     owner: OwnerRoute,
 }
 
-/// The owner route `focus` asks for: kept while it shows that focus, opened
-/// afresh otherwise. Its pending notices join `items`. A route that stops
-/// reading is dropped, and its failure is the frame until one opens again.
 async fn owner_route(
     focus: &Focus,
     route: &mut Option<OpenRoute>,

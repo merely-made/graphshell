@@ -13,21 +13,13 @@ publish = true
 
 [features]
 front-canvas = ["cartography/canvas", "cartography/meaning"]
-# The force engine in process, so a host can let the front graph's physics
-# run (the model's `physics` setting).
 front-physics = ["front-canvas", "cartography/physics-engine"]
-# Image faces decoded on the front canvas.
 front-images = ["front-canvas", "cartography/image-decode"]
-# Subgraph derivation (moved from `mere`, D54) needs incipit's forme and Serde;
-# off, mere-view's cone stays free of taffy and petgraph.
 subgraph = ["incipit/arrangement", "dep:serde", "dep:serde_json"]
 query = ["subgraph", "mere/query", "mere/bundled-contexts"]
-# Editable query UI is absent from ordinary mere views and the site viewer.
 query-editor = ["query"]
 workbench-editor = ["dep:platen", "platen/workspace-editor"]
 presentation-editor = []
-# The gloss outline and graph digests (moved from `mere`, D98): the outline
-# snapshot, minimap geometry and the document outline into uxtree.
 gloss = [
     "cartography/canvas",
     "dep:accesskit",
@@ -42,16 +34,10 @@ gloss = [
 control-tokens = { workspace = true }
 platen = { path = "../../platen/platen", default-features = false, optional = true }
 cambium = { workspace = true }
-# Graph-only layouts by strategy id, over a kernel graph built from the model,
-# and the channel registry: the spectral coordinates a graph-only layout reads
-# (dynamics grammar plan, G2b, F53).
 cartography = { workspace = true, features = ["signals"] }
 incipit = { workspace = true }
 kernel = { workspace = true }
-# The engine: the names the kernel re-exported, at their home (engine split
-# D141), and its SPARQL query under `query`, which named it `linked-data`.
 mere.workspace = true
-# The paint leaf's colour type; hosts supply the palette.
 sprigging = { workspace = true }
 uuid = { workspace = true }
 serde = { workspace = true, optional = true }
@@ -73,7 +59,6 @@ kernel = { workspace = true, features = ["fixtures"] }
 netrender.workspace = true
 
 mandrake = { workspace = true }
-# The headed harness (examples/harness.rs) and its scenario lane.
 cambium-desktop = { workspace = true }
 genet-scripted-dom = { workspace = true }
 taproot = { workspace = true, features = ["image-decode"] }

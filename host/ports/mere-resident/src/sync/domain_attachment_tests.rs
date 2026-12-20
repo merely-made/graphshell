@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use chirograph::{IntentInvocation, IntentResult, ProjectionSnapshot};
 use graphshell_endpoint::{
     IntentSink, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
@@ -81,7 +78,6 @@ pub(super) fn check(door: &mut ResidentEndpointSession, original: catchment::Ses
     );
 }
 
-/// Reorder two signed edits at one writer position, as can happen on reconciliation.
 pub(super) async fn parked<B: muniment::Backend + Clone + Send + Sync + 'static>(
     live: &super::GraphReplica<B>,
     mint: super::RevisionId,

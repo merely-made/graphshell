@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A real custodian on a socket, served from a thread of the test, over a
-//! synthetic passphrase vault. Djinn reaches it as it reaches the installed
-//! one: through a client file and [`RemoteHost`].
 #![allow(dead_code)]
 
 use std::sync::Arc;
@@ -31,7 +22,6 @@ impl std::ops::Deref for TestCustodian {
 }
 
 impl TestCustodian {
-    /// Profiles `(id, master seed)`; the first is the one the custodian opens.
     pub fn start(passphrase: &str, profiles: &[(&str, [u8; 32])], grants: Value) -> Self {
         Self::start_with(passphrase, profiles, grants, "deny", None)
     }
@@ -67,18 +57,15 @@ impl TestCustodian {
         InstalledCustodian::from_path(&self.client_file).unwrap()
     }
 
-    /// Djinn's custody: a client of this custodian.
     pub fn remote(&self) -> Arc<RemoteHost> {
         RemoteHost::connect(self.installed()).unwrap()
     }
 
-    /// The vault opened directly, to check what the custodian answered.
     pub fn direct(&self, profile: &str) -> castellan::custody::IdentityVault<Box<dyn castellan::custody::IdentityStorage>> {
         self.fixture.direct(&self.passphrase, profile).unwrap()
     }
 }
 
-/// Every non-signing H2 operation, unattended (a development custodian).
 pub fn manage_grants() -> Value {
     json!([
         {"operation": "status"}, {"operation": "lock"}, {"operation": "unlock"}, {"operation": "snapshot"},
@@ -88,7 +75,6 @@ pub fn manage_grants() -> Value {
     ])
 }
 
-/// [`manage_grants`] plus release, attestation and signing for `salts`.
 pub fn grants_with(salts: Value) -> Value {
     let mut grants = manage_grants();
     let list = grants.as_array_mut().unwrap();

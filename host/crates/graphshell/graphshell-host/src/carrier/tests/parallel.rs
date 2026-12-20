@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::network_carrier::dial_projection_session_bound;
 use tokio::time::{Duration, timeout};
@@ -24,11 +18,7 @@ async fn one_listener_serves_two_live_clients_alongside_a_refusal() {
     let limits = policy.limits.clamped();
     let server_peer = server.local_peer_id();
 
-    // These are progress watchdogs, not one end-to-end latency target. All
-    // three clients dial together, but the listener admits one at a time.
     const STEP: Duration = Duration::from_secs(10);
-    // A peer can arrive near the end of a wait and still has its full
-    // configured handshake budget, including the ACK on a refusal.
     let accept_budget = STEP + Duration::from_millis(u64::from(limits.deadline_ms));
     let clients = tokio::spawn(async move {
         let dial = async |client: &IrohTransport, identity: &InMemoryProvider, delegation| {
@@ -98,7 +88,6 @@ async fn one_listener_serves_two_live_clients_alongside_a_refusal() {
         }
     }
     assert_eq!(refusals, 1);
-    // Both sessions are live before either peer receives application bytes.
     for session in &mut sessions {
         timeout(STEP, session.stream.write_all(&session.principal.subject))
             .await

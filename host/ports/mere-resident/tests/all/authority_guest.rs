@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The owner's review and pin of an authority guest (cycle breaks P3, D15 (h)), over the
-//! fixture guest `authority-host` builds: what review refuses, what approval binds, what a
-//! loaded guest decides, and every way a guest goes absent (which refuses as pending).
-
 use eidetic::pack::{PackManifest, PackPart, PackPartRole, sign_pack};
 use eidetic::{ManifestId, TrustEnvelope};
 use mere_resident::authority_guest::{
@@ -32,7 +22,6 @@ fn component() -> Vec<u8> {
     })
 }
 
-/// A signed pack for `component`, by the author whose seed is `seed`, asking for `scopes`.
 fn pack(seed: u8, component: &[u8], scopes: &[&str]) -> (Vec<u8>, String) {
     let author = InMemoryProvider::from_seed([seed; 32]);
     let manifest = PackManifest {
@@ -156,7 +145,6 @@ fn an_approved_guest_is_registered_as_a_guest_authority_and_decides_candidates()
     let stats = runtime.stats();
     assert_eq!((stats.calls, stats.refused, stats.trapped), (4, 2, 0));
     assert!(stats.max_fuel > 0 && stats.encode > std::time::Duration::ZERO);
-    // And the registry takes it, beside Mere's own domains.
     let registry = DomainRegistry::resident_defaults(persona(), &store).unwrap();
     assert_eq!(registry.domains(), ["fixture", "personal-facts"]);
 }
@@ -173,7 +161,6 @@ fn the_owner_sets_a_domains_fuel_per_call() {
     assert_eq!(budget(&store), authority_host::Budget::default());
     assert_eq!(store.set_fuel("fixture", Some(60_000_000_000)).unwrap().fuel, Some(60_000_000_000));
     assert_eq!(budget(&store).fuel, 60_000_000_000);
-    // A later approval of the domain keeps the owner's budget.
     review(1).approve(&store, AppId::new("fixture-app"), false).unwrap();
     assert_eq!(store.pin("fixture").unwrap().fuel, Some(60_000_000_000));
     for fuel in [authority_host::Budget::MIN_FUEL - 1, authority_host::Budget::MAX_FUEL + 1] {
@@ -195,7 +182,6 @@ fn the_domain_is_bound_to_the_first_authors_key() {
         ReviewError::AuthorMismatch { domain: "fixture".into(), bound: pin.author.clone(), offered },
     );
     assert_eq!(store.pin("fixture").unwrap(), pin, "a refused review changes nothing");
-    // The same key may bring a new review; the owner may rebind the domain on purpose.
     review(1).approve(&store, AppId::new("fixture-app"), false).unwrap();
     let rebound = review(2).approve(&store, AppId::new("fixture-app"), true).unwrap();
     assert_ne!(rebound.author, pin.author);
@@ -214,20 +200,17 @@ fn refusal_of(registration: &mere_resident::domain_registry::DomainRegistration)
 
 #[test]
 fn a_guest_that_goes_absent_refuses_every_candidate_as_pending() {
-    // Revoked by the owner.
     let (_root, store, _) = approved();
     store.revoke("fixture").unwrap();
     assert!(store.pin("fixture").unwrap().revoked);
     let text = refusal_of(&only(&store));
     assert!(text.starts_with(&format!("{PENDING} for fixture")) && text.contains("revoked"), "{text}");
 
-    // Component file gone.
     let (root, store, _) = approved();
     std::fs::remove_file(root.path().join("authority-guests").join(persona().as_uuid().to_string()).join("fixture/component.wasm")).unwrap();
     let text = refusal_of(&only(&store));
     assert!(text.starts_with(&format!("{PENDING} for fixture")), "{text}");
 
-    // Component altered on disk: it no longer matches the pin (nor the signed pack).
     let (root, store, _) = approved();
     let path = root.path().join("authority-guests").join(persona().as_uuid().to_string()).join("fixture/component.wasm");
     let mut bytes = std::fs::read(&path).unwrap();
@@ -237,7 +220,6 @@ fn a_guest_that_goes_absent_refuses_every_candidate_as_pending() {
     let text = refusal_of(&only(&store));
     assert!(text.starts_with(&format!("{PENDING} for fixture")), "{text}");
 
-    // Pack swapped for another author's: the key bound to the domain does not match.
     let (root, store, _) = approved();
     let swapped = component();
     let (other_pack, _) = pack(9, &swapped, &[POWER]);
@@ -252,17 +234,14 @@ fn a_guest_that_goes_absent_refuses_every_candidate_as_pending() {
 
 #[test]
 fn a_guest_cannot_take_a_domain_mere_registers_itself() {
-    // The fixture guest claims `fixture`; a pin forged for `personal-facts` collides.
     let (root, store, pin) = approved();
     let base = root.path().join("authority-guests").join(persona().as_uuid().to_string());
     std::fs::rename(base.join("fixture"), base.join("personal-facts")).unwrap();
     let mut forged = pin;
     forged.domain = "personal-facts".into();
     std::fs::write(base.join("personal-facts/pin.json"), serde_json::to_vec(&forged).unwrap()).unwrap();
-    // It registers as pending (the claim names another domain)...
     let registration = only(&store);
     assert_eq!(registration.domain, "personal-facts");
     assert!(refusal_of(&registration).starts_with(&format!("{PENDING} for personal-facts")));
-    // ...and the registry refuses the duplicate outright.
     assert!(DomainRegistry::resident_defaults(persona(), &store).is_err());
 }

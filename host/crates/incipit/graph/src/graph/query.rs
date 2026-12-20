@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graph query + traversal — node / edge lookups, neighbor
-//! iteration, BFS / shortest-path / connected-components / SCC, and
-//! the derived-edge views (semantic / arrangement / containment).
-//!
-//! Extracted from `graph/mod.rs` per the 2026-05-11 kernel
-//! decomposition pass. These are the read-only and read-mostly
-//! methods on `Graph`; the mutating counterparts live in `mod.rs`
-//! (node-property setters), `edge_ops.rs` (edge mutators), and
-//! `snapshot.rs` (serialization).
-
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use petgraph::Direction;
@@ -34,13 +18,6 @@ use mere::model::RelationSelector;
 use mere::model::edge_payload::EdgePayload;
 use mere::profile::core::ids as core;
 
-/// Expand one pair-local edge bucket into held [`RelationView`] rows: one
-/// per held record, by its predicate, and one for a traversal sidecar's
-/// presence. Shared by every relation iterator so per-node and whole-graph
-/// reads agree row for row.
-///
-/// Row families agree with [`SurfaceEdge::families`](super::SurfaceEdge::families)
-/// for every edge shape (Q1 ruling, 2026-09-12; pinned by `row_family_parity_tests`).
 fn relation_rows(
     from: NodeKey,
     to: NodeKey,
@@ -55,8 +32,6 @@ fn relation_rows(
             kind: RelationTerm::predicate(&statement.predicate),
         })
         .collect();
-    // Traversal is event-shaped: the sidecar's presence yields one row, an
-    // event-free one (reachable only by deserializing one) included.
     if traversal {
         out.push(RelationView {
             from,
@@ -67,7 +42,6 @@ fn relation_rows(
     out
 }
 
-/// Rows of one surface bucket.
 fn surface_rows(from: NodeKey, to: NodeKey, edge: &SurfaceEdge) -> Vec<RelationView> {
     relation_rows(from, to, &edge.payload, edge.traversal.is_some())
 }
@@ -77,25 +51,14 @@ fn surface_rows(from: NodeKey, to: NodeKey, edge: &SurfaceEdge) -> Vec<RelationV
 mod projected_relation_tests;
 
 impl Graph {
-    /// Get a node by key
     pub fn get_node(&self, key: NodeKey) -> Option<&Node> {
         self.inner.node(key).map(|v| &**v)
     }
 
-    /// Get a mutable node by key.
     pub(crate) fn get_node_mut(&mut self, key: NodeKey) -> Option<&mut Node> {
         self.inner.node_mut(key).map(|v| &mut **v)
     }
 
-    /// Find a node whose AddressClaims include the given address (any
-    /// `AddressRole`). Returns an arbitrary matching node when multiple
-    /// nodes share the address — the caller is expected to handle
-    /// duplicates explicitly when relevant.
-    ///
-    /// Canonical address lookup per the [node identity + duplicates
-    /// brief](https://github.com/merely-made/mere/blob/main/design_docs/mere_docs/research/2026-05-18_node_identity_and_duplicates_brief.md);
-    /// supersedes the URL-string-keyed `get_node_by_url` (which is
-    /// retained as a transitional shim — see below).
     pub fn find_node_by_address(
         &self,
         address: &crate::address::Address,
@@ -105,19 +68,11 @@ impl Graph {
         Some((key, self.inner.node(key)?))
     }
 
-    /// Convenience wrapper over [`Graph::find_node_by_address`] for
-    /// callers that have a URL string rather than a typed [`Address`].
-    /// Builds the [`Address`] internally and delegates.
-    ///
-    /// Use this for tests and quick lookups; prefer
-    /// [`Graph::find_node_by_address`] in code paths that already have a
-    /// typed [`Address`] in hand.
     pub fn get_node_by_url(&self, url: &str) -> Option<(NodeKey, &Node)> {
         let address = crate::address::address_from_url(url);
         self.find_node_by_address(&address)
     }
 
-    /// Get all node keys currently mapped to a URL.
     pub fn get_nodes_by_url(&self, url: &str) -> Vec<NodeKey> {
         self.url_to_nodes
             .get(url)
@@ -125,30 +80,19 @@ impl Graph {
             .unwrap_or_default()
     }
 
-    /// Get a node by UUID.
     pub fn get_node_by_id(&self, id: Uuid) -> Option<(NodeKey, &Node)> {
         let key = self.inner.key_of(&id)?;
         Some((key, self.inner.node(key)?))
     }
 
-    /// Get node key by UUID.
     pub fn get_node_key_by_id(&self, id: Uuid) -> Option<NodeKey> {
         self.inner.key_of(&id)
     }
 
-    /// Iterate over all nodes as (key, node) pairs
     pub fn nodes(&self) -> impl Iterator<Item = (NodeKey, &Node)> {
         self.inner.nodes().map(|(k, n)| (k, &**n))
     }
 
-    /// Iterate over all stored relations, one row per recognized
-    /// statement/family carried by the pair-local edge bucket.
-    /// One `EdgePayload` between two nodes may therefore yield
-    /// multiple semantic rows.
-    ///
-    /// Canonical read surface per the 2026-05-11 relation-taxonomy
-    /// plan §2. Stage 4 removed the legacy `EdgeType`-flavoured
-    /// `edges()` iterator that this replaces.
     pub fn relations(&self) -> impl Iterator<Item = RelationView> + '_ {
         self.inner
             .inner()
@@ -156,10 +100,6 @@ impl Graph {
             .flat_map(|edge| surface_rows(edge.source(), edge.target(), edge.weight()))
     }
 
-    /// Retained Surface buckets without expanding statements or lifting
-    /// Resource relations. Each handle names its exact bucket, including
-    /// parallel pairs. This is a raw retained-history view; use held relation
-    /// iterators for ordinary reads. Tombstone-only buckets remain included.
     pub fn surface_relation_buckets(
         &self,
     ) -> impl Iterator<Item = (EdgeKey, NodeKey, NodeKey, &SurfaceEdge)> + '_ {
@@ -169,9 +109,6 @@ impl Graph {
             .map(|edge| (edge.id(), edge.source(), edge.target(), &**edge.weight()))
     }
 
-    /// Held Surface buckets outgoing from `from`, including every parallel
-    /// bucket without expanding its assertions. Cost is proportional to the
-    /// node's out-degree.
     pub fn surface_outgoing_relation_buckets(
         &self,
         from: NodeKey,
@@ -182,9 +119,6 @@ impl Graph {
             .map(|edge| (edge.id(), edge.source(), edge.target(), &**edge.weight()))
     }
 
-    /// Every Surface bucket into `to`, tombstone-only ones included, for the
-    /// RDF projection's dependents of a node's IRI. Cost is proportional to
-    /// the node's in-degree.
     pub(crate) fn surface_incoming_relation_buckets(
         &self,
         to: NodeKey,
@@ -195,9 +129,6 @@ impl Graph {
             .map(|edge| (edge.id(), edge.source(), edge.target(), &**edge.weight()))
     }
 
-    /// Surface relations followed by content relations lifted to every pair of
-    /// surfaces showing their endpoints. The handle retains its owning store;
-    /// projection does not copy resource assertions into the surface graph.
     pub fn projected_relations(&self) -> impl Iterator<Item = (RelationKey, RelationView)> + '_ {
         let surfaces = self.inner.inner().edge_references().flat_map(|edge| {
             let key = RelationKey::Surface(edge.id());
@@ -231,8 +162,6 @@ impl Graph {
         surfaces.chain(resources)
     }
 
-    /// Every exact held assertion lifted to its displayed endpoint pairs.
-    /// Traversal remains an event rollup and is not an assertion record.
     pub fn projected_assertions(
         &self,
     ) -> impl Iterator<Item = (RelationKey, NodeKey, NodeKey, &super::SemanticStatement)> + '_ {
@@ -268,10 +197,6 @@ impl Graph {
         surfaces.chain(resources)
     }
 
-    /// Relations whose `from` endpoint is `key`, expanded with exactly the
-    /// row semantics of [`Self::relations`] but visiting only that node's
-    /// outgoing edges. Cost is proportional to the node's out-degree, not
-    /// the graph's edge count.
     pub fn outgoing_relations(&self, key: NodeKey) -> impl Iterator<Item = RelationView> + '_ {
         self.inner
             .inner()
@@ -279,10 +204,6 @@ impl Graph {
             .flat_map(|edge| surface_rows(edge.source(), edge.target(), edge.weight()))
     }
 
-    /// Relations whose `to` endpoint is `key`, expanded with exactly the
-    /// row semantics of [`Self::relations`] but visiting only that node's
-    /// incoming edges. Cost is proportional to the node's in-degree, not
-    /// the graph's edge count.
     pub fn incoming_relations(&self, key: NodeKey) -> impl Iterator<Item = RelationView> + '_ {
         self.inner
             .inner()
@@ -344,27 +265,6 @@ impl Graph {
         })
     }
 
-    /// Derive the containment this one node's address implies, at the moment
-    /// the node is created.
-    ///
-    /// Current relation routing stores this assertion on Resources. Ordinary
-    /// snapshot loading separately rebuilds compatibility Surface containment;
-    /// recorded loading preserves stored relations without that rebuild. Both
-    /// strata are included in snapshots.
-    ///
-    /// The **UrlPath half** of [`rebuild_derived_containment_relations`],
-    /// applied to a single node. It exists because that rebuild runs only on
-    /// snapshot load, which used to mean a node visited under a folder had no
-    /// containment edge until the session was saved and reloaded. Anything
-    /// reading containment live (a graph behavior's watch, which names a
-    /// region by its container) saw nothing there. Deriving at creation makes
-    /// the local relation available before the first save.
-    ///
-    /// The **Domain half is deliberately not here.** A domain anchor is the
-    /// shallowest node on a host, so minting one node can re-anchor every
-    /// other node sharing that host: a whole-graph fact, which stays with the
-    /// whole-graph rebuild. This one is purely local, which is what makes it
-    /// cheap enough to run per node.
     pub fn derive_containment_for(&mut self, key: NodeKey) {
         let Some(node) = self.get_node(key) else {
             return;
@@ -381,7 +281,6 @@ impl Graph {
         if parent_key == key {
             return;
         }
-        // Child to container, the direction the rebuild uses.
         let _ = self.assert_relation(
             key,
             parent_key,
@@ -392,10 +291,6 @@ impl Graph {
     pub(crate) fn rebuild_derived_containment_relations(&mut self) {
         let edge_ids: Vec<EdgeKey> = self.inner.inner().edge_indices().collect();
         let mut empty_edges = Vec::new();
-        // This rebuild replaces only held, positively rule-marked containment
-        // rows on `inner` (bypassing the bumping API), so track the structural
-        // change and bump once. The `assert_relation` calls below bump on their
-        // own when they re-derive the edges.
         let mut changed = false;
         for edge_id in edge_ids {
             if let Some(payload) = self.get_edge_mut(edge_id) {
@@ -424,9 +319,6 @@ impl Graph {
         if changed {
             self.bump_revision();
         }
-
-        // Resource assertions keep their recorded owner and metadata. The
-        // compatibility rebuild below retains its prior Surface-only behavior.
 
         let mut domain_anchor: HashMap<String, (NodeKey, usize, Uuid)> = HashMap::new();
         for (key, node) in self.nodes() {
@@ -498,7 +390,6 @@ impl Graph {
         }
     }
 
-    /// Check if a directed edge exists from `from` to `to`
     pub fn has_edge_between(&self, from: NodeKey, to: NodeKey) -> bool {
         self.inner
             .inner()
@@ -506,21 +397,15 @@ impl Graph {
             .any(|edge| edge.weight().has_held_topology())
     }
 
-    /// Count of nodes in the graph
     pub fn node_count(&self) -> usize {
         self.inner.node_count()
     }
 
-    /// Count of retained Surface buckets, including tombstone-only history.
-    /// Use held topology queries when asking how many relations are active.
     pub fn edge_count(&self) -> usize {
         self.inner.edge_count()
     }
 }
 
-/// Only rows positively identified as outputs of the containment rule may be
-/// replaced by a current derivation. Same-predicate authored/imported rows
-/// remain retained graph facts.
 pub(crate) fn is_derived_containment_record(statement: &super::SemanticStatement) -> bool {
     statement.basis.method.as_ref().is_some_and(|method| {
         method.iri == "urn:mere:method:derived-containment"
@@ -532,10 +417,6 @@ pub(crate) fn is_derived_containment_record(statement: &super::SemanticStatement
 #[path = "query/derivation_tests.rs"]
 mod derivation_tests;
 
-/// Q1 (ruled 2026-09-12): `has_family` / `families()` and the row set
-/// from `relation_rows` agree for every family on every edge shape,
-/// including the two that used to diverge (open-predicate-only Semantic,
-/// event-free Traversal sidecar).
 #[cfg(test)]
 #[path = "query/row_family_parity_tests.rs"]
 mod row_family_parity_tests;

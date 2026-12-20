@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use personae::{IdentityProvider, InMemoryProvider};
@@ -123,8 +117,6 @@ fn an_unlisted_device_is_not_connected_and_a_bad_hint_says_why() {
     );
 }
 
-/// Gossip and iroh's path can disagree either way, and the card says which:
-/// connected with no path active, or not connected with one still active.
 #[test]
 fn the_card_says_when_gossip_and_the_path_disagree() {
     let thinkpad = peer(0x54);
@@ -158,7 +150,6 @@ fn the_card_says_when_gossip_and_the_path_disagree() {
         card_value(&stale).value,
         "not connected (no gossip neighbour; a path is still active)"
     );
-    // Off the overlay the count decided, and the card names that instead.
     let closed = KnownPeer {
         on_overlay: false,
         ..gone
@@ -171,7 +162,6 @@ fn the_card_says_when_gossip_and_the_path_disagree() {
     );
 }
 
-/// A directory written before `on_overlay` existed still reads, as version 1.
 #[test]
 fn a_device_entry_without_on_overlay_still_reads() {
     let entry = directory_entry(&paired(peer(0x55), None), None, &[]);
@@ -182,7 +172,6 @@ fn a_device_entry_without_on_overlay_still_reads() {
     assert_eq!(read, entry);
 }
 
-/// The directory moves under a reader; the snapshot it took stays whole.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_snapshot_keeps_its_resources_while_the_directory_moves() {
     let reads = Arc::new(AtomicU64::new(0));

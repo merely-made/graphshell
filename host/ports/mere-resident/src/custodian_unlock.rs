@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `djinn --unlock` with no resident answering: find or start the custodian
-//! and send it `Operation::Unlock` directly (custody D20). The unlocker and
-//! the resident are one principal, so the unlock counts as consent for
-//! Djinn's per-generation grants, and the resident follows the lock fact.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -18,8 +7,6 @@ use dramatis_resident::custodian::InstalledCustodian;
 
 const UNLOCK_DEADLINE: Duration = Duration::from_secs(60);
 
-/// A session with the installed custodian, after the client checks its OS
-/// identity.
 pub fn open_client(installed: &InstalledCustodian) -> Result<Client, String> {
     #[cfg(unix)]
     let connector = custody_wire::transport::UnixSocketConnector::new(&installed.endpoint).with_signed(installed.server.signed.clone());
@@ -28,8 +15,6 @@ pub fn open_client(installed: &InstalledCustodian) -> Result<Client, String> {
     Client::open(&connector, &installed.server).map_err(|e| e.to_string())
 }
 
-/// Unlock the custodian with `passphrase`, then write the certificate file
-/// as settings say. The text says what happened.
 pub fn unlock_direct(passphrase: &[u8], settings: &Path) -> Result<String, String> {
     let session_note = crate::custodian_launch::ensure_started()?;
     let installed = InstalledCustodian::load()?

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! [`SessionCalls`] through the generated client, over any transport.
-
 use std::task::{Context, Poll};
 
 use std::io;
@@ -16,7 +8,6 @@ use super::bindings::{Client, Session};
 use super::{Failure, Notice, SessionCalls};
 use crate::values::projections as w;
 
-/// The generated client as [`SessionCalls`].
 pub struct Calls<T: Transport>(pub Client<T>);
 
 impl<T: Transport> Calls<T> {
@@ -86,7 +77,6 @@ impl<T: Transport> SessionCalls for Calls<T> {
     fn wait_notice(&mut self, s: &Session) -> Result<Notice, Failure> {
         self.0.session_wait_notice(s).map_err(gone)?
     }
-    /// This channel carries one call at a time and blocks, so this does.
     fn poll_wait(
         &mut self,
         s: &Session,

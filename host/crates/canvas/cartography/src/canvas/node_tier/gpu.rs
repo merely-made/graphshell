@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The node pass: instanced bodies and links into a premultiplied texture on
-//! the host's device.
-//!
-//! Positions sit in their own storage buffer, read by slot in the vertex
-//! stage. [`GpuNodes::bind_positions`] swaps in a device-resident buffer of
-//! the same `[slots, 4]` f32 layout (Seiche's resident graph publishes one)
-//! with no change to the shaders or the other buffers.
-
 use super::data::NodeCpuData;
 use super::{GpuNodeDevice, GpuNodeTarget};
 use crate::canvas::palette;
@@ -20,11 +6,8 @@ use crate::canvas::scene_paint::Camera;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const GLOBALS_BYTES: usize = 96;
 
-/// What one pass needs besides the CPU data.
 pub(crate) struct PassInput<'a> {
-    /// Viewport in layout px.
     pub viewport: (f32, f32),
-    /// Device px per layout px.
     pub pixel_scale: f32,
     pub camera: Camera,
     pub cpu: &'a NodeCpuData,
@@ -36,7 +19,6 @@ pub(crate) struct PassReport {
     pub uploaded_bytes: usize,
 }
 
-/// One growable storage buffer and the bytes last written to it.
 struct Store {
     buffer: wgpu::Buffer,
     capacity: u64,
@@ -71,9 +53,6 @@ impl Store {
         })
     }
 
-    /// Write the part of `bytes` that differs from the last write (all of it
-    /// when the buffer grew or changed size); reports whether the buffer was
-    /// replaced (its bind group is stale) and the bytes sent.
     fn write(
         &mut self,
         device: &wgpu::Device,
@@ -88,7 +67,6 @@ impl Store {
                 return (false, 0);
             };
             let last = self.last.iter().zip(bytes).rposition(|(a, b)| a != b).unwrap_or(first);
-            // Words, so the write keeps wgpu's four-byte alignment.
             (first & !3)..((last + 1).next_multiple_of(4)).min(bytes.len())
         } else {
             0..bytes.len()
@@ -230,10 +208,6 @@ impl GpuNodes {
         }
     }
 
-    /// Read positions from `buffer` (`[slots, 4]` f32, `x y 0 0`, slot order as
-    /// the canvas's) instead of the canvas's CPU upload, or (`None`) return to
-    /// the upload. The caller keeps the buffer alive and rebinds when its
-    /// allocation changes (Seiche's `allocation_epoch`).
     #[allow(dead_code)]
     pub(crate) fn bind_positions(&mut self, buffer: Option<wgpu::Buffer>) {
         self.external_positions = buffer;
@@ -282,8 +256,6 @@ impl GpuNodes {
             0.0,
         ];
         words[..12].copy_from_slice(&head);
-        // Selection: the selected fill's amber, lightened. Focus and pin follow
-        // the caption ink and a dark mark.
         words[12..16].copy_from_slice(&accent([250, 196, 112], 0.95));
         words[16..20].copy_from_slice(&accent(palette::CAPTION_FG, 0.9));
         words[20..24].copy_from_slice(&accent([20, 22, 30], 0.85));
@@ -323,10 +295,7 @@ impl GpuNodes {
         true
     }
 
-    /// Upload what changed and draw links, then bodies, when anything did. The
-    /// pass is submitted on the device's queue before this returns.
     pub(crate) fn render(&mut self, input: &PassInput) -> PassReport {
-        // Clamped to the device's limit: a larger pane samples a smaller texture.
         let max = self.device.limits().max_texture_dimension_2d as f32;
         let size = [
             (input.viewport.0 * input.pixel_scale).round().clamp(1.0, max) as u32,
@@ -367,7 +336,6 @@ impl GpuNodes {
             stale = true;
             uploaded += GLOBALS_BYTES;
         }
-        // A buffer that emptied writes nothing, so counts stand for it too.
         let counts = (cpu.order.len() as u32, (cpu.links.len() / 4) as u32);
         stale |= counts != (self.bodies, self.link_count);
         (self.bodies, self.link_count) = counts;

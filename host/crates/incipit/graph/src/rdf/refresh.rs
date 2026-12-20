@@ -1,26 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Which projection sources a run of captured edits touched, for
-//! `IndexedDataset::refresh` (quad index plan P4).
-
 use mere::ProjectionSource;
 use uuid::Uuid;
 
 use crate::graph::capture::CapturedDelta;
 
-/// The sources the edits touched, or `None` when one of them needs a full
-/// rebuild: a node removal (its in-neighbours' rows named it), import
-/// records, and any id that does not parse.
-///
-/// A node edit touches that node; a relation edit touches both ends. Field
-/// and coupling edits touch nothing, since the projection does not read them.
-/// A resource record edit touches that resource, a resource edge edit both
-/// ends, and showing a resource the surface and the resource. When an edit
-/// changes a source's IRI, the refresh re-projects its dependents.
 pub fn touched_sources<'a>(
     deltas: impl IntoIterator<Item = &'a CapturedDelta>,
 ) -> Option<Vec<ProjectionSource>> {

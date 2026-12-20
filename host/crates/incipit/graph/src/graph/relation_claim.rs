@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A relation to assert, by IRI (declared-lens D20): its predicate and, for a
-//! semantic one, its label. A claim names its predicate by UUIDv5, and by IRI
-//! too only off the core pack (D28), as pandect's sync claim does:
-//! `{predicate_uuid, predicate?, label?}`. A journal entry written before L7
-//! stored an assertion by family and sub-kind name, `{"Containment":
-//! {"sub_kind": "UserFolder"}}`: an old form, refused by name (long-runs D82).
-
 use std::fmt;
 
 use mere::model::relation::stored::{predicate_uuid, read_predicate, stored_iri};
@@ -33,17 +20,14 @@ impl RelationClaim {
         }
     }
 
-    /// A claim of the core or workspace predicate `id`, unlabelled.
     pub fn of(id: mere::profile::intern::TermId) -> Self {
         Self::new(workspace::iri(id), None)
     }
 
-    /// A claim of the core or workspace predicate `id` with `label`.
     pub fn with_label(id: mere::profile::intern::TermId, label: Option<String>) -> Self {
         Self::new(workspace::iri(id), label)
     }
 
-    /// Whether the predicate counts as semantic on the surface.
     pub fn is_semantic(&self) -> bool {
         workspace::vocabulary().is_semantic(&self.predicate)
     }
@@ -104,7 +88,6 @@ impl<'de> Visitor<'de> for ClaimVisitor {
                 "predicate_uuid" => uuid = Some(map.next_value::<uuid::Uuid>()?),
                 "predicate" => iri = map.next_value::<Option<String>>()?,
                 "label" => label = map.next_value::<Option<String>>()?,
-                // A family name as the key: the form before L7.
                 _ => return Err(crate::old_form::refuse(crate::old_form::FAMILY_NAMES)),
             }
         }
@@ -113,9 +96,6 @@ impl<'de> Visitor<'de> for ClaimVisitor {
     }
 }
 
-/// A provenance predicate as a record stores it (D28). Text stored before
-/// D28, an IRI or before L7 a sub-kind name, is refused by Mere's reader
-/// (long-runs D82).
 pub fn provenance_predicate<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<String, D::Error> {

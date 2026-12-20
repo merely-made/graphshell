@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::graph::{Graph, SemanticStatementSpec};
 use mere::query::{IndexedDataset, View, sparql, sparql_on};
 use oxrdf::{GraphName, Literal, NamedNode, Quad};
@@ -31,7 +25,6 @@ fn terms_the_dataset_lacks_match_nothing_and_round_trip() {
         ),
         true,
     )]);
-    // A constant the dictionary lacks matches no row and does not panic.
     assert!(
         rows(
             &dataset,
@@ -40,8 +33,6 @@ fn terms_the_dataset_lacks_match_nothing_and_round_trip() {
         )
         .is_empty()
     );
-    // VALUES and computed terms externalize back to themselves, and equal
-    // computed terms are one id for grouping.
     assert_eq!(
         rows(
             &dataset,
@@ -81,7 +72,6 @@ fn withdrawn_rows_are_read_by_the_history_view_only() {
         rows(&dataset, query, View::Live),
         vec![vec![Some("https://a.test/held".into())]]
     );
-    // A quad carried by a held and a withdrawn row is one solution.
     assert_eq!(rows(&dataset, query, View::History).len(), 2);
     assert!(!dataset.is_empty());
     assert!(dataset.memory_bytes() > 0);

@@ -1,44 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The event-driven adapter: [`SessionCore`] over the CBOR Sequence wire.
-//!
-//! [`crate::session::RetainedEndpointSession`] is the blocking adapter, which a
-//! browser cannot use. This is the other one. It never blocks, never waits, and
-//! never touches a socket: a caller asks it what to send, writes that item
-//! wherever the endpoint is, and hands back whatever items come off the wire.
-//!
-//! ## Why this is not browser code
-//!
-//! Nothing here knows what a data channel is. The browser's actual glue —
-//! `send`, `onmessage` — is a dozen lines in the port, and everything with a
-//! rule in it lives here, where it compiles and its tests *run* on an ordinary
-//! `cargo test`. That is the same division the WebRTC probe already draws
-//! between its `sdp` module and its wasm half, and for the same reason: a rule
-//! that can only be exercised in a browser is a rule nobody exercises.
-//!
-//! ## The wire
-//!
-//! One canonical CBOR item per message ([`chirograph::wire`]), which is what
-//! `graphshell-stdio` speaks and what `serve_admitted_session` reads. Outbound
-//! items are [`CarrierRequest`]; inbound items are [`CarrierOutput`], which is
-//! untagged and so is either a
-//! [`chirograph::CarrierResponse`] carrying an `id` or a [`CarrierNotice`]
-//! carrying a
-//! session and a revision.
-//!
-//! ## What this adapter has that the blocking one gets for free
-//!
-//! Request identity. A blocking carrier reads the answer to the question it
-//! just asked, so correlation is implicit in the call stack. Here it is not:
-//! items arrive whenever they arrive, so every request carries an id and a
-//! response naming a different one is refused rather than folded into whatever
-//! happens to be in flight. That is the difference between a stalled session
-//! and a silently wrong one.
-
 use std::collections::VecDeque;
 
 use chirograph::{
@@ -48,33 +7,23 @@ use chirograph::{
 
 use crate::core::{Outcome, Progress, SessionCore};
 
-/// What the caller should do next.
 #[derive(Debug)]
 #[must_use = "a driver that asked for an item to be sent is waiting on the answer"]
 pub enum Advance {
-    /// Write this item to the endpoint, then keep feeding [`SessionDriver::on_item`].
     Send(Vec<u8>),
-    /// The operation finished.
     Done(Outcome),
-    /// The item was a revision bell. It is queued for
-    /// [`SessionDriver::take_notice`]; nothing needs sending.
     Noted,
 }
 
-/// One endpoint driven by wire items rather than by blocking calls.
 pub struct SessionDriver {
-    /// `None` until discovery answers: a core cannot exist without the
-    /// descriptor it is built from.
     core: Option<SessionCore>,
     profile: CapabilityProfile,
     next_id: u64,
-    /// The request whose answer is expected next, if any.
     inflight: Option<u64>,
     notices: VecDeque<CarrierNotice>,
 }
 
 impl SessionDriver {
-    /// A driver that has not discovered its endpoint yet.
     pub fn new(profile: CapabilityProfile) -> Self {
         Self {
             core: None,
@@ -85,7 +34,6 @@ impl SessionDriver {
         }
     }
 
-    /// A driver for an endpoint whose descriptor is already in hand.
     pub fn from_descriptor(descriptor: EndpointDescriptor, profile: CapabilityProfile) -> Self {
         Self {
             core: Some(SessionCore::from_descriptor(descriptor, profile.clone())),
@@ -96,35 +44,18 @@ impl SessionDriver {
         }
     }
 
-    /// The session state, once discovery has answered.
     pub fn core(&self) -> Option<&SessionCore> {
         self.core.as_ref()
     }
 
-    /// The session state, for starting an operation.
-    ///
-    /// The ordinary shape is two statements — ask the core to start something,
-    /// then hand what it wants to [`SessionDriver::begin`]. The core refuses a
-    /// start while an operation awaits its answer, before anything is sent:
-    ///
-    /// ```ignore
-    /// let progress = driver.core_mut().ok_or("not discovered")?.mount(0)?;
-    /// let advance = driver.begin(progress)?;
-    /// ```
     pub fn core_mut(&mut self) -> Option<&mut SessionCore> {
         self.core.as_mut()
     }
 
-    /// Whether a request is waiting on its answer.
     pub fn is_awaiting(&self) -> bool {
         self.inflight.is_some()
     }
 
-    /// Start discovery.
-    ///
-    /// On a fresh driver the answer builds the core. On one that already has a
-    /// core — a reconnect — the core tracks the discovery itself, so the
-    /// descriptor is refreshed and everything mounted is kept.
     pub fn discover(&mut self) -> Result<Advance, String> {
         match self.core.as_mut() {
             None => self.send(SessionCore::discover_request()),
@@ -135,10 +66,6 @@ impl SessionDriver {
         }
     }
 
-    /// Encode whatever the core just asked for.
-    ///
-    /// Takes the [`Progress`] a core operation returned, so one method serves
-    /// every operation rather than this type restating the core's surface.
     pub fn begin(&mut self, progress: Progress<Outcome>) -> Result<Advance, String> {
         match progress {
             Progress::Done(outcome) => Ok(Advance::Done(outcome)),
@@ -147,12 +74,6 @@ impl SessionDriver {
         }
     }
 
-    /// Feed one item that arrived from the endpoint.
-    ///
-    /// A notice is queued and reported as [`Advance::Noted`]; recovering from
-    /// it is the caller's move, through [`SessionDriver::take_notice`] and
-    /// [`SessionCore::resume_from_notice`], because a host may want to coalesce
-    /// several bells before resuming once.
     pub fn on_item(&mut self, item: &[u8]) -> Result<Advance, String> {
         let output = chirograph::wire::decode::<CarrierOutput>(item)
             .map_err(|error| format!("endpoint sent an item Graphshell could not read: {error}"))?;
@@ -193,22 +114,14 @@ impl SessionDriver {
         }
     }
 
-    /// Take one queued revision bell.
     pub fn take_notice(&mut self) -> Option<CarrierNotice> {
         self.notices.pop_front()
     }
 
-    /// How many bells are queued.
     pub fn queued_notices(&self) -> usize {
         self.notices.len()
     }
 
-    /// Mark every mounted projection as no longer live.
-    ///
-    /// The event-driven equivalent of the blocking adapter noticing a
-    /// disconnected `CarrierError`: a browser learns the link is gone from the
-    /// data channel closing, not from a failed call, so the host tells the
-    /// session rather than the session discovering it.
     pub fn disconnect(&mut self) {
         self.inflight = None;
         self.notices.clear();
@@ -217,17 +130,12 @@ impl SessionDriver {
         }
     }
 
-    // ── Internals ───────────────────────────────────────────────────────────
-
-    /// The request in flight ended without an answer for the core to fold, so
-    /// the core stops awaiting it too: the two never disagree.
     fn abandon(&mut self) {
         if let Some(core) = self.core.as_mut() {
             core.abandon();
         }
     }
 
-    /// Serialize one request body as an item and record its id as in flight.
     fn send(&mut self, body: CarrierRequestBody) -> Result<Advance, String> {
         if let Some(id) = self.inflight {
             return Err(format!(
@@ -242,8 +150,6 @@ impl SessionDriver {
         Ok(Advance::Send(item))
     }
 
-    /// Route one response body: the first descriptor builds the core, anything
-    /// else is folded into it.
     fn core_or_adopt(&mut self, body: CarrierResponseBody) -> Result<Adopted, String> {
         match self.core.as_mut() {
             Some(core) => Ok(Adopted::Folded(core.on_response(body)?)),
@@ -261,19 +167,13 @@ impl SessionDriver {
     }
 }
 
-/// Whether a response built the core or was folded into it.
 enum Adopted {
     Descriptor(EndpointDescriptor),
     Folded(Progress<Outcome>),
 }
 
-/// A session driven by wire items: it hands over what to send and takes what
-/// arrives, and owns no I/O. A browser's data channel or the native pump
-/// (`pump`, feature `pump`) carries the items.
 pub trait ItemDriven {
-    /// Items the session wants sent, in order.
     fn take_outgoing(&mut self) -> Vec<Vec<u8>>;
-    /// One item that arrived. An error ends whatever is carrying the items.
     fn on_item(&mut self, item: &[u8]) -> Result<(), String>;
 }
 
@@ -323,7 +223,6 @@ mod tests {
             .id
     }
 
-    /// Start a mount and return the id of the request it put on the wire.
     fn mount_in_flight(driver: &mut SessionDriver) -> u64 {
         let progress = driver
             .core_mut()
@@ -333,7 +232,6 @@ mod tests {
         request_id(&sent(driver.begin(progress).expect("mount encodes")))
     }
 
-    /// Discovery has no core to fold into, so the first descriptor builds one.
     #[test]
     fn discovery_builds_the_core() {
         let mut driver = SessionDriver::new(CapabilityProfile::default());
@@ -351,10 +249,6 @@ mod tests {
         assert!(!driver.is_awaiting());
     }
 
-    /// The reconnect case: discovering again on a driver that already has a
-    /// core refreshes the descriptor and keeps the core — it must not arrive as
-    /// an answer nobody asked for. The first headed reconnect died exactly
-    /// there.
     #[test]
     fn discovering_again_on_a_live_core_is_answered_and_keeps_the_core() {
         let mut driver = driver();
@@ -375,8 +269,6 @@ mod tests {
         assert!(!driver.is_awaiting());
     }
 
-    /// The property the blocking adapter got free from its call stack: an
-    /// answer to a question nobody asked is refused, not folded in.
     #[test]
     fn an_answer_to_a_request_never_sent_is_refused() {
         let mut driver = driver();
@@ -388,8 +280,6 @@ mod tests {
         assert!(error.contains("never sent"), "{error}");
     }
 
-    /// A late answer to a superseded request must not be mistaken for the
-    /// answer to the current one.
     #[test]
     fn an_answer_naming_the_wrong_request_is_refused() {
         let mut driver = driver();
@@ -403,10 +293,6 @@ mod tests {
         assert!(driver.is_awaiting(), "the real answer is still expected");
     }
 
-    /// One request at a time. Two in flight would make the id correlation above
-    /// meaningless, so the core refuses the second start before anything is
-    /// sent or armed, and the first stays answerable: its reply, with its own
-    /// id, still completes it.
     #[test]
     fn a_refused_second_start_leaves_the_first_answerable() {
         let mut driver = driver();
@@ -433,7 +319,6 @@ mod tests {
         assert!(!driver.core().expect("core").is_awaiting());
     }
 
-    /// With no core yet, discovery has nothing to refuse it, so the send does.
     #[test]
     fn a_second_discovery_before_the_core_exists_is_refused_at_the_send() {
         let mut driver = SessionDriver::new(CapabilityProfile::default());
@@ -442,8 +327,6 @@ mod tests {
         assert!(error.contains("still waiting on request"), "{error}");
     }
 
-    /// An endpoint refusal is the operation's answer, not a broken session: the
-    /// driver stops awaiting so the next request can go out.
     #[test]
     fn a_refusal_clears_the_inflight_request() {
         let mut driver = driver();
@@ -461,8 +344,6 @@ mod tests {
         let _ = mount_in_flight(&mut driver);
     }
 
-    /// Notices arrive unsolicited and must not be mistaken for the answer being
-    /// waited on.
     #[test]
     fn a_notice_queues_without_disturbing_the_inflight_request() {
         let mut driver = driver();
@@ -492,8 +373,6 @@ mod tests {
         assert!(error.contains("could not read"), "{error}");
     }
 
-    /// Losing the link clears what was in flight, so a reconnected session does
-    /// not wait forever on an answer that can never arrive.
     #[test]
     fn disconnecting_clears_the_inflight_request() {
         let mut driver = driver();

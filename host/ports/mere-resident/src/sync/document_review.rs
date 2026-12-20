@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Private review records over the existing personal sync carrier. The
-//! ordinary graph grammar and all group lanes remain unchanged.
 use super::domain_graph::CustodyWriter;
 use super::personal_sync_host::PersonalSyncHost;
 use crate::{
@@ -179,10 +174,6 @@ impl PrivateReview {
     }
 
     async fn accept(&self, op: &DomainOperation) -> Result<bool, String> {
-        // The dedicated device-document gate has already admitted this
-        // connection. Retain signed ciphertext even if the paired device
-        // has not yet installed the epoch for the body. Apply the listed
-        // author checks when projecting the typed records.
         let principal = self.local.principal;
         self.log
             .accept(op, move |root, sealed| {
@@ -325,9 +316,6 @@ impl PrivateReview {
             return Err("required proposal evidence is not available".into());
         }
         let bytes = paired::pack(&record)?;
-        // The private carrier is scoped to this persona. Its negotiated
-        // data epoch crosses devices; each backend is additionally sealed
-        // with that device's wallet and never transfers those wallet keys.
         let sealed = host.seals().seal(&bytes)?;
         let history: Vec<_> = ops.iter().map(entry).collect();
         let op = self

@@ -1,64 +1,36 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Canvas operations a host's controls and keyboard bindings share.
-//!
-//! Controls and keyboard bindings choose their own distances. The host owns
-//! camera and physics state (the canvas, or any [`FitHost`]); this seam does
-//! not read a DOM or duplicate that state.
-
 use super::CameraView;
 use super::camera_host::FitHost;
 
-/// A presentation command that does not change graph authority.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CanvasCommand {
     Pan {
         dx: f32,
         dy: f32,
     },
-    /// Zoom about the centre of the canvas's logical viewport.
     Zoom {
         delta: f32,
     },
-    /// Set the zoom exactly, about the same centre: what a receipt uses to
-    /// visit chosen zooms. The canvas clamps it to its range.
     SetZoom {
         zoom: f32,
     },
     Fit,
-    /// One-shot framing, without enabling layout following or restoring placement.
     FitVisible,
     FitSelection,
     RestoreArrangement,
     SetPhysicsPaused(bool),
     TogglePhysics,
-    /// Every unheld node eases back to its seed (graph grammar).
     ResetToSeed,
-    /// The current arrangement becomes the seed.
     SetSeed,
     RestoreRecipeSeed,
     DismissRetained,
-    /// Pin the selection forward, or release it if all of it is pinned.
     ToggleForegroundPin,
-    /// Grow or shrink the selected Mosaic tiles by a quarter.
     GrowTiles,
     ShrinkTiles,
-    /// Draw the territory field beneath the graph, or stop.
     ToggleTerritory,
-    /// Turn suggestions on or off (off by default).
     ToggleSuggestions,
 }
 
 impl CanvasCommand {
-    /// The plain label a host's button or command row shows, one per verb
-    /// (as `ArrangementAction::label` is
-    /// for the item actions). A host that knows more may say more: the page
-    /// names Fit by whether its graph is hosted, and Play or Pause by the
-    /// state it reads, both through the variants here.
     pub fn label(self) -> &'static str {
         match self {
             Self::Pan { dx, .. } if dx < 0.0 => "Pan left",
@@ -87,15 +59,12 @@ impl CanvasCommand {
         }
     }
 
-    /// Carry the command out on any host that offers the verbs it needs; the
-    /// canvas is one. `viewport` is the host's logical size in px.
     pub fn apply<H: FitHost>(self, host: &mut H, viewport: (u32, u32)) {
         let centre = (viewport.0 as f32 * 0.5, viewport.1 as f32 * 0.5);
         match self {
             Self::Pan { dx, dy } => host.pan_step(dx, dy),
             Self::Zoom { delta } => host.wheel_zoom_px(centre, delta),
             Self::SetZoom { zoom } => {
-                // The camera is top-down: screen = world * zoom + offset.
                 let before = host.camera();
                 let (low, high) = host.zoom_range();
                 host.set_camera(CameraView {
@@ -112,8 +81,6 @@ impl CanvasCommand {
                     zoom,
                 });
             },
-            // Fitting resumes following the layout; a pan or zoom (both reach
-            // the canvas's wheel) or a node drag stops it.
             Self::Fit => {
                 host.fit_to_content();
                 host.set_view_follow(true);
@@ -122,7 +89,6 @@ impl CanvasCommand {
             Self::FitSelection => host.fit_selection(),
             Self::RestoreArrangement => host.restore_arrangement(),
             Self::SetPhysicsPaused(paused) => host.set_physics_paused(paused),
-            // An arrangement can pause the canvas independently of the UI.
             Self::TogglePhysics => {
                 let paused = host.physics_paused();
                 host.set_physics_paused(!paused);

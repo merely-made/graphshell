@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A supervised application (cycle breaks P2 step 3).
-//!
-//! The resident keeps one application running while the vault is unlocked
-//! and ends it on lock, without naming the application: the owner setting
-//! gives a command line ([`SupervisedAppSettings`]), and the application
-//! reaches the resident only through the door like any other (custody, the
-//! blob route), holding what the owner granted. On lock the resident refuses
-//! the application new keys (the custody route already does) and ends the
-//! process here; on unlock it starts it again.
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -21,9 +5,7 @@ use tokio::process::{Child, Command};
 
 use crate::settings::SupervisedAppSettings;
 
-/// The least time between two starts of a child that keeps exiting.
 pub const RESTART_BACKOFF: Duration = Duration::from_secs(5);
-/// How long a child gets to exit after being killed before the stop reports it.
 const REAP_LIMIT: Duration = Duration::from_secs(10);
 
 pub struct AppSupervisor {
@@ -43,7 +25,6 @@ impl AppSupervisor {
         }
     }
 
-    /// The application's id, for logs and events.
     pub fn app(&self) -> &str {
         &self.settings.app
     }
@@ -53,8 +34,6 @@ impl AppSupervisor {
             .replace("{endpoint}", endpoint)
     }
 
-    /// Start the child if it is not running. Returns whether one was started.
-    /// The child is killed if this supervisor is dropped.
     pub fn start(&mut self, endpoint: &str) -> Result<bool, String> {
         if self.is_running() {
             return Ok(false);
@@ -73,8 +52,6 @@ impl AppSupervisor {
         Ok(true)
     }
 
-    /// Start the child again if it exited, no sooner than [`RESTART_BACKOFF`]
-    /// after the last start. Returns whether one was started.
     pub fn ensure_running(&mut self, endpoint: &str) -> Result<bool, String> {
         if self.is_running() {
             return Ok(false);
@@ -85,7 +62,6 @@ impl AppSupervisor {
         self.start(endpoint)
     }
 
-    /// Whether the child is running now. A child that exited is dropped.
     pub fn is_running(&mut self) -> bool {
         match self.child.as_mut().map(Child::try_wait) {
             Some(Ok(None)) => true,
@@ -97,12 +73,10 @@ impl AppSupervisor {
         }
     }
 
-    /// The child's process id, while it runs.
     pub fn pid(&self) -> Option<u32> {
         self.child.as_ref().and_then(Child::id)
     }
 
-    /// End the child and wait for it. Returns whether one was running.
     pub async fn stop(&mut self) -> Result<bool, String> {
         let Some(mut child) = self.child.take() else {
             return Ok(false);

@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Which gnodes show their caption this frame. Up to a budget, every node in
-//! view is labelled; the ones the person is working with go first, then the
-//! nearest the centre, and a caption that would overlap a better one's is
-//! dropped.
-
 use std::collections::HashSet;
 
 use euclid::default::{Box2D, Point2D};
@@ -19,19 +8,13 @@ use crate::canvas::Canvas;
 use crate::canvas::grammar_view::GrammarFrame;
 use crate::canvas::node_billboard::NodeBillboard;
 
-/// How many captions show at once unless the host says otherwise.
 pub const DEFAULT_LABEL_BUDGET: usize = 40;
-/// A caption longer than this many characters is cut with an ellipsis.
 pub const CAPTION_MAX_CHARS: usize = 24;
-/// The class a gnode carries while its caption is hidden.
 pub(crate) const UNLABELLED: &str = " gnode-unlabelled";
-/// Rough advance of one caption character, its line, and the gap under the
-/// body, in the gnode's local pixels (the sheet's `.gcaption`).
 const CAPTION_CHAR_PX: f32 = 7.5;
 const CAPTION_LINE_PX: f32 = 18.0;
 const CAPTION_GAP_PX: f32 = 2.0;
 
-/// The caption's text: the label, cut to [`CAPTION_MAX_CHARS`].
 pub(crate) fn caption_text(label: &str) -> String {
     if label.chars().count() <= CAPTION_MAX_CHARS {
         return label.to_string();
@@ -41,8 +24,6 @@ pub(crate) fn caption_text(label: &str) -> String {
     cut
 }
 
-/// The screen box a caption of `chars` characters takes, centred under `body`.
-/// `scale` is the caption's own counter-scale ([`caption_scale`]).
 pub(crate) fn caption_rect(body: NodeBillboard, chars: usize, scale: f32) -> Box2D<f32> {
     let half_width = (chars as f32 * CAPTION_CHAR_PX) * body.zoom * scale * 0.5;
     let top = body.center.y + (body.local_side * 0.5 + CAPTION_GAP_PX) * body.zoom;
@@ -55,35 +36,25 @@ pub(crate) fn caption_rect(body: NodeBillboard, chars: usize, scale: f32) -> Box
     )
 }
 
-/// The caption font size in the gnode's local pixels (the sheet's `.gcaption`).
 const CAPTION_FONT_PX: f32 = 14.0;
-/// The most a caption is enlarged against the camera.
 const CAPTION_MAX_SCALE: f32 = 4.0;
 
-/// How much a caption is enlarged so it reads at `min_px` on screen when the
-/// camera has zoomed out: 1 when it already does, or when no minimum is set.
 pub(crate) fn caption_scale(zoom: f32, min_px: Option<f32>) -> f32 {
     let Some(min_px) = min_px else { return 1.0 };
     let on_screen = CAPTION_FONT_PX * zoom;
     if !(on_screen > 0.0) || on_screen >= min_px {
         return 1.0;
     }
-    // Quantized, so a slow zoom rewrites the captions a few times, not each frame.
     ((min_px / on_screen).min(CAPTION_MAX_SCALE) * 20.0).round() / 20.0
 }
 
-/// One caption that might show.
 pub(crate) struct LabelCandidate {
     pub key: NodeKey,
     pub rect: Box2D<f32>,
-    /// Selected, pinned or hovered.
     pub priority: bool,
-    /// Squared distance from the viewport centre, px.
     pub dist2: f32,
 }
 
-/// The labelled nodes: best first, at most `budget`, none overlapping a
-/// better one's caption.
 pub(crate) fn choose_labels(candidates: &mut [LabelCandidate], budget: usize) -> HashSet<NodeKey> {
     candidates.sort_by(|a, b| {
         b.priority
@@ -106,8 +77,6 @@ pub(crate) fn choose_labels(candidates: &mut [LabelCandidate], budget: usize) ->
 }
 
 impl Canvas {
-    /// The nodes among `keys` whose caption shows this frame. A node whose
-    /// caption the grammar or a glyph face already hides takes no place.
     pub(super) fn labelled_nodes(
         &self,
         keys: &[NodeKey],
@@ -143,7 +112,6 @@ impl Canvas {
         choose_labels(&mut candidates, self.node_tier.label_budget)
     }
 
-    /// How many captions show at once.
     pub fn set_label_budget(&mut self, budget: usize) {
         self.node_tier.label_budget = budget;
     }
@@ -152,8 +120,6 @@ impl Canvas {
         self.node_tier.label_budget
     }
 
-    /// Keep captions at least `min_px` tall on screen when the camera zooms
-    /// out (`None`, the default, scales them with their bodies).
     pub fn set_caption_min_px(&mut self, min_px: Option<f32>) {
         self.caption_min_px = min_px.filter(|px| px.is_finite() && *px > 0.0);
     }
@@ -162,8 +128,6 @@ impl Canvas {
         self.caption_min_px
     }
 
-    /// The face captions shape with. A host with no system fonts must give
-    /// one; it is bound to `sans-serif`, the user-agent default family captions use.
     pub fn set_node_font(&mut self, bytes: Vec<u8>) {
         self.node_font = Some(bytes);
         self.apply_node_font();
@@ -173,8 +137,6 @@ impl Canvas {
         self.node_font.is_some()
     }
 
-    /// Bind the node font into the current node document (also after the
-    /// document is rebuilt), and have the next frame rewrite caption scales.
     pub(crate) fn apply_node_font(&mut self) {
         self.caption_scale = 1.0;
         let Some(bytes) = self.node_font.clone() else {
@@ -188,7 +150,6 @@ impl Canvas {
         }
     }
 
-    /// Every caption element in the node document.
     pub(crate) fn caption_nodes(&self) -> Vec<genet_scripted_dom::NodeId> {
         use layout_dom_api::LayoutDom;
         if !self.node_tier.dom.is_empty() {
@@ -206,9 +167,6 @@ impl Canvas {
             .collect()
     }
 
-    /// A one-line account of what the caption layer drew last frame: zoom,
-    /// tier, and per node its class, caption visibility and caption box. For
-    /// a host chasing captions it cannot see.
     pub fn caption_report(&self) -> String {
         use layout_dom_api::{LayoutDom, LocalName, Namespace};
         let dom = self.node_document.dom();

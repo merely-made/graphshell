@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The host's scoped Forme editing session. Draft history is private; saved
-//! layout history and the canonical workspace commit together in one slot.
-//! No document content, resource metadata or graph source is snapshotted.
 use super::model::{FormeWorkspace, NoPreferences, WorkspacePreferences};
 use crate::projection_geometry::TreeGeometry;
 use backstep::History;
@@ -19,8 +10,6 @@ use uuid::Uuid;
 const HISTORY_LIMIT: usize = 32;
 const RECORD_LIMIT: usize = 4 * 1024 * 1024;
 
-/// Temporary presentation of the same decision used to build a drop candidate.
-/// Bounds refer to the original target cell, before the candidate rearranges it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DropEffect {
     Stack,
@@ -75,8 +64,6 @@ impl LayoutState {
     }
 }
 
-/// Current flat extension of the v1 workspace record. Its history version is
-/// required so obsolete flat records cannot be mistaken for a current save.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct SavedRecord<P> {
     #[serde(flatten)]
@@ -129,12 +116,6 @@ pub enum SaveKind<P = NoPreferences> {
         update_timestamp: bool,
     },
 }
-/// Prepared writes never change committed state until the store acknowledges
-/// them. The session is frozen while its proposal is in flight.
-///
-/// A proposal carries the slot bytes its session held when it was prepared
-/// (`baseline`). The host replaces the slot with `bytes` only if it still holds
-/// them; a refused write leaves the session's draft and baseline as they were.
 #[derive(Clone)]
 pub struct PreparedSave<P = NoPreferences> {
     next: SavedRecord<P>,
@@ -147,12 +128,9 @@ impl<P: WorkspacePreferences + Serialize> PreparedSave<P> {
     pub fn graph_id(&self) -> Uuid {
         self.next.workspace.document.graph_id
     }
-    /// The slot bytes this save replaces; `None` for a slot that was empty.
     pub fn baseline(&self) -> Option<&[u8]> {
         self.baseline.as_deref()
     }
-    /// The record to write. Encoded once, so the bytes acknowledged are the
-    /// bytes the host wrote.
     pub fn bytes(&self) -> Result<Vec<u8>, String> {
         self.encoded
             .get_or_init(|| {
@@ -191,8 +169,6 @@ impl<P: WorkspacePreferences + Serialize + for<'de> Deserialize<'de>> FormeSessi
     pub fn committed(&self) -> &FormeWorkspace<P> {
         &self.saved.workspace
     }
-    /// The slot bytes as this session last loaded or wrote them, `None` for an
-    /// empty slot. A save compares the slot with these before replacing it.
     pub fn baseline(&self) -> Option<&[u8]> {
         self.baseline.as_deref()
     }
@@ -221,9 +197,6 @@ impl<P: WorkspacePreferences + Serialize + for<'de> Deserialize<'de>> FormeSessi
                 .as_ref()
                 .map_or(!self.saved.layout_redo.is_empty(), |d| d.history.can_redo())
     }
-    /// Build a preference save by applying the same narrow edit independently
-    /// to the committed preferences and any open draft. Unrelated draft-only
-    /// navigation state can therefore never leak into the saved workspace.
     pub fn preferences_update(
         &self,
         update_timestamp: bool,
@@ -267,8 +240,6 @@ impl<P: WorkspacePreferences + Serialize + for<'de> Deserialize<'de>> FormeSessi
         }
         Ok(())
     }
-    /// Record one accepted layout gesture. The host supplies a coalescing key
-    /// for repeated divider samples, and no key for a completed drag/drop.
     pub fn edit(
         &mut self,
         key: Option<String>,
@@ -316,8 +287,6 @@ impl<P: WorkspacePreferences + Serialize + for<'de> Deserialize<'de>> FormeSessi
             d.history.break_run();
         }
     }
-    /// Builds the same graph-admitted edge candidate as a pointer drag. The
-    /// embedding host owns installation into its actual canvas surface.
     pub fn edge_preview_candidate(
         &self,
         owner: Uuid,
@@ -348,8 +317,6 @@ impl<P: WorkspacePreferences + Serialize + for<'de> Deserialize<'de>> FormeSessi
         candidate.project_region(owner, graph)?;
         Ok(candidate)
     }
-    /// Resolve a handle's world-space drop against the draft's original cells,
-    /// not against its changing preview. Central drops tab; edge drops split.
     pub fn drop_preview(
         &self,
         member: Uuid,
@@ -446,7 +413,6 @@ impl<P: WorkspacePreferences + Serialize + for<'de> Deserialize<'de>> FormeSessi
     pub fn discard(&mut self) -> Result<(), String> {
         self.idle()?;
         self.draft = None;
-        // Legacy unlocked records are treated as committed, not resurrected drafts.
         self.saved.workspace.locked = true;
         Ok(())
     }
@@ -531,9 +497,6 @@ impl<P: WorkspacePreferences + Serialize + for<'de> Deserialize<'de>> FormeSessi
             encoded: Arc::default(),
         })
     }
-    /// A failed or refused write leaves the complete draft, its history and the
-    /// baseline available. Saved undo/redo also advances only after
-    /// acknowledgement, which makes the bytes written the new baseline.
     pub fn finish_save(
         &mut self,
         proposal: PreparedSave<P>,
@@ -576,8 +539,6 @@ impl<P: WorkspacePreferences + Serialize + for<'de> Deserialize<'de>> FormeSessi
             None => SavedRecord::new(FormeWorkspace::<P>::new(graph_id)),
         };
         saved.validate(graph_id)?;
-        // Reconcile every reachable layout against current graph membership;
-        // history may never resurrect a removed source node.
         saved.workspace.reconcile(graph);
         for state in saved.layout_undo.iter_mut().chain(&mut saved.layout_redo) {
             let mut workspace = saved.workspace.clone();
@@ -619,7 +580,6 @@ impl FormeWriteFence {
     }
 }
 
-/// An async load is admitted only by its current request and actual App owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FormeLoadTicket {
     pub owner: Uuid,

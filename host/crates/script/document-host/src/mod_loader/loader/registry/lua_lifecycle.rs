@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Install, unload and reload of Lua command packs in a running registry
-//! (command packs CP3, D9, D10). Nothing here watches the disk: a reload runs
-//! when the host or the user asks.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -30,13 +20,6 @@ impl ModRegistry {
             .ok_or(PackLifecycleError::NoRuntime)
     }
 
-    /// Admit the pack at `root` at `level` and activate it now, registering
-    /// its commands in the running host. A disabled mod id is admitted
-    /// `Unloaded` and not activated.
-    ///
-    /// # Errors
-    ///
-    /// Admission or activation failed; nothing is left registered.
     pub fn install_lua_pack(
         &mut self,
         root: impl AsRef<Path>,
@@ -63,13 +46,6 @@ impl ModRegistry {
         }
     }
 
-    /// Deactivate the pack `mod_id`, removing its commands from the host,
-    /// and forget it; it can be installed again.
-    ///
-    /// # Errors
-    ///
-    /// The pack is unknown, or a command could not be removed (the pack is
-    /// then quarantined and stays known).
     pub fn unload_lua_pack(&mut self, mod_id: &str) -> Result<(), PackLifecycleError> {
         if !self.lua_packs.contains_key(mod_id) {
             return Err(PackLifecycleError::UnknownPack(mod_id.to_string()));
@@ -86,14 +62,6 @@ impl ModRegistry {
         Ok(())
     }
 
-    /// Re-admit the pack `mod_id` from its root at its own level and swap it
-    /// in (D9). On any failure the previous version stays active and
-    /// registered, unchanged. A pack that is not active is re-admitted but
-    /// not activated.
-    ///
-    /// # Errors
-    ///
-    /// Why admission or activation failed.
     pub fn reload_lua_pack(&mut self, mod_id: &str) -> Result<(), PackLifecycleError> {
         let Some(old) = self.lua_packs.get(mod_id).cloned() else {
             return Err(PackLifecycleError::UnknownPack(mod_id.to_string()));
@@ -117,7 +85,6 @@ impl ModRegistry {
             match verified {
                 Ok(done) => records = Some(done),
                 Err(error) => {
-                    // Put the old version back before reporting.
                     let _ = runtime.replace(&new, &old);
                     let (reason, _) = error.into_parts();
                     return Err(activation(reason));
@@ -133,8 +100,6 @@ impl ModRegistry {
         Ok(())
     }
 
-    /// Reload every Lua pack, in id order. Each pack succeeds or keeps its
-    /// previous version on its own.
     pub fn reload_all_lua_packs(&mut self) -> Vec<(String, Result<(), PackLifecycleError>)> {
         let mut ids: Vec<String> = self.lua_packs.keys().cloned().collect();
         ids.sort();

@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Djinn-owned lifetime for an explicitly handed-off Gemini publication.
-//!
-//! Knot selects a completed immutable snapshot and hands it off under the
-//! contract in `site_host::handoff` (Knot's `knot_site` client). Djinn copies
-//! the snapshot into its scoped blob custody, records only its digest and
-//! listener policy, and owns the listener afterwards. This module never opens a Knot site directory
-//! or a vault, and it deliberately has no governed-hosting interpretation.
-
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -32,7 +18,6 @@ use ostiary::route::ResidentEndpointRoute;
 use graphshell_endpoint::{IntentSink, PresentationSource, ProjectionCatalog, ProjectionSource};
 use graphshell_host::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpointCatalogError};
 use site_host::Publication;
-// Knot owns the handoff contract; this module owns the listener it hands to.
 pub use site_host::handoff::{
     GeminiListenerPolicyV1, MAX_PUBLISHED_SITE_UPLOAD_CHUNK_BYTES, PUBLISHED_SITE_CHUNK_INTENT,
     PUBLISHED_SITE_COMMIT_INTENT, PUBLISHED_SITE_PREPARE_INTENT, PUBLISHED_SITE_REMOVE_INTENT,
@@ -123,7 +108,6 @@ impl RunningGemini {
     }
 }
 
-/// Durable service state held by the one Djinn process for a profile.
 pub struct PublishedSiteService {
     root: PathBuf,
     scope: BlobScope,
@@ -139,9 +123,6 @@ struct PendingUpload {
     next_chunk: u32,
 }
 
-/// Endpoint opened only after the local application broker has admitted the
-/// caller. `AppId` is a routing label; the broker's owner-only admission is
-/// the authorization boundary for these destructive local operations.
 pub struct PublishedSiteEndpoint {
     service: Arc<tokio::sync::Mutex<PublishedSiteService>>,
     pending: Option<PendingUpload>,
@@ -594,9 +575,6 @@ impl PublishedSiteService {
         }
     }
 
-    /// Stage bytes first, then atomically install a complete descriptor. A
-    /// listener starts gated and cannot disclose content until the descriptor
-    /// is durable, so a failed descriptor write never leaks a new revision.
     pub async fn publish(
         &mut self,
         snapshot: PublishedSnapshotV1,
@@ -637,9 +615,6 @@ impl PublishedSiteService {
         };
         let publication = Publication::from_snapshot_v1(snapshot)?;
 
-        // A replacement commonly keeps its selected fixed port. Give the old
-        // listener up only after bytes are durable, then restore the previous
-        // durable descriptor if the new bind cannot complete.
         let had_running = self.running.is_some();
         drop(self.running.take());
         let runtime = match start_gemini(publication, &next.policy, &identity) {
@@ -653,8 +628,6 @@ impl PublishedSiteService {
             },
         };
 
-        // Install the durable intent only after the listener was proven able
-        // to bind. Then replace the previous in-memory listener.
         if let Err(error) = save_json_atomic(&self.root.join(DESCRIPTOR), &next) {
             drop(runtime);
             let cleanup = self.release_staged_lease(digest).await.err();
@@ -979,8 +952,6 @@ where
     )
 }
 
-/// Host-owned TLS acceptance and task scope shared by native site protocols.
-/// The callback owns exactly one admitted TLS connection; no work is detached.
 pub(super) fn start_tls_handler<F, H, Fut>(
     make_handler: F,
     policy: &GeminiListenerPolicyV1,

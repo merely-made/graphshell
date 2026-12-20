@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A saved Forme workspace and its portable workbench projection.
-//! Host preferences are a typed serialized payload supplied by the embedding app.
-
 use crate::{
     TileLayout,
     projection_geometry::{Axis, TreeGeometry},
@@ -20,8 +11,6 @@ use workbench::{ContentSource, DropTarget, SplitAxis, Tile, TileEvent, TileId, T
 
 pub const WORKSPACE_VERSION: u16 = 1;
 
-/// The preferences payload remains application-owned while the layout reducer
-/// receives only the few navigation facts needed to order a read or validate it.
 pub trait WorkspacePreferences: Clone + Default + PartialEq {
     fn focused_reading(&self) -> Option<Uuid> {
         None
@@ -46,11 +35,9 @@ pub struct FormeWorkspace<P = NoPreferences> {
     pub version: u16,
     pub document: FormeDocument,
     pub geometry: Option<TreeGeometry>,
-    /// World-space outer region, separate from the relative tile geometry.
     pub bounds: [f32; 4],
     pub locked: bool,
     pub visible: bool,
-    /// Host-owned persisted preferences, flattened to preserve the host wire shape.
     #[serde(flatten)]
     pub preferences: P,
     tile_ids: BTreeMap<Uuid, u64>,
@@ -78,7 +65,6 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
         self.document.arrangement = arrangement;
         self.geometry = geometry;
     }
-    /// Open or focus an existing access, keyed by surface UUID rather than address.
     pub fn open(&mut self, member: Uuid, graph: &Graph) -> Result<(), String> {
         graph
             .get_node_by_id(member)
@@ -111,7 +97,6 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
         self.preferences.visit_reading(member);
         Ok(())
     }
-    /// Follow within the current reading stack; existing arranged cells retain their place.
     pub fn read(&mut self, member: Uuid, graph: &Graph) -> Result<(), String> {
         let already_open = self.members().contains(&member);
         let origin = self
@@ -127,7 +112,6 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
         Ok(())
     }
     pub fn tile_tree(&self, graph: &Graph) -> Option<TileTree> {
-        // Saved opaque keys survive closing/reopening other tabs and never name a Resource.
         let mut layout = self.layout();
         for member in layout.open_members() {
             if graph.get_node_by_id(member).is_none() {
@@ -142,7 +126,6 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| member.to_string()),
             content: ContentSource::Open {
-                // This is a shared Forme member contract, not an app pane kind.
                 kind: "forme.member".into(),
                 id: member.to_string(),
             },
@@ -155,8 +138,6 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
         members.dedup();
         members
     }
-    /// Project this owner's accesses without deleting missing members from the
-    /// saved or draft layout. Graph redo can make those same accesses visible.
     pub fn project_region(
         &self,
         owner: Uuid,
@@ -180,8 +161,6 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
         self.tile_ids.get(&member).copied().map(TileId)
     }
     pub fn event(&mut self, event: TileEvent, graph: &Graph) -> Result<(), String> {
-        // Projected split paths may differ while missing accesses are masked.
-        // Keep those stored identities; reject path-based edits until restored.
         if matches!(&event, TileEvent::DividerMoved { .. })
             && self
                 .members()
@@ -346,7 +325,6 @@ impl<P: WorkspacePreferences> FormeWorkspace<P> {
     }
 }
 impl<P: WorkspacePreferences> FormeWorkspace<P> {
-    /// Reconcile a decoded workspace against its owner graph without storage or UI effects.
     pub fn reconcile(&mut self, graph: &Graph) {
         let mut layout = self.layout();
         for member in layout.open_members() {

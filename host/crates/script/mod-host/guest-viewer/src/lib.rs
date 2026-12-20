@@ -1,19 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `viewer-guest` test fixture: one region per node of `snapshot.nodes`, labelled
-//! `Node <name>`, where the name is the node's `title`, else its `label`, else its place in
-//! the list. A node named `TRAP` traps, one named `SPIN` never returns, and a graph that is
-//! not JSON is refused. The scene's items are centred on their translate, as block-adapter's
-//! `regions()` reads it. The sheet is a column, one row per node: a square and the name.
-
 wit_bindgen::generate!({
     path: "../../wit",
     world: "viewer-guest",
-    // The conversions cover every value, also those this world never names.
     generate_unused_types: true,
 });
 
@@ -72,7 +59,6 @@ impl Guest for Component {
         let mut regions = Vec::new();
         let mut ops = Vec::new();
         for (i, label) in labels.iter().enumerate() {
-            // The square's top-left is (10, y); its centre is what the item's translate says.
             let y = 10.0 + 30.0 * i as f32;
             let source = scene.sources.len();
             scene.sources.push(SourceRef::new("fixture.node", format!("node:{i}")));

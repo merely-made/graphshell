@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Types alone: the values of several interfaces, for code that calls none of them.
-
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -15,12 +7,6 @@ use wit_parser::TypeDefKind;
 
 use crate::{Gen, borrowed, ident, named, read};
 
-/// Generate the types of several interfaces, each in a module of its name. List an
-/// interface after those it borrows from.
-///
-/// The types also derive serde's traits, in the shape of the JavaScript objects jco makes
-/// for the same WIT: camel-case fields, `{ tag, val }` variants, an enum as its name. JSON
-/// has no exact 64-bit integer in JavaScript, so a value with one is not for that path.
 pub fn generate_values(wit: &Path, interfaces: &[&str]) -> Result<String> {
     let (resolve, package) = read(wit)?;
     let mut elsewhere = BTreeMap::new();
@@ -59,7 +45,6 @@ pub fn generate_values(wit: &Path, interfaces: &[&str]) -> Result<String> {
 }
 
 impl Gen<'_> {
-    /// A type's serde derive, when its values have a JSON form.
     pub(crate) fn shape_attr(&self, container: Option<&str>) -> String {
         if !self.json {
             return String::new();
@@ -68,7 +53,6 @@ impl Gen<'_> {
         format!("#[derive(serde::Serialize, serde::Deserialize)]\n{container}")
     }
 
-    /// A field's or a case's name in that form.
     pub(crate) fn name_attr(&self, name: &str) -> String {
         if self.json {
             format!("    #[serde(rename = \"{name}\")]\n")

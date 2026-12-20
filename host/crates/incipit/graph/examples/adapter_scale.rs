@@ -1,33 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Scale measurement for the SPARQL dataset.
-//!
-//! Builds a chain graph of N nodes (each node `next`-links to its successor and
-//! carries one literal property), then times four queries three ways: through
-//! `mere::query::sparql` (which indexes the graph on every call), over a
-//! held `IndexedDataset` built once (`sparql_on`), and over an `oxrdf::Dataset`
-//! materialized from the same projection, kept as the parity column. It also
-//! prints the index build time and the index's `memory_bytes()`.
-//!
-//! `cargo run --release -p incipit-graph --features query,fixtures --example adapter_scale -- 1000 10000 100000`
-//! (in `mere-kernel` since engine split P5 L3: it builds a kernel graph)
-//!
-//! A query that took longer than the budget at one scale is skipped at the next.
-//! The borrowed adapter the first measurement timed was deleted with P2.
-//!
-//! After each scale's query rows it prints a second table (`edit_scale` header):
-//! per-edit assert and withdraw on the built graph, the refresh after one edit
-//! (`is_current`, then rebuild of the held index), and the engine's share of a
-//! frame measured headlessly. Each row is the median, min and max over its reps
-//! within the run; the recorded figure is the median of several runs. The
-//! `refresh_incremental_after_*` rows time `IndexedDataset::refresh` from the
-//! edit's captured deltas (quad index plan P4), and `refresh_bytes` is what
-//! its per-source record adds beside `index_bytes`.
-
 use kernel::graph::fixtures::GraphFixtures;
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
 use kernel::graph::{CapturedDelta, Graph, NodeKey};
@@ -213,11 +183,7 @@ fn edit_spec(tag: &str, k: usize) -> SemanticStatementSpec {
     }
 }
 
-/// Assert one new statement (a predicate no edge carries yet) on a node pair
-/// that has no statement; returns its handle.
 fn edit_assert(graph: &mut Graph, keys: &[NodeKey], tag: &str) -> String {
-    // A fresh predicate per call: a withdrawn statement is never revived by a
-    // repeat assert, so reusing one would change nothing.
     let k = EDIT_SEQ.fetch_add(1, Ordering::Relaxed);
     let n = keys.len();
     let (_, outcome) = graph
@@ -234,13 +200,11 @@ fn query_rows(indexed: &IndexedDataset, graph: &Graph, query: &str) -> usize {
         .len()
 }
 
-/// Per-edit, refresh and headless frame-share measurements on a built graph.
 fn edit_scale(n: usize, graph: &mut Graph, keys: &[NodeKey], indexed: &mut IndexedDataset) {
     let rebuilds = if n >= 100_000 { 7 } else { 21 };
     let edits = 51;
     println!("scale\tmeasure\treps\tmedian_ms\tmin_ms\tmax_ms\t# edit_scale");
 
-    // Per-edit assert, then per-edit withdraw of the same statements.
     let mut asserts = Vec::new();
     let mut ids = Vec::new();
     for k in 0..edits {
@@ -259,14 +223,11 @@ fn edit_scale(n: usize, graph: &mut Graph, keys: &[NodeKey], indexed: &mut Index
     }
     median_row(n, "edit_withdraw", withdraws);
 
-    // Refresh after one edit: is_current (stale), rebuild, is_current (fresh).
-    // Two edit kinds: one new assertion, one withdrawal.
     for kind in ["assert", "withdraw"] {
         let (mut stale, mut rebuild, mut fresh, mut total) = (vec![], vec![], vec![], vec![]);
         for k in 0..rebuilds {
             let id = edit_assert(graph, keys, "refreshEdit");
             if kind == "withdraw" {
-                // Refresh the index to the assert first, untimed, then withdraw.
                 *indexed = IndexedDataset::for_graph(graph);
                 assert!(graph.withdraw_semantic_assertion(&id, None, None));
             }
@@ -290,7 +251,6 @@ fn edit_scale(n: usize, graph: &mut Graph, keys: &[NodeKey], indexed: &mut Index
         median_row(n, &format!("refresh_total_after_{kind}"), total);
     }
 
-    // Refresh from the captured deltas instead of rebuilding.
     let sink: Arc<Mutex<Vec<CapturedDelta>>> = Arc::default();
     let into = sink.clone();
     graph.set_recorder(Some(Arc::new(move |delta: &CapturedDelta| {
@@ -318,9 +278,6 @@ fn edit_scale(n: usize, graph: &mut Graph, keys: &[NodeKey], indexed: &mut Index
         }
         median_row(n, &format!("refresh_incremental_after_{kind}"), samples);
     }
-    // Node edits through the captured path: a title, a re-tag (a tag's label is
-    // its identity, so changing it means another concept), and a URL, whose
-    // IRI change brings the node's dependents.
     for kind in ["title", "retag", "url"] {
         let mut samples = vec![];
         for k in 0..edits {
@@ -355,9 +312,6 @@ fn edit_scale(n: usize, graph: &mut Graph, keys: &[NodeKey], indexed: &mut Index
     graph.set_recorder(None);
     println!("{n}\trefresh_bytes_after_edits\t{}\t\t\t", indexed.refresh_bytes());
 
-    // A frame's engine share, headless. Steady: is_current (true) plus one
-    // held query. Edit: is_current (false), rebuild, one held query, after one
-    // assert. Two queries: the point lookup and the two-hop join.
     for (name, query, expect) in [("point", POINT, 1usize), ("two_hop", TWO_HOP, 1)] {
         let mut steady = vec![];
         for _ in 0..edits {

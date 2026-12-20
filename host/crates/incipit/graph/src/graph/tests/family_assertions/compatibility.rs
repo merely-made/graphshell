@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -11,8 +5,6 @@ fn derived_url_and_domain_records_are_rebuilt_without_stale_assertion_metadata()
     let mut graph = Graph::new();
     let parent = graph.add_node("https://derived.test/root/".into(), Default::default());
     let child = graph.add_node("https://derived.test/root/item".into(), Default::default());
-    // The compatibility snapshot reader rebuilds the old Surface rule
-    // outputs. Recorded Resource assertions are a separate placement boundary.
     for sub_kind in [
         mere::profile::core::ids::REL_CONTAINMENT_URL_PATH,
         mere::profile::core::ids::REL_CONTAINMENT_DOMAIN,

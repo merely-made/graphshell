@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 pub(crate) fn link_hit_test(
@@ -142,8 +136,6 @@ pub(crate) fn link_hit_test_segments(
     })
 }
 
-/// Project samples into the query's coordinate system without allocating a
-/// second path list. Pointer input uses screen pixels for a uniform hit tolerance.
 pub(crate) fn link_hit_test_segments_mapped(
     segments: Vec<LinkAppearanceSegment>,
     point: Point2D<f32>,

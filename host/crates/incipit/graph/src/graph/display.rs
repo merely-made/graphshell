@@ -1,78 +1,32 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A human-meaningful **display label** for a node.
-//!
-//! Linked-data ingest mints a node per JSON-LD subject and per referenced
-//! resource (see `linked-data`): a page's `author` / `publisher` / `image` and
-//! the like. Anonymous subjects (no `@id`) are skolemized to `urn:mere:bnode:…`,
-//! and `add_node_with_id` seeds an untitled node's `title` to its URL, so a naive
-//! `title`-or-URL label shows that raw URN (or a bare image URL) on the canvas and
-//! in the roster. This derives something a person can read instead, from data the
-//! node already carries.
-//!
-//! The derivation **branches on node kind**, which is what keeps it honest: a
-//! linked page reached by a `hyperlink` edge must not be labelled "hyperlink", so
-//! the incoming-edge *role* is consulted only for anonymous entities, where the
-//! role (`author` / `publisher` / `image`) genuinely is the node's identity.
-//!
-//! - **Anonymous entity** (`urn:mere:bnode:…`): real title → incoming-edge role →
-//!   humanized `@type` → a short id.
-//! - **Real resource** (an addressable URL): real title → filename (a URL's last
-//!   path segment when it carries an extension, e.g. `Rust_logo.svg`) →
-//!   humanized `@type` → the scheme-stripped URL. A title that is only the
-//!   node's host counts as untitled: several documents share a host, so the
-//!   address tells them apart where the host would not.
-//!
-//! It is presentation-neutral (deterministic graph-derived text, no theme/host
-//! types) and recomputed on read, so ingest stays faithful and the label is free
-//! to evolve. Truncation to a widget's width is the caller's concern.
-
 use crate::graph::Graph;
 use crate::graph::identity::NodeKey;
 use crate::types::ClassificationScheme;
 
-/// The skolemized-blank-node URI prefix (`linked_data::ingest::skolemize`).
 const BNODE_PREFIX: &str = "urn:mere:bnode:";
 
 impl Graph {
-    /// A human-meaningful label for `key`'s node (see the module docs for the
-    /// derivation). Empty string if the key is not in the graph. Full text, not
-    /// width-clamped: a caller drawing into a fixed box truncates.
     pub fn node_display_label(&self, key: NodeKey) -> String {
         let Some(node) = self.get_node(key) else {
             return String::new();
         };
         let url = node.url();
 
-        // A real title (one that is not just the seeded copy of the URL) is always
-        // the best label: a page's `<title>`, or an entity's `schema:name`.
         let title = node.title.trim();
         if !title.is_empty() && title != url && host_of(url).as_deref() != Some(title) {
             return title.to_string();
         }
 
         if let Some(stripped) = url.strip_prefix(BNODE_PREFIX) {
-            // Anonymous linked-data entity: name it by its role to its referrer
-            // (author / publisher / image), then by its type, then a short id.
             self.incoming_role(key)
                 .or_else(|| first_type_term(self, key))
                 .unwrap_or_else(|| short_blank_id(stripped))
         } else {
-            // Addressable resource: a filename, else its type, else the
-            // scheme-stripped URL.
             url_filename(url)
                 .or_else(|| first_type_term(self, key))
                 .unwrap_or_else(|| scheme_stripped(url))
         }
     }
 
-    /// The document's label with its host appended (`label  ·  host`) when the
-    /// label does not already name it: the at-rest "where am I" caption. The
-    /// one label with a host added, not a second derivation.
     pub fn node_display_caption(&self, key: NodeKey) -> String {
         let label = self.node_display_label(key);
         let host = self.get_node(key).and_then(|node| host_of(node.url()));
@@ -82,17 +36,11 @@ impl Graph {
         }
     }
 
-    /// The humanized role of `key`'s first meaningful incoming edge: the local term
-    /// of its predicate IRI (`https://schema.org/author` → `author`). Skips
-    /// structural link predicates (`hyperlink` / `references`) that describe the
-    /// link, not the node. `None` if no incoming edge carries a usable predicate.
     fn incoming_role(&self, key: NodeKey) -> Option<String> {
         for (_, _, payload) in self.projected_incoming_relations(key) {
             let Some(sem) = payload.semantic_data() else {
                 continue;
             };
-            // The open predicate IRI (raw web predicate from ingest), or the
-            // canonical IRI of a recognized sub-kind for a natively-asserted edge.
             let iri = sem
                 .statements()
                 .iter()
@@ -109,9 +57,6 @@ impl Graph {
     }
 }
 
-/// The humanized local term of the node's first `rdf:type` classification
-/// (`https://schema.org/Organization` → `Organization`, `…/ImageObject` →
-/// `Image Object`). `None` if the node carries no ingested `@type`.
 fn first_type_term(graph: &Graph, key: NodeKey) -> Option<String> {
     graph
         .node_classifications(key)?
@@ -124,15 +69,10 @@ fn first_type_term(graph: &Graph, key: NodeKey) -> Option<String> {
         .filter(|t| !t.is_empty())
 }
 
-/// The local term of an IRI: its fragment or last path segment
-/// (`https://schema.org/author` → `author`, `…/rel#cites` → `cites`).
 fn iri_term(iri: &str) -> &str {
     iri.rsplit(['#', '/']).next().unwrap_or(iri)
 }
 
-/// Humanize a vocabulary term for display: split `camelCase` and `-` / `_`
-/// boundaries into spaces (`ImageObject` → `Image Object`, `thumbnail_url` →
-/// `thumbnail url`), leaving an already-plain term (`author`) unchanged.
 fn humanize_term(term: &str) -> String {
     let mut out = String::with_capacity(term.len() + 4);
     let mut prev_alnum = false;
@@ -148,15 +88,11 @@ fn humanize_term(term: &str) -> String {
             out.push(' ');
         }
         out.push(ch);
-        // A lowercase letter or digit before an uppercase marks a camelCase break.
         prev_alnum = ch.is_alphanumeric() && !ch.is_uppercase();
     }
     out.trim().to_string()
 }
 
-/// A fetchable URL's filename: its last non-empty path segment when that segment
-/// carries a file extension (`…/Rust_logo.svg` → `Rust_logo.svg`). `None` for a
-/// directory URL or an extensionless page slug (which falls through to the type or URL).
 fn url_filename(url: &str) -> Option<String> {
     let parsed = url::Url::parse(url).ok()?;
     let last = parsed
@@ -164,7 +100,6 @@ fn url_filename(url: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
         .next_back()?;
     let dot = last.rfind('.')?;
-    // A real extension: a dot with non-empty name and extension around it.
     if dot > 0 && dot + 1 < last.len() {
         Some(last.to_string())
     } else {
@@ -172,15 +107,10 @@ fn url_filename(url: &str) -> Option<String> {
     }
 }
 
-/// The host of a URL (`https://en.wikipedia.org/wiki/Foo` → `en.wikipedia.org`).
 fn host_of(url: &str) -> Option<String> {
     url::Url::parse(url).ok()?.host_str().map(str::to_string)
 }
 
-/// A short tail for an anonymous node when nothing better is known: the blank
-/// label after the leading document-hash namespace (`<16hex>:_:b3` → `node _:b3`).
-/// The namespace is the first colon segment; the blank label itself may contain a
-/// colon (`_:b3`), so split only off the namespace.
 fn short_blank_id(stripped: &str) -> String {
     let label = stripped
         .split_once(':')
@@ -189,7 +119,6 @@ fn short_blank_id(stripped: &str) -> String {
     format!("node {label}")
 }
 
-/// A URL with its scheme dropped, capped to a sane label width.
 fn scheme_stripped(url: &str) -> String {
     let body = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
     body.chars().take(48).collect()
@@ -236,14 +165,11 @@ mod tests {
     fn anonymous_entity_falls_to_incoming_role_then_type() {
         let mut g = Graph::new();
         let page = add(&mut g, "https://ex.test/article");
-        // A nameless publisher blank node typed Organization, reached via publisher.
         let publisher = add(&mut g, "urn:mere:bnode:deadbeefdeadbeef:_:b0");
         g.add_node_classification(publisher, rdf_type("https://schema.org/Organization"));
         g.assert_semantic_predicate(page, publisher, "https://schema.org/publisher".to_string());
-        // Role wins over type.
         assert_eq!(g.node_display_label(publisher), "publisher");
 
-        // With no incoming edge, the same node falls to its humanized @type.
         let author = add(&mut g, "urn:mere:bnode:deadbeefdeadbeef:_:b1");
         g.add_node_classification(author, rdf_type("https://schema.org/ImageObject"));
         assert_eq!(g.node_display_label(author), "Image Object");
@@ -299,7 +225,6 @@ mod tests {
         let url = "https://en.wikipedia.org/wiki/Rust";
         let page = add(&mut g, url);
         assert_eq!(g.node_display_label(page), "en.wikipedia.org/wiki/Rust");
-        // A title that is only the host is no more specific than no title.
         g.get_node_mut(page).unwrap().title = "en.wikipedia.org".to_string();
         assert_eq!(g.node_display_label(page), "en.wikipedia.org/wiki/Rust");
     }

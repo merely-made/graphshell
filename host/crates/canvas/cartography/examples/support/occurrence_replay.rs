@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One serialized occurrence-binding case shared by the native and Wasm
-//! entry points. The case owns source identities, occurrence addresses,
-//! disclosed relationship input, roles, the admitted slot and tick batches.
-
 use super::{ProjectionDynamics, bind_slot as pictograph_slot};
 use scenograph::{DynamicsSlot, ProjectionInputBinding, RevisionEvidence, SourceBinding};
 use scenomise::projection::{
@@ -75,13 +65,10 @@ struct RelationshipInput {
     evidence_source_ids: Vec<String>,
 }
 
-/// Canonical sample input. Hosts may pass another input with the same schema
-/// to compare a changed source, role, slot, or tick sequence.
 pub fn canonical_case() -> Result<String, String> {
     Ok(include_str!("../occurrence_replay.json").to_owned())
 }
 
-/// Run the input and return the labelled per-tick state-witness trace.
 pub fn run(input: &str) -> Result<String, String> {
     let case: Case = serde_json::from_str(input).map_err(|error| error.to_string())?;
     let total_ticks: u32 = case.tick_batches.iter().try_fold(0u32, |total, bound| {
@@ -249,9 +236,6 @@ pub fn run(input: &str) -> Result<String, String> {
     }
 
     let slot = DynamicsSlot::from_json(1, &case.spec)?;
-    // A DynamicsSlot is the saved recipe carrier. Reopen that serialized
-    // carrier and run the same public projection binder from the reopened
-    // canonical spec; this is recipe replay, not checkpoint restoration.
     let saved_slot = serde_json::to_string(&slot).map_err(|error| error.to_string())?;
     let reopened_slot: DynamicsSlot =
         serde_json::from_str(&saved_slot).map_err(|error| error.to_string())?;

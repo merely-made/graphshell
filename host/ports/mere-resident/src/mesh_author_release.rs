@@ -1,28 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Distillery mesh author's released keys, held in process.
-//!
-//! The attested way still binds the transport to the mesh author keypair and
-//! signs compute discovery with it, so this set hands its keypairs out where
-//! a [`personae::RetainedKeys`] refuses (persona document D95). It ends when
-//! the mesh author moves to this device's own keys in custody (persona
-//! document P5, D69).
-
 use insigne::DerivedKeyAttestation;
 use personae::{Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider};
 
-/// Keys released for exactly the salts asked for; every other salt is locked.
 pub struct HeldRelease {
     master: Ed25519PublicKey,
     keys: Vec<(Vec<u8>, Ed25519Keypair, DerivedKeyAttestation)>,
 }
 
 impl HeldRelease {
-    /// Ask `provider` for each of `salts`, with its attestation.
     pub fn capture<P: IdentityProvider + ?Sized>(
         provider: &P,
         salts: &[Vec<u8>],

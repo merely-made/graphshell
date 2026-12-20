@@ -1,28 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A small host-clocked spring for a transient visual offset.
-//!
-//! This deliberately does not move a scene item, its footprint, or any source
-//! coordinates. A consuming projection applies [`ReturnMotion::offset`] to a
-//! label, callout, or other local visual and asks [`ReturnMotion::tick`] whether
-//! it needs another frame. It is the lightweight counterpart to seiche's
-//! arrangement springs when one visual needs to return without a physics world.
-
-/// Tuning for one [`ReturnMotion`]. Values are in the caller's coordinate unit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReturnMotionSettings {
-    /// Pull back toward the zero (home) offset, in acceleration per offset.
     pub strength: f32,
-    /// Velocity retained by one nominal 60 Hz frame. `0` is critically abrupt;
-    /// values near one preserve more of the drag's release velocity.
     pub damping: f32,
-    /// Distance below which home is exact, avoiding forever-active tiny frames.
     pub settle_distance: f32,
-    /// Speed below which home is exact.
     pub settle_speed: f32,
 }
 
@@ -53,27 +33,19 @@ fn finite_or(value: f32, fallback: f32) -> f32 {
     value.is_finite().then_some(value).unwrap_or(fallback)
 }
 
-/// The projection reading of a local visual offset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReturnMotionMode {
-    /// At the immutable source position with no local offset.
     Home,
-    /// A temporary free offset, returning to home after the pointer releases.
     Free,
-    /// A deliberate local override which holds until explicitly unpinned.
     Pinned,
 }
 
-/// Frame result returned by [`ReturnMotion::tick`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReturnMotionTick {
-    /// The displayed offset changed this frame.
     pub changed: bool,
-    /// The host should schedule another frame (a drag or an unsettled return).
     pub active: bool,
 }
 
-/// One local offset that can be dragged, pinned, and returned home.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReturnMotion {
     settings: ReturnMotionSettings,
@@ -120,7 +92,6 @@ impl ReturnMotion {
         self.dragging
     }
 
-    /// Start a transient drag. A pinned local placement is made free first.
     pub fn begin(&mut self) -> bool {
         let changed = self.mode != ReturnMotionMode::Free || !self.dragging;
         self.mode = ReturnMotionMode::Free;
@@ -129,7 +100,6 @@ impl ReturnMotion {
         changed
     }
 
-    /// Place the visual at an explicit local offset while dragging.
     pub fn move_to(&mut self, offset: (f32, f32)) -> bool {
         if !self.dragging || !offset.0.is_finite() || !offset.1.is_finite() {
             return false;
@@ -140,7 +110,6 @@ impl ReturnMotion {
         changed
     }
 
-    /// Release the free visual. Its next ticks return it to home.
     pub fn end(&mut self) -> bool {
         if !self.dragging {
             return false;
@@ -149,7 +118,6 @@ impl ReturnMotion {
         true
     }
 
-    /// Hold the current local offset until [`Self::unpin`] or another drag.
     pub fn pin(&mut self) -> bool {
         let changed = self.mode != ReturnMotionMode::Pinned || self.dragging;
         self.mode = ReturnMotionMode::Pinned;
@@ -158,7 +126,6 @@ impl ReturnMotion {
         changed
     }
 
-    /// Make a pinned offset free again so it returns home.
     pub fn unpin(&mut self) -> bool {
         if self.mode != ReturnMotionMode::Pinned {
             return false;
@@ -167,8 +134,6 @@ impl ReturnMotion {
         true
     }
 
-    /// Advance by host-supplied seconds. Reduced motion reaches home in one
-    /// call, so the host can go idle immediately.
     pub fn tick(&mut self, dt: f32, reduced_motion: bool) -> ReturnMotionTick {
         if self.dragging {
             return ReturnMotionTick {
@@ -186,9 +151,6 @@ impl ReturnMotion {
             return self.settle();
         }
         if self.settings.strength == 0.0 || !dt.is_finite() {
-            // A zero pull is an intentional free placement. It must not spin
-            // the host forever, and an invalid clock sample must not put NaNs
-            // into a projection which has no authority to repair them.
             return ReturnMotionTick {
                 changed: false,
                 active: false,
@@ -203,8 +165,6 @@ impl ReturnMotion {
         }
         let frames = dt * 60.0;
         let damping = self.settings.damping.powf(frames);
-        // Damping attenuates the velocity that already exists; the spring's
-        // current pull remains effective even at damping zero.
         self.velocity.0 = self.velocity.0 * damping - self.offset.0 * self.settings.strength * dt;
         self.velocity.1 = self.velocity.1 * damping - self.offset.1 * self.settings.strength * dt;
         let before = self.offset;

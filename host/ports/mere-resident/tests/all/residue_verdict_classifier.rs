@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The sync host's residue verdict on the audit's four shapes (Q052): what it
-//! judges, and that every hit it does not judge is still reported.
-
 #[path = "../residue_verdict/mod.rs"]
 mod residue_verdict;
 
@@ -27,7 +18,6 @@ fn runs(live: &[usize]) -> Vec<Run> {
     (0..RUNS).map(|_| run(live.to_vec())).collect()
 }
 
-/// Positive control: a size in every host run and no baseline is judged.
 #[test]
 fn persistent_unique_block_is_judged() {
     let host = runs(&[64]);

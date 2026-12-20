@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resident reservoir inside Djinn (reservoir plan, V1).
-//!
-//! Djinn holds the only open handle on the selected persona's reservoir: the
-//! index of every mere the persona keeps, one per data domain. Applications
-//! reach it through the admitted `reservoir` route. Each session sees the
-//! persona's meres except those denied to its application, and may ensure a
-//! mere for a domain; nobody else opens the
-//! reservoir's files, and a second owner is refused by the store's lock.
-//!
-//! The lane is on unless the owner turns it off (Mark, 2026-09-23: meres are
-//! reachable by default). A reservoir that cannot open, for example because no
-//! single persona wallet exists yet, leaves the lane unavailable with its
-//! reason and every other lane running.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -52,11 +32,7 @@ use crate::reservoir_custody::{Protected, ReservoirCustody};
 use crate::resident_mere::MereRoutes;
 use crate::settings::ReservoirLaneSettings;
 
-/// The stable first-party route an admitted application requests.
 pub const RESIDENT_RESERVOIR_ROUTE: &str = "reservoir";
-/// What a client of the reservoir and its meres declares: the reservoir,
-/// the identity route, and every mere's explicit and ambient route. An
-/// application declares more beside it; the owner's grant decides.
 pub fn mere_client_declaration() -> ostiary::declaration::AppDeclaration {
     use ostiary::declaration::NamePattern;
     ostiary::declaration::AppDeclaration {
@@ -70,19 +46,14 @@ pub fn mere_client_declaration() -> ostiary::declaration::AppDeclaration {
     }
 }
 
-/// How often a granted client polls the route for notices.
 pub const RESIDENT_RESERVOIR_NOTICE_POLL: Duration = Duration::from_millis(50);
-/// Ensure the mere for a data domain, creating it if the reservoir has none.
 pub const RESERVOIR_ENSURE_MERE_INTENT: &str = "mere.reservoir.ensure";
-/// Schema of [`EnsureMereV1`].
 pub const ENSURE_MERE_SCHEMA: &str = "mere.reservoir.ensure/v1";
 const SESSION: &str = "djinn.reservoir/v1";
 const SOURCE_KIND: &str = "mere.reservoir";
 const EPOCH: SceneEpoch = SceneEpoch(1);
-/// The reservoir's own card; meres follow it in domain order.
 const RESERVOIR_INSTANCE: InstanceId = InstanceId(0);
 
-/// Payload of [`RESERVOIR_ENSURE_MERE_INTENT`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnsureMereV1 {
@@ -99,20 +70,13 @@ impl EnsureMereV1 {
     }
 }
 
-/// What the resident's reservoir lane is doing.
 pub enum ReservoirLane {
-    /// The owner turned the lane off.
     Off,
-    /// The lane is on but the reservoir could not open; the reason says why.
     Unavailable(String),
     Open(ResidentReservoir),
 }
 
 impl ReservoirLane {
-    /// Open the lane as the owner's settings say. When no persona is named,
-    /// the sole persona in `personas` is the one: custody's index, never a
-    /// wallet file read here. This never fails the resident: a reservoir
-    /// that cannot open is reported with its reason.
     pub async fn open(
         shared_root: &Path,
         settings: &ReservoirLaneSettings,
@@ -143,9 +107,6 @@ impl ReservoirLane {
         }
     }
 
-    /// Release the reservoir, and with it the store's lock. Refused while an
-    /// endpoint session still holds the reservoir, the way the published-site
-    /// close refuses active borrowers.
     pub async fn close(self) -> Result<(), String> {
         match self {
             Self::Open(reservoir) => Arc::try_unwrap(reservoir.shared)
@@ -174,14 +135,11 @@ impl Shared {
     }
 }
 
-/// The one open reservoir of one persona, shared by every admitted session.
 pub struct ResidentReservoir {
     shared: Arc<Shared>,
 }
 
 impl ResidentReservoir {
-    /// Open `persona`'s reservoir under `shared_root`. Takes the reservoir's
-    /// exclusive lock. Choosing the persona is [`resolve_persona`]'s.
     pub async fn open(shared_root: &Path, keys: ReservoirCustody) -> Result<Self, String> {
         let persona = keys.persona;
         let gate = keys.index().gate;
@@ -198,7 +156,6 @@ impl ResidentReservoir {
         })
     }
 
-    /// Open a public receipt fixture using its reproducible test keys.
     #[cfg(any(test, feature = "test-fixtures"))]
     #[doc(hidden)]
     pub async fn open_fixture(shared_root: &Path, persona: PersonaId) -> Result<Self, String> {
@@ -213,18 +170,15 @@ impl ResidentReservoir {
         self.shared.persona
     }
 
-    /// The desktop owner window must not keep a stopped reservoir alive.
     pub fn weak_reader(&self) -> impl Fn() -> Option<Self> + Send + Sync + use<> {
         let shared = Arc::downgrade(&self.shared);
         move || shared.upgrade().map(|shared| Self { shared })
     }
 
-    /// Every mere, in domain order.
     pub async fn meres(&self) -> Result<Vec<MereRecord>, String> {
         Ok(self.shared.store().await?.meres().cloned().collect())
     }
 
-    /// The reservoir's durable policy, never an application-private copy.
     pub async fn access_decisions(&self) -> Result<Vec<(MereId, AppId, MereApplicationAccess)>, String> {
         Ok(self.shared
             .store()
@@ -263,9 +217,6 @@ impl ResidentReservoir {
         Ok(())
     }
 
-    /// Register the reservoir route. Every admitted open receives its own
-    /// session over the one shared reservoir. With `routes`, each mere the
-    /// route ensures is served on its own route (reservoir plan V2, step 5).
     pub fn register(
         &self,
         catalog: &mut ResidentEndpointCatalog,
@@ -290,21 +241,18 @@ impl ResidentReservoir {
         })
     }
 
-    /// The route descriptor granted to first-party clients.
     pub fn route() -> ResidentEndpointRoute {
         ResidentEndpointRoute::new(RESIDENT_RESERVOIR_ROUTE, RESIDENT_RESERVOIR_NOTICE_POLL)
             .expect("the resident reservoir route is valid")
     }
 }
 
-/// One admitted session's view of the shared reservoir.
 struct ReservoirEndpoint {
     shared: Arc<Shared>,
     routes: Option<MereRoutes>,
     application: Option<AppId>,
 }
 
-/// A card and the bytes it is served as.
 struct ServedCard {
     source: String,
     label: String,
@@ -347,7 +295,6 @@ impl ReservoirEndpoint {
         }
     }
 
-    /// The reservoir card first, then one card per mere in domain order.
     fn cards(&self) -> Result<Vec<ServedCard>, String> {
         let meres = self.run(async {
             let store = self.shared.store().await?;
@@ -580,8 +527,6 @@ impl IntentSink for ReservoirEndpoint {
                         if created {
                             self.shared.revision.fetch_add(1, Ordering::SeqCst);
                         }
-                        // Serving is idempotent, so an ensure always leaves the
-                        // mere on its own route.
                         if let Some(routes) = &self.routes
                             && let Err(error) = self.run(routes.serve(&mere))
                         {
@@ -814,7 +759,6 @@ mod tests {
         assert_eq!(one.presentation.bindings.len(), 2);
         assert_ne!(one.scene.revision, empty.scene.revision);
 
-        // Ensuring the same domain again is accepted and creates nothing.
         assert_eq!(
             session.invoke(ensure(&one, "divination")).unwrap(),
             IntentResult::Accepted
@@ -822,7 +766,6 @@ mod tests {
         let same = session.snapshot(request.clone()).unwrap();
         assert_eq!(same.scene.revision, one.scene.revision);
 
-        // A second admitted session over the same reservoir sees the mere.
         let mut other = catalog.open(RESIDENT_RESERVOIR_ROUTE, &context).unwrap();
         let seen = other.snapshot(request).unwrap();
         assert_eq!(seen.presentation.bindings.len(), 2);
@@ -854,7 +797,6 @@ mod tests {
             session.invoke(ensure(&snapshot, "notes")).unwrap(),
             IntentResult::Accepted
         );
-        // The snapshot is now a revision behind.
         assert!(matches!(
             session.invoke(ensure(&snapshot, "seeds")).unwrap(),
             IntentResult::Stale { .. }
@@ -862,7 +804,6 @@ mod tests {
         assert_eq!(reservoir.meres().await.unwrap().len(), 1);
     }
 
-    /// A persona index that discloses a fixed list, as custody would.
     struct Indexed(Vec<PersonaId>);
 
     impl PersonaIndex for Indexed {
@@ -889,7 +830,6 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn the_lane_reports_why_it_is_unavailable_and_refuses_a_second_owner() {
         let root = tempfile::tempdir().unwrap();
-        // Custody discloses no persona wallet and none is named.
         match ReservoirLane::open(root.path(), &ReservoirLaneSettings::default(), index(&[]), ReservoirCustody::fixture).await {
             ReservoirLane::Unavailable(reason) => assert!(reason.contains("no persona wallet")),
             _ => panic!("a root with no persona wallet must leave the lane unavailable"),

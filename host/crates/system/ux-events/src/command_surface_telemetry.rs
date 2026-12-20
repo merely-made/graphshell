@@ -1,29 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Portable command-surface telemetry sink.
-//!
-//! Consolidates the publish-latest-snapshot cell and the event
-//! sequence counter cell that widgets emit into as the user interacts
-//! with the command bar, omnibar, and command palette.
-//!
-//! History:
-//! - M4 slice 6 (2026-04-22) removed the `OnceLock<CommandSurfaceTelemetry>`
-//!   crate-global and made production call sites take a
-//!   `&CommandSurfaceTelemetry` reference.
-//! - M4 slice 10 (2026-04-22) moved the whole module to kernel
-//!   once its data-shape dependencies (`PaneId`,
-//!   `ToolSurfaceReturnTarget`) became portable. Confirmed empirically
-//!   that `std::sync::Mutex` compiles to `wasm32-unknown-unknown`
-//!   (Rust 1.70+), so no Mutex-related refactor was required.
-//!
-//! Tests construct per-test instances via
-//! [`CommandSurfaceTelemetry::new`] — each test's sink is naturally
-//! isolated (no global serialisation needed).
-
 use std::sync::Mutex;
 
 use kernel::graph::NodeKey;
@@ -89,13 +63,6 @@ pub struct CommandSurfaceSemanticSnapshot {
     pub context_palette: Option<PaletteSurfaceSemanticMetadata>,
 }
 
-/// Consolidated command-surface telemetry sink.
-///
-/// Holds the "latest published snapshot" cell and the counter cell
-/// widgets bump as they route commands and fetch omnibar suggestions.
-/// Owned by `GraphshellRuntime`; production call sites receive a
-/// `&CommandSurfaceTelemetry` reference rather than reaching a
-/// crate-global singleton.
 #[derive(Default)]
 pub struct CommandSurfaceTelemetry {
     snapshot: Mutex<Option<CommandSurfaceSemanticSnapshot>>,
@@ -279,9 +246,6 @@ mod tests {
 
     #[test]
     fn counters_saturate_at_u64_max() {
-        // Defensive: the counters use `saturating_add` because
-        // long-running sessions could in principle exceed u64::MAX
-        // (not realistic, but pin the contract).
         let t = CommandSurfaceTelemetry::new();
         t.set_event_sequence_metadata_for_tests(CommandSurfaceEventSequenceMetadata {
             route_events: CommandRouteEventSequenceMetadata {

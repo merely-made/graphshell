@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The sandbox against small components written as text, one behaviour each.
-
 use std::time::{Duration, Instant};
 
 use guest_sandbox::wasmtime::component::{Component, ComponentNamedList, Instance, Lift, Linker, Lower};
@@ -42,7 +34,6 @@ impl Run {
     }
 }
 
-/// `now` and `random` pass straight through to the host.
 const READER: &str = r#"(component
   (import "wasi:clocks/monotonic-clock@0.2.0" (instance $clock
     (export "now" (func (result u64)))))
@@ -60,7 +51,6 @@ const READER: &str = r#"(component
   (func (export "now") (result u64) (canon lift (core func $i "now")))
   (func (export "random") (result u64) (canon lift (core func $i "random"))))"#;
 
-/// `sleep(nanos)` waits on a WASI timer.
 const SLEEPER: &str = r#"(component
   (import "wasi:io/poll@0.2.0" (instance $poll
     (export "pollable" (type $p (sub resource)))
@@ -80,7 +70,6 @@ const SLEEPER: &str = r#"(component
     (export "sub" (func $sub)) (export "block" (func $block))))))
   (func (export "sleep") (param "nanos" u64) (canon lift (core func $i "sleep"))))"#;
 
-/// `shout(n)` logs `n` lines of 2000 characters; `burn(n)` loops `n` times.
 const SHOUTER: &str = r#"(component
   (import "mere:script/log@0.1.0" (instance $log
     (export "log" (func (param "message" string)))))
@@ -165,7 +154,6 @@ fn a_flood_of_logs_is_kept_to_the_budget() {
 fn a_call_hands_over_no_more_than_the_budget() {
     let budget = Budget { transfer_bytes: 3_000, ..Budget::pure() };
     let mut run = start(SHOUTER, Floor::Pure, budget).unwrap();
-    // Each line is 2000 characters, and each is a transfer of its own.
     run.call::<_, ()>("shout", (3u64,)).unwrap();
     let budget = Budget { transfer_bytes: 1_000, ..Budget::pure() };
     let mut run = start(SHOUTER, Floor::Pure, budget).unwrap();
@@ -188,7 +176,6 @@ fn every_call_gets_a_full_tank_and_a_fresh_deadline() {
 
 #[test]
 fn two_memories_share_one_cap() {
-    // 600 pages each: either fits in 64 MiB, both do not.
     let wat = r#"(component
       (core module $m (memory 600))
       (core instance (instantiate $m))

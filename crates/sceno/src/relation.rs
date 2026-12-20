@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Relation forms and the outcomes of arrangement constraints.
-
 use crate::{InstanceId, Rect, RoutedRelation, Size2, Vec2};
 use serde::{Deserialize, Serialize};
 
@@ -40,7 +32,6 @@ impl RelationForm {
     }
 }
 
-/// A disclosed relation asking the arrangement to place two occurrences.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RelationConstraint {
@@ -50,8 +41,6 @@ pub struct RelationConstraint {
     pub form: RelationForm,
 }
 
-/// Every placed request is reported, including requests incompatible with pins
-/// or with other relations in the same reading.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RelationConstraintReport {
@@ -61,7 +50,6 @@ pub struct RelationConstraintReport {
 }
 
 impl RoutedRelation {
-    /// The four corner points of a matrix cell bound a filled rectangle.
     pub fn cell_bounds(&self) -> Option<Rect> {
         if self.form != RelationForm::MatrixCell || self.points.len() != 4 {
             return None;

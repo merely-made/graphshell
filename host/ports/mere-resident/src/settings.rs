@@ -1,31 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Persisted owner settings for the Djinn resident.
-//!
-//! Durable configuration used to live only in the launcher's argument list,
-//! which made every lasting choice (which graph, which lanes, which paired
-//! devices) a property of a shell script rather than of the owner's profile.
-//! Reinstalling the host, or editing the wrong wrapper, silently changed what
-//! the device synchronised.
-//!
-//! Three boundaries hold here:
-//!
-//! - **Not in the credential vault.** Graphshell's storage lives under its own
-//!   application directory. The Personae vault holds secrets and performs
-//!   cryptographic operations; the two do not merge storage domains, even
-//!   though the vault directory happened to be where the data root landed
-//!   first. [`refuse_old_data_root`] refuses one still there.
-//! - **One file per Personae profile.** A work face and a burner face do not
-//!   share a paired-device roster or a set of enabled lanes, so cross-persona
-//!   linkage stays opt-in.
-//! - **Nothing secret.** Node ids and roster roots are public keys. Seeds,
-//!   private keys, vault roots and decrypted slot payloads stay in Personae and
-//!   never reach this file.
-
 use std::path::{Path, PathBuf};
 
 use mesh::KeepBound;
@@ -37,10 +9,6 @@ mod commit;
 
 pub use commit::LoadedSettings;
 
-/// Djinn's own application directory.
-///
-/// Mirrors the platform choice personae makes for its vault, but deliberately
-/// does not nest under it.
 pub fn default_app_dir() -> PathBuf {
     #[cfg(windows)]
     let base = std::env::var_os("LOCALAPPDATA")
@@ -51,8 +19,6 @@ pub fn default_app_dir() -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
         .unwrap_or_else(|| PathBuf::from("."));
-    // Preserve Graphshell's existing data root during the rename. The desktop
-    // resident is a new owner name, not a migration that strands profiles.
     #[cfg(windows)]
     let name = "Graphshell";
     #[cfg(not(windows))]
@@ -60,27 +26,20 @@ pub fn default_app_dir() -> PathBuf {
     base.join(name)
 }
 
-/// Where the personal-graph store and other Graphshell data belong.
 pub fn default_data_root(app_dir: &Path) -> PathBuf {
     app_dir.join("data")
 }
 
-/// Where the data root lived until 2026-07-31: inside the Personae vault
-/// directory, beside `profiles/` and the wrapped auto-unlock root.
 pub fn legacy_data_root(vault_dir: &Path) -> PathBuf {
     vault_dir.join("graphshell-data")
 }
 
-/// The settings file for one profile.
 pub fn settings_path(app_dir: &Path, profile: &ProfileId) -> PathBuf {
     app_dir
         .join("settings")
         .join(format!("{}.json", sanitize_profile(&profile.0)))
 }
 
-/// A profile id reaches this process from an argument or an environment
-/// variable and is about to become a filename, so it is constrained to
-/// characters that cannot escape the settings directory.
 pub(crate) fn sanitize_profile(profile: &str) -> String {
     let cleaned: String = profile
         .chars()
@@ -117,98 +76,41 @@ pub enum OwnerSettingsError {
     OldDataRoot { path: String },
 }
 
-/// Everything the resident host reads at start and may write back.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct OwnerSettings {
-    /// This machine's name for custody. It names the device identity the
-    /// first time an app asks; until one is set, what needs a device key
-    /// says so (persona document D97).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_label: Option<String>,
-    /// External projections this profile permits applications to offer. Each
-    /// entry grants a provider route and separately names its allowed viewers.
-    /// Empty admits no providers. Loaded on restart; neither provider nor viewer
-    /// labels grant custody privileges or prove executable identity.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub projection_providers: Vec<ProjectionProviderSettings>,
-    /// What each declared application may receive: routes, custody calls and
-    /// epoch contexts, by namespace. A connection gets only what its own
-    /// declaration also names. There are no defaults: Djinn asks the owner
-    /// the first time an application connects and writes a yes here
-    /// (capability door D25). Loaded on restart; a yes applies at once.
-    ///
-    /// scope=profile; movement=local-only; mutability=restart-required;
-    /// security=ordinary (names and namespaces, no key material).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub applications: Option<Vec<ostiary::declaration::AppGrant>>,
-    /// Applications the owner said no to. Djinn does not ask about them
-    /// again until the owner removes them here.
-    ///
-    /// scope=profile; movement=local-only; mutability=restart-required;
-    /// security=ordinary (names only).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub refused_applications: Vec<ostiary::app_admission::AppId>,
-    /// Relays explicitly trusted for invited Graphshell co-op. Empty keeps
-    /// co-op LAN-only. This profile-local choice takes effect on restart;
-    /// invitation and graph authority remain separate from reachability.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub coop_relay_urls: Vec<String>,
-    /// Absent means personal sync stays off for this profile.
     pub sync: Option<SyncSettings>,
-    /// An application the resident keeps running while the vault is unlocked
-    /// and ends on lock (cycle breaks P2 step 3). Absent means none.
-    ///
-    /// The key `knot` is read as this setting for one release: owner settings
-    /// are on users' disks, and the old `knot` record named the persona,
-    /// device label and evidence limits of the lane the resident used to
-    /// compose. It is written back as `supervised`.
     #[serde(default, alias = "knot", skip_serializing_if = "Option::is_none")]
     pub supervised: Option<SupervisedAppSettings>,
-    /// Absent means this device host does not compose the Distillery works.
     pub distillery: Option<DistilleryLaneSettings>,
-    /// Absent means this device host does not compose the inference lane.
-    /// Skipped when absent, so a file this build writes stays readable by a
-    /// build that predates the lane.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inference: Option<InferenceLaneSettings>,
-    /// The reservoir lane. Unlike the lanes above, absent means **on**: meres
-    /// are reachable by default (Mark, 2026-09-23), and an owner turns the
-    /// lane off here.
     #[serde(skip_serializing_if = "ReservoirLaneSettings::is_default")]
     pub reservoir: ReservoirLaneSettings,
-    /// Physical content custody shared by every lane in this resident.
     #[serde(skip_serializing_if = "ResidentContentSettings::is_default")]
     pub content: ResidentContentSettings,
 }
 
-/// The owner's statement of which model the resident inference lane runs
-/// (resident inference and recall plan, I1/I2).
-///
-/// The lane borrows the Distillery lane's model library (that plan's ruling
-/// 3), so it is refused without a `distillery` block, and refused in a build
-/// without the `inference` feature. The model may be the stub or a library row
-/// binding a model manifest to its prompt-template artifact.
-///
-/// scope=profile; movement=local-only; mutability=restart-required;
-/// security=ordinary (a model choice, no key material).
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct InferenceLaneSettings {
-    /// Optional guarded vector projection over retained sources. Requires the
-    /// inference-embedding build feature; it never acquires a model or source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embedding: Option<distillery::inference_protocol::recall::EmbeddingRecallSettings>,
-    /// Owner bounds for retained-source publications and prompt assembly.
     #[serde(default)]
     pub recall: distillery::inference_protocol::recall::RecallConfig,
-    /// Which model answers.
     pub model: InferenceModelSettings,
 }
 
-/// Explicit local GPU weight-cache budgets. These are buffer capacity and
-/// tensor payload bounds, not process RSS or total VRAM bounds. The owner must
-/// leave room for shared weights, KV, a transient streamed layer and workspace.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct InferenceWeightCacheSettings {
@@ -218,26 +120,17 @@ pub struct InferenceWeightCacheSettings {
     pub device_layer_bytes: u64,
 }
 
-/// The models the inference lane can be told to run.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum InferenceModelSettings {
-    /// esp's deterministic stub, which echoes the question: proves the lane
-    /// and its route without a model.
     Stub,
-    /// A content-addressed inference row in Distillery's model library.
     Library {
-        /// Self-describing content reference of an `esp.inference-model/v1` row.
         row: String,
-        /// Execution device. GPU requires the `inference-gpu` build feature.
         device: InferenceDeviceSettings,
-        /// Maximum generated tokens per ask, stated by the owner.
         max_tokens: usize,
-        /// Optional explicit GPU-only placement. Absent settings keep streaming.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         weight_cache: Option<InferenceWeightCacheSettings>,
     },
-    /// Whole-model residence, discovered keyed stages, then local streaming.
     Automatic {
         row: String,
         device: InferenceDeviceSettings,
@@ -269,86 +162,27 @@ impl InferenceModelSettings {
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum InferenceDeviceSettings {
-    /// CPU execution: NdArray for legacy rows, Flex for explicit weight formats.
     Cpu,
-    /// First discrete wgpu adapter, probed before device construction.
     Gpu,
 }
 
-/// The owner's statement of how the resident Distillery works runs on this
-/// device.
-///
-/// **There is deliberately no `Default`**, mirroring
-/// [`distillery::ResidentSettings`] and pandect's `MeshLendingSettings`: every
-/// field here is something the owner said, not a plausible starting point. A
-/// `Default` would let this lane start with cadences and a retention posture
-/// nobody chose, and a retention posture nobody chose is exactly the thing a
-/// governance revision is supposed to make impossible.
-///
-/// What is **not** here is as load-bearing as what is:
-///
-/// - **Device lending policy and stated conditions** live in pandect's
-///   device-scoped `mesh_lending` block, because a lending posture belongs to
-///   the machine rather than to a Personae profile. An enabled lane with no
-///   such block is refused rather than defaulted.
-/// - **The checkpoint authority** is not a setting. It is the derived mesh
-///   author key of this profile — self-authority, because the single-device
-///   ruling makes poster and runner one process. Typing a key here could only
-///   ever hand retention governance to somebody else by accident.
-/// - **The mesh id** is not a setting either; it is derived under
-///   [`distillery::DISTILLERY_MESH_SALT`].
-///
-/// scope=profile; movement=local-only; mutability=restart-required;
-/// security=ordinary (a revision tag and cadences, no key material).
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct DistilleryLaneSettings {
-    /// How often the non-blocking mesh supervisor gets a turn.
     pub tick_every_ms: u64,
-    /// How often an advanced frontier is checkpointed. `null` is a statement
-    /// too: it leaves maintenance an explicit owner command. Omitting the
-    /// field is refused, for the same reason [`trainer`](Self::trainer)
-    /// refuses it: an owner who never said when their frontier is
-    /// checkpointed has not said "never".
     #[serde(deserialize_with = "required_option")]
     pub maintenance_every_ms: Option<u64>,
-    /// How often the physical store looks for content with no custody tag.
     pub blob_gc_every_ms: u64,
-    /// Whether an accepted checkpoint may release this mesh's blob tags.
     pub collect_after_checkpoint: bool,
-    /// The owner-bumped governance tag, exactly 64 hex characters.
-    ///
-    /// A checkpoint names the revision it was authored under, so bumping this
-    /// is how an owner says "the rules changed" in a way peers can see. It is
-    /// typed rather than derived precisely because only the owner knows when
-    /// their intent changed.
     pub retention_revision: String,
-    /// The hosting promise: `"forever"`, `"until-checkpoint"`, or a whole
-    /// number of milliseconds.
     pub promised_floor: String,
-    /// The erasure ceiling, in the same vocabulary as
-    /// [`promised_floor`](Self::promised_floor).
     pub privacy_ceiling: String,
-    /// Whether a checkpoint erases terminal job payloads.
     pub erase_terminal_at_checkpoint: bool,
-    /// Clock disagreement tolerated when deciding whether a checkpoint would
-    /// strand a lease.
     pub max_skew_ms: u64,
-    /// Whether this lane composes Distillery's trainer resource, and on what.
-    ///
-    /// `null` is a statement, exactly as
-    /// [`maintenance_every_ms`](Self::maintenance_every_ms) is: *this lane
-    /// composes no trainer*. Omitting the field entirely is refused, because
-    /// "I forgot to say" and "I said no" must not look alike when the answer
-    /// decides whether a device advertises that it can train.
     #[serde(deserialize_with = "required_option")]
     pub trainer: Option<TrainerLaneSettings>,
-    /// Personas whose devices this lane's door admits beside this profile's
-    /// own, as `did:key` identifiers (persona document D57, D65).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accept_personas: Vec<String>,
-    /// The longest this host waits before it dials again a peer whose door
-    /// refused it, in seconds (D71); Murm's ceiling when absent.
     #[serde(default = "redial_ceiling_secs")]
     pub redial_ceiling_secs: u64,
 }
@@ -358,8 +192,6 @@ fn redial_ceiling_secs() -> u64 {
 }
 
 impl DistilleryLaneSettings {
-    /// The master keys `accept_personas` names. Anything but a `did:key` is
-    /// refused by name.
     pub fn accepted_personas(&self) -> Result<Vec<[u8; 32]>, String> {
         self.accept_personas
             .iter()
@@ -371,13 +203,6 @@ impl DistilleryLaneSettings {
             .collect()
     }
 
-    /// Refuse a lane that could not be an honest owner statement: a cadence
-    /// that would spin or that Tokio cannot run, a revision tag that is not a
-    /// 32-byte key, or a retention bound outside the stated vocabulary.
-    ///
-    /// This is called at composition rather than at load, because
-    /// [`OwnerSettings`] has no validation hook and inventing one here would
-    /// change how every other section of that file behaves.
     pub fn validate(&self) -> Result<(), String> {
         if self.tick_every_ms == 0 {
             return Err("distillery.tick_every_ms must be greater than zero".into());
@@ -402,7 +227,6 @@ impl DistilleryLaneSettings {
         Ok(())
     }
 
-    /// The governance tag as the 32 bytes a [`mesh::PolicyRevision`] carries.
     pub fn retention_revision_bytes(&self) -> Result<[u8; 32], String> {
         parse_hex32(&self.retention_revision).map_err(|_| {
             format!(
@@ -413,17 +237,6 @@ impl DistilleryLaneSettings {
     }
 }
 
-/// Deserialize an `Option` field that is genuinely required to be *written*.
-///
-/// Serde's derive quietly supplies `None` for a missing `Option` field, so a
-/// field typed `Option<T>` normally cannot tell "the owner wrote null" from
-/// "the owner never wrote it". Naming a `deserialize_with` removes that
-/// implicit default — serde will not call a custom function for a field that
-/// is not there — which is exactly the distinction every nullable field of
-/// [`DistilleryLaneSettings`] needs: whether this device offers the ring a
-/// trainer, or when it checkpoints its frontier, is not a question a typo may
-/// answer. Both nullable fields there name this function, so the two cannot
-/// drift apart again.
 fn required_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -432,47 +245,14 @@ where
     Option::deserialize(deserializer)
 }
 
-/// The owner's statement that this lane composes Distillery's trainer, and of
-/// what it trains on and where the artifacts land.
-///
-/// **There is deliberately no `Default`**, for the same reason
-/// [`DistilleryLaneSettings`] has none: a trainer is a thing a device offers
-/// the ring, and nothing should acquire that offer by being left unwritten.
-///
-/// scope=profile; movement=local-only; mutability=restart-required;
-/// security=ordinary (a device word and a path, no key material).
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct TrainerLaneSettings {
-    /// What the trainer runs on: `"cpu"` or `"gpu"`.
-    ///
-    /// `"gpu"` means *this machine's discrete GPU*, and it is answerable only
-    /// by a build carrying djinn's `trainer-gpu` feature. Saying it on a build
-    /// without that feature refuses composition by name; saying it on a
-    /// machine whose wgpu runtime would not bind a real discrete adapter
-    /// refuses too, naming what was found instead.
     pub device: String,
-    /// Override the model library's location. `null` means the derived
-    /// persona-scoped path under the data root, which is what it should
-    /// normally be.
     pub library_root: Option<PathBuf>,
 }
 
 impl TrainerLaneSettings {
-    /// Refuse a device word this lane has no meaning for.
-    ///
-    /// The vocabulary is closed and two words wide, and this check is
-    /// deliberately *syntactic*. A settings file is validated on whatever
-    /// machine happens to read it, so refusing `"gpu"` here would make the
-    /// same file valid or invalid depending on what was plugged in. The two
-    /// real questions — does this build carry the `trainer-gpu` feature, and
-    /// would the wgpu runtime actually bind a discrete adapter on this machine
-    /// — are answered at composition by
-    /// [`crate::resident_distillery`], which refuses by name in both
-    /// directions rather than falling back to the CPU nobody asked for.
-    ///
-    /// Anything outside the two words is still refused right here, naming what
-    /// it refused, because a typo must never become a device.
     pub fn validate(&self) -> Result<(), String> {
         match self.device.trim() {
             "cpu" | "gpu" => Ok(()),
@@ -487,11 +267,6 @@ impl TrainerLaneSettings {
     }
 }
 
-/// Read one retention bound out of the owner's closed vocabulary.
-///
-/// Shared by [`DistilleryLaneSettings::validate`] and the lane's conversion
-/// into [`mesh::MeshRetentionPolicy`], so a string that validates is exactly a
-/// string that converts.
 pub fn parse_keep_bound(value: &str, field: &str) -> Result<KeepBound, String> {
     match value.trim() {
         "forever" => Ok(KeepBound::Forever),
@@ -505,20 +280,13 @@ pub fn parse_keep_bound(value: &str, field: &str) -> Result<KeepBound, String> {
     }
 }
 
-/// Owner-configurable backing for resident content-addressed bytes.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct ResidentContentSettings {
-    /// Explicit wallet namespace for Turnstone retained-content custody.
-    /// Absent disables this operation; no wallet or epoch is created implicitly.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retained_persona: Option<personae::PersonaId>,
-    /// Override the physical iroh store root. Normally left unset.
     pub root: Option<PathBuf>,
-    /// How often unleased bytes are considered for collection.
     pub gc_interval_seconds: u64,
-    /// Maximum ciphertext bytes kept after fetching domain media on this device.
-    /// A zero budget allows an open without keeping a copy. Origin bodies are pinned separately.
     pub domain_cache_bytes: u64,
 }
 
@@ -539,29 +307,17 @@ impl Default for ResidentContentSettings {
     }
 }
 
-/// The owner's reservoir lane: every mere of one wallet persona, held by this
-/// resident under the shared root (reservoir plan, V1).
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct ReservoirLaneSettings {
-    /// False turns the lane off.
     pub enabled: bool,
-    /// The wallet persona whose reservoir this resident holds. Unset means the
-    /// sole persona in the wallet's index, which custody discloses.
     pub persona: Option<personae::PersonaId>,
-    /// Device-local installed custodian client files for independently unlocked domains.
-    /// A new registered mere records the custodian's public identity at enrollment.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub domain_vaults: std::collections::BTreeMap<String, PathBuf>,
-    /// Opt enrolled products into a fresh signed log. Existing journals are retained.
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub causal_domains: std::collections::BTreeSet<String>,
-    /// Offer web-address handoff to the receiving device's default browser.
-    /// Profile-local, opt-in and read at resident startup; no executable paths.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub open_web_addresses: bool,
-    /// Carry standalone Graphshell focus and layout into Turnstone on first
-    /// live session open. Profile-local, opt-in and read at resident startup.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub turnstone_view_handoff: bool,
 }
@@ -594,29 +350,14 @@ impl Default for ReservoirLaneSettings {
     }
 }
 
-/// An application the resident supervises: started when the vault is
-/// unlocked and the door is up, ended on lock, restarted on unlock.
-///
-/// The resident names no application's crate. It starts `command` with the
-/// door's endpoint in `GRAPHSHELL_APP_ENDPOINT`; the application connects as
-/// itself, declares what it needs, and holds only what the owner grants
-/// (custody, `blob-custody-v1`). `{data_root}` and `{endpoint}` in `command`
-/// and `args` are replaced with the resident's data root and door endpoint.
-///
-/// scope=profile; movement=local-only; mutability=restart-required;
-/// security=ordinary (a command line, no key material).
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct SupervisedAppSettings {
-    /// The application's id at the door, for events and logs.
     pub app: String,
-    /// The executable: a path, or a name found on `PATH`.
     pub command: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub args: Vec<String>,
 }
 
-/// What `deny_unknown_fields` accepts: the current record or the one release's
-/// legacy `knot` record.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum SupervisedRecord {
@@ -633,7 +374,6 @@ struct SupervisedCurrent {
     args: Vec<String>,
 }
 
-/// The pre-P2 `knot` owner setting, read for one release.
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct LegacyKnotSettings {
@@ -693,134 +433,44 @@ impl<'de> Deserialize<'de> for SupervisedAppSettings {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct SyncSettings {
-    /// Names the personal graph. Both devices must use the same name: it is
-    /// hashed with a domain separator into the graph id.
     pub graph: String,
-    /// Overrides the store location. Normally left unset.
     pub store_path: Option<PathBuf>,
-    /// Additional 64-hex public roster roots. The local Personae root joins
-    /// automatically and does not need listing.
     pub roster_roots: Vec<String>,
     pub paired_devices: Vec<PairedDevice>,
     pub lanes: LaneSettings,
-    /// Seal this graph's operations, so a device outside its key group cannot
-    /// read them even holding the bytes.
-    ///
-    /// **Turn this on for one device.** Settings are per device and are not
-    /// synced, so this is naturally where it lands. The device that turns it
-    /// on creates the key group and admits the others as their pre-keys
-    /// arrive; the others need nothing set. Two devices creating independently
-    /// would produce two groups on one graph, each unable to read the other,
-    /// so a device that can already see a group on the lane waits to be added
-    /// rather than starting a second one.
-    ///
-    /// **What this actually controls is creating the group, not sealing.**
-    /// Once a graph has a key group and this device is in it, this device
-    /// seals what it writes whether or not this flag is set here, and that is
-    /// deliberate: a keyed device that kept writing in the clear would leave
-    /// the graph half sealed, which is the same as not sealed at all.
-    ///
-    /// So turning it off later stops nothing. It does not unseal what is
-    /// stored, does not surrender this device's key, and does not stop it
-    /// sealing. Removing a device from the group is what unpairing does.
     #[serde(default)]
     pub encrypted: bool,
-    /// iroh relay urls to register.
-    ///
-    /// Empty means this device is LAN-only: the carrier registers no relay by
-    /// default, and without one a peer is reachable only at a directly
-    /// routable address the other side already knows, which mDNS supplies on a
-    /// shared link and nothing supplies off one.
-    ///
-    /// A relay sees which devices talk to each other and when, even though it
-    /// cannot read the contents, so which relay to trust is the owner's
-    /// decision. That is why this is a setting with no default rather than a
-    /// public relay wired in.
     pub relay_urls: Vec<String>,
 }
 
-/// A device this profile syncs with.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct PairedDevice {
-    /// Reachability: the peer's 64-hex per-graph transport node id.
-    ///
-    /// Deliberately not a ticket. A ticket carries the peer's address as of its
-    /// last bind and goes stale when that device restarts; a node id is derived
-    /// from the peer's master seed and the graph salt, so it keeps working.
-    /// The identity lives here; [`last_endpoint`](Self::last_endpoint) is only
-    /// ever a disposable hint about where that identity was last seen.
     pub node_id: String,
-    /// Authority: the peer's 64-hex Personae master public root.
-    ///
-    /// Reachability and authority are separate facts and a node id cannot
-    /// carry both. The roster is what admits a writer, so a device recorded
-    /// without a root can still receive this graph while its own operations
-    /// are refused as `WriterNotAdmitted`.
-    ///
-    /// That is a real configuration, a device that reads without
-    /// contributing, so it stays representable. It is reported at start-up so
-    /// it cannot become a silent accident.
     #[serde(default)]
     pub root: Option<String>,
     #[serde(default)]
     pub label: String,
     #[serde(default)]
     pub added_ms: u64,
-    /// The identity of THIS pairing, as opposed to the device: minted when the
-    /// pair is recorded, retired by unpair, minted fresh by re-pair. The
-    /// transfer grant binds to it (H6 addendum) precisely so unpair-then-repair
-    /// cannot revive old queued transfers; a `node_id` revives across re-pair
-    /// and `added_ms` is a clock, so neither can carry that meaning. `None` on
-    /// records written before 2026-08-03.
     #[serde(default)]
     pub pairing_id: Option<String>,
-    /// The peer's last known endpoint ticket: a relay-tagged address set as of
-    /// the last time this device actually talked to it. The cached-address
-    /// rung of the resolver ladder, and the reason a device whose mDNS is dead
-    /// can still redial a sibling after both ends restart.
-    ///
-    /// A hint, never identity: it is seeded into the transport best-effort at
-    /// open (a stale or garbled value is logged and skipped, not fatal) and
-    /// refreshed while the peer is connected. Stale costs a failed dial
-    /// candidate, not a wrong belief.
     #[serde(default)]
     pub last_endpoint: Option<String>,
-    /// Readability: this device's group pre-key bundle, hex encoded, as
-    /// disclosed with its pairing facts.
-    ///
-    /// Recorded only for a device that cannot announce itself, which is one
-    /// with no [`root`](Self::root): it authors nothing, so nothing it says
-    /// reaches the lane. A device that can author publishes its own and this
-    /// stays `None`.
-    ///
-    /// Held rather than published once and forgotten, because the lane may not
-    /// have been reachable at the moment of pairing and the relay has to be
-    /// able to try again.
     #[serde(default)]
     pub prekey: Option<String>,
 }
 
-/// Which lanes leave this device.
-///
-/// The structural graph lane is always present once sync is on. Every lane
-/// here is off until the owner turns it on; `access_records` in particular
-/// carries chronology, including the addresses actually used.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct LaneSettings {
     pub facets: Vec<String>,
     pub access_records: bool,
     pub saved_scenes: bool,
-    /// scope=persona; movement=persona-synced opt-in; mutability=live;
-    /// security=ordinary. Handler preferences are public ids, never secret
-    /// material.
     pub handler_preferences: bool,
     pub blob_availability: bool,
 }
 
-/// Owner policy for one app-owned projection route. Limits are explicit in
-/// persisted settings; the host validates their bounds before serving.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectionProviderSettings {
@@ -845,8 +495,6 @@ impl ProjectionProviderSettings {
 }
 
 impl OwnerSettings {
-    /// The grants declared applications are admitted under: the owner's, and
-    /// the resident's own command line.
     pub fn application_grants(
         &self,
     ) -> Result<Vec<ostiary::declaration::AppGrant>, crate::applications::ApplicationPolicyError> {
@@ -861,21 +509,10 @@ impl OwnerSettings {
         )
     }
 
-    /// Read the settings for a profile. A missing file is not an error: it
-    /// means this profile has no stored preferences yet. Malformed content is
-    /// an error, because silently falling back to defaults would quietly turn
-    /// lanes off or drop paired devices.
     pub fn load(path: &Path) -> Result<Self, OwnerSettingsError> {
         Self::load_for_commit(path).map(|loaded| loaded.settings)
     }
 
-    /// Write settings through the shared recoverable replacement path. A
-    /// mid-write failure leaves the previous file intact; interruption during
-    /// its two-rename fallback can leave the old file in `.previous`.
-    ///
-    /// This does not notice a write made since the settings were loaded. A
-    /// caller that edits a file other processes also write uses
-    /// [`OwnerSettings::update`] instead.
     pub fn save(&self, path: &Path) -> Result<(), OwnerSettingsError> {
         let document = self.document(path)?;
         write_bytes_with_backup(path, &document).map_err(|error| OwnerSettingsError::File {
@@ -884,7 +521,6 @@ impl OwnerSettings {
         })
     }
 
-    /// The bytes `save` and `commit` write.
     fn document(&self, path: &Path) -> Result<Vec<u8>, OwnerSettingsError> {
         let mut text =
             serde_json::to_string_pretty(self).map_err(|error| OwnerSettingsError::File {
@@ -897,12 +533,6 @@ impl OwnerSettings {
 }
 
 impl SyncSettings {
-    /// Every root admitted to write this graph: the standalone roots plus the
-    /// root recorded against each paired device.
-    ///
-    /// Pairing records both facts together so that one unpair removes both. A
-    /// root left behind after its device was dropped would be write authority
-    /// the owner believes they revoked.
     pub fn roster_root_keys(&self) -> Result<Vec<[u8; 32]>, OwnerSettingsError> {
         self.roster_roots
             .iter()
@@ -916,8 +546,6 @@ impl SyncSettings {
             .collect()
     }
 
-    /// Paired devices with no roster root. They receive this graph; their own
-    /// writes are refused.
     pub fn receive_only_devices(&self) -> Vec<&PairedDevice> {
         self.paired_devices
             .iter()
@@ -925,7 +553,6 @@ impl SyncSettings {
             .collect()
     }
 
-    /// The paired devices' node ids as raw keys.
     pub fn paired_node_keys(&self) -> Result<Vec<[u8; 32]>, OwnerSettingsError> {
         self.paired_devices
             .iter()
@@ -933,9 +560,6 @@ impl SyncSettings {
             .collect()
     }
 
-    /// Record a paired device, with its write authority when known. Returns
-    /// false when that node id was already present, so re-pairing does not
-    /// accumulate duplicates.
     pub fn pair(
         &mut self,
         node_id: [u8; 32],
@@ -946,7 +570,6 @@ impl SyncSettings {
         self.pair_with_prekey(node_id, root, label, at_ms, None)
     }
 
-    /// Record a pairing along with a pre-key its device cannot publish itself.
     pub fn pair_with_prekey(
         &mut self,
         node_id: [u8; 32],
@@ -975,9 +598,6 @@ impl SyncSettings {
         true
     }
 
-    /// Record where a paired device was last actually reached. Returns whether
-    /// anything changed, so the caller saves only when there is something new
-    /// to save.
     pub fn record_endpoint(&mut self, node_id: &[u8; 32], ticket: &str) -> bool {
         let node_id = hex32(node_id);
         for device in &mut self.paired_devices {
@@ -992,8 +612,6 @@ impl SyncSettings {
         false
     }
 
-    /// Forget a paired device. Returns false when it was not paired, so
-    /// unpairing twice is not an error.
     pub fn unpair(&mut self, node_id: [u8; 32]) -> bool {
         let node_id = hex32(&node_id);
         let before = self.paired_devices.len();
@@ -1003,12 +621,6 @@ impl SyncSettings {
     }
 }
 
-/// Command-line overrides for the sync section.
-///
-/// Peer tickets are absent on purpose. A ticket is only good until the peer
-/// rebinds, so storing one would rebuild the staleness the node-id roster
-/// exists to avoid; tickets stay a command-line bootstrap for the across-network
-/// case that mDNS cannot serve.
 #[derive(Clone, Debug, Default)]
 pub struct SyncOverrides {
     pub graph: Option<String>,
@@ -1024,7 +636,6 @@ pub struct SyncOverrides {
 }
 
 impl SyncOverrides {
-    /// Whether any override was supplied at all.
     pub fn is_empty(&self) -> bool {
         self.graph.is_none()
             && self.store_path.is_none()
@@ -1040,12 +651,6 @@ impl SyncOverrides {
 }
 
 impl SyncSettings {
-    /// Fold command-line overrides over the stored settings.
-    ///
-    /// A supplied value wins. A lane flag can only turn a lane on, because the
-    /// flags have no negative form; to turn a lane off, edit the file. Lists
-    /// replace rather than merge, so an explicit run is exactly reproducible
-    /// from its own arguments.
     pub fn with_overrides(mut self, overrides: SyncOverrides) -> Self {
         if let Some(graph) = overrides.graph {
             self.graph = graph;
@@ -1063,21 +668,13 @@ impl SyncSettings {
             self.paired_devices = overrides
                 .paired_nodes
                 .into_iter()
-                // --sync-peer-node carries reachability only, so an override
-                // pairs receive-only; write authority comes from --sync-root
-                // or the stored roster.
                 .map(|node_id| PairedDevice {
                     node_id,
                     root: None,
                     label: String::new(),
                     added_ms: 0,
-                    // A one-off argument is not a recorded pairing: nothing
-                    // should bind to it, and it has no history to hint from.
                     pairing_id: None,
                     last_endpoint: None,
-                    // Receive-only, and nothing supplied one: an
-                    // override that authors nothing has no prekey to
-                    // hold, matching what `pair` itself records.
                     prekey: None,
                 })
                 .collect();
@@ -1093,10 +690,6 @@ impl SyncSettings {
     }
 }
 
-/// Decide the sync configuration in force for this run.
-///
-/// Sync is on when either the file configures it or an argument asks for it.
-/// `None` means the owner has not enabled it for this profile.
 pub fn resolve_sync(
     stored: Option<SyncSettings>,
     overrides: SyncOverrides,
@@ -1105,8 +698,6 @@ pub fn resolve_sync(
         (None, true) => None,
         (stored, _) => {
             let resolved = stored.unwrap_or_default().with_overrides(overrides);
-            // A graph name is what identifies the shared graph; without one
-            // there is nothing to join.
             if resolved.graph.trim().is_empty() {
                 None
             } else {
@@ -1116,8 +707,6 @@ pub fn resolve_sync(
     }
 }
 
-/// Refuse a data root still inside the Personae vault. This build does not
-/// move it, and starting with an empty one would look exactly like data loss.
 pub fn refuse_old_data_root(vault_dir: &Path) -> Result<(), OwnerSettingsError> {
     let old = legacy_data_root(vault_dir);
     if old.exists() {
@@ -1145,12 +734,6 @@ pub fn parse_hex32(value: &str) -> Result<[u8; 32], OwnerSettingsError> {
     Ok(out)
 }
 
-/// Decode hex of any length, for values that are not fixed-width keys.
-///
-/// A relayed pre-key bundle is the case: it is a whole encoded structure
-/// rather than a 32-byte identifier, so `parse_hex32` cannot read it. Empty
-/// input is refused rather than decoding to nothing, because a pre-key nobody
-/// typed and one somebody typed wrongly should not look the same.
 pub fn parse_hex(value: &str) -> Result<Vec<u8>, OwnerSettingsError> {
     let value = value.trim();
     if value.is_empty()
@@ -1201,12 +784,10 @@ mod tests {
                 "4096",
             ]
         );
-        // Written back in the new shape, which reads as itself.
         let written = serde_json::to_string(&legacy).unwrap();
         assert!(written.contains("\"supervised\"") && !written.contains("\"knot\""), "{written}");
         let again: OwnerSettings = serde_json::from_str(&written).unwrap();
         assert_eq!(again.supervised, legacy.supervised);
-        // An unknown field in either shape is still refused.
         assert!(serde_json::from_str::<OwnerSettings>(r#"{"supervised": {"app": "a", "command": "c", "extra": 1}}"#).is_err());
     }
     use super::*;
@@ -1414,8 +995,6 @@ mod tests {
             .pairing_id
             .clone()
             .expect("a recorded pairing mints an id");
-        // Unpair then re-pair the same node. The device is the same; the
-        // PAIRING is not, and a grant bound to the old id must not revive.
         assert!(sync.unpair([0x41; 32]));
         sync.pair([0x41; 32], None, "again", 200);
         let second = sync.paired_devices[0]
@@ -1427,9 +1006,6 @@ mod tests {
 
     #[test]
     fn a_record_written_before_the_new_fields_still_loads() {
-        // A settings file from before 2026-08-03: no pairing_id, no
-        // last_endpoint. deny_unknown_fields cuts the other way (new file, old
-        // binary), so this direction has to be explicit about defaulting.
         let json = r#"{"sync":{"graph":"personal","paired_devices":[
             {"node_id":"aa","root":null,"label":"old","added_ms":5}]}}"#;
         let parsed: OwnerSettings = serde_json::from_str(json).unwrap();
@@ -1440,7 +1016,6 @@ mod tests {
 
     #[test]
     fn the_reservoir_lane_is_on_unless_the_owner_turns_it_off() {
-        // Unlike every other lane, absence means on (Mark, 2026-09-23).
         let absent: OwnerSettings = serde_json::from_str("{}").unwrap();
         assert!(absent.reservoir.enabled);
         assert_eq!(absent.reservoir.persona, None);
@@ -1687,8 +1262,6 @@ mod tests {
         assert_eq!(OwnerSettings::load(&path).unwrap(), settings);
         assert_eq!(lane.validate(), Ok(()));
 
-        // An override path is the owner's word about where artifacts live, so
-        // it round-trips as itself rather than being normalised away.
         let elsewhere = directory.path().join("elsewhere").join("library.redb");
         lane.trainer = Some(TrainerLaneSettings {
             device: "cpu".into(),
@@ -1759,10 +1332,6 @@ mod tests {
             );
         }
 
-        // Both real words pass *here*, and that is the whole point of the
-        // split: whether this build and this machine can honour `"gpu"` is a
-        // composition question, and answering it in a settings validator would
-        // make the same file valid on one desktop and invalid on the next.
         for device in ["cpu", "gpu", "  gpu  "] {
             let mut lane = distillery_lane();
             lane.trainer = Some(TrainerLaneSettings {

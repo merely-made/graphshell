@@ -1,17 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Portable messages for the application projection provider route.
 use chirograph::{CarrierNotice, CarrierRequest, CarrierResponse, EndpointDescriptor};
 use ostiary::app_admission::{AppId, AppRouteId};
 use serde::{Deserialize, Serialize};
 
 pub const PROJECTION_PROVIDER_ROUTE: &str = "mere.projection-provider";
 
-/// Read field by field, so a keyframe inside a completed
-/// response stays its envelope on the CBOR door (D219, D225).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ProviderCall {
@@ -27,8 +19,6 @@ pub enum ProviderAnswer {
     Idle,
     Withdrawn,
 }
-/// Narrow facts asserted by the host after viewer admission. These are not
-/// credentials and do not authenticate the host or viewer to the provider.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ViewerContext {
     pub session: String,
@@ -55,7 +45,6 @@ pub struct WorkResult {
     pub session: String,
     pub result: WorkOutcome,
 }
-/// Read field by field, as [`ProviderCall`] is.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WorkOutcome {
@@ -66,10 +55,6 @@ pub enum WorkOutcome {
     Failed { message: String },
 }
 
-/// `Deserialize` with the derived shape. Serde's internally tagged enums
-/// buffer the item and report it human-readable, which would hand a sealed
-/// keyframe to the plain decoder; here each field reads from the format
-/// itself. Keys the variant does not name are ignored, as the derive did.
 mod read {
     use serde::Deserialize;
     use serde::de::{Deserializer, Error};

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A composed facet's frozen form names every cell and every heading
-//! (Scenograph editor plan, S1): the static realization a reader gets lists
-//! the grid rather than flattening it away.
-
 use std::collections::HashMap;
 
 use graphshell_client::frozen::FrozenScene;
@@ -67,7 +57,6 @@ fn freezing_a_facet_lists_every_cell_and_heading() {
     ];
     let composed = compose_facet(&facet, &scenes, &FacetLayout::default()).expect("composes");
 
-    // The host names headings from the facet's labels and frames by cell.
     let mut names = HashMap::new();
     for (index, label) in facet.columns.labels.iter().enumerate() {
         names.insert(
@@ -89,6 +78,5 @@ fn freezing_a_facet_lists_every_cell_and_heading() {
             "{expected} missing from {listed:?}"
         );
     }
-    // Each cell's own item is listed too, not dropped.
     assert_eq!(frozen.instances.len(), 6);
 }

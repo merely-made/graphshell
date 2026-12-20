@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Map's physics form: flat law, sources, overlays and profile; role,
-//! two-law mix, grouping, two-stage schedule and speed, as one model both hosts drive.
-//!
-//! A host renders [`PhysicsForm::fields`] (ids, labels, valid choices and the
-//! current values), feeds each edit back through [`PhysicsForm::choose`],
-//! [`PhysicsForm::enter`] or [`PhysicsForm::tick`], and turns a press into a
-//! [`FormAction`] with [`PhysicsForm::action`]. The model owns what the form
-//! offers, the defaults, the read-back of the canvas's authored spec
-//! ([`Readback`]), the validation, and the refusal wording; the
-//! [`physics_controls`] functions it calls own the spec edit. Graphshell's web
-//! tree and Turnstone's Arrange pane differ only in how they draw it.
-
 use super::composition::CHARGE_BETWEEN_WEIGHT;
 use super::physics_catalog::{
     CANVAS_PHYSICS_PROFILES, PhysicsDepthSource, PhysicsLaw, PhysicsMassSource,
@@ -29,12 +11,9 @@ use super::{
     CANVAS_PHYSICS_MASS_SOURCES, Canvas, PhysicsChoice, PhysicsKindSource, PhysicsOverlay, Role,
 };
 
-/// The frame count a stage form starts with.
 pub const DEFAULT_FRAMES: &str = "60";
-/// The capture choice that names no role.
 pub const NO_CAPTURE: &str = "none";
 
-/// Which of a pair a field belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Slot {
     First,
@@ -44,7 +23,6 @@ pub enum Slot {
 impl Slot {
     pub const BOTH: [Slot; 2] = [Slot::First, Slot::Second];
 
-    /// The slot as a word: `first`, `second`.
     pub fn id(self) -> &'static str {
         match self {
             Slot::First => "first",
@@ -52,7 +30,6 @@ impl Slot {
         }
     }
 
-    /// The heading over a schedule stage.
     pub fn stage_title(self) -> &'static str {
         match self {
             Slot::First => "Stage 1",
@@ -61,7 +38,6 @@ impl Slot {
     }
 }
 
-/// One field of the form. Hosts key their widgets, hooks and scripts by it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FieldId {
     Role,
@@ -88,8 +64,6 @@ pub enum FieldId {
 }
 
 impl FieldId {
-    /// The field's stable id: `mix.first`, `schedule.second.stop`,
-    /// `schedule.overlay.gravity-locus`.
     pub fn key(self) -> String {
         match self {
             FieldId::Role => "physics.role".into(),
@@ -116,7 +90,6 @@ impl FieldId {
         }
     }
 
-    /// The field's name, as a control is labelled.
     pub fn label(self) -> String {
         let ordinal = |slot: Slot| match slot {
             Slot::First => "First",
@@ -148,16 +121,12 @@ impl FieldId {
     }
 }
 
-/// How a field is edited, with what it holds now.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Control {
-    /// One of `options` (`(id, label)`); `current` is an id from them.
     Choice {
         options: Vec<(&'static str, &'static str)>,
         current: &'static str,
     },
-    /// Text that parses as a number, kept as typed so an authored value
-    /// reads back digit for digit. `integer` asks for a whole count.
     Number {
         text: String,
         min: f64,
@@ -166,18 +135,14 @@ pub enum Control {
     Toggle(bool),
 }
 
-/// A field as a host draws it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     pub id: FieldId,
     pub label: String,
     pub control: Control,
-    /// False while the field changes nothing (frames, with a stop that does
-    /// not count them). A host may hide it or leave it; the value is kept.
     pub relevant: bool,
 }
 
-/// The editors the form is made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
     Mix,
@@ -185,7 +150,6 @@ pub enum Section {
     Schedule,
 }
 
-/// Fields drawn together, under one heading.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {
     pub title: Option<&'static str>,
@@ -193,7 +157,6 @@ pub struct Group {
     pub fields: Vec<FieldId>,
 }
 
-/// What a button in the form does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     ApplyRole,
@@ -216,7 +179,6 @@ impl Command {
         }
     }
 
-    /// The button's id for scripts and tests.
     pub fn id(self) -> &'static str {
         match self {
             Command::ApplyRole => "apply-role",
@@ -240,7 +202,6 @@ impl Section {
         }
     }
 
-    /// The editor's id for scripts and tests.
     pub fn editor(self) -> &'static str {
         match self {
             Section::Mix => "two-law-mix",
@@ -249,8 +210,6 @@ impl Section {
         }
     }
 
-    /// The accessible name of the status under the section: what the canvas
-    /// authored for it.
     pub fn status_label(self) -> &'static str {
         match self {
             Section::Mix => "Authored mix status",
@@ -259,7 +218,6 @@ impl Section {
         }
     }
 
-    /// What to read before the fields.
     pub fn intro(self) -> &'static [&'static str] {
         match self {
             Section::Schedule => &[
@@ -270,7 +228,6 @@ impl Section {
         }
     }
 
-    /// The fields, in the order they read.
     pub fn groups(self) -> Vec<Group> {
         match self {
             Section::Mix => vec![Group {
@@ -324,7 +281,6 @@ impl Section {
         }
     }
 
-    /// The buttons, in order.
     pub fn commands(self) -> &'static [Command] {
         match self {
             Section::Mix => &[Command::ApplyMix, Command::UseSingleLaw],
@@ -339,33 +295,23 @@ const STOP_OPTIONS: [(&str, &str); 3] = [
     (STOP_FRAMES, "Frames"),
     (STOP_LAW, "Law done"),
 ];
-/// The stop choices' ids.
 pub const STOP_REST: &str = "rest";
 pub const STOP_FRAMES: &str = "frames";
 pub const STOP_LAW: &str = "law";
 
-/// What the canvas authored for the composing fields, as the readers answer:
-/// the roles, the speed preset, and the three forms each as authored (`Ok`
-/// with a value), absent (`Ok(None)`) or in a shape the form cannot show
-/// (`Err` with the reason).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Readback {
     pub role: Role,
     pub role_groups: PhysicsKindSource,
-    /// An index into [`SPEED_PRESETS`].
     pub speed: usize,
     pub mix: Result<Option<TwoLawMix>, String>,
     pub grouping: Result<Option<TwoLawGrouping>, String>,
     pub schedule: Result<Option<TwoStageSchedule>, String>,
-    /// The flat live law/overlays and four bound sources.
     pub physics: PhysicsChoice,
-    /// The profile named by the authored root shape and flat physics pair.
     pub physics_profile: &'static str,
 }
 
 impl Default for Readback {
-    /// What a canvas that authored nothing reads as: no composition, the
-    /// seeded role, the default speed.
     fn default() -> Self {
         Self {
             role: Role::ALL[0],
@@ -399,19 +345,14 @@ impl Readback {
         }
     }
 
-    /// Whether `other` read the same mix, grouping and schedule: the form's
-    /// unapplied values need follow the canvas only when this is false.
     pub fn same_composition(&self, other: &Self) -> bool {
         self.mix == other.mix && self.grouping == other.grouping && self.schedule == other.schedule
     }
 
-    /// The speed preset's id.
     pub fn speed_id(&self) -> &'static str {
         SPEED_PRESETS[self.speed.min(SPEED_PRESETS.len() - 1)].0
     }
 
-    /// What the canvas authored for `section`, in words, or the note when it
-    /// authored nothing the form can show.
     pub fn summary(&self, section: Section) -> String {
         match section {
             Section::Mix => match &self.mix {
@@ -445,8 +386,6 @@ impl Readback {
         }
     }
 
-    /// The note under `section`'s fields: empty when the form shows what the
-    /// canvas authored.
     pub fn note(&self, section: Section) -> String {
         let authored = match section {
             Section::Mix => matches!(self.mix, Ok(Some(_))),
@@ -461,7 +400,6 @@ impl Readback {
     }
 }
 
-/// The note for a section the canvas did not author in the form's shape.
 fn note_of<T>(what: &str, shape: &str, authored: &Result<Option<T>, String>) -> String {
     match authored {
         Ok(Some(_)) => String::new(),
@@ -472,8 +410,6 @@ fn note_of<T>(what: &str, shape: &str, authored: &Result<Option<T>, String>) -> 
     }
 }
 
-/// A schedule stage as the form holds it: `frames` is kept while the stop
-/// does not count them, so switching back restores what was typed.
 #[derive(Clone, Debug, PartialEq)]
 struct StageFields {
     law: PhysicsLaw,
@@ -526,7 +462,6 @@ impl StageFields {
     }
 }
 
-/// The form: what each field holds between presses.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhysicsForm {
     role: Role,
@@ -551,8 +486,6 @@ fn law_options() -> Vec<(&'static str, &'static str)> {
     CANVAS_PHYSICS_LAWS.to_vec()
 }
 
-/// The kind sources the picker offers. Without the `meaning` feature there is
-/// no Meaning channel, so "By meaning" is left out (meaning-feature D1).
 fn kind_options() -> Vec<(&'static str, &'static str)> {
     CANVAS_PHYSICS_KIND_SOURCES
         .iter()
@@ -611,7 +544,6 @@ impl Default for PhysicsForm {
 }
 
 impl PhysicsForm {
-    /// The defaults, then what `canvas` authored.
     pub fn new(canvas: &Canvas) -> Self {
         let mut form = Self::default();
         let readback = Readback::of(canvas);
@@ -622,20 +554,15 @@ impl PhysicsForm {
         form
     }
 
-    /// Take the role and the role groups the canvas runs.
     pub fn follow_roles(&mut self, readback: &Readback) {
         self.role = readback.role;
         self.role_groups = readback.role_groups;
     }
 
-    /// Take the speed preset the canvas runs. A host that applies the
-    /// picked speed itself leaves this out, or the canvas's own pace would
-    /// read as a pick.
     pub fn follow_speed(&mut self, readback: &Readback) {
         self.speed = readback.speed;
     }
 
-    /// Take the flat physics fields and root-aware profile readback.
     pub fn follow_physics(&mut self, readback: &Readback) {
         self.physics = readback.physics.clone();
         self.physics_profile = readback.physics_profile;
@@ -645,19 +572,14 @@ impl PhysicsForm {
         self.physics_profile = self.physics.profile_id().unwrap_or(CUSTOM_PROFILE);
     }
 
-    /// The raw typed flat input held by these fields. Checked overlays remain
-    /// present even when the selected law refuses them; hosts may apply their
-    /// own staged filtering, while the writer admits choices at commit time.
     pub fn physics_choice(&self) -> PhysicsChoice {
         self.physics.clone()
     }
 
-    /// The profile id shown by the profile field.
     pub fn profile_id(&self) -> &'static str {
         self.physics_profile
     }
 
-    /// Flat physics field catalog in stable control order.
     pub fn physics_fields() -> Vec<FieldId> {
         [
             FieldId::PhysicsLaw,
@@ -672,8 +594,6 @@ impl PhysicsForm {
         .collect()
     }
 
-    /// Take what the canvas authored, for each form it authored in the shape
-    /// the form can show. A form it did not author keeps its values.
     pub fn follow_composition(&mut self, readback: &Readback) {
         if let Ok(Some(mix)) = &readback.mix {
             self.mix = [
@@ -696,7 +616,6 @@ impl PhysicsForm {
         }
     }
 
-    /// One field, as a host draws it.
     pub fn field(&self, id: FieldId) -> Field {
         let law = |current: PhysicsLaw| Control::Choice {
             options: law_options(),
@@ -780,13 +699,10 @@ impl PhysicsForm {
         }
     }
 
-    /// The fields of a group, as a host draws them.
     pub fn fields<'a>(&'a self, group: &'a Group) -> impl Iterator<Item = Field> + 'a {
         group.fields.iter().map(|id| self.field(*id))
     }
 
-    /// What the field holds as text: the chosen id, the typed number, or
-    /// `true` / `false`.
     pub fn value(&self, id: FieldId) -> String {
         match self.field(id).control {
             Control::Choice { current, .. } => current.to_string(),
@@ -795,8 +711,6 @@ impl PhysicsForm {
         }
     }
 
-    /// Pick option `option` of a choice field. False, and nothing changed,
-    /// when the field is not a choice or does not offer that id.
     pub fn choose(&mut self, id: FieldId, option: &str) -> bool {
         let Control::Choice { options, .. } = self.field(id).control else {
             return false;
@@ -868,8 +782,6 @@ impl PhysicsForm {
         true
     }
 
-    /// Type into a number field. The text is kept as it is and judged when a
-    /// button asks for the action. False when the field is not a number.
     pub fn enter(&mut self, id: FieldId, text: &str) -> bool {
         let slot = match id {
             FieldId::MixShare(slot) => &mut self.mix[slot_index(slot)].1,
@@ -881,7 +793,6 @@ impl PhysicsForm {
         true
     }
 
-    /// Tick or untick a toggle field. False when the field is not a toggle.
     pub fn tick(&mut self, id: FieldId, on: bool) -> bool {
         match id {
             FieldId::ScheduleOverlay(overlay) => {
@@ -910,12 +821,10 @@ impl PhysicsForm {
         }
     }
 
-    /// The overlays the schedule form ticks, in catalog order.
     pub fn schedule_overlays(&self) -> Vec<PhysicsOverlay> {
         physics_controls::ticked_overlays(|overlay| self.overlays.contains(&overlay))
     }
 
-    /// The mix the fields hold, or why they do not hold one.
     pub fn mix(&self) -> Result<TwoLawMix, String> {
         let share = |text: &str| text.trim().parse::<f64>();
         match (share(&self.mix[0].1), share(&self.mix[1].1)) {
@@ -929,7 +838,6 @@ impl PhysicsForm {
         }
     }
 
-    /// The grouping the fields hold, or why they do not hold one.
     pub fn grouping(&self) -> Result<TwoLawGrouping, String> {
         let outer_share = self
             .grouping
@@ -945,7 +853,6 @@ impl PhysicsForm {
         })
     }
 
-    /// The schedule the fields hold, or why they do not hold one.
     pub fn schedule(&self) -> Result<TwoStageSchedule, String> {
         let stage = |slot: Slot, label: &str| self.stages[slot_index(slot)].draft(label);
         Ok(TwoStageSchedule {
@@ -955,8 +862,6 @@ impl PhysicsForm {
         })
     }
 
-    /// What pressing `command` asks of the canvas, using this form's flat
-    /// physics fields. An `Err` is a refusal, worded as a status.
     pub fn action(&self, command: Command) -> Result<FormAction, String> {
         Ok(match command {
             Command::ApplyRole => FormAction::Role(self.role),
@@ -968,7 +873,6 @@ impl PhysicsForm {
         })
     }
 
-    /// Run the speed the form holds.
     pub fn speed_action(&self) -> FormAction {
         FormAction::Speed(SPEED_PRESETS[self.speed.min(SPEED_PRESETS.len() - 1)].0)
     }
@@ -978,32 +882,24 @@ fn refused(what: &'static str) -> impl Fn(String) -> String {
     move |reason| format!("{what} refused · {reason}")
 }
 
-/// An edit the form asks of the canvas.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FormAction {
     Role(Role),
     RoleGroups(PhysicsKindSource),
-    /// A speed preset's id, from [`SPEED_PRESETS`].
     Speed(&'static str),
     Mix(TwoLawMix),
     Grouping(TwoLawGrouping),
     Schedule(TwoStageSchedule),
-    /// The flat choice, replacing any composition.
     SingleLaw(PhysicsChoice),
 }
 
-/// What running a [`FormAction`] came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FormOutcome {
-    /// Whether the canvas took the edit.
     pub applied: bool,
-    /// The status line: the canvas's account, or the refusal.
     pub status: String,
 }
 
 impl FormAction {
-    /// Whether the edit replaces the law, so a host that records where a law
-    /// started records it before running this.
     pub fn changes_law(&self) -> bool {
         matches!(
             self,
@@ -1026,8 +922,6 @@ impl FormAction {
         }
     }
 
-    /// Make the edit through [`physics_controls`]. The canvas admits or
-    /// refuses it whole before its live state changes.
     pub fn run(&self, canvas: &mut Canvas) -> FormOutcome {
         let result = match self {
             FormAction::Role(role) => physics_controls::apply_role(canvas, *role),

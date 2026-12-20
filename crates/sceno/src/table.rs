@@ -1,53 +1,26 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The table arrangement (table projection plan, T3): one row per item in
-//! reading order, one column per field. A row is the instance; a cell is a
-//! row and a column, never an instance of its own (table D1).
-//!
-//! A grouped table also carries its group headings as bands (table D25):
-//! each heading takes one row's height before the first row of its group,
-//! and the rows below it move down past it. A heading is not an instance.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{Rect, Size2, Vec2};
 
-/// Rows stacked top to bottom under a header band, every row the full width
-/// of its columns. Rows touch: the pitch is the row height.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Table {
-    /// The header band's top-left corner.
     pub origin: Vec2,
-    /// Column widths in the fields' order.
     pub columns: Vec<f32>,
     pub row_height: f32,
-    /// The header band's height; zero leaves no band.
     pub header: f32,
-    /// Group headings in reading order, outer before inner where several
-    /// start at one row; empty for an ungrouped table.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headings: Vec<TableHeading>,
 }
 
-/// One group heading: a band one row high before the group's first row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TableHeading {
-    /// The reading position of the group's first row.
     pub position: usize,
-    /// Zero for the outermost grouping key.
     #[serde(default)]
     pub level: usize,
     pub label: String,
-    /// How many rows the group holds.
     pub count: usize,
 }
 
-/// What a band of the table is: a row, by reading position, or a heading,
-/// by its index in [`Table::headings`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TableBand {
     Row(usize),
@@ -67,17 +40,14 @@ impl Default for Table {
 }
 
 impl Table {
-    /// The width of every row.
     pub fn width(&self) -> f32 {
         self.columns.iter().sum()
     }
 
-    /// Column `index`'s left edge, measured from the row's left edge.
     pub fn column_x(&self, index: usize) -> f32 {
         self.columns.iter().take(index).sum()
     }
 
-    /// The column under `x`, measured from the row's left edge.
     pub fn column_at(&self, x: f32) -> Option<usize> {
         if !x.is_finite() || x < 0.0 {
             return None;
@@ -92,12 +62,10 @@ impl Table {
         None
     }
 
-    /// The header band.
     pub fn header_rect(&self) -> Rect {
         Rect::new(self.origin, Size2::new(self.width(), self.header))
     }
 
-    /// The band slot under the header, counting headings and rows alike.
     fn slot_rect(&self, slot: usize) -> Rect {
         Rect::new(
             Vec2::new(
@@ -108,28 +76,21 @@ impl Table {
         )
     }
 
-    /// The rectangle of the row at reading position `rank`, below every
-    /// heading that starts at or before it.
     pub fn row_rect(&self, rank: usize) -> Rect {
         let above = self.headings.partition_point(|h| h.position <= rank);
         self.slot_rect(rank + above)
     }
 
-    /// The rectangle of heading `index`.
     pub fn heading_rect(&self, index: usize) -> Option<Rect> {
         let heading = self.headings.get(index)?;
         Some(self.slot_rect(heading.position + index))
     }
 
-    /// How many bands lie under the header: every row and every heading.
     pub fn band_count(&self, rows: usize) -> usize {
         rows + self.headings.len()
     }
 
-    /// The band in slot `slot` under the header, given the table's `rows`.
     pub fn band(&self, slot: usize, rows: usize) -> Option<TableBand> {
-        // The rows before `slot` are `slot` less the headings before them;
-        // headings sit before the row at their position.
         let (mut low, mut high) = (0, self.headings.len());
         while low < high {
             let mid = (low + high) / 2;
@@ -148,8 +109,6 @@ impl Table {
         (rank < rows).then_some(TableBand::Row(rank))
     }
 
-    /// The band under `y`, in the table's own space, or `None` above the
-    /// rows or past the last.
     pub fn band_at(&self, y: f32, rows: usize) -> Option<TableBand> {
         let below = y - self.origin.y - self.header;
         if !below.is_finite() || below < 0.0 || self.row_height <= 0.0 {
@@ -158,7 +117,6 @@ impl Table {
         self.band((below / self.row_height) as usize, rows)
     }
 
-    /// The rectangle of `column` in a row rectangle.
     pub fn cell_rect(&self, row: Rect, column: usize) -> Option<Rect> {
         let width = *self.columns.get(column)?;
         Some(Rect::new(
@@ -224,7 +182,6 @@ mod tests {
 
     #[test]
     fn rows_skip_past_the_headings_of_their_groups() {
-        // Two levels at row 0, one inner heading at row 2, an outer at 3.
         let table = Table {
             headings: vec![heading(0, 0), heading(0, 1), heading(2, 1), heading(3, 0)],
             ..table()
@@ -257,7 +214,6 @@ mod tests {
         assert_eq!(table.band(8, 4), None);
         assert_eq!(table.band_at(slot_y(4) + 1.0, 4), Some(Heading(2)));
         assert_eq!(table.band_at(slot_y(0) - 1.0, 4), None);
-        // Each band's rectangle is where the band lookup finds it.
         for (slot, band) in bands.iter().enumerate() {
             let rect = match band {
                 Row(rank) => table.row_rect(*rank),

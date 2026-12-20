@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A fixture endpoint, a gate whose authority lapses after a set number of
-//! calls, and one call script run through any `Carrier`. Every binding of
-//! the projection session must produce the same transcript.
-
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
@@ -29,12 +19,8 @@ use crate::{
     ResumableProjectionSource,
 };
 
-/// A small resource every session can read.
 pub const CARD: &[u8] = b"card bytes for the projection session";
-/// A resource whose reply exceeds the cap.
 pub const HUGE_LEN: usize = 2 * MAX_VALUE;
-/// Session calls the gate allows before revoking; the script's last calls
-/// land after it.
 pub const CALLS_BEFORE_REVOCATION: usize = 13;
 
 fn huge() -> Vec<u8> {
@@ -59,13 +45,6 @@ fn descriptor(session: &ProjectionSession) -> EndpointDescriptor {
     }
 }
 
-/// An endpoint with one card resource, one oversized one, and an intent
-/// that advances the scene and raises a notice.
-///
-/// Given a [`Bell`] with [`FixtureEndpoint::belled`], it also wakes a wait: each
-/// `(epoch, revision)` rung is raised on the waiting session.
-///
-/// It answers for each of its `mounts` as it answers for itself.
 #[derive(Default)]
 pub struct FixtureEndpoint {
     notices: VecDeque<CarrierNotice>,
@@ -73,7 +52,6 @@ pub struct FixtureEndpoint {
     pub mounts: Vec<String>,
 }
 
-/// Rings an endpoint from outside it.
 #[derive(Clone, Default)]
 pub struct Bell(Arc<Mutex<(VecDeque<(u64, u64)>, Option<Waker>)>>);
 
@@ -88,7 +66,6 @@ impl Bell {
 }
 
 impl FixtureEndpoint {
-    /// A fixture whose notice wait is woken by `bell`.
     pub fn belled(bell: Bell) -> Self {
         Self {
             bell: Some(bell),
@@ -140,7 +117,6 @@ impl PresentationSource for FixtureEndpoint {
         Ok(ResourceResponse::new(request.session, bytes))
     }
 
-    /// One variable, one row, whatever the query says.
     fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, String> {
         PreparedQueryResult::new(vec!["x".into()], vec![vec![Some("1".into())]])
             .page(&request)
@@ -149,8 +125,6 @@ impl PresentationSource for FixtureEndpoint {
     }
 }
 
-/// A request that names an engine revision is answered with a keyframe at
-/// that revision, so the transcript shows the identity crossed both ways.
 impl ResumableProjectionSource for FixtureEndpoint {
     type Error = String;
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
@@ -173,7 +147,6 @@ impl ResumableProjectionSource for FixtureEndpoint {
     }
 }
 
-/// The engine revision the script's resume names.
 pub fn fixture_engine() -> EngineRevision {
     EngineRevision {
         session: "fixture-engine".into(),
@@ -224,9 +197,6 @@ impl ProjectionNoticeSource for FixtureEndpoint {
     }
 }
 
-/// Admits any Open that names a presentation capability, under an id that
-/// stands in for the admission transcript's digest, and revokes the
-/// authority after a set number of calls.
 pub struct CountdownGate {
     calls_left: usize,
     next: u64,
@@ -259,7 +229,6 @@ impl super::SessionGate for CountdownGate {
         Ok((id, opened))
     }
 
-    /// It admits to every mount what it admits to the endpoint.
     fn open_mount(
         &mut self,
         _: &str,
@@ -276,7 +245,6 @@ impl super::SessionGate for CountdownGate {
         Ok(())
     }
 
-    /// It lapses only by being asked, so there is nothing to wait for.
     fn wake_on_lapse(&mut self, _: &ProjectionSession, _: &Waker) -> bool {
         true
     }
@@ -299,8 +267,6 @@ fn intent(session: &ProjectionSession, revision: u64, len: usize) -> CarrierRequ
     })
 }
 
-/// Drive a carrier through every verb, both caps, both notice calls and a
-/// revocation.
 pub fn run(carrier: &mut impl Carrier) -> Transcript {
     let mut t = Transcript::new();
     let ask = |t: &mut Transcript, carrier: &mut dyn Carrier, name: &str, body| {
@@ -366,19 +332,15 @@ pub fn run(carrier: &mut impl Carrier) -> Transcript {
     ask(&mut t, carrier, "resume", resume);
     let query = CarrierRequestBody::Query(QueryRequest::first(id.clone(), "SELECT ?x {}"));
     ask(&mut t, carrier, "query", query);
-    // The fixture keeps no page text: the refusal crosses as one.
     let retained = CarrierRequestBody::RetainedPages(RetainedPagesRequest {
         session: id.clone(),
         limits: RetainedPagesLimits::default(),
     });
     ask(&mut t, carrier, "retained-pages", retained);
-    // Over the cap on the consumer side: refused before it is sent.
     ask(&mut t, carrier, "intent.huge", intent(&id, 1, MAX_VALUE));
     ask(&mut t, carrier, "suspend", CarrierRequestBody::Suspend);
-    // Another session's request is refused before it is sent.
     let other = ProjectionSession("fixture:someone-else".into());
     ask(&mut t, carrier, "snapshot.other", snapshot(&other));
-    // The authority has lapsed: every method rechecks and discloses nothing.
     ask(&mut t, carrier, "snapshot.revoked", snapshot(&id));
     t.push((
         "take-notice.revoked".into(),
@@ -392,7 +354,6 @@ pub fn run(carrier: &mut impl Carrier) -> Transcript {
     t
 }
 
-/// The outcomes every binding's transcript must show.
 pub fn assert_outcomes(t: &Transcript) {
     let get = |name: &str| {
         t.iter()

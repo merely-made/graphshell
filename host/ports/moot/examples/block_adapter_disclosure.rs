@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Discloses a signed block-adapter pack through a Moot collection, as `capsule-library`
-//! discloses an applet, and writes what a host needs to show the review.
-//!
-//! `block_adapter_disclosure PACK.json COMPONENT.wasm SEED-FILE OUT-DIR`
-//!
-//! The author shares the pack into a Moot; the founder selects it into a collection; the
-//! contribution travels as a plain drop into a second, retaining member, which re-verifies
-//! the pack against its contributor and its blobs and writes `OUT-DIR/moot-disclosure.json`
-//! plus `packs/<revision>.json` and `components/<revision>.wasm`. A host (the web page through
-//! `build_block_adapters.mjs --moot`, the native shell through `--moot-disclosure`) lists each
-//! entry as a disclosed capsule, and `CapsuleMount::review` then verifies it once more.
-//!
-//! The seed file holds the 32-byte author seed as 64 hex digits and must be the key that
-//! signed the pack. The real author key is the author's; this proof is for a throwaway seed.
-//! One process, no network: the transport and hosting steps of `capsule-library` are not
-//! repeated here.
 use eidetic::pack::{PACK_SCHEMA, PackManifest, PackPartRole, PackVerdict, verify_pack};
 use eidetic::schema::TrustEnvelope;
 use gemot::moot::constitution::{CapabilityGrant, ConstitutionRules};
@@ -84,8 +62,6 @@ async fn open(root: &Path, founder: &InMemoryProvider) -> Result<MootFile, AnyEr
     Ok(MootFile::open(root, MootId(MOOT), founder.master_public_key().to_bytes(), retention()).await?)
 }
 
-/// A pack is a disclosable block adapter when its signature holds, it names its contributor,
-/// its one part is the component the blobs hold, and it asks for the block-adapter power alone.
 fn verify_adapter(
     pack: &SignedPack,
     contributor: &str,
@@ -112,8 +88,6 @@ struct Entry {
     name: String,
     version: String,
     author: String,
-    /// The share's manifest id: the blake3 of the pack's exact bytes, which is the review's
-    /// `expected_pack_hash`.
     pack_hash: String,
     pack_file: String,
     component_file: String,
@@ -147,7 +121,6 @@ async fn main() -> Result<(), AnyError> {
     let pack_id = hash(&pack_bytes);
     blobs.insert(pack_id, pack_bytes.clone());
 
-    // The publisher's Moot: the author may contribute; the founder selects.
     let source = open(&out.join("publisher"), &founder).await?;
     let mut rules = ConstitutionRules::founder_only(founder.master_public_key().to_bytes());
     rules.admission = Policy::MembersOnly { rate_limit: 100, rate_window_ms: 60_000 };
@@ -212,8 +185,6 @@ async fn main() -> Result<(), AnyError> {
         )
         .await?;
 
-    // Negative controls: a stranger cannot contribute, and a pack that does not verify as an
-    // adapter is not disclosed even when someone is allowed to share it.
     let before = source.object_store().ops(MOOT).await?.len();
     let stranger_refused = matches!(
         source
@@ -235,7 +206,6 @@ async fn main() -> Result<(), AnyError> {
         "negative controls failed",
     )?;
 
-    // The contribution travels as a plain drop, with its blobs, to a retaining member.
     let mut metadata = Vec::new();
     source
         .export_plain_drop(&mut metadata, DropExportProfile::default(), DropLimits::default())
@@ -263,7 +233,6 @@ async fn main() -> Result<(), AnyError> {
         }
     }
 
-    // The retaining member discloses what it verified, and only that.
     fs::create_dir_all(out.join("packs"))?;
     fs::create_dir_all(out.join("components"))?;
     let mut entries = Vec::new();
@@ -299,8 +268,6 @@ async fn main() -> Result<(), AnyError> {
     let disclosure = serde_json::json!({
         "moot": hex(&MOOT),
         "collection": hex(&COLLECTION.0),
-        // The blake3 of the collection version's compact JSON: the same collection state a
-        // reviewer sees named in the review.
         "revision": collection_revision,
         "entries": entries,
         "negative_controls": {

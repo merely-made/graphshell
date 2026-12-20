@@ -1,22 +1,14 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 impl MereView<'_> {
-    /// The graph's area, in pixels. A tier, when there is one, is inside it.
     pub fn graph_size(&self) -> (u32, u32) {
         graph_area(self.model, self.width, self.height, self.state.canvas_only)
     }
 
-    /// The overmap band's height above the graph, in pixels; zero unless the
-    /// sessions show as an overmap.
     pub fn overmap_height(&self) -> u32 {
         overmap_band(self.model, self.width, body_height(self.width, self.height))
     }
 
-    /// The layout in force: the host's, or the default when it names none.
     pub fn layout(&self) -> &str {
         if self.model.layout.is_empty() {
             DEFAULT_LAYOUT
@@ -25,7 +17,6 @@ impl MereView<'_> {
         }
     }
 
-    /// The graph as the canvas swatch the view renders and the leaf paints.
     pub fn swatch(&self) -> GraphCanvasSwatch<String, MereNodeKind> {
         let GraphModel { nodes, relations } = &self.model.graph;
         let labels: HashMap<&str, &str> = nodes
@@ -77,8 +68,6 @@ impl MereView<'_> {
         .with_label(format!("Graph of {}", self.model.title))
         .with_expand(false)
         .with_node_labels(true)
-        // A narrow tile cannot hold every label; the focused and hovered keep
-        // theirs, and every node keeps its accessible name.
         .with_label_culling(true)
         .with_relations(relations)
         .with_relation_lines(
@@ -94,8 +83,6 @@ impl MereView<'_> {
             .collect(),
         );
         swatch = super::super::folds::project(swatch, &self.state.folds);
-        // Targets as wide as the layout keeps nodes apart, so none holds
-        // another's centre.
         swatch.hit_size = SEPARATION;
         swatch.focus = self.state.focused.clone();
         swatch.hovered = self.state.hovered.clone();
@@ -115,10 +102,6 @@ impl MereView<'_> {
         swatch
     }
 
-    /// The paint leaf the host registers under [`leaf_key`](Self::leaf_key),
-    /// with its palette for each node state.
-    /// A palette that knows only graph node states can take
-    /// [`MereNodeKind::state`].
     #[cfg(not(feature = "front-canvas"))]
     pub fn paint_leaf(&self, palette: impl Fn(&MereNodeKind) -> ColorF) -> cambium::GraphCanvas {
         self.swatch().paint_leaf(palette)

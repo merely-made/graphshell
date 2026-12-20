@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -191,7 +185,7 @@ fn content_projection_drives_all_shown_pairs_through_topology_draw_and_hit() {
         "unshown truth remains stored"
     );
     let rows: Vec<_> = graph.projected_relations().collect();
-    assert_eq!(rows.len(), 13); // 3 claims * 4 shown pairs + one surface claim
+    assert_eq!(rows.len(), 13);
     assert_eq!(
         rows.iter()
             .filter(|(key, _)| matches!(key, RelationKey::Resource(_)))

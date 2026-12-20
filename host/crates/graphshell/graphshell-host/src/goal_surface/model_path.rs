@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The opt-in model path of the goal surface (feature `goal-surface-model`).
-//!
-//! Eidetic's `ModelGoalAssessor` (S3, wrapping the lexical S1) drives the same
-//! bounded Fleece traversal as the ordinary path. The model is a local folder
-//! the person names (`GRAPHSHELL_GOAL_MODEL_DIR`); it is never downloaded, its
-//! files are checked against pinned SHA-256 digests before anything is loaded,
-//! and loading and every model run happen on one worker thread so the UI
-//! thread only ever sends a request and polls for the answer. The worker owns
-//! the embedder; the request carries a copy of the retained snapshot.
-
 use super::{Budgets, GoalRunView, GoalSurface};
 use eidetic_search::goal::GoalSettings;
 use eidetic_search::goal_model::{EmbedRole, GoalEmbedder, ModelAssessRule, ModelGoalAssessor, ModelGoalSettings};
@@ -30,36 +14,26 @@ use std::sync::{
     mpsc::{Receiver, Sender, channel},
 };
 
-/// Where the model folder is named.
 pub const ENV_DIR: &str = "GRAPHSHELL_GOAL_MODEL_DIR";
 
-/// The files a model folder must hold, with the SHA-256 each must have. They
-/// are the all-MiniLM-L6-v2 checkpoint Eidetic calibrated; another model needs
-/// its own calibration before it is trusted here.
 pub const PINNED: [(&str, &str); 3] = [
     ("config.json", "953f9c0d463486b10a6871cc2fd59f223b2c70184f49815e7efbcab5d8908b41"),
     ("tokenizer.json", "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037"),
     ("model.safetensors", "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db"),
 ];
 
-/// A wake-up for the UI thread, called by the worker after it sends an event.
 pub type Waker = Arc<dyn Fn() + Send + Sync>;
 pub type Embedder = Box<dyn GoalEmbedder + Send>;
 
-/// What the worker learned when it loaded a model.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Loaded {
     pub label: String,
-    /// `(file, sha256)` of each artifact, verified before loading.
     pub digests: Vec<(String, String)>,
     pub threshold_milli: i16,
-    /// Whether the threshold is calibrated for this model, in a sentence.
     pub threshold_note: String,
     pub load_ms: u128,
 }
 
-/// Builds the embedder on the worker thread. The real one verifies and loads
-/// a folder; tests supply a stub.
 pub type Loader = Box<dyn FnOnce() -> Result<(Embedder, Loaded), String> + Send>;
 pub type LoaderFor = Box<dyn Fn(&Path) -> Loader>;
 
@@ -80,7 +54,6 @@ fn sha256(path: &Path) -> Result<String, String> {
     Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Check every pinned file before anything is loaded.
 pub fn verify(dir: &Path) -> Result<Vec<(String, String)>, String> {
     PINNED
         .iter()
@@ -95,7 +68,6 @@ pub fn verify(dir: &Path) -> Result<Vec<(String, String)>, String> {
         .collect()
 }
 
-/// Wrap a ready embedder with the threshold the model's calibration gives.
 pub fn calibrated(embedder: Embedder, label: String, digests: Vec<(String, String)>, load_ms: u128) -> (Embedder, Loaded) {
     let generic = ModelGoalSettings::default().match_similarity_milli;
     let space = embedder.envelope().space;
@@ -109,7 +81,6 @@ pub fn calibrated(embedder: Embedder, label: String, digests: Vec<(String, Strin
     (embedder, Loaded { label, digests, threshold_milli, threshold_note, load_ms })
 }
 
-/// Verify and load the MiniLM folder on the portable CPU backend.
 pub fn real_loader(dir: &Path) -> Loader {
     let dir = dir.to_owned();
     Box::new(move || {
@@ -122,7 +93,6 @@ pub fn real_loader(dir: &Path) -> Loader {
     })
 }
 
-/// A goal run to be done by the model, without the retained snapshot.
 #[derive(Clone)]
 pub struct Request {
     pub seeds: Vec<RetainedSeed>,
@@ -160,8 +130,6 @@ impl GoalEmbedder for Borrowed<'_> {
     }
 }
 
-/// Run one request with `embedder`. Synchronous: the worker calls it, and so
-/// can a test.
 pub fn run_request(
     request: Request,
     pages: &super::RetainedPages,
@@ -221,19 +189,15 @@ impl Worker {
     }
 }
 
-/// Where the model is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModelState {
-    /// Nothing has been asked of it yet.
     Idle,
     Loading,
     Ready(Loaded),
     Failed(String),
 }
 
-/// The toggle's state and the worker behind it. View state only.
 pub struct ModelPanel {
-    /// The configured model folder; `None` disables the toggle.
     pub dir: Option<PathBuf>,
     pub enabled: bool,
     pub rule: ModelAssessRule,
@@ -264,24 +228,20 @@ impl Default for ModelPanel {
 }
 
 impl ModelPanel {
-    /// Whether no request is waiting for the model to load.
     pub fn waiting_is_empty(&self) -> bool {
         self.waiting.is_none()
     }
 
-    /// Replace how a folder becomes an embedder (tests use a stub).
     pub fn set_loader(&mut self, loader: LoaderFor) {
         self.loader = loader;
     }
 
-    /// Why the toggle is disabled, or `None` when it can be used.
     pub fn disabled_reason(&self) -> Option<String> {
         self.dir.is_none().then(|| {
             format!("No model is configured. Set {ENV_DIR} to a folder holding config.json, tokenizer.json and model.safetensors.")
         })
     }
 
-    /// One sentence on the model's state, for the status line.
     pub fn status(&self) -> String {
         if let Some(reason) = self.disabled_reason() {
             return reason;
@@ -305,7 +265,6 @@ impl ModelPanel {
         self.worker = Some(Worker::spawn((self.loader)(&dir), self.waker.clone()));
     }
 
-    /// Flip the toggle; the first time on starts the background load.
     pub fn toggle(&mut self) {
         if self.dir.is_none() {
             return;
@@ -318,7 +277,6 @@ impl ModelPanel {
 }
 
 impl GoalSurface {
-    /// Hand a request to the model, or say why the ordinary path runs.
     pub(super) fn run_with_model(&mut self, request: Request) {
         match self.model.state.clone() {
             ModelState::Ready(loaded) => self.submit(request, &loaded),
@@ -354,8 +312,6 @@ impl GoalSurface {
         }
     }
 
-    /// Take whatever the worker has finished. A host calls this when woken.
-    /// Returns whether anything changed.
     pub fn poll_model(&mut self) -> bool {
         let mut changed = false;
         while let Some(event) = self.model.worker.as_ref().and_then(|w| w.events.try_recv().ok()) {

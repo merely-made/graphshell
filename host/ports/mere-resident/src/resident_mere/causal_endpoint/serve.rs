@@ -1,10 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl MereRoutes {
-    /// End and join domain reconciliation before releasing the resident's stores.
     pub async fn close_domains(&self) -> Result<(), String> {
         let graphs = std::mem::take(&mut *self.inner.causal_served.lock().await);
         let mut errors = Vec::new();

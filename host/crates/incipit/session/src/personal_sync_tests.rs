@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's legacy retraction test (Mere 675fd8111, `personal_sync.rs`) over
-//! incipit-graph: it calls the fold's `retract_legacy`, which is this
-//! module's (engine split D272). Its fixture is `tests/personal_sync.rs`'s.
-
 use std::sync::Arc;
 use super::*;
 use identity::{IdentityProvider, InMemoryProvider};

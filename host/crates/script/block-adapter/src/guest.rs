@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! A guest component answering block adapter calls in process under wasmtime.
-
 use crate::{
     AdapterError, Answer, BlockAdapter, BlockInput, Change, Claim, GuestView, Row, RunResult, ViewAsk,
     attrs, wit,
@@ -14,7 +7,6 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use wasmtime::Engine;
 
-/// An engine with its watchdog; keep both alive as long as any adapter runs on the engine.
 pub struct GuestEngine {
     pub engine: Engine,
     _watchdog: Watchdog,
@@ -31,22 +23,16 @@ impl GuestEngine {
     }
 }
 
-/// A guest component answering the pane's calls in process.
 pub struct GuestAdapter {
     claim: Claim,
     host: Mutex<BlockGuestHost>,
 }
 
 impl GuestAdapter {
-    /// Instantiate a component the caller has reviewed. `granted` is the powers the review
-    /// approved. Pack review is the caller's: its signature, that `bytes` are the reviewed
-    /// component, and that the `power:block-adapter` grant is held. The claim must name one
-    /// class.
     pub fn attach(engine: &GuestEngine, bytes: &[u8], granted: &[String]) -> Result<Self, String> {
         Self::attach_with(engine, bytes, granted, Budget::pure())
     }
 
-    /// [`attach`](Self::attach) with the host's own budget for each call.
     pub fn attach_with(
         engine: &GuestEngine,
         bytes: &[u8],
@@ -75,7 +61,6 @@ impl GuestAdapter {
         match call(&mut host) {
             Ok(Ok(value)) => Ok(value),
             Ok(Err(text)) => Err(AdapterError::Refused(text)),
-            // A trap (deadline, memory) ends the turn; the adapter stays refused with its text.
             Err(trap) => Err(AdapterError::Refused(format!(
                 "The block adapter stopped: {trap}"
             ))),

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Persona custody for the reservoir index and each mere's stores.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,8 +9,6 @@ use crate::retained_custody::RetainedSealing;
 
 pub type Protected<B> = Custodied<SealedValues<B>>;
 
-/// A persona-bound source of sealing handles. Each store has a distinct scope,
-/// including the mere id, so equal slot names do not make values portable.
 #[derive(Clone)]
 pub struct ReservoirCustody {
     pub(crate) persona: PersonaId,
@@ -52,12 +42,10 @@ impl ReservoirCustody {
         }
     }
 
-    /// Stable identifier used to enroll this independently managed wallet.
     pub fn vault_id(&self) -> Option<uuid::Uuid> {
         self.vault_id
     }
 
-    /// Bind an independently released custodian to an opted-in mere.
     pub(crate) fn with_domain_vault(&self, id: uuid::Uuid, vault: &Self) -> Result<Self, String> {
         if vault.vault_id.is_some_and(|actual| actual != id) {
             return Err(
@@ -82,7 +70,6 @@ impl ReservoirCustody {
         })
     }
 
-    /// Open the persona's sealed catalog under the shared root.
     pub async fn open_index(
         &self,
         root: &Path,
@@ -90,7 +77,6 @@ impl ReservoirCustody {
         crate::reservoir_migration::open(root, self).await
     }
 
-    /// Open this mere's session directory while the owner holds the catalog.
     pub fn open_sessions(
         &self,
         root: &Path,
@@ -127,7 +113,6 @@ impl ReservoirCustody {
         (self.for_lane)(format!("mere.reservoir/{}/archive/v1", mere.0))
     }
 
-    /// Reproducible sealing scopes for synthetic storage fixtures.
     #[cfg(any(test, feature = "test-fixtures"))]
     #[doc(hidden)]
     pub fn fixture(persona: PersonaId) -> Self {

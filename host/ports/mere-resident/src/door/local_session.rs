@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What a local session is, independent of who opened it.
-//!
-//! A browser relay and a first-party application differ in how they announce
-//! themselves and in what they are then allowed to ask for. They do not differ
-//! in what a session *is*: a local grant minted against this identity, a
-//! closed network policy admitting exactly the projection service, and an
-//! endpoint composed over the resident surface. That middle is here, so the
-//! two doors cannot drift into two answers about what an admitted local client
-//! holds.
-
 use personae::delegation::Issue;
 use std::sync::Arc;
 
@@ -41,35 +25,22 @@ const NETWORK_DOMAIN: &[u8] = b"mere.graphshell/local-browser-network/v1";
 const ROOT_DOMAIN: &[u8] = b"mere.graphshell/local-browser-root/v1";
 const PROFILE_ID: &str = "mere.base";
 
-/// An admitted local client, before any door-specific framing.
 pub(crate) struct LocalSession {
-    /// The client end of the admitted duplex.
     pub client: BrowserSessionClient,
-    /// The admitted session the endpoint is served over.
     pub admitted: AdmittedSession<DuplexStream>,
-    /// Revocations consulted for the life of the session.
     pub revocations: RevocationLedger,
 }
 
-/// What a door admits its sessions with (vault lock rulings 40 and 46): a
-/// restricted provider holding only the door's two keys, which the vault lock
-/// leaves in place. They are the grant's delegation signer and the session
-/// signer bound to the door's local network, so they open nothing else.
 pub trait DoorIdentity: Send + Sync {
-    /// The door's kept keys, or why there are none.
     fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError>;
 }
 
-/// The resident host keeps the door keys through every lock.
-/// A fixture provider never locks; it captures afresh.
 impl DoorIdentity for InMemoryProvider {
     fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError> {
         RetainedKeys::capture(self, &door_salts(self.master_public_key().to_bytes())).map(Arc::new)
     }
 }
 
-/// The door's two salts for `subject`: the local grant's delegation signer
-/// and the session signer bound to its local network.
 pub fn door_salts(subject: [u8; 32]) -> Vec<Vec<u8>> {
     let network = local_network(subject);
     vec![
@@ -78,12 +49,6 @@ pub fn door_salts(subject: [u8; 32]) -> Vec<Vec<u8>> {
     ]
 }
 
-/// Mint a local grant for `link` and admit it.
-///
-/// The domains are named `local-browser-*` because the browser door minted the
-/// first of these. They are kept as they are on purpose: they are hashed into
-/// a network id, so renaming them would silently change every derived network
-/// rather than clarify anything.
 pub(crate) async fn admit_local_client<D: DoorIdentity + ?Sized>(
     door: &D,
     link: &LocalLink,
@@ -140,11 +105,6 @@ pub(crate) async fn admit_local_client<D: DoorIdentity + ?Sized>(
     })
 }
 
-/// Compose the identity endpoint an admitted local client is served.
-///
-/// Both doors compose the same one. A card naming content the session cannot
-/// then read would be a card that lies, so the reader and the released blobs
-/// travel with the cards rather than being wired per door.
 pub(crate) fn identity_endpoint_for<A: ResidentIdentity + ?Sized>(
     personae: Arc<A>,
     authority: &SessionAuthority,
@@ -153,16 +113,9 @@ pub(crate) fn identity_endpoint_for<A: ResidentIdentity + ?Sized>(
     let mut endpoint =
         IdentityEndpoint::for_admitted_with_cards(personae, authority, surface.cards);
     endpoint.with_decisions(surface.decisions);
-    // Content a card names but no transfer staged — a receipt's captures — is
-    // read from the store on demand rather than held resident, so browsing a
-    // graph of receipts costs one blob at a time instead of all of them.
     if let Some(reader) = surface.blob_reader.clone() {
         endpoint.with_reader(Box::new(move |resource| reader(resource)));
     }
-    // A transfer whose bytes are too large to hold resident is refused here
-    // rather than part-served: the session continues without it, and the
-    // reason is logged where the operator can see it. Serving half a transfer
-    // would look to the client like a transfer that worked.
     if !surface.released_blobs.is_empty() {
         let count = surface.released_blobs.len();
         match endpoint.release_transfer(surface.released_blobs) {
@@ -225,9 +178,6 @@ mod tests {
     use crate::door::browser_carrier::BrowserMessage;
     use ostiary::wire::BrowserChallenge;
 
-    /// The transcript binds the client label, so two clients answering the
-    /// same challenge with the same nonce still get different sessions. This
-    /// is what keeps a first-party name from being replayable as a browser.
     #[test]
     fn two_labels_on_one_challenge_do_not_share_a_link() {
         let challenge = BrowserChallenge::fresh().expect("nonce");

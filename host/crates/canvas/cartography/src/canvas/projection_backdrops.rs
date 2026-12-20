@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Portable scene backdrops on a graph canvas. Paint and contact share one
-//! resolved world footprint. Backdrops never become graph nodes or picks.
-
 use super::{Canvas, backdrop_color};
 use paint_list_api::{
     ColorF, CommonPlacement, LayoutPoint, LayoutRect, PaintCmd, PathCommand, PathData, PathItem,
@@ -56,8 +47,6 @@ fn points_valid(points: &[Vec2], minimum: usize) -> bool {
     points.len() >= minimum && points.iter().all(|p| p.x.is_finite() && p.y.is_finite())
 }
 
-// Every vertex must lie on the same side of every directed edge. This also
-// rejects crossing polygons rather than silently filling their convex hull.
 fn convex(points: &[Vec2]) -> bool {
     let mut orientation = 0.0_f32;
     for i in 0..points.len() {
@@ -193,9 +182,6 @@ fn resolve(scene: &Scene) -> Result<Vec<ResolvedBackdrop>, String> {
 }
 
 impl Canvas {
-    /// Bind a portable scene's backdrop layer atomically. A refusal leaves the
-    /// previous layer and obstacles intact. Invisible tangible geometry still
-    /// collides; unknown appearance kinds use the existing stable kind paint.
     pub fn set_projection_backdrops(&mut self, scene: &Scene) -> Result<(), String> {
         let backdrops = resolve(scene)?;
         let obstacles = backdrops
@@ -226,7 +212,6 @@ impl Canvas {
                 let points = match &b.footprint {
                     Footprint::Point => return None,
                     Footprint::Circle { radius } => {
-                        // Four cubic arcs, transformed exactly like the contact disc.
                         let r = *radius;
                         let k = r * 0.5522848;
                         commands.push(PathCommand::MoveTo(screen(Vec2::new(r, 0.0))));
@@ -242,7 +227,6 @@ impl Canvas {
                                 to: screen(to),
                             });
                         }
-                        // Bounds from the transformed disc rather than just arc endpoints.
                         let c = screen(Vec2::ZERO);
                         let r = r * b.transform.scale.abs() * self.camera.zoom;
                         vec![
@@ -336,8 +320,6 @@ mod tests {
             let node = seiche::NodeKey::new(0);
             sim.sync_nodes([(node, Point2D::new(35.0, 0.0))]);
             sim.set_node_colliders([(node, NodeCollider::Ball { radius: 5.0 })]);
-            // The same ordinary centering law runs in all three cases.
-            // A completely idle body can park during deep overlap correction.
             sim.add_force(seiche::Boundary::default());
             sim.set_static_obstacles(
                 resolved

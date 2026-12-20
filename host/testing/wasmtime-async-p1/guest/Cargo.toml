@@ -1,4 +1,3 @@
-# Async guest for the Wasmtime-45 component-model-async maturity probe.
 [package]
 name = "wt-async-guest"
 version = "0.0.1"

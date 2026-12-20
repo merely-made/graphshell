@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The blob door route over the real application door (cycle breaks P2a).
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,7 +22,6 @@ use personae::{IdentityError, InMemoryProvider, RetainedKeys};
 #[cfg(not(windows))]
 struct SocketPath(std::path::PathBuf);
 
-/// Windows has no socket path to remove; the type exists so `socket()` has one shape.
 #[cfg(windows)]
 struct SocketPath;
 
@@ -41,8 +32,6 @@ impl Drop for SocketPath {
     }
 }
 
-/// A resident identity with fixed door keys and no custody route: the route
-/// under test is the door's, and only djinn links the real keeper (dramatis D4).
 struct FixtureResident(InMemoryProvider);
 
 impl DoorIdentity for FixtureResident {
@@ -99,8 +88,6 @@ async fn connect(endpoint: &str, app: &str) -> Result<BlobDoorClient, BlobDoorEr
         match BlobDoorClient::open_declared_at(endpoint, AppId::new(app), declaration.clone()).await
         {
             Ok(client) => return Ok(client),
-            // Only a socket that is not up yet is worth another try; the
-            // door's answer, a refusal or a close, is final.
             Err(BlobDoorError::Door(ostiary::app_client::AppClientError::Io(error))) => {
                 last = Some(BlobDoorError::Door(ostiary::app_client::AppClientError::Io(error)));
             },
@@ -111,10 +98,6 @@ async fn connect(endpoint: &str, app: &str) -> Result<BlobDoorClient, BlobDoorEr
     Err(last.unwrap())
 }
 
-/// A granted application holds scoped leases on the resident's blob store over
-/// the real door: put in parts, lease, read back, serve authority, migrate a
-/// legacy store, and be cut off by revocation. An ungranted application never
-/// reaches the route and a second granted one cannot take the first's scope.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_granted_application_holds_scoped_leases_over_the_door() {
     let temp = tempfile::tempdir().unwrap();
@@ -152,7 +135,6 @@ async fn a_granted_application_holds_scoped_leases_over_the_door() {
     let mut app = connect(&endpoint, "blob-fixture").await.unwrap();
     assert_eq!(app.bind_scope(SCOPE).await.unwrap(), 0);
 
-    // A legacy store, migrated under the application's scope.
     let legacy_root = temp.path().join("old.blobs");
     let legacy = transport::BlobStore::open(&legacy_root).await.unwrap();
     legacy.put_bytes_named(b"old evidence".to_vec(), b"old/a").await.unwrap();
@@ -167,7 +149,6 @@ async fn a_granted_application_holds_scoped_leases_over_the_door() {
         (MigrationState::AlreadyComplete, 1)
     );
 
-    // A put across several parts, a read through resource chunks, a lease.
     let bytes: Vec<u8> = (0..200_000u32).map(|n| (n % 253) as u8).collect();
     let hash = app.put(SCOPE, "fixture.evidence", b"one", &bytes).await.unwrap();
     assert_eq!(&hash, blake3::hash(&bytes).as_bytes());
@@ -181,7 +162,6 @@ async fn a_granted_application_holds_scoped_leases_over_the_door() {
         "releasing one lease leaves the other"
     );
 
-    // The same authorizer the transport's blob server asks.
     let peer = [5u8; 32];
     assert!(app.retain(SCOPE, hash).await.unwrap());
     assert!(app.allow_reader(SCOPE, peer).await.unwrap());
@@ -197,16 +177,13 @@ async fn a_granted_application_holds_scoped_leases_over_the_door() {
     assert_eq!(ledger.scopes[0].hashes.len(), 2, "the migrated blob and the new one");
     assert_eq!(ledger.scopes[0].readers.len(), 1);
 
-    // A second admitted application cannot take the scope or read its bytes.
     let mut intruder = connect(&endpoint, "blob-intruder").await.unwrap();
     let refused = intruder.bind_scope(SCOPE).await.unwrap_err();
     assert!(refused.to_string().contains("blob-fixture"), "{refused}");
     assert!(intruder.read(hash).await.is_err());
 
-    // An application nobody granted never reaches the route.
     assert!(connect(&endpoint, "blob-stranger").await.is_err());
 
-    // Revocation cuts the live session and withdraws serving; leases stay.
     door.revoke("blob-fixture").await.unwrap();
     assert!(app.lease_hash(SCOPE, "fixture.evidence", b"one").await.is_err());
     assert!(!custody.authorizer().allows(
@@ -226,11 +203,6 @@ async fn a_granted_application_holds_scoped_leases_over_the_door() {
     server.abort();
 }
 
-/// A supervised application that holds no store serves its scope's blobs to a
-/// peer through the door (cycle breaks P2 step 3): the provider's source is a
-/// `DoorBlobSource`, the verified bytes come from the resident's store, the
-/// fetching peer checks them against the hash, and the serving rules hold:
-/// retained hashes only, readers only, and revocation cuts it.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_application_without_the_store_serves_verified_streams_through_the_door() {
     use graphshell_door::blob_door::ChunkInterval;
@@ -271,14 +243,9 @@ async fn an_application_without_the_store_serves_verified_streams_through_the_do
     let scope = BlobScope::new(SCOPE);
     let mut app = connect(&endpoint, "blob-fixture").await.unwrap();
     app.bind_scope(SCOPE).await.unwrap();
-    // The serving session is its own, so a peer's download does not hold the
-    // custody calls.
     let source = DoorBlobSource::new(connect(&endpoint, "blob-fixture").await.unwrap());
     source.bind_scope(scope).await.unwrap();
 
-    // Bound before any put: binding a scope rebuilds serving custody from every
-    // durable lease (the restart rule), so a session bound later would retain
-    // the leased-only blob below.
     let mut direct = connect(&endpoint, "blob-fixture").await.unwrap();
     direct.bind_scope(SCOPE).await.unwrap();
 
@@ -319,7 +286,6 @@ async fn an_application_without_the_store_serves_verified_streams_through_the_do
     app.retain(SCOPE, small).await.unwrap();
     app.allow_reader(SCOPE, bob.local_peer_id().to_bytes()).await.unwrap();
 
-    // The peer fetches a multi-leaf blob and verifies it against its hash.
     bob_blobs
         .fetch_from(&bob, provider_id, BlobHash::from_bytes(hash))
         .await
@@ -329,7 +295,6 @@ async fn an_application_without_the_store_serves_verified_streams_through_the_do
         bytes
     );
 
-    // The verified read's ranges are honoured at the door itself.
     let bob_id = bob.local_peer_id().to_bytes();
     let mut whole = direct
         .bao_open(SCOPE, bob_id, hash, vec![ChunkInterval { start: 0, end: None }])
@@ -346,10 +311,8 @@ async fn an_application_without_the_store_serves_verified_streams_through_the_do
     }
     assert_eq!(got, whole.total_len());
     assert!(direct.bao_close(&partial).await.unwrap());
-    // Streams are sequential: a closed cursor is gone.
     assert!(direct.bao_next(&mut partial).await.is_err());
 
-    // Held under a lease but not retained: refused, at the door and on the wire.
     let refused = direct
         .bao_open(SCOPE, bob_id, leased_only, vec![ChunkInterval { start: 0, end: None }])
         .await
@@ -363,7 +326,6 @@ async fn an_application_without_the_store_serves_verified_streams_through_the_do
     );
     assert!(!bob_blobs.has(BlobHash::from_bytes(leased_only)).await.unwrap());
 
-    // A peer that is not a reader gets nothing.
     assert!(
         mallory_blobs
             .fetch_from(&mallory, provider_id, BlobHash::from_bytes(small))
@@ -372,7 +334,6 @@ async fn an_application_without_the_store_serves_verified_streams_through_the_do
     );
     assert!(!mallory_blobs.has(BlobHash::from_bytes(small)).await.unwrap());
 
-    // A scope the application does not own is not reachable at all.
     let mut intruder = connect(&endpoint, "blob-intruder").await.unwrap();
     assert!(
         intruder
@@ -381,14 +342,12 @@ async fn an_application_without_the_store_serves_verified_streams_through_the_do
             .is_err()
     );
 
-    // Taking the reader away cuts serving at once, without the child's help.
     app.deny_reader(SCOPE, bob_id).await.unwrap();
     let after_deny = transport::BlobStore::new();
     assert!(after_deny.fetch_from(&bob, provider_id, BlobHash::from_bytes(small)).await.is_err());
     assert!(!after_deny.has(BlobHash::from_bytes(small)).await.unwrap());
     app.allow_reader(SCOPE, bob_id).await.unwrap();
 
-    // Revocation cuts the session: the child's source answers nothing more.
     door.revoke("blob-fixture").await.unwrap();
     let after_revoke = transport::BlobStore::new();
     assert!(after_revoke.fetch_from(&bob, provider_id, BlobHash::from_bytes(small)).await.is_err());
@@ -401,10 +360,6 @@ async fn an_application_without_the_store_serves_verified_streams_through_the_do
     server.abort();
 }
 
-/// Removing an application's grant from the owner's settings cuts its blob
-/// custody now (cycle breaks P2 remainder): a stream a peer is part-way
-/// through reads no further chunk, the door refuses the application's next
-/// connection, serving authority is withdrawn and custody is kept.
 #[tokio::test(flavor = "multi_thread")]
 async fn removing_a_grant_while_a_peer_is_mid_fetch_refuses_the_next_chunk() {
     use graphshell_door::blob_door::ChunkInterval;
@@ -433,8 +388,6 @@ async fn removing_a_grant_while_a_peer_is_mid_fetch_refuses_the_next_chunk() {
     };
     let app_id = AppId::new("blob-fixture");
     let grant = grant_for(&app_id, &declaration, None);
-    // The owner's settings are where the grant lives; the resident installed
-    // it at start.
     let settings = temp.path().join("owner.json");
     OwnerSettings::update(&settings, |owner| {
         owner.applications = Some(vec![grant.clone()]);
@@ -470,10 +423,8 @@ async fn removing_a_grant_while_a_peer_is_mid_fetch_refuses_the_next_chunk() {
     let peer = [0x0b; 32];
     app.allow_reader(SCOPE, peer).await.unwrap();
 
-    // Nothing has changed in the settings: a reconcile cuts no one.
     assert!(watch.reconcile().await.unwrap().is_empty());
 
-    // The peer starts a verified stream and has its first piece.
     let mut stream = serving_session
         .bao_open(SCOPE, peer, hash, vec![ChunkInterval { start: 0, end: None }])
         .await
@@ -482,7 +433,6 @@ async fn removing_a_grant_while_a_peer_is_mid_fetch_refuses_the_next_chunk() {
     assert!(!first.is_empty());
     assert!((first.len() as u64) < stream.total_len(), "the stream is part-way through");
 
-    // The owner removes the grant. The next reconcile is the live path.
     OwnerSettings::update(&settings, |owner| {
         owner.applications = Some(Vec::new());
         Ok::<_, mere_resident::settings::OwnerSettingsError>(())
@@ -490,7 +440,6 @@ async fn removing_a_grant_while_a_peer_is_mid_fetch_refuses_the_next_chunk() {
     .unwrap();
     assert_eq!(watch.reconcile().await.unwrap(), vec![app_id.clone()]);
 
-    // The next chunk is refused, not at the next connection.
     assert!(
         serving_session.bao_next(&mut stream).await.is_err(),
         "the next chunk is refused once the grant is removed"
@@ -501,7 +450,6 @@ async fn removing_a_grant_while_a_peer_is_mid_fetch_refuses_the_next_chunk() {
         "serving authority is withdrawn"
     );
     assert!(connect(&endpoint, "blob-fixture").await.is_err(), "the door refuses it afresh");
-    // Custody is kept: the lease and the bytes are the resident's still.
     assert!(custody
         .blobs()
         .leased_hashes(scope)
@@ -509,10 +457,8 @@ async fn removing_a_grant_while_a_peer_is_mid_fetch_refuses_the_next_chunk() {
         .unwrap()
         .contains(&transport::BlobHash::from_bytes(hash)));
     assert_eq!(custody.blobs().get_bytes(transport::BlobHash::from_bytes(hash)).await.unwrap().len(), bytes.len());
-    // A second reconcile finds nothing more to cut.
     assert!(watch.reconcile().await.unwrap().is_empty());
 
-    // The owner grants it again: it opens the route and rebuilds serving.
     OwnerSettings::update(&settings, |owner| {
         owner.applications = Some(vec![grant.clone()]);
         Ok::<_, mere_resident::settings::OwnerSettingsError>(())

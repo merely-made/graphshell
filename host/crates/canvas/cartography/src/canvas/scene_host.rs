@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What every host does to open a graph on its saved scene and keep its
-//! arrangement placed: find the container's scene, restore it, and drive the
-//! arrangement each frame. Turnstone's main canvas and the mere view share it,
-//! so a graph looks the same wherever it is drawn.
-
 use kernel::graph::Graph;
 use pandect::{NodeFacetStore, SavedSceneV3};
 use uuid::Uuid;
@@ -18,7 +7,6 @@ use super::saved_scene::{SceneReadError, read_scene};
 pub use crate::saved_scene::scene_container;
 use crate::saved_scene::stored_scene;
 
-/// The saved scene on the container, read.
 pub fn find_scene(
     facets: &NodeFacetStore,
     graph: &Graph,
@@ -28,23 +16,15 @@ pub fn find_scene(
     stored_scene(facets, container).map(read_scene)
 }
 
-/// What opening a graph on its saved scene did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SceneOpened {
-    /// A scene was applied.
     pub applied: bool,
-    /// Its positions came from the scene, for the first frame to adopt.
     pub positions: bool,
-    /// Whether the scene saved physics paused; `None` with no scene.
     pub paused: Option<bool>,
-    /// Why a stored scene did not open; the graph opens on its defaults.
     pub refused: Option<String>,
 }
 
 impl Canvas {
-    /// Dress the graph the canvas holds with the saved scene in `facets`, on
-    /// `container` or the one container the store holds. A scene that does not
-    /// read or apply leaves the canvas on its defaults and says why.
     pub fn open_saved_scene(
         &mut self,
         facets: &NodeFacetStore,
@@ -75,10 +55,6 @@ impl Canvas {
         }
     }
 
-    /// The first frame after a restore adopts the saved, paused geometry as
-    /// its layout: it records the viewport that received it rather than
-    /// replacing it with a fresh projection. False when there is no
-    /// arrangement or physics runs.
     pub fn prime_restored_layout(&mut self, width: u32, height: u32) -> bool {
         let Some(id) = self.layout_strategy().map(str::to_owned) else {
             return false;
@@ -92,10 +68,6 @@ impl Canvas {
         true
     }
 
-    /// Place the graph by its arrangement for a `width` by `height` view when
-    /// its inputs changed (the recompute gate): the host measures each node's
-    /// footprint, the strategy places. True when it placed anything; a no-op
-    /// with no arrangement.
     pub fn drive_layout_strategy(&mut self, width: u32, height: u32) -> bool {
         let Some(id) = self.layout_strategy().map(str::to_owned) else {
             return false;
@@ -160,7 +132,6 @@ mod tests {
         assert_eq!(scene_container(&facets, &graph, None), Some(container));
         assert_eq!(scene_container(&facets, &graph, Some(container)), Some(container));
         assert_eq!(scene_container(&facets, &graph, Some(Uuid::from_u128(98))), None);
-        // Two candidates: name none rather than guess.
         write_saved_scene(&mut facets, Uuid::from_u128(98), &scene(&canvas, (1., 1.)));
         assert_eq!(scene_container(&facets, &graph, None), None);
     }

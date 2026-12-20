@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Process-local input versions. Counters alone can collide across sources
-//! and independently edited candidates. These keys are never persisted.
 use super::Graph;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -32,9 +24,6 @@ impl GraphInputKey {
     pub(super) fn advance(&mut self) {
         self.version = fresh();
     }
-    /// Clones retain their source; independently materialized graphs do not.
-    /// Equality additionally requires the same input version, including forks.
-    /// The source and version, for a key composed from several inputs.
     pub(crate) fn parts(self) -> (u64, u64) {
         (self.source, self.version)
     }

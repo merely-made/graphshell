@@ -1,11 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# SPDX-License-Identifier: MPL-2.0
-
-"""Regression tests for the all-feature contract graph."""
-
 from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
@@ -21,7 +13,7 @@ class ContractTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.checkout = Path(temp.name).resolve() / "renamed"
         self.checkout.mkdir()
-        (self.checkout / ".git").touch()  # Also covers a linked worktree.
+        (self.checkout / ".git").touch()
 
     def reject(self, package, reason):
         message = StringIO()

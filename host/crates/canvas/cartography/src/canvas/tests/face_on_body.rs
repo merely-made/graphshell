@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The face sits on its body at every zoom: the body read back from Livery
-//! by hit test, the face from the face layer's own rect. Without the gnode's
-//! top-left `transform-origin` the body drifts `(size/2)(1 - zoom)` off its
-//! anchor (physics catalog plan, 2026-10-04).
-
 use super::*;
 
 const ZOOMS: [f32; 6] = [1.0, 0.75, 0.5, 0.25, 0.1, 2.0];
@@ -87,8 +76,6 @@ fn a_click_on_the_drawn_body_picks_its_node_below_zoom_1() {
         let body = canvas.node_body_rect(key).expect("the body is drawn");
         let (cx, cy) = centre(body);
         let half = 0.5 * (body.2 - body.0);
-        // The centre and points across the body inside its inscribed circle
-        // (the pick is the node's circle, so the square's corners lie outside).
         for (u, v) in [
             (0.0, 0.0),
             (0.9, 0.0),
@@ -99,7 +86,6 @@ fn a_click_on_the_drawn_body_picks_its_node_below_zoom_1() {
             (-0.6, -0.6),
         ] {
             let (x, y) = (cx + u * half, cy + v * half);
-            // A bare click far from the node clears the selection first.
             canvas.pointer_down(PointerButton::Left, 5.0, 5.0);
             canvas.pointer_up(PointerButton::Left, 5.0, 5.0);
             assert!(

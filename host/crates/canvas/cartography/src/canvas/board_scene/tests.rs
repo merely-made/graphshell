@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::text::TITLE_SHEET;
 use super::*;
 use netrender::SceneOp;
@@ -35,7 +29,6 @@ fn rects(scene: &Scene) -> Vec<([f32; 4], [f32; 4])> {
         .collect()
 }
 
-/// The old page's fit: 50 px each side, hung 116 px down, 64 px below.
 fn page_fit() -> BoardFit {
     BoardFit::new(50.0, 50.0, 116.0, 64.0)
 }
@@ -44,8 +37,6 @@ fn page_fit() -> BoardFit {
 fn the_fit_centres_across_and_hangs_from_the_top() {
     let bounds = BoardRect::new(-140.0, -78.0, 560.0, 156.0);
     let transform = page_fit().transform(bounds, 1400.0, 900.0);
-    // The formula the old page drew with: (W - 100) / w, (H - 180) / h,
-    // never above 1; centred in W; hung at 116.
     let scale = ((1400.0_f32 - 100.0) / 560.0)
         .min((900.0 - 180.0) / 156.0)
         .min(1.0);
@@ -57,7 +48,6 @@ fn the_fit_centres_across_and_hangs_from_the_top() {
             116.0 + 78.0 * scale
         )
     );
-    // A board wider than the viewport shrinks to fit.
     let wide = page_fit().transform(BoardRect::new(0.0, 0.0, 2600.0, 100.0), 1400.0, 900.0);
     assert_eq!(wide.scale, 0.5);
 }
@@ -80,7 +70,6 @@ fn cards_are_drawn_where_the_board_holds_them_not_at_their_slots() {
         cards: vec![card("0", 0.0, 0.0), card("1", 140.0, 0.0)],
     };
     let mut board = PhysicsBoard::new();
-    // Before the board knows the cards, they are drawn at their slots.
     let before = rects(&scene_desc.paint(&board, 1400, 900, page_fit()));
     let transform = page_fit().transform(scene_desc.frame(), 1400.0, 900.0);
     let (cx, cy) = transform.to_viewport((140.0, 0.0));
@@ -100,7 +89,6 @@ fn cards_are_drawn_where_the_board_holds_them_not_at_their_slots() {
     assert!(((body[0] + body[2]) / 2.0 - hx).abs() < 0.01);
     assert!(((body[1] + body[3]) / 2.0 - hy).abs() < 0.01);
     assert!((board.position("1").unwrap().0 - 300.0).abs() < 1.0);
-    // The slot is untouched: the score is read, never written.
     assert_eq!(scene_desc.cards[1].slot, (140.0, 0.0));
 }
 
@@ -116,7 +104,6 @@ fn held_cards_get_an_edge_and_the_lead_its_tone() {
         cards: vec![lead, card("1", 0.0, 400.0)],
     };
     let drawn = rects(&scene_desc.paint(&PhysicsBoard::new(), 1400, 900, page_fit()));
-    // Ground, then held edge + shadow + lead body, then shadow + body.
     let colors: Vec<_> = drawn.iter().map(|(_, color)| *color).collect();
     assert_eq!(
         colors,
@@ -177,7 +164,6 @@ fn overlap_counts_shared_area_not_touching_edges() {
         ..BoardScene::default()
     };
     assert_eq!(overlapping.overlaps(&board), 1);
-    // A point has no extent to share.
     let mut point = card("p", 0.0, 0.0);
     point.footprint = BoardFootprint::from(&sceno::Footprint::Point);
     let with_point = BoardScene {
@@ -207,8 +193,6 @@ fn footprints_convert_from_sceno() {
     );
 }
 
-/// The live board's bounds cover the cards' centres only. Framed by those
-/// alone, a card centred on the top edge hangs half outside the margin.
 #[test]
 fn the_fit_frames_the_cards_edges_so_the_top_margin_holds() {
     let mut first = card("0", 0.0, 0.0);
@@ -238,8 +222,6 @@ fn the_fit_frames_the_cards_edges_so_the_top_margin_holds() {
         "both cards start at the top margin: {rects:?}"
     );
     assert_eq!(rects[1].1, "Card 1");
-    // Framing the bounds alone, as the old page does, the cards cross the
-    // top margin by half their height.
     let old = scene_desc.card_rects(&PhysicsBoard::new(), 982, 627, fit.framing_bounds());
     assert!(
         old.iter()
@@ -271,7 +253,6 @@ fn titled_paint_sets_each_title_and_untitled_paint_sets_none() {
         .paint_titled(&board, 800, 400, page_fit(), &mut text)
         .unwrap();
     assert!(glyphs(&titled) >= 2, "one run per title at least");
-    // The rectangles underneath are the same ones.
     let rect_count = |scene: &Scene| {
         scene
             .ops
@@ -280,7 +261,6 @@ fn titled_paint_sets_each_title_and_untitled_paint_sets_none() {
             .count()
     };
     assert_eq!(rect_count(&titled), rect_count(&plain));
-    // No titles, no text layer.
     let mut nameless = scene_desc.clone();
     for card in &mut nameless.cards {
         card.title.clear();
@@ -457,7 +437,6 @@ fn font_roles_ride_the_root_and_default_leaves_the_sheet_alone() {
     assert!(rooted.ends_with(TITLE_SHEET));
     text.set_font_roles("");
     assert_eq!(text.rooted(TITLE_SHEET), TITLE_SHEET);
-    // A title is a root of its own document, so the declaration reaches it.
     let card = [("0".into(), "t".into(), BoardRect::new(0.0, 0.0, 80.0, 16.0))];
     let probe = ".board-title { position: absolute; color: var(--probe, #00ff00); }";
     let paint = |text: &mut BoardText| {
@@ -471,9 +450,6 @@ fn font_roles_ride_the_root_and_default_leaves_the_sheet_alone() {
     assert_ne!(paint(&mut text), before);
 }
 
-/// A title is one non-wrapping line, centred in its card. Livery ignored
-/// `text-align` on a nowrap line until genet `6fca091dc26`, and the titles
-/// sat at the card's left padding.
 #[test]
 fn titles_are_centred_in_their_cards() {
     let scene_desc = BoardScene {
@@ -508,8 +484,6 @@ fn titles_are_centred_in_their_cards() {
         assert!(!xs.is_empty(), "card {id} has its title's glyphs");
         let first = xs.iter().copied().fold(f32::INFINITY, f32::min);
         let last = xs.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-        // The last origin stops one advance short of the text's end, so
-        // the right gap reads up to one glyph wider than the left.
         let left_gap = first - rect.x;
         let right_gap = rect.x + rect.width - last;
         assert!(

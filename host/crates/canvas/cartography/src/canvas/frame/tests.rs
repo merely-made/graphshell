@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::canvas::{Canvas, DerivedFacePalette, Face};
 use euclid::default::Point2D;
 use kernel::graph::Graph;
@@ -33,12 +27,9 @@ fn has_shape_fill(scene: &netrender::Scene, fill: [f32; 4]) -> bool {
         .any(|shape| shape.fill_color == Some(fill))
 }
 
-/// A node carrying favicon RGBA emits an image op over its on-screen tile, so the
-/// host rasterizes a real favicon on the square. (Favicon-on-tile.)
 #[test]
 fn favicon_node_emits_an_image_op() {
     let (mut graph, key) = graph_with_one_node("https://ex.test/");
-    // The node carries a reference; the host registers the decoded pixels.
     let favicon = kernel::types::ImageRef::new([42u8; 32], 2, 2);
     assert!(graph.set_node_image(key, kernel::types::ImageRole::Favicon, favicon));
     let mut canvas = Canvas::with_graph(graph);
@@ -72,7 +63,6 @@ fn visible_cache_miss_requests_the_image_once() {
     );
 }
 
-/// Without a favicon, the default is a vector face rather than an image.
 #[test]
 fn node_without_favicon_emits_a_derived_path() {
     let (graph, _key) = graph_with_one_node("mere://note/one");
@@ -117,8 +107,6 @@ fn palette_swap_recolors_the_cached_face_without_rederiving() {
     );
 }
 
-/// A scene prop carrying a *registered* sprite handle paints as a textured billboard, so the
-/// frame emits an image op over the prop. (Scene-prop sprites.)
 #[test]
 fn registered_sprite_scene_prop_emits_an_image_op() {
     let (graph, _key) = graph_with_one_node("https://ex.test/");
@@ -142,8 +130,6 @@ fn registered_sprite_scene_prop_emits_an_image_op() {
     );
 }
 
-/// A scene prop whose sprite handle is *not* registered falls back to the abstract polygon, so
-/// no image op is emitted. (Scene-prop sprites.)
 #[test]
 fn unregistered_sprite_scene_prop_emits_no_image_op() {
     let (graph, _key) = graph_with_one_node("https://ex.test/");
@@ -167,13 +153,10 @@ fn unregistered_sprite_scene_prop_emits_no_image_op() {
     );
 }
 
-/// The Game of Life ambient backdrop keeps the canvas redrawing (so it animates) while loaded,
-/// and parks again once cleared. (Physics scenes P5.)
 #[test]
 fn game_of_life_backdrop_keeps_redrawing_until_cleared() {
     let (graph, _key) = graph_with_one_node("https://ex.test/");
     let mut canvas = Canvas::with_graph(graph);
-    // Settle the graph so the only thing that could request a redraw is the ambient sim.
     for _ in 0..400 {
         let _ = canvas.frame(800, 600);
     }
@@ -195,8 +178,6 @@ fn game_of_life_backdrop_keeps_redrawing_until_cleared() {
     );
 }
 
-/// The fallback underlay's Identity arrangement is built once per node set,
-/// not once per frame, and rebuilt when a node joins.
 #[test]
 fn the_identity_arrangement_is_kept_until_the_node_set_changes() {
     let (graph, _) = graph_with_one_node("https://ex.test/");

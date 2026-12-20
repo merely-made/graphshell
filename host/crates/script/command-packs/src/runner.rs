@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Registration and run of pack commands (command packs CP2).
-
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
@@ -18,8 +10,6 @@ use script_didge::{Budget, CommandLimits, DEFAULT_MAX_OPS, collect_invocations_w
 
 use crate::CommandContext;
 
-/// What bounds one run: the script's fuel and the batch's retention limits.
-/// The heap ceiling is didgeridoo's own (16 MiB).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PackLimits {
     pub budget: Budget,
@@ -35,18 +25,11 @@ impl Default for PackLimits {
     }
 }
 
-/// Why a run produced no invocations. A refusal voids the whole batch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// No registered pack command has this id.
     UnknownCommand { id: String },
-    /// The command's source file could not be read.
     SourceUnreadable { id: String, why: String },
-    /// The script failed, ran out of fuel or heap, or had a request refused
-    /// by the host's offered set.
     Script { id: String, why: String },
-    /// An invocation neither named by id nor covered by its effect class in
-    /// the pack's grants. `class` is the host's declaration.
     NotGranted {
         pack: String,
         id: String,
@@ -70,20 +53,16 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-/// A registered command: where its source lives and what its pack may do.
 #[derive(Clone)]
 struct Entry {
     pack: String,
     root: PathBuf,
     source: String,
-    /// Palettes the command appears on; empty is every target.
     targets: Vec<String>,
-    /// The text admitted with a conformant pack (D10); `None` reads live.
     pinned: Option<String>,
     grants: Grants,
 }
 
-/// Registers packs into a host's `CommandSet` and runs their commands.
 pub struct PackRunner {
     commands: Arc<Mutex<CommandSet>>,
     schema: String,
@@ -96,8 +75,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl PackRunner {
-    /// A runner over the host's `commands`; `schema` names the argument schema
-    /// of the invocations it collects.
     pub fn new(commands: Arc<Mutex<CommandSet>>, schema: impl Into<String>) -> Self {
         Self {
             commands,
@@ -112,8 +89,6 @@ impl PackRunner {
         self
     }
 
-    /// Register `pack`'s commands after removing `old_ids`, under one lock
-    /// pair. A conflict leaves everything as it was.
     fn replace_locked(
         &self,
         old_ids: &[String],
@@ -140,8 +115,6 @@ impl PackRunner {
         Ok(done)
     }
 
-    /// The pack commands listed on `target` (D13, D14): those naming it in
-    /// `targets`, and those naming none.
     pub fn commands_for(&self, target: &str) -> Vec<Command> {
         let commands = lock(&self.commands);
         let entries = lock(&self.entries);
@@ -152,16 +125,6 @@ impl PackRunner {
             .collect()
     }
 
-    /// Run the pack command `command_id` over `context`.
-    ///
-    /// A conformant pack runs the sources it was admitted with until it is
-    /// reloaded; a dev-mode pack's source is read at each run (D10). Each invocation is checked
-    /// against the pack's grants by its id, or by the effect class the host
-    /// declared for it, never one the script names.
-    ///
-    /// # Errors
-    ///
-    /// A [`Refusal`] voids the batch; none of its invocations are returned.
     pub fn run(
         &self,
         command_id: &str,
@@ -171,20 +134,12 @@ impl PackRunner {
             .map(|(invocations, _)| invocations)
     }
 
-    /// The pack that registered command `command_id`.
     pub fn pack_of(&self, command_id: &str) -> Option<String> {
         lock(&self.entries)
             .get(command_id)
             .map(|entry| entry.pack.clone())
     }
 
-    /// [`run`](Self::run), also returning the source text that ran: the
-    /// admitted text for a conformant pack, the text read for this run in dev
-    /// mode. A host records it (or its hash) as the run's provenance.
-    ///
-    /// # Errors
-    ///
-    /// As [`run`](Self::run).
     pub fn run_with_source(
         &self,
         command_id: &str,
@@ -215,8 +170,6 @@ impl PackRunner {
         )
         .map_err(|why| Refusal::Script { id, why })?;
         for invocation in &invocations {
-            // The class is the host's declaration; an id the host no longer
-            // offers is refused rather than trusted at its script's word.
             let declared = offered.get(&invocation.id);
             let class = declared.map_or(invocation.effect, |declared| declared.effect);
             let granted = declared.is_some()
@@ -234,7 +187,6 @@ impl PackRunner {
     }
 }
 
-/// The commands `pack` contributes, each with its run entry.
 fn pack_commands(pack: &AdmittedPack) -> Vec<(Command, Entry)> {
     let mod_id = &pack.manifest.mod_id;
     let mut out = Vec::new();
@@ -278,7 +230,6 @@ impl LuaPackRuntime for PackRunner {
     fn unregister(&self, command_id: &str) -> Result<(), String> {
         let mut commands = lock(&self.commands);
         let mut entries = lock(&self.entries);
-        // Only ids this runner registered, never a host command.
         if entries.remove(command_id).is_some() {
             commands.unregister(command_id);
         }

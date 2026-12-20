@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Opt-in two-machine D31 gate. Build the mere-resident lib tests with
-//! `--features test-fixtures --no-run` at the same source and resolved note
-//! on both machines. A controller starts this one ignored test on each
-//! native runner with `--ignored --exact --nocapture`. It sets
-//! `MERE_REVIEW_FLEET_ROLE` (owner, reader, or reopen),
-//! `MERE_REVIEW_FLEET_ROOT` (a new absolute directory per peer), and
-//! `MERE_REVIEW_FLEET_BIND` (its own private IPv4 address), and
-//! `MERE_REVIEW_FLEET_PEER` (the other peer's private IPv4 address).
-//! Each stdin line is a JSON control frame. Forward the marked stdout
-//! frames as described below. Use disposable keys supplied only on stdin.
-//! The controller forwards no petition, decision, receipt, or data epoch.
-//! First starts use Murm's explicit LAN-only mode. The offline restart
-//! binds loopback with the same reader's persisted stores and no live owner.
-
 use super::super::*;
 use crate::door::app_broker::AppEndpointCatalog;
 use crate::sync::{
@@ -85,9 +68,6 @@ fn receive<T: DeserializeOwned>() -> T {
     serde_json::from_str(&line).expect("controller frame")
 }
 
-// A process-independent test substitute for the OS-held wallet key.
-// Each peer gets an independently generated key. The controller resupplies
-// only the reader's key on restart; no wallet files pass between machines.
 struct FixtureKek(Zeroizing<[u8; 32]>);
 
 impl OsKekStore for FixtureKek {
@@ -150,8 +130,6 @@ fn enrol(
 ) {
     let own = device.documents().unwrap().persona;
     send("persona", &own);
-    // Pass the reader's persona frame to the owner; pass the resulting
-    // combined signed persona document to the reader.
     let other: String = receive();
     let merged = if role == Role::Owner {
         let left = PersonaDocument::parse_signed(&own).unwrap();
@@ -376,9 +354,6 @@ async fn run_review(role: Role, graph: [u8; 32], local: Actor, door: &mut Door) 
         .await;
     let receipt = applied(&accepted);
     if role == Role::Owner {
-        // Let the controller release the owner only after the reader's
-        // negative acknowledgement check. The reader will observe this ack
-        // over the carrier, not by taking the owner process's stdout.
         assert_eq!(receive::<String>(), "acknowledge");
         let edit = accepted.proposal().draft_edit().unwrap();
         assert_eq!(edit.owner, local);
@@ -452,7 +427,6 @@ async fn paired_review_physical_peer() {
     if role != Role::Reopen {
         enrol(role, &start, &wallet, &custody, &device);
     }
-    // Wait for the owner's public ticket only on first start of the reader.
     let peer_tickets = if role == Role::Reader {
         vec![receive::<String>()]
     } else {

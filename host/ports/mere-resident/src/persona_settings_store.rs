@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Per-persona UI settings — persona-scoped configuration the shell's UI reads and
-//! writes, distinct from the session/dataspace [`settings_store`](crate::settings_store)
-//! sidecar and the application/device stores.
-//!
-//! Path: `<data_root>/personas/<persona_id>/settings/ui.json`, under the same
-//! `personas/<id>/` root the engine-profile boundary uses (so a persona's engine UDFs,
-//! vault, and UI config sit together). v0 has a single
-//! [`default_persona`](pandect::PersonaId); v1 swaps in the active persona id and
-//! the rest of this module is unchanged.
-//!
-//! First field: the configurable context menu's command list (command registry P4). Fields
-//! are `Option` / defaulted so a missing or partial file degrades to "host default" rather
-//! than empty UI — the host supplies the default menu when `menu_actions` is `None`.
-
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -28,55 +8,24 @@ use incipit_session::memory_levels::EvictionPolicy;
 use sporran::PERSONAS_DIR;
 use pandect::PersonaId;
 
-/// Subdirectory under a persona holding persona settings.
 pub const PERSONA_SETTINGS_DIR: &str = "settings";
 
-/// The persona UI settings file under [`PERSONA_SETTINGS_DIR`].
 pub const PERSONA_UI_FILENAME: &str = "ui.json";
 
-/// Per-persona UI configuration. Each field is optional / defaulted so an absent or older
-/// file still parses and falls back to the host's defaults.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PersonaSettings {
-    /// scope=persona; movement=persona-synced opt-in; mutability=live;
-    /// security=ordinary. The context menu's command ids, in order — the user's curated menu
-    /// (command registry P4). `None` = the host's default menu; `Some(list)` = this persona's
-    /// curation. Each id is a registry id (a `Command` verb or a context-action id).
     #[serde(default)]
     pub menu_actions: Option<Vec<String>>,
-    /// scope=persona; movement=persona-synced opt-in; mutability=live;
-    /// security=ordinary. How many times each registry command has been invoked — the frequency
-    /// signal behind the context menu's auto-suggestions (command registry S3). Keyed by registry
-    /// id (a `Command` verb or a context-action id), a `BTreeMap` for deterministic on-disk order.
-    /// Empty until the first command runs.
     #[serde(default)]
     pub command_usage: std::collections::BTreeMap<String, u32>,
-    /// scope=persona; movement=persona-synced opt-in; mutability=live;
-    /// security=ordinary. The short-term memory eviction policy (the Alembic Recent header's
-    /// editable control, B4). Absent / older file falls back to the host default (`KeepDays(30)`).
     #[serde(default)]
     pub eviction_policy: EvictionPolicy,
-    /// scope=persona; movement=local-only; mutability=live; security=ordinary. Runtime
-    /// bookkeeping riding in the persona settings file: the launch counter. The boot owner
-    /// calls [`record_launch`] once per process per persona, which increments it and saves it
-    /// back immediately; a crash between increment and save just under-counts by one launch,
-    /// never duplicates a count. Every host that opens one of the persona's sessions installs
-    /// that value with `MereHost::with_launch`, so each navigated node's
-    /// [`PersistedNode::last_session_visited`](kernel::persistence::PersistedNode::last_session_visited)
-    /// carries it. `0` is reserved for "never stamped" and the first real launch is `1`.
-    /// (Alembic B5 — by-sessions eviction.)
     #[serde(default)]
     pub session_count: u64,
-    /// scope=persona; movement=persona-synced opt-in; mutability=restart-required;
-    /// security=ordinary. Minutes without a recorded traversal that end a browsing session
-    /// (mere:engine-split D200, D202), apart from the launch counter above. Absent / older file
-    /// falls back to 30. Read with the launch count and installed into every host the persona's
-    /// boot owner opens with `MereHost::with_browsing_idle_gap_ms`.
     #[serde(default = "default_browsing_idle_gap_minutes")]
     pub browsing_idle_gap_minutes: u64,
 }
 
-/// The browsing idle gap a persona starts with (D200): 30 minutes.
 pub const DEFAULT_BROWSING_IDLE_GAP_MINUTES: u64 = 30;
 
 fn default_browsing_idle_gap_minutes() -> u64 {
@@ -96,13 +45,11 @@ impl Default for PersonaSettings {
 }
 
 impl PersonaSettings {
-    /// The browsing idle gap in milliseconds, as the graph takes it.
     pub fn browsing_idle_gap_ms(&self) -> u64 {
         self.browsing_idle_gap_minutes.saturating_mul(60_000)
     }
 }
 
-/// The `<data_root>/personas/<id>/settings/` directory for `persona`. Pure.
 pub fn persona_settings_dir(data_root: &Path, persona: PersonaId) -> PathBuf {
     data_root
         .join(PERSONAS_DIR)
@@ -110,14 +57,10 @@ pub fn persona_settings_dir(data_root: &Path, persona: PersonaId) -> PathBuf {
         .join(PERSONA_SETTINGS_DIR)
 }
 
-/// The `ui.json` path for `persona`. Pure — callers can use it for an existence check.
 pub fn persona_settings_path(data_root: &Path, persona: PersonaId) -> PathBuf {
     persona_settings_dir(data_root, persona).join(PERSONA_UI_FILENAME)
 }
 
-/// The slot key of `persona`'s `ui.json` in a backend rooted at the data root: the relative form
-/// of [`persona_settings_path`], so a directory backend opened there reads and writes the same
-/// file the path-based functions do.
 fn persona_settings_key(persona: PersonaId) -> String {
     format!(
         "{PERSONAS_DIR}/{}/{PERSONA_SETTINGS_DIR}/{PERSONA_UI_FILENAME}",
@@ -125,11 +68,6 @@ fn persona_settings_key(persona: PersonaId) -> String {
     )
 }
 
-/// Count one launch for `persona`: read its settings from `slots` (a backend rooted at the data
-/// root; defaults when none are stored yet), add one to
-/// [`session_count`](PersonaSettings::session_count), store them and return the new count. The
-/// boot owner calls this once per process per persona. A malformed record is an error, not a
-/// silent reset of the user's settings.
 pub async fn record_launch<B: Backend>(
     slots: &JsonSlots<B>,
     persona: PersonaId,
@@ -137,8 +75,6 @@ pub async fn record_launch<B: Backend>(
     Ok(record_launch_settings(slots, persona).await?.session_count)
 }
 
-/// [`record_launch`], returning the settings it stored, so the boot owner reads the launch
-/// count and the browsing idle gap in one pass.
 pub async fn record_launch_settings<B: Backend>(
     slots: &JsonSlots<B>,
     persona: PersonaId,
@@ -152,9 +88,6 @@ pub async fn record_launch_settings<B: Backend>(
     Ok(settings)
 }
 
-/// Load this persona's UI settings, or `None` when the file does not exist yet (a fresh
-/// persona). A malformed file is an error, not a silent reset — the caller decides whether to
-/// fall back to defaults.
 pub fn load_persona_settings(
     data_root: &Path,
     persona: PersonaId,
@@ -171,8 +104,6 @@ pub fn load_persona_settings(
     }
 }
 
-/// Serialise `settings` to pretty JSON and replace it through the shared writer at the
-/// persona's `ui.json`, creating the persona settings directory if needed.
 pub fn save_persona_settings(
     data_root: &Path,
     persona: PersonaId,

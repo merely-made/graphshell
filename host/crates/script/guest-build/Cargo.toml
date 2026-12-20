@@ -1,5 +1,3 @@
-# What every guest host's build script does: place the `mere:script` WIT where the bindgen
-# macros read it, and build the host's fixture guests against this checkout's contract crates.
 [package]
 name = "guest-build"
 version = "0.0.1"

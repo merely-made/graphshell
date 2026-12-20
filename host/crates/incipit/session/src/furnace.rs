@@ -1,27 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The furnace's graph passes: forgetting and consolidation over a mere.
-//!
-//! Moved from Athanor 2026-10-31 (distillery-extraction D12): these passes read
-//! and write a mere's graph, codicils and content store, so they stay with the
-//! graph when Distillery leaves Mere. Athanor keeps the workshop.
-//!
-//! The forgetting pass proposes which short-term cached content to evict and
-//! applies an accepted proposal by dropping that content. It honours eidetic
-//! **R0**: the `propose_*` half is pure (reads a snapshot, mutates nothing), and
-//! the `apply_*` half drops only short-term **cached content** (`content_store`
-//! blobs), never graph truth and never codicils.
-//!
-//! Consolidation relates graph codicils that are successive versions of the same
-//! material (significant URL overlap) but carry no lineage link yet. Composing is
-//! the only way eidetic links two saved manifests, so `apply_consolidation` reuses
-//! [`graph_codicil::compose_graph_codicils`], which is content-addressed: re-linking
-//! an already-consolidated pair is a no-op.
-
 use std::collections::{HashMap, HashSet};
 
 use eidetic::{ManifestId, ProvenanceOrigin, Result, Store, Timestamp};
@@ -30,35 +6,16 @@ use kernel::persistence::GraphSnapshot;
 use kernel::types::ImageRole;
 
 use crate::memory_levels::{EvictionPolicy, evictable_short_term};
-// The retention halves moved to `eidetic::memory` (engine split D45); their
-// names stay here for callers.
 use crate::graph_codicil::{self, RedactionPolicy};
 use crate::image_store;
 pub use eidetic::memory::{
     ForgetProposal, RetirementProposal, apply_forgetting, apply_retirement, propose_retirement,
 };
 
-/// How many of the most-recently-created codicils a consolidation pass considers.
-/// Bounds the pairwise scan (thaw is per-candidate, comparison is per-pair) as the
-/// store grows; revisit if codicils get numerous enough for this to matter (like B6).
 const CONSOLIDATION_CANDIDATE_CAP: usize = 50;
 
-/// The minimum URL-overlap fraction (of the smaller codicil's url set) for a pair to
-/// count as "the same material" rather than coincidental overlap (e.g. two unrelated
-/// sessions that both visited one common site). A first-cut heuristic; tune once
-/// real consolidation proposals can be eyeballed.
 const SAME_MATERIAL_OVERLAP: f64 = 0.5;
 
-/// Propose forgetting: the urls of the short-term nodes `policy` would evict as of
-/// `now_ms` / `current_session`, given per-node last-visit timing (`last_visit_ms`,
-/// keyed by `node_id`, supplied by the host from the graph's navigation history) for
-/// the by-time policies, or each node's own `last_session_visited` stamp for
-/// [`KeepSessions`](EvictionPolicy::KeepSessions).
-///
-/// Pure: it reads `snapshot` and mutates nothing (R0). The eviction decision is
-/// [`evictable_short_term`](crate::memory_levels::evictable_short_term) (short-term
-/// only, dated-and-stale only, promoted exempt); this maps the evictable node ids to
-/// their urls, since cached content is url-keyed.
 pub fn propose_forgetting(
     graph: &Graph,
     last_visit_ms: &HashMap<String, u64>,
@@ -79,11 +36,6 @@ pub fn propose_forgetting(
     ForgetProposal { urls }
 }
 
-/// Stored image blobs not named by any live node.
-///
-/// This is a mark/sweep proposal rather than a per-node deletion: image blobs
-/// are content-addressed and shared, so one node dropping a reference cannot
-/// decide that the blob itself is dead.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImageGcProposal {
     pub hexes: Vec<String>,
@@ -108,8 +60,6 @@ fn referenced_image_hexes(snapshot: &GraphSnapshot) -> HashSet<String> {
         .collect()
 }
 
-/// Diff the image store's inventory against every live node reference. Pure:
-/// the caller supplies the inventory and this mutates neither graph nor store.
 pub fn propose_image_gc(
     snapshot: &GraphSnapshot,
     stored_hexes: impl IntoIterator<Item = String>,
@@ -124,8 +74,6 @@ pub fn propose_image_gc(
     ImageGcProposal { hexes }
 }
 
-/// Apply an accepted image-GC proposal, re-checking the current snapshot
-/// before each delete so a reference added after proposal creation wins.
 pub async fn apply_image_gc(
     store: &mut dyn Store,
     snapshot: &GraphSnapshot,
@@ -141,9 +89,6 @@ pub async fn apply_image_gc(
     Ok(dropped)
 }
 
-/// A role-specific reference Athanor proposes forgetting from a stale
-/// short-term node. The digest is included so apply can refuse a stale
-/// proposal after a newer capture replaces the role.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImageReferenceDrop {
     pub node_id: String,
@@ -156,10 +101,6 @@ pub struct ImageReferenceForgetProposal {
     pub drops: Vec<ImageReferenceDrop>,
 }
 
-/// Propose disposable image references for the same stale short-term nodes as
-/// ordinary content forgetting. Favicons are re-fetchable; preview/snapshot
-/// roles are retained because they may be the only offline representation.
-/// Promoted nodes never enter `evictable_short_term`.
 pub fn propose_image_reference_forgetting(
     graph: &Graph,
     last_visit_ms: &HashMap<String, u64>,
@@ -188,9 +129,6 @@ pub fn propose_image_reference_forgetting(
     ImageReferenceForgetProposal { drops }
 }
 
-/// Apply role-specific reference forgetting to a snapshot before it
-/// materializes, re-checking both role and digest. Returns references removed.
-/// The now-unreferenced blob is reclaimed by the separate GC pass.
 pub fn apply_image_reference_forgetting(
     snapshot: &mut GraphSnapshot,
     proposal: &ImageReferenceForgetProposal,
@@ -216,16 +154,8 @@ pub fn apply_image_reference_forgetting(
     dropped
 }
 
-/// A proposal to consolidate: pairs of graph codicils that look like successive
-/// versions of the same material but carry no lineage link yet.
-///
-/// Athanor emits this; the host decides whether to apply it (the R0 propose/apply
-/// split). Applying a pair composes it (the only linking mechanism eidetic offers),
-/// so `apply_consolidation` names it explicitly rather than leaving it implicit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConsolidationProposal {
-    /// Each pair to relate. Composing a pair links them: the new codicil's
-    /// `upstream` names both.
     pub pairs: Vec<(ManifestId, ManifestId)>,
 }
 
@@ -239,16 +169,6 @@ impl ConsolidationProposal {
     }
 }
 
-/// Propose consolidation: pairs of graph codicils whose node-url sets overlap enough
-/// to be "the same material" at different points in time, and that no existing
-/// codicil already relates (no manifest's `upstream` already names both).
-///
-/// Reads the store — lists manifests (cheap; `provenance.upstream` rides on the
-/// manifest, no thaw needed to check existing links) and thaws each of the newest
-/// [`CONSOLIDATION_CANDIDATE_CAP`] *originally-generated* codicils once to compare url
-/// sets — but writes nothing (R0). Only `Generated`-origin codicils are candidates:
-/// composing a `Derived` (already-consolidated) codicil into another would keep
-/// re-merging composites rather than relating fresh version chains.
 pub async fn propose_consolidation(store: &mut dyn Store) -> Result<ConsolidationProposal> {
     let mut manifests = graph_codicil::list_graph_codicils(store).await?;
     manifests.sort_by_key(|m| std::cmp::Reverse(m.created_at.0));
@@ -296,10 +216,6 @@ pub async fn propose_consolidation(store: &mut dyn Store) -> Result<Consolidatio
     Ok(ConsolidationProposal { pairs })
 }
 
-/// Apply a consolidation proposal: compose each pair, linking them (R0: an accepted
-/// proposal the host hands back). Returns how many pairs composed successfully —
-/// genuine feedback, never a placebo, even though a pair already consolidated on a
-/// prior pass re-composes to the same content-addressed id at no real cost.
 pub async fn apply_consolidation(
     store: &mut dyn Store,
     proposal: &ConsolidationProposal,
@@ -327,8 +243,6 @@ mod tests {
 
     const DAY_MS: u64 = 86_400_000;
 
-    /// A graph with three test nodes (stale / fresh / kept), built through
-    /// the real graph API so node ids and urls are valid. "kept" is tagged (long-term).
     fn sample_graph() -> Graph {
         let mut graph = Graph::new();
         graph.add_node("https://stale.example/".to_string(), Point2D::new(0.0, 0.0));
@@ -353,9 +267,9 @@ mod tests {
         let now = 100 * DAY_MS;
         let graph = sample_graph();
         let mut times = HashMap::new();
-        times.insert(id_of(&graph, "stale"), now - 60 * DAY_MS); // stale -> propose
-        times.insert(id_of(&graph, "fresh"), now - 2 * DAY_MS); // fresh -> keep
-        times.insert(id_of(&graph, "kept"), now - 90 * DAY_MS); // stale but tagged -> exempt
+        times.insert(id_of(&graph, "stale"), now - 60 * DAY_MS);
+        times.insert(id_of(&graph, "fresh"), now - 2 * DAY_MS);
+        times.insert(id_of(&graph, "kept"), now - 90 * DAY_MS);
 
         let proposal = propose_forgetting(&graph, &times, EvictionPolicy::KeepDays(30), now, 0);
         assert_eq!(proposal.len(), 1, "only the stale short-term node");
@@ -398,8 +312,6 @@ mod tests {
         assert!(proposal.urls[0].contains("stale"));
     }
 
-    // The in-memory test store is muniment's (2026-07-12): the
-    // hand-rolled one was the same map behind the same seam.
     use muniment::MemoryBackend as MemStore;
 
     #[test]
@@ -427,7 +339,6 @@ mod tests {
             assert!(proposal.hexes.contains(&orphan.hex()));
             assert!(proposal.hexes.contains(&raced.hex()));
 
-            // A reference that appears after proposal creation wins at apply.
             snapshot.nodes[1].images.insert(ImageRole::Preview, raced);
             assert_eq!(
                 apply_image_gc(&mut store, &snapshot, &proposal)
@@ -524,7 +435,6 @@ mod tests {
         );
     }
 
-    /// Save a graph codicil over exactly `urls`, oldest-first by node insertion.
     async fn save_codicil(store: &mut MemStore, urls: &[&str], at_ms: u64) -> ManifestId {
         let mut graph = Graph::new();
         for (i, url) in urls.iter().enumerate() {
@@ -546,7 +456,7 @@ mod tests {
             let mut store = MemStore::default();
             let a = save_codicil(&mut store, &["https://x.example", "https://y.example"], 1).await;
             let b = save_codicil(&mut store, &["https://y.example", "https://z.example"], 2).await;
-            save_codicil(&mut store, &["https://q.example"], 3).await; // unrelated
+            save_codicil(&mut store, &["https://q.example"], 3).await;
 
             let proposal = propose_consolidation(&mut store).await.expect("propose");
             assert_eq!(proposal.len(), 1, "only the overlapping pair is proposed");
@@ -562,8 +472,6 @@ mod tests {
     fn propose_consolidation_ignores_low_overlap_pairs() {
         pollster::block_on(async {
             let mut store = MemStore::default();
-            // a and b both have 4 urls, sharing only 1 -> 1/4 = 0.25 of the smaller
-            // (here, either) set, below the 0.5 threshold.
             save_codicil(
                 &mut store,
                 &[
@@ -640,9 +548,6 @@ mod tests {
                 .await
                 .expect("apply");
 
-            // The two source codicils are still Generated (compose never mutates its
-            // sources) and still overlap exactly as before, but a linking codicil
-            // now names both -- a second pass must not re-propose them.
             let second = propose_consolidation(&mut store)
                 .await
                 .expect("propose again");

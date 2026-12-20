@@ -1,32 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Receipt-only live Distillery Chronicle host.
-//!
-//! This binary is intentionally separate from `djinn`: it creates a temporary
-//! Personae vault, composes a real `DjinnResident`, posts one real
-//! `mesh.blake3/v1` job, pauses after its first authority fold, and serves the
-//! resident-owned `distillery.chronicle` observer through Graphshell's WebRTC
-//! door. It is a headed receipt host,
-//! not a production deployment path. In particular, its invitation and
-//! release reference live only for this process and are generated for the
-//! receipt run.
-//!
-//! Run:
-//!
-//! ```text
-//! cargo run -p djinn --features distillery-chronicle-receipt-host --bin \
-//!     distillery_chronicle_receipt_host -- --bind 192.168.4.36 \
-//!     --advertise 192.168.4.36
-//! ```
-//!
-//! Paste the printed invite fragment into the Distillery Chronicle page and
-//! point its signaling URL at the printed `/offer` endpoint. The browser
-//! should see one `Job ...` card at a revision greater than one.
-
 use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -318,8 +289,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await
         .map_err(|error| format!("post receipt job: {error}"))?;
 
-    // The works task owns the mutable resident lane. It folds the post through
-    // the actual authority and advances the observer retained beside it.
     let stop = Arc::new(Notify::new());
     let works_stop = Arc::clone(&stop);
     let folded = Arc::new(Notify::new());
@@ -336,14 +305,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await;
         (works, result)
     });
-    // Do not accept a browser until the posted job has crossed one real
-    // authority tick. The live receipt then starts at the resident's later
-    // one-card revision instead of racing the first fold.
     folded.notified().await;
-    // Hold the W2 authority generation stable while the browser reads its
-    // shelfmark and mounts the matching scene. The observation came through a
-    // real Djinn resident tick; stopping at that boundary makes the receipt
-    // reproducible instead of racing the resident's next clock tick.
     stop.notify_waiters();
     let (works, result) = works_task
         .await
@@ -371,8 +333,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         observer, policy,
     )?));
 
-    // This reference is derived for this receipt host. It is not a copied
-    // product release identity and is never persisted or used by `djinn`.
     let release = ReleaseRefV1 {
         manifest_blake3: *blake3::hash(b"mere.distillery-chronicle-receipt-host/v1").as_bytes(),
         publisher_key_id: *blake3::hash(&host_key).as_bytes(),

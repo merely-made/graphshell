@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::HashMap;
 
 use crate::forme::MemberId;
@@ -14,18 +8,13 @@ use crate::forme::member::{Provenance, SplitDirection};
 use super::GraphTree;
 
 impl<N: MemberId> GraphTree<N> {
-    // ---------------------------------------------------------------
-    // Layout computation
-    // ---------------------------------------------------------------
 
-    /// Compute visible tree rows (sidebar in every mode).
     pub fn visible_rows(&self) -> Vec<OwnedTreeRow<N>> {
         self.topology
             .visible_walk(&self.expanded, &self.active_lens)
             .into_iter()
             .map(|row| {
                 let mut owned = OwnedTreeRow::from(row);
-                // Fill in subgraph_id from membership
                 if let Some(entry) = self.members.get(&owned.member) {
                     owned.subgraph_id = entry.subgraph_membership.first().copied();
                 }
@@ -34,12 +23,6 @@ impl<N: MemberId> GraphTree<N> {
             .collect()
     }
 
-    /// Compute full layout result for a given available rect.
-    ///
-    /// - **TreeStyleTabs / FlatTabs**: active member gets the full rect.
-    /// - **SplitPanes**: visible (Active/Warm) members are laid out via taffy
-    ///   flexbox. The topology's parent-child structure maps to nested flex
-    ///   containers with alternating H/V direction.
     pub fn compute_layout(&self, available: Rect) -> LayoutResult<N> {
         let tree_rows = self.visible_rows();
         let tab_order = self.build_tab_order();
@@ -61,7 +44,6 @@ impl<N: MemberId> GraphTree<N> {
     }
 
     fn build_tab_order(&self) -> Vec<TabEntry<N>> {
-        // Collect visible members in topology insertion order for stable ordering
         let insertion_order = self.topology.insertion_order();
         let mut tabs = Vec::new();
         for id in insertion_order {
@@ -80,7 +62,6 @@ impl<N: MemberId> GraphTree<N> {
         tabs
     }
 
-    /// Single-pane layout: the active member gets the full available rect.
     fn layout_single_pane(&self, available: &Rect) -> HashMap<N, Rect> {
         let mut rects = HashMap::new();
         if let Some(active) = &self.active {
@@ -95,12 +76,6 @@ impl<N: MemberId> GraphTree<N> {
         rects
     }
 
-    /// Split-pane layout: visible members get taffy-computed rects.
-    ///
-    /// Walks the topology recursively. A member with visible children becomes
-    /// a flex container whose first child is the member's own leaf (it retains
-    /// its pane rect), followed by recursive subtrees for each visible child.
-    /// Direction alternates H→V→H by default; `preferred_split` overrides.
     fn layout_split_panes(&self, available: &Rect) -> (HashMap<N, Rect>, Vec<SplitBoundary<N>>) {
         let visible_roots: Vec<N> = self
             .topology
@@ -114,7 +89,6 @@ impl<N: MemberId> GraphTree<N> {
             return (HashMap::new(), Vec::new());
         }
 
-        // Single visible member across the entire tree → full rect, no taffy.
         if visible_roots.len() == 1 && self.visible_children_of(&visible_roots[0]).is_empty() {
             let mut rects = HashMap::new();
             rects.insert(visible_roots[0].clone(), *available);
@@ -165,7 +139,6 @@ impl<N: MemberId> GraphTree<N> {
             )
             .expect("taffy compute");
 
-        // Walk the taffy tree to extract absolute rects and split boundaries.
         let mut rects = HashMap::new();
         let mut boundaries = Vec::new();
         self.extract_layout_results(
@@ -181,10 +154,6 @@ impl<N: MemberId> GraphTree<N> {
         (rects, boundaries)
     }
 
-    /// Recursively build a taffy subtree for a member.
-    ///
-    /// If the member has no visible children it becomes a leaf.
-    /// Otherwise it becomes a flex container: [self-leaf, child₀, child₁, …].
     fn build_subtree(
         &self,
         member: &N,
@@ -196,7 +165,6 @@ impl<N: MemberId> GraphTree<N> {
         let visible_children = self.visible_children_of(member);
 
         if visible_children.is_empty() {
-            // Leaf — member gets its own pane rect.
             let leaf = taffy
                 .new_leaf(self.leaf_style_for(member))
                 .expect("taffy leaf");
@@ -204,8 +172,6 @@ impl<N: MemberId> GraphTree<N> {
             return leaf;
         }
 
-        // Container: the member itself is the first child (retains a pane rect),
-        // followed by recursive subtrees for each visible child.
         let child_direction = self
             .members
             .get(member)
@@ -244,7 +210,6 @@ impl<N: MemberId> GraphTree<N> {
         container
     }
 
-    /// Build the taffy leaf style for a member, respecting layout overrides.
     fn leaf_style_for(&self, member: &N) -> taffy::Style {
         let lo = self
             .members
@@ -253,10 +218,8 @@ impl<N: MemberId> GraphTree<N> {
 
         let (flex_basis, flex_grow, flex_shrink) =
             if let Some(ratio) = lo.and_then(|o| o.split_ratio) {
-                // Explicit user-set ratio: use flex_basis percentage.
                 (taffy::Dimension::percent(ratio), 0.0, 1.0)
             } else {
-                // Default: equal flex distribution.
                 (
                     taffy::Dimension::auto(),
                     lo.and_then(|o| o.flex_grow).unwrap_or(1.0),
@@ -282,7 +245,6 @@ impl<N: MemberId> GraphTree<N> {
         }
     }
 
-    /// Walk the taffy tree, collecting leaf rects and split boundaries.
     fn extract_layout_results(
         &self,
         taffy: &taffy::TaffyTree<()>,
@@ -301,7 +263,6 @@ impl<N: MemberId> GraphTree<N> {
         let abs_y = parent_y + layout.location.y;
 
         if let Some(member) = taffy_to_member.get(&node) {
-            // This is a leaf — record its rect.
             rects.insert(
                 member.clone(),
                 Rect {
@@ -315,7 +276,6 @@ impl<N: MemberId> GraphTree<N> {
 
         let children = taffy.children(node).unwrap_or_default();
 
-        // Recurse into children first to populate rects.
         for child in &children {
             self.extract_layout_results(
                 taffy,
@@ -329,7 +289,6 @@ impl<N: MemberId> GraphTree<N> {
             );
         }
 
-        // Derive split boundaries between consecutive leaf-bearing children.
         if let Some(&direction) = container_directions.get(&node) {
             let container_extent = match direction {
                 SplitDirection::Horizontal => layout.size.width,
@@ -340,11 +299,6 @@ impl<N: MemberId> GraphTree<N> {
                 let before_node = pair[0];
                 let after_node = pair[1];
 
-                // Resolve each child to its "representative" leaf member.
-                // For a leaf, that's the member itself. For a container,
-                // it's the last leaf in the before subtree or first leaf
-                // in the after subtree — but for boundary identity we want
-                // the direct child's representative member.
                 let Some(before_member) =
                     self.first_leaf_member(taffy, before_node, taffy_to_member)
                 else {
@@ -363,12 +317,10 @@ impl<N: MemberId> GraphTree<N> {
 
                 let (axis_position, cross_start, cross_end) = match direction {
                     SplitDirection::Horizontal => {
-                        // Boundary is a vertical line between before's right edge and after's left edge.
                         let x = (br.x + br.w + ar.x) / 2.0;
                         (x, abs_y, abs_y + layout.size.height)
                     },
                     SplitDirection::Vertical => {
-                        // Boundary is a horizontal line between before's bottom and after's top.
                         let y = (br.y + br.h + ar.y) / 2.0;
                         (y, abs_x, abs_x + layout.size.width)
                     },
@@ -387,7 +339,6 @@ impl<N: MemberId> GraphTree<N> {
         }
     }
 
-    /// Find the first leaf member in a taffy subtree (depth-first).
     fn first_leaf_member(
         &self,
         taffy: &taffy::TaffyTree<()>,

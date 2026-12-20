@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use kernel::graph::apply;
 use mere::model::SemanticStatementSpec;
@@ -58,7 +52,6 @@ fn saved_query_reconciles_at_revision_and_shared_spec_uses_receiver_graph() {
         calls,
         "unchanged revision skips evaluator"
     );
-    // The shared payload is the spec alone; a second graph derives its own resources.
     let wire = serde_json::to_string(&spec()).unwrap();
     assert!(!wire.contains(&a.to_string()));
     let (receiver, c, d, _) = source("two");
@@ -102,7 +95,6 @@ fn frozen_query_stays_exact_after_retraction_while_live_roster_changes() {
         graph.resource(owner).unwrap().nested_selection(),
         Some(&frozen)
     );
-    // A stale cached roster cannot leak into a later freeze.
     let again = index.freeze_linked(&mut graph, id).unwrap();
     assert!(
         graph

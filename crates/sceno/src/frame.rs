@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The coordinate domain a recipe asks an arrangement to use.
-
 use crate::{Rect, Transform2, Vec2};
 use serde::{Deserialize, Serialize};
 
@@ -28,13 +20,6 @@ impl FrameKind {
     }
 }
 
-/// An explicit arrangement domain. Omitting the slot retains a legacy
-/// arrangement's bounds/origin; an explicit frame is authoritative.
-///
-/// Nested bounds are local to a Space. The host supplies the transform from
-/// that node/region's coordinates into the parent scene; its source identity
-/// remains the host's. Flow fixes page width and lets content determine height.
-/// Grid caps its column count to that width; authored cell coordinates must fit.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Frame {
@@ -103,9 +88,6 @@ impl Frame {
     }
 }
 
-/// The instantiated frame in a Scene. The spec records the authored choice;
-/// its transform seeds a nested Space. Current placement and bounds use
-/// that Space's live transform, including later group movement.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SceneFrame {
@@ -114,8 +96,6 @@ pub struct SceneFrame {
 }
 
 impl SceneFrame {
-    /// The frame's rectangle in current world coordinates. Unbounded frames
-    /// impose no rectangle; flow frames contribute width with no fixed height.
     pub fn world_bounds(&self, scene: &crate::Scene) -> Option<Rect> {
         let bounds = match &self.spec {
             Frame::Unbounded { .. } => return None,

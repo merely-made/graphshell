@@ -1,35 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! HTTPS [`BlobFetcher`](eidetic::BlobFetcher) adapter, behind `https-blobs`.
-//!
-//! Implements `eidetic::BlobFetcher` for `BlobSource::Https { url }` via
-//! synchronous HTTPS GET (ureq). Returns `Ok(None)` for any other source
-//! kind so [`eidetic::manifest::resolve_blob`] can fall through to the
-//! next fetcher / source.
-//!
-//! The fetcher does **not** verify the response hash — that's the
-//! responsibility of `resolve_blob`, which BLAKE3-checks every successful
-//! fetch against the manifest's declared `content_hash`.
-//!
-//! ## Native-only
-//!
-//! `ureq` is a native HTTP client; this module is unavailable on wasm.
-//! Browser-side HTTPS fetching uses the wasm `fetch` API and lives in a
-//! separate companion crate (when needed).
-
 use async_trait::async_trait;
 use eidetic::{BlobFetcher, BlobSource, Error, Result};
 use std::io::Read;
 
-/// HTTPS-only [`BlobFetcher`].
-///
-/// Configurable via [`Self::with_max_response_bytes`] to refuse responses
-/// over a size threshold (default: 1 GiB) — protects against runaway
-/// downloads from misbehaving or compromised origins.
 pub struct HttpsFetcher {
     agent: ureq::Agent,
     max_response_bytes: u64,
@@ -42,11 +14,8 @@ impl Default for HttpsFetcher {
 }
 
 impl HttpsFetcher {
-    /// Construct with a fresh ureq agent and the default 1 GiB response
-    /// cap.
     pub fn new() -> Self {
         Self {
-            // ureq 2's redirect limit; ureq 3 defaults to 10.
             agent: ureq::Agent::config_builder()
                 .max_redirects(5)
                 .build()
@@ -55,8 +24,6 @@ impl HttpsFetcher {
         }
     }
 
-    /// Provide a custom ureq agent (for connection-pool sharing,
-    /// proxy/tls customization, etc.).
     pub fn with_agent(agent: ureq::Agent) -> Self {
         Self {
             agent,
@@ -64,7 +31,6 @@ impl HttpsFetcher {
         }
     }
 
-    /// Override the maximum response size accepted before erroring.
     pub fn with_max_response_bytes(mut self, max: u64) -> Self {
         self.max_response_bytes = max;
         self
@@ -111,7 +77,6 @@ impl BlobFetcher for HttpsFetcher {
     async fn fetch(&mut self, source: &BlobSource) -> Result<Option<Vec<u8>>> {
         match source {
             BlobSource::Https { url } => self.fetch_https(url).map(Some),
-            // Every other source kind is somebody else's problem.
             _ => Ok(None),
         }
     }
@@ -210,7 +175,6 @@ mod tests {
     fn rejects_response_exceeding_max_bytes() {
         pollster::block_on(async {
             let mut server = mockito::Server::new();
-            // Response is 100 bytes; cap is 50 -> should error.
             let body = vec![0u8; 100];
             let _m = server
                 .mock("GET", "/big")

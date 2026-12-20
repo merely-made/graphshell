@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mark Alan Boykin
-# SPDX-License-Identifier: MPL-2.0
-# Install prebuilt binaries; compilation and passphrases stay out of this script.
 set -euo pipefail
 if [[ $# -lt 2 || $# -gt 4 ]]; then
     echo 'usage: install-linux.sh DJINN_BINARY VAULT_CLIENT_BINARY [MEMORY_MAX [CPU_QUOTA]]' >&2
@@ -30,8 +27,6 @@ fi
 runtime=${XDG_RUNTIME_DIR:?Run from the desktop user session}
 if [[ -e $runtime/graphshell-app.sock ]]; then
     [[ -e $unit ]] || { echo 'A resident socket already exists with no owned unit.' >&2; exit 2; }
-    # The resident currently leaves its app socket pathname after shutdown.
-    # Remove only a same-user socket from this installed unit, with no listener.
     python3 - "$runtime/graphshell-app.sock" <<'PY'
 import errno, os, socket, stat, sys
 for path in sys.argv[1:]:
@@ -61,7 +56,6 @@ for name in djinn personae-vault; do
         echo "Preserve the existing command owned elsewhere: $link" >&2; exit 2
     fi
 done
-# systemd ExecStart is not shell syntax. Refuse characters requiring escaping.
 [[ $install_root =~ ^/[a-zA-Z0-9_./-]+$ ]] || {
     echo 'The install root contains characters requiring systemd escaping.' >&2; exit 2;
 }

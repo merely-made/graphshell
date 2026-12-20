@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use euclid::default::Point2D;
 use kernel::graph::fixtures::GraphFixtures;
 
@@ -19,7 +13,6 @@ fn selection(members: impl IntoIterator<Item = uuid::Uuid>) -> FoldRecord {
     .expect("two source members")
 }
 
-/// The canvas's one fold, when it has exactly one.
 fn only_fold(canvas: &Canvas) -> Option<FoldProjection> {
     let mut folds = canvas.fold_projections();
     assert!(folds.len() <= 1, "one fold at most");
@@ -152,9 +145,6 @@ fn collapsing_descendants_follows_only_the_explicit_family_and_direction() {
     assert_eq!(only_fold(&canvas).unwrap().fold_id, id);
 }
 
-/// The pre-E1 closure: rescan every relation row in the graph for each
-/// frontier node. Kept only as the reference the incident-edge walk must
-/// reproduce member for member.
 fn brute_force_hierarchy_closure(
     graph: &Graph,
     root: NodeKey,
@@ -182,10 +172,6 @@ fn brute_force_hierarchy_closure(
     members
 }
 
-/// A containment chain of `chain_len` nodes, a containment star of
-/// `star_len` leaves hung off the chain's middle node, and a dense mesh
-/// of unrelated Semantic and Arrangement relations over every node.
-/// Returns the graph and the chain in root-to-tip order.
 fn large_hierarchy_fixture(chain_len: usize, star_len: usize) -> (Graph, Vec<NodeKey>) {
     let mut graph = Graph::new();
     let chain: Vec<NodeKey> = (0..chain_len)
@@ -209,8 +195,6 @@ fn large_hierarchy_fixture(chain_len: usize, star_len: usize) -> (Graph, Vec<Nod
             kernel::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_DOMAIN),
         );
     }
-    // Unrelated families in every direction, including edges that would
-    // pull the whole graph into one component if the family were ignored.
     let all: Vec<NodeKey> = chain.iter().chain(leaves.iter()).copied().collect();
     let total = all.len();
     for (i, &from) in all.iter().enumerate() {
@@ -273,8 +257,6 @@ fn incident_edge_walk_matches_brute_force_closure_on_large_hierarchy() {
         assert_eq!(projection.members, expected, "{direction:?} from {start:?}");
     }
 
-    // Sanity on the reference itself: the root's outgoing closure is the
-    // whole hierarchy and nothing else.
     let whole = brute_force_hierarchy_closure(
         &graph,
         root,
@@ -283,9 +265,6 @@ fn incident_edge_walk_matches_brute_force_closure_on_large_hierarchy() {
     );
     assert_eq!(whole.len(), 600);
 
-    // The tip has no outgoing containment, so both walks stop at the root
-    // alone and the fold is refused exactly as before: a durable record
-    // needs at least two members.
     let alone = brute_force_hierarchy_closure(
         &graph,
         tip,
@@ -333,12 +312,9 @@ fn outgoing_and_incoming_from_mid_chain_yield_distinct_correct_sets() {
     .expect("ancestors fold");
     let up_members = only_fold(&up).unwrap().members;
 
-    // Outgoing: the mid node, the rest of the chain below it, and every
-    // star leaf hung off it.
     let expected_down: BTreeSet<NodeKey> = chain[mid_index..].iter().copied().collect();
     assert_eq!(down_members.len(), expected_down.len() + 50);
     assert!(down_members.is_superset(&expected_down));
-    // Incoming: the mid node and the chain above it, no leaves.
     let expected_up: BTreeSet<NodeKey> = chain[..=mid_index].iter().copied().collect();
     assert_eq!(up_members, expected_up);
 

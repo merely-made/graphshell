@@ -1,45 +1,19 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Field-layer mutators + queries on `Graph` (field-system step 3, Phase 1).
-//!
-//! Fields and couplings are content truth, stored in parallel keyed maps beside
-//! the node/edge petgraph (see the struct fields on [`Graph`]). These mutators
-//! sit on the same single-write-path boundary as the node/edge mutators:
-//! trusted writers (reducer + persistence replay) call them; other paths route
-//! through reducer intents. numen reads this layer and evaluates it; nothing
-//! writes back here except an explicit author/pin action.
-
 use super::{Coupling, CouplingId, Field, FieldId, FieldLifecycle, Graph, NodeKey, NodeSelector};
 
 impl Graph {
-    // ── Fields ────────────────────────────────────────────────────────────────
 
-    /// Add or replace a field by its id.
     pub(crate) fn add_field(&mut self, field: Field) {
         self.fields.insert(field.id.as_uuid(), field.into());
     }
 
-    /// Retire a field: mark it `Retired` (keeping its definition for history /
-    /// federation) rather than dropping it. Returns whether the field existed.
     pub(crate) fn retire_field(&mut self, id: FieldId) -> bool {
         self.set_field_lifecycle(id, FieldLifecycle::Retired)
     }
 
-    /// Reactivate a retired field, marking it `Active` again. The inverse of
-    /// [`retire_field`](Self::retire_field); together they make the field
-    /// lifecycle fully round-trippable from the kernel (the activate/retire UX
-    /// drives these). Returns whether the field existed.
     pub(crate) fn activate_field(&mut self, id: FieldId) -> bool {
         self.set_field_lifecycle(id, FieldLifecycle::Active)
     }
 
-    /// Remove a field outright: undo's inverse of adding one, where retiring
-    /// would keep it. Couplings that target it stay, each its own part to
-    /// revert. Returns whether the field existed.
     pub(crate) fn remove_field(&mut self, id: FieldId) -> bool {
         self.fields.remove(&id.as_uuid()).is_some()
     }
@@ -54,43 +28,31 @@ impl Graph {
         }
     }
 
-    /// The field with this id, if any.
     pub fn field(&self, id: FieldId) -> Option<&Field> {
         self.fields.get(&id.as_uuid()).map(|field| &**field)
     }
 
-    /// All fields, in id order.
     pub fn fields(&self) -> impl Iterator<Item = &Field> {
         self.fields.values().map(|field| &**field)
     }
 
-    // ── Couplings ─────────────────────────────────────────────────────────────
-
-    /// Add or replace a coupling by its id.
     pub(crate) fn add_coupling(&mut self, coupling: Coupling) {
         self.couplings
             .insert(coupling.id.as_uuid(), coupling.into());
     }
 
-    /// Remove a coupling. Returns whether it existed. (Couplings have no
-    /// lifecycle state of their own; retracting drops the rule.)
     pub(crate) fn retract_coupling(&mut self, id: CouplingId) -> bool {
         self.couplings.remove(&id.as_uuid()).is_some()
     }
 
-    /// All couplings, in id order.
     pub fn couplings(&self) -> impl Iterator<Item = &Coupling> {
         self.couplings.values().map(|coupling| &**coupling)
     }
 
-    /// Couplings whose target is the given field.
     pub fn couplings_for_field(&self, field: FieldId) -> impl Iterator<Item = &Coupling> + '_ {
         self.couplings().filter(move |c| c.field == field)
     }
 
-    /// The `strength` of the first coupling targeting `field`, if any (a field
-    /// carries one default coupling). For the roster's per-field strength readout.
-    /// (Field regions — strength tuning.)
     pub fn field_coupling_strength(&self, field: FieldId) -> Option<f32> {
         self.couplings
             .values()
@@ -98,9 +60,6 @@ impl Graph {
             .map(|c| c.strength)
     }
 
-    /// Set the `strength` of every coupling targeting `field`, returning whether any
-    /// was updated — the per-field force-well tuning the roster drives. (Field
-    /// regions — strength tuning.)
     pub(crate) fn set_field_coupling_strength(&mut self, field: FieldId, strength: f32) -> bool {
         let mut changed = false;
         for coupling in self.couplings.values_mut() {
@@ -112,12 +71,6 @@ impl Graph {
         changed
     }
 
-    // ── Selector evaluation ───────────────────────────────────────────────────
-
-    /// Resolve a coupling's [`NodeSelector`] to the matching nodes, against node
-    /// tags and classifications. `Kind(k)` matches a node carrying any
-    /// affirmative classification whose value is `k` (the v1 interpretation; a
-    /// scheme-qualified match can refine it later).
     pub fn nodes_matching<'a>(
         &'a self,
         selector: &'a NodeSelector,
@@ -179,14 +132,12 @@ mod tests {
         assert!(g.field(id).unwrap().is_active());
         assert!(g.retire_field(id));
         assert!(!g.field(id).unwrap().is_active());
-        // definition retained
         assert!(matches!(
             g.field(id).unwrap().definition,
             FieldDefinition::Scalar(_)
         ));
         assert!(!g.retire_field(fid(99)), "unknown field retires false");
 
-        // reactivating is the inverse and round-trips the lifecycle
         assert!(g.activate_field(id));
         assert!(g.field(id).unwrap().is_active());
         assert!(!g.activate_field(fid(99)), "unknown field activates false");

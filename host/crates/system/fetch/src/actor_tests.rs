@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native loopback receipts for fetch actor admission and task lifetime.
-
 use super::*;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -28,9 +20,6 @@ fn bounded(active: usize, pending: usize, queue_timeout: Duration) -> FetchActor
     }
 }
 
-/// A tiny HTTP endpoint which records each request before parking its response.
-/// A finite park keeps failed assertions from leaking a permanently blocked
-/// fixture thread.
 struct StalledHttp {
     address: SocketAddr,
     seen: Receiver<String>,
@@ -113,8 +102,6 @@ impl Drop for StalledSpartan {
 
 #[cfg(feature = "smolweb")]
 fn serve_spartan(mut stream: TcpStream, seen: Sender<usize>, release: Arc<Mutex<Receiver<()>>>) {
-    // Winsock can inherit the nonblocking listener mode on accept. Establish
-    // blocking reads explicitly before relying on the fixture read deadline.
     stream.set_nonblocking(false).unwrap();
     let _ = stream.set_read_timeout(Some(WAIT));
     let mut line = Vec::new();
@@ -289,8 +276,6 @@ fn serve_gopher(
     accepted: Sender<(usize, Sender<()>)>,
     eof: Sender<usize>,
 ) {
-    // Winsock can inherit the nonblocking listener mode on accept. Establish
-    // blocking reads explicitly before relying on the fixture read deadline.
     stream.set_nonblocking(false).unwrap();
     let _ = stream.set_read_timeout(Some(WAIT));
     let mut request = Vec::new();
@@ -352,8 +337,6 @@ impl Drop for StalledHttp {
 }
 
 fn serve_http(mut stream: TcpStream, seen: Sender<String>, release: Arc<Mutex<Receiver<()>>>) {
-    // Winsock can inherit the nonblocking listener mode on accept. Establish
-    // blocking reads explicitly before relying on the fixture read deadline.
     stream.set_nonblocking(false).unwrap();
     let _ = stream.set_read_timeout(Some(WAIT));
     let mut request = [0; 4096];

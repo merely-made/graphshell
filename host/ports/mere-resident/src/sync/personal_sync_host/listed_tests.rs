@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A listed device beside an older build's attested one (persona document
-//! D58, D66, D85): the attested device refused at the listed one's door,
-//! and an upgrading device's old seat seating its listed seat.
-
 use std::time::Duration;
 
 use personae::{IdentityProvider, InMemoryProvider};
@@ -59,8 +49,6 @@ async fn add(host: &PersonalSyncHost, id: Uuid, title: &str) {
     .unwrap();
 }
 
-/// Since P5 an older build's attested device is refused at a listed
-/// device's door, and its writes stay out (persona document D58, D66).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listed_device_refuses_an_attested_one_at_its_door() {
     let directory = tempfile::tempdir().unwrap();
@@ -107,8 +95,6 @@ async fn a_listed_device_refuses_an_attested_one_at_its_door() {
     sibling.close().await.unwrap();
 }
 
-/// D85 on a sole device: its old seat seats its listed seat, which then
-/// retires the old seat with a key turn and still reads what it sealed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_upgrading_sole_device_keeps_its_sealed_history() {
     let directory = tempfile::tempdir().unwrap();
@@ -128,7 +114,6 @@ async fn an_upgrading_sole_device_keeps_its_sealed_history() {
     assert!(holds(&attested, sealed_before).await);
     attested.close().await.unwrap();
 
-    // The same persona, its custody now holding the key the old build held.
     let listed_config = config(&directory, "device", roster.clone(), Vec::new());
     let store = listed_config.store_path.clone();
     let (custodian, device) = listed_for(&identity, &store, GRAPH);
@@ -164,7 +149,6 @@ async fn an_upgrading_sole_device_keeps_its_sealed_history() {
     );
     listed.close().await.unwrap();
 
-    // Reopened, its listed seat holds the key and the old state stays shut.
     let reopened = PersonalSyncHost::open_listed(
         custodian.as_ref(),
         &device,

@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `Graph::from_snapshot` — reconstruct the runtime graph from a
-//! persisted [`GraphSnapshot`].
-//!
-//! Extracted from `graph/snapshot.rs` per the 2026-05-11 kernel
-//! decomposition pass.
-
 use euclid::default::Point2D;
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -26,7 +14,6 @@ use crate::persistence_surface_edge::restore_surface_edge;
 pub(crate) use mere::model::edge_decode::payload_from_persisted;
 
 impl Graph {
-    /// Merge one persisted edge into a surface pair, retaining revision behavior.
     pub(crate) fn restore_persisted_edge(
         &mut self,
         from: NodeKey,

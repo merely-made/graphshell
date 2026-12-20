@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The admitted application door for a registered causal graph domain.
-//! History lives in the signed log. Each connection holds only its selection.
-
 mod media;
 mod serve;
 use super::*;
@@ -14,8 +8,6 @@ use stickleback::domain::RevisionId;
 
 type Replica = GraphReplica<Protected<RedbBackend>>;
 
-/// A distinct address for every live head. Ordinary sessions keep their real
-/// line id. A conflicting sibling can be attached to and read on either device.
 pub(super) fn lines(view: &DomainView) -> BTreeMap<SessionId, (SessionId, RevisionId)> {
     let mut lines = BTreeMap::new();
     for (line, heads) in &view.heads {
@@ -34,8 +26,6 @@ pub(super) fn lines(view: &DomainView) -> BTreeMap<SessionId, (SessionId, Revisi
 pub(super) struct CausalEndpoint {
     graph: Arc<Replica>,
     media: media::MediaSession,
-    /// The live owner policy an admitted application reads under; none for
-    /// the owner's own window, which custody alone gates.
     grants: Option<AppRouteGrants>,
     request: AppRequest,
     mere: MereRecord,
@@ -57,8 +47,6 @@ impl CausalEndpoint {
         self.graph.check_access()
     }
 
-    /// The owner window's reading of `graph`, attached to `selection` or the
-    /// first live line. Never mints a line.
     pub(super) fn owner(
         graph: Arc<Replica>,
         mere: MereRecord,

@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The surface's own edge record (declared-lens D22): the engine's assertion
-//! payload, classified by the workspace vocabulary, beside the pair's
-//! traversal events, which the engine no longer holds. It reads as its
-//! payload; the methods here are the ones traversal changes.
-
 use std::collections::BTreeSet;
 use std::ops::{Deref, DerefMut};
 
@@ -27,12 +16,10 @@ pub struct SurfaceEdge {
 }
 
 impl SurfaceEdge {
-    /// An empty edge that classifies by the workspace vocabulary.
     pub fn new() -> Self {
         Self::from_payload(EdgePayload::new())
     }
 
-    /// `payload`, reclassified by the workspace vocabulary.
     pub fn from_payload(mut payload: EdgePayload) -> Self {
         payload.set_vocabulary(workspace::vocabulary());
         Self {
@@ -68,7 +55,6 @@ impl SurfaceEdge {
             .push(traversal);
     }
 
-    /// Whether `selector` names the traversal family.
     pub fn is_traversal(selector: &RelationSelector) -> bool {
         matches!(selector, RelationSelector::Family(f) if f == workspace::iri(ids::FAMILY_TRAVERSAL))
     }
@@ -80,7 +66,6 @@ impl SurfaceEdge {
         self.payload.has_relation(selector)
     }
 
-    /// Physical removal of the selected relations; traversal goes whole.
     pub fn retract_relation(&mut self, selector: &RelationSelector) -> bool {
         if Self::is_traversal(selector) {
             return self.traversal.take().is_some();
@@ -92,7 +77,6 @@ impl SurfaceEdge {
         self.payload.is_empty() && self.traversal.is_none()
     }
 
-    /// The families of the held records, traversal included.
     pub fn families(&self) -> BTreeSet<TermId> {
         let mut families = self.payload.families();
         if self.traversal.is_some() {
@@ -105,13 +89,11 @@ impl SurfaceEdge {
         self.traversal.is_some() || self.payload.has_held_topology()
     }
 
-    /// Whether a held arrangement record outlasts the session.
     pub fn has_durable_arrangement_relation(&self) -> bool {
         self.held_arrangement()
             .any(|p| !self.vocabulary().is_session_only(p))
     }
 
-    /// Whether a held arrangement record lasts only the session.
     pub fn has_session_arrangement_relation(&self) -> bool {
         self.held_arrangement()
             .any(|p| self.vocabulary().is_session_only(p))
@@ -161,8 +143,6 @@ impl Classified for SurfaceEdge {
     }
 }
 
-/// One relation bucket in either stratum, as a read sees it: a surface edge
-/// with its traversal, or a resource edge's payload. It reads as its payload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RelationRef<'a> {
     Surface(&'a SurfaceEdge),

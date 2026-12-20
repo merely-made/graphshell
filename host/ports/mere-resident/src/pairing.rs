@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Recording, forgetting and disclosing paired devices.
-//!
-//! These edit the settings file and compute public key material; none of them
-//! open the personal-graph store. That separation is deliberate, and it is why
-//! they live apart from [`crate::personal_sync`], which brings the store
-//! and the transport up: the store is single-writer and the resident host
-//! holds its lock, so a management verb that needed it could not run while the
-//! host was up. Everything here works with the host running, which is when you
-//! actually want it.
-
 use std::path::{Path, PathBuf};
 
 use personae::ProfileId;
@@ -21,32 +5,21 @@ use personae::ProfileId;
 use crate::personal_sync::{DeviceSyncError, personal_graph_id};
 use crate::settings::{self as owner_settings, OwnerSettings, SyncSettings};
 
-/// What a pairing attempt did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum PairOutcome {
     Added {
         path: PathBuf,
-        /// True when no roster root was supplied, so the device will receive
-        /// this graph but its writes will be refused.
         receive_only: bool,
     },
     AlreadyPaired,
 }
 
-/// What an unpairing attempt did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum UnpairOutcome {
     Removed { path: PathBuf },
     NotPaired,
 }
 
-/// Record a paired device in a profile's settings.
-///
-/// Three writers share the settings file, from separate processes: this,
-/// [`unpair_device`], and the resident host, which records a fresh dial hint
-/// for a connected device. Each edits through [`OwnerSettings::update`], which
-/// writes only if the file is still what the edit started from; on a conflict
-/// it reloads and reapplies the edit, and after three conflicts it reports one.
 pub fn pair_device(
     app_dir: &Path,
     profile: &ProfileId,
@@ -58,11 +31,6 @@ pub fn pair_device(
     pair_device_with_prekey(app_dir, profile, node_id, root, label, at_ms, None)
 }
 
-/// Pair a device, carrying a pre-key it has no way to publish itself.
-///
-/// The pre-key is only meaningful for a device with no roster root: it authors
-/// nothing, so nothing it says reaches the lane, and without a relay it would
-/// be reachable and never readable.
 pub fn pair_device_with_prekey(
     app_dir: &Path,
     profile: &ProfileId,
@@ -75,8 +43,6 @@ pub fn pair_device_with_prekey(
     let path = owner_settings::settings_path(app_dir, profile);
     OwnerSettings::update(&path, |settings| {
         let sync = settings.sync.get_or_insert_with(SyncSettings::default);
-        // Refuse to record a peer for a graph that does not exist: the pairing
-        // would look accepted and then never join anything.
         if sync.graph.trim().is_empty() {
             return Err(DeviceSyncError::NoGraphConfigured {
                 profile: profile.0.clone(),
@@ -96,10 +62,6 @@ pub fn pair_device_with_prekey(
     })
 }
 
-/// Forget a paired device.
-///
-/// The resident host notices the removal and drops the device from the live
-/// overlay, so unpairing does not wait for a restart.
 pub fn unpair_device(
     app_dir: &Path,
     profile: &ProfileId,
@@ -118,35 +80,14 @@ pub fn unpair_device(
     })
 }
 
-/// What the other device needs in order to pair with this one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PairingFacts {
     pub graph: [u8; 32],
-    /// Reachability. Derived per graph, so it is unlinkable across graphs.
     pub node_id: [u8; 32],
-    /// Authority. Common to every graph this profile joins, so it is disclosed
-    /// on request rather than logged.
     pub root: [u8; 32],
-    /// Readability: this device's group pre-key bundle, hex encoded.
-    ///
-    /// Here because a receive-only device cannot put it on the lane itself. It
-    /// has no roster root, so every operation it authors is refused, including
-    /// the one that would announce it. Without somebody carrying this, such a
-    /// device could be admitted as a reader and never actually keyed, which
-    /// would make read-without-write a promise the design could not keep.
-    ///
-    /// Safe to paste. The bundle attests back to `root`, so relaying it proves
-    /// nothing about the relay and everything about its subject; a forged one
-    /// is refused when the lane admits it.
-    ///
-    /// Empty when this device has no key group session yet.
     pub prekey: String,
 }
 
-/// Compute this device's pairing facts without opening the store.
-///
-/// A graph opens listed (persona document D58, D84) and pairs by its
-/// carrier key and its listed seat's pre-key (D80).
 pub fn pairing_facts(
     listed: &crate::sync::listed_device::ListedCustody,
     app_dir: &Path,
@@ -163,9 +104,6 @@ pub fn pairing_facts(
     listed_facts(&device, graph, store.as_deref()).map(Some)
 }
 
-/// The listed facts: carrier key, persona, and the listed seat's pre-key,
-/// read from the seat beside the store, made there if new as `start` would;
-/// empty with no store to hold it.
 fn listed_facts(
     device: &crate::sync::listed_device::ListedDevice,
     graph: [u8; 32],
@@ -198,8 +136,6 @@ fn listed_facts(
     })
 }
 
-/// The graph's store, as `start` finds it; the key group's sealed sessions
-/// live beside it and are named for the same graph.
 fn graph_store_path(
     data_root: &Path,
     sync: &owner_settings::SyncSettings,
@@ -456,8 +392,6 @@ mod tests {
         .unwrap();
         let mut attempts = 0;
 
-        // The resident's edit has loaded the file when a management verb pairs
-        // a second device, so its first commit is stale.
         OwnerSettings::update(
             &path,
             |settings| -> Result<(), owner_settings::OwnerSettingsError> {
@@ -498,8 +432,6 @@ mod tests {
         );
     }
 
-    /// D80: a graph that opens listed pairs by its carrier key and its
-    /// listed seat's pre-key; the root stays the persona master.
     #[test]
     fn a_listed_graph_pairs_by_its_carrier_key() {
         use crate::sync::graph_keys::GraphKeyGroup;
@@ -513,7 +445,6 @@ mod tests {
             custody: host.clone(),
             wallet: wallet.clone(),
         };
-        // Custody holds no documents yet: the facts publish this graph's.
         let listed_facts = pairing_facts(&listed, directory.path(), &profile(), Some(&data))
             .unwrap()
             .unwrap();

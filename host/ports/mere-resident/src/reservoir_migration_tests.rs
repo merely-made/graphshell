@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use catchment::{DomainId, MereApplicationAccess, open_mere_retained_backend};
 use personae::PersonaId;
@@ -54,7 +48,6 @@ async fn seed(root: &Path, person: PersonaId) -> (MereId, RedbBackend) {
     sessions.put(SESSION, MARKER).await.unwrap();
     let archive = open_mere_archive_backend(root, person, mere.id).unwrap();
     archive.put("take:1", MARKER).await.unwrap();
-    // The retained database has its own, independent custody format.
     let retained = retained_fixture(root, person, mere.id);
     retained.put("opaque", MARKER).await.unwrap();
     (mere.id, raw)

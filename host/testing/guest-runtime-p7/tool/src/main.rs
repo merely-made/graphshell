@@ -1,24 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native tool for the guest runtime plan, P7.
-//!
-//! - `reference <out.json>`: the native transcript, as P1's tool writes it.
-//! - `precompile <kind> <guest.wasm> <out.cwasm> <target>`: a component as
-//!   Pulley bytecode (`pulley32` for the wasm-built host, `pulley64` for the
-//!   native control). `kind` is `projection` (plain settings) or `document` /
-//!   `bomb` (fuel and epoch interruption on).
-//! - `native <projection> <document> <bomb> <reference> <cases> <out.json>`:
-//!   the control. The same runtime the wasm host is built from, run natively
-//!   on `pulley64` with the same embedded settings, over the same bytecode
-//!   kind and the same cases.
-//! - `time <projection.wasm> <document.wasm> <bomb.wasm>`: native readings of
-//!   the same cases on the compiler and on `pulley64`.
-//! - `imports <guest.wasm>`: what a guest imports.
-
 use std::process::ExitCode;
 use std::time::Instant;
 use std::{env, fs, thread};
@@ -43,15 +22,10 @@ mod projection_host;
 #[path = "../../shared/stubs.rs"]
 mod stubs;
 
-/// The target of the native control: Pulley at this machine's pointer width.
 const NATIVE_PULLEY: &str = "pulley64";
-/// The call whose reference outcome the control alters, as P1's page does.
 const CONTROL_CALL: usize = 3;
-/// Rounds of a native timing reading; the median is printed.
 const ROUNDS: usize = 15;
-/// Document turns in one timing round.
 const TURNS: usize = 200;
-/// The cap the allocation bomb is timed to, as the native timing test uses.
 const BOMB_CAP_BYTES: u64 = 256 * 1024 * 1024;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -73,7 +47,6 @@ fn reference() -> Result<Vec<(String, String)>> {
     Ok(transcript)
 }
 
-/// Settings for one kind of guest on `target` (`None` = the compiler).
 fn config_for(kind: &str, target: Option<&str>) -> Result<Config> {
     let mut config = Config::new();
     if let Some(target) = target {
@@ -106,7 +79,6 @@ fn native(args: &[&str]) -> Result<()> {
         return Err("native wants six paths".into());
     };
     let mut rt = runtime(Some(NATIVE_PULLEY))?;
-    // SAFETY: the bytes were written by `precompile` for this target and settings.
     unsafe {
         rt.load(driver::PROJECTION, &fs::read(projection)?)?;
         rt.load(driver::DOCUMENT, &fs::read(document)?)?;
@@ -158,7 +130,6 @@ fn median_ms(mut samples: Vec<f64>) -> f64 {
     samples[samples.len() / 2]
 }
 
-/// Compiles a guest component in-process and loads it into a slot.
 fn compile_and_load(
     rt: &mut driver::Runtime,
     slot: u32,
@@ -167,12 +138,10 @@ fn compile_and_load(
 ) -> Result<()> {
     let engine = Engine::new(config)?;
     let bytes = engine.precompile_component(&fs::read(path)?)?;
-    // SAFETY: the bytes were just written by `precompile_component` on this config.
     unsafe { rt.load(slot, &bytes)? };
     Ok(())
 }
 
-/// Native readings of the cases P7 times on the wasm host, on one backend.
 fn time_on(label: &str, target: Option<&str>, paths: &[&str]) -> Result<()> {
     let [projection, document, bomb] = paths else {
         return Err("time wants three guests".into());

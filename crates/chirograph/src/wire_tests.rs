@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::{CarrierOutput, CarrierRequest, CarrierRequestBody, CarrierResponse};
 
@@ -98,7 +92,6 @@ fn a_value_round_trips_through_one_item() {
 fn non_canonical_trailing_or_foreign_bytes_are_refused() {
     let item = request(23);
     assert!(decode::<CarrierRequest>(&item).is_ok(), "control");
-    // id 23 is written inline as 0x17; a one-byte argument is not shortest.
     let at = item.iter().position(|byte| *byte == 0x17).unwrap();
     let mut longer = item[..at].to_vec();
     longer.extend([0x18, 0x17]);
@@ -180,7 +173,6 @@ fn a_snapshot_on_the_wire_is_its_envelope_and_nothing_else() {
     let body = &Value::decode(&item).unwrap()["body"]["Ok"]["Snapshot"];
     let envelope = crate::Envelope::read(body.as_bytes().unwrap()).unwrap();
     assert_eq!(envelope.kind, crate::EnvelopeKind::Keyframe);
-    // The same response with the snapshot written plainly is refused.
     let CarrierOutput::Response(CarrierResponse {
         body: Ok(crate::CarrierResponseBody::Snapshot(snapshot)),
         ..

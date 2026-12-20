@@ -1,9 +1,3 @@
-# The hosting workspace (engine split P3, D37): the host layer above the contract
-# root in ../crates. Its own lock; the root workspace excludes this directory.
-# Moved crates keep Mere's subpaths. Mere crates that have not moved yet are
-# named from mere.git; the contract root's crates by path, and patched over
-# graphshell.git so Mere's and Inker's rows for them resolve to the same source.
-
 [workspace]
 resolver = "2"
 members = [
@@ -52,117 +46,57 @@ authors = ["Mark AB (markik)"]
 
 [workspace.dependencies]
 murm-sync = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
-# The application door's contract: wire, frames, routes, declarations and the
-# client (Armillary's djinn-slimming S2).
 ostiary = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false }
-# Independent application door and resident lifetime supplier.
 djinn = { version = ">=0.0.3", git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false }
-# OS peer facts shared with Djinn's door (capability door plan D7).
 peer-facts = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
 
 webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
-# ─── Workspace dependencies       ────────────────────────────────────────────
-# Every workspace member listed here; consumers do `dep.workspace = true`
-# so only the root Cargo.toml knows where each crate lives. Package names
-# below are the *current* names — rename passes (drop mere-* prefix etc.)
-# update both this list and consumer references in one shot.
-# Seiche and numen come from merely-made/seiche (engine split plan, P2). The
-# default field evaluation path stays portable; optional Burn/Rhai/Resident
-# carriage is selected at the owning crate.
 seiche = { version = ">=0.0.6", git = "https://github.com/merely-made/seiche.git", branch = "main", default-features = false }
 cartography = { package = "mere-cartography", version = "0.0.2", path = "crates/canvas/cartography" }
-# The surface graph, moved from Mere's mere-kernel (engine split D211) and
-# named `kernel` as before; consumers flip to it in lane 3 of the kernel move.
 kernel = { package = "incipit-graph", version = "0.1.0", path = "crates/incipit/graph" }
-# The graph-canvas content-root (was `orrery`; that name retired to the Merely
-# product tier ladder, 2026-07-09 — see the boundary pass plan amendments).
 pictograph = { version = "0.2.0", git = "https://github.com/merely-made/emblem.git", branch = "main", default-features = false }
-# The IconVG implementation pictograph encodes faces with (repos/emblem).
 emblem = { git = "https://github.com/merely-made/emblem.git", branch = "main" }
-# Graph digest projections (djot outline, metrics) — `glossary` (was `mere-orrery`).
 
-# The actor-kernel runtime (host-neutral): the !Send host-kernel boundary + the
-# Send actor harness the constellation is built on. Promoted to its standalone
-# repo (code-identical cutover 2026-07-09, boundary pass slice A); git sibling
-# consumed one-way, local checkout via the gitignored `.cargo/config.toml` patch.
 armillary = { version = "0.1.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
-# The scenograph projection-engine family's core contract (scene snapshots,
-# footprints, spaces, measurements) — git sibling consumed one-way, local
-# checkout via the gitignored `.cargo/config.toml` patch. cartography emits
-# sceno scenes (the P2 consumption slice; projection_proofs_plan).
 sceno = { version = ">=0.1.0", path = "../crates/sceno" }
 sceno-backdrops = { version = ">=0.1.0", path = "../crates/sceno-backdrops" }
 scenomise = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 scenotime = { version = ">=0.1.0", path = "../crates/scenotime" }
 scenograph = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
-# The remaining families absorbed 2026-07-23. Consumers keep using
-# `<dep>.workspace = true`, so only this block knows where each one lives.
-# The identity tier lives in merely-made/dramatis since DR-D (dramatis repo
-# plan). Every entry names the SAME revision: two revisions are two sources,
-# and two personae in one graph split its types. A sibling that embeds in
-# this graph (Knot, through djinn) must pin the same revision too. Until
-# dramatis is pushed, the gitignored `.cargo/config.toml` patches these to a
-# local checkout.
 personae = { version = ">=0.3.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 notochord = { version = ">=0.1.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 fieldbook = { version = "0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 hodograph = { version = ">=0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 periplus = { version = ">=0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
-# The legend/memorial view over journals and codicils; reservation only.
 hagiograph = { version = ">=0.0.1", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 numen = { version = "0.2.1", git = "https://github.com/merely-made/seiche.git", branch = "main" }
 esp = { version = "0.1.0", git = "https://github.com/merely-made/distillery.git", branch = "main" }
-# Fixture data is a dev-only supplier package; keep the runtime cohort unchanged.
 esp-testkit = { version = "0.1.0", git = "https://github.com/merely-made/distillery.git", branch = "main" }
-# The projection contract, executed in duplicate (was graphshell-protocol;
-# renamed 2026-08-14 because the contract is the family's, not the portal's).
 chirograph = { version = ">=0.1.0", path = "../crates/chirograph" }
 curation = { version = ">=0.1.0", path = "../crates/curation" }
-# The card vocabulary chirograph re-exports and castellan wants without the wire.
 graphshell-client = { version = ">=0.1.0", path = "../crates/graphshell-client" }
 graphshell-endpoint = { version = "0.0.4", path = "../crates/graphshell-endpoint" }
 graphshell-door = { version = "0.0.1", path = "crates/graphshell/graphshell-door" }
-# The serving half: admission, the session loop, the catalog and the projection
-# host (Graphshell stack lift plan, L2, ruling R4). Default features off here;
-# each consumer names the half it serves.
 graphshell-host = { version = "0.0.2", path = "crates/graphshell/graphshell-host", default-features = false }
-# The credential-keeper port (dramatis plan D4). No longer a reservation:
-# C1/C2 landed the OTP core, sealed OTP items, the release gate, and the
-# `keeper` identity surface graphshell re-exports.
 castellan = { version = ">=0.0.4", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 sporran = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 custody-wire = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 djinn-custodian = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
-# The model-works port; first real consumer of the mesh host supervisor.
 distillery = { version = ">=0.0.1", git = "https://github.com/merely-made/distillery.git", branch = "main" }
-# The places port: one port, two surfaces (murmur = conversation, moot =
-# community), composing gemot, commons, murm, and stickleback without owning
-# their authority. Founding reservation, no implementation. Package is
-# `mere-moot` because crates.io `moot` and `murmur` are both held elsewhere.
 moot = { package = "mere-moot", version = "0.0.1", path = "ports/moot" }
 athanor = { package = "mere-athanor", version = ">=0.0.1", git = "https://github.com/merely-made/distillery.git", branch = "main" }
-# Shared pins the graphshell crates inherit.
 base64 = "0.23"
 blake3 = "1"
-# The family's one CBOR codec (engine split D209).
 cbor-core = { version = "0.10", features = ["serde"] }
-# One upstream ipc-channel across the family (capability door D10); never
-# force-inprocess outside an application root.
 ipc-channel = "0.23.1"
-# A lower bound, not a pin (Mark, 2026-11-21). wit-parser states no API
-# stability and ships a new 0.X with every wasm-tools release, so a fresh
-# resolve can break script-witgen (capability door D17): fix it forward.
 wit-parser = ">=0.263.0"
 
 fetch = { package = "mere-fetch", version = "0.0.1", path = "crates/system/fetch" }
 page-load = { package = "mere-pageload", version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
 proofs = { package = "mere-proofs", version = "0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 incipit = { version = ">=0.3.0", path = "crates/incipit" }
-# The surface-reading half of the sessions over incipit-graph, with its hooks
-# and the extension traits that keep pandect's names (engine split D256, D267).
 incipit-session = { version = "0.1.0", path = "crates/incipit/session" }
 comms = { package = "mere-comms", version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
-# The reservoir service, split from pandect (engine split P4, D3, D9).
 catchment = { version = ">=0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
 pandect = { version = "0.2.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
 mere-ontology = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
@@ -170,16 +104,10 @@ mere = { version = "0.1.0", default-features = false, git = "https://github.com/
 mere-shacl = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
 registry = { package = "mere-registry", path = "crates/system/registry", default-features = false }
 
-# The engine-management family moved to genet 2026-07-10, came back on
-# 2026-09-03 under the platform boundary plan's P3, and left for
-# merely-made/inker on 2026-11-07 (engine split plan, P1), with the smolweb
-# lane, knot-editor-host, the document lanes, page-load, gather and script-didge.
 inker = { version = ">=0.1.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
 document-canvas = { version = "0.1.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 fleece-extract = { package = "fleece", version = "0.5.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 gather = { package = "mere-gather", version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
-# ─── Landed from genet 2026-09-03 (platform boundary plan, P2) ──────────────
-# The toolkit comes from Cambium. Its Graphshell contracts resolve locally below.
 cambium = { version = ">=0.7.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 cambium-rootstock = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main", default-features = false }
 mandrake = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
@@ -188,38 +116,19 @@ backstep = { version = ">=0.2.1", git = "https://github.com/merely-made/cambium.
 control-tokens = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 sprigging = { version = ">=0.4.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 sheet-leaf = { version = ">=0.0.1", path = "crates/views/sheet-leaf" }
-# The remaining engine adapters from merely-made/inker.
 graft-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 weld-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 
-# Centralized 2026-08-26. These were previously restated in each member with a
-# full git spec, so a genet bump meant editing fifteen files and a missed one
-# silently forked the lineage. Stated once here; members inherit with
-# `foo.workspace = true` and add only their own features/optional flags.
 genet-scripted-dom = { version = ">=0.1.2", git = "https://github.com/merely-made/genet.git", branch = "main" }
 layout_dom_api = { package = "layout-dom-api", version = ">=0.1.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
 genet-livery = { version = ">=0.0.4", git = "https://github.com/merely-made/genet.git", branch = "main", default-features = false }
-# Named genet-probe until genet 7baa554c (2026-09-14); same crate, new name.
 taproot = { version = ">=0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main", default-features = false, features = ["accesskit"] }
 genet-static-dom = { version = ">=0.1.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
-# The application half of the former `genet-host-api` — the settings
-# projection and the surface admission vocabulary. Genet's P1 split it out as
-# `mere-surface-api` (genet 57bcc38fdae, platform boundary plan §9.3), leaving
-# `genet-host-api` at 0.2.0 as the raw engine half, which mere does not
-# consume. The surface contract now lives in Cambium.
-# Renamed from `mere-surface-api` on 2026-12-07: nothing in it is Mere-specific.
 surface-api = { version = ">=0.3.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 workbench = { version = ">=0.2.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 mere-view = { version = "0.1.0", path = "crates/views/mere-view" }
 mere-overmap = { version = "0.1.0", path = "crates/views/mere-overmap", default-features = false }
 errand = { version = "0.4.0", git = "https://github.com/merely-made/errand.git", branch = "main" }
-# Errand's wire layer: one spec-faithful crate per protocol, published under
-# names that belong to the protocols' communities rather than to the engine
-# that speaks them (the 2026-07-23 repo consolidation and the 2026-08-03
-# smolweb home decision). They were genet's `[workspace.dependencies]` while
-# errand lived there; they arrive here with it. `finger-protocol` carries
-# WebFinger too, which errand deliberately does not enable, since WebFinger is
-# HTTP and errand does not speak HTTP.
 nex-protocol = { version = "0.1.1" }
 spartan-protocol = { version = "0.1.1" }
 guppy-protocol = { version = "0.1.1" }
@@ -230,24 +139,14 @@ finger-protocol = { version = "0.1.1", default-features = false, features = [
     "client",
 ] }
 netfetcher = { version = "0.1.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
-# ─── Landed from genet 2026-09-03 (platform boundary plan, P3) ───────────────
-# Tabard ships with the controls that use its measures.
 tabard = { version = "0.0.2", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 
-# Genet crates the landed ports reach. In genet these were relative paths into
-# `components/`; here they are git pins at the same single revision as every
-# other genet.git line in this file — the source-identity invariant (plan §8.7,
-# §9.4). Package names that differ from the key are spelled out.
 genet-host-api = { git = "https://github.com/merely-made/genet.git", branch = "main" }
 genet-document-resources = { git = "https://github.com/merely-made/genet.git", branch = "main" }
 cambium-desktop = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 script-engine-api = { version = ">=0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
-# Deterministic maths for scripted rules (Scenograph editor plan, SE40, SE93). No
-# default features: the host functions must give the same bits on every target.
 libm = { version = "0.2", default-features = false }
 
-# Lean by default (scene vocabulary and sparse CPU renderer); members opt into
-# `wgpu` and `classic-vello`. A native member with `wgpu` must take both.
 netrender = { version = ">=0.2.0", git = "https://github.com/merely-made/netrender.git", branch = "main", default-features = false }
 paint_list_api = { version = ">=0.2.0", git = "https://github.com/merely-made/netrender.git", branch = "main" }
 paint_list_render = { version = ">=0.2.0", git = "https://github.com/merely-made/netrender.git", branch = "main" }
@@ -259,33 +158,11 @@ site-model = { package = "gemot-site", version = "0.1.0", git = "https://github.
 personal-facts = { package = "mere-facts", version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
 apparatus-core = { version = ">=0.1.0", git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false }
 eidetic = { version = ">=0.0.3", default-features = false, features = ["product"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
-# Derived lexical recall is owned by Eidetic. Hosts supply the retained corpus
-# and any vector rankings; model backends remain optional.
 eidetic-search = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 
-# Standalone spec-B misfin implementation (promoted out of this workspace
-# 2026-07-03). It moved into the smolweb workspace in the 2026-07-23
-# consolidation and its own repo was deleted, so this is a crates.io pin rather
-# than a branch dep — genet's errand consumes it the same way. Held in
-# stewardship, so the published crate is the stable face.
 misfin = { version = "0.0.4", features = ["ring"] }
-# The shared replicated-space runtime beneath every signed peer domain: joined
-# spaces, policy-before-insert processing, operation storage, checkpoints,
-# retention mechanics, and native drop carriage. Promoted out of the murm
-# supercrate 2026-07-26 (it was `murm-replication`, but Murm, Mesh, Moot, and
-# transport all consume it). Domains keep their own operation grammar,
-# addressing, authorization, and materialization.
 stickleback = { version = "0.4", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
-# Murm at fb6360c12b (main: the merge of 3d9e799f, the browser initiator's
-# callback-lifetime fix, and 38e9c9b8, `TransportKind::InProcess`, so Djinn's
-# local doors hand admission an `AcceptedSession`; lift plan pass (b)).
-# Named through the `www` alias; see the Murm patch table below.
 transport = { package = "mere-transport", version = ">=0.0.2", git = "https://github.com/merely-made/murm.git", branch = "main" }
-# The Wasm-clean half of the browser WebRTC carrier: bounded frames, invite
-# ids, role-tagged DTLS fingerprints, and the link-challenge transcript that
-# derives Notochord's `shared_link`. It depends on neither `transport` nor
-# `notochord` on purpose; the browser build stays free of both, and the
-# admission layers receive only a `[u8; 16]`.
 webrtc-carrier = { package = "murm-webrtc", version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
 
 gemot = { version = "0.1.1", git = "https://github.com/merely-made/gemot.git", branch = "main" }
@@ -294,38 +171,18 @@ moothold = { version = "0.1.0", git = "https://github.com/merely-made/gemot.git"
 mooting = { version = "0.1.0", git = "https://github.com/merely-made/gemot.git", branch = "main" }
 mien = { version = ">=0.0.1", git = "https://github.com/merely-made/gemot.git", branch = "main" }
 
-# The personal-space compute mesh (resource-coordination M1): signed job ops
-# over the Standing-proven LogSync lane + the deterministic job board.
 mesh = { package = "mere-mesh", git = "https://github.com/merely-made/distillery.git", branch = "main" }
-# The host supervisor above the mesh (host lanes plan, gate H0): owns in-flight
-# jobs, their control handles, and the OS-facing condition/clock seams that
-# `mere-mesh` deliberately refuses to have.
 
-# The same crate as `personae` above, under mere's historical alias. Both
-# entries must carry the SAME version: they resolve to one package, and a
-# stale pin here is invisible from the personae line.
 identity = { package = "personae", version = ">=0.3.0", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
-# The participant authority gate (participant gate B1/B3): document-host derives
-# its import-level Grant from a servitor authority — one grant, two faces.
 servitor = { version = ">=0.0.3", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
-# Path + version: the path is used for local workspace builds, the version lets
-# a publishable dependent (stickleback) record the crates.io dependency.
 muniment = { version = ">=0.2.1", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
-# Stored key-rooted contacts (the "them" side personae keeps): petnames, handles,
-# per-endpoint trust, kith/kin tiers, recency. Relocated from repos/gaz 2026-08-10.
 gaz = { version = ">=0.0.3", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
-# The cast-list tier's facade reservation; empty until something imports it.
 dramatis = { version = ">=0.0.5", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 dramatis-resident = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main", default-features = false }
-# Dramatis as a projection producer (cards plus bounded action forms; contract crates only).
 dramatis-surface = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
-# The graded identity proofs and the never-shown secrets; reservations, no code.
 insigne = { version = ">=0.0.2", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
-# The custody route's application side (Armillary's djinn-slimming S3).
 castellan-client = { version = ">=0.0.2", git = "https://github.com/merely-made/dramatis.git", branch = "main", default-features = false }
 
-# Lua on didgeridoo for notes, rules and commands (the thin BlockEvaluator and
-# ValueEngine slices, distinct from genet's full ScriptEngine seam).
 script-didge = { version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
 script-wire = { version = "0.0.1", path = "../crates/script-wire" }
 block-host = { version = "0.0.1", path = "crates/script/block-host" }
@@ -337,19 +194,13 @@ vector-sheet = { version = "0.0.1", path = "../crates/vector-sheet" }
 script-witgen = { version = "0.0.1", path = "../crates/script-witgen" }
 settings-wit = { version = "0.0.1", path = "crates/system/settings-wit" }
 
-# ─── External pins ───────────────────────────────────────────────────────────
-# Use the same maintained Classic package as Netrender to share its Scene type.
 netrender_vello = { package = "netrender-vello", version = ">=0.11.1", default-features = false }
-# 30.0.1 at least: 30.0.0 decodes a successful WebGPU error-scope pop through
-# `JsOption`, which wasm-bindgen 0.2.126 and later read as an error, and panics
-# (burn plan 13.37, 13.38).
 wgpu = "30.0.2"
 welding-0-15 = { package = "welding", version = "0.15.0", git = "https://github.com/merely-made/wgpu-weld.git", branch = "main", default-features = false, features = ["wgpu-30"] }
 peniko = "0.6"
 skrifa = "0.42"
 color = "0.3"
 
-# Input + accessibility + window plumbing.
 accesskit = "0.25.1"
 accesskit_windows = "0.35.1"
 accesskit_unix = "0.24.0"
@@ -358,35 +209,18 @@ accesskit_winit = "0.34.1"
 ui-events = "0.3"
 windows-sys = "0.61"
 
-# Cross-cutting utilities that benefit from one-version alignment.
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["serde", "v4"] }
-# Shared Merely seed-palette derivation engine (OKLCH). registry's theme module
-# derives the full ThemeTokenSet from a few seed colours via this. Published as
-# `tinct` on crates.io; kept under the local alias `tincture` (Cargo `package =`)
-# so consumers keep the same imports. The graphshell.git patch below routes
-# it to the local contract in ../crates/tinct.
 tincture = { package = "tinct", git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 
-# Off-grid mesh transport backend (optional, default-off). `retinue` is Mark's
-# own from-scratch Rust Reticulum Network Stack implementation, wire-compatible
-# with RNS 1.3.x (it replaces the stale Beechat `reticulum` 0.1 crate, which
-# could not parse ratcheted announces from real RNS). Since the 2026-07-23 radio
-# merge the repo is one workspace (retinue, tulle, sennet, tucket, firmware), so
-# this is an immutable source-revision pin rather than a relative path.
 retinue = { version = "0.3.0", git = "https://github.com/merely-made/retinue.git", branch = "main" }
-# Station commissioning now lives in Murm; resident NomadNet remains optional.
 
-# Reticulum identity derivation: HKDF-SHA256 stretches Mere's 32-byte master seed
-# into retinue's 64-byte dual-key private identity. retinue owns the X25519/RNG
-# work, so the probe no longer needs x25519-dalek or a separate rand source.
 hkdf = "0.13"
 sha2 = "0.11"
 
-# Moved to this workspace in P3 slice 1 (D36, D37).
 ux-events = { path = "crates/system/ux-events" }
 
 [workspace.lints.rust]
@@ -417,7 +251,6 @@ tinct = { path = "../crates/tinct" }
 vector-sheet = { path = "../crates/vector-sheet" }
 
 [patch.crates-io]
-# Published producer contracts share the host workspace's concrete types.
 sceno = { path = "../crates/sceno" }
 scenotime = { path = "../crates/scenotime" }
 scenograph = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
@@ -426,35 +259,20 @@ graphshell-endpoint = { path = "../crates/graphshell-endpoint" }
 incipit = { path = "crates/incipit" }
 chirograph = { path = "../crates/chirograph" }
 cambium = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
-# The custody contract and resident use the same OS peer fact types.
 peer-facts = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
-# Registry custody clients and Git-hosted Djinn share the same door types.
 ostiary = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
-# Registry Webcue and native Genet sessions share one canonical input vocabulary.
 document-session-api = { git = "https://github.com/merely-made/genet.git", branch = "main" }
 eidetic = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 gemini-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
 scroll-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
 spartan-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
-# gaz (dramatis) takes muniment from crates.io so dramatis never pins mere;
-# this swaps in mere's own, so the graph holds one muniment and castellan's
-# stores and gaz's agree on its types.
 muniment = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
-# cue-netrender takes netrender from crates.io; one source keeps one set of types.
 netrender = { git = "https://github.com/merely-made/netrender.git", branch = "main" }
 netrender_device = { git = "https://github.com/merely-made/netrender.git", branch = "main" }
-# Keep the registry and Git consumers of webcue on the same source.
 webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
-# rust-ipns 0.9.0 (its latest release) takes libp2p-identity 0.2, which holds
-# the elliptic-curve 0.13 / ed25519-dalek 2 / rand 0.8 stack. Upstream main
-# already takes libp2p-identity 0.3 (9e3dcb37); the row leaves when that releases.
 rust-ipns = { git = "https://github.com/dariusc93/rust-ipfs", branch = "libp2p-next" }
-# dirs-sys 0.5.0 takes any windows-sys from 0.59 up, so a fresh resolve adds
-# 0.101 beside the 0.61 every other holder uses; the fork bounds it below 0.62
-# (long-runs D26). Remove when the 0.61 holders take 0.101.
 dirs-sys = { git = "https://github.com/mark-ik/dirs-sys-rs", branch = "mark-ik/0.5" }
 # house patches --from https://github.com/merely-made/mere.git
-# Written by `house patches` (eidetic, crates/house) from the upstream's [patch.crates-io]; `house patches --check` fails when they drift.
 oxjsonld = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 oxrdf = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 oxrdfio = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
@@ -466,23 +284,8 @@ spareval = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5"
 spargebra = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 sparopt = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 # end house patches
-# Livery/Buckram select published genet-taffy 0.16 directly. No Git patch is
-# needed; the registry source remains independent of the Genet checkout.
-# No parley/fontique patch rows: as of genet 5ae30cad the forks are published as
-# `genet-parley` and `genet-fontique`, so nothing in genet answers to the name
-# `parley` and a patch row here would match no package and fail resolution.
-# genet-livery reaches the fork by path inside the git checkout, and Mere's own
-# `parley` workspace dep names the fork by package (see [workspace.dependencies]).
 
-# Genet's optional script-engine-boa owns its exact Boa Git revision directly.
-# Registry overrides here would be unused and would not redirect that Git pin.
 
-# Physics in dev builds (physics catalog plan, ruled 2026-10-04, "Opt 3 in dev
-# for physics"): one Density start took 146.5 s at the dev profile's
-# opt-level 0 and 6.0 s with these six crates at 3, the pictograph suite
-# 102.5 s and 12.6 s, with the rebuild after a one-line seiche edit unchanged
-# and backtraces keeping file and line. graphshell-web's own manifest names the
-# same six.
 
 [profile.dev.package.seiche]
 opt-level = 3

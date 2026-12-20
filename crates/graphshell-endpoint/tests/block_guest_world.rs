@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `block-guest` world: a pure component that exports `block-adapter`, imports only
-//! `log` and `caps`, and returns a view as a `sceno` scene plus a `vector-sheet`.
-
 use wit_parser::{Resolve, WorldItem, WorldKey};
 
 fn resolve() -> Resolve {
@@ -34,7 +25,6 @@ fn block_guest_exports_block_adapter_and_imports_only_log_and_caps() {
     let imports: Vec<String> = world
         .imports
         .iter()
-        // An interface of types alone gives a guest nothing to call.
         .filter(|(_, item)| {
             !matches!(item, WorldItem::Interface { id, .. } if resolve.interfaces[*id].functions.is_empty())
         })

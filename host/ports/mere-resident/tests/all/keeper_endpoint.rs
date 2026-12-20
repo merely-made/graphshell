@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graphshell's identity endpoint over the real keeper.
-//!
-//! These ran in graphshell against castellan's `PersonaeHost` until DR-C
-//! (dramatis repo plan, D15). Graphshell now tests its endpoint over a fixed
-//! authority, and the keeper's half, real private key bytes and a persona
-//! created through an intent, is proved here, where castellan may be linked.
-
 use std::sync::Arc;
 
 use castellan::authority::PersonaeHost;

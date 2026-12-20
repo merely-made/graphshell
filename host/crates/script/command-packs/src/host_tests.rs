@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `PackHost` (macro packs MP0): the install list, levels, history and
-//! provenance, headless. Moved from Turnstone's command packs CP4 tests.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -41,7 +32,6 @@ effect = "ExternalEffect"
 source = "reload.lua"
 "#;
 
-/// Write the demo pack under `to/demo-pack`.
 fn demo_pack(to: &Path) -> PathBuf {
     let root = to.join("demo-pack");
     fs::create_dir_all(&root).unwrap();
@@ -141,7 +131,6 @@ fn a_detailed_run_names_the_pack_level_and_the_hash_of_the_text_that_ran() {
     assert_eq!(pinned.level, Level::Conformant);
     assert_eq!(pinned.source_sha256.len(), 64);
 
-    // A conformant pack keeps running the admitted text after an edit.
     fs::write(
         root.join("fit.lua"),
         "-- edited\ncommand(\"view:fit\", \"\")\n",
@@ -150,7 +139,6 @@ fn a_detailed_run_names_the_pack_level_and_the_hash_of_the_text_that_ran() {
     let still = host.run_detailed("demo-pack:fit", &context).unwrap();
     assert_eq!(still.source_sha256, pinned.source_sha256);
 
-    // Dev mode reads live, and the hash follows the bytes that ran.
     host.set_level("demo-pack", Level::Dev).unwrap();
     let live = host.run_detailed("demo-pack:fit", &context).unwrap();
     assert_eq!(live.level, Level::Dev);

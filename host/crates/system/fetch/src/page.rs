@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 pub(super) async fn do_fetch_ua_with_context(
@@ -15,16 +9,10 @@ pub(super) async fn do_fetch_ua_with_context(
     do_fetch_ua_with_context_observed(url, max_bytes, user_agent, cx, |_, _, _| {}).await
 }
 
-/// Fetch a page at the default page body cap ([`PAGE_BODY_CAP`]). The page-load and
-/// crawl paths use this; the script `net.fetch` path calls [`fetch_page_capped`] with
-/// a tighter ceiling. `pub(crate)` so the content actor reuses the routing.
 pub async fn fetch_page(url: &str) -> Result<Fetched, String> {
     fetch_page_capped(url, PAGE_BODY_CAP).await
 }
 
-/// Fetch a page, routing by scheme: smolweb schemes go through [`errand`], every
-/// other (http(s)) address through netfetcher's WHATWG Fetch. `max_bytes` caps the
-/// body while acquiring it, including Errand's buffered protocol paths.
 pub async fn fetch_page_capped(url: &str, max_bytes: usize) -> Result<Fetched, String> {
     fetch_page_with_policy(
         url,
@@ -36,7 +24,6 @@ pub async fn fetch_page_capped(url: &str, max_bytes: usize) -> Result<Fetched, S
     .await
 }
 
-/// Fetch with host-selected budgets, including one whole-operation deadline.
 pub async fn fetch_page_with_policy(
     url: &str,
     policy: ClientFetchPolicy,
@@ -54,9 +41,6 @@ pub async fn fetch_page_with_policy(
     .map_err(|error| error.to_string())
 }
 
-/// Fetch one page while preserving protocol responses that require host
-/// participation. This is actor-facing: ordinary utility callers retain the
-/// terminal `Result<Fetched, String>` contract above.
 pub(super) async fn fetch_page_interactive_capped<F>(
     url: &str,
     max_bytes: usize,
@@ -178,8 +162,6 @@ pub(super) fn admit_smolweb_read(current: &url::Url) -> Result<(), FetchFailure>
 pub(super) fn url_without_query(raw: &str) -> String {
     url::Url::parse(raw)
         .map(|mut parsed| {
-            // Diagnostic copy only: never retain URL credentials or Titan's
-            // upload parameters in a read-attempt trace.
             let _ = parsed.set_password(None);
             let _ = parsed.set_username("");
             if parsed.scheme() == "titan"
@@ -195,13 +177,6 @@ pub(super) fn url_without_query(raw: &str) -> String {
         .unwrap_or_else(|_| "<invalid-url>".to_string())
 }
 
-/// Fetch a page without the browser session's cookie jar or other installed
-/// authenticated HTTP state. Effect providers use this path so resolving a
-/// transclusion cannot silently borrow the user's browsing authority.
-///
-/// Smolweb requests use errand's process-level trust store. A host that admits
-/// Gemini should install one explicitly with
-/// [`install_in_memory_smolweb_tofu`] or its own durable store.
 pub async fn fetch_page_anonymous_capped(url: &str, max_bytes: usize) -> Result<Fetched, String> {
     fetch_page_anonymous_with_policy(
         url,

@@ -13,16 +13,9 @@ fn slot() -> BlindedSlotId {
     BlindedSlotId([0xAB; 32])
 }
 
-/// A signed carriage operation. The transport writer is deliberately a
-/// different key from the issuer: the grammar allows a relay to carry
-/// another device's slot, because the lease signature is what authorizes.
 fn operation(ext: CarriageExt) -> Operation<CarriageExt> {
     let body = Body::from_bytes(b"wrapped-epoch-record-stand-in");
     let writer = SigningKey::from_bytes(&[0x77; 32]);
-    // p2panda 0.7.1 made the header's CBOR cache, size and digest private
-    // and folded signing into the builder: `build` encodes, signs and
-    // caches the digest in one step, so the struct-literal + `sign` pair
-    // has no equivalent. `body` sets payload_size and payload_hash.
     let header = Header::builder()
         .body(body.as_bytes())
         .seq_num(0)
@@ -106,7 +99,6 @@ fn the_refusal_ladder_names_each_failure() {
             operation(signed_ext(2, NOW_MS + CARRIAGE_ABSOLUTE_CEILING_MS + 1)),
         ),
         ("carriage-untrusted-issuer", {
-            // Signed by a key nobody trusts. The lease facts are fine.
             let payload = Body::from_bytes(b"wrapped-epoch-record-stand-in").hash();
             let stranger = Ed25519Keypair::from_seed([0x99; 32]);
             let mut ext = signed_ext(2, NOW_MS + 60_000);
@@ -157,8 +149,6 @@ fn the_knowable_ceilings_bind_where_known() {
 
 #[test]
 fn the_lease_signature_binds_the_exact_record() {
-    // Same lease facts, different body: a kept lease cannot vouch for a
-    // swapped record.
     let ext = signed_ext(2, NOW_MS + 60_000);
     assert!(verify_lease(
         &ext,
@@ -174,9 +164,6 @@ fn the_lease_signature_binds_the_exact_record() {
 
 #[test]
 fn the_two_grammars_cannot_be_crossed_by_accident() {
-    // A graph-lane extension does not decode as a carriage extension, so
-    // no PersonalGraphEvent operation is admissible on the carriage topic
-    // even before any policy check runs.
     #[derive(Serialize)]
     struct GraphExtStandIn {
         graph: [u8; 32],

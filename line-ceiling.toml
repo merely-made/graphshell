@@ -1,5 +1,3 @@
-# mere/design_docs/mere_docs/implementation_strategy/2026-10-30_house_style_plan.md (H2); all physical source lines count.
-# Carried over from Mere's line-ceiling.toml for the paths that moved here.
 ceiling = 600
 
 [[exclude]]
@@ -33,18 +31,6 @@ reason = "Native local-process carrier for Graphshell endpoints. Existing source
 [[exception]]
 path = "host/crates/graphshell/graphshell-client-tests/tests/frozen.rs"
 reason = "predates enforcement (2026-11-11)"
-
-[[exception]]
-path = "host/crates/canvas/cartography/src/adapters/parity.rs"
-reason = "The scenograph absorption's parity gate. Existing source-size debt; a responsibility split must preserve existing entry points, fixture identity and module visibility."
-
-[[exception]]
-path = "host/crates/canvas/cartography/src/canvas.rs"
-reason = "The canvas as a reusable, window-agnostic content-root — the graph's spatial presentation (build item 1D of the genet-as-host flip; S1 of the modular integration plan). Existing source-size debt; a responsibility split must preserve AffinityBlend, Drag, EmptyPress and existing module visibility."
-
-[[exception]]
-path = "host/crates/canvas/cartography/src/canvas/physics_catalog.rs"
-reason = "The physics catalog: laws × overlays, and the named profiles over them. Existing source-size debt; a responsibility split must preserve PhysicsLaw, OverlayRefusal, PhysicsOverlay and existing module visibility."
 
 [[exception]]
 path = "host/crates/canvas/cartography/src/canvas/physics_controls.rs"
@@ -127,16 +113,8 @@ path = "host/ports/mere-resident/src/personal_sync.rs"
 reason = "Djinn bring-up for the resident's personal-graph sync. Existing source-size debt; a responsibility split must preserve DeviceSyncError, SeedNote, BlobAction and existing module visibility."
 
 [[exception]]
-path = "host/ports/mere-resident/src/resident.rs"
-reason = "Product-neutral ownership assembled by the desktop resident. Existing source-size debt; a responsibility split must preserve DjinnResident, MeshAuthor and existing module visibility."
-
-[[exception]]
 path = "host/ports/mere-resident/src/resident_distillery.rs"
 reason = "Resident Distillery composition inside Djinn. Existing source-size debt; a responsibility split must preserve StageVaultLock, ResidentDistillery and existing module visibility."
-
-[[exception]]
-path = "host/ports/mere-resident/src/resident_inference.rs"
-reason = "The resident inference lane (resident inference and recall plan, I1). Existing source-size debt; a responsibility split must preserve ResidentInference and existing module visibility."
 
 [[exception]]
 path = "host/ports/mere-resident/src/resident_mere.rs"
@@ -183,10 +161,6 @@ path = "host/ports/moot/examples/commons_practice_peer.rs"
 reason = "Proof-only line-JSON peer for a retained Woodshed comparison space. Existing source-size debt; a responsibility split must preserve Role, Invitation, AuthorityEnvelope and existing module visibility."
 
 [[exception]]
-path = "host/ports/moot/src/resource_coop.rs"
-reason = "Shared-resource and coop interaction draft, independent of a renderer. Existing source-size debt; a responsibility split must preserve ResourceRef, ActivityRef, ContentRead and existing module visibility."
-
-[[exception]]
 path = "host/ports/moot/tests/resource_owner.rs"
 reason = "Signed Gemot owners and real Eidetic/Cambium paths, with unsealed in-memory storage and two independent semantic DOM readings. Existing source-size debt; a responsibility split must preserve Fixture and existing module visibility."
 
@@ -195,19 +169,8 @@ path = "host/ports/mere-resident/src/resident_blob_door.rs"
 reason = "Predates enforcement (2026-11-11): over the ceiling in Mere without an exception when the toolkit moved. A split along its responsibilities is listed as work after slice 4."
 
 [[exception]]
-path = "host/ports/mere-resident/src/bin/c1_receipt_host.rs"
-reason = "Predates enforcement (2026-11-11): over the ceiling in Mere without an exception when the toolkit moved. A split along its responsibilities is listed as work after slice 4."
-
-[[exception]]
 path = "host/crates/graphshell/graphshell-door/src/blob_door.rs"
 reason = "Predates enforcement (2026-11-11): over the ceiling in Mere without an exception when the toolkit moved. A split along its responsibilities is listed as work after slice 4."
-
-# incipit-session (engine split D256): the copies of pandect's files that carry
-# Mere's exceptions, at their new paths.
-
-[[exception]]
-path = "host/crates/incipit/session/src/furnace.rs"
-reason = "The furnace's graph passes: forgetting and consolidation over a mere. Existing source-size debt; a responsibility split must preserve ForgetProposal, ImageGcProposal, ImageReferenceDrop and existing module visibility."
 
 [[exception]]
 path = "host/crates/incipit/session/src/snapshot_merge.rs"

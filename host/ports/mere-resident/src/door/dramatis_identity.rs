@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bind the Dramatis service to this host's graph-door identities and routes.
-
 use std::sync::Arc;
 use dramatis_resident::keeper::Keeper;
 use dramatis_resident::native::{NativeIdentityAction, NativeIdentityResult};

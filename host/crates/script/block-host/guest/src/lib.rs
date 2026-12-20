@@ -1,20 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `block-guest` test fixture: claims the class `fixture` and exercises every call.
-//!
-//! `mark` proposes one change per selected row and `apply` returns the whole attribute map;
-//! `stamp` and `echo` are `run` commands; `spin` never returns, so the host's watchdog can be
-//! shown to trap it; `view` returns a scene naming two event regions and a sheet with a
-//! compound path, a stroke and a text run.
-
 wit_bindgen::generate!({
     path: "../../wit",
     world: "block-guest",
-    // The conversions cover every value, also those this world never names.
     generate_unused_types: true,
 });
 

@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Lists stored as content-defined trees (catalog version 3, engine split
-//! D177). A list's items are cut into leaf chunks, the leaves' digests into
-//! index chunks, and so on up until one chunk is left, which the catalog's
-//! root names with its depth ([`TreeRef`]). Every chunk is stored once under
-//! `chunks/<digest>`.
-//!
-//! Where a chunk ends depends only on the items' keys: a key hashes to a
-//! number, and its item closes the chunk at each level below the number of
-//! times the [target](CHUNK_TARGET) divides that number. So a list gives the
-//! same tree however it was reached, the root's digest (the generation) stays
-//! a function of graph content, and an edit rewrites only the chunks on the
-//! path from the changed items to the top.
 use super::*;
 use kernel::graph::history::NodeHistoryOwner;
 use muniment::{TransactionReader, WriteOp};
@@ -23,15 +5,11 @@ use serde::de::DeserializeOwned;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-/// Items per chunk on average, at every level (engine-split D178).
 pub(super) const CHUNK_TARGET: u64 = 64;
-/// The most levels a 64-bit key hash can close at, at a target of 2.
 const MAX_DEPTH: u8 = 64;
 
 #[cfg(test)]
 thread_local! {
-    /// The target this thread writes with: tests set a small one so that a
-    /// small graph builds a deep tree.
     pub(super) static TARGET: std::cell::Cell<u64> = const { std::cell::Cell::new(CHUNK_TARGET) };
 }
 #[cfg(test)]
@@ -43,8 +21,6 @@ fn target() -> u64 {
     CHUNK_TARGET
 }
 
-/// How many levels an item with `key` closes a chunk at: the times `target`
-/// divides the key's hash.
 fn rank(key: &[u8], target: u64) -> u8 {
     let digest = blake3::Hasher::new()
         .update(b"mere catalog chunk\0")
@@ -60,15 +36,12 @@ fn rank(key: &[u8], target: u64) -> u8 {
     rank
 }
 
-/// A stored tree as the catalog's root names it: its top chunk and how many
-/// index levels lie above the leaves. An empty list has no top.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct TreeRef {
     pub depth: u8,
     pub top: Option<String>,
 }
 
-/// A tree's chunks in memory, level by level from the leaves.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Tree {
     levels: Vec<Vec<Span>>,
@@ -76,9 +49,7 @@ pub(super) struct Tree {
 #[derive(Clone, Debug)]
 struct Span {
     digest: String,
-    /// The list's items under this chunk.
     items: Range<usize>,
-    /// Its chunks on the level below; empty for a leaf.
     children: Range<usize>,
 }
 impl Tree {
@@ -91,11 +62,9 @@ impl Tree {
             None => TreeRef::default(),
         }
     }
-    /// Every chunk's digest.
     pub fn digests(&self) -> impl Iterator<Item = &str> {
         self.levels.iter().flatten().map(|s| s.digest.as_str())
     }
-    /// The chunks of each level by digest.
     fn positions(&self) -> HashMap<&str, (usize, usize)> {
         let mut at = HashMap::new();
         for (level, spans) in self.levels.iter().enumerate() {
@@ -105,7 +74,6 @@ impl Tree {
         }
         at
     }
-    /// The chunk at `(level, i)` and every chunk under it, and its items.
     fn under(&self, (level, i): (usize, usize)) -> (Vec<&str>, Range<usize>) {
         let mut chunks = vec![];
         let mut at = i..i + 1;
@@ -116,8 +84,6 @@ impl Tree {
         }
         (chunks, self.levels[level][i].items.clone())
     }
-    /// A tree read top down: each level's chunks, leaves first, with how many
-    /// items (leaves) or children (index chunks) each holds.
     fn from_counts(levels: Vec<Vec<(String, usize)>>) -> Self {
         let mut tree = Self::default();
         for counts in levels {
@@ -146,9 +112,6 @@ impl Tree {
     }
 }
 
-/// `items` as a tree whose chunks' puts are appended to `ops`, each chunk
-/// once per publication (`written`). `key` is what places an item's chunk
-/// boundaries, so it must not change when the item's content does.
 pub(super) fn build<B: Backend, T: Serialize>(
     store: &AddressableGraphStore<B>,
     items: &[T],
@@ -168,7 +131,6 @@ pub(super) fn build<B: Backend, T: Serialize>(
         digest
     };
     let mut tree = Tree::default();
-    // Each chunk's closing rank: its last item's.
     let mut closing = vec![];
     let mut leaves = vec![];
     let mut start = 0;
@@ -214,7 +176,6 @@ pub(super) fn build<B: Backend, T: Serialize>(
     Ok(tree)
 }
 
-/// A chunk's entries, checked against its digest; a chunk is never empty.
 fn chunk<T: DeserializeOwned>(bytes: &[u8], digest: &str) -> Result<Vec<T>, StoreError> {
     let entries: Vec<T> = checked(bytes, digest)?;
     if entries.is_empty() {
@@ -223,8 +184,6 @@ fn chunk<T: DeserializeOwned>(bytes: &[u8], digest: &str) -> Result<Vec<T>, Stor
     Ok(entries)
 }
 
-/// The items of the tree `root` names, every chunk read and checked, and the
-/// tree; `bytes` grows by what was read.
 pub(super) async fn load<B: Backend, T: DeserializeOwned>(
     store: &AddressableGraphStore<B>,
     root: &TreeRef,
@@ -266,11 +225,6 @@ pub(super) async fn load<B: Backend, T: DeserializeOwned>(
     Ok((items, Tree::from_counts(levels)))
 }
 
-/// The keys the old tree `old` names, read inside a transaction: only the
-/// chunks the new tree (`new`, whose items' keys are `new_keys`) lacks are
-/// read; a chunk both have is the same items, so what lies under it comes
-/// from the new tree. `key` spells an old item's key. `None` when a chunk
-/// cannot be read.
 pub(super) fn held<T: DeserializeOwned>(
     reader: &dyn TransactionReader,
     chunk_key: &dyn Fn(&str) -> String,
@@ -302,8 +256,6 @@ pub(super) fn held<T: DeserializeOwned>(
     Some(())
 }
 
-/// The catalog's trees: its rows, navigation's entries, visits and owners,
-/// and the pending owners. Empty for a catalog stored whole (versions 1, 2).
 #[derive(Clone, Debug, Default)]
 pub(super) struct Trees {
     pub rows: Tree,
@@ -325,7 +277,6 @@ impl Trees {
         .flat_map(Tree::digests)
     }
 }
-/// Where a row's chunk ends depends on its address only, never its digest.
 fn row_key(row: &IndexRow) -> Result<Vec<u8>, StoreError> {
     let tag = match row.address {
         GraphAddress::Surface(_) => b's',
@@ -336,8 +287,6 @@ fn row_key(row: &IndexRow) -> Result<Vec<u8>, StoreError> {
     Ok(key)
 }
 
-/// `catalog`'s lists stored as trees, their chunks' puts appended to `ops`,
-/// and the root naming them, encoded: its digest is the generation.
 pub(super) fn store_catalog<B: Backend>(
     store: &AddressableGraphStore<B>,
     catalog: &mut Catalog,
@@ -387,8 +336,6 @@ pub(super) fn store_catalog<B: Backend>(
     encode(&root)
 }
 
-/// The catalog `root` names, every chunk read and checked; `size` grows by
-/// the chunks' bytes.
 pub(super) async fn load_catalog<B: Backend>(
     store: &AddressableGraphStore<B>,
     root: Root,
@@ -432,7 +379,6 @@ pub(super) async fn load_catalog<B: Backend>(
 
 #[cfg(test)]
 impl Tree {
-    /// The digests of the chunks at `level` (0 is the leaves).
     pub(super) fn level(&self, level: usize) -> Vec<&str> {
         self.levels[level]
             .iter()

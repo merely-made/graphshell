@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// Real Chromium execution; no stubbed Wasm exports, fetch, crypto or IndexedDB.
-// `node browser-check.mjs <served-site-url> <proof-root>`
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -70,7 +62,6 @@ try {
   assert.equal(await page.locator('#storage').textContent(), 'No capsule files saved on this device.');
   await page.locator('#keep').click();
   await page.waitForFunction(() => window.__capsuleProof.saved.length === 1);
-  // Fresh page reopen proves persistence; an offline read then uses real IDB.
   await page.reload();
   await page.waitForFunction(() => window.__capsuleProof?.ready);
   assert.equal(await page.locator('#storage').textContent(), '1 kept capsule revision on this device.');

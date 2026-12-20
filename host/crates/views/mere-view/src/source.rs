@@ -1,11 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! The graph itself, when the host has it. Every graph view of a mere session
-//! is a projection of this one source: the canvas draws it at full fidelity,
-//! and [`GraphModel`] is its list and accessibility projection.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -14,21 +6,13 @@ use uuid::Uuid;
 
 use crate::model::{GraphModel, NodeEntry, NodeState, Provenance, RelationEntry};
 
-/// The layout id that opens the graph on its saved scene: the arrangement,
-/// positions, camera and dynamics the session saved on its container node.
 pub const SAVED_SCENE_LAYOUT: &str = "scene.saved";
 
-/// A host's graph, hydrated from its session, with how it may be shown.
 #[derive(Clone)]
 pub struct GraphSource {
     pub graph: Arc<Graph>,
-    /// Names the reading: a new graph comes with a new stamp. The view
-    /// remounts when it changes, keeping its camera when the scope is the same.
     pub stamp: u64,
-    /// The owner disclosed it read-only: nothing the view does writes back.
     pub read_only: bool,
-    /// The node carrying the saved scene, when the host knows it; otherwise
-    /// the one container the facets hold.
     pub container: Option<Uuid>,
 }
 
@@ -42,9 +26,6 @@ impl GraphSource {
         }
     }
 
-    /// Whether the graph carries a saved scene this view can open on. Only
-    /// the front canvas draws a scene, so without `front-canvas` none is
-    /// offered.
     pub fn has_saved_scene(&self) -> bool {
         #[cfg(feature = "front-canvas")]
         return cartography::saved_scene::scene_container(
@@ -57,7 +38,6 @@ impl GraphSource {
         false
     }
 
-    /// The list and accessibility projection of this graph.
     pub fn graph_model(&self) -> GraphModel {
         GraphModel::from_graph(&self.graph)
     }
@@ -83,10 +63,6 @@ impl std::fmt::Debug for GraphSource {
 }
 
 impl GraphModel {
-    /// The nodes and relations of `graph`, keyed as a mere route keys them:
-    /// a node by its id, a relation by its ends, its stratum and its place
-    /// among relations that share both. A relation read in both directions
-    /// shows once, as the route shows it.
     pub fn from_graph(graph: &Graph) -> Self {
         let nodes: Vec<NodeEntry> = graph
             .nodes()

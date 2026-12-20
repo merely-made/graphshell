@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Where each statement handle is held: a runtime index behind the handle rule.
-//!
-//! Derived, never persisted. It may name holders that no longer hold an id,
-//! since removals are not tracked; every read checks the live store, so only a
-//! missing holder could mislead. Writes that can add a handle note it: through
-//! [`Graph::get_edge_mut`], [`Graph::get_relation_mut`], the connect helpers
-//! here, and the facet writers. Writes that replace a store wholesale clear the
-//! index, and the next read rebuilds it.
-//!
-//! This is the surface half. The resource half, resource edges and resource
-//! literals, is the engine store's own (engine split D243); every query here
-//! asks both, surface holders first.
-//!
-//! Admission reads it too: a write is checked against the holders of its own
-//! handles, so replaying a journal costs each entry its handles, not the graph.
-
 use super::node_facets::SEMANTIC_PROPERTIES;
 use super::resource_content::{LiteralWrite, PendingWrite};
 use super::{
@@ -35,15 +13,12 @@ use uuid::Uuid;
 #[derive(Clone, Default)]
 pub(crate) struct HandleIndex {
     built: OnceLock<Holders>,
-    /// Surface edges handed out for writing since the last fold. Reads check
-    /// them live; the next note folds them in, so this stays a few keys long.
     dirty: Vec<EdgeKey>,
 }
 
 #[derive(Clone, Default)]
 struct Holders {
     relations: Holding<EdgeKey>,
-    /// Retained Surface literals, by Surface node id.
     surface_literals: Holding<Uuid>,
 }
 
@@ -51,7 +26,6 @@ type Holding<T> = rpds::HashTrieMapSync<std::sync::Arc<str>, mere::model::Shared
 
 fn add<T: PartialEq + Clone>(map: &mut Holding<T>, id: &str, holder: T) {
     match map.get(id) {
-        // Already held: leave the map shared.
         Some(holders) if holders.contains(&holder) => {},
         Some(_) => {
             if let Some(holders) = map.get_mut(id) {
@@ -96,14 +70,11 @@ impl Graph {
         })
     }
 
-    /// Forget both halves of the index; the next reads rebuild them.
     pub(crate) fn clear_handle_index(&mut self) {
         self.handle_index = HandleIndex::default();
         self.resources.clear_handle_index();
     }
 
-    /// Fold relations written since the last note, then mark `key` as written.
-    /// A resource edge is the store's to note.
     pub(crate) fn note_relation_handles(&mut self, key: RelationKey) {
         let key = match key {
             RelationKey::Surface(key) => key,
@@ -154,7 +125,6 @@ impl Graph {
         key
     }
 
-    /// A new resource edge; the store notes its handles.
     pub(crate) fn connect_resource(
         &mut self,
         from: NodeKey,
@@ -164,7 +134,6 @@ impl Graph {
         self.resources.connect(from, to, payload)
     }
 
-    /// Mutable Resource relation payload, noted as written by the store.
     pub(crate) fn resource_edge_mut(&mut self, key: EdgeIndex) -> Option<&mut EdgePayload> {
         self.resources.edge_mut(key)
     }
@@ -186,9 +155,6 @@ impl Graph {
             .find(|statement| statement.statement_id == statement_id)
     }
 
-    /// Every relation that retains `statement_id`, in scan order (Surface
-    /// edges, then Resource edges). Looked up through the handle index, not by
-    /// walking every edge; duplicates across buckets are all returned.
     pub(super) fn semantic_statement_owner_keys(&self, statement_id: &str) -> Vec<RelationKey> {
         let mut surface: Vec<EdgeKey> = self
             .surface_candidates(statement_id)

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::node_direct_quads;
 #[cfg(feature = "query")]
 use super::node_quads;
@@ -84,8 +78,6 @@ fn type_export_uses_affirmative_statuses_and_retains_review_records() {
     }
 }
 
-/// A graph with one recognized edge (A cites B, canonical IRI), one raw
-/// open-predicate edge (A → C, `schema:citation`), and curated literals on A.
 fn seed() -> Graph {
     let mut graph = Graph::new();
     let a = graph.add_node("https://a.test".to_string(), Default::default());

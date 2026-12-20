@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Admission of a Wasm component and its install record (mod projects MP1,
-//! D2, D4, D7). No Wasmtime here: bytes, hashes and the record.
-//!
-//! - **Conformant** pins the component's hash at admission and refuses a
-//!   changed component until it is re-admitted. Its grant is the manifest's
-//!   declared capabilities the surface allowed.
-//! - **DevMode** reads the component live, pins nothing and grants nothing.
-//!
-//! Hashes are BLAKE3 (the workspace's content hash), written `blake3:<hex>`.
-//! There is no signing key field yet (D7).
-
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -25,12 +8,10 @@ use super::lua_pack::AdmissionLevel;
 use super::types::{ModCapability, ModManifest};
 use crate::{OriginRefusal, validate_origin};
 
-/// The BLAKE3 hash of `bytes`, as `blake3:<hex>`.
 pub fn hash_bytes(bytes: &[u8]) -> String {
     format!("blake3:{}", blake3::hash(bytes).to_hex())
 }
 
-/// A capability's name as the manifest spells it.
 pub fn capability_name(capability: ModCapability) -> &'static str {
     match capability {
         ModCapability::Network => "network",
@@ -48,7 +29,6 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
-/// When something last happened to an install, and what.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecordEvent {
     pub at_unix: u64,
@@ -64,20 +44,15 @@ impl RecordEvent {
     }
 }
 
-/// What the host knows about one admitted Wasm mod (D7: hashes, no key).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstallRecord {
     pub id: String,
     pub version: String,
     pub level: AdmissionLevel,
-    /// Hash of the admitted `.wasm` component. In dev mode it tracks the last
-    /// component seen and nothing is checked against it.
     pub source_hash: String,
-    /// Hash of the `.cwasm` the host built from the admitted component.
     pub build_hash: Option<String>,
     pub declared: Vec<String>,
     pub granted: Vec<String>,
-    /// `provides` names plus `document-script:<origin>` bindings.
     pub provided: Vec<String>,
     pub last_check: Option<RecordEvent>,
     pub last_build: Option<RecordEvent>,
@@ -85,25 +60,14 @@ pub struct InstallRecord {
 }
 
 impl InstallRecord {
-    /// # Errors
-    ///
-    /// The serializer's message.
     pub fn to_json(&self) -> Result<String, String> {
         serde_json::to_string_pretty(self).map_err(|e| e.to_string())
     }
 
-    /// # Errors
-    ///
-    /// The parser's message.
     pub fn from_json(text: &str) -> Result<Self, String> {
         serde_json::from_str(text).map_err(|e| e.to_string())
     }
 
-    /// Check `bytes` against the pinned component hash. Dev mode pins nothing.
-    ///
-    /// # Errors
-    ///
-    /// `ComponentChanged` when the hash differs.
     pub fn verify_component(&self, bytes: &[u8]) -> Result<(), WasmRefusal> {
         if self.level == AdmissionLevel::DevMode {
             return Ok(());
@@ -120,11 +84,6 @@ impl InstallRecord {
         }
     }
 
-    /// Whether `.cwasm` bytes are the build the host recorded.
-    ///
-    /// # Errors
-    ///
-    /// `ForeignCwasm` unless they hash to the recorded build of a conformant record.
     pub fn verify_cwasm(&self, bytes: &[u8]) -> Result<(), WasmRefusal> {
         let found = hash_bytes(bytes);
         match (&self.level, &self.build_hash) {
@@ -141,13 +100,10 @@ impl InstallRecord {
         self.last_trap = Some(RecordEvent::now(why));
     }
 
-    /// Record the outcome of `check` (D1) as the last check.
     pub fn note_check(&mut self, outcome: impl Into<String>) {
         self.last_check = Some(RecordEvent::now(outcome));
     }
 
-    /// Record the outcome of a toolchain build of the component (D1), a success or
-    /// the plain reason it did not happen. Leaves `build_hash`, the `.cwasm`, alone.
     pub fn note_component_build(&mut self, outcome: impl Into<String>) {
         self.last_build = Some(RecordEvent::now(outcome));
     }
@@ -158,7 +114,6 @@ impl InstallRecord {
     }
 }
 
-/// Why a Wasm component, or a `.cwasm`, was not admitted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WasmRefusal {
     Unreadable {
@@ -168,23 +123,19 @@ pub enum WasmRefusal {
     NotAComponent {
         path: String,
     },
-    /// The component differs from the one pinned; re-admit it to accept.
     ComponentChanged {
         id: String,
         pinned: String,
         found: String,
     },
-    /// A `.cwasm` the host did not build (or a dev-mode record).
     ForeignCwasm {
         id: String,
         recorded: Option<String>,
         found: String,
     },
-    /// A `.cwasm` for a mod with no install record.
     NoRecord {
         id: String,
     },
-    /// A `document_script_origins` entry broader than one registrable domain (D8).
     BadOrigin {
         id: String,
         refusal: OriginRefusal,
@@ -221,15 +172,6 @@ impl std::fmt::Display for WasmRefusal {
 
 impl std::error::Error for WasmRefusal {}
 
-/// Admit the component at `component` for `manifest` at `level`.
-///
-/// `allowed` is what the surface will grant. `prior` is the mod's current
-/// record: a conformant component that differs from the one it pins is refused
-/// (`ComponentChanged`) until the caller re-admits with `prior: None`.
-///
-/// # Errors
-///
-/// `Err` when the file cannot be read, is not a component, or changed.
 pub fn admit_wasm(
     manifest: &ModManifest,
     version: &str,
@@ -267,7 +209,6 @@ pub fn admit_wasm(
             .collect()
     };
     let declared = names(manifest.capabilities.clone());
-    // Dev mode never grants (D2).
     let granted = match level {
         AdmissionLevel::Conformant => names(
             manifest

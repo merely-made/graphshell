@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The owner route over the pipe: Djinn opens it on one session of a mere and
-//! answers each carrier request this window's route session sends. The
-//! graph view is a projection of the graph the route hydrates.
-
 use super::{State, graph};
 use chirograph::{CapabilityProfile, EndpointDescriptor, PresentationCapability};
 use mere_overmap::owner_window::{Focus, OWNER_APPLICATION, Request};
@@ -15,7 +8,6 @@ pub(super) struct Route {
     generation: u64,
     focus: Focus,
     session: MereRouteSession,
-    /// The source stamp the graph view was last built from.
     shown: Option<u64>,
 }
 
@@ -73,7 +65,6 @@ impl State {
         self.pump();
     }
 
-    /// Send what the session asks next, then show what it has read.
     fn pump(&mut self) {
         let Some(route) = &mut self.route else { return };
         let generation = route.generation;

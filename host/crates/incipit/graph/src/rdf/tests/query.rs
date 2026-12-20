@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::graph::SemanticStatementSpec;
 use crate::graph::apply::assert_semantic_relation_in_scope;
@@ -41,9 +35,6 @@ fn hash_functions_return_known_digests() {
     }
 }
 
-/// A graph exercising the projection's full surface: curated literals,
-/// recognized and raw statements, named scopes, statement metadata
-/// (reifiers), typed and language-tagged property literals, rdf:type.
 fn rich_graph() -> Graph {
     let mut graph = Graph::new();
     let a = graph.add_node("https://a.test/".to_string(), Default::default());
@@ -106,8 +97,6 @@ fn rich_graph() -> Graph {
     graph
 }
 
-/// Row order is engine-dependent when the query has no ORDER BY, so
-/// parity compares row multisets.
 fn sorted(mut rows: QueryRows) -> QueryRows {
     rows.rows.sort();
     rows
@@ -125,8 +114,6 @@ const PARITY_QUERIES: &[&str] = &[
     "ASK { <https://b.test> <https://example.test/vocab#refutes> <https://a.test> }",
 ];
 
-/// The borrowed adapter returns the same solutions as the materialized
-/// spareval dataset on every representative query.
 #[test]
 fn adapter_rows_match_materialized_dataset() {
     let graph = rich_graph();

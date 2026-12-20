@@ -1,9 +1,4 @@
 #!/bin/sh
-# The engine-free configuration of the graph canvas: mere-cartography `canvas` with
-# `physics-engine` off, and the crates that forward the feature, must compile,
-# and rapier, parry and nalgebra must not be in the canvas's normal dependency
-# tree. The viewer's main module is built this way (Graphshell host plan, T7).
-# Run from host/, the workspace root.
 set -eu
 
 cargo check -p mere-cartography --no-default-features --features canvas

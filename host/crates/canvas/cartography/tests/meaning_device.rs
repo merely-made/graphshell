@@ -1,38 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The Meaning channel's sentence model on the host's device (dynamics
-//! grammar plan, G2, P7's Meaning condition): on the arXiv fixture (900
-//! titles, six categories; F42, F43), cluster purity is recorded on the native
-//! GPU, on the CPU with the same model, and on the lexical fallback, F34's bar
-//! is asserted, and the GPU path shares the host's device.
-//!
-//! "A single device" is asserted three ways: the engine's device is the one
-//! the host's `PhysicsDevice` registered; loading the model raises that
-//! client's own memory in use by the model's size; and a control model on a
-//! freshly booted device leaves the host's client untouched, so the
-//! instrument can tell two devices apart.
-//!
-//! The host boots its device the way netrender boots one for a JIT compute
-//! tenant (`TenantNeeds::greedy`), holding every feature the adapter has.
-//! CubeCL picks its kernel timing from the adapter's features, so on a
-//! default-booted device, which lacks `TIMESTAMP_QUERY`, Burn's first timed
-//! launch fails validation (the first run of this receipt, kept in the lane's
-//! `meaning-device.log`).
-//!
-//! The model is the pinned one (`MeaningModel::pinned`, F56 and F58:
-//! e5-base-v2 at its matched revision, mean-pooled, with the `query: `
-//! prefix, at top-k 16 and classical modularity). The purity receipt is
-//! ignored by default: it needs the local models directory and an adapter.
-//! The boot receipt needs an adapter only.
-//!
-//! `ESP_MODELS_DIR=<repo>/models cargo test --release -p pictograph
-//! --features meaning-gpu --test meaning_device -- --ignored --nocapture
-//! --test-threads=1`
-
 #![cfg(feature = "meaning-gpu")]
 
 mod meaning_common;
@@ -100,7 +65,6 @@ fn the_model_on_the_host_device_shares_it_and_records_purity() {
         device.client().bytes_in_use()
     };
 
-    // One device: the engine's is the one the physics device registered.
     let before = in_use();
     let started = Instant::now();
     let engine = DeviceMeaning::load_pinned(&models, &device)
@@ -120,8 +84,6 @@ fn the_model_on_the_host_device_shares_it_and_records_purity() {
         "the model's weights ({weights} bytes) live on the host's client"
     );
 
-    // The control: a model on a freshly booted device leaves the host's
-    // client where it was.
     let control =
         DeviceMeaning::load_model_on(pinned, &models, Device::wgpu(DeviceKind::DefaultDevice))
             .expect("the control model loads on a device of its own");
@@ -145,17 +107,12 @@ fn the_model_on_the_host_device_shares_it_and_records_purity() {
     let (_, keys, topics) = arxiv_graph();
     let shuffled = shuffled(&keys, &topics);
 
-    // Off-path: on an offloaded canvas the run happens on the Meaning actor,
-    // and no frame waits for it.
     let (graph, _, _) = arxiv_graph();
     let mut canvas = Canvas::with_graph(graph);
     canvas.offload_physics(Arc::new(|| {}));
     canvas.set_physics_device(Some(device.clone()));
     let engine: Arc<dyn MeaningEngine> = Arc::new(engine);
     canvas.set_meaning_engine(engine.clone());
-    // Warm the canvas first: its first frame over 900 nodes builds the node
-    // pool and is slow, and a run that lands inside it would hide whether
-    // frames go on while a run is in flight.
     let mut warm = Vec::new();
     for _ in 0..3 {
         let frame = Instant::now();
@@ -163,8 +120,6 @@ fn the_model_on_the_host_device_shares_it_and_records_purity() {
         warm.push(frame.elapsed());
     }
     println!("warm-up frames before the dispatch: {warm:?}");
-    // Kinds by meaning, set through the canvas's spec and its flat view
-    // (dynamics grammar plan, F162).
     let mut spec = canvas.dynamics_spec().expect("the record reads");
     PhysicsChoice {
         law: PhysicsLaw::Kinds,
@@ -173,7 +128,6 @@ fn the_model_on_the_host_device_shares_it_and_records_purity() {
     }
     .write_into(&mut spec, &PhysicsChoice::live(&canvas));
     canvas.set_dynamics_spec(&spec).expect("not refused");
-    // The build dispatched the run; frames go on while it is in flight.
     let dispatched = Instant::now();
     let mut in_flight: Vec<Duration> = Vec::new();
     let deadline = Instant::now() + Duration::from_secs(600);
@@ -209,7 +163,6 @@ fn the_model_on_the_host_device_shares_it_and_records_purity() {
         "frames went on while the run was in flight"
     );
 
-    // A second content, on warm kernels: one more run, off-path again.
     canvas.ingest_graph(|g| {
         use kernel::graph::fixtures::GraphFixtures;
         g.set_node_title(
@@ -241,7 +194,6 @@ fn the_model_on_the_host_device_shares_it_and_records_purity() {
     assert_eq!(gpu.backend, MeaningBackend::ModelGpu);
     let gpu_row = row("model on the host's GPU", &gpu.groups, &topics, &shuffled);
 
-    // The same model on the CPU, and the lexical fallback.
     let started = Instant::now();
     let cpu_engine = pinned
         .load_cpu(&models)
@@ -269,8 +221,6 @@ fn the_model_on_the_host_device_shares_it_and_records_purity() {
     print_confusion("model on the host's GPU", &gpu.groups, &topics);
     print_confusion("lexical fallback", &lexical.groups, &topics);
 
-    // The measure says no to shuffled topics on every backend, and the model
-    // knows more than the lexical fallback.
     for (name, (f, control)) in [("GPU", gpu_row), ("CPU", cpu_row), ("lexical", lexical_row)] {
         assert!(control < f, "{name}: {f:.3} against shuffled {control:.3}");
     }
@@ -282,16 +232,10 @@ fn the_model_on_the_host_device_shares_it_and_records_purity() {
         (gpu_row.0 - cpu_row.0).abs() < 0.05,
         "{gpu_row:?} against {cpu_row:?}"
     );
-    // F34's bar: the model at F >= 0.9 on GPU and CPU.
     assert!(gpu_row.0 >= 0.9, "the model on the GPU: F {:.3}", gpu_row.0);
     assert!(cpu_row.0 >= 0.9, "the model on the CPU: F {:.3}", cpu_row.0);
 }
 
-/// F31: a host enabling the model boots its device greedy. A device booted
-/// the default way, on an adapter that offers timestamp queries, is refused
-/// with the reason before any model is read (the model path here does not
-/// exist); the greedy boot passes the same check. Skips without an adapter;
-/// says so when the adapter has no timestamps to miss.
 #[test]
 fn a_default_boot_is_refused_with_its_reason_and_a_greedy_boot_passes() {
     let Ok(plain) = netrender::boot() else {
@@ -330,7 +274,6 @@ fn a_default_boot_is_refused_with_its_reason_and_a_greedy_boot_passes() {
     let device = physics_device_for(&greedy);
     assert!(!device.features().unwrap().lacks_adapter_timestamps());
     check_meaning_device(&device).expect("a greedy boot carries the model");
-    // Past the check, a missing model is a load error, not the boot refusal.
     let missing = DeviceMeaning::load("no/such/model", &device)
         .err()
         .expect("no model at that path");
@@ -340,9 +283,6 @@ fn a_default_boot_is_refused_with_its_reason_and_a_greedy_boot_passes() {
     );
 }
 
-/// F58's manifest: it parses, names the pinned revision, pooling and prefix,
-/// and the load check refuses a model directory that is missing or holds an
-/// artifact at another size. Needs no model and no adapter.
 #[test]
 fn the_pinned_manifest_parses_and_the_load_check_refuses_a_wrong_size() {
     let pinned = MeaningModel::pinned();

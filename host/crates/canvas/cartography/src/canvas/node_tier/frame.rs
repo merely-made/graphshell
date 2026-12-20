@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The tier's part of a canvas frame: the gnode pool's document, which nodes
-//! hold a gnode, the instance data, and the pass.
-
 use std::collections::{HashMap, HashSet};
 
 use euclid::default::Point2D;
@@ -22,7 +13,6 @@ use crate::canvas::build::build_pool_dom;
 use crate::canvas::node_billboard::NodeBillboard;
 use crate::canvas::{Canvas, NodeShape, NodeState, palette};
 
-/// Who holds a gnode this frame, and who is under the cursor.
 pub(crate) struct TierChoice {
     pub chosen: Vec<NodeKey>,
     pub hovered: Option<NodeKey>,
@@ -30,14 +20,10 @@ pub(crate) struct TierChoice {
 
 #[cfg(feature = "gpu")]
 impl Canvas {
-    /// Give the node tier the host's device (from the renderer's own handles),
-    /// or (`None`) take it away, as on device loss: the next frame falls back
-    /// to the DOM path for every node.
     pub fn set_gpu_node_device(&mut self, device: Option<super::GpuNodeDevice>) {
         self.node_tier.gpu = device.map(super::gpu::GpuNodes::new);
     }
 
-    /// The finished node texture for the host to stage, while the tier is on.
     pub fn gpu_node_target(&self) -> Option<super::GpuNodeTarget> {
         if !self.gpu_node_tier_active() {
             return None;
@@ -47,8 +33,6 @@ impl Canvas {
 }
 
 impl Canvas {
-    /// Rebuild the node document for the current mode: one gnode per node, or
-    /// a bounded pool.
     pub(crate) fn rebuild_node_document(&mut self) {
         let (dom, gnode_of, stage) = if self.gpu_node_tier_active() {
             let cap = self.node_tier.max_dom.min(self.graph.node_count()).max(1);
@@ -74,7 +58,6 @@ impl Canvas {
         self.apply_node_font();
     }
 
-    /// Switch the document when the tier turned on or off since it was built.
     pub(crate) fn sync_node_document_mode(&mut self) {
         let want = if self.gpu_node_tier_active() {
             DomMode::Bounded(self.node_tier.max_dom)
@@ -86,7 +69,6 @@ impl Canvas {
         }
     }
 
-    /// Choose the on-screen nodes that get a gnode, and find the hovered node.
     pub(crate) fn tier_choose(&self, on_screen: &HashSet<NodeKey>, w: u32, h: u32) -> TierChoice {
         let bodies: Vec<(NodeKey, NodeBillboard)> = on_screen
             .iter()
@@ -124,8 +106,6 @@ impl Canvas {
         }
     }
 
-    /// Seat `chosen` in the pool, rewriting only elements whose holder
-    /// changed, and rebuild the node-to-gnode map from the holders.
     pub(crate) fn tier_seat(&mut self, chosen: &[NodeKey]) {
         self.node_tier.assigner.assign(chosen);
         self.gnode_of.clear();
@@ -139,8 +119,6 @@ impl Canvas {
         self.node_tier.stats.dom_nodes = self.node_tier.assigner.len();
     }
 
-    /// Fill the CPU buffers the pass uploads: positions by slot, node
-    /// attributes, the link list when the structure changed, and the draw order.
     pub(crate) fn tier_fill(
         &mut self,
         chosen: &HashSet<NodeKey>,
@@ -211,7 +189,6 @@ impl Canvas {
         self.node_tier.cpu = cpu;
     }
 
-    /// The link list, rebuilt only when the structure or the hidden sets move.
     fn tier_fill_links(&self, cpu: &mut data::NodeCpuData) {
         let key = (
             self.graph.structural_input_key(),
@@ -254,8 +231,6 @@ impl Canvas {
         cpu.links_key = Some(key);
     }
 
-    /// Prepare the tier's data and run the pass. The scene command places the
-    /// finished texture; empty without a device or when the pass cannot run.
     pub(crate) fn tier_render_pass(
         &mut self,
         w: u32,
@@ -306,12 +281,8 @@ impl Canvas {
     }
 }
 
-/// An order-free fingerprint of a set's members, so swapping one hidden link
-/// for another (same count) still rebuilds the link list. O(members); hidden
-/// sets are small.
 fn set_fingerprint<T: std::hash::Hash>(set: &HashSet<T>) -> u64 {
     use std::hash::BuildHasher;
-    // Fixed keys: a fingerprint is only compared with one from this process.
     let state = std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default();
     set.iter()
         .fold(set.len() as u64, |sum, member| sum.wrapping_add(state.hash_one(member)))

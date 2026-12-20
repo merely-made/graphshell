@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Client-first reservoir attachment (reservoir plan V5).
-//!
-//! A product always uses the admitted application door. Only an absent door
-//! permits it to embed the same [`ResidentReservoir`] and [`MereRoutes`] that
-//! Djinn composes. A live door's refusal never opens a second store. The
-//! identity factory is lazy, so the ordinary client path does not even open
-//! local identity custody. Hosts supply their selected persona and domain
-//! registration; this module owns no product semantics or persistence format.
-//! Embedded operation uses a multi-thread Tokio runtime, as Djinn's existing
-//! synchronous endpoint adapters require `block_in_place` for store calls.
-
 use std::future::Future;
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -42,17 +25,8 @@ use crate::resident_reservoir::{
 };
 
 const ATTACH_TIMEOUT: Duration = Duration::from_secs(5);
-// Opening a domain route also replays and validates its saved graph. That
-// bounded local work can outlast a transport handshake, particularly for a
-// cold numerical validator. Keep endpoint discovery and shutdown at five
-// seconds, but allow thirty seconds for the checked mere to finish opening.
 const OPEN_MERE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Explicit identity, endpoint and storage selection for one application.
-///
-/// `declaration` is what `application` declares on every hello. An embedded
-/// owner grants `application` exactly that, and admits the others by the
-/// owner's written `grants` (capability door D28); it never asks.
 #[derive(Clone)]
 pub struct ReservoirAttachmentOptions {
     pub endpoint: String,
@@ -62,30 +36,22 @@ pub struct ReservoirAttachmentOptions {
     pub shared_root: PathBuf,
     pub persona: PersonaId,
     pub domain: DomainId,
-    /// Lease length selected by the owner for an embedded application door.
     pub session_duration: Duration,
 }
 
-/// Product startup inputs. Identity custody and the family profile selection
-/// stay inside Djinn, and are never opened on a live resident attachment.
 #[derive(Clone)]
 pub struct ApplicationReservoirOptions {
     pub endpoint: String,
     pub application: AppId,
-    /// What the application declares on every hello.
     pub declaration: AppDeclaration,
     pub domain: DomainId,
     pub shared_root: PathBuf,
     pub vault_dir: PathBuf,
     pub profile: Option<ProfileId>,
-    /// The same requested/sole-wallet resolution used by the resident daemon.
     pub persona: Option<PersonaId>,
     pub session_duration: Duration,
 }
 
-/// The owner's written application grants for `profile`, which an embedded
-/// owner admits by (D28). A profile with none, or unreadable settings,
-/// admits no other application.
 pub fn owner_grants(profile: &ProfileId) -> Vec<AppGrant> {
     let path = crate::settings::settings_path(&crate::settings::default_app_dir(), profile);
     crate::settings::OwnerSettings::load(&path)
@@ -97,7 +63,6 @@ pub fn owner_grants(profile: &ProfileId) -> Vec<AppGrant> {
         })
 }
 
-/// Why attachment or embedded ownership could not complete.
 #[derive(Debug, thiserror::Error)]
 pub enum ReservoirAttachmentError {
     #[error("resident attachment failed: {0}")]
@@ -114,20 +79,12 @@ pub enum ReservoirAttachmentError {
     Ensure(String),
 }
 
-/// An admitted mere client, retaining an embedded owner only when needed.
-///
-/// Close this after all other clients of this embedded owner have detached.
-/// Dropping it requests the same shutdown; [`Self::close`] additionally waits
-/// for task cancellation and store release.
 pub struct ReservoirAttachment {
     client: Option<AppBrokerClient>,
     embedded: Option<EmbeddedOwner>,
 }
 
 impl ReservoirAttachment {
-    /// Attach using the resident's disclosed persona, or unlock the family
-    /// identity through Djinn before embedding on genuine endpoint absence.
-    /// A refusal, malformed response, lock or timeout never triggers fallback.
     pub async fn open_application<C, CFut>(
         options: ApplicationReservoirOptions,
         prompt: &mut dyn dramatis_resident::startup_vault::Prompt,
@@ -196,8 +153,6 @@ impl ReservoirAttachment {
                     ));
                 }
                 let mut quiet = |_: &str, _: serde_json::Value| {};
-                // The family identity through custody: the installed
-                // custodian, or the in-process vault in a test build.
                 let opened = dramatis_resident::startup_vault::open_custody(
                     &options.vault_dir,
                     options.profile.as_ref(),
@@ -208,9 +163,6 @@ impl ReservoirAttachment {
                 )
                 .map_err(ReservoirAttachmentError::Embedded)?;
                 let host = opened.host;
-                // Resolve the existing wallet namespace, rather than minting a
-                // product-specific identity beside the user's selected one.
-                // Custody discloses the index: no wallet file is opened here.
                 let persona = dramatis_resident::custody_host::resolve_persona(
                     Arc::new(dramatis_resident::custody_host::CustodyPersonas {
                         custody: host.clone(),
@@ -236,7 +188,6 @@ impl ReservoirAttachment {
             Err(error) => Err(error.into()),
         }
     }
-    /// Attach to Djinn, or compose its reservoir lane if the endpoint is absent.
     pub async fn open<F, Fut>(
         options: ReservoirAttachmentOptions,
         identity: F,
@@ -251,11 +202,6 @@ impl ReservoirAttachment {
         .await
     }
 
-    /// As [`Self::open`], with the owner's domain registration hook.
-    ///
-    /// The hook runs only in embedded mode, before any route is served. The
-    /// same registrations must also be installed in the daemon composition.
-    /// It receives the reusable routes, never a client-owned graph or store.
     pub async fn open_with<F, Fut, C, CFut>(
         options: ReservoirAttachmentOptions,
         identity: F,
@@ -329,7 +275,6 @@ impl ReservoirAttachment {
         }
     }
 
-    /// Whether this process owns the embedded resident lane.
     pub fn is_embedded(&self) -> bool {
         self.embedded.is_some()
     }
@@ -338,7 +283,6 @@ impl ReservoirAttachment {
         self.client.as_mut().expect("open attachment has a client")
     }
 
-    /// Detach, stop embedded connections and await release of every store.
     pub async fn close(mut self) -> Result<(), ReservoirAttachmentError> {
         let client_result = tokio::time::timeout(
             ATTACH_TIMEOUT,
@@ -461,15 +405,11 @@ impl EmbeddedOwner {
             .map_err(ReservoirAttachmentError::Embedded)?;
         let catalog = AppEndpointCatalog::new(ResidentEndpointCatalog::new());
         let grants = AppRouteGrants::new(AllowedAppRoutes::none());
-        // The owner's grants, and the embedding application's own
-        // declaration: it composed this owner.
         let own = crate::applications::grant_for(&options.application, &options.declaration, None);
         let others = options.grants.iter().filter(|grant| grant.app != options.application).cloned();
         crate::applications::install(&grants, others.chain([own]).collect());
         grants.update(|routes| {
             routes.serve(ResidentReservoir::route());
-            // The broker delegates custody to the same Keeper. Admission still
-            // requires both the application's declaration and the owner's grant.
             routes.serve(ostiary::route::ResidentEndpointRoute::new(
                 castellan_client::custody::CUSTODY_ROUTE,
                 crate::resident_reservoir::RESIDENT_RESERVOIR_NOTICE_POLL,
@@ -495,7 +435,6 @@ impl EmbeddedOwner {
         let endpoint = options.endpoint.clone();
         let task = tokio::spawn(async move {
             let mut lock = host.lock_state();
-            // The readiness probe happens in the caller after the task starts.
             let _ = ready.send(());
             let result = tasks.scope(async {
                 if host.is_locked() {
@@ -517,8 +456,6 @@ impl EmbeddedOwner {
                     "embedded task failures: {ended:?}; endpoint result: {result:?}"
                 ))
             };
-            // Catalog factories retain the route map which retains the catalog.
-            // Break that ownership cycle before releasing the reservoir lock.
             catalog
                 .update(|catalog| *catalog = ResidentEndpointCatalog::new())
                 .await;
@@ -531,8 +468,6 @@ impl EmbeddedOwner {
             task: Some(task),
         };
         let _ = (&mut started).await;
-        // Listener binding is asynchronous. Only the owner startup polls;
-        // ordinary client attachment never converts another refusal to absence.
         for _ in 0..100 {
             if owner.task.as_ref().expect("owner task").is_finished() {
                 owner.close().await?;

@@ -1,6 +1,3 @@
-# Knot requirement 8: plain empty and error states, each with a host-offered
-# action: no mere or catalog configured, the reservoir locked or unavailable,
-# a reading still building.
 log requirement 8: empty, unavailable and building say so plainly
 settle 2
 act empty

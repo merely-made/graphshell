@@ -1,54 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Resident Distillery composition inside Djinn.
-//!
-//! Distillery owns the works: the supervisor loop, retention maintenance, and
-//! blob custody for one mesh. Mesh owns job grammar and leases. Pandect owns
-//! the device's lending posture. Personae owns the identity. This module is
-//! only the place those authorities are put together, and its whole discipline
-//! is that **it invents nothing**.
-//!
-//! That is a stronger claim than it sounds, so here is what it costs:
-//!
-//! - **No `DevicePolicy::permissive()`.** The lending policy is converted from
-//!   pandect's device-scoped `mesh_lending` block. An enabled lane on a device
-//!   with no such block is refused, because a composition that needs a lending
-//!   posture and cannot find one must say so rather than lend everything.
-//! - **No fabricated condition.** Conditions come from
-//!   [`DeviceConditionSensor`], which reports each signal's provenance, and
-//!   [`validate_policy_coverage`] refuses before the resident binds if any
-//!   enabled rule rests on a signal nobody can supply. Thermal is not sensed on
-//!   this platform, so a `max_thermal_c` above zero with no stated temperature
-//!   refuses composition — loudly, at start, rather than by never lending.
-//! - **No invented capacity.** [`mesh::HostFacts::memory_mib`] is read from the
-//!   operating system — `GlobalMemoryStatusEx` on Windows, `MemTotal:` from
-//!   `/proc/meminfo` on Linux, the `hw.memsize` sysctl on macOS — and a build
-//!   on a target with none of those refuses rather than advertising a number.
-//! - **No unearned GPU.** [`mesh::HostFacts::gpu`] follows the resource this
-//!   composition actually registered, never the hardware present. A `"gpu"`
-//!   trainer is composed only after Distillery's adapter probe says the wgpu
-//!   runtime would bind a real discrete or integrated adapter — because
-//!   cubecl, asked for a class of GPU it cannot find, substitutes an unclassified adapter instead
-//!   of refusing. A machine with a GPU and a CPU trainer on it still
-//!   advertises `false`.
-//! - **No borrowed identity.** The mesh id is derived under Distillery's own
-//!   salt from the same Personae profile Djinn resolved, and the retention
-//!   checkpoint authority is that profile's derived mesh author.
-//!
-//! ## What this lane deliberately does not adopt
-//!
-//! It builds its own [`transport::IrohTransport`] and its own job-byte
-//! store, exactly as [`InstalledAuthority::bind_resident`] already does. It
-//! does **not** borrow Djinn's shared [`crate::resident_blobs`] custody. Mesh
-//! job payloads are governed by a mesh retention policy with its own checkpoint
-//! authority, and personal-graph transfers and Knot evidence are governed by
-//! their own leases; folding them into one physical store would make one
-//! policy's collection decision reach into another policy's bytes.
-
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -71,10 +20,8 @@ use tokio::sync::Mutex;
 use crate::conditions::{DeviceConditionSensor, StatedConditions, validate_policy_coverage};
 use crate::settings::{DistilleryLaneSettings, parse_keep_bound, sanitize_profile};
 
-/// Stable first-party route for the resident Distillery Chronicle.
 pub const RESIDENT_DISTILLERY_CHRONICLE_ROUTE: &str = "distillery.chronicle";
 
-/// Notice cadence for live Chronicle revisions on the first-party route.
 pub const RESIDENT_DISTILLERY_CHRONICLE_NOTICE_POLL: Duration = Duration::from_millis(250);
 
 #[cfg(feature = "inference-stages")]
@@ -94,8 +41,6 @@ impl dramatis_resident::custody_host::LockHolder for StageVaultLock {
         for service in &self.services {
             service.set_private_locked(true);
         }
-        // Djinn runs lock holders on its blocking lock path while the Tokio
-        // resident workers continue draining their leased computation.
         while self
             .services
             .iter()
@@ -115,13 +60,8 @@ impl dramatis_resident::custody_host::LockHolder for StageVaultLock {
     }
 }
 
-/// One resident Distillery works, bound to this profile's personal mesh.
-/// Where a lane's mesh keys come from.
 pub enum LaneKeys {
-    /// Derived and attested: tests, fixtures, and reading old boards (D58).
     Attested(Arc<dyn personae::IdentityProvider>),
-    /// This device's `mesh` keys in custody (D98). `former` is the derived
-    /// key a store's past checkpoints may name (D102).
     Listed {
         custody: Arc<dyn distillery::mesh_custody::MeshCustody>,
         former: Option<[u8; 32]>,
@@ -130,24 +70,11 @@ pub enum LaneKeys {
 
 pub struct ResidentDistillery {
     resident: ResidentAuthority<RedbBackend>,
-    /// The read-only projection materialized from the actual board this
-    /// resident opened. It is separate from the work authority: a session can
-    /// read it, but cannot reach the job host or mutate a job through it.
     chronicle: ChronicleObserver,
-    /// Monotonic observation timebase consumed by the resident-owned
-    /// Chronicle. It records lifecycle observations without retaining the
-    /// unbounded receipt stream.
     chronicle_tick: u64,
-    /// The next materialization version for the resident-owned Chronicle.
-    /// The epoch is stable for this resident; generation and revision advance
-    /// together for each observation tick.
     chronicle_revision: ChronicleRevision,
-    /// Retained because on a single device the poster and the runner are the
-    /// same process: this resident authors its own job posts as itself. In
-    /// custody it signs there (persona document D98).
     author: mesh::MeshAuthor,
     mesh_id: [u8; 32],
-    /// The mesh door's personas, and those the owner named (D57).
     #[cfg(feature = "inference-stages")]
     accepted: (mesh::Accepted, Vec<[u8; 32]>),
     profile: String,
@@ -156,29 +83,15 @@ pub struct ResidentDistillery {
     inference_root: PathBuf,
     #[cfg(feature = "inference")]
     inference_space: [u8; 32],
-    /// The persona-scoped model library the trainer writes artifacts into,
-    /// held for the lane's life so the resource and any reader see one handle
-    /// on one redb file. Opened for a trainer or a library-backed inference
-    /// lane; `None` when neither consumer needs it.
     model_library: Option<Arc<Mutex<RedbBackend>>>,
     gpu_access: distillery::gpu::GpuAccess,
     #[cfg(feature = "inference-stages")]
     stage_network: Option<super::resident_inference::mesh_discovery::StageNetwork>,
-    /// The adapter the composed trainer actually runs on, when this lane
-    /// composed a GPU trainer.
-    ///
-    /// Kept because the claim `HostFacts::gpu == true` is only as good as the
-    /// evidence behind it, and the evidence is this: the name, backend and
-    /// class of the adapter the wgpu runtime reported *before* the device was
-    /// constructed. A receipt reads it to prove the run went to a confirmed
-    /// GPU rather than to whatever cubecl would have substituted.
     #[cfg(feature = "trainer-gpu")]
     trainer_adapter: Option<distillery::GpuAdapterFacts>,
 }
 
 impl ResidentDistillery {
-    /// Compose discovery, the worker offer and the actor's bounded planner on
-    /// this existing mesh. Current graph keys remain the admission boundary.
     #[cfg(feature = "inference-stages")]
     pub async fn prepare_automatic_inference(
         &mut self,
@@ -190,15 +103,12 @@ impl ResidentDistillery {
     ) -> Result<Arc<distillery::inference_stage::StageChainFactory>, String> {
         use distillery::inference_stage::{automatic::StagePlanner, library_stage_catalog};
         limits.validate()?;
-        // Peers find this device by its listed `mesh` keys (D98).
         if self.author.persona().is_none() {
             return Err("automatic inference needs this device's mesh keys in custody".into());
         }
         if self.mesh_id != super::resident_inference::compute_space(personal.graph()) {
             return Err("automatic inference graph differs from the configured graph".into());
         }
-        // A graph's compute space takes the graph's personas at its door, as
-        // the graph's own door does, before its endpoint is announced (D57).
         let (accepted, named) = self.accepted.clone();
         let take = move |roster: &incipit_session::personal_sync::SyncRoster| {
             accepted.replace(named.iter().chain(roster.subjects()).copied());
@@ -302,10 +212,6 @@ impl ResidentDistillery {
         );
         Ok(planner.factory(row, loader.into()))
     }
-    /// Explicit embedding composition for a stage worker. Uses this profile's
-    /// existing library, mesh leases, trainer gate and shared endpoint. The
-    /// caller reserves shared/activation/backend memory before giving a stage
-    /// its layer/KV budget and installs the vault holder before opening a door.
     #[cfg(feature = "inference-stages")]
     pub async fn enable_inference_stages(
         &mut self,
@@ -358,8 +264,6 @@ impl ResidentDistillery {
             .await
     }
 
-    /// Register alongside the ask lane's holder. An idle resident with only
-    /// stage workers still participates in private-data lock handling.
     #[cfg(feature = "inference-stages")]
     pub fn inference_stage_lock_holder(&self) -> Option<Arc<dyn dramatis_resident::custody_host::LockHolder>> {
         let services = self.resident.inference_stage_services();
@@ -373,16 +277,10 @@ impl ResidentDistillery {
         }
     }
 
-    /// Owner handles for live worker diagnostics and lifecycle verification.
     #[cfg(feature = "inference-stages")]
     pub fn inference_stage_services(&self) -> Vec<Arc<distillery::inference_stage::StageService>> {
         self.resident.inference_stage_services()
     }
-    /// Open the works for one already-resolved Personae profile. `identity`
-    /// holds exactly [`InstalledAuthority::release_salts`]; `protection` says
-    /// where they came from. No vault is opened here (custody isolation
-    /// plan, §5.1): the resident captured them from its own open identity or
-    /// the custodian released them.
     pub async fn open(
         data_root: &Path,
         profile: &ProfileId,
@@ -394,8 +292,6 @@ impl ResidentDistillery {
         Self::open_mesh(data_root, profile, keys, protection, lane, None, bind).await
     }
 
-    /// Automatic inference names a common graph compute space even when the
-    /// devices have distinct profile roots. Existing profile meshes stay local.
     pub async fn open_mesh(
         data_root: &Path,
         profile: &ProfileId,
@@ -407,11 +303,6 @@ impl ResidentDistillery {
     ) -> Result<Self, String> {
         lane.validate()?;
 
-        // The gate's honesty, checked before anything is opened: a build with
-        // no trainer compiled in cannot answer a lane whose settings say it
-        // trains. Composing anyway would leave a device advertising work it
-        // would then fail, which is the same sin as a permissive policy
-        // default, one layer up.
         #[cfg(not(feature = "trainer"))]
         if lane.trainer.is_some() {
             return Err(
@@ -423,12 +314,6 @@ impl ResidentDistillery {
             );
         }
 
-        // The same gate, one word narrower: a build may carry the trainer and
-        // still not carry the GPU half of it, and the two are separate
-        // features because the GPU half pulls wgpu and cubecl's whole runtime
-        // in behind burn. Refused at the same point and for the same reason —
-        // training on the CPU because the owner's word was unanswerable would
-        // be exactly the quiet substitution this lane exists to refuse.
         #[cfg(all(feature = "trainer", not(feature = "trainer-gpu")))]
         if lane
             .trainer
@@ -445,11 +330,6 @@ impl ResidentDistillery {
             );
         }
 
-        // Djinn already resolved which face this device speaks as, and that
-        // resolution IS the owner's explicit choice; asking them to configure
-        // the same profile a second time in Distillery's own settings would be
-        // ceremony. A settings file naming a DIFFERENT profile is another
-        // matter: two faces in one resident is a surprise, not a shorthand.
         match InstalledSettings::load(data_root)
             .map_err(|error| format!("read Distillery installed settings: {error}"))?
         {
@@ -468,8 +348,6 @@ impl ResidentDistillery {
             },
         }
 
-        // The works receive their two derived keys; neither Distillery nor
-        // this lane opens a vault (dramatis repo plan, D5; custody plan §5.1).
         let (authority, former) = match keys {
             LaneKeys::Attested(identity) => {
                 (InstalledAuthority::open(data_root, identity, protection), None)
@@ -506,7 +384,6 @@ impl ResidentDistillery {
             )
         })?;
 
-        // In custody the author signs there; attested, in process.
         let author = authority
             .mesh_author()
             .map_err(|error| format!("the mesh author: {error}"))?;
@@ -522,16 +399,9 @@ impl ResidentDistillery {
             )
         })?;
 
-        // Paths are read before `bind_resident` consumes the authority, so
-        // nothing below has to reopen a vault to say where it is. The host
-        // facts are *not* read here: `gpu` is a fact about what got composed,
-        // so it cannot be known until the registry below is assembled.
         let profile_name = authority.profile().0;
         let mesh_root = paths.root().to_path_buf();
 
-        // The trainer's artifact store, opened before the host config closure
-        // so a failure to open it refuses composition rather than being
-        // swallowed inside a closure that can only return a config.
         #[cfg(feature = "trainer")]
         let model_library = match lane.trainer.as_ref() {
             Some(trainer) => Some(open_model_library(
@@ -544,26 +414,14 @@ impl ResidentDistillery {
         #[cfg(not(feature = "trainer"))]
         let model_library: Option<Arc<Mutex<RedbBackend>>> = None;
 
-        // The adapter a GPU trainer was actually composed on, filled in below
-        // if one was. It stays `None` for a CPU trainer and for no trainer at
-        // all, and it is what [`Self::trainer_adapter`] hands out.
         #[cfg(feature = "trainer-gpu")]
         let mut trainer_adapter: Option<distillery::GpuAdapterFacts> = None;
 
         let gpu_access = distillery::gpu::GpuAccess::default();
 
-        // Registering is fallible, and the closure below cannot be, so the
-        // registry is assembled here and only *installed* there.
         #[cfg(feature = "trainer")]
         let registry = match model_library.as_ref() {
             Some(store) => {
-                // The owner's device word, turned into a device. `"cpu"` is
-                // `ndarray`, as it has always been. `"gpu"` goes through
-                // Distillery's probe-then-compose helper, which refuses unless
-                // the wgpu runtime would really bind a discrete or integrated adapter —
-                // cubecl would otherwise substitute an unclassified one and
-                // say nothing, and this lane would then advertise a GPU it
-                // could not name.
                 let device = match lane.trainer.as_ref().map(|trainer| trainer.device.trim()) {
                     #[cfg(feature = "trainer-gpu")]
                     Some("gpu") => {
@@ -603,15 +461,12 @@ impl ResidentDistillery {
             None => None,
         };
 
-        // The one place `HostFacts::gpu` is decided, and it is decided by what
-        // was registered a few lines up rather than by what is plugged in.
         #[cfg(feature = "trainer-gpu")]
         let composed_gpu = trainer_adapter.is_some();
         #[cfg(not(feature = "trainer-gpu"))]
         let composed_gpu = false;
         let facts = host_facts(composed_gpu)?;
 
-        // The door admits this profile's persona and those the owner named.
         let named = lane.accepted_personas()?;
         let accepted = mesh::Accepted::new(named.clone());
         #[cfg(feature = "inference-stages")]
@@ -622,24 +477,6 @@ impl ResidentDistillery {
                 config.policy = policy;
                 config.conditions = sensor;
                 config.facts = facts;
-                // `SystemClock` stays: leases are wall-clock promises other
-                // devices read, so a resident that ran on a hand-set clock
-                // would be lying to the ring about when it let go.
-                //
-                // `NoCourier` stays, and on a single device that is truthful
-                // rather than a gap: the poster and the runner are this same
-                // process, so a job's inputs are already in this blob space
-                // and there is nobody to pull them from. A second device makes
-                // this a `TransportCourier`, not before.
-                //
-                // `ResourceRegistry::builtin()` is the floor, and it is all a
-                // default build installs. Distillery's trainer resource is
-                // added on top only when the owner stated one *and* this build
-                // compiled the `trainer` feature, because the resource pulls
-                // the burn stack into the desktop resident: a weight every
-                // Djinn pays for otherwise, for a capability most of them never
-                // use. The two halves are kept honest together — settings that
-                // name a trainer a build cannot carry refuse `open` above.
                 #[cfg(feature = "trainer")]
                 if let Some(registry) = registry {
                     config.registry = registry;
@@ -654,14 +491,6 @@ impl ResidentDistillery {
             .host_mut()
             .set_gpu_access(gpu_access.clone());
 
-        // Chronicle needs a board snapshot but owns neither the board nor its
-        // lifecycle. Take that snapshot only after the resident authority is
-        // completely assembled, then retain the observer beside the works so
-        // reconnecting first-party sessions share its source without ever
-        // sharing an admitted session.
-        //
-        // This is materialization one. The lifecycle path advances it from
-        // fresh folded boards and the observation tick after every event.
         let board = resident.authority().board().await.map_err(|error| {
             format!("read the resident Distillery board for Chronicle: {error}")
         })?;
@@ -691,52 +520,35 @@ impl ResidentDistillery {
         })
     }
 
-    /// The single local device gate, shared with the registered trainer.
     pub fn gpu_access(&self) -> distillery::gpu::GpuAccess {
         self.gpu_access.clone()
     }
 
-    /// The mesh this works joined, derived rather than configured.
     pub fn mesh_id(&self) -> [u8; 32] {
         self.mesh_id
     }
 
-    /// The Personae profile this works speaks as.
     pub fn profile(&self) -> &str {
         &self.profile
     }
 
-    /// The product-private root holding this mesh's durable state.
     pub fn mesh_root(&self) -> &Path {
         &self.mesh_root
     }
 
-    /// Durable ask authority remains profile-scoped when execution moves to a
-    /// graph mesh. Changing rungs must not hide old local or sealed graph runs.
     #[cfg(feature = "inference")]
     pub fn inference_root(&self) -> &Path {
         &self.inference_root
     }
 
-    /// This device's mesh author key, as the ring sees it.
     pub fn author(&self) -> [u8; 32] {
         self.author.public_key()
     }
 
-    /// The persona-scoped library shared by the trainer and inference,
-    /// or `None` when neither consumer opened it.
-    ///
-    /// Handing the same handle out rather than a path is deliberate: redb is
-    /// single-writer, so a reader that opened the file itself would either
-    /// fail or read a stale snapshot. Everything that wants the adapter
-    /// manifests and evaluation reports this device produced goes through the
-    /// one open store the trainer is writing.
     pub fn model_library(&self) -> Option<Arc<Mutex<RedbBackend>>> {
         self.model_library.as_ref().map(Arc::clone)
     }
 
-    /// Borrow the trainer's handle, or open the same persona library when
-    /// inference is its first consumer. Distillery retains the sole owner.
     #[cfg(feature = "inference")]
     pub fn inference_model_library(
         &mut self,
@@ -750,7 +562,6 @@ impl ResidentDistillery {
         ))
     }
 
-    /// Open the persona's ask log before starting replication into it.
     #[cfg(feature = "inference")]
     pub fn inference_journal(
         &self,
@@ -777,7 +588,6 @@ impl ResidentDistillery {
         };
         let backend = RedbBackend::open(self.inference_root.join("inference.redb"))
             .map_err(|error| error.to_string())?;
-        // The writers the mesh board lists for this persona (D68).
         let writers = self.resident.authority().host().synced().writers();
         let journal = Arc::new(distillery::inference::durable::PersonaRunJournal::new(
             backend,
@@ -791,43 +601,23 @@ impl ResidentDistillery {
         Ok(journal)
     }
 
-    /// The GPU adapter this lane's trainer was composed on, or `None` when it
-    /// composed a CPU trainer or none at all.
-    ///
-    /// This is the evidence behind [`mesh::HostFacts::gpu`] on this lane, and
-    /// it is exposed rather than merely logged because a log line is not
-    /// something a receipt can assert on. `Some(_)` here and
-    /// `HostFacts::gpu == true` are the same fact seen from two sides; they
-    /// are set from one value at composition and cannot drift apart.
     #[cfg(feature = "trainer-gpu")]
     pub fn trainer_adapter(&self) -> Option<&distillery::GpuAdapterFacts> {
         self.trainer_adapter.as_ref()
     }
 
-    /// The product authority, for read-only board and progress projections.
     pub fn authority(&self) -> &Distillery<RedbBackend> {
         self.resident.authority()
     }
 
-    /// The mesh's transport, to introduce a peer to directly.
     pub fn transport(&self) -> &Arc<murm_sync::IrohOverlay> {
         self.resident.transport()
     }
 
-    /// Clone the resident-owned Chronicle source for first-party route
-    /// assembly. The clone carries source state only; each admitted route
-    /// factory still creates its own session-bound endpoint.
     pub fn chronicle_observer(&self) -> ChronicleObserver {
         self.chronicle.clone()
     }
 
-    /// Register a Chronicle source held by this resident under its stable
-    /// first-party route.
-    ///
-    /// The observer is passed by value so a caller can retain it across
-    /// [`Self::run_until`]'s long mutable borrow. Every factory invocation
-    /// receives Graphshell's already-admitted context and binds the endpoint
-    /// to that context's projection session.
     pub fn register_chronicle_route(
         observer: ChronicleObserver,
         catalog: &mut ResidentEndpointCatalog,
@@ -840,10 +630,6 @@ impl ResidentDistillery {
         Ok(Self::chronicle_route())
     }
 
-    /// Build the live Chronicle host a WebRTC signaling owner hands joined
-    /// browsers into. The caller supplies network policy and signaling; Djinn
-    /// supplies only the resident-owned source and its fixed first-party
-    /// route.
     pub fn chronicle_projection_host(
         observer: ChronicleObserver,
         policy: LocalNetworkPolicy,
@@ -856,7 +642,6 @@ impl ResidentDistillery {
         Ok(graphshell_host::projection_host::ResidentProjectionHost::new(policy, route, catalog))
     }
 
-    /// Local route descriptor granted to an installed first-party client.
     pub fn chronicle_route() -> ResidentEndpointRoute {
         ResidentEndpointRoute::new(
             RESIDENT_DISTILLERY_CHRONICLE_ROUTE,
@@ -865,21 +650,10 @@ impl ResidentDistillery {
         .expect("the resident Distillery Chronicle route is valid")
     }
 
-    /// The mesh-scoped blob space this works reads and writes.
-    ///
-    /// Staging a job's input goes through here, which is also why the lane
-    /// needs no courier while it is the only device: what it posts, it already
-    /// holds.
     pub fn space(&self) -> Arc<distillery::mesh_host::TransportBlobSpace> {
         self.resident.storage().space()
     }
 
-    /// Post a job onto this mesh as this device.
-    ///
-    /// Authoring needs the mesh author key, and on a single device the poster
-    /// and the runner are the same process, so this resident signs its own
-    /// posts. `at_ms` is the caller's reading of the wall clock, not one this
-    /// module invents.
     pub async fn post_job(&self, spec: JobSpec, nonce: u64, at_ms: u64) -> Result<(), String> {
         self.resident
             .authority()
@@ -898,7 +672,6 @@ impl ResidentDistillery {
             .map_err(|error| format!("post a Distillery job: {error}"))
     }
 
-    /// Drive the works until `shutdown` resolves, reporting every receipt.
     pub async fn run_until<S, O>(&mut self, shutdown: S, observe: O) -> Result<(), String>
     where
         S: Future<Output = ()>,
@@ -921,7 +694,6 @@ impl ResidentDistillery {
             .map_err(|error| format!("resident Distillery works: {error}"))
     }
 
-    /// Stop mesh networking, release the joined mesh, then flush blob storage.
     pub async fn close(mut self) -> Result<(), String> {
         #[cfg(feature = "inference-stages")]
         if let Some(network) = self.stage_network.take() {
@@ -934,10 +706,6 @@ impl ResidentDistillery {
     }
 }
 
-/// Advance the resident-owned Chronicle before exposing a lifecycle receipt to
-/// the rest of Djinn. The authority supplied this board after the event, so
-/// Chronicle remains a projection of current mesh truth rather than a second
-/// board fold or a fixture replay.
 fn advance_chronicle(
     chronicle: &ChronicleObserver,
     observation_tick: &mut u64,
@@ -966,33 +734,6 @@ fn advance_chronicle(
     *revision = next_revision;
 }
 
-/// Where this persona's trained artifacts live.
-///
-/// `override_root` is the owner's word and is taken as the file path itself;
-/// otherwise the path is derived as
-/// `<data_root>/models/<profile>/library.redb`.
-///
-/// The scoping is the ruling, and two places it deliberately is **not** are
-/// worth naming:
-///
-/// - **Not the personal-graph store.** Adapters are not the owner's notes.
-///   Folding them into the graph would put multi-megabyte tensors under a
-///   store whose retention, sync and privacy classes were written for a
-///   personal graph, and would sync them to every paired device by default.
-/// - **Not under the mesh root.** A mesh's root is governed by that mesh's
-///   retention policy, and its blob custody may collect at a checkpoint. A
-///   trained adapter is a durable possession of the persona; it must outlive
-///   any one mesh, including a mesh the owner leaves and rejoins under a new
-///   id.
-///
-/// The profile segment goes through the same [`sanitize_profile`] the settings
-/// filename uses, because a profile id reaches this process from an argument
-/// or an environment variable and is about to become a directory name.
-/// It is `pub` rather than crate-private because the answer is the owner's
-/// business: a host that wants to tell them where their trained adapters live,
-/// or to back that directory up, should not have to guess the derivation. It
-/// is also answerable in a build with no `trainer` feature — the path is where
-/// the library *would* be, and saying so costs nothing.
 pub fn model_library_path(
     data_root: &Path,
     profile: &str,
@@ -1007,7 +748,6 @@ pub fn model_library_path(
     }
 }
 
-/// Open (creating if absent) the persona's model library.
 #[cfg(any(feature = "trainer", feature = "inference"))]
 fn open_model_library(
     data_root: &Path,
@@ -1024,7 +764,6 @@ fn open_model_library(
     Ok(Arc::new(Mutex::new(store)))
 }
 
-/// The device's lending posture, or a refusal naming what is missing.
 fn load_lending(data_root: &Path) -> Result<sporran::MeshLendingSettings, String> {
     let settings = sporran::load_device_settings(data_root)
         .map_err(|error| format!("read device settings: {error}"))?;
@@ -1041,11 +780,6 @@ fn load_lending(data_root: &Path) -> Result<sporran::MeshLendingSettings, String
         })
 }
 
-/// Convert the device's stated lending posture into mesh's vocabulary.
-///
-/// This conversion lives here rather than in pandect on purpose: pandect must
-/// stay mesh-free, so it stores the closed-set strings and the consumer types
-/// them.
 fn device_policy(lending: &sporran::MeshLendingSettings) -> Result<DevicePolicy, String> {
     Ok(DevicePolicy {
         min_idle_ms: lending.min_idle_ms,
@@ -1058,13 +792,6 @@ fn device_policy(lending: &sporran::MeshLendingSettings) -> Result<DevicePolicy,
             end_hour: hours.end_hour,
         }),
         max_concurrent_jobs: lending.max_concurrent_jobs,
-        // Empty is still mesh's own word for "no restriction" here, but it is
-        // now a value the owner chose rather than one this lane invented: an
-        // empty `allowed_resources` or `accepted_checkpoints` in the device
-        // settings block means the owner wrote `[]`, and pandect refuses a
-        // file that omits the field entirely. Each stated entry is converted
-        // into mesh's own type below, and a value that does not convert
-        // refuses composition rather than being dropped.
         allowed_resources: resource_set(&lending.allowed_resources)?,
         accepted_checkpoints: checkpoint_set(&lending.accepted_checkpoints)?,
         reclaim_grace_ms: lending.reclaim_grace_ms,
@@ -1072,7 +799,6 @@ fn device_policy(lending: &sporran::MeshLendingSettings) -> Result<DevicePolicy,
     })
 }
 
-/// Convert the owner's stated fallbacks into the sensor's typed form.
 fn stated_conditions(lending: &sporran::MeshLendingSettings) -> Result<StatedConditions, String> {
     let stated = &lending.stated;
     Ok(StatedConditions {
@@ -1089,7 +815,6 @@ fn stated_conditions(lending: &sporran::MeshLendingSettings) -> Result<StatedCon
     })
 }
 
-/// Read one link class out of pandect's closed set.
 fn network_class(value: &str, field: &str) -> Result<mesh::NetworkClass, String> {
     match value.trim() {
         "offline" => Ok(mesh::NetworkClass::Offline),
@@ -1102,11 +827,6 @@ fn network_class(value: &str, field: &str) -> Result<mesh::NetworkClass, String>
     }
 }
 
-/// Parse the owner's stated resource ids with mesh's real grammar. Pandect
-/// only checked that each entry could plausibly be an identifier; this is
-/// where a string that is syntactically plausible but not a valid
-/// `ResourceId` is actually caught, and it is refused by the parser's own
-/// message so the offending string is named rather than swallowed.
 fn resource_set(ids: &[String]) -> Result<BTreeSet<mesh::ResourceId>, String> {
     ids.iter()
         .map(|id| {
@@ -1119,15 +839,6 @@ fn resource_set(ids: &[String]) -> Result<BTreeSet<mesh::ResourceId>, String> {
         .collect()
 }
 
-/// Convert the owner's stated checkpoint-class strings into mesh's enum.
-///
-/// Pandect's own `validate` already refuses any string outside the closed
-/// set before a device settings file can be saved or loaded, which makes an
-/// unknown value here unreachable through that path. This conversion is
-/// still not allowed to default or silently drop one: a caller that built
-/// `MeshLendingSettings` some other way (a test, a future importer) gets a
-/// named refusal instead of a policy that quietly accepted less than it was
-/// told to.
 fn checkpoint_set(values: &[String]) -> Result<BTreeSet<mesh::CheckpointClass>, String> {
     values
         .iter()
@@ -1142,7 +853,6 @@ fn checkpoint_set(values: &[String]) -> Result<BTreeSet<mesh::CheckpointClass>, 
         .collect()
 }
 
-/// The cadences the owner stated, as Distillery's resident settings.
 fn resident_settings(lane: &DistilleryLaneSettings, bind: transport::BindIps) -> ResidentSettings {
     ResidentSettings {
         tick_every: Duration::from_millis(lane.tick_every_ms),
@@ -1156,16 +866,6 @@ fn resident_settings(lane: &DistilleryLaneSettings, bind: transport::BindIps) ->
     }
 }
 
-/// The retention posture the owner stated, under their governance tag.
-///
-/// `checkpoint_authority` is not a setting: it is this profile's derived mesh
-/// author. On a single device the owner's works govern their own retention, and
-/// a typed key here could only ever hand that governance to somebody else by
-/// accident.
-/// Every checkpoint authority this store has had, kept beside it; all but
-/// `current` are retired and validate stored checkpoints only (persona
-/// document D102). A store first opened by an older build has no record:
-/// `former` names the key it checkpointed under.
 fn checkpoint_authorities(
     root: &Path,
     current: [u8; 32],
@@ -1214,28 +914,6 @@ fn retention_policy(
     })
 }
 
-/// What this machine can honestly say it has.
-///
-/// `memory_mib` is total physical memory, read once at composition from
-/// [`total_memory_mib`] — `GlobalMemoryStatusEx` on Windows, `MemTotal:` from
-/// `/proc/meminfo` on Linux, the `hw.memsize` sysctl on macOS, and nothing at
-/// all anywhere else, where this refuses. It is a ceiling rather than a live
-/// reading, and it is deliberately not "free right now": [`mesh::HostFacts`]
-/// is a static offer other devices match job requirements against, so a number
-/// that moved every time a browser opened would make this device's offers
-/// meaningless. A job that would fit the machine but not this moment is a
-/// scheduling concern, and scheduling by live pressure is a later slice.
-///
-/// `gpu` is an argument rather than a constant, and the rule behind it is the
-/// whole point: **the fact follows the composed resource, never the hardware.**
-/// It is `true` only when this composition actually registered a resource
-/// running on a GPU device — which today means a `"gpu"` trainer, on a build
-/// carrying `trainer-gpu`, whose adapter probe found a real discrete or
-/// integrated adapter. A machine with a GPU in it and a CPU trainer composed on top still
-/// advertises `false`, because [`mesh::HostFacts`] is an offer to the ring:
-/// what it promises is work this device will *run*, not silicon it happens to
-/// contain. The builtin resources are all CPU work, so nothing else can move
-/// this bit.
 fn host_facts(gpu: bool) -> Result<mesh::HostFacts, String> {
     Ok(mesh::HostFacts {
         memory_mib: total_memory_mib().ok_or(
@@ -1246,20 +924,6 @@ fn host_facts(gpu: bool) -> Result<mesh::HostFacts, String> {
     })
 }
 
-// ─── Total physical memory, one reading per platform ────────────────────────
-//
-// Three sources, and naming them is the whole doc: `GlobalMemoryStatusEx` on
-// Windows, the `MemTotal:` line of `/proc/meminfo` on Linux, the `hw.memsize`
-// sysctl on macOS. Each is the operating system's own answer, and none of them
-// is guessed from anything else — a device that could not reach its platform's
-// answer reports `None` and `host_facts` refuses.
-//
-// The arms are cheap enough to be per-platform rather than per-crate: Windows
-// and macOS each go through a dependency this port already carries for its
-// own reasons, and the Linux arm is `std` alone.
-
-/// Windows: `GlobalMemoryStatusEx`, through the `windows` crate
-/// [`crate::conditions`] already carries.
 #[cfg(windows)]
 fn total_memory_mib() -> Option<u32> {
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -1268,20 +932,10 @@ fn total_memory_mib() -> Option<u32> {
         dwLength: u32::try_from(size_of::<MEMORYSTATUSEX>()).ok()?,
         ..Default::default()
     };
-    // SAFETY: `status` is a live, correctly sized `MEMORYSTATUSEX`; the call
-    // only writes through the pointer it is given.
     unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
     u32::try_from(status.ullTotalPhys / (1024 * 1024)).ok()
 }
 
-/// Linux: the `MemTotal:` line of `/proc/meminfo`, which the kernel reports in
-/// kibibytes despite writing `kB`.
-///
-/// `std` alone, deliberately: `/proc/meminfo`'s first line has been
-/// `MemTotal:` for the life of the interface, and taking a dependency to read
-/// one integer out of a text file would cost the resident more than it buys.
-/// Anything unexpected — no `/proc`, no such line, a value that will not parse
-/// — is `None` rather than a guess.
 #[cfg(target_os = "linux")]
 fn total_memory_mib() -> Option<u32> {
     let meminfo = std::fs::read_to_string("/proc/meminfo").ok()?;
@@ -1295,19 +949,10 @@ fn total_memory_mib() -> Option<u32> {
     Some(u32::try_from(kib / 1024).unwrap_or(u32::MAX))
 }
 
-/// macOS: the `hw.memsize` sysctl, which reports bytes.
-///
-/// `sysctlbyname` through `libc` rather than spawning `sysctl(8)`: a resident
-/// that forked a process to learn its own memory size would be paying for an
-/// answer the kernel hands over directly. A non-zero return, or a reply that
-/// is not the `u64` this asked for, is `None`.
 #[cfg(target_os = "macos")]
 fn total_memory_mib() -> Option<u32> {
     let mut bytes: u64 = 0;
     let mut written = size_of::<u64>();
-    // SAFETY: the name is a NUL-terminated C string, `bytes` and `written` are
-    // live locals, and `written` is exactly the size of the buffer the second
-    // pointer addresses; the call writes only through the pointers it is given.
     let answered = unsafe {
         libc::sysctlbyname(
             c"hw.memsize".as_ptr(),
@@ -1323,10 +968,6 @@ fn total_memory_mib() -> Option<u32> {
     Some(u32::try_from(bytes / (1024 * 1024)).unwrap_or(u32::MAX))
 }
 
-/// Everywhere else: nothing, and [`host_facts`] refuses rather than advertise
-/// a capacity this build never measured. The same posture
-/// [`crate::conditions`] takes with its sensed signals: a port that wants this
-/// lane supplies a real reading first.
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn total_memory_mib() -> Option<u32> {
     None
@@ -1454,9 +1095,6 @@ mod tests {
 
     #[test]
     fn a_thermal_limit_without_a_thermal_reading_cannot_compose() {
-        // The composition-time half of the same refusal the receipt proves end
-        // to end: thermal is never sensed, so an enabled thermal rule needs a
-        // stated temperature or it rests on nothing.
         let mut hot = lending();
         hot.max_thermal_c = 85;
         let policy = device_policy(&hot).unwrap();
@@ -1465,12 +1103,6 @@ mod tests {
             .expect_err("a thermal limit on a device with no thermometer is not a policy");
         assert!(refusal.contains("thermal"), "{refusal}");
 
-        // State every fallback the policy's *other* rules rest on as well, so
-        // the only open question is thermal on every platform. On Windows the
-        // sensed idle, battery and network readings beat these anyway; off
-        // Windows nothing is sensed, and without them this half of the test
-        // would fail on idle, battery and network rather than pass on thermal
-        // (it did, the first time it ran on the Fedora ThinkPad, 2026-09-02).
         hot.stated = StatedConditionSettings {
             idle_ms: Some(600_000),
             battery_pct: Some(90),
@@ -1566,9 +1198,6 @@ mod tests {
         );
     }
 
-    /// Windows, Linux and macOS each have a real reading, so on all three this
-    /// asks the same two questions: the number is the machine's, and the GPU
-    /// bit is the composition's.
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[test]
     fn this_machine_reports_a_real_memory_size_and_a_gpu_fact_that_follows_composition() {
@@ -1593,7 +1222,6 @@ mod tests {
         );
     }
 
-    /// Anywhere else there is no reading, and the refusal is the receipt.
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     #[test]
     fn a_build_that_cannot_measure_memory_refuses_to_advertise_one() {

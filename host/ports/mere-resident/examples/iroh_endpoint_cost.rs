@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Drive idle endpoint counts from stdin. Each reply marks a settled bind or close
-//! boundary for an external process sampler.
-
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -48,8 +39,6 @@ impl Endpoint {
     }
 }
 
-/// In-process custody for one persona under `root`, where each graph opens
-/// listed (dramatis persona document D58).
 fn custody(root: &Path) -> ProbeResult<(Arc<dyn ResidentCustody>, PathBuf)> {
     let master = Ed25519Keypair::from_seed([0x61; 32]);
     let chain = personae::carry::PersonaChainRoot(master.public_key().to_bytes());
@@ -64,7 +53,6 @@ fn custody(root: &Path) -> ProbeResult<(Arc<dyn ResidentCustody>, PathBuf)> {
         None,
         dramatis::view::VaultProtectionView::OsProtected,
     );
-    // Custody mints this machine's device identity, publishing nothing.
     let persona = personae::PersonaId::for_master(&host.master_public_key().to_bytes());
     host.device_carrier_key(&wallet, persona, Some("endpoint cost"), b"mint")
         .map_err(|refusal| io::Error::other(refusal.to_string()))?;

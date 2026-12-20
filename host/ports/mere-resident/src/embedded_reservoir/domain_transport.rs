@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The embedded reservoir uses the resident's configured personal transport
-//! and device blob store. Its task scope stops their watchers before close.
 use super::*;
 use crate::{resident_blobs::ResidentBlobCustody, sync::personal_sync_host::PersonalSyncHost};
 
@@ -74,7 +69,6 @@ impl DomainTransport {
             .await
             {
                 Ok(started) => started,
-                // Persona document D87: run on without that graph's sync.
                 Err(error) => match error.listed_refusal() {
                     Some(refusal) => {
                         tracing::warn!(%refusal, "custody refused the listed personal graph; sync is off");

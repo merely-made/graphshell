@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The remote board: a mounted remote scene described as Pictograph's
-//! [`BoardScene`], and the [`PhysicsBoard`] that moves its cards.
-//!
-//! Every host that draws a remote session goes through this, so the mapping
-//! from Graphshell's scene to the board is written once: the Graphshell
-//! port's browser pages and native viewers alike (stack lift plan, P10). The
-//! score's positions become anchor slots; the scene's relations become the
-//! board's edges; a fold hides its members, and its stand-in carries "+N"
-//! (stack-lift D2). The board mirrors the local canvas's live stage
-//! (dynamics grammar plan, F150) and its speed dial (ruled 2026-10-04, "The
-//! viewer's own dial"); nothing is written back. (Physics catalog: P3.)
-
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -32,13 +14,8 @@ use sceno::{InstanceId, StandIn};
 #[cfg(test)]
 mod tests;
 
-// A board may be replaced without replacing its registered producer. Revisions
-// therefore belong to the process, rather than restarting with each board.
 static NEXT_SEMANTIC_GENERATION: AtomicU64 = AtomicU64::new(1);
 
-/// What the scene's folds do to its instances: the card each hidden
-/// instance is drawn as, how many each stand-in hides, and the summary
-/// bodies that stand for a whole fold.
 #[derive(Default)]
 struct Folding {
     drawn_as: HashMap<u32, String>,
@@ -71,10 +48,6 @@ fn folding(mounted: &MountedScene) -> Folding {
     folding
 }
 
-/// Describe a mounted scene as a board: one card per active item in order
-/// that no fold hides, the first in the lead tone, held cards marked, a
-/// stand-in carrying the count it hides; edges from the relations, lifted to
-/// the stand-in of a hidden end; backdrops from the layout.
 pub fn board_scene(mounted: &MountedScene) -> BoardScene {
     let tables = &mounted.scene.tables;
     let bounds = tables.bounds;
@@ -87,7 +60,6 @@ pub fn board_scene(mounted: &MountedScene) -> BoardScene {
         .filter(|(instance, _)| !folding.drawn_as.contains_key(&instance.0))
         .map(|(instance, item)| BoardCard {
             id: instance.0.to_string(),
-            // The name the endpoint's presentation gives the card.
             title: mounted
                 .presentation
                 .offers_for(instance)
@@ -173,26 +145,19 @@ pub fn board_scene(mounted: &MountedScene) -> BoardScene {
     }
 }
 
-/// The transport a board's physics is to run behind, when the host has one to
-/// give (a Web Worker): called once, when the board first holds a scene.
 type StartTransport = Box<dyn FnOnce() -> Option<Box<dyn PhysicsTransport>>>;
 
-/// The board a host keeps for its remote session.
 #[derive(Default)]
 pub struct RemoteBoard {
     board: PhysicsBoard,
     scene: BoardScene,
     drawn_cards: HashMap<InstanceId, usize>,
     frame: BoardRect,
-    /// All semantic facts except the common viewport transform. Saturation
-    /// disables reuse rather than allowing an old proof to become current.
     semantic_generation: u64,
     rectangular_cards: bool,
     moving: bool,
     position: Option<(scenotime::SceneEpoch, Option<u64>, Option<String>)>,
-    /// The viewer's speed, as last mirrored.
     speed: Speed,
-    /// Starts the far side of a board that runs in a Worker, on first use.
     start: Option<StartTransport>,
 }
 
@@ -201,7 +166,6 @@ impl RemoteBoard {
         Self::default()
     }
 
-    /// A board whose physics runs on the far side of `transport`, from the start.
     pub fn with_transport(transport: Box<dyn PhysicsTransport>) -> Self {
         Self {
             board: PhysicsBoard::with_transport(transport),
@@ -209,10 +173,6 @@ impl RemoteBoard {
         }
     }
 
-    /// A board that asks `start` for a transport the first time it holds a
-    /// scene, so a page that never joins a session starts no Worker. `start`
-    /// answering `None` leaves the board with its own backend (in process, or
-    /// unavailable where the build has no engine).
     pub fn when_needed(
         start: impl FnOnce() -> Option<Box<dyn PhysicsTransport>> + 'static,
     ) -> Self {
@@ -222,21 +182,12 @@ impl RemoteBoard {
         }
     }
 
-    /// Stage the board's repulsion on the host's device (P5c).
     #[cfg(feature = "board-gpu")]
     pub fn set_physics_device(&mut self, device: Option<cartography::canvas::PhysicsDevice>) {
         self.invalidate_semantic_geometry();
         self.board.set_physics_device(device);
     }
 
-    /// Mirror the viewer's live `stage` and `speed` (no-ops when unchanged)
-    /// and, whenever the acknowledged revision moves, reconcile the bodies to
-    /// the scene: a new card spawns at its slot with a settle burst, the
-    /// others keep their simulated positions, every slot is re-anchored. The
-    /// stage is the canvas's [`live_stage_spec`](cartography::canvas::Canvas::live_stage_spec)
-    /// (dynamics grammar plan, F150): its law or composition, the stage under
-    /// way when a schedule runs. `None`, or a stage the board refuses, leaves
-    /// the board's stage as it was.
     pub fn sync(
         &mut self,
         mounted: Option<&MountedScene>,
@@ -247,9 +198,6 @@ impl RemoteBoard {
         self.sync_scoped(mounted, revision, None, stage, speed)
     }
 
-    /// Read the acknowledged score's layout exactly. A resident mere has its
-    /// own saved layout; simulated bodies from another attachment or layout
-    /// cannot determine this reading, nor can the hidden local canvas's law.
     pub fn sync_reading(
         &mut self,
         mounted: Option<&MountedScene>,
@@ -265,8 +213,6 @@ impl RemoteBoard {
         self.board.halt();
     }
 
-    /// An attached session is a separate identity even when an endpoint reuses
-    /// its projection name, epoch or revision. It owns no durable graph here.
     pub fn sync_scoped(
         &mut self,
         mounted: Option<&MountedScene>,
@@ -322,7 +268,6 @@ impl RemoteBoard {
                 .iter()
                 .enumerate()
                 .filter_map(|(index, card)| {
-                    // A fold summary has a synthetic id and its own label.
                     card.id.parse().ok().map(|id| (InstanceId(id), index))
                 }),
         );
@@ -332,9 +277,6 @@ impl RemoteBoard {
         self.position = Some((mounted.scene.epoch, revision, identity.map(str::to_owned)));
     }
 
-    /// Advance the board through a label-only update accepted for `mounted`.
-    /// A caller supplies the attachment identity it used to sync the board.
-    /// Use `sync_scoped` for an unscoped board, revision gap, or new attachment.
     pub fn apply_label_changes(
         &mut self,
         mounted: &MountedScene,
@@ -369,10 +311,6 @@ impl RemoteBoard {
         true
     }
 
-    /// Check for changed text that can affect paint before applying `update`.
-    /// A fixed-card fit follows all simulated positions, so it conservatively
-    /// invalidates when any drawn title changes. Use the result only when
-    /// `apply_label_changes` accepts the update.
     pub fn title_change_visible(
         &self,
         update: &AcceptedLabelUpdate,
@@ -407,23 +345,17 @@ impl RemoteBoard {
         })
     }
 
-    /// The step budget the board's frames run under: the page's, as its
-    /// canvas's.
     pub fn set_step_budget(&mut self, budget: Option<cartography::canvas::StepBudget>) {
         self.board.set_step_budget(budget);
     }
 
-    /// The speed the board steps at: the viewer's, as last mirrored.
     pub fn speed(&self) -> Speed {
         self.speed
     }
 
-    /// Advance the board one frame; whether it is still moving.
     pub fn tick(&mut self) -> bool {
         let settling = self.board.is_settling();
         let moving = self.board.tick();
-        // The last settling step can move a card even when tick returns false.
-        // A final at-rest glide can do so after the physics budget has ended.
         if settling || moving || self.moving {
             self.invalidate_semantic_geometry();
         }
@@ -435,7 +367,6 @@ impl RemoteBoard {
         &self.board
     }
 
-    /// The board, for the viewer's own actions on its cards (F64).
     pub fn board_mut(&mut self) -> &mut PhysicsBoard {
         self.invalidate_semantic_geometry();
         &mut self.board
@@ -451,10 +382,6 @@ impl RemoteBoard {
         }
     }
 
-    /// A constant-sized proof that every card's accessible rectangle follows
-    /// the same viewport transform. Equal generations preserve names, keys,
-    /// membership and world rectangles. Fixed-size and nonrectangular cards
-    /// use the ordinary full projection because their extents do not scale.
     pub fn semantic_geometry(
         &self,
         width: u32,
@@ -484,26 +411,21 @@ impl RemoteBoard {
         .then_some((self.semantic_generation, transform))
     }
 
-    /// The board as last described; hosts paint it with
-    /// `scene().paint(board(), ..)`.
     pub fn scene(&self) -> &BoardScene {
         &self.scene
     }
 
-    /// A card drawn for this instance. A hidden fold member has no card.
     pub fn drawn_card(&self, instance: InstanceId) -> Option<&BoardCard> {
         let &index = self.drawn_cards.get(&instance)?;
         Some(&self.scene.cards[index])
     }
 
-    /// Presentation-only emphasis of the reader's selected instance.
     pub fn set_focus(&mut self, instance: Option<&str>) {
         for card in &mut self.scene.cards {
             card.lead = instance == Some(card.id.as_str());
         }
     }
 
-    /// Overlapping footprints at the positions drawn.
     pub fn overlaps(&self) -> usize {
         self.scene.overlaps(&self.board)
     }

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The dynamics spec over the catalog (G4a): every law and overlay as a
-//! preset, and every raw kind against the force the catalog builds, row by
-//! row (F112).
-
 use std::collections::HashSet;
 
 use seiche::spec::raw::*;
@@ -21,8 +11,6 @@ use crate::canvas::physics_catalog::{
 };
 use spec::{DynamicsSpec, Node, PresetAt, SpecCatalog, SpecError};
 
-/// Twelve nodes on three sites, a ring with chords: the catalog builds
-/// every law over it as a host would.
 fn fixture() -> LawInputs<'static> {
     let keys: Vec<NodeKey> = (0..12).map(NodeKey::new).collect();
     let mut edges: Vec<(NodeKey, NodeKey)> =
@@ -40,8 +28,6 @@ fn ch() -> Option<String> {
     Some("test.channel".into())
 }
 
-/// Each law's forces as raw terms with the catalog's own settings, in the
-/// catalog's order (`physics_catalog.rs`, `law_forces`).
 fn law_as_raw(law: PhysicsLaw) -> Vec<RawTerm> {
     let exclusion = || RawTerm::NodeExclusion(Default::default());
     let spring = || RawTerm::EdgeSpring(Default::default());
@@ -116,7 +102,6 @@ fn law_as_raw(law: PhysicsLaw) -> Vec<RawTerm> {
     }
 }
 
-/// Each overlay's force as a raw term (`overlay_force`).
 fn overlay_as_raw(overlay: PhysicsOverlay) -> RawTerm {
     let locus = |oscillation| {
         RawTerm::GravityLocus(GravityLocusParams {
@@ -142,7 +127,6 @@ fn overlay_as_raw(overlay: PhysicsOverlay) -> RawTerm {
         PhysicsOverlay::Skeleton => RawTerm::StressSpring(StressSpringParams {
             pairs: ch(),
             unit_length: Some(170.0),
-            // The catalog's `SKELETON_STIFFNESS`; a spring's rows do not read it.
             stiffness: 60.0,
         }),
     }
@@ -152,9 +136,6 @@ fn rows(forces: &[Box<dyn Force>]) -> Vec<Term> {
     forces.iter().flat_map(|f| f.terms()).collect()
 }
 
-/// F112: every raw kind's declared rows match the force the catalog builds
-/// where it uses that type, law by law and overlay by overlay; all 20 types
-/// are reached.
 #[test]
 fn every_raw_kind_matches_the_catalog_built_force_row_by_row() {
     let inputs = fixture();
@@ -230,7 +211,6 @@ fn every_law_and_overlay_is_a_preset_whose_rows_are_the_catalogs() {
             .unwrap_or_else(|e| panic!("{}: {e}", overlay.id()));
         assert_eq!(derived.leaves[1].path, "root.overlays[0]");
     }
-    // Kinds reads its asymmetric matrix, as the catalog builds it for a host.
     let kinds = CanvasCatalog
         .preset(PhysicsLaw::Kinds.id(), PresetAt::Law)
         .unwrap();

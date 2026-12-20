@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 fn scope() -> Scope {
     Scope {
@@ -72,7 +67,6 @@ fn unconfirmed_write_retries_the_same_operation_and_cannot_create_again() {
     assert!(id.same_operation(request.id));
     assert_eq!(id.attempt, request.id.attempt + 1);
     assert_eq!(scope, request.scope);
-    // A duplicate result from the failed attempt cannot finish this retry.
     editor.complete(answer(
         &request,
         SaveResult::Unconfirmed {

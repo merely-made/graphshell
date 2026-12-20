@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The frozen realization's tests that need Mere or Genet: the solved coastal
-//! map (`scenomise`), the matrix reading, the AccessKit tree (`uxtree`) and
-//! the DOM and probe checks (`genet-scripted-dom`, `taproot`).
-//!
-//! They were unit tests inside `graphshell-client`'s `frozen` module. They
-//! moved here when `graphshell-client` moved to the Graphshell repository,
-//! which depends on nothing in Mere (cycle breaks plan, D9; "moved code keeps
-//! its tests"). The four tests that need only `sceno` stayed with the module.
-//! `named` and `folded_dependencies` are the module's fixtures, restated.
-
 use std::collections::HashMap;
 
 use graphshell_client::frozen::*;
@@ -31,7 +15,6 @@ fn named(pairs: &[(&str, &str, &str)]) -> HashMap<SourceRef, String> {
         .collect()
 }
 
-/// Mere and three dependencies, folded behind Mere.
 fn folded_dependencies() -> Scene {
     let mut scene = Scene::new();
     for (index, id) in ["mere", "genet", "netrender", "retinue"].iter().enumerate() {
@@ -76,7 +59,6 @@ fn folded_dependencies() -> Scene {
     scene
 }
 
-/// Scenomise's P5 fixture, kept with these wire tests across the repository split.
 fn coastal_score() -> Score {
     serde_json::from_str(include_str!("fixtures/coastal_map.json"))
         .expect("the coastal map fixture parses")
@@ -103,7 +85,6 @@ fn a_frozen_scene_enumerates_every_visible_instance_by_name() {
     );
     assert!(frozen.instances.iter().any(|i| i.name == "Harbor"));
     assert!(frozen.instances.iter().any(|i| i.name == "Beacon"));
-    // The underlay had no supplied name, so it falls back and is counted.
     assert!(frozen.unnamed > 0);
     assert!(
         frozen
@@ -177,9 +158,6 @@ fn snapshot_freeze_preserves_sparse_instances_and_full_source_mapping() {
     }
 }
 
-/// A static viewer renders a portable V2 capture from its bytes alone: the
-/// score rides along for whoever wants it, but freezing the scene never
-/// runs the compiler (site canvas plan, S6).
 #[test]
 fn a_v2_capture_freezes_without_the_compiler() {
     use chirograph::{
@@ -231,7 +209,6 @@ fn a_v2_capture_freezes_without_the_compiler() {
 fn the_summary_counts_what_the_listing_shows() {
     let scene = coastal();
     let frozen = FrozenScene::freeze(&scene, "Coastal map", &HashMap::new());
-    // The alternate must not be able to drift from the enumeration under it.
     assert!(
         frozen
             .summary
@@ -349,8 +326,6 @@ fn a_fold_free_freeze_writes_no_fold_key() {
 
 #[test]
 fn an_unmet_placement_reaches_the_reader_too() {
-    // A sighted reader can see a pin sitting in the wrong place. Without
-    // this the frozen form is the one realization that cannot say so.
     let mut scene = coastal();
     scene.unmet_holds.push(sceno::HeldPlacement::pinned(
         SourceRef::new("fixture.map", "ghost"),
@@ -378,8 +353,6 @@ fn the_frozen_form_is_a_real_tree_a_host_can_traverse() {
     let frozen = FrozenScene::freeze(&scene, "Coastal map", &names);
     let html = frozen.to_html("coastal");
 
-    // Parsed, not string-matched: a markup bug that a regex would miss
-    // becomes a tree that does not contain what it should.
     let dom = ScriptedDom::from_serialized_document(&format!(
         "<!doctype html><html><body>{html}</body></html>"
     ));
@@ -392,7 +365,6 @@ fn the_frozen_form_is_a_real_tree_a_host_can_traverse() {
     assert!(serialized.contains("graphics-symbol") || serialized.contains("graphics-object"));
     assert!(serialized.contains("Harbor"));
     assert!(serialized.contains("Every item and relationship in this projection"));
-    // One row per instance plus the header row.
     assert_eq!(
         serialized.matches("<tr").count(),
         frozen.rows().len() + 1,
@@ -404,7 +376,6 @@ fn the_frozen_form_is_a_real_tree_a_host_can_traverse() {
 fn the_document_names_and_describes_itself() {
     let frozen = FrozenScene::freeze(&coastal(), "Coastal map", &HashMap::new());
     let html = frozen.to_html("coastal");
-    // SVG's title/desc pairing, expressed the way ARIA carries it.
     assert!(html.contains("aria-labelledby=\"coastal-name\""));
     assert!(html.contains("aria-describedby=\"coastal-summary\""));
     assert!(html.contains("id=\"coastal-name\">Coastal map<"));
@@ -431,9 +402,6 @@ fn a_hostile_name_cannot_reshape_the_tree() {
     use genet_scripted_dom::ScriptedDom;
     use layout_dom_api::LayoutDom;
 
-    // Names come from an adapter and may contain anything. A projection
-    // whose accessible form can be broken by a node called `<script>` is
-    // not accessible, and is a hole besides.
     let mut scene = Scene::new();
     let source = scene.intern_source(SourceRef::new("fixture", "x"));
     scene.items.push(ProjectedItem {
@@ -466,9 +434,6 @@ fn a_hostile_name_cannot_reshape_the_tree() {
     );
 }
 
-/// Walk the tree the way an assistive stack does: from the root, through
-/// children, collecting labels. If a node is unreachable or unlabelled it
-/// simply does not appear, which is the failure this is here to catch.
 fn traverse(tree: &uxtree::UxTree) -> Vec<String> {
     use std::collections::HashMap;
     let by_id: HashMap<_, _> = tree.nodes.iter().map(|(id, node)| (*id, node)).collect();
@@ -505,7 +470,6 @@ fn a_screen_reader_reaches_a_fold_and_its_members() {
 #[test]
 fn a_screen_reader_traversal_reaches_every_instance_and_relation_by_name() {
     let mut scene = coastal();
-    // Give the scene a relation so the traversal has one to find.
     scene.relations.push(sceno::RoutedRelation {
         form: Default::default(),
         from: InstanceId(1),
@@ -526,8 +490,6 @@ fn a_screen_reader_traversal_reaches_every_instance_and_relation_by_name() {
     let tree = frozen.to_ux_tree("coastal");
     let labels = traverse(&tree);
 
-    // B1's validation, literally: the traversal enumerates instances and
-    // relations with names.
     for instance in &frozen.instances {
         assert!(
             labels.contains(&instance.name),
@@ -601,17 +563,9 @@ fn the_tree_is_deterministic_and_root_last() {
         once.nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
         twice.nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>()
     );
-    // UxTree documents that the root is pushed last so a consumer can zip
-    // straight into a TreeUpdate; honour that contract.
     assert_eq!(once.nodes.last().expect("a root").0, once.root);
 }
 
-/// Build the probe's view of the frozen realization.
-///
-/// A `ProbeSurface` needs only a parsed DOM, so selector resolution is
-/// testable without a frame pump. What this cannot cover is a driven
-/// scenario against a live app, which needs a host that renders this
-/// realization and owns a winit loop. None exists yet.
 fn probe_dom(frozen: &FrozenScene) -> genet_scripted_dom::ScriptedDom {
     genet_scripted_dom::ScriptedDom::from_serialized_document(&format!(
         "<!doctype html><html><body>{}</body></html>",
@@ -636,8 +590,6 @@ fn a_probe_can_reach_every_instance_by_carried_identity() {
         sheet: "",
     }];
 
-    // Identity the DOM carries, which is the only way a probe drives
-    // anything: the source id in a data attribute, not a coordinate.
     for instance in &frozen.instances {
         let selector = Selector::role("graphics-symbol")
             .with_attr("data-source-id", instance.source.id.clone());
@@ -669,8 +621,6 @@ fn a_probe_resolves_an_instance_by_its_announced_name() {
         sheet: "",
     }];
 
-    // The aria-label path: a scenario written against what a person hears
-    // resolves the same element as one written against the id.
     assert!(
         resolve_estimated_fixture(
             &surfaces,
@@ -695,8 +645,6 @@ fn a_probe_resolves_an_instance_by_its_announced_name() {
 fn two_instances_sharing_a_name_stay_distinguishable() {
     use taproot::{ProbeSurface, Selector, resolve_estimated_fixture};
 
-    // The documented reason data attributes exist: a visible label that is
-    // not unique. Two sources, one name.
     let mut scene = Scene::new();
     for id in ["first", "second"] {
         let source = scene.intern_source(SourceRef::new("fixture", id));
@@ -736,10 +684,6 @@ fn two_instances_sharing_a_name_stay_distinguishable() {
         &surfaces,
         &Selector::role("graphics-symbol").with_attr("data-source-id", "second"),
     );
-    // A Hit is a window-space point, because probe drives pointer input
-    // rather than node handles. So what proves distinguishability is that
-    // each id-filtered selector resolves at all: a name-only selector
-    // could not tell these two apart, and the carried attribute can.
     assert!(first.is_some(), "the first twin is unreachable by its id");
     assert!(second.is_some(), "the second twin is unreachable by its id");
     assert!(
@@ -757,12 +701,6 @@ fn satisfaction_reads_both_halves_off_the_wire() {
     use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 
     let mut scene = coastal();
-    // Read the held position off the instance rather than naming a
-    // coordinate. A snapshot validates that an honored hold agrees with
-    // where its instance actually sits, so an invented coordinate makes
-    // `from_dense` reject the scene and this test never reaches the
-    // counting it exists to check. What is under test is that both halves
-    // of satisfaction survive the wire, not where the harbor is.
     let harbor = scene.items[1].transform.translate;
     scene.honored_holds.push(sceno::HonoredHold {
         instance: InstanceId(1),
@@ -781,7 +719,6 @@ fn satisfaction_reads_both_halves_off_the_wire() {
         satisfaction.line().as_deref(),
         Some("1 pin unmet, 1 pin held")
     );
-    // The distinction a host draws with, rather than infers.
     assert!(Satisfaction::is_pinned(&snapshot.tables, InstanceId(1)));
     assert!(!Satisfaction::is_pinned(&snapshot.tables, InstanceId(0)));
 }
@@ -794,7 +731,6 @@ fn an_unpinned_scene_says_nothing_at_all() {
         SceneSnapshot::from_dense(SceneEpoch(1), Revision(1), coastal()).expect("snapshot");
     let satisfaction = Satisfaction::of(&snapshot.tables);
     assert!(satisfaction.is_quiet());
-    // Zero of zero is noise, not information.
     assert_eq!(satisfaction.line(), None);
 }
 
@@ -808,8 +744,6 @@ fn freezing_is_deterministic() {
     assert_eq!(once.rows(), twice.rows());
 }
 
-/// A two-reading matrix from the shared derivation, frozen as a grid the
-/// way a viewer does: headings and cells keep their scene instances.
 fn matrix_grid() -> (scenomise::matrix::Matrix, FrozenGrid) {
     use scenomise::matrix::{CellReading, MatrixAxis, MatrixAxisSource, derive_matrix};
 
@@ -907,7 +841,6 @@ fn attribute(dom: &Dom, node: Node, key: &str) -> Option<String> {
         .map(|attribute| attribute.value.to_owned())
 }
 
-/// Every element named `name` under `root`, in document order.
 fn descendants(dom: &Dom, root: Node, name: &str) -> Vec<Node> {
     use layout_dom_api::LayoutDom;
     let mut found = Vec::new();
@@ -929,10 +862,6 @@ fn text(dom: &Dom, node: Node) -> String {
     out
 }
 
-/// What a screen reader announces on landing in each data cell of the
-/// first table: the cell's row header, its column header (resolved
-/// through `scope`, by position, as the HTML table model does), and the
-/// cell's accessible name, which is its `aria-label` over its text.
 fn announcements(dom: &Dom) -> (String, Vec<(String, String, String, String)>) {
     use layout_dom_api::LayoutDom;
     let table = descendants(dom, dom.document(), "table")[0];
@@ -976,7 +905,6 @@ fn a_matrix_grid_reads_as_a_grid_to_a_screen_reader() {
     ));
     let (caption, announced) = announcements(&dom);
     assert_eq!(caption, "Two-reading matrix: neighbors by changes");
-    // Every crossing is reachable, once, with both of its headers.
     assert_eq!(announced.len(), matrix.cells.len());
     let expected = matrix
         .cells
@@ -992,7 +920,6 @@ fn a_matrix_grid_reads_as_a_grid_to_a_screen_reader() {
         })
         .collect::<Vec<_>>();
     assert_eq!(announced, expected);
-    // An absence is stated, never blank.
     assert!(
         announced
             .iter()

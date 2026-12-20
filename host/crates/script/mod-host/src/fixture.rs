@@ -1,54 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fixtures for a parser and a viewer mod (mod projects MP7, D35): a TOML file holding an
-//! input and what the run must show. A run passes or shows the diff. The document world's
-//! fixtures are `document_host::Fixture`.
-//!
-//! A parser fixture holds bytes and a media type, and expects the document's outline, its
-//! title and its diagnostics, or a failure:
-//!
-//! ```toml
-//! name = "two lines"
-//!
-//! [input]
-//! media_type = "application/x-notes"
-//! text = "# Title\nbody\n"        # or hex = "ff00"
-//!
-//! [expect]
-//! title = "Title"
-//! outline = """
-//! heading 1: Title
-//! paragraph: body
-//! """
-//! diagnostics = ["warning 8..12: odd line"]
-//! # fails = "refused: no tabs"    # instead of all of the above
-//! ```
-//!
-//! A viewer fixture holds a graph and expects the scene's structure, not its bytes or
-//! pixels: the named regions in order, and a size range.
-//!
-//! ```toml
-//! name = "two nodes"
-//!
-//! [graph]
-//! json = '{"snapshot":{"nodes":[{"label":"A"},{"label":"B"}]},"facets":{}}'
-//!
-//! [ask]
-//! width = 320.0
-//!
-//! [expect]
-//! regions = ["Node A", "Node B"]
-//! width = [100.0, 400.0]
-//! height = [20.0, 200.0]
-//! ```
-//!
-//! `fails = "text"` expects the run to fail with a message containing the text; a trap with
-//! an install record is kept as its `last_trap`.
-
 use std::path::Path;
 
 use document_host::mod_loader::InstallRecord;
@@ -59,11 +8,9 @@ use crate::parser::{ParseContext, ParseFailure, ParsedDocument, ParserHost};
 use crate::viewer::{ViewFailure, ViewedScene, ViewerHost};
 use crate::{Limits, guarded_engine, watchdog};
 
-/// The result of a fixture run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FixtureOutcome {
     Pass { found: Vec<String> },
-    /// The run differed: `-` lines were expected, `+` found.
     Mismatch { found: Vec<String>, diff: String },
 }
 
@@ -72,7 +19,6 @@ impl FixtureOutcome {
         matches!(self, Self::Pass { .. })
     }
 
-    /// What the run showed, or `pass`.
     pub fn words(&self) -> String {
         match self {
             Self::Pass { .. } => "pass".into(),
@@ -96,12 +42,9 @@ fn read_component(component: &Path) -> Result<Vec<u8>, String> {
     std::fs::read(component).map_err(|e| format!("{}: {e}", component.display()))
 }
 
-// ---- parser ----
-
 #[derive(Clone, Debug, Deserialize)]
 pub struct ParserInput {
     pub media_type: String,
-    /// The input as text; or `hex`, for bytes that are not UTF-8.
     #[serde(default)]
     pub text: Option<String>,
     #[serde(default)]
@@ -116,7 +59,6 @@ pub struct ParserExpect {
     pub outline: String,
     #[serde(default)]
     pub diagnostics: Vec<String>,
-    /// The run must fail with a message containing this text.
     #[serde(default)]
     pub fails: Option<String>,
 }
@@ -131,30 +73,18 @@ pub struct ParserFixture {
 }
 
 impl ParserFixture {
-    /// # Errors
-    ///
-    /// The parser's message, a media type that is not `type/subtype`, or an input with both
-    /// or neither of `text` and `hex`.
     pub fn from_toml(text: &str) -> Result<Self, String> {
         let fixture: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         fixture.input_bytes()?;
         Ok(fixture)
     }
 
-    /// # Errors
-    ///
-    /// The file could not be read, or as for [`from_toml`](Self::from_toml).
     pub fn from_file(path: &Path) -> Result<Self, String> {
         let text =
             std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         Self::from_toml(&text).map_err(|e| format!("{}: {e}", path.display()))
     }
 
-    /// The input's bytes.
-    ///
-    /// # Errors
-    ///
-    /// Both or neither of `text` and `hex`, bad hex, or a media type that is not one.
     pub fn input_bytes(&self) -> Result<Vec<u8>, String> {
         crate::normalize_media_type(&self.input.media_type)
             .ok_or_else(|| format!("'{}' is not a media type", self.input.media_type))?;
@@ -182,8 +112,6 @@ fn unhex(h: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
-/// A document as an outline, one line per block, two spaces per level of nesting. A block
-/// kind the outline does not spell out shows as its `kind_name`.
 pub fn outline(document: &EngineDocument) -> Vec<String> {
     let mut out = Vec::new();
     for block in &document.blocks {
@@ -241,13 +169,6 @@ fn parser_found(parsed: &ParsedDocument, want_title: bool) -> Vec<String> {
     found
 }
 
-/// Run `fixture` against the parser component at `component`: attach it (pinned to `record`
-/// when one is given), hand it the input, and compare what it returns with the fixture. A
-/// trap ends the run and, with a record, is kept as its `last_trap`.
-///
-/// # Errors
-///
-/// The component could not be read or would not attach, or the fixture's input is bad.
 pub fn run_parser_fixture(
     fixture: &ParserFixture,
     component: &Path,
@@ -330,11 +251,8 @@ fn failure_outcome<F: std::fmt::Display>(
     }
 }
 
-// ---- viewer ----
-
 #[derive(Clone, Debug, Deserialize)]
 pub struct ViewerGraph {
-    /// The graph as `mere.graph-snapshot-and-facets/json`.
     pub json: String,
 }
 
@@ -350,16 +268,12 @@ fn default_width() -> f32 {
 
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct ViewerExpect {
-    /// The scene's region labels, in order; the count is their number.
     #[serde(default)]
     pub regions: Vec<String>,
-    /// `[min, max]` of the result's width, when it matters.
     #[serde(default)]
     pub width: Option<[f32; 2]>,
-    /// `[min, max]` of the result's height, when it matters.
     #[serde(default)]
     pub height: Option<[f32; 2]>,
-    /// The run must fail with a message containing this text.
     #[serde(default)]
     pub fails: Option<String>,
 }
@@ -382,12 +296,8 @@ fn default_ask() -> ViewerAsk {
 }
 
 impl ViewerFixture {
-    /// # Errors
-    ///
-    /// The parser's message, or a graph that is not JSON.
     pub fn from_toml(text: &str) -> Result<Self, String> {
         let fixture: Self = toml::from_str(text).map_err(|e| e.to_string())?;
-        // The graph is a JSON object; the host reads no more of it than that.
         let graph = fixture.graph.json.trim_start();
         if !graph.starts_with('{') {
             return Err("a viewer fixture's graph is a JSON object".into());
@@ -395,9 +305,6 @@ impl ViewerFixture {
         Ok(fixture)
     }
 
-    /// # Errors
-    ///
-    /// The file could not be read, or as for [`from_toml`](Self::from_toml).
     pub fn from_file(path: &Path) -> Result<Self, String> {
         let text =
             std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -424,11 +331,6 @@ fn viewer_found(view: &ViewedScene, expect: &ViewerExpect) -> (Vec<String>, Vec<
     (want, found)
 }
 
-/// Run `fixture` against the viewer component at `component`, as [`run_parser_fixture`].
-///
-/// # Errors
-///
-/// The component could not be read or would not attach.
 pub fn run_viewer_fixture(
     fixture: &ViewerFixture,
     component: &Path,

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Explicit separate-process qualification of the real resident recall route.
 #![cfg(feature = "inference-embedding")]
 #[path = "../common/mod.rs"]
 mod common;
@@ -70,8 +64,6 @@ async fn seed_generation_model(root: &Path, data: &Path) -> eidetic::ManifestId 
     use distillery::inference::{InferenceModelRow, PromptTemplate};
     let path = mere_resident::resident_distillery::model_library_path(data, &profile().0, None);
     let mut store = muniment::RedbBackend::open(path).unwrap();
-    // RoPE has no learned position tensor; retain the tiny decoder weights
-    // while admitting the complete retained-passage prompt in this fixture.
     let mut config: Value = serde_json::from_str(decoder_fixture::CONFIG_JSON).unwrap();
     config["max_position_embeddings"] = 2048.into();
     let model = eidetic::ModelLibrary::save_model_with_components(
@@ -410,9 +402,6 @@ async fn resident_embedding_process_fixture() {
                 "reopened"
             }
         );
-        // Serde may reserve more capacity than the logical 384 floats on
-        // reopen. Budget actual vector capacity as well as persisted bytes;
-        // CompatibleSearch independently checks every vector's exact width.
         assert!(projection.vector_bytes <= embedding.max_index_bytes);
         assert!(projection.persisted_bytes <= embedding.max_index_bytes);
         let ranked: Vec<_> = e

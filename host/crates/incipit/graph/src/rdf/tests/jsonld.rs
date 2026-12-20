@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::graph::resource::ResourceNode;
 use crate::graph::{Graph, SemanticStatement};
@@ -127,7 +121,6 @@ fn profile_graph() -> Graph {
     date.asserted_at_ms = Some(42);
     properties.push(date);
 
-    // Explicit resources need no browsing surfaces to participate in export.
     let a = ResourceNode::for_term("https://terms.test/vocab#A");
     let b = ResourceNode::for_term("https://terms.test/vocab#B");
     let mut snapshot = graph.to_snapshot();
@@ -168,7 +161,6 @@ fn profile_graph() -> Graph {
         .find(|(_, node)| node.url() == "https://source.test/")
         .map(|(key, _)| key)
         .unwrap();
-    // Surface facets live in their own sidecar, rather than GraphSnapshot.
     assert!(graph.append_node_properties(source, properties));
     assert_eq!(graph.node_properties(source).unwrap().len(), 3);
     graph
@@ -246,8 +238,6 @@ mod directional_descriptions {
                     && edge.provenance_iri.is_none()
             }));
         }
-        // NodeProperty does not store direction; the RDF bridge must still
-        // retain the exact original terms rather than promoting this record.
         let quads = JsonLdParser::new()
             .for_slice(bytes)
             .collect::<Result<Vec<_>, _>>()

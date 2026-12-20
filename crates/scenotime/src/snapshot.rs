@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use sceno::{
     Backdrop, Fold, FoldEffect, HeldPlacement, Hold, HonoredHold, InstanceId, ProjectedItem, Rect,
     Region, RoutedRelation, Scene, SourceRef, Space, SpaceId,
@@ -12,8 +6,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{BackdropId, FoldId, RegionId, RelationId, Revision, SceneEpoch};
 
-/// Stable scene tables. `None` is a tombstone, never an invitation to reuse the
-/// index during this epoch.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SceneTables {
@@ -24,7 +16,6 @@ pub struct SceneTables {
     #[serde(default)]
     pub backdrops: Vec<Option<Backdrop>>,
     pub items: Vec<Option<ProjectedItem>>,
-    /// Explicit visual order, independent of the stable item slot.
     pub item_order: Vec<Option<i32>>,
     pub relations: Vec<Option<RoutedRelation>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -32,49 +23,26 @@ pub struct SceneTables {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub arrangement_order: Vec<InstanceId>,
     pub regions: Vec<Option<Region>>,
-    /// Folds carried through from [`Scene::folds`]. A tombstone is an unfold.
-    /// Omitted from the wire when the table is empty, so a snapshot that never
-    /// folded serializes exactly as it did before folds existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folds: Vec<Option<Fold>>,
     pub bounds: Rect,
     pub generation: u64,
-    /// Pinned placements the solver could not honor, carried through from
-    /// [`Scene::unmet_holds`] so a remote viewer can tell "placed as pinned"
-    /// from "pin unmet" without access to the score that asked.
     #[serde(default)]
     pub unmet_holds: Vec<HeldPlacement>,
-    /// Pinned placements the solver honored, carried through from
-    /// [`Scene::honored_holds`].
-    ///
-    /// Both halves are needed for the distinction to survive the hop. Without
-    /// this one a remote viewer could see that a pin failed but not that a pin
-    /// succeeded, so every unremarked item would be ambiguous: unpinned, or
-    /// pinned-and-honored, with no way to tell.
     #[serde(default)]
     pub honored_holds: Vec<HonoredHold>,
 }
 
-/// A complete resynchronization snapshot. Tombstones remain serialized so a
-/// reconnect within the same epoch cannot reinterpret an old index.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SceneSnapshot {
     pub epoch: SceneEpoch,
     pub revision: Revision,
     pub tables: SceneTables,
-    /// The engine revision the scene was built from, beside the projection's
-    /// epoch and counter (engine split D188, D189). Absent from the wire when
-    /// unset, so older readers and writers see the snapshot they knew. A diff
-    /// that names its engine revisions restamps it; one that names none
-    /// leaves it as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine_revision: Option<EngineRevision>,
 }
 
-/// An engine's graph revision: its session, journal cursor and the v2 digest
-/// of the journal prefix at that cursor (engine split D148). The session is
-/// the engine's session id in text form; scenotime does not interpret it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EngineRevision {
@@ -89,7 +57,6 @@ pub enum SnapshotError {
 }
 
 impl SceneSnapshot {
-    /// Begin an epoch from a dense one-shot scene.
     pub fn from_dense(
         epoch: SceneEpoch,
         revision: Revision,
@@ -122,7 +89,6 @@ impl SceneSnapshot {
         Ok(snapshot)
     }
 
-    /// This snapshot, stamped with the engine revision it was built from.
     pub fn with_engine_revision(mut self, engine_revision: EngineRevision) -> Self {
         self.engine_revision = Some(engine_revision);
         self
@@ -136,7 +102,6 @@ impl SceneSnapshot {
         self.tables.backdrops.get(id.0 as usize)?.as_ref()
     }
 
-    /// Active backdrops in their declared back-to-front order.
     pub fn active_backdrops_in_order(&self) -> Vec<(BackdropId, &Backdrop)> {
         self.tables
             .backdrops
@@ -158,17 +123,14 @@ impl SceneSnapshot {
         self.tables.active_fold(id)
     }
 
-    /// Active folds in table order.
     pub fn active_folds(&self) -> Vec<(FoldId, &Fold)> {
         self.tables.active_folds()
     }
 
-    /// What the active folds hide, derived from the facts alone.
     pub fn fold_effect(&self) -> FoldEffect {
         self.tables.fold_effect()
     }
 
-    /// Whether an active item is drawn: its own flag, and no fold hiding it.
     pub fn is_shown(&self, id: InstanceId) -> bool {
         self.active_item(id)
             .is_some_and(|item| self.fold_effect().is_shown(id, item.visible))
@@ -178,7 +140,6 @@ impl SceneSnapshot {
         self.tables.items.iter().flatten().count()
     }
 
-    /// Active items sorted by explicit order, then stable slot.
     pub fn active_items_in_order(&self) -> Vec<(InstanceId, &ProjectedItem)> {
         let mut items = self
             .tables
@@ -198,8 +159,6 @@ impl SceneSnapshot {
             .collect()
     }
 
-    /// Validate table shape, world-space invariants, live references, and
-    /// space-chain acyclicity after deserialization or before disclosure.
     pub fn validate(&self) -> Result<(), SnapshotError> {
         let tables = &self.tables;
         if tables.spaces.first().and_then(Option::as_ref).is_none() {
@@ -344,7 +303,6 @@ impl SceneTables {
         self.folds.get(id.0 as usize)?.as_ref()
     }
 
-    /// Active folds in table order.
     pub fn active_folds(&self) -> Vec<(FoldId, &Fold)> {
         self.folds
             .iter()
@@ -353,7 +311,6 @@ impl SceneTables {
             .collect()
     }
 
-    /// What the active folds hide, derived from the facts alone.
     pub fn fold_effect(&self) -> FoldEffect {
         FoldEffect::of(
             self.folds

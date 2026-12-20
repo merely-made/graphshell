@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Typed projections over the graph's atomic per-node facet store.
-//!
-//! The store remains JSON-shaped and unknown-forward at its boundary. These
-//! helpers give kernel consumers concrete types without putting optional
-//! metadata columns back on [`Node`](super::Node).
-
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
@@ -29,7 +17,6 @@ pub const SEMANTIC_PROPERTIES: &str = "semantic.properties";
 
 pub type NodeFacetStore = periplus::FacetStore<Uuid>;
 
-/// The durable visit clocks formerly stored as two columns on `Node`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct VisitHistoryFacet {
     #[serde(default)]
@@ -39,32 +26,16 @@ pub struct VisitHistoryFacet {
 }
 
 impl Graph {
-    /// The graph's single live atomic-facet authority.
     pub fn facets(&self) -> &NodeFacetStore {
         &self.facets
     }
 
-    /// Raw mutable access to the store, for kernel code and test fixtures.
-    ///
-    /// Outside the kernel a loaded store goes in through
-    /// [`install_facets`](Self::install_facets) or
-    /// [`overlay_facets`](Self::overlay_facets), which apply the handle rule
-    /// checked open applies; this skips it.
-    ///
-    /// A write through it may touch visit history, so taking it advances the
-    /// [visit revision](Graph::visit_revision).
     pub(crate) fn facets_mut(&mut self) -> &mut NodeFacetStore {
         self.bump_visit_revision();
         self.clear_handle_index();
         &mut self.facets
     }
 
-    /// Replace the facet store with `facets`, a sidecar loaded for this graph.
-    ///
-    /// Refused, with the previous store kept, when the result would fail
-    /// checked open: a retained Surface literal may not reuse a handle a
-    /// Resource holds ([`validate_active_resource_assertion_handles`]
-    /// (Graph::validate_active_resource_assertion_handles)).
     pub fn install_facets(&mut self, facets: NodeFacetStore) -> Result<(), ResourceSnapshotError> {
         let previous = std::mem::replace(&mut self.facets, facets);
         self.clear_handle_index();
@@ -76,12 +47,6 @@ impl Graph {
         Ok(())
     }
 
-    /// Overlay a canonical sidecar after snapshot load.
-    ///
-    /// Legacy snapshot columns are imported while reconstructing the graph.
-    /// Existing `facets.json` values then win for matching keys, while both
-    /// stores preserve unrelated namespaces. Checked and kept as
-    /// [`install_facets`](Self::install_facets) is.
     pub fn overlay_facets(&mut self, facets: NodeFacetStore) -> Result<(), ResourceSnapshotError> {
         let mut merged = self.facets.clone();
         merged.overlay(facets);
@@ -95,9 +60,6 @@ impl Graph {
     ) -> Option<T> {
         let node = self.inner.node(key)?;
         let value = self.facets.get(&node.id, &periplus::FacetId::new(facet))?;
-        // Borrowing deserializer: `&Value` is itself a `Deserializer`, so the
-        // stored subtree is read in place. `from_value` would deep-clone the
-        // whole tree first, and these accessors sit on the per-frame paint path.
         T::deserialize(value).ok()
     }
 
@@ -138,13 +100,7 @@ impl Graph {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Live batched content writers. Exact Resource captures carry the shared content;
-// legacy Replay variants continue using the raw Surface setters in node_props.
-// ---------------------------------------------------------------------------
-
 impl Graph {
-    /// Insert tags on the shown Resource, retaining each tagger's assertion.
     pub fn insert_node_tags(&mut self, key: NodeKey, tags: Vec<String>) -> bool {
         let mut changed = false;
         for tag in tags {
@@ -153,12 +109,10 @@ impl Graph {
         changed
     }
 
-    /// Append literal assertions to the shown Resource in one facet replacement.
     pub fn append_node_properties(&mut self, key: NodeKey, incoming: Vec<NodeProperty>) -> bool {
         self.append_shown_properties(key, incoming)
     }
 
-    /// Preserve complete classification variants and the caller's origin.
     pub fn add_node_classifications(
         &mut self,
         key: NodeKey,

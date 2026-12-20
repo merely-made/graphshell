@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Exact-record controls for the former non-semantic edge families.
-
 use super::super::*;
 use crate::graph::{RelationKey, RelationTerm, SemanticStatement, StatementWriteError};
 use crate::persistence::GraphSnapshot;
@@ -119,8 +111,6 @@ fn collection_member_reasons_keep_exact_handles_and_stale_replay_cannot_revive()
         kind.iri().unwrap()
     );
 
-    // The L13 reason key excludes the note and method version. A new note for
-    // the same method IRI and evidence confirms the existing exact assertion.
     let mut note_only = reason_spec(
         &kind,
         actor,
@@ -459,8 +449,6 @@ fn live_resource_rule_output_keeps_recorded_owner_during_compatibility_rebuild()
     let (owner, after) = restored.find_assertion(&before.statement_id).unwrap();
     assert!(matches!(owner, RelationKey::Resource(_)));
     assert_eq!(after, &before);
-    // Ordinary compatibility loading keeps its established Surface rule
-    // projection, separate from the carried Resource-owned source assertion.
     let surface: Vec<_> = restored
         .retained_relations_between(child, parent)
         .filter(|(key, _)| matches!(key, RelationKey::Surface(_)))

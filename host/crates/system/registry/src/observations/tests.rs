@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::diagnostics::{
     DiagnosticCorrelation, DiagnosticEvent, EmissionRejection, EmitOutcome, IngressLimits,
@@ -18,7 +12,6 @@ fn limits(records: usize) -> RetentionLimits {
     }
 }
 fn project(packet: &DiagnosticPacket) -> Option<DiagnosticProjection<&'static str>> {
-    // Actual raw text and caller correlation are deliberately not retained.
     matches!(packet.event, DiagnosticEvent::Span { .. }).then(|| DiagnosticProjection {
         payload: "span",
         encoded_bytes: 4,

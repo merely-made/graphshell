@@ -1,17 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shared literal assertions with exact handles and per-asserter deduplication.
-
 use super::resource_content::{ContentError, RESOURCE_PROPERTIES};
 use super::{Graph, NodeKey};
 use crate::types::NodeProperty;
 use uuid::Uuid;
 
-/// Merge copied assertions by their exact handles, preserving distinct carried IDs.
 pub fn merge_resource_properties(
     left: &[NodeProperty],
     right: &[NodeProperty],

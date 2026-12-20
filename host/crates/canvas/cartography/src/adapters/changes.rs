@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `changes` reading over a host-supplied history.
-//!
-//! cartography declares the adjacent-revision reading
-//! ([`ActorScope::AdjacentRevision`], emphasising [`ReadingEmphasis::Change`]);
-//! `scenomise`'s history evaluator computes it (mer3ly site canvas plan,
-//! Rulings 14, 19 and 142-145). This adapter checks that a profile is that
-//! reading and hands it a revision and its predecessor from a
-//! `scenomise.host-dataset/v2` history, with the fields the history declares.
-//! It reads no [`crate::IntelligenceSignals`].
-
 use std::fmt;
 
 pub use scenomise::history::{
@@ -27,12 +11,9 @@ pub use scenomise::host_dataset::{
 use crate::adapters::matrix::ReadingAxis;
 use crate::reading::{ActorScope, GraphReadingProfile, ReadingEmphasis};
 
-/// Why the changes reading could not be read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChangesReadingError {
-    /// The profile is not an adjacent-revision reading.
     NotAChangesReading { reading: String },
-    /// The history has no revision at this index.
     NoRevision { index: usize },
 }
 
@@ -49,7 +30,6 @@ impl fmt::Display for ChangesReadingError {
 
 impl std::error::Error for ChangesReadingError {}
 
-/// Read `profile` over the history's current revision and its predecessor.
 pub fn read_changes(
     profile: &GraphReadingProfile,
     history: &HostDatasetV2,
@@ -57,9 +37,6 @@ pub fn read_changes(
     read_changes_at(profile, history, history.revisions.len() - 1)
 }
 
-/// Read `profile` over the revision at `index` and the one before it, as a
-/// checkpoint slider does. The first revision has no predecessor, so every
-/// occurrence in it is added.
 pub fn read_changes_at(
     profile: &GraphReadingProfile,
     history: &HostDatasetV2,
@@ -78,8 +55,6 @@ pub fn read_changes_at(
 }
 
 impl<'a> ReadingAxis<'a> {
-    /// A matrix axis over a history's current revision, with its predecessor
-    /// for an adjacent-revision reading.
     pub fn of_history(
         authority: &'a str,
         record: &'a str,

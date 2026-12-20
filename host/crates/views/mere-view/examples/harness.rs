@@ -1,27 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! The mere view's headed harness (reservoir plan V2b, step 2).
-//!
-//! A host of its own around [`mere_view`]: a catalog like Knot's as the graph,
-//! three sessions, an action slot and a theme of custom properties. It carries
-//! out what the view asks, declines what it cannot do with its reason, and
-//! tells the scenario lane what it holds. One scenario, headed:
-//!
-//! ```text
-//! MERE_VIEW_SCENARIO=crates/views/mere-view/examples/scenarios/<name>.scn \
-//! MERE_VIEW_CAPTURE_DIR=<dir> MERE_VIEW_RECEIPT=<dir>/receipt.txt \
-//!   cargo run -p mere-view --example harness
-//! ```
-//!
-//! Beyond taproot's verbs and the lane's `resize`, a scenario may press keys
-//! through the runner's own keyboard path (`key tab`, `key shift+tab`,
-//! `key enter`, `key space`, or `key tab-until <attr>=<value>`), and may
-//! `act` one of `decline-next`, `empty`, `unavailable`, `building`, `ready`,
-//! `theme-dark` and `tier` (the sessions, and two archives, as an overmap tier
-//! on the graph's canvas).
-
 use mandrake::{CaptureRecord, LaneConfig};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,15 +20,10 @@ use mere_view::{
 use sprigging::ColorF;
 use uuid::Uuid;
 
-/// The key the graph's paint leaf is registered under.
 const GRAPH_LEAF: u64 = 0x6d65_7265;
 
-/// The host's tokens. A host themes the view by these alone; the rules below
-/// spend them and name no colour of their own.
 const LIGHT: &str = ":root { --paper: #f7f5f0; --ink: #1f2328; --muted: #5d6470; --accent: #2f5d8a; --warn: #8a4b00; --rule: #d9d4c7; --wash: #ece8de; }";
 const DARK: &str = ":root { --paper: #16191d; --ink: #e8e6e1; --muted: #9aa1ab; --accent: #8cb4de; --warn: #f0b35a; --rule: #353a42; --wash: #22262c; }";
-/// A Cambium tree has no `html` or `body`: the base colour, background and
-/// font go on `:root`, which the tokens already use.
 const RULES: &str = "\
     :root { background: var(--paper); color: var(--ink); font-family: sans-serif; font-size: 13px; } \
     .mere-view { background: var(--paper); color: var(--ink); } \
@@ -78,9 +49,6 @@ fn sheet(tokens: &str) -> String {
     format!("{GRAPH_CANVAS_SWATCH_CSS}\n{MERE_VIEW_CSS}\n{tokens}\n{RULES}")
 }
 
-/// Node paint by kind: the graph's own nodes by state, and a tier's sessions,
-/// archives and shelf apart from them. A real host derives these from its
-/// tokens; the words in each node's label carry the kind and state either way.
 fn palette(kind: &MereNodeKind) -> ColorF {
     let (r, g, b, a) = match kind {
         MereNodeKind::Graph(NodeState::Available) => (0.18, 0.36, 0.54, 1.0),
@@ -96,8 +64,6 @@ fn palette(kind: &MereNodeKind) -> ColorF {
     ColorF { r, g, b, a }
 }
 
-// ------------------------------------------------------------------ the host
-
 struct Harness {
     model: MereViewModel,
     view: MereViewState,
@@ -106,7 +72,6 @@ struct Harness {
     requests: usize,
     decline_next: bool,
     next_session: u128,
-    /// Each layout laid out so far, with the placement it gave.
     placements: BTreeMap<String, u64>,
     keys_seen: BTreeSet<Vec<String>>,
 }
@@ -142,8 +107,6 @@ fn steps_for(attached: bool, trashed: bool) -> Vec<SessionStep> {
     }
 }
 
-/// A catalog like Knot's: documents as nodes, links read out of them, a few
-/// relations a person made, and two suggestions.
 fn catalog() -> MereViewModel {
     let nodes = [
         ("index", "Index", NodeState::Open),
@@ -228,7 +191,6 @@ fn catalog() -> MereViewModel {
     }
 }
 
-/// Two archives for the tier: one saved from the shown session, one composed.
 fn archives() -> ArchiveModel {
     let entry = |key: &str, name: &str, session: Option<SessionId>| ArchiveEntry {
         key: key.into(),
@@ -247,13 +209,10 @@ fn archives() -> ArchiveModel {
     }
 }
 
-// ------------------------------------------------------------------ the lane
-
 struct HarnessLane {
     sheet: String,
 }
 
-/// The focused element, by the attribute that names it.
 fn focus_name(runner: &Runner<Harness, Logic, Child>) -> String {
     let Some(node) = runner.focus() else {
         return "none".into();
@@ -371,7 +330,6 @@ impl mandrake::Product for HarnessLane {
                 "relation_cells",
                 count_attr(ctx.runner, "data-relation-id").to_string(),
             )
-            // A layout switch must move the nodes and keep every key.
             .with_field("layouts_laid", harness.placements.len().to_string())
             .with_field(
                 "placements",
@@ -420,8 +378,6 @@ impl mandrake::Product for HarnessLane {
         }
     }
 
-    /// `key <chord>` and `key tab-until <attr>=<value>`, through the runner's
-    /// own keyboard path.
     fn app_step(
         &mut self,
         ctx: &mut AppCtx<'_, Harness, Logic, Child>,
@@ -468,7 +424,6 @@ impl mandrake::Product for HarnessLane {
         Some(false)
     }
 
-    /// Swapping only the tokens must change the frame.
     fn receipt_checks(&self, captures: &[CaptureRecord]) -> Vec<String> {
         let digest = |name: &str| captures.iter().find(|c| c.name == name).map(|c| c.digest);
         match (digest("r9_centre_light"), digest("r9_centre_dark")) {
@@ -479,8 +434,6 @@ impl mandrake::Product for HarnessLane {
         }
     }
 }
-
-// ------------------------------------------------------------------ wiring
 
 fn main() {
     let lane = LaneConfig::from_env("MERE_VIEW").map(|config| {
@@ -501,7 +454,6 @@ fn main() {
     let after_frame_lane = lane.clone();
     let hooks: HostHooks<Harness, Logic, Child> = HostHooks {
         prepare_presentation: Box::new(|_, _| None),
-        // Follow the window, and hand the host the graph's paint.
         frame: Box::new(|ctx: &mut AppCtx<'_, Harness, Logic, Child>| {
             let tile = (
                 ctx.logical_size.0.round().max(1.0) as u32,

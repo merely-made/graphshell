@@ -1,33 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The hot-path probe (declared-lens L3, D9): axis-row lookup by dense id
-//! against the IRI lookup the engine makes, in one run, with the engine's
-//! headless frame share (P5's rows) in the same run as the denominator.
-//!
-//! `cargo run --release -p incipit-graph --features query,fixtures --example lens_dispatch -- 10000 100000`
-//! (`LENS_MUTATE=1` corrupts one pack row: the checksum assertion must fail.)
-//!
-//! Per edge, the engine reads a relation's stratum and family from its term
-//! table by predicate IRI (L7 retired the enum match L3 measured against).
-//! Those are the two reads probed. The other six observed axes are read by
-//! `pack_flat_all`, as the cost of a full row. The headless frame
-//! (`is_current` plus a held query) reads no edge's kind, so the sweep is an
-//! upper bound: a pass that reads every edge's placement and family once per
-//! frame.
-//!
-//! IRI path: a column of predicate IRIs, each looked up in the loaded table
-//! per edge, as the engine does. Pack path: the edge's relation interned once,
-//! outside the timed loop (at load or projection), to a dense id column; per
-//! frame, one indexed read of an axis row. `pack_loaded` reads the loader's
-//! own `TermTable` entries; `pack_flat` reads a compact table of the observed
-//! axes copied once at load; `pack_flat_call` is the same read behind
-//! `#[inline(never)]`, the bound if the lookup crosses a crate boundary. The
-//! negative controls are `black_box` reads of each column with no dispatch.
-
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
@@ -48,7 +18,6 @@ const WORKSPACE_LENS: &str = include_str!("fixtures/workspace_lens.toml");
 fn hyperlink() -> &'static str {
     mere::profile::core::iri(mere::profile::core::ids::REL_HYPERLINK)
 }
-/// A predicate no pack declares: the core defaults.
 const OPEN: &str = "https://foreign.test/default";
 const NEXT: &str = "https://example.test/vocab#next";
 const POINT: &str = "SELECT ?o WHERE { <https://n.test/42> <https://example.test/vocab#next> ?o }";
@@ -73,7 +42,6 @@ impl SignerReview for NoReview {
     }
 }
 
-/// The core pack and the workspace stand-in, through the fixture lens (D13).
 fn workspace_profile() -> Profile {
     let local = |text: &str| Offered {
         canonical: compile_authored(text).expect("fixture compiles").1,
@@ -92,7 +60,6 @@ fn workspace_profile() -> Profile {
     load(&lens, &source, &policy, &Limits::default()).expect("the workspace fixture loads")
 }
 
-/// Every predicate the profile declares, then an open one, by IRI.
 fn all_kinds(terms: &TermTable) -> Vec<String> {
     terms
         .iter()
@@ -102,7 +69,6 @@ fn all_kinds(terms: &TermTable) -> Vec<String> {
         .collect()
 }
 
-/// The observed axes of one term, copied once at load into one dense row.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Flat {
     stratum: u8,
@@ -110,9 +76,6 @@ struct Flat {
     rest: [u8; 7],
 }
 
-/// What load or projection precomputes: the dense id of each kind (an open
-/// predicate takes the extra slot after the last term, the core defaults), and
-/// the flat axis table over those ids.
 struct Pack {
     terms: TermTable,
     kinds: Vec<String>,
@@ -170,7 +133,6 @@ impl Pack {
         self.id_of[at]
     }
 
-    /// The IRI path's values for one kind: what the engine reads today.
     fn iri_read(&self, kind: &str) -> (u8, u8) {
         let family = self.terms.family(kind).map_or(self.semantic, |f| f.0 as u8);
         (self.terms.stratum(kind) as u8, family)
@@ -182,8 +144,6 @@ fn pack_flat_read(flat: &[Flat], id: u32) -> (u8, u8) {
     (row.stratum, row.family)
 }
 
-/// Every kind: both paths agree on stratum and family, through the loaded
-/// table, the flat table and the IRI lookup. `corrupt` flips one flat row.
 fn check_equal(pack: &Pack, corrupt: bool) -> Result<(), String> {
     for kind in &pack.kinds {
         let id = pack.id(kind);
@@ -252,7 +212,6 @@ fn pack_flat_all(flat: &[Flat], ids: &[u32]) -> u64 {
     };
     ids.iter().map(all).sum()
 }
-/// The negative control: a `black_box` read of every element, no dispatch.
 fn empty<T: Copy>(col: &[T]) -> u64 {
     let mut n = 0u64;
     for x in col {
@@ -262,7 +221,6 @@ fn empty<T: Copy>(col: &[T]) -> u64 {
     n
 }
 
-/// A deterministic mixed column over all kinds (xorshift), or one kind.
 fn column(pack: &Pack, n: usize, mixed: bool) -> (Vec<&str>, Vec<u32>) {
     let kinds = &pack.kinds;
     let mut x = 0x9e37_79b9_7f4a_7c15u64;
@@ -300,7 +258,6 @@ fn dispatch_rows(scale: usize, pack: &Pack, corrupt: bool) {
         let (col, ids) = column(pack, scale, mixed);
         let mut flat = pack.flat.clone();
         if corrupt {
-            // The mutation: the pack path returns a wrong value for one kind.
             let id = pack.id(hyperlink());
             flat[id as usize].stratum ^= 1;
         }
@@ -356,7 +313,6 @@ fn dispatch_rows(scale: usize, pack: &Pack, corrupt: bool) {
                 times[n].push(t.elapsed());
             }
         }
-        // Correctness: same checksum within each group (the IRI path is the control).
         for group in 0..2 {
             let members: Vec<_> = variants
                 .iter()
@@ -404,7 +360,6 @@ fn query_rows(indexed: &IndexedDataset, graph: &Graph, query: &str) -> usize {
         .len()
 }
 
-/// P5's headless frame rows (adapter_scale's `frame_*`), the denominators.
 fn frame_rows(scale: usize, graph: &mut Graph, keys: &[NodeKey]) {
     let mut indexed = IndexedDataset::for_graph(graph);
     let rebuilds = if scale >= 100_000 { 7 } else { 21 };
@@ -469,7 +424,6 @@ mod tests {
     #[test]
     fn iri_and_pack_agree_for_every_relation_kind() {
         let pack = Pack::new(workspace_profile());
-        // The 42 core predicates, the stand-in's four and an open one.
         assert_eq!(pack.kinds.len(), 47);
         check_equal(&pack, false).unwrap();
         for kind in &pack.kinds {

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use scenograph::{ProjectionInputBinding, RevisionEvidence, SourceBinding};
 use scenomise::projection::{
@@ -99,8 +93,6 @@ fn fixture() -> (ProjectionDefinition, CompiledRelationshipProjection) {
     })
     .compile_relationship_snapshot(&snapshot, &dataset)
     .unwrap();
-    // An explicit fixed physics plane, sufficiently separated for contact
-    // exclusion not to mask the spring's contribution.
     for (index, item) in compiled.projection.scene.items.iter_mut().enumerate() {
         item.transform.translate = sceno::Vec2::new(index as f32 * 250.0, index as f32 * 40.0);
     }

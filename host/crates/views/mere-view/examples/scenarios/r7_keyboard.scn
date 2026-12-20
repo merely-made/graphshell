@@ -1,5 +1,3 @@
-# Knot requirement 7: every node is a native, labelled hit target reachable by
-# keyboard, with a stable data-key an automation scenario can target.
 log requirement 7: nodes are keyboard-reachable targets with stable keys
 settle 2
 key tab-until data-key=garden

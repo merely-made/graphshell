@@ -1,16 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! URL update + cold-restore + navigation-history tests — exercises the snapshot
-//! path through the graph-level shared navigation history (one visit space, owner
-//! per node; the (b) anchor design).
-
 use super::super::*;
 
-/// A `GraphSnapshot` carrying one node and the given shared navigation history.
 fn snapshot_with(
     node: crate::persistence::PersistedNode,
     nav: SharedNavigationMemory,
@@ -30,13 +19,11 @@ fn snapshot_with(
     }
 }
 
-/// The page `key`'s history cursor rests on, if the node has been visited.
 fn cursor_page(graph: &Graph, key: NodeKey) -> Option<String> {
     let trail = graph.node_history_projection(key);
     trail.entries.get(trail.current_index).cloned()
 }
 
-/// A minimal `PersistedNode` at `url` with id `node_id` (no session state).
 fn persisted_node(node_id: Uuid, url: &str) -> crate::persistence::PersistedNode {
     use crate::persistence::{PersistedAddress, PersistedNode};
     PersistedNode {
@@ -72,8 +59,6 @@ fn persisted_node(node_id: Uuid, url: &str) -> crate::persistence::PersistedNode
 
 #[test]
 fn node_body_round_trips() {
-    // The inline `Node` body (a knot note's source) survives the snapshot
-    // round-trip: PersistedNode.body -> Node.body -> PersistedNode.body. (Slice 3.)
     let id = Uuid::new_v4();
     let mut pnode = persisted_node(id, "knot://notes");
     pnode.body = Some("# Notes\n\nbody".to_string());
@@ -193,8 +178,6 @@ fn test_cold_restore_reapplies_history_index() {
     let history = restored.node_history_projection(key);
     assert_eq!(history.entries.len(), 3);
     assert_eq!(history.current_index, 2);
-    // The restored cursor rests on the seeded page (the address is the stored
-    // primary, not the cursor's).
     assert_eq!(
         cursor_page(&restored, key).as_deref(),
         Some("https://example.com/three")
@@ -203,9 +186,6 @@ fn test_cold_restore_reapplies_history_index() {
 
 #[test]
 fn navigate_forward_fork_preserves_the_alternate_branch() {
-    // The real user path (navigate / back / navigate) forward-forks: from `a`,
-    // navigating to `b`, stepping back, then navigating to `c` keeps `b` as an
-    // alternate child of `a` (temporal integrity), now over the shared space.
     use crate::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
     let mut graph = Graph::new();
     let key = graph.add_node("https://example.com/a".to_string(), Point2D::new(0.0, 0.0));
@@ -247,9 +227,6 @@ fn navigate_forward_fork_preserves_the_alternate_branch() {
 
 #[test]
 fn replacing_a_navigation_parents_history_keeps_the_branched_child() {
-    // A child branched from a parent's history names the parent's owner as its
-    // creator. Replacing the parent's history deletes that owner and re-parents
-    // the child's, so the shared history still snapshots and the child stays put.
     use crate::graph::apply::{GraphDelta, add_node, apply_graph_delta};
     let mut graph = Graph::new();
     let parent = add_node(
@@ -300,11 +277,6 @@ fn replacing_a_navigation_parents_history_keeps_the_branched_child() {
     Graph::from_snapshot(&graph.to_snapshot_at(0));
 }
 
-/// Scroll left the kernel Node for Turnstone's BrowserNodeState sidecar
-/// (boundary pass slice C). What the kernel guarantees now: a legacy
-/// snapshot's `session_state` scroll/draft stay readable on the
-/// `PersistedNode` (the host's one-time migration source) and loading
-/// one neither fails nor resurrects the fields as graph state.
 #[test]
 fn test_legacy_session_state_stays_readable_for_host_migration() {
     use crate::persistence::PersistedNodeSessionState;
@@ -319,7 +291,6 @@ fn test_legacy_session_state_stays_readable_for_host_migration() {
     });
     let snapshot = snapshot_with(node, SharedNavigationMemory::empty());
 
-    // The host reads the legacy fields off the snapshot it loaded.
     let legacy = snapshot.nodes[0]
         .session_state
         .as_ref()
@@ -327,11 +298,9 @@ fn test_legacy_session_state_stays_readable_for_host_migration() {
     assert_eq!(legacy.scroll_x.zip(legacy.scroll_y), Some((20.0, 640.0)));
     assert_eq!(legacy.form_draft.as_deref(), Some("draft body"));
 
-    // The kernel loads the snapshot without them.
     let restored = Graph::from_snapshot(&snapshot);
     assert!(restored.get_node_by_url("https://example.com").is_some());
 
-    // A re-save carries no scroll/draft: the sidecar is the only home now.
     let resaved = restored.to_snapshot();
     let session = resaved.nodes[0].session_state.as_ref().unwrap();
     assert_eq!(session.scroll_x, None);
@@ -383,8 +352,6 @@ fn test_restore_fallback_without_session_state() {
     assert_eq!(history.current_index, 0);
 }
 
-/// Apply `steps` to a graph that records, replay what it recorded onto a copy
-/// taken beforehand, and return both.
 fn live_and_replayed(
     live: &mut Graph,
     steps: impl FnOnce(&mut Graph),
@@ -469,7 +436,6 @@ fn navigating_a_node_in_place_moves_its_recency() {
         )
     };
     let (mut replayed, captured) = live_and_replayed(&mut live, |graph| {
-        // Pin a node's stamp in the past, so any later stamp is a visible move.
         let pin = |graph: &mut Graph, id: u128| {
             apply_graph_delta(
                 graph,
@@ -483,7 +449,6 @@ fn navigating_a_node_in_place_moves_its_recency() {
         pin(graph, 1);
         pin(graph, 2);
 
-        // A step with nowhere to go moves nothing.
         apply_graph_delta(graph, GraphDelta::NodeHistoryBack { key: a });
         assert_eq!(recency(graph, a), Some(1));
 
@@ -542,7 +507,6 @@ fn a_set_address_is_the_address_until_the_next_history_step() {
         },
     );
 
-    // The set address is the node's address; the trail still rests on `a`.
     assert_eq!(graph.get_node(key).unwrap().url(), page("b"));
     assert_eq!(graph.get_nodes_by_url(&page("b")), vec![key]);
     assert!(graph.get_nodes_by_url(&page("a")).is_empty());
@@ -550,7 +514,6 @@ fn a_set_address_is_the_address_until_the_next_history_step() {
     assert_eq!(trail.entries, vec![page("previous"), page("a")]);
     assert_eq!(trail.entries[trail.current_index], page("a"));
 
-    // A history step is the one place history writes the address back.
     assert_eq!(
         apply(&mut graph, GraphDelta::NodeHistoryBack { key }),
         GraphDeltaResult::HistoryStepped(Some(page("previous")))

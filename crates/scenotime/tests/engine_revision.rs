@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The snapshot's optional engine revision (engine split D189): absent from
-//! the wire when unset, ignored by a reader that predates it, and carried
-//! whole when set.
-
 use sceno::Scene;
 use scenotime::{EngineRevision, Revision, SceneEpoch, SceneSnapshot};
 use serde_json::Value;
@@ -53,7 +43,6 @@ fn a_stamped_snapshot_carries_its_engine_revision_whole() {
     assert_eq!(back.engine_revision, Some(revision()));
     assert_ne!(back, snapshot(), "the stamp is part of the snapshot");
 
-    // A reader shaped like the snapshot before the field skips it.
     #[derive(serde::Deserialize)]
     struct OldSnapshot {
         epoch: SceneEpoch,

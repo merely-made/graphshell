@@ -1,36 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The CBOR Sequence wire over an admitted Tokio stream.
-//!
-//! Inside every admitted stream the wire is one canonical CBOR item per
-//! message, keyframes and diffs sealed in their envelopes (engine split
-//! D210). The codec itself is [`chirograph::wire`], which every end shares;
-//! this module is that codec over an async reader and writer, for both ends of
-//! a native stream: the session loop reads requests and writes responses and
-//! notices, and an in-process client (the local doors' duplex) writes requests
-//! and reads outputs through the same two functions.
-//!
-//! [`ItemReader::next`] is cancel safe: a read that a timeout abandons keeps
-//! the partial item buffered and the next call resumes it. The session loop's
-//! notice arm depends on that.
-
 use chirograph::wire::{ItemAssembler, WireError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 
-/// Reads one item at a time from an async stream.
 pub struct ItemReader<R> {
     reader: R,
     items: ItemAssembler,
 }
 
 impl<R: AsyncRead + Unpin> ItemReader<R> {
-    /// Read items from `reader`.
     pub fn new(reader: R) -> Self {
         Self {
             reader,
@@ -38,22 +16,10 @@ impl<R: AsyncRead + Unpin> ItemReader<R> {
         }
     }
 
-    /// The next item's bytes; `Ok(None)` at the end of the stream.
-    ///
-    /// # Errors
-    ///
-    /// A failed read, a malformed head, or a stream that ends inside an item.
     pub async fn next_item(&mut self) -> std::io::Result<Option<Vec<u8>>> {
         graphshell_client::pump::read_item(&mut self.reader, &mut self.items).await
     }
 
-    /// The next item, decoded.
-    ///
-    /// `Ok(None)` is the end of the stream. A well-formed item that is not a
-    /// `T` is `Ok(Some(Err(_)))`, so the caller decides whether it ends the
-    /// session (a client) or is answered and skipped (the session loop). A
-    /// failed read, a malformed head or a stream that ends inside an item is
-    /// an `Err`: a sequence cannot find its place again.
     pub async fn next<T: DeserializeOwned>(
         &mut self,
     ) -> std::io::Result<Option<Result<T, WireError>>> {
@@ -62,10 +28,6 @@ impl<R: AsyncRead + Unpin> ItemReader<R> {
     }
 }
 
-/// Write `value` as one item and flush it.
-///
-/// Flushed per item on purpose: a response or a notice the peer is waiting on
-/// must not sit in a buffer until the next one pushes it out.
 pub async fn write<W, T>(writer: &mut W, value: &T) -> std::io::Result<()>
 where
     W: AsyncWrite + Unpin,
@@ -98,7 +60,6 @@ mod tests {
         )
         .await
         .unwrap();
-        // A well-formed item that is not a request is reported, not swallowed.
         write(&mut client_write, &"not a request").await.unwrap();
 
         let request: CarrierRequest = server_items.next().await.unwrap().unwrap().unwrap();

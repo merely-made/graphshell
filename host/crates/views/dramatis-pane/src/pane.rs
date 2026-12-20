@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The pane's state: the mounted projection, the resolved cards and the one
-//! open action form.
 use chirograph::{
     AdvertisedAction, CapabilityProfile, IntentResult, PortableCardV1, PresentationCapability,
     ProjectionSession, Revision, SceneEpoch,
@@ -15,7 +7,6 @@ use graphshell_client::{ActionForm, ClientState, PresentationResolution, Resolve
 use graphshell_endpoint::{IntentSink, PresentationSource, ProjectionSource};
 use sceno::InstanceId;
 
-/// One resolved card and what the surface advertises on it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaneCard {
     pub instance: InstanceId,
@@ -23,18 +14,14 @@ pub struct PaneCard {
     pub actions: Vec<AdvertisedAction>,
 }
 
-/// A host's mounted Dramatis surface.
 pub struct Pane<C: Custody> {
     surface: DramatisSurface<C>,
     client: ClientState,
     session: ProjectionSession,
     observed: Option<(SceneEpoch, Revision)>,
     cards: Vec<PaneCard>,
-    /// The open bounded form, if an action needs a choice before it is sent.
     pub form: ActionForm,
-    /// The instance the open form belongs to.
     pub form_card: Option<InstanceId>,
-    /// Why the last action was refused, in words; empty when nothing was.
     pub message: String,
 }
 
@@ -60,20 +47,16 @@ impl<C: Custody> Pane<C> {
         &self.cards
     }
 
-    /// The surface, for hosts and tests that need to read its custody state.
     pub fn surface(&self) -> &DramatisSurface<C> {
         &self.surface
     }
 
-    /// Whether Djinn has a request outstanding. Controls stay but are disabled.
     pub fn busy(&self) -> bool {
         self.cards
             .iter()
             .any(|c| c.card.badges.iter().any(|b| b == "busy"))
     }
 
-    /// Read the surface again and resolve every card. Call on the worker's
-    /// wake and after any action.
     pub fn refresh(&mut self) {
         let request = self.surface.request();
         let snapshot = match self.surface.snapshot(request) {
@@ -114,7 +97,6 @@ impl<C: Custody> Pane<C> {
             }
         }
         self.cards = cards;
-        // A form opened against a snapshot that has moved on is not sent.
         if let (Some(open), Some(card)) = (&self.form.target, self.form_card) {
             let current = self.observed;
             if current != Some((open.observed_epoch, open.observed_revision))
@@ -127,8 +109,6 @@ impl<C: Custody> Pane<C> {
         }
     }
 
-    /// A person activated `intent` on `instance`. A plain action is sent now;
-    /// one with a bounded form opens it and waits for the choice.
     pub fn activate(&mut self, instance: InstanceId, intent: &str) {
         if self.busy() {
             self.message = "Djinn is waiting for you. Finish its prompt first.".into();
@@ -163,7 +143,6 @@ impl<C: Custody> Pane<C> {
         }
     }
 
-    /// Choose `value` for the open form's field `name`.
     pub fn choose(&mut self, name: &str, value: &str) {
         if let Some(draft) = self.form.draft.as_mut() {
             if let Err(error) = draft.choose(name, value) {
@@ -178,7 +157,6 @@ impl<C: Custody> Pane<C> {
         self.form.status.clear();
     }
 
-    /// Send the open action to the surface.
     pub fn submit(&mut self) {
         let (Some(target), Some(draft)) = (self.form.target.clone(), self.form.draft.as_mut())
         else {

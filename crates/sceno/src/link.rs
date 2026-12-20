@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Source link identity carried through scene routing. Readings and source
-//! authority remain in scenograph; these values never mint a pair entity.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -16,8 +7,6 @@ pub enum LinkStratum {
     Surface,
 }
 
-/// Canonical source endpoints within one stratum. Resource endpoints use
-/// canonical IRIs; Surface endpoints use stable source identities.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkKey {
@@ -37,8 +26,6 @@ impl LinkKey {
         }
     }
 
-    /// Deterministic view token, not a stored entity or assertion handle.
-    /// Version 1 encodes stratum and UTF-8 byte-length-prefixed endpoints.
     pub fn stable_id(&self) -> String {
         let stratum = match self.stratum {
             LinkStratum::Resource => "resource",
@@ -54,8 +41,6 @@ impl LinkKey {
     }
 }
 
-/// Marks relative to the routed appearance's from-to orientation. Several
-/// assertions can contribute marks to one resting stroke.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkMarks {

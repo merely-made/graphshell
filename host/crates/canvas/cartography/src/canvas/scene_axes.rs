@@ -1,24 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The graph grammar scenes' axes, read from the graph (Sets, Provenance).
-//! The host computes the axis; cartography arranges by it.
-
 use std::collections::{BTreeSet, HashMap};
 
 use crate::AxisValue;
 use kernel::graph::{Graph, NodeKey};
 use mere::profile::core::ids as core;
 
-/// The Provenance column for sources.
 pub const SOURCES_COLUMN: &str = "sources";
-/// The column for nodes in no derivation at all.
 pub const UNRELATED_COLUMN: &str = "unrelated";
 
-/// Each tagged node's tags as a Sets membership (`a|b`), sorted.
 pub fn tag_sets(graph: &Graph) -> HashMap<NodeKey, AxisValue> {
     graph
         .nodes()
@@ -32,7 +20,6 @@ pub fn tag_sets(graph: &Graph) -> HashMap<NodeKey, AxisValue> {
         .collect()
 }
 
-/// The derivation column a node's depth names.
 pub fn derived_column(depth: usize) -> String {
     match depth {
         0 => SOURCES_COLUMN.into(),
@@ -40,16 +27,9 @@ pub fn derived_column(depth: usize) -> String {
     }
 }
 
-/// Provenance columns: a node's depth is the longest chain of provenance
-/// links (derived → source) beneath it, so sources stand left and each
-/// column is one more step of derivation. Nodes in no provenance link go to
-/// [`UNRELATED_COLUMN`]. A cycle stops counting where it closes. Returns the
-/// axis and the column order.
 pub fn derivation_columns(graph: &Graph) -> (HashMap<NodeKey, AxisValue>, Vec<String>) {
     let mut sources_of: HashMap<NodeKey, Vec<NodeKey>> = HashMap::new();
     let mut involved: BTreeSet<NodeKey> = BTreeSet::new();
-    // Provenance lives in the resource stratum; the projection shows it between
-    // the displayed nodes.
     for (_, relation) in graph.projected_relations() {
         if relation.kind.family() == core::FAMILY_PROVENANCE && relation.from != relation.to {
             sources_of

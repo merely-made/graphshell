@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Open/Dismiss balance probe — every Opened eventually gets Dismissed.
-
 use std::collections::{HashMap, hash_map::Entry};
 use std::sync::Mutex;
 
@@ -13,16 +5,6 @@ use crate::ux_observability::{EventAddress, SurfaceId, UxEvent};
 
 use super::{ProbeFailure, UxProbe};
 
-/// Asserts that every `SurfaceOpened` for a given surface gets
-/// matched by a `SurfaceDismissed` before the same surface is
-/// re-opened. The surface kind and optional captured address form the key.
-/// Keep the address used at open until dismiss. Address-less events use the
-/// surface kind on its own.
-///
-/// This probe *flags on re-open*, not on stream end (the stream
-/// never explicitly ends). To check terminal balance, call
-/// [`Self::pending_opens`] after running messages: any non-zero
-/// count means a surface is still open.
 pub struct OpenDismissBalanceProbe {
     open_counts: Mutex<HashMap<(SurfaceId, Option<EventAddress>), u32>>,
     failures: Mutex<Vec<ProbeFailure>>,
@@ -36,9 +18,6 @@ impl OpenDismissBalanceProbe {
         }
     }
 
-    /// Snapshot the current per-surface open count (Opens minus
-    /// Dismisses). A non-zero entry means that surface is currently
-    /// open — useful for terminal-balance assertions in tests.
     pub fn pending_opens(&self) -> HashMap<SurfaceId, u32> {
         let mut pending = HashMap::new();
         for (&(surface, _), &count) in self.open_counts.lock().unwrap().iter() {
