@@ -3041,3 +3041,30 @@ area = "The stack"
 summary = "Use generated and checked WIT command values and validated document node tables at component boundaries"
 amends = ["command-surfaces D24", "mod-projects D36", "wasm-components D1"]
 plans = ["command-surfaces", "mod-projects", "wasm-components"]
+
+[decisions."wasm-components D7"]
+title = "Inspect a file or launch a saved binding (Mark, 2026-12-21)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-17_wasm_components_plan.md"
+area = "The stack"
+summary = "Inspect unfamiliar components and recheck saved bindings before explicit launch without replay on restore"
+draws_on = ["pane-workspace D7", "pane-workspace D10"]
+amends = ["wasm-components D3"]
+plans = ["wasm-components"]
+
+[decisions."wasm-components D8"]
+title = "A run can outlive its views (Mark, 2026-12-21)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-17_wasm_components_plan.md"
+area = "The stack"
+summary = "Offer stop or local continuation at last close without turning a local run into resident work"
+draws_on = ["command-surfaces D27", "pane-workspace D2"]
+amends = ["wasm-components D3"]
+plans = ["wasm-components"]
+
+[decisions."wasm-components D9"]
+title = "Adapt Preview 1 commands locally (Mark, 2026-12-21)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-17_wasm_components_plan.md"
+area = "The stack"
+summary = "Preserve the original Preview 1 command and check the disclosed local adaptation as a component"
+draws_on = ["wasm-components D7"]
+amends = ["wasm-components D3", "wasm-components D4"]
+plans = ["wasm-components"]

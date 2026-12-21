@@ -81,6 +81,27 @@ all four.” The accepted options, in question order:
 
   Links: area The stack · amends wasm-components D1, command-surfaces D24, mod-projects D36 · plans wasm-components W8, command-surfaces C1, mod-projects MP7 · summary Use generated and checked WIT command values and validated document node tables at component boundaries
 
+- **D7. Inspect a file or launch a saved binding (Mark, 2026-12-21).**
+  Refines D3. “Inspect unfamiliar files; allow one-click launch for an
+  explicitly saved binding (Recommended). Recheck the exact component
+  and grants. Restore never repeats a run.”
+
+  Links: area The stack · amends wasm-components D3 · draws on pane-workspace D7, pane-workspace D10 · plans wasm-components W9, wasm-components W10 · summary Inspect unfamiliar components and recheck saved bindings before explicit launch without replay on restore
+
+- **D8. A run can outlive its views (Mark, 2026-12-21).** Refines D3.
+  “Own runs separately from views (Recommended). On last close, offer
+  Stop or Keep running locally, with a configurable choice. Resident
+  work requires its own admission.”
+
+  Links: area The stack · amends wasm-components D3 · draws on pane-workspace D2, command-surfaces D27 · plans wasm-components W9, wasm-components W10 · summary Offer stop or local continuation at last close without turning a local run into resident work
+
+- **D9. Adapt Preview 1 commands locally (Mark, 2026-12-21).** Refines
+  D3 and D4. “Adapt recognized Preview 1 commands locally (Recommended).
+  Preserve the original, disclose the adapter and check the result under
+  the same rules.”
+
+  Links: area The stack · amends wasm-components D3, wasm-components D4 · draws on wasm-components D7 · plans wasm-components W6, wasm-components W9, wasm-components W10 · summary Preserve the original Preview 1 command and check the disclosed local adaptation as a component
+
 ## What travels
 
 The [application](2026-12-19_pane_workspace_plan.md) names a role and the
@@ -172,6 +193,17 @@ including `guest-build`, templates, the toolchain target and artifact paths.
   missing provider. Type-only imports require compatibility but no grant.
   Recheck the digest and live grant before using the prepared instance.
   Do not reuse machine code across incompatible engines or targets.
+
+**Preview 1 (D9).** Distinguish a core module from a component. Recognize
+the Preview 1 command ABI by its imports and command entry signature;
+an arbitrary core module or reactor is not a command. Preserve the input
+bytes. Use the [Wasmtime command adapter](https://docs.rs/wasi-preview1-component-adapter-provider/latest/wasi_preview1_component_adapter_provider/)
+with `wit_component::ComponentEncoder` locally to produce a WASI 0.2
+component without running it. Show the original, adapter identity and
+version, and resulting component. Bind their digests together. Check the
+result through W6 and W7 just like a supplied component. Never carry
+a signature on the original over to the derived bytes. If adaptation or
+the required profile is unavailable, show why and leave the source intact.
 
 Incipit's `Contract { version, input, output }` is an application interface,
 not a WIT world. Bind the provider's role to the checked artifact. Keep the
@@ -299,6 +331,14 @@ explanation for each unmet requirement. A library without an entry point
 can be inspected and bound to a compatible caller. A `.wasm` suffix by
 itself says nothing about how to launch it.
 
+**Open (D7).** An unfamiliar file opens for inspection. Show the entry,
+inputs and requested access before **Run** or **Start**. An explicit
+launch of a saved binding can take one click. Recheck the exact bytes,
+entry, input bindings, compatible host and current grants at dispatch.
+A changed component or adapter goes back to inspection. Missing authority
+keeps the run stopped and names the unmet requirement. A matching path,
+previous use, copied recipe or restored pane is not launch consent.
+
 | Matched world | What the host supplies |
 | --- | --- |
 | `wasi:cli/command` | Arguments as a list, selected environment entries, inputs and preopened directories with explicit rights. Run with stdin, separate stdout and stderr, status and Stop. A command need not ship a UI. |
@@ -342,6 +382,17 @@ output to a parser or another step. Committing parsed data is a separate
 operation checked by its owner. Reattaching after restore requires a live
 matching owner and current authority. Never repeat a launch, request or
 write to reconstruct a view. Resident work uses Servitor's gate.
+
+**Last close (D8).** Count attached views of this run across windows
+after a placement change commits. Hiding a tab, moving a pane and closing
+one of two views leave the run alone. When the last view of a live local
+run closes, offer **Stop** or **Keep running locally** and let the user
+configure that choice. Stop requests cancellation from the owner; report
+its actual outcome. Keeping a run releases the pane's input binding but
+leaves the same run discoverable for reattachment or stopping, within its
+existing grants and limits. This promises neither restart after host exit
+nor transfer to a resident. Recheck the run and generation if it finishes
+or gains a new view while the choice is open.
 
 **Done when** a general host and branded Turnstone run the same definition.
 Exercise the same input component on both targets for each portable role
@@ -390,6 +441,14 @@ a closed reader, a stale stdin writer, an absent downstream handler and
 revocation mid-response. Verify the other run remains usable. A deliberately
 repeated write must fail the test even when the final display is identical.
 
+Check that an unchanged saved binding launches once on an explicit click.
+Substitute another file at the same path, revoke a grant, change only the
+adapter, and restore with the original run gone: each must launch zero
+times. Exercise both last-close choices and their configured forms. Reattach
+to the same local run and verify that no resident job was created. Adapt a
+Preview 1 command, compare its streams and exit with the reference, check
+the original byte for byte and reject a reactor and a denied derived import.
+
 **Done when** every advertised combination has passing positive, negative
 and cleanup checks. List all unclaimed and unrun rows. A missing case,
 changed upstream inventory, unexpected pass or failure, corrupt reference
@@ -397,6 +456,13 @@ or false support claim must be detected. Compare independent expectations,
 not just two ports that share the same bug. Keep captures local.
 
 ## Findings
+
+- 2026-12-21: `InstallRecord::verify_component` in
+  [wasm_admission.rs](../../../host/crates/script/document-host/src/mod_loader/loader/wasm_admission.rs)
+  skips hash comparison in development mode. Its success alone cannot
+  establish the exact saved binding required by D7. Platen's
+  [`transfer_to`](../../../host/crates/platen/platen/src/panes.rs) stages
+  both workspaces; removing the old placement during a move is not a close.
 
 - 2026-12-21: Turnstone's `src/app/mod_project_arms.rs` opens a viewer
   project; `src/app/contributed_pane_arms/open_contributed_pane.rs` reveals
@@ -491,14 +557,6 @@ not just two ports that share the same bug. Keep captures local.
 - 2026-12-17: `WitServer` asked its endpoint for every session's notices on each
   look, so a relay waiting on one guest called into all of them.
   `poll_notice_for` names the session, and a relay asks only the guest behind it.
-
-## Open
-
-The four former questions are settled by D3 to D6. The pane design still
-needs the launch rule for a saved binding versus an unfamiliar file, the
-last-view policy for a live run, and the treatment of Preview 1 commands.
-These choices do not alter D7 of the pane workspace plan for opening an
-application definition or authorize replay on restore.
 
 ## Progress
 

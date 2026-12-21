@@ -175,6 +175,10 @@ can supply a run directly (Wasm components D3). Bind a pane to the run
 as a source. Opening another view, changing its width or moving it
 between windows cannot repeat the invocation. A saved tool can name a
 component and input bindings without saving a running instance or authority.
+Follow Wasm components D7 to D9 for explicit launch, last close and
+Preview 1 adaptation. Restore can reattach to an authorized live run;
+otherwise show a stopped view. Closing the last view can leave its run
+local without creating a resident job.
 
 | Question | Where to look |
 | --- | --- |
