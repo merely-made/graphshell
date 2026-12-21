@@ -96,6 +96,16 @@ editing the running application.
 
   Links: area The stack · plans pane-workspace W6 · summary Keep one name per graph operation and migrate callers together
 
+- **D10. Pin installations and link development sessions (Mark, 2026-12-20).**
+  “Pin the installed revision; offer linked development sessions
+  (Recommended). In a linked session, show changes and allow configurable
+  validated reload. Installing a revision stays explicit.” Outcome:
+  refines D5–D7. Bind a development session to a named project within
+  its checkout. A source edit, reload or recovered draft cannot update
+  another instance's installation.
+
+  Links: area The stack · draws on pane-workspace D5, pane-workspace D6, pane-workspace D7, mere:domain-adoption D11, mere:domain-adoption D12 · plans pane-workspace W7, pane-workspace W8 · summary Keep installations pinned and reload validated changes only in linked development sessions.
+
 ## Boundaries
 
 This work belongs in the **host** workspace. Extend the existing owners
@@ -509,6 +519,60 @@ uses the viewer and which command opens it changes the application.
 Neither change requires the other. Do not start a root mod to discover
 the workspace or treat the application as a fourth component world.
 
+#### Revision selection belongs to the host instance
+
+**Extension to the existing W7 runtime, not a second loader.** Keep
+[Incipit](../../../host/crates/incipit/src/application.rs) usable with
+`application` alone. `Definition::read` checks structure, references and
+typed steps without providers. `prepare` checks a particular entry against
+admitted offers. It can fail at the first required role. Add an inspectable
+report over the same checks that explains every blocked entry and optional
+tool without having to construct a successful `Prepared`. Distinguish
+declarations from admitted live offers. Inspection cannot start a provider,
+acquire a profile, run a workflow or grant access.
+
+Separate the following values when passing an application between owners.
+These are proposed responsibilities, not additional persisted copies.
+
+| Value | Supplied by | What it identifies |
+| --- | --- | --- |
+| Project selection | Source owner | Stable project, root within it, exact committed revision or working snapshot, and source locators for declarations. A packaged definition can supply the snapshot without a checkout. |
+| Definition | Incipit | Application ID, declared revision, entry, workspace and typed roles. An authored revision number is not a content check: two edits can both say `revision = 1`. |
+| Prepared activation | Host with Incipit | Exact content identity including referenced inputs, selected entry, current settings and binding generations. Recheck these at activation. |
+| Running instance | Workspace owner | Instance and activation generation, real provider generations, pending operations and eligible live state. Two instances of the same revision remain independent. |
+
+Open from bundled bytes, an explicitly selected project, or an admitted
+read-only revision through the same entry path. Read one coherent snapshot
+and validate that snapshot, not a path reopened later. Keep file access,
+Git, personal storage and window services outside the portable runner.
+Use the [hosting contract](../technical_architecture/2026-12-06_hosting_contract.md):
+a projection route shows a project and accepts intents; opening it does
+not transfer checkout authority.
+
+Prepare a candidate beside the current instance. Compare by stable IDs,
+preserve compatible pane identities, unsaved work and overrides, and
+explain incompatible bindings before switching. Activate the checked
+candidate together or keep the working instance. Retire superseded
+subscriptions. Scope Incipit's `Ticket` to its originating activation:
+never reuse an invocation key across still-deliverable requests. Even a
+matching app ID, declared revision, step and provider generation cannot
+make a late reply valid in another instance. Keep completed effects visible
+to their owner. A refresh does not repeat the entry or an external effect.
+
+**Which revision runs (D10).**
+
+| Context | What changes when source changes? | What makes it active? |
+| --- | --- | --- |
+| Installed | The existing revision stays pinned. Show an available update separately. | Explicit install or upgrade of a reviewed revision. Retain the prior working selection for recovery. |
+| Project preview | Show the proposed interface and diagnostics using isolated inputs. | Preview never replaces the running instance. |
+| Linked development session | Show the selected project's changes and validation results. Keep the last working revision on failure. | Apply a checked snapshot, or enable validated reload for this link. Neither changes the installation. |
+
+Scope reload to the link, not a process-wide watch. Coalesce file
+notifications, reject stale candidates and expose the difference between
+files on disk and an unsaved buffer. A changed permission request still
+requires the usual admission. A saved or recovered project may be an
+input to a linked session, never an instruction to install it.
+
 **Done when:** run one revision in a branded host and a general host
 with equivalent providers, grants, settings and inputs. Compare resolved
 roles, entry, workspace, commands, targets and observable outcomes, not
@@ -567,6 +631,54 @@ and unavailable dependencies for repair. Preserve unsaved work and
 the prior usable revision if validation or rebinding fails. A preview
 cannot grant capabilities or fire the live workflow being edited.
 
+#### Edit the source behind the running view
+
+Use the same project in Roster, Map, Inspect and the source editor.
+Join a control to its declaration by stable key, and retain the source
+file, field and revision for the edit. Show the authored value, overriding
+layer, effective value, selected offer and current showing separately.
+An unavailable declaration remains inspectable. A saved project view uses
+the existing [LiveViewRecord](../../../host/crates/graphshell/graphshell-host/src/live_view.rs)
+with provider, scope and live or historical cursor. Resolving a historical
+cursor cannot silently open the working tree.
+
+- **Customize** writes the selected personal layer. **Edit project**
+  opens the owning source. **Fork** creates independent identity and
+  ancestry. Distinguish a second checkout of the same project from a fork.
+- Visual and text edits share one working buffer per opened source.
+  Preserve comments, formatting and unrelated keys when patching TOML.
+  Invalid text remains editable with diagnostics. Preview uses the
+  candidate in isolation; it cannot invoke the control under inspection.
+- **Save** compares actual file bytes and expected absence under the
+  source owner's write guard. Reconcile external changes before replacing
+  anything. A normalized line diff or the last successful build cannot
+  establish that guard. A successful save is different from selecting a
+  running revision, recording a Git commit or distributing a release.
+- Keep Git status, history and comparisons beside ordinary project edits.
+  Compare the selected base, staged changes, working files and unsaved
+  buffer separately. Use the project's file owner for guarded changes and
+  the Git owner for explicit repository operations. An unbound project
+  can still be inspected with the material it discloses.
+
+The shared project adapter reports sources, revisions, comparisons,
+write guards and changes. Reuse the mod authoring machinery where it
+applies, without inheriting its compiler requirement or its `last-good/`
+file set. Delegate private recovery to the contract in
+`mere/design_docs/mere_docs/implementation_strategy/2026-11-05_domain_adoption_plan.md`
+(D9–D12). Keep checkout handles local and credentials with their owner.
+The Graphshell resident can register the domain through
+[`DomainRegistration`](../../../host/ports/mere-resident/src/domain_registry.rs).
+Opening a bundled application still works without a resident or Git.
+
+**Joint check with W7.** Link one instance and pin another. Change an
+in-scope file externally without bumping the declared revision. Check
+manual and automatic reload, an invalid intermediate file, lost access,
+and a late completion from before activation. Only the linked instance
+may change. Opening another project in the same checkout must not enroll
+its files. Demonstrate recovery of an authored change on a second device
+using Mere's paired recovery checks. The real browser case belongs to
+`turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md` P7/P12.
+
 **Done when:** use the running application to trace and edit a command
 and its view. Recover from hiding the editing surface. Cancel one preview
 and apply another; reload with a local override, upgrade the base and
@@ -577,6 +689,12 @@ Remove a provider and recover it without rewriting the definition.
 Verify a project-only change works with the same executable.
 
 ## Findings
+
+- 2026-12-20: [Incipit's application tests](../../../host/crates/incipit/src/application/tests.rs)
+  cover incompatible roles, provider replacement and pending completion.
+  The caller supplies the invocation number. The definition's numeric
+  revision does not distinguish two working copies. D10 needs both a
+  checked source snapshot and a host-local activation identity.
 
 - 2026-12-20: Turnstone synthesis D69 separates clip retention from optional insertion in Knot. The host's `clip::write_clip_node` copies a body into the graph. Preserve its source link and preview behavior when projecting the retained clip address, rather than copying the body. Retire the old writer only after that path can reopen the same retained clip without authoring enabled.
 
