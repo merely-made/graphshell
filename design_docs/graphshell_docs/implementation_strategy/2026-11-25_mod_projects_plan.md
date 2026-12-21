@@ -60,7 +60,11 @@ matches the record (D4).
 The host owns `check`: load the component, compare its imports with its grants and its exports
 with its world, and report each mismatch by name. Building is an optional adapter that shells out
 to an external toolchain (`cargo build --target wasm32-wasip2`) when one is present; without it a
-project uses prebuilt components (D1).
+project uses prebuilt components (D1). This describes the landed P2 adapter.
+The [WASI 0.3 and application tests plan](2026-12-17_wasm_components_plan.md#w6-know-what-a-component-actually-requires)
+extends this same path to check built and supplied components by version,
+type, actual import requirements and supported host profile. The MP8 kind
+table alone cannot admit an artifact.
 
 - Done when: check passes a matching component and names an ungranted import and a missing export;
   the build adapter builds a fixture project where the toolchain exists and reports its absence

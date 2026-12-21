@@ -2997,3 +2997,12 @@ area = "The stack"
 summary = "Type the component boundary in WIT and keep only hashed or signed bytes as sealed deterministic CBOR under RFC 8949"
 draws_on = ["mere:capability-door D18", "mere:capability-door D19"]
 replaces = ["mere:capability-door D13", "mere:capability-door D15"]
+
+[decisions."wasm-components D2"]
+title = "Base portable application code on the standards (Mark, 2026-12-21)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-17_wasm_components_plan.md"
+area = "The stack"
+summary = "Use Rust and WASI 0.3 for portable components and test the application platform against upstream and stack contracts"
+draws_on = ["command-surfaces D28", "guest-runtime D12", "pane-workspace D6"]
+amends = ["wasm-components D1"]
+plans = ["wasm-components"]

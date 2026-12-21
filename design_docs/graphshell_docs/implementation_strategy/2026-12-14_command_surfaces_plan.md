@@ -172,9 +172,12 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
 - **D23. Pure guest determinism, fuel metering and web execution (Mark, 2026-12-16).** Refines D15.
   “Keep wasm32-wasip2 compatibility by virtualizing wasi:clocks to the circuit or frame tick and deterministically seeding wasi:random per activation on pure UI and C8 worlds, meter by deterministic fuel plus table/instance caps (watchdog as outer guard), and run admitted Wasm mods on web via guest_runtime_plan D1/D4/D5 Web Workers where supported (reporting D46 target reasons where unavailable) (Recommended)”
-  Standard `wasm32-wasip2` crates instantiate without leaking wall-clock
+  Compatible `wasm32-wasip2` crates instantiate without leaking wall-clock
   timing or nondeterministic randomness, keeping C8 memoization and replay
-  sound and avoiding Pulley or frame-load deadline flakes. Web builds use
+  sound and avoiding Pulley or frame-load deadline flakes. For the WASI
+  distinction between secure and seeded draws see
+  [W7](2026-12-17_wasm_components_plan.md#w7-host-the-released-wasi-interfaces).
+  Web builds use
   terminable workers with load-time memory maximums where supported and
   report `mod-projects` D46 target reasons otherwise.
 
@@ -1263,12 +1266,14 @@ nor a guest runtime to run built-in nodes.
 
 Give a custom node a versioned signature and a provider reference (`D23` and
 `D24`). Use the existing Lua bindings for their admitted purpose or a
-compatible `wasm32-wasip2` component world over the Hest-aligned CBOR WIT
-interface. On pure UI and circuit worlds, virtualize `wasi:clocks` to the
-circuit or frame tick and seed `wasi:random` deterministically per
-activation (`(run_id, step, attempt)` or frame generation) so standard
-library types link without leaking timing channels or breaking pure
-memoization and replay. Meter Wasm turns by deterministic instruction fuel
+compatible component world over the Hest-aligned CBOR WIT interface.
+Check actual imports against the selected WASI profile
+([W6 and W7](2026-12-17_wasm_components_plan.md#w6-know-what-a-component-actually-requires)).
+On pure UI and circuit worlds, virtualize clocks to the circuit or frame
+tick. Seed only `wasi:random/insecure` and `wasi:random/insecure-seed` per
+activation (`(run_id, step, attempt)` or frame generation). Omit
+`wasi:random/random`; a component requiring secure randomness cannot run
+as a pure node. Meter Wasm turns by deterministic instruction fuel
 plus `table_elements` and `instances` limits, keeping native watchdog epochs
 and web worker termination (`guest_runtime_plan` D1, D4, D5) as outer hang
 guards. A node that needs a new interface must declare it and obtain
