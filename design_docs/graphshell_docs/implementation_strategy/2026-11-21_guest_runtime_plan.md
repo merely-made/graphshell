@@ -256,6 +256,18 @@ outcome. D1 to D13 are in answer order.
 
   Links: area The stack · plans guest-runtime P3, guest-runtime P7 · summary No Canonical ABI layer is built for wasmi or Wasmer; our guests stay components on Wasmtime.
 
+- **D14. Keep the second guest route runnable (Mark, 2026-12-20).**
+  “Keep P7 runnable. Preserve the cited findings before retiring the other six probe directories.”
+  Outcome: applies D12. Preserve `host/testing/guest-runtime-p7/` and its build inputs.
+  The other six experiments are `document-script-p0`, `guest-runtime-p1` through
+  `guest-runtime-p4` and `wasmtime-async-p1`. Before deleting one, preserve its cited
+  findings and limitations in the plan's archived receipts, repair the citations
+  and check both host and guest manifests for live consumers. A removed experiment
+  must not be described as a runnable comparison. Verify P7 still runs without
+  sibling probe inputs. This ruling does not itself remove any files.
+
+  Links: area The stack · plans guest-runtime P7 · summary Keep the Pulley alternative runnable and preserve evidence before retiring earlier experiments
+
 ## Open questions
 
 1. Answered 2026-11-21 (D4): the time limit is a supervisor terminating the guest's worker. Natively

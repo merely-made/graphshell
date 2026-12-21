@@ -73,6 +73,29 @@ editing the running application.
 
   Links: area The stack · draws on pane-workspace D6, pane-workspace D4, command-surfaces D18 · plans pane-workspace W7 · summary Open a declarative application root rather than running a startup mod to discover the application
 
+- **D8. Give each loader the host's diagnostics sender (Mark, 2026-12-20).**
+  “Give each loader its host’s sender explicitly, so two hosts can stay separate.”
+  Outcome: applies W0. Bind the sender when constructing the loader, rather than
+  at process start. Route each of the nine mod-loader emission sites through
+  that binding. Exercise simultaneous hosts, refusal, quarantine, rollback,
+  a full queue and a dropped receiver. A failed send cannot fall through to
+  a different host. Preserve the observable reason for the loss.
+
+  Links: area The stack · plans pane-workspace W0 · summary Route mod-loader diagnostics to its owning host
+
+- **D9. Finish the six forwarding renames at the consumer boundary (Mark, 2026-12-20).**
+  “Use the more precise implementation names, migrating all affected consumers together.”
+  Outcome: new. Use `find_semantic_statement`, `find_held_semantic_statement`,
+  `append_shown_properties`, `add_shown_classifications`, `set_node_nested` and
+  `visible_link_segments_with_assertion_hides`. The last stays internal. The three
+  graph mutations need the visibility of the old public entry points. Search the
+  consumers before removing `find_assertion`, `find_held_assertion`,
+  `append_node_properties`, `add_node_classifications`, `bear_nested` and
+  `visible_link_appearances_with_assertion_hides`. Check each consumer against the
+  same revision and preserve graph revision, selector and visibility behavior.
+
+  Links: area The stack · plans pane-workspace W6 · summary Keep one name per graph operation and migrate callers together
+
 ## Boundaries
 
 This work belongs in the **host** workspace. Extend the existing owners
@@ -554,6 +577,8 @@ Remove a provider and recover it without rewriting the definition.
 Verify a project-only change works with the same executable.
 
 ## Findings
+
+- 2026-12-20: Turnstone synthesis D69 separates clip retention from optional insertion in Knot. The host's `clip::write_clip_node` copies a body into the graph. Preserve its source link and preview behavior when projecting the retained clip address, rather than copying the body. Retire the old writer only after that path can reopen the same retained clip without authoring enabled.
 
 - 2026-12-20: [Incipit application](../../../host/crates/incipit/src/application.rs) keeps the project separate from the current provider inventory and per-invocation state. The `application` feature needs neither a native shell nor a renderer. Feed only offers the host admits; parsing a definition cannot confer provider access.
 

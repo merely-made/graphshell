@@ -746,6 +746,13 @@ area = "The stack"
 summary = "No Canonical ABI layer is built for wasmi or Wasmer; our guests stay components on Wasmtime."
 plans = ["guest-runtime"]
 
+[decisions."guest-runtime D14"]
+title = "Keep the second guest route runnable (Mark, 2026-12-20)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_guest_runtime_plan.md"
+area = "The stack"
+summary = "Keep the Pulley alternative runnable and preserve evidence before retiring earlier experiments"
+plans = ["guest-runtime"]
+
 [decisions."hosting-relay D1"]
 title = "Where the mount reference lives"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-06_hosting_relay_plan.md"
@@ -2035,6 +2042,20 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_wo
 area = "The stack"
 summary = "Open a declarative application root rather than running a startup mod to discover the application"
 draws_on = ["command-surfaces D18", "pane-workspace D4", "pane-workspace D6"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D8"]
+title = "Give each loader the host's diagnostics sender (Mark, 2026-12-20)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Route mod-loader diagnostics to its owning host"
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D9"]
+title = "Finish the six forwarding renames at the consumer boundary (Mark, 2026-12-20)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Keep one name per graph operation and migrate callers together"
 plans = ["pane-workspace"]
 
 [decisions."platform-qualification D1"]
