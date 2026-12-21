@@ -5,6 +5,10 @@ pub mod document_scene;
 
 pub mod accessibility;
 
+mod limits;
+mod saved_geometry;
+pub use limits::FormeLimits;
+
 pub mod panes;
 
 pub mod workbench;

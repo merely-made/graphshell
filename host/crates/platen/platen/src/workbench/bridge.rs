@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use incipit::forme::{Arrangement, ArrangementNodeId, GraphMemberId};
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,12 @@ use crate::tree_projection::{PlanSlot, project_tree};
 #[derive(Serialize, Deserialize)]
 struct PersistedTileLayout {
     arrangement: Arrangement,
+    #[serde(default, with = "crate::saved_geometry")]
     geometry: Option<TreeGeometry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    view_documents: BTreeMap<GraphMemberId, GraphMemberId>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    remembered_members: BTreeSet<GraphMemberId>,
 }
 
 impl TileLayout {
@@ -20,13 +25,24 @@ impl TileLayout {
         let mut arr = Arrangement::new();
         if let Some(root) = &self.root {
             let mut node_of: HashMap<GraphMemberId, ArrangementNodeId> = HashMap::new();
-            build_arrangement(root, &mut arr, &mut node_of);
+            build_arrangement(root, &mut arr, &mut node_of, &self.view_documents);
         }
-        let geom = self.root.as_ref().map(pane_to_geom);
-        (arr, geom)
+        (arr, self.geometry())
+    }
+
+    pub fn geometry(&self) -> Option<TreeGeometry> {
+        self.root.as_ref().map(pane_to_geom)
     }
 
     pub fn from_arrangement(arrangement: &Arrangement, geom: Option<&TreeGeometry>) -> Self {
+        Self::from_arrangement_with_views(arrangement, geom, BTreeMap::new())
+    }
+
+    pub fn from_arrangement_with_views(
+        arrangement: &Arrangement,
+        geom: Option<&TreeGeometry>,
+        view_documents: BTreeMap<GraphMemberId, GraphMemberId>,
+    ) -> Self {
         let root = match geom {
             Some(g) => {
                 let allowed: HashSet<GraphMemberId> =
@@ -37,7 +53,7 @@ impl TileLayout {
                 let mut members = Vec::new();
                 pane.collect_members(&mut members);
                 for m in members {
-                    if !allowed.contains(&m) {
+                    if !allowed.contains(view_documents.get(&m).unwrap_or(&m)) {
                         pane.remove(m);
                     }
                 }
@@ -48,12 +64,20 @@ impl TileLayout {
         TileLayout {
             mode: ProjectionKind::Tree,
             root,
+            view_documents,
+            remembered_members: BTreeSet::new(),
         }
     }
 
     pub fn canonical_roundtrips(&self) -> bool {
         let (arrangement, geometry) = self.to_arrangement();
-        TileLayout::from_arrangement(&arrangement, geometry.as_ref()).root == self.root
+        Self::from_arrangement_with_views(
+            &arrangement,
+            geometry.as_ref(),
+            self.view_documents.clone(),
+        )
+        .root
+            == self.root
     }
 
     pub fn to_persisted_json(&self) -> Result<String, serde_json::Error> {
@@ -65,18 +89,53 @@ impl TileLayout {
         serde_json::to_string(&PersistedTileLayout {
             arrangement,
             geometry,
+            view_documents: self.view_documents.clone(),
+            remembered_members: self.remembered_members.clone(),
         })
     }
 
     pub fn from_persisted_json(json: &str, present: &HashSet<GraphMemberId>) -> Option<Self> {
-        let pw: PersistedTileLayout = serde_json::from_str(json).ok()?;
-        let mut wb = TileLayout::from_arrangement(&pw.arrangement, pw.geometry.as_ref());
-        for member in wb.open_members() {
-            if !present.contains(&member) {
-                wb.close_tile(member);
+        Self::from_persisted_json_with_limits(json, present, crate::FormeLimits::default()).ok()
+    }
+
+    pub fn from_persisted_json_with_limits(
+        json: &str,
+        present: &HashSet<GraphMemberId>,
+        limits: crate::FormeLimits,
+    ) -> Result<Self, String> {
+        let pw: PersistedTileLayout = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let views = limits.validate(pw.geometry.as_ref(), &pw.view_documents)?;
+        if pw.view_documents.keys().any(|id| present.contains(id)) {
+            return Err("Workbench view identity collides with a member".into());
+        }
+        if pw.geometry.is_some() {
+            let subjects: HashSet<_> = views
+                .iter()
+                .map(|view| *pw.view_documents.get(view).unwrap_or(view))
+                .collect();
+            if subjects
+                != pw
+                    .arrangement
+                    .referenced_members()
+                    .into_iter()
+                    .collect::<HashSet<_>>()
+            {
+                return Err("Workbench membership and geometry disagree".into());
             }
         }
-        Some(wb)
+        let mut wb = Self::from_arrangement_with_views(
+            &pw.arrangement,
+            pw.geometry.as_ref(),
+            pw.view_documents,
+        );
+        wb.remembered_members = pw.remembered_members;
+        wb.validate_limits(limits)?;
+        for view in wb.open_members() {
+            if !present.contains(&wb.document_for_view(view)) {
+                wb.close_tile(view);
+            }
+        }
+        Ok(wb)
     }
 }
 
@@ -122,14 +181,19 @@ fn build_arrangement(
     pane: &Pane,
     arr: &mut Arrangement,
     node_of: &mut HashMap<GraphMemberId, ArrangementNodeId>,
+    view_documents: &BTreeMap<GraphMemberId, GraphMemberId>,
 ) {
     match pane {
         Pane::Stack(s) => {
             let mut prev: Option<ArrangementNodeId> = None;
             for &member in &s.members {
-                let id = *node_of
-                    .entry(member)
-                    .or_insert_with(|| arr.add_member_intent(member));
+                let id =
+                    *node_of
+                        .entry(member)
+                        .or_insert_with(|| match view_documents.get(&member) {
+                            Some(document) => arr.add_tile_intent(Some(*document)),
+                            None => arr.add_member_intent(member),
+                        });
                 if let Some(prev) = prev {
                     arr.stack(prev, id);
                 }
@@ -138,7 +202,7 @@ fn build_arrangement(
         },
         Pane::Split { children, .. } => {
             for b in children {
-                build_arrangement(&b.pane, arr, node_of);
+                build_arrangement(&b.pane, arr, node_of, view_documents);
             }
         },
     }
@@ -187,6 +251,8 @@ mod tests {
         TileLayout {
             mode: ProjectionKind::Tree,
             root: Some(root),
+            view_documents: BTreeMap::new(),
+            remembered_members: BTreeSet::new(),
         }
     }
 

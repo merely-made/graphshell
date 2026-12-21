@@ -6,6 +6,32 @@ use workbench::{
     ContentSource, Edge, Tile, TileId, TileTree, WorkbenchOutcome, Workspace, WorkspaceEvent,
 };
 
+pub fn active_ids(workspace: &Workspace) -> Vec<TileId> {
+    let mut out = active_tiled_ids(workspace);
+    out.extend(workspace.visible_floating(true).iter().map(|f| f.tile.id));
+    out
+}
+
+fn active_tiled_ids(workspace: &Workspace) -> Vec<TileId> {
+    fn walk(tree: &TileTree, out: &mut Vec<TileId>) {
+        match tree {
+            TileTree::Stack(stack) => {
+                if let Some(tile) = stack.tabs.get(stack.active) {
+                    out.push(tile.id);
+                }
+            },
+            TileTree::Split { children, .. } => {
+                for child in children {
+                    walk(&child.tree, out);
+                }
+            },
+        }
+    }
+    let mut out = Vec::new();
+    walk(workspace.tiled(), &mut out);
+    out
+}
+
 pub trait PaneKind: Clone {
     const CONTENT: &'static str;
 }
@@ -208,34 +234,11 @@ impl<C: Clone, K: PaneKind> PaneWorkspace<C, K> {
     }
 
     pub fn active_ids(&self) -> Vec<TileId> {
-        let mut out = self.active_tiled_ids();
-        out.extend(
-            self.workspace
-                .visible_floating(true)
-                .iter()
-                .map(|f| f.tile.id),
-        );
-        out
+        active_ids(&self.workspace)
     }
 
     pub fn active_tiled_ids(&self) -> Vec<TileId> {
-        fn walk(tree: &TileTree, out: &mut Vec<TileId>) {
-            match tree {
-                TileTree::Stack(stack) => {
-                    if let Some(tile) = stack.tabs.get(stack.active) {
-                        out.push(tile.id);
-                    }
-                },
-                TileTree::Split { children, .. } => {
-                    for child in children {
-                        walk(&child.tree, out);
-                    }
-                },
-            }
-        }
-        let mut out = Vec::new();
-        walk(self.workspace.tiled(), &mut out);
-        out
+        active_tiled_ids(&self.workspace)
     }
 
     pub fn take(&mut self, id: u64) -> Option<C> {

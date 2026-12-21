@@ -220,6 +220,7 @@ fn shared_float_and_dock_keep_the_same_host_payload() {
         )
         .unwrap();
     assert_eq!(frame.workspace.floating().len(), 1);
+    assert_eq!(active_ids(&frame.workspace), frame.active_ids());
     assert_eq!(frame.panes.get(&2).unwrap(), "inspector");
     frame
         .apply(

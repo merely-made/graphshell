@@ -5,6 +5,7 @@ use crate::ProjectionKind;
 
 mod bridge;
 mod tree;
+mod views;
 use tree::{Branch, Pane, Stack};
 
 #[derive(Clone, Copy, Debug)]
@@ -18,6 +19,8 @@ pub struct SlotView<'a> {
 pub struct TileLayout {
     mode: ProjectionKind,
     root: Option<Pane>,
+    remembered_members: std::collections::BTreeSet<GraphMemberId>,
+    pub(crate) view_documents: std::collections::BTreeMap<GraphMemberId, GraphMemberId>,
 }
 
 impl Default for TileLayout {
@@ -31,6 +34,8 @@ impl TileLayout {
         Self {
             mode: ProjectionKind::Cartography,
             root: None,
+            view_documents: Default::default(),
+            remembered_members: Default::default(),
         }
     }
 
@@ -113,6 +118,12 @@ impl TileLayout {
         if self.has_tile(member) {
             return false;
         }
+        if !self.view_documents.is_empty()
+            && let Some(view) = self.view_for_document(member)
+        {
+            self.activate(view);
+            return false;
+        }
         self.push_column(Pane::leaf(member));
         true
     }
@@ -141,6 +152,9 @@ impl TileLayout {
     }
 
     pub fn open_in_slot_of(&mut self, member: GraphMemberId, target: GraphMemberId) -> bool {
+        if !self.has_tile(target) {
+            return false;
+        }
         if member == target {
             return self.activate(member);
         }
@@ -157,6 +171,9 @@ impl TileLayout {
             return false;
         }
         self.detach(member);
+        if !self.view_documents.contains_key(&member) {
+            self.remembered_members.insert(member);
+        }
         true
     }
 
@@ -254,6 +271,11 @@ impl TileLayout {
     }
 
     pub fn clear_tiles(&mut self) {
+        self.remembered_members.extend(
+            self.open_members()
+                .into_iter()
+                .filter(|member| !self.view_documents.contains_key(member)),
+        );
         self.root = None;
     }
 

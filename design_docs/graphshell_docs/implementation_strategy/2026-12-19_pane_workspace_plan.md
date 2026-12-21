@@ -823,6 +823,14 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
 
 ## Progress
 
+- 2026-12-21: W1, W2, W6. Platen [binds repeated views to one document](../../../host/crates/platen/platen/src/workbench/views.rs)
+  and [stages personal saves separately from draft edits](../../../host/crates/platen/platen/src/workspace/session.rs).
+  [Shared limits](../../../host/crates/platen/platen/src/limits.rs) cover edits,
+  restore and saved history. Deep trees use a checked preorder representation
+  to fit the JSON reader without disabling its nesting check. See the
+  [host guide](../../../host/crates/platen/platen/README.md#saving-placement-and-reading-state).
+  Product integration, writer custody and cross-host interaction checks remain open.
+
 - 2026-12-21: W1. Platen's [outer pane workspace](../../../host/crates/platen/platen/src/panes.rs)
   validates the host’s content kind and keeps pane payload, descriptor and view
   state together across Cambium placement changes and transfers. It works
