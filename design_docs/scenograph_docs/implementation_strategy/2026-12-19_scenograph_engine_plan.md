@@ -1,6 +1,6 @@
 # Scenograph as a layout and presentation engine
 
-**Status: plan, 2026-12-21.** D1 to D4 settle what the engine does. The
+**Status: plan, 2026-12-21.** D1 to D4 settle what the engine does and D5 to D7 how the crates move. The
 repository split and the shared view runtime are proposed, not landed.
 This is the cross-repository record until Scenograph has its own home.
 
@@ -40,6 +40,26 @@ about scene layout. A host can put either one inside the other.
   authored-projection crate both keep the name `scenograph`.
 
   Links: area The stack · draws on scenograph-engine D1, scenograph-engine D3 · summary The shared view is scenery and the Seiche adapter is sceneshifter
+
+- **D5. History (Mark, 2026-12-21).** New.
+  “Filtered from both (Recommended)”. Filter Graphshell and Cambium for the
+  crates' current and former paths and join the two histories in the new
+  repository. History before 2026-11-11 stays in Mere and is cited by path.
+
+  Links: area The stack · draws on scenograph-engine D1 · summary scenograph.git carries filtered history from Graphshell and Cambium, not Mere
+
+- **D6. Cambium edge at the move (Mark, 2026-12-21).** New.
+  “Move as is, cut after (Recommended)”. The `authoring` and `editor`
+  features take `backstep` and `workbench` from Cambium by Git. The two
+  repositories name each other until the reducer split lands as its own
+  change.
+
+  Links: area The stack · draws on scenograph-engine D1 · summary The crates move with their Cambium feature edges and the reducer split follows
+
+- **D7. Membership (Mark, 2026-12-21).** New. “All eight (Recommended)”.
+  The six crates plus `scenery` and `sceneshifter` move together.
+
+  Links: area The stack · draws on scenograph-engine D1, scenograph-engine D4 · summary Eight crates move to scenograph.git in the first cut
 
 Pin scope and precedence, first recorded here as D4 and D5 on 2026-12-19,
 moved to the [occurrence pins plan](2026-12-21_occurrence_pins_plan.md) on

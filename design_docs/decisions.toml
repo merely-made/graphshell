@@ -2484,6 +2484,27 @@ area = "The stack"
 summary = "The shared view is scenery and the Seiche adapter is sceneshifter"
 draws_on = ["scenograph-engine D1", "scenograph-engine D3"]
 
+[decisions."scenograph-engine D5"]
+title = "History (Mark, 2026-12-21)"
+source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
+area = "The stack"
+summary = "scenograph.git carries filtered history from Graphshell and Cambium, not Mere"
+draws_on = ["scenograph-engine D1"]
+
+[decisions."scenograph-engine D6"]
+title = "Cambium edge at the move (Mark, 2026-12-21)"
+source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
+area = "The stack"
+summary = "The crates move with their Cambium feature edges and the reducer split follows"
+draws_on = ["scenograph-engine D1"]
+
+[decisions."scenograph-engine D7"]
+title = "Membership (Mark, 2026-12-21)"
+source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
+area = "The stack"
+summary = "Eight crates move to scenograph.git in the first cut"
+draws_on = ["scenograph-engine D1", "scenograph-engine D4"]
+
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"
