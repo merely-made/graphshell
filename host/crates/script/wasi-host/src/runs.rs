@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -9,7 +9,7 @@ use guest_sandbox::wasmtime::{self, Result};
 use tokio::io::{AsyncWrite, DuplexStream};
 use tokio::sync::watch;
 
-use crate::command::Pipes;
+use crate::output::{Cursor, Pipes};
 use crate::{Binding, Budget, Command, Exit, Identity, Inputs};
 
 // Process-local live identities. Do not serialize these as launch instructions.
@@ -50,12 +50,11 @@ pub struct Snapshot {
 
 struct Run {
     identity: Identity,
-    views: BTreeSet<ViewId>,
+    views: BTreeMap<ViewId, Cursor>,
     stop: watch::Sender<bool>,
     stdin: Option<DuplexStream>,
     writer: Option<ViewId>,
     pipes: Pipes,
-    limit: usize,
     worker: Option<JoinHandle<Exit>>,
     exit: Option<Exit>,
 }
@@ -77,14 +76,13 @@ impl Run {
 
     fn snapshot(&mut self, block: bool) -> Snapshot {
         self.collect(block);
-        let stdout = self.pipes.out.contents().to_vec();
-        let stderr = self.pipes.err.contents().to_vec();
-        Snapshot {
-            at_capacity: stdout.len() == self.limit || stderr.len() == self.limit,
-            stdout,
-            stderr,
-            exit: self.exit.clone(),
-        }
+        self.pipes
+            .read(&mut Cursor::default(), usize::MAX, self.exit.as_ref())
+    }
+
+    fn input_open(&mut self, view: ViewId) -> bool {
+        self.collect(false);
+        self.views.contains_key(&view) && self.stdin.is_some() && !*self.stop.borrow()
     }
 }
 
@@ -150,12 +148,11 @@ impl RunBook {
             id,
             Run {
                 identity,
-                views: BTreeSet::new(),
+                views: BTreeMap::new(),
                 stop,
                 stdin,
                 writer: None,
                 pipes,
-                limit,
                 worker: Some(worker),
                 exit: None,
             },
@@ -183,7 +180,7 @@ impl RunBook {
             run: id,
             view: NEXT.fetch_add(1, Ordering::Relaxed),
         };
-        run.views.insert(view);
+        run.views.insert(view, Cursor::default());
         Some(view)
     }
 
@@ -191,7 +188,7 @@ impl RunBook {
     /// A response to Choose revalidates membership and liveness here.
     pub fn close(&mut self, view: ViewId, policy: ClosePolicy) -> Option<Close> {
         let run = self.runs.get_mut(&view.run)?;
-        if !run.views.contains(&view) {
+        if !run.views.contains_key(&view) {
             return None;
         }
         run.collect(false);
@@ -213,13 +210,19 @@ impl RunBook {
         Some(result)
     }
 
+    /// An attached view can discover live input without taking it from the writer.
+    pub fn input_open(&mut self, view: ViewId) -> bool {
+        self.runs
+            .get_mut(&view.run)
+            .is_some_and(|run| run.input_open(view))
+    }
+
     /// Give this attached view exclusive ownership of the input stream.
     pub fn focus_input(&mut self, view: ViewId) -> bool {
         let Some(run) = self.runs.get_mut(&view.run) else {
             return false;
         };
-        run.collect(false);
-        if !run.views.contains(&view) || run.stdin.is_none() || *run.stop.borrow() {
+        if !run.input_open(view) {
             return false;
         }
         run.writer = Some(view);
@@ -248,18 +251,38 @@ impl RunBook {
         let Some(run) = self.runs.get_mut(&view.run) else {
             return false;
         };
-        if run.writer != Some(view) {
+        if run.writer != Some(view) || !run.input_open(view) {
             return false;
         }
         run.writer = None;
         run.stdin.take().is_some()
     }
 
-    /// Non-blocking except for copying the bounded output and collecting an
-    /// already finished worker. A stale or detached view cannot read it.
+    /// Read the entire retained output without advancing the view's cursors.
     pub fn read(&mut self, view: ViewId) -> Option<Snapshot> {
         let run = self.runs.get_mut(&view.run)?;
-        run.views.contains(&view).then(|| run.snapshot(false))
+        run.views.contains_key(&view).then(|| run.snapshot(false))
+    }
+
+    /// Read at most this many new bytes from each stream for one attached view.
+    /// A fresh view starts at byte zero. Report exit only after both streams
+    /// have drained for this view, including any bytes in this final read.
+    pub fn read_next(&mut self, view: ViewId, max_bytes_per_stream: usize) -> Option<Snapshot> {
+        let run = self.runs.get_mut(&view.run)?;
+        run.collect(false);
+        let cursor = run.views.get_mut(&view)?;
+        Some(
+            run.pipes
+                .read(cursor, max_bytes_per_stream, run.exit.as_ref()),
+        )
+    }
+
+    /// Check completion without reading output or waiting for a running worker.
+    /// None means unknown run; Some(None) means still running.
+    pub fn status(&mut self, id: RunId) -> Option<Option<Exit>> {
+        let run = self.runs.get_mut(&id)?;
+        run.collect(false);
+        Some(run.exit.clone())
     }
 
     /// Request cancellation. Only the worker can confirm a terminal outcome.

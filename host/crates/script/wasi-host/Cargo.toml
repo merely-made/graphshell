@@ -15,6 +15,7 @@ path = "src/main.rs"
 pulley = ["guest-sandbox/pulley"]
 
 [dependencies]
+bytes = "1"
 guest-sandbox.workspace = true
 wasi-artifact.workspace = true
 wasmtime-wasi = "51"

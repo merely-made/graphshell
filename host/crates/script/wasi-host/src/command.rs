@@ -5,9 +5,10 @@ use guest_sandbox::{Floor, Guest, GuestStore, WATCHDOG_TICK, wasmtime};
 use tokio::sync::watch;
 use wasmtime::component::Linker;
 use wasmtime::{Engine, Result, UpdateDeadline};
-use wasmtime_wasi::p2::pipe::{MemoryInputPipe, MemoryOutputPipe};
+use wasmtime_wasi::p2::pipe::MemoryInputPipe;
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiView, p2, p3};
 
+use crate::output::Pipes;
 use crate::{Artifact, Budget, Identity, Role};
 
 /// A host-selected directory. Never populate this from an untrusted artifact.
@@ -222,19 +223,4 @@ pub enum Exit {
     Code(i32),
     Cancelled,
     Failed(String),
-}
-
-#[derive(Clone)]
-pub(crate) struct Pipes {
-    pub out: MemoryOutputPipe,
-    pub err: MemoryOutputPipe,
-}
-
-impl Pipes {
-    pub fn new(limit: usize) -> Self {
-        Self {
-            out: MemoryOutputPipe::new(limit),
-            err: MemoryOutputPipe::new(limit),
-        }
-    }
 }

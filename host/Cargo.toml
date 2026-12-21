@@ -8,6 +8,7 @@ members = [
     "crates/views/mere-overmap",
     "crates/views/mere-view",
     "crates/views/sheet-leaf",
+    "crates/views/wasi-pane",
     "crates/canvas/cartography",
     "crates/graphshell/graphshell-door",
     "crates/graphshell/graphshell-host",
@@ -193,6 +194,7 @@ authority-host = { version = "0.0.1", path = "crates/script/authority-host" }
 guest-build = { version = "0.0.1", path = "crates/script/guest-build" }
 guest-sandbox = { version = "0.0.1", path = "crates/script/guest-sandbox" }
 wasi-artifact = { version = "0.0.1", path = "crates/script/wasi-artifact" }
+wasi-host = { version = "0.0.1", path = "crates/script/wasi-host" }
 vector-sheet = { version = "0.0.1", path = "../crates/vector-sheet" }
 script-witgen = { version = "0.0.1", path = "../crates/script-witgen" }
 settings-wit = { version = "0.0.1", path = "crates/system/settings-wit" }

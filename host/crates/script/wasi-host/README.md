@@ -1,6 +1,47 @@
 # Running a WASI command in Graphshell
 
-From the Graphshell checkout, use the native Rust host:
+## Open in a native pane
+
+From the Graphshell checkout:
+
+```console
+cargo run --manifest-path host/Cargo.toml -p graphshell-wasi-pane -- program.wasm
+```
+
+This opens a Cambium window with the [reusable Graphshell pane](../../views/wasi-pane/src/lib.rs).
+It is a direct host, independent of Turnstone's pane registry. Check the
+source digest, the adapter if present, arguments and access. **Show
+interfaces** lists the component's imports and exports. **Run** checks the
+file again before starting it. A replacement returns to inspection.
+**New run** deliberately starts a separate execution.
+
+For a command that waits for a line, allow time to type:
+
+```console
+cargo run --manifest-path host/Cargo.toml -p graphshell-wasi-pane -- --live --timeout-ms 120000 program.wasm -- --verbose
+```
+
+**Send line** adds a newline. **End input** closes stdin for the whole run.
+The pane shows standard output and diagnostics separately as text, with an
+omitted-byte count for earlier output outside the display. It doesn't
+interpret HTML or terminal control sequences. Use the CLI for binary output.
+
+**Close view** asks whether to stop or keep the last live run. Set
+`--last-close ask|stop|keep` before the filename to choose that behavior.
+**Reattach to run** follows the original execution, including any output
+written while detached. Closing the application window exits this local
+host and ends its runs. Keeping a run does not make it a resident job.
+
+Use `--save-to PATH` before the filename to enable **Save binding**, which
+creates a new file containing the comparison key. To explicitly launch
+it later, supply the same inputs and use the key itself:
+
+```powershell
+$key = Get-Content -LiteralPath ./program.key -Raw
+cargo run --manifest-path host/Cargo.toml -p graphshell-wasi-pane -- --launch $key.Trim() program.wasm
+```
+
+## Use the command line
 
 ```console
 cargo run --manifest-path host/Cargo.toml -p wasi-host -- inspect program.wasm --wit
@@ -53,14 +94,25 @@ not per window. The CLI uses `Budget::interactive()`.
 - Store the returned `RunId` separately from each attached `ViewId`.
   Keep the view when moving it. Duplicate and restore with `attach`, which
   checks access again. A missing run stays unbound.
-- Poll `read` for bounded bytes, capacity and completion. Maintain a cursor
-  per view. Use `wait` only away from the UI, after input is complete.
+- Poll `read_next(view, limit)` for new bytes and capacity. Each view starts
+  at zero and advances separately for each stream. Completion arrives when
+  both streams have drained. `read` takes a full snapshot without advancing
+  these cursors. Use `wait` only away from the UI, after input is complete.
 - With `Inputs::live_stdin`, call `focus_input` before `write`. Retry
   any unwritten bytes later. Only the current writer can send `end_input`.
 - Call `close` after a committed removal. `Ask` keeps the last view attached
   pending `Stop` or `KeepLocal`. Stop requests cancellation; check the actual
   outcome. Detached runs remain in `runs()`. Dropping the book requests
   cancellation. Use `forget` to release completed, detached output.
+
+To embed the graphical pane, depend on `graphshell-wasi-pane` with
+`default-features = false`. Keep a `Workspace` per authority, supply launch
+and read checks, and keep the `Pane` model across renderer changes.
+Use `Workspace::open` for a user-selected local file. Only use
+`launch_saved` for an explicit activation. Restore with `attach`; a stale
+run stays unbound. Render with `render` and `CSS`; call `Pane::poll` while
+busy and refresh on change. A view close returning `Close::Choose` defers
+removal until resolved. Hosts may set a preference with `set_close_policy`.
 
 ## Verification
 
@@ -72,7 +124,7 @@ point `WASI_P3_CASES` at that precompiled directory including its JSON files:
 ```powershell
 rustup target add wasm32-wasip1 wasm32-wasip2 wasm32-wasip3
 $env:WASI_P3_CASES = 'C:\path\to\tests\rust\testsuite\wasm32-wasip3'
-cargo test -p wasi-artifact -p wasi-host --tests -- --include-ignored
+cargo test -p wasi-artifact -p wasi-host -p graphshell-wasi-pane --tests -- --include-ignored
 ```
 
 `tests/upstream.rs` lists the cases and checks their operations against the

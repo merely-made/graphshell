@@ -1,0 +1,83 @@
+//! Argument and grant parsing shared by native command entry points.
+use crate::{Directory, Inputs};
+use std::io::Read;
+use std::{error::Error, fs, io, path::Path};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+/// Read at most one byte beyond the allowed input.
+///
+/// # Errors
+/// Refuses unreadable or oversized input.
+pub fn bounded(reader: impl Read, limit: usize) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    reader
+        .take((limit as u64).saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > limit {
+        return Err(format!("input exceeds {limit} bytes").into());
+    }
+    Ok(bytes)
+}
+
+/// Parse explicit local grants and preserve the guest argument list verbatim.
+///
+/// # Errors
+/// Reports malformed options, unreadable inputs and oversized stdin.
+pub fn inputs(
+    file: &str,
+    mut args: impl Iterator<Item = String>,
+    limit: usize,
+    live_stdin: bool,
+) -> Result<Inputs> {
+    let name = Path::new(file)
+        .file_name()
+        .and_then(|os| os.to_str())
+        .ok_or("missing file name")?;
+    let mut input = Inputs {
+        args: vec![name.to_owned()],
+        live_stdin,
+        ..Inputs::default()
+    };
+    let mut supplied = false;
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--" => {
+                input.args.extend(args);
+                break;
+            },
+            "--stdin" if live_stdin => return Err("choose either --stdin or --live".into()),
+            "--stdin" if !supplied => {
+                let source = args.next().ok_or("missing stdin file")?;
+                input.stdin = if source == "-" {
+                    bounded(io::stdin().lock(), limit)?
+                } else {
+                    bounded(fs::File::open(source)?, limit)?
+                };
+                supplied = true;
+            },
+            "--env" | "--ro" | "--rw" => {
+                let pair = args.next().ok_or("missing NAME=VALUE")?;
+                let (key, value) = pair
+                    .split_once('=')
+                    .filter(|(key, _)| !key.is_empty())
+                    .ok_or("expected NAME=VALUE")?;
+                if flag == "--env" {
+                    input.environment.push((key.to_owned(), value.to_owned()));
+                } else {
+                    input.directories.push(Directory {
+                        guest: key.to_owned(),
+                        host: fs::canonicalize(value)?,
+                        writable: flag == "--rw",
+                    });
+                }
+            },
+            _ => {
+                return Err(
+                    format!("unexpected option {flag:?}; use -- before guest arguments").into(),
+                );
+            },
+        }
+    }
+    Ok(input)
+}

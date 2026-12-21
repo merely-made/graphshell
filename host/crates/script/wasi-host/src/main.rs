@@ -1,12 +1,12 @@
 //! Command-line entry to the Graphshell WASI host. The only inputs are those
 //! explicitly supplied by the caller. In particular, stdin is closed by default.
 use std::error::Error;
-use std::io::{Read, Write};
-use std::path::Path;
+use std::io::Write;
 use std::{env, fs, io};
 
 use wasi_host::{
-    Artifact, Binding, Budget, Command, Directory, Exit, Inputs, MAX_COMPONENT_BYTES, RunBook,
+    Artifact, Binding, Budget, Command, Exit, MAX_COMPONENT_BYTES, RunBook,
+    options::{bounded, inputs},
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -33,66 +33,6 @@ fn main() {
         },
     };
     std::process::exit(code);
-}
-
-fn bounded(reader: impl Read, limit: usize) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader.take(limit as u64 + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > limit {
-        return Err(format!("input exceeds {limit} bytes").into());
-    }
-    Ok(bytes)
-}
-
-fn inputs(file: &str, mut args: impl Iterator<Item = String>, limit: usize) -> Result<Inputs> {
-    let name = Path::new(file)
-        .file_name()
-        .and_then(|os| os.to_str())
-        .ok_or("missing file name")?;
-    let mut input = Inputs {
-        args: vec![name.to_owned()],
-        ..Inputs::default()
-    };
-    let mut supplied = false;
-    while let Some(flag) = args.next() {
-        match flag.as_str() {
-            "--" => {
-                input.args.extend(args);
-                break;
-            },
-            "--stdin" if !supplied => {
-                let source = args.next().ok_or("missing stdin file")?;
-                input.stdin = if source == "-" {
-                    bounded(io::stdin().lock(), limit)?
-                } else {
-                    bounded(fs::File::open(source)?, limit)?
-                };
-                supplied = true;
-            },
-            "--env" | "--ro" | "--rw" => {
-                let pair = args.next().ok_or("missing NAME=VALUE")?;
-                let (key, value) = pair
-                    .split_once('=')
-                    .filter(|(key, _)| !key.is_empty())
-                    .ok_or("expected NAME=VALUE")?;
-                if flag == "--env" {
-                    input.environment.push((key.to_owned(), value.to_owned()));
-                } else {
-                    input.directories.push(Directory {
-                        guest: key.to_owned(),
-                        host: fs::canonicalize(value)?,
-                        writable: flag == "--rw",
-                    });
-                }
-            },
-            _ => {
-                return Err(
-                    format!("unexpected option {flag:?}; use -- before guest arguments").into(),
-                );
-            },
-        }
-    }
-    Ok(input)
 }
 
 fn execute() -> Result<i32> {
@@ -148,7 +88,7 @@ fn execute() -> Result<i32> {
         return Ok(0);
     }
     let budget = Budget::interactive();
-    let input = inputs(&file, args, budget.transfer_bytes)?;
+    let input = inputs(&file, args, budget.transfer_bytes, false)?;
     let command =
         Command::prepare(&artifact).map_err(|e| format!("cannot prepare command: {e:#}"))?;
     let binding = pin.unwrap_or_else(|| Binding::for_inputs(id, &input));

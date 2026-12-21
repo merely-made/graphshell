@@ -1,8 +1,8 @@
 # Wasm components: use what the component model gives us
 
 **Status: in progress, 2026-12-21.** W1 to W5 landed. W6, W7, W9 and W10
-now include a [native WASI command host and run controller](../../../host/crates/script/wasi-host/README.md).
-Project and mod integration, HTTP execution, visible application panes,
+now include a [native WASI command host and retained pane](../../../host/crates/script/wasi-host/README.md).
+Turnstone registration, project and mod integration, HTTP execution,
 browser execution and broader conformance remain open.
 
 Mark, 2026-12-17: "we're not making full use of webassembly, wasi, wit, wasm
@@ -458,6 +458,13 @@ not just two ports that share the same bug. Keep captures local.
 
 ## Findings
 
+- 2026-12-21: The previous output pipe cloned the entire capture on each
+  read. `wasi-host/src/output.rs` now copies only the requested bytes per
+  stream from a bounded capture. A fast view cannot consume a slow view's
+  bytes. `wasi-pane/src/check.rs` validates and links on a worker that has
+  neither grant authority nor a run book. Only a pending explicit launch
+  can turn a fresh check into a run on the host thread.
+
 - 2026-12-21: The [upstream Rust P3 programs](https://github.com/WebAssembly/wasi-testsuite/tree/prod/testsuite-base/tests/rust/testsuite/wasm32-wasip3)
   can import 0.2 and 0.3 and export **both** command entries.
   `wasi-artifact/src/interface.rs` selects 0.3 for this pair.
@@ -634,3 +641,8 @@ not just two ports that share the same bug. Keep captures local.
   launch and saved binding checks. `RunBook` owns local runs, stream access,
   view attachment and last-close handling. Rust command tests and selected
   upstream cases exercise the embedded provider, not a graphical application.
+- 2026-12-21: W9/W10 (native Graphshell). `graphshell-wasi-pane` embeds
+  the command host in a retained Cambium/Genet view and a native window.
+  `tests/controls.rs` drives inspection, saving, last close, reattachment
+  and live stdin through the controls. `tests/native_window.rs` exercises
+  presentation and readback. This is separate from Turnstone and web delivery.

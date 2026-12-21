@@ -1,5 +1,8 @@
 //! WASI commands belong to runs, not to the panes observing them.
 mod command;
+pub mod options;
+pub use guest_sandbox::WATCHDOG_TICK;
+mod output;
 mod runs;
 
 pub use command::{Binding, Command, Directory, Exit, Inputs};
