@@ -328,6 +328,38 @@ another copy of this view's camera.
 representation per node. `canvas/frame/render_loop.rs` expects a
 “canvas Livery/Buckram node frame” after the bodies are placed.
 
+**2026-12-21.** Consumer inventory, from parsed manifests across `repos/`
+and `crates/`. Eleven repositories name the six crates in 67 manifests,
+across 23 independent roots with 34 patch entries. Mere names none in a
+live manifest. No fork under `crates/` names any.
+
+| Repository | Roots | Manifests | Patch entries | Crates |
+| --- | ---: | ---: | ---: | --- |
+| graphshell | 4 | 21 | 8 | all six |
+| cambium | 1 | 8 | 4 | all six |
+| isocosm | 4 | 9 | 0 | sceno, scenotime, scenomise |
+| knot-editor | 1 | 6 | 2 | all but curation |
+| woodshed | 2 | 6 | 0 | all but curation |
+| turnstone | 2 | 5 | 4 | all but curation |
+| distillery | 2 | 3 | 4 | sceno, scenotime, scenograph, scenomise |
+| retinue | 2 | 3 | 0 | sceno, sceno-backdrops, scenomise |
+| cleromancy | 2 | 2 | 4 | sceno, scenotime, scenograph, scenomise |
+| merelyllc.com | 2 | 2 | 8 | sceno, scenotime, scenograph, scenomise |
+| dramatis | 1 | 2 | 0 | sceno, scenotime |
+
+Only three manifests name `curation`: the host root, Incipit and Cambium's
+root, which Scenograph inherits. Two guest roots take `sceno` from Git
+directly and sit outside both Graphshell workspaces:
+`host/crates/script/block-host/guest` and
+`host/crates/script/mod-host/guest-viewer`. The host root patches the four
+contract crates from Graphshell Git to local paths and again under
+`crates-io`. `cambium/scripts/test_check_port_boundaries.py` names
+`crates/curation` as a fixture path. Roots that reach the crates only
+through Cambium or `graphshell-endpoint` include Woodshed's three ports,
+Isocosm's Eponym, Isomere and Isometer, Knot's `knot-document` and
+Cleromancy's authority guest. Feature activation on those paths was not
+resolved, and no lock was read.
+
 ## Progress
 
 - **2026-12-19.** Recorded the engine boundary, host content, optional
