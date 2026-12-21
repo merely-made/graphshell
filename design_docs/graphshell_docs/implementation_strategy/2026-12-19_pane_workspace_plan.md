@@ -161,7 +161,14 @@ application. A pane recipe can use an existing renderer; a new renderer
 requires an actual provider. Distributing the recipe does not distribute
 a live pane, its subject or access to either. An application additionally
 declares entry points and what to assemble at launch. The codicil is a
-way to carry a revision, not a fourth kind of implementation.
+way to carry a revision, independent of how contributions are implemented.
+
+For a shared workflow or pane recipe, offer **Install** and **Copy**
+under [command-surfaces D28](2026-12-14_command_surfaces_plan.md#c7-package-admission-and-lifecycle).
+Install manages the contribution with its mod. Copy gives the recipient
+a separately editable definition with the same provider requirements.
+Show which one a workspace uses. Copying a recipe differs from opening
+a second live pane and from forking a whole application.
 
 | Question | Where to look |
 | --- | --- |

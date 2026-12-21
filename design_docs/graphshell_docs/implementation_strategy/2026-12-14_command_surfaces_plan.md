@@ -1,6 +1,6 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: in progress, 2026-12-21.** D1 to D27 record the rulings.
+**Status: in progress, 2026-12-21.** D1 to D28 record the rulings.
 Incipit runs linear entries. C2, C7 and C8 describe the remaining
 application workflow and export work. The contracts
 and tests below describe work to build. A button, menu, shortcut, omnibar
@@ -216,7 +216,20 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
   Links: area The stack · draws on command-surfaces D15, pane-workspace D10 · plans command-surfaces C8 · summary Keep program and child revisions fixed for a run while rechecking the original live bindings and permissions.
 
+- **D28. Install or copy a shared definition (Mark, 2026-12-21).**
+  Refines D18 and C7 for workflows and pane recipes that need no new
+  code. “Install or copy (Recommended). Install a declarative mod through
+  the existing loader, or copy the editable definition under a new local
+  identity. Preserve required provider references either way.”
+
+  Links: area The stack · draws on command-packs D1, command-surfaces D1, command-surfaces D18, command-surfaces D26, pane-workspace D5 · plans command-surfaces C7 · summary Install a declarative mod or own a local copy while preserving provider requirements.
+
 ## Findings
+
+**2026-12-21.** The loader's [implementation types](../../../host/crates/script/document-host/src/mod_loader/loader/types.rs)
+are Native, Wasm and Lua. Its [contribution list](../../../host/crates/script/document-host/src/mod_loader/loader/contributes.rs)
+already distinguishes commands from panes. Neither declaration alone
+activates a code-free recipe. D28 is a loader and editor target.
 
 **2026-12-21.** [Incipit's application tests](../../../host/crates/incipit/src/application/tests.rs)
 exercise entry requirements, type and ticket checks, provider replacement
@@ -1152,6 +1165,30 @@ review before applying an import.
 Carry definitions and links, not live readings, private subject identities,
 UxTree hashes, grants or executable authority. Resolve each slot again.
 An absent provider or refused capability leaves a repairable reference.
+
+**Install or copy (D28).** Inspect one shared definition and its
+requirements before choosing what to do with it. A workflow can supply
+a command. A pane recipe can compose existing renderers and readings.
+Neither needs a new script just to make it installable.
+
+| Choice | Owner and identity | What happens later |
+| --- | --- | --- |
+| Install | Admit a declarative mod through the existing manifest and loader. Bind its contributions to the package and their declared IDs. | Reload, disable and removal follow the mod. Preserve references to unavailable contributions for repair. |
+| Copy | Create a new local definition in the chosen writable library or project (D18). Editing the copy does not edit or install the package. | Changes to the original do not update or remove the copy. It remains editable even with missing providers. |
+
+For a copy, remap references among definitions actually copied together.
+Keep external references, including child programs, operation contracts,
+version constraints and explicit provider pins. Preserve a compatible
+role as a role, not as a pin to the sender's current implementation.
+Resolve local sources and permissions afresh in both paths. Inspecting,
+installing or copying a recipe must not invoke it.
+
+**Check:** install and copy the same workflow and pane recipe side by side.
+Edit only the copy, reload the package, then remove it. The copy still
+works with independent providers. If the removed mod also supplied a
+required operation, the copy survives and identifies the unmet reference.
+Reject a same-named but incompatible replacement. Restore the provider
+and recheck admission without rewriting the copy or the installed IDs.
 
 **Application export uses the project, not the running session.**
 Resolve an explicit application root against one coherent source snapshot.

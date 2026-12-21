@@ -540,6 +540,14 @@ summary = "Keep program and child revisions fixed for a run while rechecking the
 draws_on = ["command-surfaces D15", "pane-workspace D10"]
 plans = ["command-surfaces"]
 
+[decisions."command-surfaces D28"]
+title = "Install or copy a shared definition (Mark, 2026-12-21)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Install a declarative mod or own a local copy while preserving provider requirements."
+draws_on = ["command-packs D1", "command-surfaces D1", "command-surfaces D18", "command-surfaces D26", "pane-workspace D5"]
+plans = ["command-surfaces"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"
