@@ -223,6 +223,234 @@ These describe the completed boundary, not a build order.
 | Motion and depth | Seiche on and off preserve identity, saved targets and authored coordinates. Check pin, release, pause, restore and stale samples. The [depth plan](../../graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md) keeps view lift separate from elevation. Flat and spatial picks agree with visible geometry, including tilted billboards and terrain occlusion. |
 | Host parity | The portable application and its native and web hosts retain saved views, edits, projection offers and input behavior. Compare actual painted bounds, picks and accessibility bounds at multiple scales. A deliberately stale or shifted target must fail the check. |
 
+## Consumer inventory
+
+Read on 2026-12-21 from parsed manifests across `repos/` and `crates/`.
+It lists every manifest that names `sceno`, `scenotime`, `sceno-backdrops`,
+`curation`, `scenograph` or `scenomise`. Unless a row says otherwise, a
+member inherits the dependency with `workspace = true`, the edge is a normal
+dependency, and every Git source is `merely-made/graphshell.git` or
+`merely-made/cambium.git` on branch `main`. There is no `[replace]` entry
+anywhere. Feature activation on transitive paths was not resolved and no
+lock was read.
+
+The six depend on one another as follows. `scenotime` and `sceno-backdrops`
+take `sceno`; `sceno-backdrops` also takes `scenotime` for tests.
+`scenograph` takes `sceno` and `curation`, with optional `backstep`
+(feature `editor`) and `script-engine-api` (feature `scripts`), and
+`script-didge` and `libm` for tests. `scenomise` takes `sceno`,
+`sceno-backdrops` and `scenograph` by path, `scenotime` for tests, and
+optional `backstep` and `workbench` by path (feature `authoring`). `sceno`
+and `curation` take none of the others.
+
+### graphshell
+
+| Root | Declares | Source |
+| --- | --- | --- |
+| `Cargo.toml` | sceno, sceno-backdrops, scenotime | path `crates/<name>`, `>=0.1.0`. `curation` is a member with no workspace dependency entry. |
+| `host/Cargo.toml` | sceno, sceno-backdrops, scenotime, curation | path `../crates/<name>`, `>=0.1.0` |
+| `host/Cargo.toml` | scenograph, scenomise | Git cambium, `>=0.1.0` |
+| `host/crates/script/block-host/guest/Cargo.toml` | sceno, declared directly | Git graphshell, no version |
+| `host/crates/script/mod-host/guest-viewer/Cargo.toml` | sceno, declared directly | Git graphshell, no version |
+
+Patch entries, all in `host/Cargo.toml`:
+
+| Section | Crates | Target |
+| --- | --- | --- |
+| `[patch."https://github.com/merely-made/graphshell.git"]` | curation, sceno, sceno-backdrops, scenotime | path `../crates/<name>` |
+| `[patch.crates-io]` | sceno, scenotime | path `../crates/<name>` |
+| `[patch.crates-io]` | scenograph, scenomise | Git cambium |
+
+| Member manifest | Crates and edge |
+| --- | --- |
+| `crates/chirograph` | sceno, scenotime |
+| `crates/graphshell-client` | sceno, scenotime |
+| `crates/graphshell-endpoint` | sceno optional (feature `values`) and dev; scenotime dev |
+| `crates/sceno-backdrops` | sceno; scenotime dev |
+| `crates/scenotime` | sceno |
+| `host/crates/canvas/cartography` | sceno, scenomise, scenograph; sceno-backdrops and scenotime optional (feature `canvas`) |
+| `host/crates/graphshell/graphshell-client-tests` | sceno, scenograph, scenomise, scenotime, all dev |
+| `host/crates/graphshell/graphshell-door` | sceno optional (feature `blob-door`) and dev |
+| `host/crates/graphshell/graphshell-host` | sceno, scenotime; scenograph optional (features `link-inspection`, `mere-host`) |
+| `host/crates/incipit` | curation; sceno optional (feature `view`) |
+| `host/crates/script/app-host` | sceno dev |
+| `host/crates/script/block-adapter` | sceno |
+| `host/crates/script/mod-host` | sceno |
+| `host/crates/views/dramatis-pane` | sceno |
+| `host/crates/views/mere-overmap` | scenotime; sceno optional (feature `view`) |
+| `host/crates/views/mere-view` | scenograph dev, features `["editor"]` |
+| `host/ports/mere-resident` | sceno, scenograph, scenotime; scenotime dev |
+
+Reached only through `graphshell-endpoint`: `host/testing/guest-runtime-p1/{tool,web-host}`
+and `guest-runtime-p7/{tool,wasm-host}` by path, and `app-host/guest-projection`
+and `app-host/guest-relay` by Git. `incipit::curation` appears in 12 Rust
+files. No script, hook, line-ceiling entry or WIT file names a path into
+the moving crates, and their fixtures stay inside their own directories.
+
+### cambium
+
+One root, `Cargo.toml`. It declares sceno, sceno-backdrops, scenotime and
+curation from Git graphshell at `>=0.1.0`, and scenograph and scenomise by
+path under `crates/cambium/scenes/` at `>=0.1.0`. Its `[patch.crates-io]`
+sends sceno and scenotime to Git graphshell and scenograph and scenomise to
+their paths. `sceno-backdrops` and `curation` are not patched.
+
+| Member manifest | Crates and edge |
+| --- | --- |
+| `crates/cambium/cambium` | sceno, sceno-backdrops, scenograph; scenomise with features `["authoring"]` |
+| `crates/cambium/cambium-rootstock` | sceno |
+| `crates/cambium/backstep` | sceno, scenotime, both dev |
+| `crates/cambium/cambium-genet-winit-host` (`cambium-desktop`) | sceno, scenograph, scenomise, all dev |
+| `crates/cambium/cambium-genet-web-host` (`cambium-web`) | sceno, scenograph, scenomise, all dev under `cfg(target_arch = "wasm32")` |
+| `crates/cambium/scenes/scenograph` | curation, sceno |
+| `crates/cambium/scenes/scenomise` | sceno, sceno-backdrops; scenograph by direct path; scenotime dev |
+
+`scripts/test_check_port_boundaries.py` names `crates/curation` as a
+fixture path. Both scene crates set `readme = "../README.md"`, a file
+outside their own directories.
+
+### cleromancy
+
+Two standalone packages, neither a workspace.
+
+| Root | Crates and source |
+| --- | --- |
+| `Cargo.toml` | sceno, scenotime from Git graphshell, no version; scenograph `>=0.0.7` and scenomise `>=0.0.8` from Git cambium |
+| `core/Cargo.toml` | sceno, scenotime from Git graphshell; scenograph from Git cambium; no versions |
+
+`[patch.crates-io]` in the root sends sceno and scenotime to Git graphshell
+and scenograph and scenomise to Git cambium. `core` has none.
+`authority-guest/Cargo.toml` is its own root and reaches the crates only
+through `graphshell-endpoint` and `incipit-graph`.
+
+### distillery
+
+| Root | Crates and source |
+| --- | --- |
+| `Cargo.toml` | workspace dependencies: sceno, scenotime from Git graphshell; scenograph, scenomise from Git cambium; no versions |
+| `crates/athanor/Cargo.toml` | workspace dependency: sceno from Git graphshell, `>=0.1.0` |
+
+`[patch.crates-io]` in the root sends sceno and scenotime to Git graphshell
+and scenograph and scenomise to Git cambium. Athanor has none.
+
+| Member manifest | Crates and edge |
+| --- | --- |
+| `crates/distillery` | sceno, scenograph, scenomise, scenotime |
+| `crates/athanor` (`mere-athanor`) | sceno optional (feature `route`) |
+
+### dramatis
+
+One root. It declares sceno `>=0.0.7` and scenotime `>=0.0.5` from Git
+graphshell and has no patch entries. `crates/dramatis-surface` takes both.
+
+### isocosm
+
+| Root | Crates and source |
+| --- | --- |
+| `Cargo.toml` | workspace dependencies: sceno, scenotime from Git graphshell; scenomise from Git cambium; no versions |
+| `cosmograph-host/Cargo.toml` | direct: sceno from Git graphshell and scenomise from Git cambium, both optional (feature `endpoint`) |
+| `mesocosm/Cargo.toml` | workspace dependencies: sceno from Git graphshell; scenomise from Git cambium |
+| `shared/wing-integration/Cargo.toml` | direct: sceno from Git graphshell |
+
+No patch entries.
+
+| Member manifest | Crates and edge |
+| --- | --- |
+| `crates/isocosm-genet` | sceno |
+| `crates/isocosm-graphshell` | sceno, scenomise |
+| `crates/isocosm-views` | sceno, scenomise, scenotime |
+| `crates/isonetry` | sceno optional (feature `family-net`) |
+| `mesocosm/crates/mesocosm-views` | sceno, scenomise |
+
+Reached only through Cambium or Graphshell packages: `eponym`,
+`shared/isomere`, `shared/isometer` and `mesocosm-runtime`.
+
+### knot-editor
+
+One root names the crates. It declares sceno `>=0.0.7`, sceno-backdrops
+`>=0.0.1` and scenotime `>=0.0.5` from Git graphshell, and scenograph
+`>=0.0.6` and scenomise `>=0.0.7` from Git cambium. Its `[patch.crates-io]`
+sends sceno and scenotime to Git graphshell.
+
+| Member manifest | Crates and edge |
+| --- | --- |
+| `apps/desktop` | scenomise, scenograph, sceno, sceno-backdrops |
+| `crates/knot-composition` | scenomise, scenograph, sceno, sceno-backdrops, scenotime |
+| `crates/knot-editor` | sceno, scenotime; scenomise, sceno-backdrops, scenograph dev |
+| `crates/knot-readings` | sceno, sceno-backdrops, scenomise, all optional (feature `portable-scenes`) |
+| `crates/knot-sync` | sceno-backdrops |
+
+`crates/knot-document` is a separate root that reaches the crates only
+through Cambium. `incipit::curation` appears in 3 Rust files.
+
+### merelyllc.com
+
+| Root | Crates and source |
+| --- | --- |
+| `Cargo.toml` (`mer3ly-site`, standalone) | sceno, scenotime from Git graphshell; scenograph, scenomise from Git cambium; no versions |
+| `crates/repo-graph/Cargo.toml` | sceno, scenotime from Git graphshell; scenomise from Git cambium; no versions |
+
+Each root's `[patch.crates-io]` sends sceno and scenotime to Git graphshell
+and scenograph and scenomise to Git cambium: eight entries in all.
+
+### retinue
+
+The workspace root declares none of the six; its members declare them
+directly. No patch entries.
+
+| Manifest | Crates and edge |
+| --- | --- |
+| `apps/signalman-desktop` (own root) | sceno from Git graphshell; scenomise from Git cambium; no versions |
+| `apps/signalman` | sceno, sceno-backdrops from Git graphshell, both optional (feature `portable-scenes`) |
+| `crates/station-route` | sceno from Git graphshell, `>=0.1.0` |
+
+### turnstone
+
+| Root | Crates and source |
+| --- | --- |
+| `Cargo.toml`, workspace dependencies | sceno `>=0.0.7`, sceno-backdrops `>=0.0.1`, scenotime `>=0.0.5` from Git graphshell; scenograph `>=0.0.7`, scenomise `>=0.0.8` from Git cambium |
+| `Cargo.toml`, root package `turnstone` | sceno, scenograph, scenomise; scenotime under `cfg(not(target_arch = "wasm32"))` |
+| `ports/graphshell/web/Cargo.toml` | direct: sceno, sceno-backdrops, scenotime from Git graphshell, no version; scenograph `>=0.0.7` with features `["toml"]` and scenomise `>=0.0.8` with features `["authoring"]` from Git cambium |
+
+`[patch.crates-io]` in the root sends sceno and scenotime to Git graphshell
+and scenograph and scenomise to Git cambium. The web root has none.
+
+| Member manifest | Crates and edge |
+| --- | --- |
+| `crates/graphshell/graphshell-mcp` | sceno, scenotime |
+| `ports/graphshell` | scenograph, sceno, sceno-backdrops, scenotime; scenomise with features `["authoring"]`; scenograph dev with features `["editor"]`; feature `workspace-editor` enables `scenograph/editor` |
+| `ports/graphshell/blocks` | sceno |
+
+`incipit::curation` appears in 1 Rust file.
+
+### woodshed
+
+| Root | Crates and source |
+| --- | --- |
+| `Cargo.toml` | workspace dependencies: sceno, sceno-backdrops from Git graphshell; scenograph, scenomise from Git cambium; no versions |
+| `validation/relationship-recipe/Cargo.toml` | direct: sceno from Git graphshell; scenograph, scenomise from Git cambium; no versions |
+
+No patch entries.
+
+| Member manifest | Crates and edge |
+| --- | --- |
+| `crates/audio-pack-views` | sceno-backdrops, scenomise |
+| `crates/woodshed-core` | direct from Git graphshell: sceno, scenotime, and sceno-backdrops optional (feature `portable-scenes`); scenomise inherited, optional under the same feature, with features `["djot"]` |
+| `crates/woodshed-notation` | sceno, sceno-backdrops, both optional (feature `block-guest`) |
+| `crates/woodshed-views` | sceno, scenograph, sceno-backdrops, scenomise |
+
+`ports/hocket`, `ports/redshank` with its web package, and `ports/ringdown`
+reach the crates only through Cambium. `incipit::curation` appears in 2
+Rust files.
+
+### Not consumers
+
+Mere names none of the six in a live manifest. Its hits are historical
+records under `support/family-promotion/` and two git-ignored scratch
+copies. Armillary's `support/fixtures/check.sh` lists `sceno` among
+forbidden names. No fork under `crates/` and no other repository names
+them.
+
 ## Findings
 
 **2026-12-19.** The [scene contract](../../../crates/sceno/src/scene.rs)
@@ -280,8 +508,8 @@ another copy of this view's camera.
 representation per node. `canvas/frame/render_loop.rs` expects a
 “canvas Livery/Buckram node frame” after the bodies are placed.
 
-**2026-12-21.** Consumer inventory, from parsed manifests across `repos/`
-and `crates/`. Eleven repositories name the six crates in 67 manifests,
+**2026-12-21.** Consumer inventory, summarised from the
+[per-manifest tables](#consumer-inventory) above. Eleven repositories name the six crates in 67 manifests,
 across 23 independent roots with 34 patch entries. Mere names none in a
 live manifest. No fork under `crates/` names any.
 
@@ -321,3 +549,6 @@ resolved, and no lock was read.
 - **2026-12-21.** Named the shared view and the motion adapter (D4).
   Confirmed curation's move. Added the remaining view donors and the
   consumer inventory to Findings.
+- **2026-12-21.** Published `scenery` 0.0.1 and `sceneshifter` 0.0.1 as
+  name-holding crates under `crates/`. Wrote the per-manifest consumer
+  inventory into this plan.
