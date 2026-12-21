@@ -1048,7 +1048,7 @@ Left from the headed pages (T4):
 
 - 2026-11-19 (T3): the data grid T4 will use sizes a column by a fixed width and every row
   by one height, under a header height, with no gaps (`sprigging/src/grid.rs:14-50`).
-  `sceno::Table` (`crates/sceno/src/table.rs`) has the same shape: an origin, column
+  `sceno::Table` (`scenograph/crates/sceno/src/table.rs`) has the same shape: an origin, column
   widths in field order, a row height and a header band.
 - 2026-11-19 (T3): no family could see the recipe's fields when its arrangement was built;
   `catalog::Measure` gains `columns`, the field count or one. Knot builds a `Measure` as a

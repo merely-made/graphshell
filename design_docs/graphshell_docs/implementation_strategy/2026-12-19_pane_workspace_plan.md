@@ -135,7 +135,7 @@ Cambium may consume contracts; it must never depend on this host code.
 | Mere and each source owner | Domain facts, RDF and queries, authoritative revisions, disclosure and acceptance of writes. A local graph, a document and a carried projection need different adapters. |
 | Graphshell | Inspect, resolve and run the application definition. Bind a pane to a source and projection, resolve what it follows, coordinate views, route commands and preserve the relationships when placement changes. Use Incipit for semantic arrangements and Platen for their tiled projection. |
 | Cambium | Window and surface lifecycle, docking and split mechanics, control layout, event delivery, focus traversal, IME and accessibility. Receives a placement and returns interaction events. |
-| Genet and Scenograph | Document layout and presentation, and scene layout and presentation respectively. The host supplies content slots. Graphshell's Cartography supplies graph-specific inputs. See the [engine plan](../../scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md). |
+| Genet and Scenograph | Document layout and presentation, and scene layout and presentation respectively. The host supplies content slots. Graphshell's Cartography supplies graph-specific inputs. See the engine plan (`scenograph/design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md`). |
 | Application definition | Choose entries, requirements, initial arrangements, tools, commands, workflows, recipes and editable defaults. |
 | Host and providers | Supply platform services, protected controls, implementations and authority checks. Preserve the actual owner of every operation. |
 

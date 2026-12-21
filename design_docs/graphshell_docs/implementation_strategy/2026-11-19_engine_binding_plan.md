@@ -352,8 +352,8 @@ once and a subsequently opened showing never receives its stale result.
   `PresentationManifest::apply_changes` applies a diff's changes in one pass, to the same result
   (`resume_tests.rs` checks it against one-by-one application): 1.4 to 2.3 s and 2.9 s.
 - 2026-11-24, D3: two quadratic patterns remain in `scenomise::solve`, both scaling with how many holds a score
-  carries. `Score::hold_for` finds a hold by linear search (`crates/sceno/src/score.rs:162`) and is called per item
-  (`cambium/crates/cambium/scenes/scenomise/src/solve.rs:114`, and `report_holds`'s honored holds at :215), items times
+  carries. `Score::hold_for` finds a hold by linear search (`scenograph/crates/sceno/src/score.rs:162`) and is called per item
+  (`scenograph/crates/scenomise/src/solve.rs:114`, and `report_holds`'s honored holds at :215), items times
   holds; and `report_holds` finds each unmet hold by searching the scene's sources (:227), holds times sources. The
   served spiral carries no holds, so neither shows in the keyframe numbers. Numbers, probe and digests:
   `Code/testing/engine-split/kf_perf/numbers.tsv`.

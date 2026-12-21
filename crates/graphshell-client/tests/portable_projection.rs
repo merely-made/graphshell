@@ -36,7 +36,7 @@ struct SiteStep {
 
 fn artifact() -> SiteArtifact {
     serde_json::from_str(include_str!(
-        "../../scenotime/tests/fixtures/mer3ly_projection_scene.json"
+        "fixtures/mer3ly_projection_scene.json"
     ))
     .expect("the site artifact parses")
 }

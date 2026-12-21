@@ -2,15 +2,9 @@
 resolver = "2"
 members = [
     "crates/chirograph",
-    "crates/curation",
     "crates/graphshell-client",
     "crates/graphshell-endpoint",
     "crates/hest",
-    "crates/sceno",
-    "crates/sceno-backdrops",
-    "crates/scenery",
-    "crates/sceneshifter",
-    "crates/scenotime",
     "crates/script-wire",
     "crates/script-witgen",
     "crates/tinct",
@@ -31,9 +25,8 @@ chirograph = { version = ">=0.1.0", path = "crates/chirograph" }
 graphshell-client = { version = ">=0.1.0", path = "crates/graphshell-client" }
 graphshell-endpoint = { version = "0.0.4", path = "crates/graphshell-endpoint" }
 hest = { version = ">=0.3.0", path = "crates/hest" }
-sceno = { version = ">=0.1.0", path = "crates/sceno" }
-sceno-backdrops = { version = ">=0.1.0", path = "crates/sceno-backdrops" }
-scenotime = { version = ">=0.1.0", path = "crates/scenotime" }
+sceno = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
+scenotime = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 script-wire = { version = "0.0.1", path = "crates/script-wire" }
 script-witgen = { version = "0.0.1", path = "crates/script-witgen" }
 tinct = { version = ">=0.3.0", path = "crates/tinct" }

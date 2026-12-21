@@ -19,10 +19,6 @@ dependencies; `grep -c 'merely-made/mere' Cargo.lock` prints 0.
 | Crate | Role |
 |---|---|
 | `chirograph` | The projection contract: versioned, carrier-neutral messages by which an endpoint offers a scene, a resource or an action and a host asks for one |
-| `curation` | View-local subgraph specifications and versioned fold records. Incipit re-exports this contract as `incipit::curation`. |
-| `sceno` | Scene vocabulary: source references, spaces, footprints, persisted scores, scene instances |
-| `sceno-backdrops` | Backdrop scenes (metre, fretboard, terrain, templated sequences) compiled to `sceno` scenes |
-| `scenotime` | Scene runtime: epochs, idempotent diffs, host-clocked transitions, picking |
 | `hest` | Shared command menus, palette sessions and command ids |
 | `graphshell-endpoint` | The traits an application implements beside its own truth, the `stdio`, `local` and `network` carriers, and the WIT projection session |
 | `graphshell-client` | Transport-independent client state: snapshots, diffs, resume, resource cache |
@@ -30,6 +26,10 @@ dependencies; `grep -c 'merely-made/mere' Cargo.lock` prints 0.
 | `script-witgen` | Generates Rust bindings for a WIT interface over `script-wire`; a build dependency |
 | `tinct` | Perceptual (OKLCH) seed-to-palette derivation and a contrast-gated syntax palette |
 | `vector-sheet` | The versioned vector sheet a guest block returns for its host to paint |
+
+Scene contracts come from [Scenograph](https://github.com/merely-made/scenograph):
+`sceno` and `scenotime` here, and `sceno-backdrops`, `curation`, `scenograph` and
+`scenomise` in the host. Incipit re-exports `curation` as `incipit::curation`.
 
 The production WIT worlds share `crates/graphshell-endpoint/wit/world.wit` (package
 `mere:script@0.1.0`). The standalone document-script P0 fixture keeps its historical
@@ -40,7 +40,7 @@ the production directory to dependent build scripts through Cargo `links` metada
 ## The host root (`host/`)
 
 The host views and resident assembly use Cambium for controls, layout, the
-surface API, Uxtree, Tabard and scene authoring. Cambium depends only on
+surface API, Uxtree and Tabard, and Scenograph for scenes. Cambium depends only on
 the contract root here. The host unifies these contracts with its local
 copies through Cargo source patches.
 
@@ -118,8 +118,6 @@ in Mere. The contract crates came earlier:
 | Here | In Mere before the move |
 |---|---|
 | `crates/chirograph` | `crates/chirograph` |
-| `crates/sceno` | `crates/cambium/scenes/sceno` |
-| `crates/scenotime` | `crates/cambium/scenes/scenotime` |
 | `crates/hest` | `crates/cambium/hest` |
 | `crates/graphshell-endpoint` | `crates/graphshell/graphshell-endpoint` (without `src/door/`) |
 | `crates/graphshell-endpoint/wit/world.wit` | `crates/script/wit/world.wit` |
@@ -127,7 +125,9 @@ in Mere. The contract crates came earlier:
 | `crates/script-wire` | `crates/script/wire` |
 | `crates/script-witgen` | `crates/script/witgen` |
 | `crates/tinct` | `crates/cambium/tinct` (copied byte for byte from Mere `9e790a152`, without history) |
-| `crates/sceno-backdrops` | `scenomise::backdrops` and `scenomise::template` |
+
+`sceno`, `scenotime`, `sceno-backdrops`, `curation`, `scenery` and `sceneshifter`
+left for scenograph.git on 2026-12-21 with their history.
 
 What this repository held before 2026-11-06 is recorded in
 [the cut-over record](design_docs/graphshell_docs/technical_architecture/2026-11-06_cut_over.md);

@@ -5,19 +5,13 @@ This is the canonical index of this repository's active design documents (`DOC_P
 ## Working principles
 
 - Read this file first, then [`DOC_POLICY.md`](DOC_POLICY.md), before starting work (core section 10).
-- The documents below moved here from Mere on 2026-11-11 as they were (engine split D107, D110, D111). The toolkit documentation moved to Cambium on 2026-12-14. The Scenograph and Graphshell areas are still unrevised; their relevance review is pending.
+- The documents below moved here from Mere on 2026-11-11 as they were (engine split D107, D110, D111). The toolkit documentation moved to Cambium on 2026-12-14 and the Scenograph area to Scenograph on 2026-12-21. The Graphshell area is still unrevised; its relevance review is pending.
 - On hosts, guests, endpoints, carriers and nesting, [the hosting contract](graphshell_docs/technical_architecture/2026-12-06_hosting_contract.md) governs; correct a document that disagrees with it rather than the contract.
 - Documents cite Mere's documents by path, in the form `mere/design_docs/...` (core section 5). `PROJECT_DESCRIPTION.md` does not exist yet.
 - Toolkit architecture, controls, tests and licensing: `cambium/design_docs/DOC_README.md` and `cambium/LICENSES.md`. The [completed repository split](archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md) records the ownership boundary.
+- Scene contracts, layout and the shared view: `scenograph/design_docs/DOC_README.md`. The engine plan, the occurrence pins plan and the two scene contract notes live there; cite their decisions as `scenograph:<key>`.
 
 ## Index of active documents
-
-### Scenograph (`scenograph_docs/`)
-
-- [Scenograph engine](scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md): **plan, 2026-12-19**; layout and presentation as a peer of Genet, host-supplied content, the optional Seiche adapter and the proposed repository split.
-- [Occurrence pins](scenograph_docs/implementation_strategy/2026-12-21_occurrence_pins_plan.md): **plan, 2026-12-21**; pinning one appearance of a repeated source, its precedence over the source pin and the score format change.
-- [Scene Contract Note — the first sceno slice](scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md): note, 2026-07-22; the first sceno slice.
-- [Scenotime Epoch and Diff Note](scenograph_docs/technical_architecture/2026-07-22_scenotime_epoch_diff_note.md): note, 2026-07-22; scenotime epochs and diffs.
 
 ### Design (`graphshell_docs/design/`)
 

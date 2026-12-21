@@ -2015,27 +2015,6 @@ source = "design_docs/archive_docs/2026-11-14/2026-06-23_node_body_face_model_pl
 archived = true
 summary = "Per-node overrides key by member Uuid and are pruned when the member leaves; a reused slot starts clean."
 
-[decisions."occurrence-pins D1"]
-title = "Pin scope (Mark, 2026-12-19)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-21_occurrence_pins_plan.md"
-area = "The stack"
-summary = "Offer occurrence and source pins while preserving old source pins"
-draws_on = ["scenograph-engine D1"]
-
-[decisions."occurrence-pins D2"]
-title = "Pin precedence (Mark, 2026-12-19)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-21_occurrence_pins_plan.md"
-area = "The stack"
-summary = "An occurrence pin overrides and preserves the underlying source pin"
-draws_on = ["occurrence-pins D1"]
-
-[decisions."occurrence-pins D3"]
-title = "Own plan (Mark, 2026-12-21)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-21_occurrence_pins_plan.md"
-area = "The stack"
-summary = "Occurrence pins are planned apart from the Scenograph repository move"
-draws_on = ["occurrence-pins D1"]
-
 [decisions."pane-workspace D1"]
 title = "A configurable workspace runtime (Mark, 2026-12-19)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
@@ -2455,55 +2434,6 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_scenogr
 area = "The stack"
 summary = "A script rule reads states as a set: states.selected is true when held and nil otherwise."
 plans = ["scenograph-editor"]
-
-[decisions."scenograph-engine D1"]
-title = "Layout and presentation (Mark, 2026-12-19)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
-area = "The stack"
-summary = "Scenograph owns scene layout and presentation independently of Graphshell and Cambium"
-amends = ["cambium-split D2", "cambium-split D3"]
-
-[decisions."scenograph-engine D2"]
-title = "Content (Mark, 2026-12-19)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
-area = "The stack"
-summary = "Hosts fill scene slots and supply Genet for document content"
-draws_on = ["hosting-relay D1", "primitive-representations D19", "scenograph-engine D1"]
-
-[decisions."scenograph-engine D3"]
-title = "Motion (Mark, 2026-12-19)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
-area = "The stack"
-summary = "One optional Scenograph adapter binds scene instances to Seiche"
-draws_on = ["scenograph-engine D1"]
-
-[decisions."scenograph-engine D4"]
-title = "Names (Mark, 2026-12-21)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
-area = "The stack"
-summary = "The shared view is scenery and the Seiche adapter is sceneshifter"
-draws_on = ["scenograph-engine D1", "scenograph-engine D3"]
-
-[decisions."scenograph-engine D5"]
-title = "History (Mark, 2026-12-21)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
-area = "The stack"
-summary = "scenograph.git carries filtered history from Graphshell and Cambium, not Mere"
-draws_on = ["scenograph-engine D1"]
-
-[decisions."scenograph-engine D6"]
-title = "Cambium edge at the move (Mark, 2026-12-21)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
-area = "The stack"
-summary = "The crates move with their Cambium feature edges and the reducer split follows"
-draws_on = ["scenograph-engine D1"]
-
-[decisions."scenograph-engine D7"]
-title = "Membership (Mark, 2026-12-21)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
-area = "The stack"
-summary = "Eight crates move to scenograph.git in the first cut"
-draws_on = ["scenograph-engine D1", "scenograph-engine D4"]
 
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"

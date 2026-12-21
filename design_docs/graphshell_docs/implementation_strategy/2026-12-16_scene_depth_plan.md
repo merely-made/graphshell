@@ -4,7 +4,7 @@
 rulings.
 
 **Ownership, 2026-12-19.** Read the locations below against the
-[Scenograph engine plan](../../scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md).
+Scenograph engine plan (`scenograph/design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md`).
 The general camera, projection, placement of upright content and picking
 belong to the engine. Cartography supplies the graph reading for lift;
 the host supplies the terrain backend, content and device. D1 to D7

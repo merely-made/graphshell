@@ -308,7 +308,7 @@ by another repository. Toolkit paths start with `cambium/`.
   the linker supplies WASI Preview 2, with a fresh context, memory limit and
   epoch deadline per store. Admission, guest execution and host authority
   are separate. These are reusable parts, not evidence that circuits run.
-- Curation's `crates/curation/src/fold.rs` describes presentation folds.
+- Curation's `scenograph/crates/curation/src/fold.rs` describes presentation folds.
   Folding a view cannot establish a sandbox or make an edge executable.
 
 **2026-12-14, Inspector and composition review.** Cambium paths in this
@@ -336,7 +336,7 @@ claims that the four design studies ship.
   callback to a margin would break this test. The offer is process-local.
   `turnstone/src/app/node_arms/app_browser_command_target.rs` retains requested
   scale separately because the engine can bound or quantize the applied value.
-- `cambium/crates/cambium/scenes/scenograph/src/lib.rs` already separates
+- `scenograph/crates/scenograph/src/lib.rs` already separates
   SourceBinding from Reading (kind, key, value, sort, filter and group).
   A projection query is one source for a live reading, not a generic
   subscription or authorization protocol. In

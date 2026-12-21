@@ -509,7 +509,7 @@ and open item 4; the Scenograph editor plan's track S1, rulings SE53 to SE83.
 
 #### The fold fact (promoted 2026-10-08)
 
-`sceno::Fold` (`graphshell/crates/sceno/src/fold.rs`), landed by the mer3ly
+`sceno::Fold` (`scenograph/crates/sceno/src/fold.rs`), landed by the mer3ly
 site session as its S5 at `64974ccb`; the site's Rulings 149 to 153, and the
 promotion and duplicate rulings in the projection grammar adoption plan (the
 fold fact's promotion, 2026-10-08).
@@ -661,7 +661,7 @@ knot lane brief (`mere/design_docs/mere_docs/research/2026-08-19_knot_lane_brief
 - `2026-08-15_projection_grammar_adoption_plan.md` (`mere/design_docs/archive_docs/2026-10-28/2026-08-15_projection_grammar_adoption_plan.md`): gated targets carrying the projection grammar report's transfers into mere, genet, and cambium.
 - `2026-10-02_dynamics_grammar_plan.md` (`mere/design_docs/archive_docs/2026-10-28/2026-10-02_dynamics_grammar_plan.md`): the sibling grammar for motion. Its rulings F18–F30 set the arrangement roles and the recipe slots recorded above.
 - [`2026-10-03_arrangement_and_dynamics_brief.md`](2026-10-03_arrangement_and_dynamics_brief.md): the evidence behind those rulings, with the points where arrangement and physics meet.
-- [`design_docs/scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md`](../../scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md): scene ownership contract.
+- `scenograph/design_docs/scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md`: scene ownership contract.
 - `2026-07-24_scenograph_0_0_3_release_plan.md` (`mere/design_docs/archive_docs/2026-10-06_completed_plans/2026-07-24_scenograph_0_0_3_release_plan.md`): historical 0.0.3 release boundary.
 
 ## Closing thesis

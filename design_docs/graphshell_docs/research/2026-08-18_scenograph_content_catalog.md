@@ -25,7 +25,7 @@ platform consequences.
 (the governing primitive grammar; every scene below is composed from it),
 [scenograph_expansion_brief](2026-08-10_scenograph_expansion_brief.md)
 (the stagecraft tiers and lanes this catalog fills), the scene contract note
-(`design_docs/scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md`) (the
+(`scenograph/design_docs/scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md`) (the
 representation slot's recognized core, `RoutedRelation`, `Region`, `Space`,
 hit overrides, `score::Arrangement`),
 [swatch_primitive_design](../design/2026-06-27_swatch_primitive_design.md)

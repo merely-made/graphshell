@@ -61,10 +61,10 @@ pictograph = { version = "0.2.0", git = "https://github.com/merely-made/emblem.g
 emblem = { git = "https://github.com/merely-made/emblem.git", branch = "main" }
 
 armillary = { version = "0.1.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
-sceno = { version = ">=0.1.0", path = "../crates/sceno" }
-sceno-backdrops = { version = ">=0.1.0", path = "../crates/sceno-backdrops" }
+sceno = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
+sceno-backdrops = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 scenomise = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
-scenotime = { version = ">=0.1.0", path = "../crates/scenotime" }
+scenotime = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 scenograph = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 personae = { version = ">=0.3.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 notochord = { version = ">=0.1.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
@@ -76,7 +76,7 @@ numen = { version = "0.2.1", git = "https://github.com/merely-made/seiche.git", 
 esp = { version = "0.1.0", git = "https://github.com/merely-made/distillery.git", branch = "main" }
 esp-testkit = { version = "0.1.0", git = "https://github.com/merely-made/distillery.git", branch = "main" }
 chirograph = { version = ">=0.1.0", path = "../crates/chirograph" }
-curation = { version = ">=0.1.0", path = "../crates/curation" }
+curation = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 graphshell-client = { version = ">=0.1.0", path = "../crates/graphshell-client" }
 graphshell-endpoint = { version = "0.0.4", path = "../crates/graphshell-endpoint" }
 graphshell-door = { version = "0.0.1", path = "crates/graphshell/graphshell-door" }
@@ -243,21 +243,17 @@ too_many_lines = "warn"
 incipit = { path = "crates/incipit" }
 sheet-leaf = { path = "crates/views/sheet-leaf" }
 chirograph = { path = "../crates/chirograph" }
-curation = { path = "../crates/curation" }
 graphshell-client = { path = "../crates/graphshell-client" }
 graphshell-endpoint = { path = "../crates/graphshell-endpoint" }
 hest = { path = "../crates/hest" }
-sceno = { path = "../crates/sceno" }
-sceno-backdrops = { path = "../crates/sceno-backdrops" }
-scenotime = { path = "../crates/scenotime" }
 script-wire = { path = "../crates/script-wire" }
 script-witgen = { path = "../crates/script-witgen" }
 tinct = { path = "../crates/tinct" }
 vector-sheet = { path = "../crates/vector-sheet" }
 
 [patch.crates-io]
-sceno = { path = "../crates/sceno" }
-scenotime = { path = "../crates/scenotime" }
+sceno = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
+scenotime = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 scenograph = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 scenomise = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 graphshell-endpoint = { path = "../crates/graphshell-endpoint" }
@@ -310,14 +306,3 @@ opt-level = 3
 
 [profile.dev.package.glamx]
 opt-level = 3
-
-# Scenograph split overlap; removed when this repository retires its copies.
-[patch."https://github.com/merely-made/scenograph.git"]
-curation = { path = "../crates/curation" }
-sceno = { path = "../crates/sceno" }
-sceno-backdrops = { path = "../crates/sceno-backdrops" }
-scenotime = { path = "../crates/scenotime" }
-
-[patch."https://github.com/merely-made/cambium.git"]
-scenograph = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
-scenomise = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
