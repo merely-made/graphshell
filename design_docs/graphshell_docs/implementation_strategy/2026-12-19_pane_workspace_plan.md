@@ -1,10 +1,6 @@
 # Graphshell applications and the pane workspace
 
-**Status: plan, 2026-12-19.** The pieces below exist in several
-owners. The combined workspace has not shipped. W0–W8 name capabilities
-and checks, not a build order. D4–D7 add application authoring and a shared
-runner to the configurable workspace. These are design decisions, not
-implemented launch or packaging support.
+**Status: in progress, 2026-12-20.** W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0–W8 name capabilities and checks, not a build order.
 
 A pane gives a person somewhere to work on a subject. It can show a
 document, arrange other panes, project data, or bring in an application.
@@ -265,6 +261,12 @@ Choose each one explicitly; the active canvas cannot stand in for a
 missing binding. The product supplies the journal, save authority and
 admitted session. A carried source exposes only what the owner supplies,
 which might be a single view with no graph or mutation interface.
+
+**Saved bindings (Turnstone synthesis D62, 2026-12-20).** Use the existing
+`LiveViewRecord` for saved views. Keep provider, scope and the live or
+historical cursor with the view intent. Show missing, stale and denied
+sources separately. A failed historical resolution cannot fall through to
+the current head. Preserve old view intent files until a source is known.
 
 **Origin and access are source properties (D3).** Keep origin, live
 versus frozen state, disclosure, revision and the current route distinct.
@@ -538,6 +540,8 @@ Verify a project-only change works with the same executable.
 
 ## Findings
 
+- 2026-12-20: [Incipit application](../../../host/crates/incipit/src/application.rs) keeps the project separate from the current provider inventory and per-invocation state. The `application` feature needs neither a native shell nor a renderer. Feed only offers the host admits; parsing a definition cannot confer provider access.
+
 - 2026-12-19: The [loader](../../../host/crates/script/document-host/src/mod_loader/loader/types.rs)
   distinguishes Native, Wasm and Lua; the [mod project kind](../../../host/crates/script/mod-host/src/kind.rs)
   selects a document script, parser or viewer component world. These are
@@ -589,6 +593,8 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
   by itself provides the common workspace described here.
 
 ## Progress
+
+- 2026-12-20: W7 supports TOML application roots, typed linear programs, entry-specific required roles, optional tools with refusal reasons, version checks and completion tickets. Recheck provider generations before dispatch and on completion. Dynamic installation, project editing, non-linear workflows and last-good upgrade handling remain open.
 
 - 2026-12-19: D1–D3 recorded and the library and product responsibilities
   mapped. W0–W6 are open. D2's cost condition has not been measured.

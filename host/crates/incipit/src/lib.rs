@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub use curation;
+#[cfg(feature = "application")]
+pub mod application;
 #[cfg(feature = "view")]
 pub mod view;
 #[cfg(feature = "arrangement")]
