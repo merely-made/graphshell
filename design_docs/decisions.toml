@@ -2015,6 +2015,27 @@ source = "design_docs/archive_docs/2026-11-14/2026-06-23_node_body_face_model_pl
 archived = true
 summary = "Per-node overrides key by member Uuid and are pruned when the member leaves; a reused slot starts clean."
 
+[decisions."occurrence-pins D1"]
+title = "Pin scope (Mark, 2026-12-19)"
+source = "design_docs/scenograph_docs/implementation_strategy/2026-12-21_occurrence_pins_plan.md"
+area = "The stack"
+summary = "Offer occurrence and source pins while preserving old source pins"
+draws_on = ["scenograph-engine D1"]
+
+[decisions."occurrence-pins D2"]
+title = "Pin precedence (Mark, 2026-12-19)"
+source = "design_docs/scenograph_docs/implementation_strategy/2026-12-21_occurrence_pins_plan.md"
+area = "The stack"
+summary = "An occurrence pin overrides and preserves the underlying source pin"
+draws_on = ["occurrence-pins D1"]
+
+[decisions."occurrence-pins D3"]
+title = "Own plan (Mark, 2026-12-21)"
+source = "design_docs/scenograph_docs/implementation_strategy/2026-12-21_occurrence_pins_plan.md"
+area = "The stack"
+summary = "Occurrence pins are planned apart from the Scenograph repository move"
+draws_on = ["occurrence-pins D1"]
+
 [decisions."pane-workspace D1"]
 title = "A configurable workspace runtime (Mark, 2026-12-19)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
@@ -2457,18 +2478,11 @@ summary = "One optional Scenograph adapter binds scene instances to Seiche"
 draws_on = ["scenograph-engine D1"]
 
 [decisions."scenograph-engine D4"]
-title = "Pin scope (Mark, 2026-12-19)"
+title = "Names (Mark, 2026-12-21)"
 source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
 area = "The stack"
-summary = "Offer occurrence and source pins while preserving old source pins"
-draws_on = ["scenograph-engine D3"]
-
-[decisions."scenograph-engine D5"]
-title = "Pin precedence (Mark, 2026-12-19)"
-source = "design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md"
-area = "The stack"
-summary = "An occurrence pin overrides and preserves the underlying source pin"
-draws_on = ["scenograph-engine D4"]
+summary = "The shared view is scenery and the Seiche adapter is sceneshifter"
+draws_on = ["scenograph-engine D1", "scenograph-engine D3"]
 
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"

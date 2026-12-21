@@ -15,6 +15,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 ### Scenograph (`scenograph_docs/`)
 
 - [Scenograph engine](scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md): **plan, 2026-12-19**; layout and presentation as a peer of Genet, host-supplied content, the optional Seiche adapter and the proposed repository split.
+- [Occurrence pins](scenograph_docs/implementation_strategy/2026-12-21_occurrence_pins_plan.md): **plan, 2026-12-21**; pinning one appearance of a repeated source, its precedence over the source pin and the score format change.
 - [Scene Contract Note — the first sceno slice](scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md): note, 2026-07-22; the first sceno slice.
 - [Scenotime Epoch and Diff Note](scenograph_docs/technical_architecture/2026-07-22_scenotime_epoch_diff_note.md): note, 2026-07-22; scenotime epochs and diffs.
 

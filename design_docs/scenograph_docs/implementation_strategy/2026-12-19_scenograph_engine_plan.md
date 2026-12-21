@@ -1,6 +1,6 @@
 # Scenograph as a layout and presentation engine
 
-**Status: plan, 2026-12-19.** D1 to D5 settle what the engine does. The
+**Status: plan, 2026-12-21.** D1 to D4 settle what the engine does. The
 repository split and the shared view runtime are proposed, not landed.
 This is the cross-repository record until Scenograph has its own home.
 
@@ -33,15 +33,17 @@ about scene layout. A host can put either one inside the other.
 
   Links: area The stack · draws on scenograph-engine D1 · summary One optional Scenograph adapter binds scene instances to Seiche
 
-- **D4. Pin scope (Mark, 2026-12-19).** Refines source-wide pinning.
-  “Offer both (Recommended). Pin this occurrence or all appearances. Existing pins stay source-wide.”
+- **D4. Names (Mark, 2026-12-21).** New. “sceneshifter and scenery”.
+  `scenery` is the shared view: camera, fitting, culling, representation
+  choice, labels, picking and mark paint. `sceneshifter` is the optional
+  adapter that binds instances to Seiche. The repository and the
+  authored-projection crate both keep the name `scenograph`.
 
-  Links: area The stack · draws on scenograph-engine D3 · summary Offer occurrence and source pins while preserving old source pins
+  Links: area The stack · draws on scenograph-engine D1, scenograph-engine D3 · summary The shared view is scenery and the Seiche adapter is sceneshifter
 
-- **D5. Pin precedence (Mark, 2026-12-19).** New.
-  “Specific pin wins (Recommended). Keep the source pin beneath it. Removing the specific pin restores the source position.”
-
-  Links: area The stack · draws on scenograph-engine D4 · summary An occurrence pin overrides and preserves the underlying source pin
+Pin scope and precedence, first recorded here as D4 and D5 on 2026-12-19,
+moved to the [occurrence pins plan](2026-12-21_occurrence_pins_plan.md) on
+2026-12-21 as its D1 and D2.
 
 ## Who owns what
 
@@ -66,7 +68,7 @@ remote snapshot + accepted diffs ───────────────�
 | --- | --- |
 | Scenograph, from Graphshell `crates/` | `sceno`: spaces, footprints, scores and scenes. `scenotime`: epochs, diffs, picking, transitions and traces. `sceno-backdrops`: disclosed geometry. `curation`: subgraph specifications and fold records, not query execution. |
 | Scenograph, from `cambium/crates/cambium/scenes/` | `scenograph`: definitions, readings, classes, marks, rule resolution and draft transformations. `scenomise`: validation, compilation, solver registry, arrangements, relation routing, facets and refresh. |
-| Scenograph, shared view | Camera math, fitting, culling, representation choice, label placement, relation attachments, standard mark paint, spatial navigation, selection and drag geometry. Optional Seiche binding. The engine owns the visible result of these choices for a frame. |
+| Scenograph, shared view (`scenery`, with `sceneshifter` for motion) | Camera math, fitting, culling, representation choice, label placement, relation attachments, standard mark paint, spatial navigation, selection and drag geometry. Optional Seiche binding. The engine owns the visible result of these choices for a frame. |
 | Graphshell | Incipit graph identity and workbench arrangements; Cartography's graph walks, signals, graph-specific styling and mappings; Mere-view, other application views and the planned [pane workspace](../../graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md) that binds sources, recipes and tools. Chirograph offers and intents, client, endpoint, carrier, session, grants and resource resolution. |
 | Cambium | Swatch, table and editor controls, focus traversal, accessibility publication, clipboard, history, panels, Rootstock producers, platform event delivery and surface lifetime. A table's reading and row placement are scene work; its sortable header is a control. |
 | Turnstone | Which graph, recipe and panes to show, browser commands, link navigation, which selection links to enable, saved view choices and browser session restoration. Graphshell supplies the reusable coordination and rebinding machinery. |
@@ -209,47 +211,6 @@ an opaque content key, never a route grant. Losing access retires that
 binding and its input, preserving only still-permitted presentation.
 The host enforces recursion rules. The engine does not open sessions.
 
-## Pinning repeated appearances
-
-The two commands are **Pin this occurrence** and **Pin all appearances**.
-The latter reaches the source's appearances in this score, not every view
-of that source. The inspector must distinguish a direct pin from an
-inherited one. Removing a direct pin can leave the item visibly pinned.
-
-| Saved source pin | Saved occurrence pin | Effective target for this appearance |
-| --- | --- | --- |
-| None | None | Arrangement or applicable motion role |
-| S | None | S |
-| None | P | P |
-| S | P | P. Updating S changes the inherited position, not P. Remove P to reveal the current S. |
-
-**Proposed representation.** Keep the existing source and coordinate on
-`HeldPlacement`. Add an optional qualified occurrence key to the pin and
-the corresponding `ScoreItem`. Absence on a pin means source-wide. Derive
-the key from the owning projection's stable occurrence identity, including
-the cell path for a composed facet; verify the source matches. A raw row
-number, `InstanceId`, pane handle or physics body cannot be saved as that
-key. Without stable identity, report why an occurrence pin cannot be saved;
-never broaden it to the source. Keep the current meaning of seeded and
-anchored placements. D4 and D5 concern pins.
-
-Resolve a matching specific pin before a source pin, independently of
-vector order. Retain both records. An absent occurrence is an unmet pin,
-even if a sibling has the same source. A shadowed source pin is not missing.
-Return the effective hold for each instance to placement, frame fitting,
-Crystal, relaxation, the motion adapter and the hold report. Report a
-constraint conflict rather than silently displacing a pin. Unpin, undo,
-reorder, fold and reopen must not retarget a sibling.
-
-The repository move alone changes no format. Adding occurrence pins is a
-distinct format change. Version it so an older reader cannot ignore the
-selector and accidentally pin every appearance. Read old scores through
-their existing migration. Carry the same placement record through saved
-view state, [citations](../../graphshell_docs/technical_architecture/2026-08-16_shelfmark_format_note.md),
-scene reports and the [typed WIT boundary](../../../crates/graphshell-endpoint/wit/world.wit).
-Negotiate or refuse an unsupported representation. Use a complete snapshot
-when a changed hold report cannot be represented by a diff.
-
 ## Feature targets and done-conditions
 
 These describe the completed boundary, not a build order.
@@ -258,7 +219,6 @@ These describe the completed boundary, not a build order.
 | --- | --- |
 | Independent packages | Contract-only, headless layout and interactive view builds work independently. A host without a graph or document engine draws and picks a disclosed scene. Contract consumers resolve one identity per moved crate and pull in neither host. Native and wasm consumers read old fixtures and reject incompatible versions. |
 | One presentation path | Turnstone Map, remote boards, Mere-view and Cambium swatches use the same view geometry. Two occurrences of one source can have different marks, non-square sizes, focus, holds and hit targets. Reordering them, deleting one, then receiving its old click or measurement never targets the survivor. |
-| Pin scope | Keep the existing two-instance source-pin test. In both edit orders put a different pin on one occurrence, change the source pin, reorder, round-trip through save and WIT, then remove the override. The sibling follows the source throughout. The released item returns to the latest source position. A missing occurrence reports unmet and an old reader refuses an unsupported selector. |
 | Nested content | Both embedding directions work, including a scene inside a document slot on another scene. Check assigned versus measured reflow, pan versus page zoom, clipping, capture loss, keyboard traversal, stale callbacks and denied mounts. A denied child cannot draw stale pixels or receive input. |
 | Motion and depth | Seiche on and off preserve identity, saved targets and authored coordinates. Check pin, release, pause, restore and stale samples. The [depth plan](../../graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md) keeps view lift separate from elevation. Flat and spatial picks agree with visible geometry, including tilted billboards and terrain occlusion. |
 | Host parity | The portable application and its native and web hosts retain saved views, edits, projection offers and input behavior. Compare actual painted bounds, picks and accessibility bounds at multiple scales. A deliberately stale or shifted target must fail the check. |
@@ -282,14 +242,6 @@ currently changes framing. It does not establish a live mount.
 [PhysicsBoard](../../../host/crates/canvas/cartography/src/canvas/physics_board.rs)
 already operates on items outside a graph but mixes body mapping with
 permission checks. Extracting the whole type would import host policy.
-
-**2026-12-19.** [Score v6](../../../crates/sceno/src/score.rs) keys holds by
-source; `Score::hold_for` takes the first match.
-`cambium/crates/cambium/scenes/scenomise/src/solve/tests.rs` deliberately
-pins both instances in `pinned_instances_finds_every_instance_of_a_pinned_source`.
-The [WIT conversion](../../../crates/graphshell-endpoint/src/values/scene.rs)
-knows source, point and role only. [Scenotime's delta builder](../../../crates/scenotime/src/delta.rs)
-declines a diff when either hold report changes.
 
 **2026-12-19.** The [previous split](../../archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md)
 distinguishes Graphshell's contract and host roots. Both need checking,
@@ -363,5 +315,9 @@ resolved, and no lock was read.
 ## Progress
 
 - **2026-12-19.** Recorded the engine boundary, host content, optional
-  motion and pin scope decisions. The crates and running canvas remain in their current
+  motion and pin scope decisions. The pin decisions moved to their own
+  plan on 2026-12-21. The crates and running canvas remain in their current
   repositories. Runtime types above are design proposals.
+- **2026-12-21.** Named the shared view and the motion adapter (D4).
+  Confirmed curation's move. Added the remaining view donors and the
+  consumer inventory to Findings.

@@ -37,9 +37,9 @@ Evidence that matters is a test in the repository or a line in Findings.
   (`archive_docs/2026-10-28/2026-08-03_graph_view_curation_and_interaction_plan.md:95-147`): durable
   graph history is `GraphJournal` or a source adapter; durable local curation (hidden cells, folds,
   pins, time cursor, camera, focus) is pandect's `view_intent_store`, called "view state" in prose,
-  with no third type named `ViewIntent`. See the [Scenograph engine plan](../../scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md#pinning-repeated-appearances)
-  for the optional Seiche binding and the distinction between an occurrence
-  pin and an inherited source pin. The old second-consumer gate was retired
+  with no third type named `ViewIntent`. See the [Scenograph engine plan](../../scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md)
+  for the optional Seiche binding, and the [occurrence pins plan](../../scenograph_docs/implementation_strategy/2026-12-21_occurrence_pins_plan.md#scope-and-precedence)
+  for the distinction between an occurrence pin and an inherited source pin. The old second-consumer gate was retired
   by [scene depth D5](2026-12-16_scene_depth_plan.md#decisions).
 - Temporary highlight, durable per-view visibility and graph-truth mutation are three layers; the
   default stack stays `GraphDefault < GraphViewOverride < SelectionOverride`, a higher layer winning
