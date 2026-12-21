@@ -670,6 +670,39 @@ The Graphshell resident can register the domain through
 [`DomainRegistration`](../../../host/ports/mere-resident/src/domain_registry.rs).
 Opening a bundled application still works without a resident or Git.
 
+#### Share an application revision
+
+Use [C7's export and admission rules](2026-12-14_command_surfaces_plan.md#c7-package-admission-and-lifecycle)
+and the retained-input checks in
+`mere/design_docs/mere_docs/implementation_strategy/2026-11-05_domain_adoption_plan.md`.
+Keep separate operations for inspecting, opening, forking and installing.
+Importing an edition does not select it for future launches. D10 keeps
+the installation pinned even when a newer edition is available.
+
+**Distribution proposal, pending a decision.** Give a portable application
+its own typed codicil root, distinct from the graph-selection payload.
+Freeze the reviewed source, definitions, reachable child revisions, assets,
+requirements and migrations. Keep sufficient source to open and fork the
+edition without its checkout. Opening is read-only. Forking gives the
+editable project a new identity and records its ancestry. A fork cannot
+inherit the original publisher's endorsement.
+
+Distinguish the content, the evidence of its origin, and what carries
+it. A definition can travel alone; an offline delivery can include
+compatible provider packages alongside it. Verify those packages through
+their own owners and check availability per target and entry. A bundled
+binary is not an admitted offer. Keep native installation and updates
+on established channels under [long runs D90](2026-11-28_long_runs_plan.md).
+The imported definition cannot replace the host or add a trusted source.
+
+**Acceptance.** From a fresh profile inspect without launching, open a
+fork without the original checkout, and compare its definitions. Reject
+a missing embedded program, changed asset, undisclosed extra member and
+an inadmissible startup request. A missing external provider leaves an
+explanation, not a corrupt archive. Replacing the provider must not restore
+an old grant. Activate the new edition explicitly. Fail a candidate
+upgrade and recover with the original edition and compatible overrides.
+
 **Joint check with W7.** Link one instance and pin another. Change an
 in-scope file externally without bumping the declared revision. Check
 manual and automatic reload, an invalid intermediate file, lost access,

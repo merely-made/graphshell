@@ -1,6 +1,8 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: plan, 2026-12-16.** D1 to D25 record the rulings. The contracts
+**Status: in progress, 2026-12-21.** D1 to D25 record the rulings.
+Incipit runs linear entries. C2, C7 and C8 describe the remaining
+application workflow and export work, including open proposals. The contracts
 and tests below describe work to build. A button, menu, shortcut, omnibar
 or mod should be able to invoke the same operation. A person can also
 choose [what an instrument shows and follows](#c1a-readings-and-context-bindings)
@@ -199,6 +201,13 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
   Links: area The stack · amends command-surfaces D4, command-surfaces D6 · summary Align C3 layers with SettingScope and house canonical wgpu-free KeyChord and interaction steps in hest
 
 ## Findings
+
+**2026-12-21.** [Incipit's application tests](../../../host/crates/incipit/src/application/tests.rs)
+exercise entry requirements, type and ticket checks, provider replacement
+and stopping on failure. The current `Entry.steps` and single pending
+ticket do not yet implement a conditional join or nested invocation.
+Turnstone's synthesis P7 and P12 test the difference between an admitted
+request, a displayed kept version and an acknowledged evidence binding.
 
 **2026-12-14.** Source paths below are relative to Graphshell unless prefixed
 by another repository. Toolkit paths start with `cambium/`.
@@ -651,6 +660,36 @@ proceed on lost authority or treat cancellation as a recoverable miss.
 | Host disconnects after consequential dispatch | Suspend that run for reconciliation. Neither a fallback nor a replay can determine whether the effect happened. |
 | Host provides an atomic group | Confine commit or abort to that declared transaction. A group spanning independent hosts cannot claim this by composition. |
 
+#### From an application binding to a result
+
+[Incipit](../../../host/crates/incipit/src/application.rs) currently reads
+a schema-1 entry as a list of role names, checks adjacent input and output
+kinds, then hands a step to its owner and waits for a matching ticket.
+Keep that source readable. Lower the list to one ordered path, with a
+distinct call site for each occurrence of a repeated role. An application
+entry binds an input and workspace to a program; menus, shortcuts and
+other permitted callers reference the same program with their own context.
+Keep the C8 definition separate from the instance and the compiled plan.
+
+**Proposed program vocabulary.** A program revision declares its input
+and result ports. Each call site has a stable ID, an operation or child
+reference, and versioned ports. A binding names its source (literal,
+prompt, context slot, program input or earlier output) and destination.
+Keep result wires distinct from ordering constraints on effects. A
+command's input type must match even on an alternate path. Resolve
+references and validate scope, bounds and all reachable paths before any
+effect. Report the exact call site and port when the connection fails.
+
+At invocation capture the chosen target, source revision and admission,
+not just the current focus. A prompt can outlive its context: recheck
+at dispatch. Send effects through their owners. Show ready, awaiting
+input, pending provider, succeeded, failed, refused, cancelled, stale or
+indeterminate per call site. An owner confirms its own result; show
+committed work even when a later call fails. Retry rechecks inputs and
+authority and creates a new attempt. Reconcile a possibly completed write
+before offering another. C4's bounded redacted history does not become
+a durable result cache or part of an application export.
+
 **Done when:** construct, name, reopen, edit and run a sequence from the UI
 with a typed result consumed by another step. Reject invalid wiring before
 side effects. Exercise delayed results, cancellation, refusal after a
@@ -1054,7 +1093,8 @@ exercise the equivalent adjustable control through the accessibility mirror.
 
 **D18, D19, D23 and D24.** Extend the existing mod manifest with typed
 references between contributions, and close `document-host`'s
-`undeclared_record` wildcard (`contributes.rs`) so `Action`, `Reading`,
+[`undeclared_record` permissive arms](../../../host/crates/script/document-host/src/mod_loader/loader/contributes.rs)
+so `Action`, `Reading`,
 `Widget`, `SlotProvider`, `CircuitNode` and `Theme` records fail activation
 with rollback unless declared in `[[contributes]]`. Use the
 [mod project](2026-11-25_mod_projects_plan.md) authoring loop for custom
@@ -1096,6 +1136,36 @@ review before applying an import.
 Carry definitions and links, not live readings, private subject identities,
 UxTree hashes, grants or executable authority. Resolve each slot again.
 An absent provider or refused capability leaves a repairable reference.
+
+**Application export uses the project, not the running session.**
+Resolve an explicit application root against one coherent source snapshot.
+Walk entry workspaces, commands, child programs, port schemas, defaults,
+styles, migrations and assets by typed references. Show what included each
+member and why a dependency remains external. Check declared scope and
+redistribution authority per member. Review exact versions or portable
+replacements for private collection inputs. Where the definition calls
+for a local source, preserve the typed slot, never the resolved local
+value. Block a required private dependency with its reference path rather
+than dropping it or substituting a live head.
+
+Review source text as well as compiled values. An unused declaration,
+a comment or a literal path in an otherwise eligible file can disclose
+private material. Require a reviewed portable source when the original
+cannot travel. Revalidate the resulting graph. Fail if inputs change
+under review. Keep the approved content identity distinct from an app ID,
+a revision label, optional Git provenance and the locator that supplied
+it. A modified working tree cannot be attributed to a clean commit.
+
+**Recipient.** Verify the content before trusting the supplied index.
+Reopen it with the ordinary reader and compare its resolved definitions
+to the reviewed selection. Show publisher evidence or its absence,
+changed requirements, unsupported targets, required roles, optional
+degradations and grants still needed. A valid historical release need
+not be the latest; a fetch location proves neither authorship nor currency.
+Inspection must still work without compatible providers. Choose local
+bindings and admit each operation through the existing host policy before
+activation. A pass through the project editor, Git, a carrier or an
+application import cannot turn data into a permission.
 
 **Done when:** an untrusted contribution cannot replace a host ID, claim
 a reserved surface, request undisclosed state, smuggle a second action into
@@ -1166,6 +1236,24 @@ reacquire its inputs and revalidate before resuming. Persist intent before a
 consequential dispatch and reconcile uncertainty on recovery. Parent and
 child receive only their own admitted scope. A circuit edit cannot change an
 already running version. A fresh version needs fresh checks.
+
+**Editor and reload proposal, pending a decision.** Use a list, a wiring
+view and TOML as projections of one versioned program. A simple list can
+become a branch without changing its command ID. Preserve stable call
+sites, explicit result cases, join inputs and child revision references
+when returning to the list. Represent branches as nested rows, not a
+flattened order that executes both arms. A conditional join takes a value
+from the selected arm. A join of independent requests waits for the named
+outcomes, including failures. Neither presentation order nor diagram
+geometry sets execution order.
+
+Pin each invocation to its complete program and child revisions.
+New calls use the newly activated revision. Let prior calls finish under
+their original bindings only while those bindings remain valid. Removing a
+provider or losing permission takes precedence over pinning. A changed
+generation cannot fulfill an old ticket, and an old completion cannot
+write into a replacement view. Reconcile outstanding external effects even
+when the view that requested them has gone away.
 
 **Spatial inputs and triggers (D16).** A feed publishes ordered records
 with a source revision, cursor and gap indication. Declare whether the
