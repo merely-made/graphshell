@@ -8,6 +8,8 @@ members = [
     "crates/hest",
     "crates/sceno",
     "crates/sceno-backdrops",
+    "crates/scenery",
+    "crates/sceneshifter",
     "crates/scenotime",
     "crates/script-wire",
     "crates/script-witgen",
