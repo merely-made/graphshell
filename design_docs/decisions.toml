@@ -524,6 +524,22 @@ area = "The stack"
 summary = "Align C3 layers with SettingScope and house canonical wgpu-free KeyChord and interaction steps in hest"
 amends = ["command-surfaces D4", "command-surfaces D6"]
 
+[decisions."command-surfaces D26"]
+title = "One workflow, multiple editors (Mark, 2026-12-21)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "List, wiring view and TOML edit one program and inspect the same run."
+draws_on = ["command-surfaces D2", "command-surfaces D3", "command-surfaces D17"]
+plans = ["command-surfaces"]
+
+[decisions."command-surfaces D27"]
+title = "A running invocation keeps its program revision (Mark, 2026-12-21)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md"
+area = "The stack"
+summary = "Keep program and child revisions fixed for a run while rechecking the original live bindings and permissions."
+draws_on = ["command-surfaces D15", "pane-workspace D10"]
+plans = ["command-surfaces"]
+
 [decisions."compositor-placement D1"]
 title = "Both motions (Mark, 2026-11-20)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-20_compositor_placement_plan.md"
@@ -2067,6 +2083,22 @@ source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_wo
 area = "The stack"
 summary = "Keep installations pinned and reload validated changes only in linked development sessions."
 draws_on = ["pane-workspace D5", "pane-workspace D6", "pane-workspace D7", "mere:domain-adoption D11", "mere:domain-adoption D12"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D11"]
+title = "Share an editable application codicil (Mark, 2026-12-21)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Distribute a reviewed application revision with editable sources, independent of its original checkout."
+draws_on = ["command-surfaces D26", "pane-workspace D5", "pane-workspace D7"]
+plans = ["pane-workspace"]
+
+[decisions."pane-workspace D12"]
+title = "Providers can accompany the application (Mark, 2026-12-21)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md"
+area = "The stack"
+summary = "Permit companion packages while keeping provider verification and native installation separate from the definition."
+draws_on = ["long-runs D90", "pane-workspace D6", "pane-workspace D11", "turnstone:release-hardening D3"]
 plans = ["pane-workspace"]
 
 [decisions."platform-qualification D1"]

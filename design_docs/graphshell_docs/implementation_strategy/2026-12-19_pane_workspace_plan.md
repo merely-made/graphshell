@@ -106,6 +106,23 @@ editing the running application.
 
   Links: area The stack · draws on pane-workspace D5, pane-workspace D6, pane-workspace D7, mere:domain-adoption D11, mere:domain-adoption D12 · plans pane-workspace W7, pane-workspace W8 · summary Keep installations pinned and reload validated changes only in linked development sessions.
 
+- **D11. Share an editable application codicil (Mark, 2026-12-21).**
+  Refines D5 and D7. “yeah, i agree with the recommendations on all four.”
+  On distribution: “An editable application codicil (Recommended). Include
+  the reviewed portable definition, workflows, assets, dependency
+  requirements and provenance. Open or fork it without the original
+  checkout.” The edition stays immutable; the fork is editable.
+
+  Links: area The stack · draws on pane-workspace D5, pane-workspace D7, command-surfaces D26 · plans pane-workspace W8 · summary Distribute a reviewed application revision with editable sources, independent of its original checkout.
+
+- **D12. Providers can accompany the application (Mark, 2026-12-21).**
+  Refines D6 and D11. Fourth accepted recommendation: “Allow a companion
+  bundle (Recommended). The definition names requirements. An offline
+  distribution can bring separately verified provider packages alongside
+  it. Native installs stay with platform tools.”
+
+  Links: area The stack · draws on pane-workspace D6, pane-workspace D11, long-runs D90, turnstone:release-hardening D3 · plans pane-workspace W7, pane-workspace W8 · summary Permit companion packages while keeping provider verification and native installation separate from the definition.
+
 ## Boundaries
 
 This work belongs in the **host** workspace. Extend the existing owners
@@ -130,11 +147,21 @@ there. Nesting a Workbench does not re-export a guest or delegate a grant.
 
 ### What a mod supplies
 
-Use the stack vocabulary in `mere/design_docs/TERMINOLOGY.md`, “In-product vocabulary”.
-A **pack** bundles data or scripts such as commands. A **mod** is the
-deeper extension unit, including native code compiled into a host and
-Wasm components. The loader also admits Lua packs. Its type names are
-not an application taxonomy.
+Distinguish the loader's **mod** from the user-facing terms in
+`mere/design_docs/TERMINOLOGY.md`. The loader manages a bundle's
+identity, requirements, activation and removal. A Lua command **pack**
+is a mod there: [command-packs D1](2026-11-24_command_packs_plan.md#decisions)
+uses a single `mod.toml` with command contributions. The interface calls
+data and script bundles packs and reserves mod for deeper extensions such
+as Wasm components. The requested capabilities still need separate review.
+
+The bundle is the unit of installation. A pane or command is something
+it contributes. A workflow can implement a command or stay private to an
+application. A pane recipe can use an existing renderer; a new renderer
+requires an actual provider. Distributing the recipe does not distribute
+a live pane, its subject or access to either. An application additionally
+declares entry points and what to assemble at launch. The codicil is a
+way to carry a revision, not a fourth kind of implementation.
 
 | Question | Where to look |
 | --- | --- |
@@ -487,14 +514,14 @@ update leaves the last working definition usable. A cold start without
 a valid definition reaches host recovery, not an invisible duplicate
 application.
 
-Resolve live offers again on use. Replacement retires the old generation's
+Resolve live offers again on use. Replacing a provider retires its old
 bindings, callbacks and subscriptions. Reject obsolete results and preserve
 drafts. Reloading the interface must not replay startup effects or apply a
 completed edit twice. Use existing migration and custody rules for the
 data being opened. Changes to definitions do not migrate domain data by
 implication.
 
-**Workflow dispatch (D4).** Use [C2](2026-12-14_command_surfaces_plan.md#c2-presets-composition-and-completion)
+**Workflow dispatch (D4, command-surfaces D26–D27).** Use [C2](2026-12-14_command_surfaces_plan.md#c2-presets-composition-and-completion)
 and [C8](2026-12-14_command_surfaces_plan.md#c8-nested-programs-and-their-spaces)
 for typed commands and programs. The runner selects an admitted offer,
 captures the target and invocation identity, and passes the request to
@@ -552,8 +579,12 @@ not transfer checkout authority.
 Prepare a candidate beside the current instance. Compare by stable IDs,
 preserve compatible pane identities, unsaved work and overrides, and
 explain incompatible bindings before switching. Activate the checked
-candidate together or keep the working instance. Retire superseded
-subscriptions. Scope Incipit's `Ticket` to its originating activation:
+candidate together or keep the working instance. Follow
+[command-surfaces D27](2026-12-14_command_surfaces_plan.md#c8-nested-programs-and-their-spaces):
+route new calls to the new definition. Retire superseded UI subscriptions
+but keep the completion path for an admitted earlier run while its original
+bindings remain valid. Unloading a provider invalidates that binding even
+if its program is pinned. Scope Incipit's `Ticket` to its originating activation:
 never reuse an invocation key across still-deliverable requests. Even a
 matching app ID, declared revision, step and provider generation cannot
 make a late reply valid in another instance. Keep completed effects visible
@@ -679,7 +710,7 @@ Keep separate operations for inspecting, opening, forking and installing.
 Importing an edition does not select it for future launches. D10 keeps
 the installation pinned even when a newer edition is available.
 
-**Distribution proposal, pending a decision.** Give a portable application
+**Application codicil and companion bundle (D11–D12).** Give a portable application
 its own typed codicil root, distinct from the graph-selection payload.
 Freeze the reviewed source, definitions, reachable child revisions, assets,
 requirements and migrations. Keep sufficient source to open and fork the

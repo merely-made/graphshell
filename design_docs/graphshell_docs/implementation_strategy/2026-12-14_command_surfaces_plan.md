@@ -1,8 +1,8 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: in progress, 2026-12-21.** D1 to D25 record the rulings.
+**Status: in progress, 2026-12-21.** D1 to D27 record the rulings.
 Incipit runs linear entries. C2, C7 and C8 describe the remaining
-application workflow and export work, including open proposals. The contracts
+application workflow and export work. The contracts
 and tests below describe work to build. A button, menu, shortcut, omnibar
 or mod should be able to invoke the same operation. A person can also
 choose [what an instrument shows and follows](#c1a-readings-and-context-bindings)
@@ -199,6 +199,22 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
   `winit`.
 
   Links: area The stack · amends command-surfaces D4, command-surfaces D6 · summary Align C3 layers with SettingScope and house canonical wgpu-free KeyChord and interaction steps in hest
+
+- **D26. One workflow, multiple editors (Mark, 2026-12-21).** Refines
+  D2, D3 and D17. “yeah, i agree with the recommendations on all four.”
+  On authoring: “One workflow, multiple editors (Recommended). Use a list
+  for simple chains, a wiring view for branching, joins and reusable
+  children, and TOML for either. Expose the same run in all three.”
+
+  Links: area The stack · draws on command-surfaces D2, command-surfaces D3, command-surfaces D17 · plans command-surfaces C2, command-surfaces C8 · summary List, wiring view and TOML edit one program and inspect the same run.
+
+- **D27. A running invocation keeps its program revision (Mark, 2026-12-21).**
+  Refines C8 and pane-workspace D10. Second of the four accepted
+  recommendations: “Pin each run to its original definition (Recommended).
+  New calls use the new version. Let old work finish only while its
+  original providers, targets and permissions remain valid.”
+
+  Links: area The stack · draws on command-surfaces D15, pane-workspace D10 · plans command-surfaces C8 · summary Keep program and child revisions fixed for a run while rechecking the original live bindings and permissions.
 
 ## Findings
 
@@ -1237,7 +1253,7 @@ consequential dispatch and reconcile uncertainty on recovery. Parent and
 child receive only their own admitted scope. A circuit edit cannot change an
 already running version. A fresh version needs fresh checks.
 
-**Editor and reload proposal, pending a decision.** Use a list, a wiring
+**Editors and linked reload (D26–D27).** Use a list, a wiring
 view and TOML as projections of one versioned program. A simple list can
 become a branch without changing its command ID. Preserve stable call
 sites, explicit result cases, join inputs and child revision references
@@ -1254,6 +1270,13 @@ provider or losing permission takes precedence over pinning. A changed
 generation cannot fulfill an old ticket, and an old completion cannot
 write into a replacement view. Reconcile outstanding external effects even
 when the view that requested them has gone away.
+
+**Check:** pause before a child call. Edit that child from TOML, inspect
+the changed branch in the list, then activate from the wiring view.
+The old call must still enter the original child; a new call uses the
+new child. Inspect both runs from all three views, including the original
+source location. Repeat with the original provider unloaded and with
+permission withdrawn. Neither run can borrow the other's completion.
 
 **Spatial inputs and triggers (D16).** A feed publishes ordered records
 with a source revision, cursor and gap indication. Declare whether the
