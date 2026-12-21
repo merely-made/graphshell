@@ -18,6 +18,8 @@ about scene layout. A host can put either one inside the other.
   conversion to paint. Cartography becomes the graph adapter. The first
   option would have left presentation in each host. Curation stays a small
   contract with its existing imports and wire format; its home changes.
+  Asked on 2026-12-21 whether curation moves with the family, given
+  cambium-split D2: “yes.”
 
   Links: area The stack · amends cambium-split D2, cambium-split D3 · summary Scenograph owns scene layout and presentation independently of Graphshell and Cambium
 
@@ -294,6 +296,37 @@ distinguishes Graphshell's contract and host roots. Both need checking,
 as do Cambium, Turnstone and its separate web root. That set is not a
 family-wide migration inventory. Check independent guests, source patches,
 fixtures and external consumers before retiring donor paths.
+
+**2026-12-21.** Checked which canvas sources name graph types. Of 262
+Rust files in Cartography, 81 (about 16,150 lines) import no `NodeKey`,
+`kernel`, `incipit`, `mere` or `petgraph` name. Some 60 of those use
+`super::*`, so the figure is an upper bound on what is free of the graph,
+not a list of what moves. The cut table above names donors for transforms,
+paint, bodies and labels. The engine's fitting, culling, gestures and view
+commands have these donors as well:
+
+| Existing code | Keyed on | Move or keep |
+| --- | --- | --- |
+| `canvas/camera_host.rs` (`CameraHost`, `FitHost`), `canvas/controls.rs` (`CanvasCommand`), `canvas/gestures.rs` | `CameraView` and a host trait. No graph type. | Move. `FitHost::physics_paused` belongs to the motion adapter. |
+| `canvas/cull.rs` | `PaintCmd` and a viewport rectangle | Move |
+| `canvas/framing.rs` | `impl Canvas` over portable points | Move the fitting of points; keep which nodes are visible or selected |
+| `canvas/input.rs`, `canvas/input/pointer.rs` | `impl Canvas`, `NodeKey`, URLs | Keep. Pointer state, rectangle selection and pick order move once they take an `ItemRef`. |
+| `canvas/node_tier/lod.rs` | `NodeKey` slots | Move the slot assigner, generic over the item key |
+| `minimap.rs` | `NodeKey` focus | Keep |
+
+Woodshed's Stage already imports `CameraHost`, `FitHost`, `CanvasCommand`,
+`FaceAlignment` and the wheel gestures from Cartography in
+`woodshed/crates/woodshed-views/src/stage/canvas_camera.rs`. It is a second
+caller of the shared view today and belongs in the one presentation path.
+Isocosm's cameras (`isometer/src/camera.rs`, `isometer-render/src/camera.rs`,
+`eponym-client/src/scene.rs`) are three-dimensional `glam` projections with
+clip slabs. They are a spatial renderer in the sense of the depth plan, not
+another copy of this view's camera.
+
+**2026-12-21.** `Canvas::strategy_extents` returns `(side, side)` per
+`NodeKey` (`canvas/strategy.rs`), confirming square extents and one
+representation per node. `canvas/frame/render_loop.rs` expects a
+“canvas Livery/Buckram node frame” after the bodies are placed.
 
 ## Progress
 
