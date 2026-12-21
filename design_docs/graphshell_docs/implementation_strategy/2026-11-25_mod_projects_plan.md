@@ -32,6 +32,12 @@ never into this plan (DOC_POLICY §8).
   never grants (D2, `graph-behaviors D3` to D5, `command-packs` D10).
 - The WIT is Graphshell's `graphshell-endpoint/wit/world.wit`; `script/wit/world.wit` is a copy
   `build.rs` materialises (Findings 1).
+- [Wasm components D3 to D6](2026-12-17_wasm_components_plan.md#decisions)
+  govern the follow-on work. A bare WASI command or handler can be a
+  provider without becoming an installed mod. Installation still uses the
+  loader. Check the actual component against its versioned world in both
+  paths. Regenerate project templates with that contract; refuse an
+  incompatible world with a rebuild diagnosis before activation.
 
 ## Phases
 
@@ -124,6 +130,12 @@ with rollback to that build. The host calls no model and holds no model key (D9)
 `parser` (bytes or text in, blocks and diagnostics out) and `viewer` (a graph or document in, a
 scene or lens contribution out) worlds in graphshell-endpoint's WIT, each with a fixture form like
 MP3's, packaged and installed through the same section (D10).
+
+The landed parser returns the D36 payload. Its next component contract
+uses the [W8 node tables](2026-12-17_wasm_components_plan.md#w8-carry-the-component-contract-through-the-stack).
+Retain the input and document limits, diagnostic cap and host-assigned
+address, provenance and trust. Check aggregate size and structure before
+constructing the document; reject cycles and out-of-range references.
 
 - Done when: a fixture parser and a fixture viewer pass their fixtures and install from the
   section, and a page of the parser's declared media type opens in Turnstone parsed by the mod
@@ -466,7 +478,8 @@ stated reason (D11).
   with 2. Analyze 1 more"). Offered: `EngineDocument` as a version byte and CBOR, with WIT
   diagnostics, capped, strictly decoded, address, provenance and trust overwritten by the host
   (recommended); `EngineDocument` as JSON; Djot text; Fleece blocks. Answer: "EngineDocument,
-  versioned CBOR (Recommended)". Outcome: refines D10.
+  versioned CBOR (Recommended)". Outcome: refines D10. Wasm components D6
+  amends the wire representation for the new world only.
 
   Links: area The stack · amends mod-projects D10 · plans mod-projects MP7 · summary A parser mod returns an EngineDocument as versioned CBOR, and the host fixes its address, provenance and trust.
 

@@ -170,6 +170,12 @@ a separately editable definition with the same provider requirements.
 Show which one a workspace uses. Copying a recipe differs from opening
 a second live pane and from forking a whole application.
 
+An [ordinary WASI command or HTTP handler](2026-12-17_wasm_components_plan.md#open-an-ordinary-component-in-a-pane)
+can supply a run directly (Wasm components D3). Bind a pane to the run
+as a source. Opening another view, changing its width or moving it
+between windows cannot repeat the invocation. A saved tool can name a
+component and input bindings without saving a running instance or authority.
+
 | Question | Where to look |
 | --- | --- |
 | What do I install or build in? | A pack or mod and its declared dependencies, implementation, compatibility and requested capabilities. |

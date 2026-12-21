@@ -185,13 +185,14 @@ the four-study composition and the [product checks](#adoption-and-acceptance-by-
 
 - **D24. WIT command contract and reading taint (Mark, 2026-12-16).** Refines D1, D10 and D15.
   “Add a Hest-aligned WIT command and reading interface (namespace:name, versioned CBOR payloads, offer/target token, typed result, and host-bound reading slots or taint checks that refuse passing private readings to ungranted external origins), retiring kebab-case action-envelope once app-core migrates (Recommended)”
-  Wasm participants, UI slot providers and C8 custom nodes share Hest's
-  operation naming, versioned CBOR payloads, target revision checks and
-  optional typed results. Private readings stay bound in host display slots
+  [Wasm components D6](2026-12-17_wasm_components_plan.md#decisions)
+  changes the payload choice to typed WIT. Wasm participants, UI slot
+  providers and C8 custom nodes share Hest's operation naming, target
+  revision checks and optional typed results. Private readings stay bound in host display slots
   or taint-checked tokens so a guest cannot exfiltrate them through
   external-effect URLs or arguments.
 
-  Links: area The stack · amends command-surfaces D1, command-surfaces D10, command-surfaces D15 · summary Replace kebab-case JSON action-envelope with a Hest-aligned CBOR WIT command and taint-checked reading contract
+  Links: area The stack · amends command-surfaces D1, command-surfaces D10, command-surfaces D15 · summary Replace kebab-case JSON action-envelope with a Hest-aligned WIT command and taint-checked reading contract
 
 - **D25. Settings scopes and wgpu-free input contract (Mark, 2026-12-16).** Refines D4 and D6.
   “Map C3's four editor layers directly onto surface-api SettingScope (Persona, Application, SessionDataspace for live view or ArtifactEntity for portable arrangement, Device) with SettingMovement rules, and put one canonical wgpu-free KeyChord and interaction-step vocabulary in hest (serde-only) below cambium (Recommended)”
@@ -422,8 +423,8 @@ claims that the four design studies ship.
   overflow clip stack, expecting each leaf to clip itself without validating
   balanced `PushClip` and `PopClip` pairs. In
   `crates/graphshell-endpoint/wit/world.wit`, `block-guest` and
-  `viewer-guest` already return 1 MiB-capped CBOR `sceno::Scene` regions and
-  `vector_sheet::VectorSheet` payloads from pure Wasm components.
+  `viewer-guest` now return typed scene and sheet values from pure Wasm
+  components (Wasm components W3). The earlier CBOR observation predates W3.
 - `host/crates/script/document-host/src/mod_loader/loader/contributes.rs`
   waves `ModExtensionRecord::{Action, IndexProvider, Lens, Theme, WasmRuntime}`
   through `undeclared_record` (`=> true`), allowing undeclared runtime
@@ -558,11 +559,15 @@ semantic reference only when the endpoint publishes a durable identity.
 Make the host boundary explicit: a reference is resolved against the live
 catalog, a target and an argument source to form a request. A request carries
 the host-issued target token, offer revision and run ID beside the Hest
-invocation; it is neither a grant nor a permanent handle. Under **D24**, Wasm
-participants, UI slot providers and C8 custom nodes use one Hest-aligned WIT
-command interface (`namespace:name`, versioned CBOR payloads, offer or target
-token and optional typed result), retiring `world.wit`'s kebab-case JSON
-`actions::action-envelope` once `app-core` migrates.
+invocation; it is neither a grant nor a permanent handle. Under **D24** as
+amended by [Wasm components D6](2026-12-17_wasm_components_plan.md#w8-carry-the-component-contract-through-the-stack),
+Wasm participants, UI slot providers and C8 custom nodes use a Hest-aligned
+WIT interface. Keep `namespace:name`, the versioned schema, offer or target
+token and optional typed result. Generate bindings for known schemas and
+validate dynamic WIT values against the current schema. Retire
+`actions::action-envelope` when `app-core` migrates. An ordinary WASI command
+exposes a program entry, not a Hest operation catalogue: the host binds
+its arguments, streams, exit and effects to declared workflow ports.
 
 The host checks identity, schema, target, revision, current grants, effect
 and confirmation at dispatch; it translates into existing typed actions.
@@ -1266,7 +1271,7 @@ nor a guest runtime to run built-in nodes.
 
 Give a custom node a versioned signature and a provider reference (`D23` and
 `D24`). Use the existing Lua bindings for their admitted purpose or a
-compatible component world over the Hest-aligned CBOR WIT interface.
+compatible component world over the Hest-aligned typed WIT interface.
 Check actual imports against the selected WASI profile
 ([W6 and W7](2026-12-17_wasm_components_plan.md#w6-know-what-a-component-actually-requires)).
 On pure UI and circuit worlds, virtualize clocks to the circuit or frame

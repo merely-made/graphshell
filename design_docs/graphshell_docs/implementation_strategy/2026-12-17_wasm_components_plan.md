@@ -41,6 +41,46 @@ their best effect."
 
   Links: area The stack · amends wasm-components D1 · draws on guest-runtime D12, pane-workspace D6, command-surfaces D28 · plans wasm-components W6, wasm-components W10 · summary Use Rust and WASI 0.3 for portable components and test the application platform against upstream and stack contracts
 
+Mark on D3 to D6, 2026-12-21: “yeah, i agree with the recommendations on
+all four.” The accepted options, in question order:
+
+- **D3. Ordinary WASI software is a provider (Mark, 2026-12-21).** Refines
+  D2. “Support both (Recommended). Run standard commands and HTTP handlers
+  as grant-bound providers, alongside Graphshell-specific components.”
+  A standard world is enough. The host supplies the pane and workflow
+  bindings. Installing a mod is a separate choice.
+
+  Links: area The stack · amends wasm-components D2 · draws on pane-workspace D3, pane-workspace D7 · plans wasm-components W7, wasm-components W9 · summary Accept standard WASI commands and HTTP handlers alongside application-specific component worlds
+
+- **D4. One component for each portable role (Mark, 2026-12-21).**
+  Refines D2. “One component per portable role (Recommended). Qualify the
+  same component on native and web. Allow explicitly target-specific roles.
+  Keep 0.2 compatibility while 0.3 qualifies.” Compare the original component
+  digest across hosts; generated browser bindings or local compiled caches
+  are derived artifacts. A different provider build cannot stand in for a
+  failing portable one.
+
+  Links: area The stack · amends wasm-components D2 · draws on command-surfaces D23, mod-projects D46, guest-runtime D12 · plans wasm-components W6, wasm-components W9, wasm-components W10 · summary Qualify the same portable component on native and web while retaining WASI 0.2 compatibility
+
+- **D5. Correct the version and rebuild incompatible worlds (Mark, 2026-12-21).**
+  Refines D1. “Version the corrected contract and rebuild (Recommended).
+  Keep working old worlds where compatible. Reject incompatible artifacts
+  before activation with an exact diagnosis and rebuild path.” Compare the
+  actual types used. Do not guess which `mere:script@0.1.0` contract a
+  producer meant or maintain two historical implementations under one name.
+
+  Links: area The stack · amends wasm-components D1 · draws on mod-projects D10 · plans wasm-components W6 · summary Version corrected WIT and diagnose incompatible components before activation without breaking unaffected worlds
+
+- **D6. Typed commands and document trees (Mark, 2026-12-21).** Refines D1,
+  command-surfaces D24 and mod-projects D36. “Use typed WIT for both
+  (Recommended). Generate operation bindings for known schemas, use checked
+  values for dynamic commands, and represent document trees as validated
+  node tables. Preserve signed or hashed bytes.” Changes the component
+  payload representation only. Keep the target, schema, effects, disclosure,
+  size limits and host ownership checks.
+
+  Links: area The stack · amends wasm-components D1, command-surfaces D24, mod-projects D36 · plans wasm-components W8, command-surfaces C1, mod-projects MP7 · summary Use generated and checked WIT command values and validated document node tables at component boundaries
+
 ## What travels
 
 The [application](2026-12-19_pane_workspace_plan.md) names a role and the
@@ -138,6 +178,13 @@ not a WIT world. Bind the provider's role to the checked artifact. Keep the
 binding and host generation with the offer; a replacement invalidates that
 offer. A workflow can depend on a role without knowing its implementation.
 
+Publish incompatible changes under a new WIT package version (D5). Generate
+or check templates and bindings from that release. For a mismatch, name
+the interface, required and found shapes and the matching SDK or rebuild
+action. Rebuild affected fixtures and providers. A prebuilt artifact
+without available source stays inspectable. Keep a compatible installed
+version running when a replacement fails.
+
 **Done when** every published world has a consumer and a rejecting control.
 Changing sync to async under the same name, mixing incompatible WASI imports,
 changing a resource's owner or dropping a required export fails before any
@@ -195,6 +242,19 @@ system interfaces.
 | `authority-guest`, `causal-authority-guest` | The owning source checks each proposed write, revision and causal context. A rendered view cannot increase authority. |
 | `projection-provider`, `projection-relay` | Match discovery, routed open, notices, resume, typed errors and close on WIT and native carriers. Preserve digest and signature bytes. |
 
+Under D6, generate bindings for known command schemas. Carry the operation
+and schema identity with checked WIT values for open-ended commands. Reject
+wrong types, bounds, unknown cases and stale targets before invoking the
+owner. A bridge to Hest's internal invocation is not a byte-oriented guest
+API. Keep the controls in [C1](2026-12-14_command_surfaces_plan.md#c1-definitions-providers-and-live-offers).
+
+Represent recursive parser output as ordered roots and typed node tables
+with child indices. Validate indices, node kinds, parentage, reachability,
+cycles, depth and total size before building the Inker tree. Test nested
+quotes, lists and inline content plus malformed and over-budget variants.
+Keep raw input bytes, diagnostics and host-assigned trust as in
+[MP7](2026-11-25_mod_projects_plan.md#mp7-parser-and-viewer-mods-gb6-p4).
+
 Take the mount through stdio and local `CarrierRequestBody::Open` with
 explicit version handling. Preserve the unrouted endpoint; an unknown route
 must not fall back to it. Check access at every mount. Keep a busy guest
@@ -228,7 +288,66 @@ authority, project drafts and persisted state. Genet renders documents,
 Scenograph scenes and Cambium the containing surfaces. Keep the device,
 window, credentials and unrestricted OS handles host-side.
 
+#### Open an ordinary component in a pane
+
+D3 gives the host enough information to make a view without a Graphshell
+project, an application definition supplied by the author or a mod manifest.
+Read one immutable snapshot. Validate its actual import and export types.
+Do not run a start function, `describe`, a help command or a sample HTTP
+request to discover what it is. Offer only matching roles, with an
+explanation for each unmet requirement. A library without an entry point
+can be inspected and bound to a compatible caller. A `.wasm` suffix by
+itself says nothing about how to launch it.
+
+| Matched world | What the host supplies |
+| --- | --- |
+| `wasi:cli/command` | Arguments as a list, selected environment entries, inputs and preopened directories with explicit rights. Run with stdin, separate stdout and stderr, status and Stop. A command need not ship a UI. |
+| `wasi:http/service` | A private request route to the exported handler. Show a response according to its media type: Genet for a page, a data view for JSON, a byte stream for a download. Provide request and response inspection even if there is no home page. |
+| `wasi:http/middleware` | Bind an admitted downstream handler to its imported handler. Show the chain and the request result. Explain a missing next handler instead of treating it as a standalone site. |
+| Graphshell world | Use the matching host: a viewer needs a compatible source, a parser needs input, a projection needs a session. Preserve the world-specific view or operation. |
+
+Use a distinct, isolated origin for a service preview, including its
+subresources. Keep the outer host's cookies, storage and privileged APIs
+out of it. Route relative requests back to that service. Check outbound
+access independently. Rendering a response neither binds a listening
+socket nor publishes a site. Browser navigation and intentional request
+submission are distinct from repainting the last response. A host unable
+to enforce the isolation must report the affected capability unavailable.
+
+For a command, standard streams carry bytes. Text, a terminal, a saved
+output and a workflow input are different consumers. Advertise a terminal
+only for a real terminal binding. Preserve binary bytes; rendering text
+does not authorize interpreting output as active content. Bound buffering,
+propagate backpressure to actual data sinks and expose truncation or gaps
+in a display. Keep stderr separate from the result. Exit, trap, refusal,
+cancellation and lost contact must not all look like end-of-file.
+
+**One run, several views.** Keep these identities separate:
+
+- Source: exact artifact digest, matched world and version. A saved recipe
+  names the source and input bindings, never live handles or grants.
+- Execution: the owning host's run ID and generation, selected entry,
+  admitted resources, streams and completion. For a service, correlate
+  each request separately. This does not require one Wasm instance per pane.
+- View: pane ID, source binding, selection and output cursor. Bind to the
+  run rather than just the file path. A move retains the binding; another
+  view gets its own cursor. Only one foreground writer owns interactive
+  stdin at a time. **New run** creates an independent invocation.
+
+Use [C1a and C2](2026-12-14_command_surfaces_plan.md#c1a-readings-and-context-bindings)
+for latest status, ordered stream events and one final workflow outcome.
+An admitted workflow can use the same provider with zero visible panes.
+A run result is not an implicit write to Mere. A binding can pass admitted
+output to a parser or another step. Committing parsed data is a separate
+operation checked by its owner. Reattaching after restore requires a live
+matching owner and current authority. Never repeat a launch, request or
+write to reconstruct a view. Resident work uses Servitor's gate.
+
 **Done when** a general host and branded Turnstone run the same definition.
+Exercise the same input component on both targets for each portable role
+(D4). Report a target-specific provider as such. Keep the P2 path working
+while P3 qualifies. Verify opening a bare standard component, attaching a
+second view and invoking the same provider in a workflow without a pane.
 Compare startup, command completion, edits and resulting data, including
 a suspended or revoked provider. Run installed, copied and linked definitions;
 an update cannot confer a grant, move a pin or redirect an active request.
@@ -261,6 +380,16 @@ outcome is a typed lapse, a released wait, no further write on that session
 and an unaffected second mount. Deliberately route the reply to the wrong
 mount and verify that the test fails even if the rendered scenes match.
 
+For standard providers, run the upstream CLI stream, terminal and HTTP
+service cases through the embedded host. Also perform one counted write,
+then resize, reparent, reveal, duplicate and restore the pane. Check at
+the destination that the count remains one. Check that an explicit second
+run has a new identity. Repeat with a counted HTTP request. Inspecting the
+artifact must leave the count at zero. Exercise a binary stdout stream,
+a closed reader, a stale stdin writer, an absent downstream handler and
+revocation mid-response. Verify the other run remains usable. A deliberately
+repeated write must fail the test even when the final display is identical.
+
 **Done when** every advertised combination has passing positive, negative
 and cleanup checks. List all unclaimed and unrun rows. A missing case,
 changed upstream inventory, unexpected pass or failure, corrupt reference
@@ -268,6 +397,15 @@ or false support claim must be detected. Compare independent expectations,
 not just two ports that share the same bug. Keep captures local.
 
 ## Findings
+
+- 2026-12-21: Turnstone's `src/app/mod_project_arms.rs` opens a viewer
+  project; `src/app/contributed_pane_arms/open_contributed_pane.rs` reveals
+  an existing pane by kind and source. `src/mod_viewer.rs` calls the pure
+  viewer again on width changes. Reuse the placement machinery, not that
+  execution trigger, for a command or service. Incipit's
+  [application runner](../../../host/crates/incipit/src/application.rs)
+  correlates a pending ticket with an outcome; a live stream and service
+  route still need an owner outside the pane.
 
 - 2026-12-21: [Rust's target](https://doc.rust-lang.org/rustc/platform-support/wasm32-wasip3.html)
   is available in the stable 1.100 distribution. The repository toolchain
@@ -356,20 +494,11 @@ not just two ports that share the same bug. Keep captures local.
 
 ## Open
 
-These are design choices, not approvals. W6 to W10 give the checks
-independent of which releases claim them.
-
-- Expose standard `wasi:cli/command`, `wasi:http/service` and
-  `wasi:http/middleware` as providers in their own right, or require a
-  stack world to expose a role? A service handler need not open a listener.
-- Does a portable role promise a single component across hosts, or
-  independently qualified artifacts? Determine the P2 compatibility
-  commitment alongside [command surfaces](2026-12-14_command_surfaces_plan.md) D23.
-- W3 to W5 changed `mere:script@0.1.0` in place. Decide between rebuilding
-  incompatible guests and maintaining explicit historical adapters.
-- Command surfaces D24 and mod projects D36 govern command and parser
-  payloads until amended. WIT can type the operations and a flat table
-  of document nodes. Dynamic commands still need schema validation.
+The four former questions are settled by D3 to D6. The pane design still
+needs the launch rule for a saved binding versus an unfamiliar file, the
+last-view policy for a live run, and the treatment of Preview 1 commands.
+These choices do not alter D7 of the pane workspace plan for opening an
+application definition or authorize replay on restore.
 
 ## Progress
 
