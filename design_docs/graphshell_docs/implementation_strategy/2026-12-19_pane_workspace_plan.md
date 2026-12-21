@@ -1,6 +1,6 @@
 # Graphshell applications and the pane workspace
 
-**Status: in progress, 2026-12-20.** W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0–W8 name capabilities and checks, not a build order.
+**Status: in progress, 2026-12-21.** Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0–W8 name capabilities and checks, not a build order.
 
 A pane gives a person somewhere to work on a subject. It can show a
 document, arrange other panes, project data, or bring in an application.
@@ -751,6 +751,13 @@ Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
   by itself provides the common workspace described here.
 
 ## Progress
+
+- 2026-12-21: W1. Platen's [outer pane workspace](../../../host/crates/platen/platen/src/panes.rs)
+  validates the host’s content kind and keeps pane payload, descriptor and view
+  state together across Cambium placement changes and transfers. It works
+  independently of the document renderer and Forme editor. The host still
+  validates its own descriptor schema. Nested child identity, mounting and
+  the cost check remain open.
 
 - 2026-12-20: W7 supports TOML application roots, typed linear programs, entry-specific required roles, optional tools with refusal reasons, version checks and completion tickets. Recheck provider generations before dispatch and on completion. Dynamic installation, project editing, non-linear workflows and last-good upgrade handling remain open.
 

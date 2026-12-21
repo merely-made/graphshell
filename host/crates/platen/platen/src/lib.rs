@@ -5,6 +5,8 @@ pub mod document_scene;
 
 pub mod accessibility;
 
+pub mod panes;
+
 pub mod workbench;
 
 #[cfg(feature = "workspace-editor")]

@@ -25,7 +25,7 @@ backstep = { workspace = true, optional = true }
 accesskit.workspace = true
 document-canvas = { workspace = true, optional = true }
 inker.workspace = true
-workbench.workspace = true
+workbench = { workspace = true, features = ["serde"] }
 incipit = { workspace = true, features = ["arrangement"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1"
