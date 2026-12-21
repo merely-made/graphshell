@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use guest_sandbox::Floor;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 use wasmtime::component::types::ComponentItem;
@@ -13,13 +14,23 @@ pub struct World {
     pub exports: Vec<String>,
 }
 
+const DOCUMENT_CORE: &str = "document-core";
+
 impl World {
     pub fn document_core() -> Self {
         Self {
-            name: "document-core".into(),
+            name: DOCUMENT_CORE.into(),
             exports: ["activate", "handle-event", "deactivate"]
                 .map(String::from)
                 .into(),
+        }
+    }
+
+    fn floor(&self) -> Floor {
+        if self.name == DOCUMENT_CORE {
+            Floor::Interactive
+        } else {
+            Floor::Pure
         }
     }
 
@@ -94,11 +105,12 @@ pub fn check(path: &Path, grant: &Grant, world: &World) -> Result<CheckReport, W
         path: path.display().to_string(),
     })?;
     let ty = component.component_type();
+    let floor = world.floor();
     let granted = grant.granted_names();
     let mut report = CheckReport::default();
     for (name, import) in ty.imports(&engine) {
         let name = unversioned(name).to_string();
-        let offered = guest_sandbox::offers(&name)
+        let offered = floor.offers(&name)
             || ALWAYS_LINKED.contains(&name.as_str())
             || types_alone(&engine, &import.ty);
         if !(offered || granted.contains(&name)) {

@@ -1,0 +1,291 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::task::{Context, Poll, Waker};
+use std::thread::{Builder, JoinHandle};
+
+use guest_sandbox::wasmtime::{self, Result};
+use tokio::io::{AsyncWrite, DuplexStream};
+use tokio::sync::watch;
+
+use crate::command::Pipes;
+use crate::{Binding, Budget, Command, Exit, Identity, Inputs};
+
+// Process-local live identities. Do not serialize these as launch instructions.
+static NEXT: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RunId(u64);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ViewId {
+    pub run: RunId,
+    view: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClosePolicy {
+    Ask,
+    Stop,
+    KeepLocal,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Close {
+    /// The view remains attached until the choice is resolved.
+    Choose,
+    Closed,
+    StopRequested,
+}
+
+#[derive(Debug, Clone)]
+pub struct Snapshot {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub exit: Option<Exit>,
+    /// The display must not imply output beyond either buffer was captured.
+    pub at_capacity: bool,
+}
+
+struct Run {
+    identity: Identity,
+    views: BTreeSet<ViewId>,
+    stop: watch::Sender<bool>,
+    stdin: Option<DuplexStream>,
+    writer: Option<ViewId>,
+    pipes: Pipes,
+    limit: usize,
+    worker: Option<JoinHandle<Exit>>,
+    exit: Option<Exit>,
+}
+
+impl Run {
+    fn collect(&mut self, block: bool) {
+        if (block || self.worker.as_ref().is_some_and(JoinHandle::is_finished))
+            && let Some(worker) = self.worker.take()
+        {
+            self.exit = Some(
+                worker
+                    .join()
+                    .unwrap_or_else(|_| Exit::Failed("command worker failed".into())),
+            );
+            self.stdin = None;
+            self.writer = None;
+        }
+    }
+
+    fn snapshot(&mut self, block: bool) -> Snapshot {
+        self.collect(block);
+        let stdout = self.pipes.out.contents().to_vec();
+        let stderr = self.pipes.err.contents().to_vec();
+        Snapshot {
+            at_capacity: stdout.len() == self.limit || stderr.len() == self.limit,
+            stdout,
+            stderr,
+            exit: self.exit.clone(),
+        }
+    }
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.stop.send_replace(true);
+    }
+}
+
+/// Owned by one local host authority. Panes carry only their live view IDs.
+/// A release of the book cancels its running commands; it never promotes them
+/// to resident jobs.
+#[derive(Default)]
+pub struct RunBook {
+    runs: BTreeMap<RunId, Run>,
+}
+
+impl RunBook {
+    /// Dispatch the already checked bytes on their own worker. The authority
+    /// callback must check the supplied resources against current host grants
+    /// (also for a saved binding). Neither an artifact nor its key grants access.
+    ///
+    /// # Errors
+    /// Refuses changed bindings, denied inputs, or a failed worker start.
+    pub fn launch(
+        &mut self,
+        command: Command,
+        binding: Binding,
+        inputs: Inputs,
+        budget: Budget,
+        authorize: impl FnOnce(&Identity, &Inputs) -> bool,
+    ) -> Result<RunId> {
+        let identity = command.identity().clone();
+        if Binding::for_inputs(&identity, &inputs) != binding {
+            wasmtime::bail!("component, adapter or inputs changed; inspect again");
+        }
+        if !authorize(&identity, &inputs) {
+            wasmtime::bail!("launch denied by the host");
+        }
+        if budget.transfer_bytes == 0 || inputs.stdin.len() > budget.transfer_bytes {
+            wasmtime::bail!("input exceeds the transfer budget");
+        }
+        if inputs.live_stdin && !inputs.stdin.is_empty() {
+            wasmtime::bail!("choose live or buffered stdin");
+        }
+        let id = RunId(NEXT.fetch_add(1, Ordering::Relaxed));
+        let (stop, signal) = watch::channel(false);
+        let limit = budget.transfer_bytes;
+        let pipes = Pipes::new(limit);
+        let io = pipes.clone();
+        let (stdin, reader) = if inputs.live_stdin {
+            let (write, read) = tokio::io::duplex(limit);
+            (Some(write), Some(read))
+        } else {
+            (None, None)
+        };
+        let worker = Builder::new().name("wasi-command".into()).spawn(move || {
+            command
+                .execute(inputs, budget, &io, reader, signal)
+                .unwrap_or_else(|e| Exit::Failed(format!("{e:#}")))
+        })?;
+        self.runs.insert(
+            id,
+            Run {
+                identity,
+                views: BTreeSet::new(),
+                stop,
+                stdin,
+                writer: None,
+                pipes,
+                limit,
+                worker: Some(worker),
+                exit: None,
+            },
+        );
+        Ok(id)
+    }
+
+    /// Runs remain discoverable even with zero attached panes.
+    pub fn runs(&self) -> impl Iterator<Item = (RunId, &Identity)> {
+        self.runs.iter().map(|(id, r)| (*id, &r.identity))
+    }
+
+    /// Attach, duplicate or restore a view, never executing the command.
+    /// A missing or no-longer-admitted source stays unbound.
+    pub fn attach(
+        &mut self,
+        id: RunId,
+        authorize: impl FnOnce(&Identity) -> bool,
+    ) -> Option<ViewId> {
+        let run = self.runs.get_mut(&id)?;
+        if !authorize(&run.identity) {
+            return None;
+        }
+        let view = ViewId {
+            run: id,
+            view: NEXT.fetch_add(1, Ordering::Relaxed),
+        };
+        run.views.insert(view);
+        Some(view)
+    }
+
+    /// Called on committed removal only, not on reparenting or hiding.
+    /// A response to Choose revalidates membership and liveness here.
+    pub fn close(&mut self, view: ViewId, policy: ClosePolicy) -> Option<Close> {
+        let run = self.runs.get_mut(&view.run)?;
+        if !run.views.contains(&view) {
+            return None;
+        }
+        run.collect(false);
+        let mut result = Close::Closed;
+        if run.views.len() == 1 && run.exit.is_none() && !*run.stop.borrow() {
+            match policy {
+                ClosePolicy::Ask => return Some(Close::Choose),
+                ClosePolicy::Stop => {
+                    run.stop.send_replace(true);
+                    result = Close::StopRequested;
+                },
+                ClosePolicy::KeepLocal => {},
+            }
+        }
+        run.views.remove(&view);
+        if run.writer == Some(view) {
+            run.writer = None;
+        }
+        Some(result)
+    }
+
+    /// Give this attached view exclusive ownership of the input stream.
+    pub fn focus_input(&mut self, view: ViewId) -> bool {
+        let Some(run) = self.runs.get_mut(&view.run) else {
+            return false;
+        };
+        run.collect(false);
+        if !run.views.contains(&view) || run.stdin.is_none() || *run.stop.borrow() {
+            return false;
+        }
+        run.writer = Some(view);
+        true
+    }
+
+    /// Try to forward raw bytes. Keep unsent bytes at the caller for a later attempt.
+    ///
+    /// # Errors
+    /// Reports stale writers, closed input and bounded backpressure (WouldBlock).
+    pub fn write(&mut self, view: ViewId, bytes: &[u8]) -> io::Result<usize> {
+        let run = self
+            .runs
+            .get_mut(&view.run)
+            .filter(|run| run.writer == Some(view) && !*run.stop.borrow())
+            .ok_or(io::ErrorKind::PermissionDenied)?;
+        let pipe = run.stdin.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
+        match Pin::new(pipe).poll_write(&mut Context::from_waker(Waker::noop()), bytes) {
+            Poll::Ready(result) => result,
+            Poll::Pending => Err(io::ErrorKind::WouldBlock.into()),
+        }
+    }
+
+    /// Deliver EOF. Detaching a view only releases its writer; it is not EOF.
+    pub fn end_input(&mut self, view: ViewId) -> bool {
+        let Some(run) = self.runs.get_mut(&view.run) else {
+            return false;
+        };
+        if run.writer != Some(view) {
+            return false;
+        }
+        run.writer = None;
+        run.stdin.take().is_some()
+    }
+
+    /// Non-blocking except for copying the bounded output and collecting an
+    /// already finished worker. A stale or detached view cannot read it.
+    pub fn read(&mut self, view: ViewId) -> Option<Snapshot> {
+        let run = self.runs.get_mut(&view.run)?;
+        run.views.contains(&view).then(|| run.snapshot(false))
+    }
+
+    /// Request cancellation. Only the worker can confirm a terminal outcome.
+    pub fn stop(&mut self, id: RunId) -> bool {
+        let Some(run) = self.runs.get_mut(&id) else {
+            return false;
+        };
+        run.collect(false);
+        run.exit.is_none() && !run.stop.send_replace(true)
+    }
+
+    /// Join a workflow command outside the UI thread.
+    pub fn wait(&mut self, id: RunId) -> Option<Snapshot> {
+        self.runs.get_mut(&id).map(|run| run.snapshot(true))
+    }
+
+    /// Release retained output only after completion and the last detach.
+    pub fn forget(&mut self, id: RunId) -> bool {
+        let Some(run) = self.runs.get_mut(&id) else {
+            return false;
+        };
+        run.collect(false);
+        if !run.views.is_empty() || run.exit.is_none() {
+            return false;
+        }
+        self.runs.remove(&id);
+        true
+    }
+}

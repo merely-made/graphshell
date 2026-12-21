@@ -1,0 +1,20 @@
+[package]
+name = "wasi-artifact"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+blake3.workspace = true
+semver = "1"
+wasi-preview1-component-adapter-provider = "51"
+wasmparser = "0.263"
+wit-component = "0.263"
+
+[dev-dependencies]
+wat = "1"
+
+[lints]
+workspace = true

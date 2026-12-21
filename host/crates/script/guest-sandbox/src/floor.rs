@@ -21,7 +21,7 @@ pub enum Floor {
     Interactive,
 }
 
-const FLOOR: &[&str] = &[
+const COMMON: &[&str] = &[
     "wasi:cli/environment",
     "wasi:cli/exit",
     "wasi:cli/stderr",
@@ -41,12 +41,13 @@ const FLOOR: &[&str] = &[
     "wasi:io/streams",
     "wasi:random/insecure",
     "wasi:random/insecure-seed",
-    "wasi:random/random",
 ];
 
-#[must_use]
-pub fn offers(name: &str) -> bool {
-    FLOOR.contains(&name)
+impl Floor {
+    #[must_use]
+    pub fn offers(self, name: &str) -> bool {
+        COMMON.contains(&name) || (self == Self::Interactive && name == "wasi:random/random")
+    }
 }
 
 struct Io;
@@ -65,9 +66,11 @@ pub fn link_wasi<T: Send + 'static>(
     wall_clock::add_to_linker::<_, WasiClocks>(l, |g| g.clocks())?;
     match floor {
         Floor::Pure => monotonic_clock::add_to_linker::<_, TickClock>(l, |g| g.tick_clock())?,
-        Floor::Interactive => monotonic_clock::add_to_linker::<_, WasiClocks>(l, |g| g.clocks())?,
+        Floor::Interactive => {
+            monotonic_clock::add_to_linker::<_, WasiClocks>(l, |g| g.clocks())?;
+            random::random::add_to_linker::<_, WasiRandom>(l, |g| g.random())?;
+        },
     }
-    random::random::add_to_linker::<_, WasiRandom>(l, |g| g.random())?;
     random::insecure::add_to_linker::<_, WasiRandom>(l, |g| g.random())?;
     random::insecure_seed::add_to_linker::<_, WasiRandom>(l, |g| g.random())?;
     filesystem::preopens::add_to_linker::<_, WasiFilesystem>(l, |g| g.filesystem())?;
@@ -176,7 +179,6 @@ pub(crate) fn context(floor: Floor, clock: &TickClock, seed: u64) -> WasiCtx {
         builder
             .wall_clock(clock.clone())
             .monotonic_clock(clock.clone())
-            .secure_random(Seeded(seed))
             .insecure_random(Seeded(seed.wrapping_add(1)))
             .insecure_random_seed(u128::from(seed.wrapping_add(2)));
     }

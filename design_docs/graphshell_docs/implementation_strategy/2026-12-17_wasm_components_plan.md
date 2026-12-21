@@ -1,8 +1,9 @@
 # Wasm components: use what the component model gives us
 
-**Status: in progress, 2026-12-21.** W1 to W5 landed. W6 to W10 describe
-the remaining work for WASI 0.3 and application conformance. Async WIT
-on the current WASI 0.2 host does not establish 0.3 support.
+**Status: in progress, 2026-12-21.** W1 to W5 landed. W6, W7, W9 and W10
+now include a [native WASI command host and run controller](../../../host/crates/script/wasi-host/README.md).
+Project and mod integration, HTTP execution, visible application panes,
+browser execution and broader conformance remain open.
 
 Mark, 2026-12-17: "we're not making full use of webassembly, wasi, wit, wasm
 component model… you keep dipping your toes in with dependencies then making
@@ -457,6 +458,17 @@ not just two ports that share the same bug. Keep captures local.
 
 ## Findings
 
+- 2026-12-21: The [upstream Rust P3 programs](https://github.com/WebAssembly/wasi-testsuite/tree/prod/testsuite-base/tests/rust/testsuite/wasm32-wasip3)
+  can import 0.2 and 0.3 and export **both** command entries.
+  `wasi-artifact/src/interface.rs` selects 0.3 for this pair.
+  `wasi-host/src/command.rs` links both sets of imports and checks the
+  selected export without instantiation. A failed check or run does not
+  cause a second call through the compatibility export. The upstream
+  flush case reads a prompt before sending input, which requires live pipes.
+- 2026-12-21: The [Preview 1 adapter](https://github.com/bytecodealliance/wasmtime/blob/release-51.0.0/crates/wasi-preview1-component-adapter/src/lib.rs#L2216-L2225)
+  lowers nonzero `proc_exit` to failure. `wasi-host/tests/rust_commands.rs`
+  distinguishes that result from a numeric exit via `exit-with-code`.
+
 - 2026-12-21: `InstallRecord::verify_component` in
   [wasm_admission.rs](../../../host/crates/script/document-host/src/mod_loader/loader/wasm_admission.rs)
   skips hash comparison in development mode. Its success alone cannot
@@ -488,12 +500,14 @@ not just two ports that share the same bug. Keep captures local.
   `projection-session` lacks `mounts`, the two mount arguments and async
   `wait-notice` under the same `mere:script@0.1.0`. The document starter
   need not import that interface, so a starter build alone misses drift.
-- 2026-12-21: `guest-sandbox/src/floor.rs` seeds the **secure** source too.
-  `tests/sandbox.rs` asserts repeatability using that import. Both
+- 2026-12-21: `guest-sandbox/src/floor.rs` previously seeded the **secure**
+  source too. Both
   [WASI 0.2](https://github.com/WebAssembly/wasi-random/blob/v0.2.0/wit/random.wit)
   and [0.3](https://github.com/WebAssembly/WASI/blob/main/proposals/random/wit/random.wit)
   require deterministic hosts to omit it. D23's replay requirement applies
-  to nonsecure randomness. Correct the offer, linkage and test together.
+  to nonsecure randomness. `Floor::offers`, linkage and document-host
+  preflight now distinguish the two profiles. `tests/sandbox.rs` checks
+  pure refusal, repeatable insecure draws and the interactive secure source.
 - 2026-12-21: `app-host/src/lib.rs` still takes strings in `ActionSink`.
   Command surfaces D24 is planned. `mod-host/src/parser.rs` decodes the
   versioned document and resets address, provenance and trust. In the
@@ -613,3 +627,10 @@ not just two ports that share the same bug. Keep captures local.
   Linux (`scenarios/mod_projects_network.scn`): a fetched heading reached an open
   page, a redirect to an unnamed site was refused, and the settings pane opened
   while a slow site was still answering.
+- 2026-12-21: W6/W7 (partial). `wasi-artifact` inspects components and derives
+  Preview 1 commands without Wasmtime. `wasi-host` checks and runs native
+  0.2 and 0.3 commands. The pure sandbox omits secure random.
+- 2026-12-21: W9/W10 (partial). `graphshell-wasi` exposes inspection, explicit
+  launch and saved binding checks. `RunBook` owns local runs, stream access,
+  view attachment and last-close handling. Rust command tests and selected
+  upstream cases exercise the embedded provider, not a graphical application.

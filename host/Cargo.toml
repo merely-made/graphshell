@@ -25,6 +25,8 @@ members = [
     "crates/script/guest-sandbox",
     "crates/script/mod-host",
     "crates/script/mod-targets",
+    "crates/script/wasi-artifact",
+    "crates/script/wasi-host",
     "crates/system/djinn-testkit",
     "crates/system/fetch",
     "crates/system/fetch/ipfs",
@@ -190,6 +192,7 @@ block-adapter = { version = "0.0.1", path = "crates/script/block-adapter", defau
 authority-host = { version = "0.0.1", path = "crates/script/authority-host" }
 guest-build = { version = "0.0.1", path = "crates/script/guest-build" }
 guest-sandbox = { version = "0.0.1", path = "crates/script/guest-sandbox" }
+wasi-artifact = { version = "0.0.1", path = "crates/script/wasi-artifact" }
 vector-sheet = { version = "0.0.1", path = "../crates/vector-sheet" }
 script-witgen = { version = "0.0.1", path = "../crates/script-witgen" }
 settings-wit = { version = "0.0.1", path = "crates/system/settings-wit" }
@@ -273,6 +276,7 @@ webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" 
 rust-ipns = { git = "https://github.com/dariusc93/rust-ipfs", branch = "libp2p-next" }
 dirs-sys = { git = "https://github.com/mark-ik/dirs-sys-rs", branch = "mark-ik/0.5" }
 # house patches --from https://github.com/merely-made/mere.git
+# Written by `house patches` (eidetic, crates/house) from the upstream's [patch.crates-io]; `house patches --check` fails when they drift.
 oxjsonld = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 oxrdf = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 oxrdfio = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }

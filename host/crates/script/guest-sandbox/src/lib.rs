@@ -22,7 +22,7 @@ pub use budget::Budget;
 pub use engine::{
     MAX_COMPONENT_BYTES, WATCHDOG_TICK, Watchdog, compile, engine_config, guarded_engine, watchdog,
 };
-pub use floor::{Floor, link_wasi, offers};
+pub use floor::{Floor, link_wasi};
 pub use guest::{Guest, GuestStore, link_caps, link_log};
 pub use wait::{Waits, block_on, pause};
 pub use wasmtime;
