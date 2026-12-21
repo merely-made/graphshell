@@ -1,9 +1,13 @@
 use std::collections::HashMap;
 
 use crate::forme::MemberId;
-use crate::forme::member::Lifecycle;
-use crate::forme::nav::NavAction;
-use crate::forme::tree::GraphTree;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lifecycle {
+    Active,
+    Warm,
+    Cold,
+}
 
 pub type Origin = String;
 
@@ -46,7 +50,7 @@ impl<N: MemberId> OriginSummary<N> {
 
 #[derive(Clone, Debug)]
 pub struct PolicyEvaluation<N: MemberId> {
-    pub recommended_demotions: Vec<NavAction<N>>,
+    pub recommended_demotions: Vec<N>,
 
     pub origin_summaries: Vec<OriginSummary<N>>,
 
@@ -56,12 +60,12 @@ pub struct PolicyEvaluation<N: MemberId> {
 }
 
 pub fn group_by_origin<N: MemberId>(
-    tree: &GraphTree<N>,
+    presentations: &[(N, Lifecycle)],
     origin_of: &dyn Fn(&N) -> Origin,
 ) -> Vec<OriginSummary<N>> {
     let mut groups: HashMap<Origin, OriginSummary<N>> = HashMap::new();
 
-    for (member, entry) in tree.members() {
+    for (member, entry) in presentations.iter() {
         let origin = origin_of(member);
         let summary = groups
             .entry(origin.clone())
@@ -71,7 +75,7 @@ pub fn group_by_origin<N: MemberId>(
                 warm_members: Vec::new(),
                 cold_members: Vec::new(),
             });
-        match entry.lifecycle {
+        match entry {
             Lifecycle::Active => summary.active_members.push(member.clone()),
             Lifecycle::Warm => summary.warm_members.push(member.clone()),
             Lifecycle::Cold => summary.cold_members.push(member.clone()),
@@ -84,14 +88,14 @@ pub fn group_by_origin<N: MemberId>(
 }
 
 pub fn evaluate<N: MemberId>(
-    tree: &GraphTree<N>,
+    presentations: &[(N, Lifecycle)],
     policy: &PressurePolicy,
     origin_of: &dyn Fn(&N) -> Origin,
     last_touched: &dyn Fn(&N) -> u64,
 ) -> PolicyEvaluation<N> {
-    let summaries = group_by_origin(tree, origin_of);
+    let summaries = group_by_origin(presentations, origin_of);
 
-    let mut demotions: Vec<NavAction<N>> = Vec::new();
+    let mut demotions: Vec<N> = Vec::new();
     let mut over_budget_origins: Vec<Origin> = Vec::new();
 
     for summary in &summaries {
@@ -108,7 +112,7 @@ pub fn evaluate<N: MemberId>(
             candidates.sort_by_key(|m| last_touched(m));
 
             for member in candidates.into_iter().take(excess) {
-                demotions.push(NavAction::SetLifecycle(member, Lifecycle::Cold));
+                demotions.push(member);
             }
         }
     }
@@ -128,10 +132,7 @@ pub fn evaluate<N: MemberId>(
                     continue;
                 }
                 for member in &summary.warm_members {
-                    let already_slated = demotions
-                        .iter()
-                        .any(|d| matches!(d, NavAction::SetLifecycle(m, _) if m == member));
-                    if !already_slated {
+                    if !demotions.contains(member) {
                         global_candidates.push((member.clone(), last_touched(member)));
                     }
                 }
@@ -139,7 +140,7 @@ pub fn evaluate<N: MemberId>(
             global_candidates.sort_by_key(|(_, t)| *t);
 
             for (member, _) in global_candidates.into_iter().take(global_excess) {
-                demotions.push(NavAction::SetLifecycle(member, Lifecycle::Cold));
+                demotions.push(member);
             }
         }
     }
@@ -153,23 +154,22 @@ pub fn evaluate<N: MemberId>(
 }
 
 pub fn cold_sweep_origin<N: MemberId>(
-    tree: &GraphTree<N>,
+    presentations: &[(N, Lifecycle)],
     origin_of: &dyn Fn(&N) -> Origin,
     target_origin: &str,
-) -> Vec<NavAction<N>> {
-    tree.members()
-        .filter(|(member, entry)| {
-            entry.lifecycle != Lifecycle::Cold && origin_of(member) == target_origin
-        })
-        .map(|(member, _)| NavAction::SetLifecycle(member.clone(), Lifecycle::Cold))
+) -> Vec<N> {
+    presentations
+        .iter()
+        .filter(|(member, entry)| *entry != Lifecycle::Cold && origin_of(member) == target_origin)
+        .map(|(member, _)| member.clone())
         .collect()
 }
 
 pub fn warm_pressure_by_origin<N: MemberId>(
-    tree: &GraphTree<N>,
+    presentations: &[(N, Lifecycle)],
     origin_of: &dyn Fn(&N) -> Origin,
 ) -> Vec<(Origin, usize)> {
-    let summaries = group_by_origin(tree, origin_of);
+    let summaries = group_by_origin(presentations, origin_of);
     summaries
         .into_iter()
         .map(|s| {
@@ -182,9 +182,6 @@ pub fn warm_pressure_by_origin<N: MemberId>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::forme::layout::LayoutMode;
-    use crate::forme::lens::ProjectionLens;
-    use crate::forme::member::Provenance;
 
     fn origin_for_test(member: &u64) -> Origin {
         match member {
@@ -194,26 +191,14 @@ mod tests {
         }
     }
 
-    fn build_tree(members: &[(u64, Lifecycle)]) -> GraphTree<u64> {
-        let mut tree = GraphTree::new(LayoutMode::TreeStyleTabs, ProjectionLens::Traversal);
-        for &(id, lifecycle) in members {
-            tree.apply(NavAction::Attach {
-                member: id,
-                provenance: Provenance::Anchor,
-            });
-            tree.apply(NavAction::SetLifecycle(id, lifecycle));
-        }
-        tree
-    }
-
     #[test]
     fn group_by_origin_separates_correctly() {
-        let tree = build_tree(&[
+        let presentations = [
             (1, Lifecycle::Active),
             (2, Lifecycle::Warm),
             (6, Lifecycle::Cold),
-        ]);
-        let groups = group_by_origin(&tree, &origin_for_test);
+        ];
+        let groups = group_by_origin(&presentations, &origin_for_test);
         assert_eq!(groups.len(), 2);
 
         let example = groups.iter().find(|g| g.origin == "example.com").unwrap();
@@ -227,13 +212,13 @@ mod tests {
 
     #[test]
     fn per_origin_budget_enforced() {
-        let tree = build_tree(&[
+        let presentations = [
             (1, Lifecycle::Warm),
             (2, Lifecycle::Warm),
             (3, Lifecycle::Warm),
             (4, Lifecycle::Warm),
             (5, Lifecycle::Warm),
-        ]);
+        ];
         let policy = PressurePolicy {
             global_warm_budget: 100,
             per_origin_warm_budget: 3,
@@ -241,7 +226,7 @@ mod tests {
         };
         let last_touched = |m: &u64| *m;
 
-        let eval = evaluate(&tree, &policy, &origin_for_test, &last_touched);
+        let eval = evaluate(&presentations, &policy, &origin_for_test, &last_touched);
 
         assert_eq!(eval.recommended_demotions.len(), 2);
         assert!(
@@ -249,27 +234,20 @@ mod tests {
                 .contains(&"example.com".to_string())
         );
 
-        let demoted: Vec<u64> = eval
-            .recommended_demotions
-            .iter()
-            .filter_map(|a| match a {
-                NavAction::SetLifecycle(m, Lifecycle::Cold) => Some(*m),
-                _ => None,
-            })
-            .collect();
+        let demoted = eval.recommended_demotions;
         assert!(demoted.contains(&1));
         assert!(demoted.contains(&2));
     }
 
     #[test]
     fn exempt_origins_are_preserved() {
-        let tree = build_tree(&[
+        let presentations = [
             (1, Lifecycle::Warm),
             (2, Lifecycle::Warm),
             (3, Lifecycle::Warm),
             (4, Lifecycle::Warm),
             (5, Lifecycle::Warm),
-        ]);
+        ];
         let policy = PressurePolicy {
             global_warm_budget: 100,
             per_origin_warm_budget: 2,
@@ -277,20 +255,20 @@ mod tests {
         };
         let last_touched = |m: &u64| *m;
 
-        let eval = evaluate(&tree, &policy, &origin_for_test, &last_touched);
+        let eval = evaluate(&presentations, &policy, &origin_for_test, &last_touched);
         assert!(eval.recommended_demotions.is_empty());
     }
 
     #[test]
     fn global_budget_triggers_cross_origin_demotion() {
-        let tree = build_tree(&[
+        let presentations = [
             (1, Lifecycle::Warm),
             (2, Lifecycle::Warm),
             (3, Lifecycle::Warm),
             (6, Lifecycle::Warm),
             (7, Lifecycle::Warm),
             (8, Lifecycle::Warm),
-        ]);
+        ];
         let policy = PressurePolicy {
             global_warm_budget: 4,
             per_origin_warm_budget: 10,
@@ -298,29 +276,22 @@ mod tests {
         };
         let last_touched = |m: &u64| *m;
 
-        let eval = evaluate(&tree, &policy, &origin_for_test, &last_touched);
+        let eval = evaluate(&presentations, &policy, &origin_for_test, &last_touched);
         assert!(eval.global_budget_exceeded);
         assert_eq!(eval.recommended_demotions.len(), 2);
 
-        let demoted: Vec<u64> = eval
-            .recommended_demotions
-            .iter()
-            .filter_map(|a| match a {
-                NavAction::SetLifecycle(m, Lifecycle::Cold) => Some(*m),
-                _ => None,
-            })
-            .collect();
+        let demoted = eval.recommended_demotions;
         assert!(demoted.contains(&1));
         assert!(demoted.contains(&2));
     }
 
     #[test]
     fn active_members_not_demoted_by_per_origin() {
-        let tree = build_tree(&[
+        let presentations = [
             (1, Lifecycle::Active),
             (2, Lifecycle::Active),
             (3, Lifecycle::Active),
-        ]);
+        ];
         let policy = PressurePolicy {
             global_warm_budget: 100,
             per_origin_warm_budget: 2,
@@ -328,28 +299,22 @@ mod tests {
         };
         let last_touched = |m: &u64| *m;
 
-        let eval = evaluate(&tree, &policy, &origin_for_test, &last_touched);
+        let eval = evaluate(&presentations, &policy, &origin_for_test, &last_touched);
         assert!(eval.recommended_demotions.is_empty());
     }
 
     #[test]
     fn cold_sweep_origin_works() {
-        let tree = build_tree(&[
+        let presentations = [
             (1, Lifecycle::Active),
             (2, Lifecycle::Warm),
             (3, Lifecycle::Cold),
             (6, Lifecycle::Active),
-        ]);
-        let actions = cold_sweep_origin(&tree, &origin_for_test, "example.com");
+        ];
+        let actions = cold_sweep_origin(&presentations, &origin_for_test, "example.com");
         assert_eq!(actions.len(), 2);
 
-        let swept: Vec<u64> = actions
-            .iter()
-            .filter_map(|a| match a {
-                NavAction::SetLifecycle(m, Lifecycle::Cold) => Some(*m),
-                _ => None,
-            })
-            .collect();
+        let swept = actions;
         assert!(swept.contains(&1));
         assert!(swept.contains(&2));
         assert!(!swept.contains(&6));

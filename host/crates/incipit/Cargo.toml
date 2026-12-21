@@ -16,7 +16,7 @@ path = "src/lib.rs"
 [features]
 default = []
 application = ["dep:toml"]
-arrangement = ["dep:serde_json", "dep:taffy", "dep:petgraph"]
+arrangement = ["dep:serde_json", "dep:petgraph"]
 arrangement-store = ["arrangement"]
 view = ["dep:serde_json", "dep:sceno", "dep:hest", "dep:muniment", "dep:mere"]
 graph = ["arrangement", "dep:kernel", "dep:mere"]
@@ -33,14 +33,12 @@ mere = { workspace = true, optional = true }
 sceno = { workspace = true, optional = true }
 hest = { workspace = true, optional = true }
 muniment = { workspace = true, optional = true }
-taffy = { version = "0.16", optional = true }
 petgraph = { version = "0.8", features = ["serde-1"], optional = true }
 
 [dev-dependencies]
 kernel = { workspace = true, features = ["fixtures"] }
 mere.workspace = true
 serde_json = "1"
-proptest = "1.11"
 
 [lints]
 workspace = true

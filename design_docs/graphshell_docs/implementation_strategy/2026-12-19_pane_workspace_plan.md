@@ -205,6 +205,21 @@ copy of a reducer in the default assembly fails this target.
 
 ### W1. Pane identity, composition and placement
 
+**2026-12-20, Turnstone synthesis D59 and D63.** Incipit no longer keeps
+a parallel `GraphTree` or its layout and navigation projections. Keep
+the outline (`TreeTopology`, `derive_topology`, `ProjectionLens`), saved
+arrangements and subgraph references. The resident graph owns its
+`SessionSubgraphs` index. Incipit's independent `forme::pressure` policy
+accepts presentation IDs and lifecycle states. Per-origin limits precede
+the global limit. Only idle warm presentations are candidates for budget
+demotion. An explicit origin sweep is a separate operation. This is a
+recommendation to the owner, not authority to dispose a producer.
+
+Graphshell owns the shared pane shell for inline focus, scroll, cursor,
+layout and mount; Cambium supplies the retained runner and host callbacks.
+A cached viewport size must not suppress owner updates at the same size.
+
+
 Separate the definition of a kind from the application's registration.
 Retain source shape, configuration and view schemas, multiplicity,
 capabilities, persistence and placement policy. Keep renderer factories
