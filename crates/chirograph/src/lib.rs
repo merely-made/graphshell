@@ -23,6 +23,7 @@ pub use scenotime::{EngineRevision, Revision, SceneDiff, SceneEpoch, SceneSnapsh
 
 pub mod envelope;
 pub use envelope::{Envelope, EnvelopeError, EnvelopeIdentity, EnvelopeKind, Enveloped, Keyframe};
+pub mod shelfmark;
 pub mod wire;
 
 mod capture;

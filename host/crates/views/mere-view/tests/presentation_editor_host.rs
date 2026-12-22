@@ -5,10 +5,8 @@ use mere_view::{
     MereViewElement,
     presentation_editor::{self, Effect, PresentationEditor, Snapshot},
 };
-use scenograph::presentation::{
-    PrimitiveKind,
-    editor::{RuleWorkspace, SaveKind, SavedState},
-};
+use projection_editor::rules::{RuleWorkspace, SaveKind, SavedState};
+use scenograph::presentation::PrimitiveKind;
 use taproot::Selector;
 
 struct Host {

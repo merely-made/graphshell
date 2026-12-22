@@ -51,7 +51,8 @@ uxtree = { workspace = true, optional = true }
 
 [dev-dependencies]
 pandect.workspace = true
-scenograph = { workspace = true, features = ["editor"] }
+scenograph.workspace = true
+projection-editor.workspace = true
 cartography = { workspace = true, features = ["canvas", "physics-engine"] }
 serde_json.workspace = true
 euclid = "0.22"

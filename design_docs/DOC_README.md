@@ -89,7 +89,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [peripheral_panes_architecture](graphshell_docs/technical_architecture/2026-06-06_peripheral_panes_architecture.md): the peripheral-pane slot: gloss, apparatus, roster.
 - [interaction_model_spine](graphshell_docs/technical_architecture/2026-06-18_interaction_model_spine.md): one fetch, render, represent, arrange, interact and semantic pipeline over the supported formats.
 - [one_node_facets_layer_map](graphshell_docs/technical_architecture/2026-07-18_one_node_facets_layer_map.md): **ruled and executed**; one neutral node with atomic facets.
-- [shelfmark_format_note](graphshell_docs/technical_architecture/2026-08-16_shelfmark_format_note.md): **ruled 2026-08-16**; the scene citation format, housed in incipit.
+- [shelfmark_format_note](graphshell_docs/technical_architecture/2026-08-16_shelfmark_format_note.md): **ruled 2026-08-16**; the scene citation format, housed in chirograph and re-exported by incipit.
 - [resident_host_design](graphshell_docs/technical_architecture/2026-10-09_resident_host_design.md): **approved 2026-10-09**; the initial Graphshell and Djinn resident display.
 - [remote_mere_route_admission](graphshell_docs/technical_architecture/2026-10-15_remote_mere_route_admission.md): **built in Mere 2026-10-15**; paths, grant shapes and the application claim for dialled peers.
 - [remote_mere_route_spec](graphshell_docs/technical_architecture/2026-10-15_remote_mere_route_spec.md): spec for the Codex lanes, 2026-10-15; what remains of the remote mere route.

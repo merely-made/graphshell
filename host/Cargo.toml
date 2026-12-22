@@ -118,6 +118,7 @@ mandrake = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.
 hest = { version = ">=0.3.0", path = "../crates/hest" }
 backstep = { version = ">=0.2.1", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 control-tokens = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
+projection-editor = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 sprigging = { version = ">=0.4.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 sheet-leaf = { version = ">=0.0.1", path = "crates/views/sheet-leaf" }
 graft-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }

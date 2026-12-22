@@ -24,6 +24,7 @@ graph = ["arrangement", "dep:kernel", "dep:mere"]
 [dependencies]
 toml = { version = "1", optional = true, default-features = false, features = ["parse", "serde", "std"] }
 catchment.workspace = true
+chirograph.workspace = true
 curation.workspace = true
 serde.workspace = true
 uuid.workspace = true
