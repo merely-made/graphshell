@@ -211,6 +211,18 @@ separate `--collection` case sends only the reviewed public test archive
 from Mere's browser run through a dedicated Murm test protocol and reopens
 the recipient after shutdown. Neither case uses normal user profiles.
 
+Kept versions travel the same way. The resident serves
+`mere/document-checkpoints/history` to the admitted application and carries
+signed versions, their bodies and releases between listed devices of one
+person. On 2026-12-22 two Linux machines (Fedora and Ubuntu) exchanged two
+versions over a direct private address. The receiver rebuilt each exact root
+from the fetched bodies, saw the owner release one, and reopened the other
+after the owner's process had exited. These are test documents and disposable
+identities, not an application window. Build once with
+`cargo test -p mere-resident --lib --features test-fixtures --no-run`, copy the
+test binary to both machines and run `ports/mere-resident/tests/history_fleet.py`
+(see `--help`).
+
 P6 passed on the same physical pair. The Windows sender carried the
 browser-returned collection over the direct connection, and Fedora
 verified the complete selection before acknowledging. A new Fedora process

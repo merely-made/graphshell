@@ -455,7 +455,7 @@ async fn paired_review_physical_peer() {
     let host = if role == Role::Reopen {
         PersonalSyncHost::open_listed(custody.as_ref(), &device, config).await
     } else {
-        PersonalSyncHost::open_listed_lan_for_test(custody.as_ref(), &device, config).await
+        PersonalSyncHost::open_listed_lan_for_test(custody.as_ref(), &device, config, None).await
     };
     let host = Arc::new(host.unwrap());
     if role != Role::Reopen {

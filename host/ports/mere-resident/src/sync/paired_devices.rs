@@ -8,7 +8,7 @@ use incipit_session::personal_sync::{SyncRoster, SyncSelection};
 use insigne::document::persona::PersonaDocument;
 use personae::{IdentityProvider, InMemoryProvider, PersonaId};
 use sporran::wallet_store::{load_persona_wallet, save_persona_wallet};
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{net::Ipv4Addr, path::Path, sync::Arc, time::Duration};
 
 pub(crate) const GRAPH: [u8; 32] = [0x59; 32];
 
@@ -31,13 +31,14 @@ pub(crate) async fn wait(stage: &str, mut ready: impl AsyncFnMut() -> bool) {
 }
 
 impl Device {
-    async fn start(
+    pub(super) async fn start(
         identity: &InMemoryProvider,
         root: &Path,
         custody: Arc<dyn ResidentCustody>,
         keys: ReservoirCustody,
         listed: ListedDevice,
         peer_tickets: Vec<String>,
+        lan: Option<Ipv4Addr>,
     ) -> Self {
         let blobs = ResidentBlobCustody::open(root, &Default::default())
             .await
@@ -51,17 +52,20 @@ impl Device {
             peer_hints: Vec::new(),
             paired_nodes: Vec::new(),
             relay_urls: Vec::new(),
-            bind: transport::BindIps::LOOPBACK,
+            bind: transport::BindIps {
+                v4: lan.unwrap_or(Ipv4Addr::LOCALHOST),
+                ..transport::BindIps::LOOPBACK
+            },
             mdns: None,
         };
-        let host = PersonalSyncHost::open_listed_with_blob_custody(
-            custody.as_ref(),
-            &listed,
-            config,
-            blobs.blobs(),
-            blobs.authorizer(),
-        )
-        .await
+        let (store, reads, person) = (blobs.blobs(), blobs.authorizer(), custody.as_ref());
+        let host = if lan.is_some() {
+            let shared = Some((store, reads));
+            PersonalSyncHost::open_listed_lan_for_test(person, &listed, config, shared).await
+        } else {
+            PersonalSyncHost::open_listed_with_blob_custody(person, &listed, config, store, reads)
+                .await
+        }
         .unwrap();
         Self {
             host: Arc::new(host),
@@ -91,8 +95,28 @@ pub(crate) struct Stopped {
 
 impl Stopped {
     pub async fn restart(self, identity: &InMemoryProvider, root: &Path) -> Device {
-        Device::start(identity, root, self.custody, self.keys, self.listed, vec![]).await
+        Device::start(identity, root, self.custody, self.keys, self.listed, vec![], None).await
     }
+}
+
+/// One persona document, signed by the person, naming the devices of both.
+pub(super) fn list_both(identity: &InMemoryProvider, left: &str, right: &str) -> String {
+    let left = PersonaDocument::parse_signed(left).unwrap();
+    let right = PersonaDocument::parse_signed(right).unwrap();
+    let created = djinn_custodian::wallet::documents::system_clock(Some(
+        left.created().max(right.created()),
+    ))
+    .unwrap();
+    let mut listing = left.into_document();
+    for (tag, key) in right.document().devices() {
+        listing = listing.with_device(tag, *key).unwrap();
+    }
+    let merged = listing
+        .sign(&created, |bytes| {
+            Ok::<_, std::convert::Infallible>(identity.master_keypair().sign(bytes).to_bytes())
+        })
+        .unwrap();
+    serde_json::Value::Object(merged).to_string()
 }
 
 /// Starts both devices under `root/a` and `root/b`, with one persona document naming both.
@@ -108,32 +132,19 @@ pub(crate) async fn pair(identity: &InMemoryProvider, root: &Path) -> (Device, D
     save_persona_wallet(&right_wallet, &wallet).unwrap();
     let left = ListedDevice::open(left_custody.clone(), left_wallet.clone(), GRAPH).unwrap();
     let right = ListedDevice::open(right_custody.clone(), right_wallet.clone(), GRAPH).unwrap();
-    let signed = |device: &ListedDevice| {
-        PersonaDocument::parse_signed(&device.documents().unwrap().persona).unwrap()
-    };
-    let (left_document, right_document) = (signed(&left), signed(&right));
-    let created = djinn_custodian::wallet::documents::system_clock(Some(
-        left_document.created().max(right_document.created()),
-    ))
-    .unwrap();
-    let mut listing = left_document.into_document();
-    for (tag, key) in right_document.document().devices() {
-        listing = listing.with_device(tag, *key).unwrap();
-    }
-    let merged = listing
-        .sign(&created, |bytes| {
-            Ok::<_, std::convert::Infallible>(identity.master_keypair().sign(bytes).to_bytes())
-        })
-        .unwrap();
-    let merged = serde_json::Value::Object(merged).to_string();
+    let merged = list_both(
+        identity,
+        &left.documents().unwrap().persona,
+        &right.documents().unwrap().persona,
+    );
     left_custody.take_persona_document(&left_wallet, &merged).unwrap();
     right_custody.take_persona_document(&right_wallet, &merged).unwrap();
 
     let left_keys = ReservoirCustody::new(left_custody.clone(), left_wallet, persona);
     let right_keys = ReservoirCustody::new(right_custody.clone(), right_wallet, persona);
-    let left = Device::start(identity, &a, left_custody, left_keys, left, vec![]).await;
+    let left = Device::start(identity, &a, left_custody, left_keys, left, vec![], None).await;
     let ticket = left.host.ticket().await.unwrap();
-    let right = Device::start(identity, &b, right_custody, right_keys, right, vec![ticket]).await;
+    let right = Device::start(identity, &b, right_custody, right_keys, right, vec![ticket], None).await;
     assert_ne!(left.host.node_id(), right.host.node_id());
     left.host.pair_node(right.host.node_id()).await.unwrap();
     right.host.pair_node(left.host.node_id()).await.unwrap();

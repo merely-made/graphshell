@@ -149,10 +149,15 @@ impl PersonalSyncHost {
         identity: &P,
         device: &ListedDevice,
         config: PersonalSyncHostConfig,
+        shared: Option<(Arc<BlobStore>, BlobReadAuthorizer)>,
     ) -> Result<Self, PersonalSyncHostError> {
         let ip = config.bind.v4;
         assert!(ip.is_private() && config.relay_urls.is_empty() && config.mdns.is_none());
-        Self::open_owning(identity, Seat::Listed(device), config, Some(ip.into())).await
+        let (seat, lan) = (Seat::Listed(device), Some(ip.into()));
+        match shared {
+            Some((blobs, reads)) => Self::open_as(identity, seat, config, blobs, reads, lan).await,
+            None => Self::open_owning(identity, seat, config, lan).await,
+        }
     }
 
     #[cfg(test)]

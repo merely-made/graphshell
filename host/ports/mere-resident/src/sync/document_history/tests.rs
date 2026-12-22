@@ -20,6 +20,8 @@ use personae::{IdentityProvider, InMemoryProvider};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
+mod fleet;
+
 struct Admit;
 impl Admission for Admit {
     fn admit_once(&mut self, _: &Retained) -> Result<(), String> {
