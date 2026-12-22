@@ -3,7 +3,7 @@ mod model;
 #[path = "capsule-library/native.rs"]
 mod native;
 
-use eidetic::pack::{PACK_SCHEMA, PackPartRole};
+use eidetic::pack::{ASSET, SIGNED_PACK_FORMAT, WASM_COMPONENT};
 use gemot::moot::constitution::{CapabilityGrant, ConstitutionRules};
 use gemot::moot::records::{
     CollectionChange, CollectionId, CollectionRef, ContributionRef, collection_cap, fauna_cap,
@@ -15,7 +15,7 @@ use gemot::moot::{
 };
 use personae::{IdentityProvider, InMemoryProvider};
 use mien::{ChainRoot, CommitmentId, GateDecision, Scope, StandingEvent};
-use model::{Catalogue, Entry, SignedPack, part};
+use model::{Catalogue, Entry, open, page, seal};
 use proofs::BlobRef;
 use serde::{Deserialize, Serialize};
 use servitor::{Cap, Subject, cap_path};
@@ -192,40 +192,19 @@ async fn publish(root: &Path, component_path: &Path) -> Result<(), AnyError> {
         )
         .await?;
     let component = fs::read(component_path)?;
-    let app = SignedPack::new(
-        &owner,
-        "Capsule library",
-        "1",
-        vec![part(
-            "library.wasm",
-            PackPartRole::WasmComponent,
-            &component,
-        )],
-        vec!["power:capsule-view".into(), "power:navigate".into()],
-    );
+    let garden = |version, body| seal(&alice, "alices-garden", "Alice's garden", version, page(body), &[]);
     let packs = [
-        SignedPack::new(
-            &alice,
-            "Alice's garden",
-            "1",
-            vec![part("index.gmi", PackPartRole::Asset, ALICE_1)],
-            Vec::new(),
-        ),
-        SignedPack::new(
-            &bob,
-            "Bob's listening room",
-            "1",
-            vec![part("index.gmi", PackPartRole::Asset, BOB)],
-            Vec::new(),
-        ),
-        SignedPack::new(
-            &alice,
-            "Alice's garden",
-            "2",
-            vec![part("index.gmi", PackPartRole::Asset, ALICE_2)],
-            Vec::new(),
-        ),
-        app,
+        garden("1.0.0", ALICE_1)?,
+        seal(&bob, "bobs-listening-room", "Bob's listening room", "1.0.0", page(BOB), &[])?,
+        garden("2.0.0", ALICE_2)?,
+        seal(
+            &owner,
+            "capsule-library",
+            "Capsule library",
+            "1.0.0",
+            model::component(&component),
+            &["power:capsule-view", "power:navigate"],
+        )?,
     ];
     let mut blobs = BTreeMap::new();
     for bytes in [ALICE_1, BOB, ALICE_2, component.as_slice()] {
@@ -235,16 +214,15 @@ async fn publish(root: &Path, component_path: &Path) -> Result<(), AnyError> {
     let owners = [&alice, &bob, &alice, &owner];
     let mut ids = Vec::new();
     for (pack, author) in packs.iter().zip(owners) {
-        pack.verify(&hex(&author.master_public_key().to_bytes()), &blobs)?;
-        let bytes = pack.bytes()?;
-        let id = hash(&bytes);
-        blobs.insert(id, bytes);
+        let opened = open(pack, &hex(&author.master_public_key().to_bytes()), &blobs)?;
+        let id = hash(pack);
+        blobs.insert(id, pack.clone());
         let receipt = source
             .share_authorized_for_identity(
                 author,
                 id,
-                PACK_SCHEMA.into(),
-                pack.manifest.name.clone(),
+                SIGNED_PACK_FORMAT.into(),
+                opened.label().into(),
                 now_ms(),
             )
             .await?;
@@ -279,7 +257,7 @@ async fn publish(root: &Path, component_path: &Path) -> Result<(), AnyError> {
             .share_authorized_for_identity(
                 &identity(0xd4),
                 [9; 32],
-                PACK_SCHEMA.into(),
+                SIGNED_PACK_FORMAT.into(),
                 "intruder".into(),
                 now_ms()
             )
@@ -287,25 +265,19 @@ async fn publish(root: &Path, component_path: &Path) -> Result<(), AnyError> {
         Err(MootError::Unauthorized(_))
     ) && source.object_store().ops(MOOT).await?.len()
         == before;
-    let mut foreign = packs[2].clone();
-    foreign.manifest.version = "3".into();
-    foreign.trust.signatures = vec![eidetic::pack::sign_pack(
-        &foreign.manifest,
-        bob.master_keypair(),
-    )];
-    let foreign_author_refused = foreign
-        .verify(&hex(&alice.master_public_key().to_bytes()), &blobs)
-        .is_err();
+    let alice_key = hex(&alice.master_public_key().to_bytes());
+    let foreign = seal(&bob, "alices-garden", "Alice's garden", "3.0.0", page(ALICE_2), &[])?;
+    let foreign_author_refused = open(&foreign, &alice_key, &blobs).is_err();
     let mut forged = packs[2].clone();
-    forged.manifest.version = "3".into();
-    let tampered_pack_refused = forged
-        .verify(&hex(&alice.master_public_key().to_bytes()), &blobs)
-        .is_err();
+    let at = forged
+        .windows(5)
+        .position(|window| window == b"2.0.0")
+        .ok_or("pack has no version")?;
+    forged[at] = b'3';
+    let tampered_pack_refused = open(&forged, &alice_key, &blobs).is_err();
     let mut changed = blobs.clone();
     changed.insert(hash(ALICE_2), b"substituted content".to_vec());
-    let changed_part_refused = packs[2]
-        .verify(&hex(&alice.master_public_key().to_bytes()), &changed)
-        .is_err();
+    let changed_part_refused = open(&packs[2], &alice_key, &changed).is_err();
     ensure(
         unauthorized_contribution_refused
             && foreign_author_refused
@@ -567,14 +539,13 @@ async fn project(root: &Path) -> Result<(), AnyError> {
         let pack_bytes = blobs
             .get(&entry.manifest_id)
             .ok_or("selected pack missing")?;
-        let pack: SignedPack = serde_json::from_slice(pack_bytes)?;
-        pack.verify(&hex(&entry.shared_by), &blobs)?;
+        let pack = open(pack_bytes, &hex(&entry.shared_by), &blobs)?;
         ensure(
-            pack.manifest.parts.len() == 1 && pack.manifest.parts[0].role == PackPartRole::Asset,
+            pack.header.parts.len() == 1 && pack.header.parts[0].role == ASSET,
             "not a capsule",
         )?;
-        let part = &pack.manifest.parts[0];
-        let body = &blobs[part.blob.0.as_bytes()];
+        let part = &pack.header.parts[0];
+        let body = &blobs[part.digest.0.as_bytes()];
         ensure(
             retained
                 .object_store()
@@ -586,18 +557,18 @@ async fn project(root: &Path) -> Result<(), AnyError> {
         )?;
         let revision = hex(&entry.manifest_id);
         fs::write(
-            site.join("capsules").join(format!("{revision}.json")),
+            site.join("capsules").join(format!("{revision}.cbor")),
             pack_bytes,
         )?;
         fs::write(site.join("capsules").join(format!("{revision}.gmi")), body)?;
         entries.push(Entry {
-            title: pack.manifest.name.clone(),
-            author: pack.manifest.author.clone(),
+            title: pack.label().into(),
+            author: pack.signer_hex(),
             revision: revision.clone(),
             url: format!("mere://capsule/{revision}"),
             bytes: part.bytes,
         });
-        capsule_packs.push(pack);
+        capsule_packs.push(pack_bytes);
     }
     entries.sort_by(|a, b| a.title.cmp(&b.title));
     ensure(
@@ -608,19 +579,15 @@ async fn project(root: &Path) -> Result<(), AnyError> {
         .iter()
         .find(|e| e.manifest_id == published.app_pack)
         .ok_or("app contribution missing")?;
-    fs::write(
-        site.join("app-pack.json"),
-        blobs.get(&published.app_pack).ok_or("app pack missing")?,
-    )?;
-    let app: SignedPack =
-        serde_json::from_slice(blobs.get(&published.app_pack).ok_or("app pack missing")?)?;
-    app.verify(&hex(&app_entry.shared_by), &blobs)?;
-    let app_part = app.manifest.parts.first().ok_or("component part missing")?;
+    let app = blobs.get(&published.app_pack).ok_or("app pack missing")?;
+    fs::write(site.join("app-pack.cbor"), app)?;
+    let opened = open(app, &hex(&app_entry.shared_by), &blobs)?;
+    let app_part = opened.header.parts.first().ok_or("component part missing")?;
     ensure(
-        app_part.role == PackPartRole::WasmComponent,
+        app_part.role == WASM_COMPONENT,
         "pack entry is not a component",
     )?;
-    let component = &blobs[app_part.blob.0.as_bytes()];
+    let component = &blobs[app_part.digest.0.as_bytes()];
     fs::write(site.join("library.wasm"), component)?;
     let native = native::run(
         component,

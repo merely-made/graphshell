@@ -1,74 +1,49 @@
-use super::{AnyError, ensure, hex};
-use eidetic::pack::{PackManifest, PackPart, PackPartRole, PackVerdict, sign_pack, verify_pack};
-use eidetic::schema::{ManifestId, TrustEnvelope};
+use super::{AnyError, ensure};
+use eidetic::pack::{ASSET, PackHeader, Part, SignedPack, WASM_COMPONENT};
 use personae::{IdentityProvider, InMemoryProvider};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct SignedPack {
-    pub manifest: PackManifest,
-    pub trust: TrustEnvelope,
+pub fn seal(
+    owner: &InMemoryProvider,
+    id: &str,
+    label: &str,
+    version: &str,
+    part: Part,
+    asks: &[&str],
+) -> Result<Vec<u8>, AnyError> {
+    let id = format!("https://example.test/packs/{id}");
+    let mut header = PackHeader::participant(&id, version, "MIT OR Apache-2.0", label);
+    header.scopes = asks.iter().map(|ask| ask.to_string()).collect();
+    header.parts = vec![part];
+    Ok(SignedPack::seal(&header, owner.master_keypair())?)
 }
 
-impl SignedPack {
-    pub fn new(
-        owner: &InMemoryProvider,
-        name: &str,
-        version: &str,
-        parts: Vec<PackPart>,
-        asks: Vec<String>,
-    ) -> Self {
-        let manifest = PackManifest {
-            name: name.into(),
-            version: version.into(),
-            author: hex(&owner.master_public_key().to_bytes()),
-            requested_scopes: asks,
-            parts,
-        };
-        let mut trust = TrustEnvelope::self_asserted();
-        trust
-            .signatures
-            .push(sign_pack(&manifest, owner.master_keypair()));
-        Self { manifest, trust }
+pub fn open(
+    bytes: &[u8],
+    contributor: &str,
+    blobs: &BTreeMap<[u8; 32], Vec<u8>>,
+) -> Result<SignedPack, AnyError> {
+    let pack = SignedPack::open(bytes)?;
+    ensure(
+        pack.signer_hex() == contributor,
+        "contribution does not name pack author",
+    )?;
+    for part in &pack.header.parts {
+        let bytes = blobs
+            .get(part.digest.0.as_bytes())
+            .ok_or("pack part missing")?;
+        ensure(part.holds(bytes), "pack part hash or size mismatch")?;
     }
-
-    pub fn bytes(&self) -> Result<Vec<u8>, AnyError> {
-        Ok(serde_json::to_vec(self)?)
-    }
-
-    pub fn verify(
-        &self,
-        contributor: &str,
-        blobs: &BTreeMap<[u8; 32], Vec<u8>>,
-    ) -> Result<(), AnyError> {
-        ensure(
-            verify_pack(&self.manifest, &self.trust) == PackVerdict::Trusted,
-            "pack signature failed",
-        )?;
-        ensure(
-            self.manifest.author == contributor,
-            "contribution does not name pack author",
-        )?;
-        for part in &self.manifest.parts {
-            let key = part.blob.0.as_bytes();
-            let bytes = blobs.get(key).ok_or("pack part missing")?;
-            ensure(
-                part.bytes == bytes.len() as u64 && part.blob == ManifestId::of_blob(bytes),
-                "pack part hash or size mismatch",
-            )?;
-        }
-        Ok(())
-    }
+    Ok(pack)
 }
 
-pub fn part(name: &str, role: PackPartRole, bytes: &[u8]) -> PackPart {
-    PackPart {
-        name: name.into(),
-        role,
-        blob: ManifestId::of_blob(bytes),
-        bytes: bytes.len() as u64,
-    }
+pub fn component(bytes: &[u8]) -> Part {
+    Part::of("library.wasm", WASM_COMPONENT, "application/wasm", bytes)
+}
+
+pub fn page(bytes: &[u8]) -> Part {
+    Part::of("index.gmi", ASSET, "text/gemini", bytes)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

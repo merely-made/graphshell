@@ -1,5 +1,4 @@
-use eidetic::pack::{PackManifest, PackPart, PackPartRole, sign_pack};
-use eidetic::{ManifestId, TrustEnvelope};
+use eidetic::pack::{PackHeader, Part, SignedPack, WASM_COMPONENT};
 use mere_resident::authority_guest::{
     AuthorityReview, GuestStore, POWER, Pin, PinAgreement, ReviewError, component_hash,
 };
@@ -24,22 +23,11 @@ fn component() -> Vec<u8> {
 
 fn pack(seed: u8, component: &[u8], scopes: &[&str]) -> (Vec<u8>, String) {
     let author = InMemoryProvider::from_seed([seed; 32]);
-    let manifest = PackManifest {
-        name: "fixture-authority".into(),
-        version: "1".into(),
-        author: author.master_public_key().to_bytes().iter().map(|b| format!("{b:02x}")).collect(),
-        requested_scopes: scopes.iter().map(|s| s.to_string()).collect(),
-        parts: vec![PackPart {
-            name: "fixture.wasm".into(),
-            role: PackPartRole::WasmComponent,
-            blob: ManifestId::of_blob(component),
-            bytes: component.len() as u64,
-        }],
-    };
-    let mut trust = TrustEnvelope::self_asserted();
-    trust.signatures.push(sign_pack(&manifest, author.master_keypair()));
-    let bytes = serde_json::to_vec(&serde_json::json!({ "manifest": manifest, "trust": trust })).unwrap();
-    let hash = ManifestId::of_blob(&bytes).0.to_hex();
+    let mut header = PackHeader::participant("https://example.test/packs/fixture", "1.0.0", "MIT", "fixture-authority");
+    header.scopes = scopes.iter().map(|s| s.to_string()).collect();
+    header.parts = vec![Part::of("fixture.wasm", WASM_COMPONENT, "application/wasm", component)];
+    let bytes = SignedPack::seal(&header, author.master_keypair()).unwrap();
+    let hash = eidetic::Hash::of(&header.to_canonical().unwrap()).to_hex();
     (bytes, hash)
 }
 
@@ -103,11 +91,10 @@ fn review_refuses_a_pack_that_does_not_verify_or_asks_for_more() {
     let mut tampered = bytes.clone();
     let at = tampered.windows(10).position(|w| w == b"fixture-au").unwrap();
     tampered[at] = b'F';
-    let tampered_hash = ManifestId::of_blob(&tampered).0.to_hex();
     assert!(matches!(
-        AuthorityReview::prepare(&tampered, &tampered_hash, &component),
-        Err(ReviewError::Pack(_))
-    ), "a manifest changed after signing");
+        AuthorityReview::prepare(&tampered, &hash, &component),
+        Err(ReviewError::Pack(message)) if message.contains("signature failed")
+    ), "a pack changed after signing");
     assert!(matches!(
         AuthorityReview::prepare(&bytes, &hash, b"another component"),
         Err(ReviewError::Pack(_))
@@ -192,6 +179,19 @@ fn the_domain_is_bound_to_the_first_authors_key() {
     assert_eq!(pin.compare(&pin.clone()), PinAgreement::Agree);
 }
 
+#[test]
+fn an_approval_stored_before_the_pack_format_changed_still_agrees() {
+    let (_root, store, pin) = approved();
+    let stored = format!(
+        r#"{{"domain":"fixture","author":"{}","component":"{}","version":"v1","owner":"fixture-app","revoked":false,"causal_history":true}}"#,
+        review(1).author,
+        component_hash(&component()).iter().map(|b| format!("{b:02x}")).collect::<String>(),
+    );
+    let stored: Pin = serde_json::from_str(&stored).unwrap();
+    assert_eq!(stored.compare(&pin), PinAgreement::Agree);
+    assert_eq!(store.pin("fixture").unwrap(), stored);
+}
+
 fn refusal_of(registration: &mere_resident::domain_registry::DomainRegistration) -> String {
     let Authority::Guest(guest) = &registration.authority else { panic!("a guest authority") };
     assert!(guest.runtime().is_none());
@@ -224,7 +224,7 @@ fn a_guest_that_goes_absent_refuses_every_candidate_as_pending() {
     let swapped = component();
     let (other_pack, _) = pack(9, &swapped, &[POWER]);
     std::fs::write(
-        root.path().join("authority-guests").join(persona().as_uuid().to_string()).join("fixture/pack.json"),
+        root.path().join("authority-guests").join(persona().as_uuid().to_string()).join("fixture/pack.cbor"),
         other_pack,
     )
     .unwrap();

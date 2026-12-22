@@ -17,14 +17,17 @@ try {
   assert.equal(await page.evaluate(() => window.__capsuleProof.error), undefined);
   assert.equal(await page.evaluate(() => window.__capsuleProof.component_hash), null, 'No component execution before review');
   const negative = await page.evaluate(async () => {
-    const { verifyPack, verifyPart, fetchBytes } = await import('./verify.mjs');
+    const { openPack, verifyPart, fetchBytes } = await import('./verify.mjs');
     const fixture = await (await fetch('fixture.json')).json();
     const results = {};
-    const broken = structuredClone(fixture.app); broken.manifest.requested_scopes.push('power:session');
-    try { await verifyPack(broken); results.widened_ask_refused = false; } catch { results.widened_ask_refused = true; }
+    const app = await openPack(Uint8Array.from(fixture.app));
+    const ask = [...new TextEncoder().encode('power:navigate')];
+    const at = fixture.app.findIndex((_, i) => ask.every((byte, j) => fixture.app[i + j] === byte));
+    const broken = Uint8Array.from(fixture.app); broken.set(new TextEncoder().encode('power:sessions'), at);
+    try { await openPack(broken); results.widened_ask_refused = false; } catch { results.widened_ask_refused = true; }
     const original = await fetchBytes('library.wasm'); const corrupt = original.slice(); corrupt[100] ^= 1;
-    try { verifyPart(fixture.app.manifest.parts[0], corrupt); results.changed_component_refused = false; } catch { results.changed_component_refused = true; }
-    try { await verifyPack(fixture.capsule_packs[0], fixture.capsule_packs[1].manifest.author); results.foreign_contributor_refused = false; }
+    try { verifyPart(app.parts[0], corrupt); results.changed_component_refused = false; } catch { results.changed_component_refused = true; }
+    try { await openPack(Uint8Array.from(fixture.capsule_packs[0]), app.author); results.foreign_contributor_refused = false; }
     catch { results.foreign_contributor_refused = true; }
     return results;
   });

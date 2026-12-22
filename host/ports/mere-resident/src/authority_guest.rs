@@ -4,8 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use authority_host::{AuthorityComponent, Budget, Verdict};
-use eidetic::pack::{PackManifest, PackPartRole, PackVerdict, verify_pack};
-use eidetic::{ManifestId, TrustEnvelope};
+use eidetic::pack::{SignedPack, WASM_COMPONENT};
 use kernel::graph::Graph;
 use ostiary::app_admission::AppId;
 use personae::PersonaId;
@@ -197,12 +196,6 @@ impl std::fmt::Display for ReviewError {
 
 impl std::error::Error for ReviewError {}
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct SignedPack {
-    pub manifest: PackManifest,
-    pub trust: TrustEnvelope,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pin {
     pub domain: String,
@@ -256,28 +249,23 @@ pub struct AuthorityReview {
     component_data: Vec<u8>,
 }
 
-fn verify_pack_bytes(pack_bytes: &[u8], pack_hash: &str) -> Result<SignedPack, ReviewError> {
-    if pack_bytes.len() > MAX_PACK_BYTES || ManifestId::of_blob(pack_bytes).0.to_hex() != pack_hash {
-        return Err(ReviewError::Pack("address or size mismatch".into()));
+fn open_pack(pack_bytes: &[u8]) -> Result<SignedPack, ReviewError> {
+    if pack_bytes.len() > MAX_PACK_BYTES {
+        return Err(ReviewError::Pack("size limit exceeded".into()));
     }
-    let pack: SignedPack = serde_json::from_slice(pack_bytes).map_err(|error| ReviewError::Pack(error.to_string()))?;
-    if verify_pack(&pack.manifest, &pack.trust) != PackVerdict::Trusted {
-        return Err(ReviewError::Pack("signature failed".into()));
-    }
-    Ok(pack)
+    SignedPack::open(pack_bytes).map_err(|error| ReviewError::Pack(error.to_string()))
 }
 
 fn verify_inventory(pack: &SignedPack, component: &[u8]) -> Result<(), ReviewError> {
-    let scopes = &pack.manifest.requested_scopes;
+    let scopes = &pack.header.scopes;
     if scopes.len() != 1 || scopes[0] != POWER {
         return Err(ReviewError::Scope(format!("asked for {scopes:?}")));
     }
-    let parts = &pack.manifest.parts;
+    let parts = &pack.header.parts;
     if component.len() > authority_host::MAX_COMPONENT_BYTES
         || parts.len() != 1
-        || parts[0].role != PackPartRole::WasmComponent
-        || parts[0].bytes != component.len() as u64
-        || parts[0].blob != ManifestId::of_blob(component)
+        || parts[0].role != WASM_COMPONENT
+        || !parts[0].holds(component)
     {
         return Err(ReviewError::Pack("component inventory, address or size mismatch".into()));
     }
@@ -286,7 +274,10 @@ fn verify_inventory(pack: &SignedPack, component: &[u8]) -> Result<(), ReviewErr
 
 impl AuthorityReview {
     pub fn prepare(pack_bytes: &[u8], pack_hash: &str, component: &[u8]) -> Result<Self, ReviewError> {
-        let pack = verify_pack_bytes(pack_bytes, pack_hash)?;
+        let pack = open_pack(pack_bytes)?;
+        if pack.address.to_hex() != pack_hash {
+            return Err(ReviewError::Pack("address mismatch".into()));
+        }
         verify_inventory(&pack, component)?;
         let hash = component_hash(component);
         let claim = {
@@ -306,8 +297,8 @@ impl AuthorityReview {
             graph_format: claim.graph_format,
             admission: claim.admission,
             causal_history: claim.causal_history,
-            author: pack.manifest.author.clone(),
-            pack_name: pack.manifest.name.clone(),
+            author: pack.signer_hex(),
+            pack_name: pack.label().to_owned(),
             pack_hash: pack_hash.to_owned(),
             component: hash,
             component_bytes: component.len(),
@@ -340,7 +331,7 @@ impl AuthorityReview {
         let io = |error: std::io::Error| ReviewError::Store(error.to_string());
         std::fs::create_dir_all(&dir).map_err(io)?;
         write_atomic(&dir.join("component.wasm"), &self.component_data).map_err(io)?;
-        write_atomic(&dir.join("pack.json"), &self.pack_bytes).map_err(io)?;
+        write_atomic(&dir.join("pack.cbor"), &self.pack_bytes).map_err(io)?;
         write_atomic(&dir.join("pin.json"), &serde_json::to_vec_pretty(&pin).expect("pin encodes")).map_err(io)?;
         Ok(pin)
     }
@@ -404,7 +395,7 @@ impl GuestStore {
         let dir = self.domain_dir(domain);
         let io = |error: std::io::Error| ReviewError::Store(error.to_string());
         write_atomic(&dir.join("pin.json"), &serde_json::to_vec_pretty(&pin).expect("pin encodes")).map_err(io)?;
-        for file in ["component.wasm", "pack.json"] {
+        for file in ["component.wasm", "pack.cbor"] {
             match std::fs::remove_file(dir.join(file)) {
                 Ok(()) => {},
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
@@ -434,13 +425,13 @@ impl GuestStore {
         let read = |name: &str| {
             std::fs::read(dir.join(name)).map_err(|error| ReviewError::Component(format!("{name}: {error}")))
         };
-        let (pack_bytes, component) = (read("pack.json")?, read("component.wasm")?);
-        let pack = verify_pack_bytes(&pack_bytes, &ManifestId::of_blob(&pack_bytes).0.to_hex())?;
-        if pack.manifest.author != pin.author {
+        let (pack_bytes, component) = (read("pack.cbor")?, read("component.wasm")?);
+        let pack = open_pack(&pack_bytes)?;
+        if pack.signer_hex() != pin.author {
             return Err(ReviewError::AuthorMismatch {
                 domain: pin.domain.clone(),
                 bound: pin.author.clone(),
-                offered: pack.manifest.author,
+                offered: pack.signer_hex(),
             });
         }
         verify_inventory(&pack, &component)?;
