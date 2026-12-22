@@ -39,7 +39,7 @@ impl DomainTransport {
         .with_profile_subject_authority(host.clone());
         let mut routes = configure(routes).await?;
         let meres = reservoir.meres().await?;
-        let mut needs_sync = routes.configures_causal_domains();
+        let mut needs_sync = routes.configures_causal_domains(options.domain.as_str());
         for mere in &meres {
             needs_sync |= routes.uses_causal_store(mere)?;
         }

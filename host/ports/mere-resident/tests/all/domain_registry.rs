@@ -69,15 +69,19 @@ fn a_duplicate_or_invalid_registration_is_refused() {
 }
 
 #[test]
-fn mere_defaults_install_personal_facts_and_reserve_divination() {
+fn mere_defaults_install_its_own_domains_and_reserve_divination() {
     let defaults = DomainRegistry::mere_defaults(persona());
-    assert_eq!(defaults.domains(), ["personal-facts"]);
+    assert_eq!(defaults.domains(), ["personal-facts", "projects"]);
     assert_eq!(defaults.get("personal-facts").unwrap().authority.kind(), "graph");
     assert!(defaults.get("divination").is_none());
     let root = tempfile::tempdir().unwrap();
     let store = GuestStore::at(root.path(), persona());
     let resident = DomainRegistry::resident_defaults(persona(), &store).unwrap();
-    assert_eq!(resident.domains(), ["personal-facts"], "no guest approved, none registered");
+    assert_eq!(
+        resident.domains(),
+        ["personal-facts", "projects"],
+        "no guest approved, none registered"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -86,7 +90,10 @@ async fn a_reserved_domain_without_a_registration_is_refused_with_the_typed_erro
         routes_with(&["divination", "music"], DomainRegistry::mere_defaults).await;
     for domain in ["divination", "music"] {
         let refusal = routes.serve(named(&meres, domain)).await.unwrap_err();
-        assert_eq!(refusal, format!("domain-not-registered: {domain} (registered: personal-facts)"));
+        assert_eq!(
+            refusal,
+            format!("domain-not-registered: {domain} (registered: personal-facts, projects)")
+        );
     }
 }
 
@@ -104,7 +111,7 @@ async fn resident_defaults_serve_personal_facts_and_refuse_divination_without_a_
     let shown = routes.registered_domains();
     assert_eq!(
         shown.iter().map(|d| d.domain.as_str()).collect::<Vec<_>>(),
-        ["personal-facts"]
+        ["personal-facts", "projects"]
     );
 }
 

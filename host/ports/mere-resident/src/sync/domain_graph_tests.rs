@@ -17,6 +17,9 @@ use uuid::Uuid;
 #[path = "domain_attachment_tests.rs"]
 mod attachment;
 
+#[path = "project_recovery_tests.rs"]
+pub(crate) mod projects;
+
 #[cfg(unix)]
 #[path = "../../tests/custodian_fixture/mod.rs"]
 mod custodian_fixture;
@@ -37,25 +40,24 @@ fn signer(seed: u8) -> Arc<dyn ResidentCustody> {
     ))
 }
 
-async fn enrolled(
+async fn opened(
     dir: &Path,
-    vault: Option<&ReservoirCustody>,
-    max_nodes: usize,
+    domain: &str,
+    vault: Option<Uuid>,
 ) -> (
-    MereRoutes,
     ResidentReservoir,
     MereRecord,
     AppEndpointCatalog,
+    AppRouteGrants,
 ) {
     let person = crate::resident_mere::fixture::retained_persona();
     let keys = ReservoirCustody::fixture(person);
-    let vault_id = vault.and_then(ReservoirCustody::vault_id);
     let mut index =
         ReservoirStore::<_, serde_json::Value>::open(keys.open_index(dir).await.unwrap(), person)
             .await
             .unwrap();
     let (record, _) = index
-        .ensure_with_vault(DomainId::new("music").unwrap(), 0, vault_id)
+        .ensure_with_vault(DomainId::new(domain).unwrap(), 0, vault)
         .await
         .unwrap();
     drop(index);
@@ -70,6 +72,22 @@ async fn enrolled(
             None,
         )],
     );
+    (resident, record, catalog, grants)
+}
+
+async fn enrolled(
+    dir: &Path,
+    vault: Option<&ReservoirCustody>,
+    max_nodes: usize,
+) -> (
+    MereRoutes,
+    ResidentReservoir,
+    MereRecord,
+    AppEndpointCatalog,
+) {
+    let person = crate::resident_mere::fixture::retained_persona();
+    let vault_id = vault.and_then(ReservoirCustody::vault_id);
+    let (resident, record, catalog, grants) = opened(dir, "music", vault_id).await;
     let mut reg = DomainRegistration::new(
         "music",
         AppId::new("woodshed"),

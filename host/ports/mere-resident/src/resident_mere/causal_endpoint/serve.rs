@@ -21,9 +21,15 @@ impl MereRoutes {
         }
     }
 
-    pub(crate) fn configures_causal_domains(&self) -> bool {
+    pub(crate) fn configures_causal_domains(&self, opening: &str) -> bool {
         !self.inner.causal_domains.is_empty()
-            || self.inner.registered.values().any(|r| r.causal_history)
+            || self.inner.registered.iter().any(|(domain, installed)| {
+                let built_in = installed
+                    .owner
+                    .as_ref()
+                    .is_some_and(|o| o.as_str() == "mere");
+                installed.causal_history && (domain == opening || !built_in)
+            })
     }
 
     pub(crate) fn uses_causal_store(&self, mere: &MereRecord) -> Result<bool, String> {

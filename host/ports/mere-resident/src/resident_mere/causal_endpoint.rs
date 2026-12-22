@@ -2,6 +2,7 @@ mod media;
 mod serve;
 use super::*;
 use crate::sync::domain_graph::{DomainView, GraphRecord, GraphReplica};
+use mere_overmap::wire::RESOLVE_HEADS_INTENT;
 use pandect::domain_graph::GraphLineEvent;
 use session_item::domain_media::{MEDIA_INTENT, MERE_MEDIA};
 use stickleback::domain::RevisionId;
@@ -236,18 +237,27 @@ impl CausalEndpoint {
                 facets: state.graph.facets().clone(),
             })
             .map_err(|e| e.to_string())?;
-            let actions = if state.trashed {
-                Vec::new()
-            } else {
-                vec![AdvertisedAction {
+            let mut actions = Vec::new();
+            let mut offer = |intent, label, detail| {
+                actions.push(AdvertisedAction {
                     payload_schema: session_item::APPLY_EDITS_SCHEMA.into(),
-                    ..lifecycle_action(
-                        session_item::APPLY_EDITS_INTENT,
-                        "Apply edits",
-                        "Edit this revision.",
-                    )
-                }]
+                    ..lifecycle_action(intent, label, detail)
+                });
             };
+            if !state.trashed {
+                offer(
+                    session_item::APPLY_EDITS_INTENT,
+                    "Apply edits",
+                    "Edit this revision.",
+                );
+                if view.heads[&current[&alias].0].len() > 1 {
+                    offer(
+                        RESOLVE_HEADS_INTENT,
+                        "Resolve concurrent edits",
+                        "Continue from this revision, with these edits, in place of every concurrent one.",
+                    );
+                }
+            }
             cards.push(card(
                 alias.as_uuid().to_string(),
                 "Session".into(),
@@ -274,7 +284,8 @@ impl CausalEndpoint {
             return Ok(IntentResult::Accepted);
         }
         let record = if scope == MERE_GRAPH
-            && intent.intent == session_item::APPLY_EDITS_INTENT
+            && [session_item::APPLY_EDITS_INTENT, RESOLVE_HEADS_INTENT]
+                .contains(&intent.intent.as_str())
             && intent.target == InstanceId(0)
         {
             let payload: ApplyEditsV1 =
@@ -298,10 +309,21 @@ impl CausalEndpoint {
                     delta,
                 })
                 .collect();
-            GraphRecord {
-                line,
-                bases: vec![head],
-                event: GraphLineEvent::Edit { entries },
+            if intent.intent == RESOLVE_HEADS_INTENT {
+                GraphRecord {
+                    line,
+                    bases: view.heads[&line].iter().copied().collect(),
+                    event: GraphLineEvent::Resolve {
+                        starting: head,
+                        entries,
+                    },
+                }
+            } else {
+                GraphRecord {
+                    line,
+                    bases: vec![head],
+                    event: GraphLineEvent::Edit { entries },
+                }
             }
         } else if scope == MERE_SESSIONS {
             let action: SessionsActionV1 =

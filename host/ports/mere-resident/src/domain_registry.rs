@@ -248,7 +248,8 @@ impl DomainRegistry {
             .reserve("divination")
             .reserve("music")
             .register(personal_facts_registration(persona))
-            .expect("a fresh registry takes personal-facts")
+            .and_then(|registry| registry.register(projects_registration()))
+            .expect("a fresh registry takes Mere's own domains")
     }
 
     pub fn resident_defaults(persona: PersonaId, store: &crate::authority_guest::GuestStore) -> Result<Self, RegistryError> {
@@ -339,6 +340,16 @@ pub fn personal_facts_registration(persona: PersonaId) -> DomainRegistration {
             admission: Some(admission),
         },
     )
+}
+
+pub fn projects_registration() -> DomainRegistration {
+    DomainRegistration::new(
+        mere_projects::DOMAIN,
+        AppId::new("mere"),
+        "v1",
+        Authority::graph(Arc::new(|graph| mere_projects::validate(graph))),
+    )
+    .with_causal_history()
 }
 
 #[cfg(test)]

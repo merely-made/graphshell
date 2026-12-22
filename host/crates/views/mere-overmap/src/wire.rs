@@ -155,6 +155,7 @@ pub fn archive_action(intent: &str, label: &str) -> AdvertisedAction {
 pub const SESSION_ITEM_SOURCE: &str = "mere.session";
 
 pub const APPLY_EDITS_INTENT: &str = "mere.session.apply";
+pub const RESOLVE_HEADS_INTENT: &str = "mere.session.resolve-heads";
 pub const APPLY_EDITS_SCHEMA: &str = "mere.session.apply/v1";
 pub const UNDO_INTENT: &str = "mere.session.undo";
 pub const REDO_INTENT: &str = "mere.session.redo";
