@@ -6,9 +6,10 @@ use graphshell_host::endpoint_catalog::{ResidentEndpointCatalog, ResidentEndpoin
 use murm_sync::overlay::HostPolicy;
 use ostiary::route::ResidentEndpointRoute;
 
-use super::DjinnResident;
+use super::{DjinnResident, published_site_profile_root};
 use crate::resident_holder::HolderLane;
 use crate::resident_mere::MereRoutes;
+use crate::resident_releases::{ReleaseKeys, ReleaseLane, ReleasePublisher};
 use crate::resident_reservoir::{ReservoirLane, ResidentReservoir};
 
 impl DjinnResident {
@@ -45,6 +46,36 @@ impl DjinnResident {
             HolderLane::open(data_root, self.holder_settings.as_ref(), policy, personas, &keys)
                 .await;
         &self.holder
+    }
+
+    pub async fn open_releases(
+        &mut self,
+        data_root: &Path,
+        policy: HostPolicy,
+        keys: Arc<dyn ReleaseKeys>,
+    ) -> &ReleaseLane {
+        let Some(settings) = &self.release_settings else {
+            return &self.releases;
+        };
+        let root = published_site_profile_root(data_root, &self.credential_profile);
+        let opened = async {
+            let root = root.join("release-log");
+            let publisher =
+                ReleasePublisher::open(root, settings, policy, keys).await?;
+            let mut site = self.site.lock().await;
+            match site.release_through(publisher.handle()).await {
+                Ok(()) => Ok(publisher),
+                Err(error) => {
+                    publisher.close().await?;
+                    Err(error)
+                },
+            }
+        };
+        self.releases = match opened.await {
+            Ok(publisher) => ReleaseLane::Open(publisher),
+            Err(reason) => ReleaseLane::Unavailable(reason),
+        };
+        &self.releases
     }
 
     pub fn reservoir(&self) -> &ReservoirLane {

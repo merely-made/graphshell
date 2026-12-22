@@ -40,6 +40,7 @@ pub mod listed_mesh;
 pub mod resident_distillery;
 pub mod resident_events;
 pub mod resident_holder;
+pub mod resident_releases;
 pub mod resident_inference;
 pub mod resident_mere;
 mod resident_mere_coop_identity;

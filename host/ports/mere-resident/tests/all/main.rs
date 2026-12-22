@@ -29,6 +29,7 @@ mod profile_mismatch_view;
 mod published_site;
 mod resident_tasks;
 mod release_holder;
+mod release_publish;
 mod release_web;
 mod residue_verdict_classifier;
 mod vault_lock_doors;

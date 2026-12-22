@@ -178,6 +178,7 @@ mod tests {
             reservoir: Default::default(),
             content: Default::default(),
             holder: None,
+            releases: None,
         }
         .save(&path)
         .unwrap();
@@ -257,6 +258,7 @@ mod tests {
             reservoir: Default::default(),
             content: Default::default(),
             holder: None,
+            releases: None,
         }
         .save(&path)
         .unwrap();

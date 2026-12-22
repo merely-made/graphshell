@@ -15,6 +15,7 @@ use crate::resident_distillery::{LaneKeys, ResidentDistillery};
 use crate::resident_inference::{self, ResidentInference};
 use crate::supervisor::AppSupervisor;
 use crate::resident_holder::{HolderLane, HolderLaneSettings};
+use crate::resident_releases::{ReleaseLane, ReleaseLaneSettings};
 use crate::resident_reservoir::ReservoirLane;
 use crate::resident_site::{PublishedSiteEndpoint, PublishedSiteService};
 use crate::settings::{OwnerSettings, ReservoirLaneSettings};
@@ -37,6 +38,8 @@ pub struct DjinnResident {
     reservoir: ReservoirLane,
     holder_settings: Option<HolderLaneSettings>,
     holder: HolderLane,
+    release_settings: Option<ReleaseLaneSettings>,
+    releases: ReleaseLane,
 }
 
 #[derive(Clone)]
@@ -205,6 +208,8 @@ impl DjinnResident {
             reservoir: ReservoirLane::Off,
             holder_settings: owner.holder,
             holder: HolderLane::Off,
+            release_settings: owner.releases,
+            releases: ReleaseLane::Off,
         })
     }
 
@@ -444,6 +449,8 @@ impl DjinnResident {
             reservoir,
             holder_settings: _,
             holder,
+            release_settings: _,
+            releases,
         } = self;
         let report = close_all(vec![
             (
@@ -480,6 +487,12 @@ impl DjinnResident {
                         site.shutdown();
                         Ok(())
                     }) as CloseFuture<'static>
+                }) as CloseAction<'static>,
+            ),
+            (
+                "release publisher",
+                Box::new(move || {
+                    Box::pin(async move { releases.close().await }) as CloseFuture<'static>
                 }) as CloseAction<'static>,
             ),
             (

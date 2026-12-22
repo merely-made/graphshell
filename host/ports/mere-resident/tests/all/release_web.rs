@@ -1,8 +1,9 @@
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use dramatis_resident::custody_host::{CustodyPersonas, ResidentDeviceKeys};
+use dramatis_resident::custody_host::{CustodyPersonas, ResidentCustody, ResidentDeviceKeys};
 use iroh_relay::server::{RelayConfig, Server, ServerConfig};
 use mere_resident::resident_holder::{
     HeldLogSettings, HolderLane, HolderLaneSettings, ResidentHolder, WebSettings,
@@ -23,7 +24,7 @@ use transport::security::SetupLimits;
 use transport::{BindIps, IrohTransport, PeerAddr, RelayUrl, Transport};
 
 #[path = "../common/mod.rs"]
-mod common;
+pub(super) mod common;
 
 struct Pages(Arc<HeldContent>);
 
@@ -40,7 +41,7 @@ struct Publisher {
     serving: tokio::task::JoinHandle<()>,
 }
 
-fn site() -> PublishedSnapshotV1 {
+pub(super) fn site(text: &str) -> PublishedSnapshotV1 {
     let metadata = Page {
         path: "index.gmi".into(),
         author: "A. Writer".into(),
@@ -50,7 +51,7 @@ fn site() -> PublishedSnapshotV1 {
         modified: String::new(),
         abstract_source: "# Home\n".into(),
     };
-    let source = b"# Home\nStill here.\n".to_vec();
+    let source = format!("# Home\n{text}\n").into_bytes();
     PublishedSnapshotV1 {
         version: 1,
         format: SiteFormat::Gemini,
@@ -60,7 +61,7 @@ fn site() -> PublishedSnapshotV1 {
 
 impl Publisher {
     async fn start(relay: &RelayUrl, tampered: bool) -> Self {
-        let snapshot = site();
+        let snapshot = site("Still here.");
         let mut bytes = snapshot.encode().unwrap();
         let mut digest = snapshot.digest().unwrap();
         if tampered {
@@ -131,13 +132,18 @@ async fn get(address: SocketAddr, path: &str) -> String {
     answer
 }
 
-async fn page(holder: &ResidentHolder, log: &[u8; 32], patience: Duration) -> Option<String> {
+pub(super) async fn page(
+    holder: &ResidentHolder,
+    log: &[u8; 32],
+    patience: Duration,
+    text: &str,
+) -> Option<String> {
     let address = holder.web_address().unwrap();
     let path = format!("/{}/", hex32(log));
     tokio::time::timeout(patience, async {
         loop {
             let answer = get(address, &path).await;
-            if answer.starts_with("HTTP/1.1 200") {
+            if answer.starts_with("HTTP/1.1 200") && answer.contains(text) {
                 return answer;
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
@@ -161,34 +167,53 @@ fn settings(publishers: &[&Publisher]) -> HolderLaneSettings {
     }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_held_release_opens_on_the_web_after_its_publisher_leaves() {
+pub(super) async fn relay() -> (Server, RelayUrl) {
     let mut config = ServerConfig::default();
     config.relay = Some(RelayConfig::new((Ipv4Addr::LOCALHOST, 0)));
     let server = Server::spawn(config).await.unwrap();
-    let relay: RelayUrl = format!("http://{}", server.http_addr().unwrap())
-        .parse()
-        .unwrap();
+    let url = format!("http://{}", server.http_addr().unwrap());
+    (server, url.parse().unwrap())
+}
+
+pub(super) fn policy(relay: &RelayUrl) -> HostPolicy {
+    HostPolicy {
+        mdns: None,
+        relay_urls: vec![relay.clone()],
+        bind: BindIps::LOOPBACK,
+    }
+}
+
+pub(super) type Custody = (Arc<dyn ResidentCustody>, PathBuf);
+
+pub(super) fn custody(root: &Path) -> Custody {
+    common::open_custody(root)
+}
+
+pub(super) async fn open_holder(
+    root: &Path,
+    (host, wallet): &Custody,
+    relay: &RelayUrl,
+    settings: HolderLaneSettings,
+) -> Result<ResidentHolder, String> {
+    let personas = Arc::new(CustodyPersonas {
+        custody: host.clone(),
+        wallet_root: wallet.clone(),
+    });
+    let keys = ResidentDeviceKeys::new(host.clone(), wallet.clone(), host.device_label());
+    match HolderLane::open(root, Some(&settings), policy(relay), personas, &keys).await {
+        HolderLane::Open(holder) => Ok(holder),
+        HolderLane::Unavailable(reason) => Err(reason),
+        HolderLane::Off => panic!("holder off"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_held_release_opens_on_the_web_after_its_publisher_leaves() {
+    let (_server, relay) = relay().await;
     let temp = tempfile::tempdir().unwrap();
-    let (host, wallet) = common::open_custody(temp.path());
+    let custody = common::open_custody(temp.path());
     let root = temp.path().join("data");
-    let open = async |settings: HolderLaneSettings| {
-        let personas = Arc::new(CustodyPersonas {
-            custody: host.clone(),
-            wallet_root: wallet.clone(),
-        });
-        let keys = ResidentDeviceKeys::new(host.clone(), wallet.clone(), host.device_label());
-        let policy = HostPolicy {
-            mdns: None,
-            relay_urls: vec![relay.clone()],
-            bind: BindIps::LOOPBACK,
-        };
-        match HolderLane::open(&root, Some(&settings), policy, personas, &keys).await {
-            HolderLane::Open(holder) => Ok(holder),
-            HolderLane::Unavailable(reason) => Err(reason.to_string()),
-            HolderLane::Off => panic!("holder off"),
-        }
-    };
+    let open = async |settings| open_holder(&root, &custody, &relay, settings).await;
     tokio::task::LocalSet::new()
         .run_until(async {
             let good = Publisher::start(&relay, false).await;
@@ -198,22 +223,22 @@ async fn a_held_release_opens_on_the_web_after_its_publisher_leaves() {
             assert!(addrs.iter().all(|addr| matches!(addr, PeerAddr::Relay(_))));
 
             let holder = open(both.clone()).await.unwrap();
-            let shown = page(&holder, &good.log, Duration::from_secs(60)).await;
+            let shown = page(&holder, &good.log, Duration::from_secs(60), "").await;
             let shown = shown.expect("the release is on the web");
             assert!(shown.contains("Still here."), "{shown}");
             good.serving.abort();
-            assert!(page(&holder, &good.log, Duration::from_secs(5)).await.is_some());
-            let refused = page(&holder, &bad.log, Duration::from_secs(5)).await;
+            assert!(page(&holder, &good.log, Duration::from_secs(5), "").await.is_some());
+            let refused = page(&holder, &bad.log, Duration::from_secs(5), "").await;
             assert_eq!(refused, None, "content that is not a release is not served");
             holder.close().await.unwrap();
 
             let mut only = settings(&[&good]);
             only.logs.push(bad.listed());
             let holder = open(only).await.unwrap();
-            assert!(page(&holder, &good.log, Duration::from_secs(20)).await.is_some());
+            assert!(page(&holder, &good.log, Duration::from_secs(20), "").await.is_some());
             let front = get(holder.web_address().unwrap(), "/").await;
             assert!(front.contains(&format!("location: /{}/", hex32(&good.log))));
-            let private = page(&holder, &bad.log, Duration::from_secs(2)).await;
+            let private = page(&holder, &bad.log, Duration::from_secs(2), "").await;
             assert_eq!(private, None, "a held log is only on the web when listed for it");
             holder.close().await.unwrap();
 

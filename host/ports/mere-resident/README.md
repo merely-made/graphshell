@@ -614,6 +614,29 @@ tell the holder its address through the relay. The relay sees both. See
 [`release-gateway`](../../crates/system/release-gateway/README.md) for what is
 served and who sees what.
 
+## Releasing the published site
+
+With a `releases` entry, every site the resident publishes also becomes a signed
+release, sent to the holders you name:
+
+```json
+{
+  "releases": { "holders": ["<a holder's ticket>"], "relay_only": true }
+}
+```
+
+The log's key is made and kept by the vault and links to no persona. The first
+release makes it; the site's status card then shows the log, which each holder
+has to list before it will take anything. The card says `replication pending`
+until every holder has confirmed it keeps both the release and its pages. The
+resident keeps trying, from every 15 seconds up to every hour, and asks again
+after a restart. With the vault locked the site still opens, and its release
+waits.
+
+`relay_only` is on by default and needs a relay in `coop_relay_urls`; holders
+then never learn this device's address. Stopping or removing the site does not
+withdraw a release that holders already have.
+
 ## App-owned projections
 
 An external application can offer a projection through the existing application

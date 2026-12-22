@@ -31,6 +31,7 @@ use sceno::{
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
+use crate::resident_releases::{ReleaseHandle, ReleaseStatus};
 use site_model::{MAX_ENCODED_SNAPSHOT_BYTES, PublishedSnapshotV1, SiteFormat};
 use tokio::sync::watch;
 use transport::{BlobHash, BlobLease, BlobScope};
@@ -115,6 +116,7 @@ pub struct PublishedSiteService {
     descriptor: Option<PublishedSiteDescriptorV1>,
     retired: Option<RetiredSiteCustodyV1>,
     running: Option<RunningGemini>,
+    releases: Option<ReleaseHandle>,
 }
 
 struct PendingUpload {
@@ -177,12 +179,15 @@ impl PublishedSiteEndpoint {
     fn status_resources(&self) -> Result<(Vec<u8>, Vec<u8>), String> {
         let service = Arc::clone(&self.service);
         self.run_async(async move {
-            let status = service.lock().await.status();
+            let service = service.lock().await;
+            let status = service.status();
+            let released = service.releases.as_ref().map(ReleaseHandle::status);
+            drop(service);
             let status_bytes = serde_json::to_vec(&status).map_err(|error| error.to_string())?;
             let status_resource = ContentHash::of(&status_bytes);
             let card = PortableCardV1 {
                 title: "Published Gemini site".into(),
-                values: status_card_values(&status),
+                values: status_card_values(&status, released.as_ref()),
                 badges: status_badges(&status),
                 media: vec![status_resource],
             };
@@ -292,7 +297,10 @@ impl PresentationSource for PublishedSiteEndpoint {
     }
 }
 
-fn status_card_values(status: &PublishedSiteStatusV1) -> Vec<CardValueV1> {
+fn status_card_values(
+    status: &PublishedSiteStatusV1,
+    released: Option<&ReleaseStatus>,
+) -> Vec<CardValueV1> {
     let mut values = vec![CardValueV1 {
         label: "State".into(),
         value: match status.state {
@@ -337,6 +345,9 @@ fn status_card_values(status: &PublishedSiteStatusV1) -> Vec<CardValueV1> {
             label: "Retained custody cleanup".into(),
             value: hex_bytes(&digest),
         });
+    }
+    if let Some(released) = released {
+        values.extend(released.card_values());
     }
     values
 }
@@ -516,6 +527,7 @@ impl PublishedSiteService {
                 descriptor: None,
                 retired,
                 running: None,
+                releases: None,
             });
         }
         let descriptor =
@@ -537,6 +549,7 @@ impl PublishedSiteService {
             descriptor: Some(descriptor),
             retired,
             running: None,
+            releases: None,
         };
         service.verify_retained().await?;
         if service
@@ -547,6 +560,16 @@ impl PublishedSiteService {
             service.restore().await?;
         }
         Ok(service)
+    }
+
+    pub(crate) async fn release_through(&mut self, releases: ReleaseHandle) -> Result<(), String> {
+        if let Some(descriptor) = &self.descriptor {
+            let snapshot = BlobHash::from_bytes(descriptor.blob_hash);
+            let snapshot = self.custody.blobs().get_bytes(snapshot).await;
+            releases.publish(snapshot.map_err(|error| error.to_string())?.to_vec());
+        }
+        self.releases = Some(releases);
+        Ok(())
     }
 
     pub fn state(&self) -> PublishedSiteStateV1 {
@@ -590,6 +613,7 @@ impl PublishedSiteService {
             return Err("published snapshot encoding exceeds Djinn's 24 MiB custody bound".into());
         }
         let digest = *blake3::hash(&bytes).as_bytes();
+        let released = self.releases.as_ref().map(|releases| (releases.clone(), bytes.clone()));
         let identity = self.identity_for_publish()?;
         let lease = self.site_lease(digest)?;
         let blob_hash = self
@@ -637,6 +661,9 @@ impl PublishedSiteService {
             return Err(with_cleanup_error(error, cleanup));
         }
         runtime.activate();
+        if let Some((releases, snapshot)) = released {
+            releases.publish(snapshot);
+        }
         let previous = self.descriptor.replace(next);
         let old_runtime = self.running.replace(runtime);
         drop(old_runtime);

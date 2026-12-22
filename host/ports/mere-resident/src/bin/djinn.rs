@@ -42,6 +42,8 @@ use mere_resident::resident_distillery::ResidentDistillery;
 use mere_resident::resident_events::EventLog;
 use mere_resident::resident_mere::MereRoutes;
 use mere_resident::resident_holder::HolderLane;
+#[cfg(feature = "personal-sync")]
+use mere_resident::resident_releases::ReleaseLane;
 use mere_resident::resident_reservoir::ReservoirLane;
 use mere_resident::resident_services::ServiceReport;
 use mere_resident::resident_status::{
@@ -1096,6 +1098,24 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             tracing::warn!(%reason, "release holder unavailable");
         },
         HolderLane::Off => {},
+    }
+    #[cfg(feature = "personal-sync")]
+    match resident
+        .open_releases(
+            &data_root,
+            murm_sync::overlay::HostPolicy {
+                relay_urls: coop_relays.clone(),
+                ..Default::default()
+            },
+            Arc::new(Arc::clone(&personae)),
+        )
+        .await
+    {
+        ReleaseLane::Open(_) => tracing::info!("release publisher open"),
+        ReleaseLane::Unavailable(reason) => {
+            tracing::warn!(%reason, "release publisher unavailable");
+        },
+        ReleaseLane::Off => {},
     }
     #[cfg(feature = "personal-sync")]
     if let Some(works) = resident.distillery() {
