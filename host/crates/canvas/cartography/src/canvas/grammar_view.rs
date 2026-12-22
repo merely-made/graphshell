@@ -138,12 +138,16 @@ impl Canvas {
 
     pub(crate) fn grammar_class(&self, key: NodeKey, frame: &GrammarFrame) -> String {
         let attention = self.attention_of_key(key);
-        let mut class = match attention {
-            Attention::Forward => "gnode-body".to_string(),
-            _ => format!(
+        let site = || {
+            format!(
                 "gnode-site gnode-cat-{}",
                 frame.category.get(&key).copied().unwrap_or(0) % self.category_count()
-            ),
+            )
+        };
+        let mut class = match attention {
+            Attention::Forward if self.selected.contains(&key) => "gnode-body".to_string(),
+            Attention::Forward => format!("{} gnode-kept", site()),
+            _ => site(),
         };
         match attention {
             Attention::Retained => class.push_str(" gnode-retained"),
@@ -165,7 +169,7 @@ impl Canvas {
             self.grammar.suggestions.mark,
             SuggestionMark::Dot | SuggestionMark::Ring
         );
-        if attention == Attention::Forward || (attention == Attention::Suggestion && bare) {
+        if self.selected.contains(&key) || (attention == Attention::Suggestion && bare) {
             return String::new();
         }
         let (r, g, b) = self.category_rgb(frame.category.get(&key).copied().unwrap_or(0));

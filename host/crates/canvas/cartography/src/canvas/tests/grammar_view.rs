@@ -317,3 +317,22 @@ fn sites_and_territory_take_the_themes_category_colours() {
         "empty restores the canvas's own"
     );
 }
+
+#[test]
+fn a_pinned_page_keeps_its_own_colour_until_it_is_selected() {
+    let (mut canvas, keys) = grammar_canvas();
+    canvas.set_graph_grammar(true);
+    let hub = id(&canvas, keys[0]);
+    canvas.set_member_foreground_pin(hub, true);
+    canvas.select_member(id(&canvas, keys[4]));
+    canvas.frame(800, 600);
+    let pinned = class_of(&canvas, keys[0]);
+    assert!(
+        pinned.starts_with("gnode-site gnode-cat-") && pinned.contains("gnode-kept"),
+        "{pinned}"
+    );
+    assert!(!pinned.contains("gnode-quiet"), "still named: {pinned}");
+    canvas.select_member(hub);
+    canvas.frame(800, 600);
+    assert!(class_of(&canvas, keys[0]).starts_with("gnode-body"));
+}

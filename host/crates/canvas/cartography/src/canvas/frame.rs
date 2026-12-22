@@ -396,6 +396,8 @@ mod tests;
 
 #[path = "frame/gnode.rs"]
 mod gnode;
+#[path = "frame/pin_mark.rs"]
+mod pin_mark;
 #[path = "frame/render_loop.rs"]
 mod render_loop;
 #[path = "frame/labels.rs"]

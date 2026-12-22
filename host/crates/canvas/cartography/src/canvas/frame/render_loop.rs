@@ -327,6 +327,7 @@ impl Canvas {
         observer.mark(6);
 
         let stem_cmds = self.height_stem_cmds(dom_keys, &positions);
+        let pin_cmds = self.pin_mark_cmds(&on_screen, &positions);
 
         let marquee_cmds = self
             .marquee
@@ -402,6 +403,9 @@ impl Canvas {
                     fonts: &[],
                     images: &face_images,
                 });
+            }
+            if !pin_cmds.is_empty() {
+                layers.push(CompositeLayer::commands_only(&pin_cmds));
             }
         }
         if let Some(cmds) = marquee_cmds.as_ref() {

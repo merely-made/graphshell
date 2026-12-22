@@ -115,6 +115,7 @@ impl Canvas {
             .max_by(|a, b| a.1.depth.total_cmp(&b.1.depth))
             .map(|(key, _)| *key);
         let (cx, cy) = (w as f32 * 0.5, h as f32 * 0.5);
+        let pins = self.grammar.attention_book().foreground_pins();
         let mut candidates: Vec<Candidate> = bodies
             .iter()
             .map(|(key, body)| Candidate {
@@ -123,6 +124,7 @@ impl Canvas {
                 dist2: (body.center.x - cx).powi(2) + (body.center.y - cy).powi(2),
                 priority: self.selected.contains(key)
                     || self.pinned_nodes.contains(key)
+                    || pins.contains(key)
                     || hovered == Some(*key),
                 assigned: self.node_tier.assigner.holds(*key),
             })

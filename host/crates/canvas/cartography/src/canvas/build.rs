@@ -53,6 +53,7 @@ fn build_node_sheet() -> Vec<String> {
              color: var(--node-selected-fg); box-shadow: 0 0 0 2px var(--node-caption-fg), 0 4px 10px rgba(0, 0, 0, 0.35); }}"
         ),
         format!(".gnode-site {{ {GNODE_BOX} color: rgb(20, 22, 30); }}"),
+        ".gnode-kept { box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); }".to_string(),
         ".gnode-retained { border-bottom: 2px solid var(--node-caption-fg); }".to_string(),
         ".gnode-suggestion { opacity: 0.6; }".to_string(),
         ".gnode-quiet .gcaption { display: none; }".to_string(),
@@ -327,7 +328,7 @@ pub(crate) const CATEGORY_PALETTE: [(f32, f32, f32); 8] = [
     (0.66, 0.66, 0.96),
 ];
 
-fn circle_path(center: LayoutPoint, radius: f32, segments: usize) -> PathData {
+pub(crate) fn circle_path(center: LayoutPoint, radius: f32, segments: usize) -> PathData {
     let mut commands = Vec::with_capacity(segments + 1);
     for i in 0..=segments {
         let theta = (i as f32 / segments as f32) * std::f32::consts::TAU;
