@@ -41,6 +41,7 @@ use mere_resident::resident_devices::{self, DeviceDirectoryEndpoint, DeviceDirec
 use mere_resident::resident_distillery::ResidentDistillery;
 use mere_resident::resident_events::EventLog;
 use mere_resident::resident_mere::MereRoutes;
+use mere_resident::resident_holder::HolderLane;
 use mere_resident::resident_reservoir::ReservoirLane;
 use mere_resident::resident_services::ServiceReport;
 use mere_resident::resident_status::{
@@ -1075,6 +1076,26 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             tracing::warn!(%reason, "resident reservoir unavailable");
         },
         ReservoirLane::Off => tracing::info!("resident reservoir off by owner setting"),
+    }
+    #[cfg(feature = "personal-sync")]
+    match resident
+        .open_holder(
+            &data_root,
+            murm_sync::overlay::HostPolicy {
+                relay_urls: coop_relays.clone(),
+                ..Default::default()
+            },
+            Arc::clone(&personae),
+        )
+        .await
+    {
+        HolderLane::Open(holder) => {
+            tracing::info!(ticket = holder.ticket(), "release holder open");
+        },
+        HolderLane::Unavailable(reason) => {
+            tracing::warn!(%reason, "release holder unavailable");
+        },
+        HolderLane::Off => {},
     }
     #[cfg(feature = "personal-sync")]
     if let Some(works) = resident.distillery() {

@@ -177,6 +177,7 @@ mod tests {
             inference: None,
             reservoir: Default::default(),
             content: Default::default(),
+            holder: None,
         }
         .save(&path)
         .unwrap();
@@ -255,6 +256,7 @@ mod tests {
             inference: None,
             reservoir: Default::default(),
             content: Default::default(),
+            holder: None,
         }
         .save(&path)
         .unwrap();

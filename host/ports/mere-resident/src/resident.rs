@@ -14,10 +14,12 @@ use crate::resident_blobs::ResidentBlobCustody;
 use crate::resident_distillery::{LaneKeys, ResidentDistillery};
 use crate::resident_inference::{self, ResidentInference};
 use crate::supervisor::AppSupervisor;
-use crate::resident_mere::MereRoutes;
-use crate::resident_reservoir::{ReservoirLane, ResidentReservoir};
+use crate::resident_holder::{HolderLane, HolderLaneSettings};
+use crate::resident_reservoir::ReservoirLane;
 use crate::resident_site::{PublishedSiteEndpoint, PublishedSiteService};
 use crate::settings::{OwnerSettings, ReservoirLaneSettings};
+
+mod lanes;
 
 pub struct DjinnResident {
     #[cfg_attr(not(feature = "inference"), allow(dead_code))]
@@ -33,6 +35,8 @@ pub struct DjinnResident {
     data_root: PathBuf,
     reservoir_settings: ReservoirLaneSettings,
     reservoir: ReservoirLane,
+    holder_settings: Option<HolderLaneSettings>,
+    holder: HolderLane,
 }
 
 #[derive(Clone)]
@@ -199,6 +203,8 @@ impl DjinnResident {
             data_root: data_root.to_path_buf(),
             reservoir_settings: owner.reservoir,
             reservoir: ReservoirLane::Off,
+            holder_settings: owner.holder,
+            holder: HolderLane::Off,
         })
     }
 
@@ -312,38 +318,6 @@ impl DjinnResident {
         self.inference = Some(inference);
         self.inference_pending = None;
         Ok(())
-    }
-
-    pub async fn open_reservoir(
-        &mut self,
-        shared_root: &Path,
-        host: Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
-    ) -> &ReservoirLane {
-        let wallet = host.wallet_dir().unwrap_or_else(|| shared_root.to_owned());
-        let personas = Arc::new(dramatis_resident::custody_host::CustodyPersonas {
-            custody: host.clone(),
-            wallet_root: wallet.clone(),
-        });
-        self.reservoir = ReservoirLane::open(shared_root, &self.reservoir_settings, personas, |persona| {
-            crate::reservoir_custody::ReservoirCustody::new(host, wallet, persona)
-        }).await;
-        &self.reservoir
-    }
-
-    pub fn reservoir(&self) -> &ReservoirLane {
-        &self.reservoir
-    }
-
-    pub fn register_reservoir_route(
-        &self,
-        catalog: &mut ResidentEndpointCatalog,
-        routes: Option<MereRoutes>,
-    ) -> Result<Option<ResidentEndpointRoute>, ResidentEndpointCatalogError> {
-        let Some(reservoir) = self.reservoir.reservoir() else {
-            return Ok(None);
-        };
-        reservoir.register(catalog, routes)?;
-        Ok(Some(ResidentReservoir::route()))
     }
 
     #[cfg(feature = "inference")]
@@ -468,6 +442,8 @@ impl DjinnResident {
                 data_root: _,
             reservoir_settings: _,
             reservoir,
+            holder_settings: _,
+            holder,
         } = self;
         let report = close_all(vec![
             (
@@ -504,6 +480,12 @@ impl DjinnResident {
                         site.shutdown();
                         Ok(())
                     }) as CloseFuture<'static>
+                }) as CloseAction<'static>,
+            ),
+            (
+                "release holder",
+                Box::new(move || {
+                    Box::pin(async move { holder.close().await }) as CloseFuture<'static>
                 }) as CloseAction<'static>,
             ),
             (

@@ -559,6 +559,34 @@ stays live until the child exits.
 }
 ```
 
+## Holding other people's release logs
+
+The resident can keep copies of signed release logs and serve them while their
+publisher is away. It holds only the logs listed in the profile's owner
+settings, and loads the list on restart:
+
+```json
+{
+  "holder": {
+    "max_logs": 64,
+    "refresh_minutes": 60,
+    "peer_tickets": [],
+    "logs": [{
+      "log": "<64 hex digits: the log's public key>",
+      "hints": ["noise+tcp://203.0.113.7:7000/<peer key>"],
+      "max_editions": 256,
+      "hold_until_ms": null
+    }]
+  }
+}
+```
+
+`hold_until_ms` is Unix milliseconds; absent or null means until the entry is
+removed. A log that is no longer listed is deleted at the next start. The holder
+has a network key and a ticket of its own, written to the log when it opens, and
+its copies live in `release-holder/<persona>/` under the data root. Without a
+`holder` entry the lane stays off.
+
 ## App-owned projections
 
 An external application can offer a projection through the existing application

@@ -99,6 +99,8 @@ pub struct OwnerSettings {
     pub reservoir: ReservoirLaneSettings,
     #[serde(skip_serializing_if = "ResidentContentSettings::is_default")]
     pub content: ResidentContentSettings,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holder: Option<crate::resident_holder::HolderLaneSettings>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -940,6 +942,7 @@ mod tests {
             inference: None,
             reservoir: ReservoirLaneSettings::default(),
             content: ResidentContentSettings::default(),
+            holder: Some(crate::resident_holder::HolderLaneSettings::default()),
         };
         settings.save(&path).unwrap();
         assert_eq!(OwnerSettings::load(&path).unwrap(), settings);

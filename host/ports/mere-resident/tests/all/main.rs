@@ -28,5 +28,6 @@ mod pre_p4_policy_file;
 mod profile_mismatch_view;
 mod published_site;
 mod resident_tasks;
+mod release_holder;
 mod residue_verdict_classifier;
 mod vault_lock_doors;

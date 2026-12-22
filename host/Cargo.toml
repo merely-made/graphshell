@@ -49,6 +49,8 @@ repository = "https://github.com/merely-made/graphshell"
 authors = ["Mark AB (markik)"]
 
 [workspace.dependencies]
+murm-holder = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main", features = ["p2panda"] }
+murm-resolve = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main", features = ["p2panda"] }
 murm-sync = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
 ostiary = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false }
 djinn = { version = ">=0.0.3", git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false }

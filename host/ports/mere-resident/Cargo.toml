@@ -53,7 +53,9 @@ required-features = ["saved-views"]
 
 [dependencies]
 mere-ontology = { workspace = true, optional = true }
-murm-sync.workspace = true
+murm-holder.workspace = true
+murm-resolve.workspace = true
+murm-sync = { workspace = true, features = ["sync-lane"] }
 dramatis-resident.workspace = true
 site-model.workspace = true
 gemot = { workspace = true, optional = true }
