@@ -28,8 +28,8 @@ dependencies; `grep -c 'merely-made/mere' Cargo.lock` prints 0.
 | `vector-sheet` | The versioned vector sheet a guest block returns for its host to paint |
 
 Scene contracts come from [Scenograph](https://github.com/merely-made/scenograph):
-`sceno` and `scenotime` here, and `sceno-backdrops`, `curation`, `scenograph` and
-`scenomise` in the host. Incipit re-exports `curation` as `incipit::curation`.
+`sceno` and `scenotime` here, and `sceno-backdrops`, `mere-curation`, `scenograph` and
+`scenomise` in the host. Incipit re-exports its library, `curation`, as `incipit::curation`.
 
 The production WIT worlds share `crates/graphshell-endpoint/wit/world.wit` (package
 `mere:script@0.1.0`). The standalone document-script P0 fixture keeps its historical

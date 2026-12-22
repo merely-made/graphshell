@@ -76,7 +76,7 @@ numen = { version = "0.2.1", git = "https://github.com/merely-made/seiche.git", 
 esp = { version = "0.1.0", git = "https://github.com/merely-made/distillery.git", branch = "main" }
 esp-testkit = { version = "0.1.0", git = "https://github.com/merely-made/distillery.git", branch = "main" }
 chirograph = { version = ">=0.1.0", path = "../crates/chirograph" }
-curation = { version = ">=0.1.0", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
+curation = { package = "mere-curation", version = ">=0.1.2", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 graphshell-client = { version = ">=0.1.0", path = "../crates/graphshell-client" }
 graphshell-endpoint = { version = "0.0.4", path = "../crates/graphshell-endpoint" }
 graphshell-door = { version = "0.0.1", path = "crates/graphshell/graphshell-door" }
