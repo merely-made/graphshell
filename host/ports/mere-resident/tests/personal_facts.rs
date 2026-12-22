@@ -96,6 +96,9 @@ fn personal_facts_child() {
    assert_eq!(serde_json::to_value(first.catalog().await.unwrap()).unwrap(),expected);
    assert_eq!(serde_json::to_value(second.catalog().await.unwrap()).unwrap(),expected);
   }
+  let mut plain=mere_resident::domain_client::DomainClient::open(&address,AppId::new("cleromancy"),mere_resident::resident_reservoir::mere_client_declaration(),"personal-facts").await.unwrap();
+  assert_eq!(plain.heads().await.unwrap().len(),1);
+  plain.close().await.unwrap();
   second.close().await.unwrap();first.close().await.unwrap();attachment.close().await.unwrap();
  });
 }

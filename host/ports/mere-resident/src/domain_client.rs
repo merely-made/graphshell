@@ -282,6 +282,9 @@ impl<D: DomainDoor> DomainClient<D> {
     }
 
     async fn attach(&mut self, id: SessionId) -> Result<(), String> {
+        if self.envelope.as_ref().is_some_and(|envelope| envelope.session == id) {
+            return Ok(());
+        }
         let (target, _) = self
             .session_ids()?
             .into_iter()
