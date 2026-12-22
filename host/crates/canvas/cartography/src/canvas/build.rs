@@ -64,7 +64,7 @@ fn build_node_sheet() -> Vec<String> {
             margin-left: -90px; text-align: center; white-space: nowrap; overflow: hidden; \
             color: var(--node-caption-fg); font-size: 14px; line-height: 18px; }"
             .to_string(),
-        ".gnode-unlabelled .gcaption { display: none; }".to_string(),
+        ".gnode-unlabelled .gcaption { visibility: hidden; }".to_string(),
         ".gbadge { position: absolute; left: 0; top: 0; height: 18px; padding: 0 6px; \
             border-radius: 9px; font-size: 12px; line-height: 18px; white-space: nowrap; \
             background-color: var(--node-selected-bg); color: var(--node-selected-fg); }"

@@ -226,3 +226,37 @@ fn zoomed_out_captions_counter_scale_to_a_readable_size() {
         Some("transform: scale(2.85); transform-origin: 50% 0;")
     );
 }
+
+#[test]
+fn hiding_a_label_that_now_overlaps_keeps_the_layout() {
+    for forced in [true, false] {
+        let (mut canvas, keys) = grid(12, 220.0);
+        canvas.node_tier.forced = forced;
+        canvas.fit_visible();
+        canvas.frame(1000, 800);
+        canvas.frame(1000, 800);
+        let layout = canvas.node_document.layout_generation();
+        let visible = |canvas: &Canvas| {
+            let dom = canvas.node_document.dom();
+            let captions = keys.iter().map(|key| {
+                let gnode = match canvas.node_tier.assigner.slot(*key) {
+                    Some(slot) if forced => canvas.node_tier.dom[slot].gnode,
+                    _ => canvas.gnode_of[key],
+                };
+                dom.dom_children(gnode).next().unwrap()
+            });
+            captions
+                .filter(|caption| canvas.node_document.rendered_visible(*caption))
+                .count()
+        };
+        let before = visible(&canvas);
+        canvas.land_paused_positions(&[(keys[1], PortablePoint::new(4.0, 0.0))]);
+        canvas.frame(1000, 800);
+        assert!(visible(&canvas) < before, "forced {forced}");
+        assert_eq!(
+            canvas.node_document.layout_generation(),
+            layout,
+            "forced {forced}"
+        );
+    }
+}
