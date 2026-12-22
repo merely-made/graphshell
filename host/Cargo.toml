@@ -56,7 +56,6 @@ ostiary = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary
 djinn = { version = ">=0.0.3", git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false }
 peer-facts = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
 
-webcue = { git = "https://github.com/merely-made/wgpu-cue.git", branch = "main" }
 seiche = { version = ">=0.0.6", git = "https://github.com/merely-made/seiche.git", branch = "main", default-features = false }
 cartography = { package = "mere-cartography", version = "0.0.2", path = "crates/canvas/cartography" }
 kernel = { package = "incipit-graph", version = "0.1.0", path = "crates/incipit/graph" }
@@ -74,10 +73,8 @@ notochord = { version = ">=0.1.1", git = "https://github.com/merely-made/dramati
 fieldbook = { version = "0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 hodograph = { version = ">=0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 periplus = { version = ">=0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
-hagiograph = { version = ">=0.0.1", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 numen = { version = "0.2.1", git = "https://github.com/merely-made/seiche.git", branch = "main" }
 esp = { version = "0.1.0", git = "https://github.com/merely-made/distillery.git", branch = "main" }
-esp-testkit = { version = "0.1.0", git = "https://github.com/merely-made/distillery.git", branch = "main" }
 chirograph = { version = ">=0.1.0", path = "../crates/chirograph" }
 curation = { package = "mere-curation", version = ">=0.1.2", git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 graphshell-client = { version = ">=0.1.0", path = "../crates/graphshell-client" }
@@ -89,15 +86,10 @@ sporran = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.
 custody-wire = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 djinn-custodian = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main" }
 distillery = { version = ">=0.0.1", git = "https://github.com/merely-made/distillery.git", branch = "main" }
-moot = { package = "mere-moot", version = "0.0.1", path = "ports/moot" }
-athanor = { package = "mere-athanor", version = ">=0.0.1", git = "https://github.com/merely-made/distillery.git", branch = "main" }
 base64 = "0.23"
 blake3 = "1"
 cbor-core = { version = "0.10", features = ["serde"] }
-ipc-channel = "0.23.1"
-wit-parser = ">=0.263.0"
 
-fetch = { package = "mere-fetch", version = "0.0.1", path = "crates/system/fetch" }
 page-load = { package = "mere-pageload", version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
 proofs = { package = "mere-proofs", version = "0.1.0", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 incipit = { version = ">=0.3.0", path = "crates/incipit" }
@@ -111,8 +103,6 @@ mere-shacl = { version = "0.1.0", git = "https://github.com/merely-made/mere.git
 registry = { package = "mere-registry", path = "crates/system/registry", default-features = false }
 
 inker = { version = ">=0.1.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
-document-canvas = { version = "0.1.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
-fleece-extract = { package = "fleece", version = "0.5.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
 gather = { package = "mere-gather", version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
 cambium = { version = ">=0.7.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 cambium-rootstock = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main", default-features = false }
@@ -122,9 +112,6 @@ backstep = { version = ">=0.2.1", git = "https://github.com/merely-made/cambium.
 control-tokens = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 projection-editor = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 sprigging = { version = ">=0.4.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
-sheet-leaf = { version = ">=0.0.1", path = "crates/views/sheet-leaf" }
-graft-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
-weld-engine = { version = "0.2.0", git = "https://github.com/merely-made/inker.git", branch = "main" }
 
 genet-scripted-dom = { version = ">=0.1.2", git = "https://github.com/merely-made/genet.git", branch = "main" }
 layout_dom_api = { package = "layout-dom-api", version = ">=0.1.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
@@ -136,15 +123,8 @@ workbench = { version = ">=0.2.0", git = "https://github.com/merely-made/cambium
 mere-view = { version = "0.1.0", path = "crates/views/mere-view" }
 mere-overmap = { version = "0.1.0", path = "crates/views/mere-overmap", default-features = false }
 errand = { version = "0.4.0", git = "https://github.com/merely-made/errand.git", branch = "main" }
-nex-protocol = { version = "0.1.1" }
-spartan-protocol = { version = "0.1.1" }
-guppy-protocol = { version = "0.1.1" }
-gopher-protocol = { version = "0.2.0" }
 gemini-protocol = { version = "0.1.7" }
 scroll-protocol = { version = "0.1.0" }
-finger-protocol = { version = "0.1.1", default-features = false, features = [
-    "client",
-] }
 netfetcher = { version = "0.1.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
 tabard = { version = "0.0.2", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 
@@ -160,7 +140,6 @@ paint_list_render = { version = ">=0.2.0", git = "https://github.com/merely-made
 
 uxtree = { version = ">=0.1.0", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 
-platen = { version = "0.0.1", path = "crates/platen/platen" }
 site-model = { package = "gemot-site", version = "0.1.0", git = "https://github.com/merely-made/gemot.git", branch = "main" }
 mere-projects = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
 mere-checkout = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
@@ -169,15 +148,12 @@ apparatus-core = { version = ">=0.1.0", git = "https://github.com/merely-made/ar
 eidetic = { version = ">=0.0.3", default-features = false, features = ["product"], git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 eidetic-search = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 
-misfin = { version = "0.0.4", features = ["ring"] }
 stickleback = { version = "0.4", git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 transport = { package = "mere-transport", version = ">=0.0.2", git = "https://github.com/merely-made/murm.git", branch = "main" }
 webrtc-carrier = { package = "murm-webrtc", version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
 
 gemot = { version = "0.1.1", git = "https://github.com/merely-made/gemot.git", branch = "main" }
 commons-spine = { git = "https://github.com/merely-made/gemot.git", branch = "main" }
-moothold = { version = "0.1.0", git = "https://github.com/merely-made/gemot.git", branch = "main" }
-mooting = { version = "0.1.0", git = "https://github.com/merely-made/gemot.git", branch = "main" }
 mien = { version = ">=0.0.1", git = "https://github.com/merely-made/gemot.git", branch = "main" }
 
 mesh = { package = "mere-mesh", git = "https://github.com/merely-made/distillery.git", branch = "main" }
@@ -195,7 +171,6 @@ castellan-client = { version = ">=0.0.2", git = "https://github.com/merely-made/
 script-didge = { version = ">=0.0.1", git = "https://github.com/merely-made/inker.git", branch = "main" }
 script-wire = { version = "0.0.1", path = "../crates/script-wire" }
 block-host = { version = "0.0.1", path = "crates/script/block-host" }
-block-adapter = { version = "0.0.1", path = "crates/script/block-adapter", default-features = false }
 authority-host = { version = "0.0.1", path = "crates/script/authority-host" }
 guest-build = { version = "0.0.1", path = "crates/script/guest-build" }
 guest-sandbox = { version = "0.0.1", path = "crates/script/guest-sandbox" }
@@ -207,17 +182,8 @@ settings-wit = { version = "0.0.1", path = "crates/system/settings-wit" }
 
 netrender_vello = { package = "netrender-vello", version = ">=0.11.1", default-features = false }
 wgpu = "30.0.2"
-welding-0-15 = { package = "welding", version = "0.15.0", git = "https://github.com/merely-made/wgpu-weld.git", branch = "main", default-features = false, features = ["wgpu-30"] }
-peniko = "0.6"
-skrifa = "0.42"
-color = "0.3"
 
 accesskit = "0.25.1"
-accesskit_windows = "0.35.1"
-accesskit_unix = "0.24.0"
-accesskit_macos = "0.27.1"
-accesskit_winit = "0.34.1"
-ui-events = "0.3"
 windows-sys = "0.61"
 
 tracing = "0.1"
@@ -229,10 +195,8 @@ tincture = { package = "tinct", git = "https://github.com/merely-made/graphshell
 
 retinue = { version = "0.3.0", git = "https://github.com/merely-made/retinue.git", branch = "main" }
 
-hkdf = "0.13"
 sha2 = "0.11"
 
-ux-events = { path = "crates/system/ux-events" }
 
 [workspace.lints.rust]
 unsafe_code = "warn"

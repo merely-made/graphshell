@@ -118,6 +118,7 @@ clip = [
     "dep:incipit",
     "incipit/arrangement",
     "dep:kernel",
+    "dep:mere",
 ]
 test-support = ["mere-host"]
 

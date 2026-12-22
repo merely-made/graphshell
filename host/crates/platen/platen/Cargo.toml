@@ -15,16 +15,14 @@ categories = ["gui"]
 path = "src/lib.rs"
 
 [features]
-default = ["document-layout"]
-document-layout = ["dep:document-canvas"]
+default = []
+document-layout = []
 workspace-editor = ["dep:kernel", "dep:backstep"]
 
 [dependencies]
 kernel = { workspace = true, optional = true }
 backstep = { workspace = true, optional = true }
 accesskit.workspace = true
-document-canvas = { workspace = true, optional = true }
-inker.workspace = true
 workbench = { workspace = true, features = ["serde"] }
 incipit = { workspace = true, features = ["arrangement"] }
 serde = { version = "1.0", features = ["derive"] }

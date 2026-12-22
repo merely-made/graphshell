@@ -314,12 +314,6 @@ impl BoardScene {
         text::title_intersects_viewport(rect, width, height)
     }
 
-    fn fills(&self, board: &PhysicsBoard, width: u32, height: u32, fit: BoardFit) -> Vec<Fill> {
-        let mut fills = self.ground(board, width, height, fit);
-        fills.extend(self.card_fills(board, width, height, fit));
-        fills
-    }
-
     fn ground(&self, board: &PhysicsBoard, width: u32, height: u32, fit: BoardFit) -> Vec<Fill> {
         let mut fills = vec![Fill([0.0, 0.0, width as f32, height as f32], BOARD_GROUND)];
         if self.cards.is_empty() && self.backdrops.is_empty() {

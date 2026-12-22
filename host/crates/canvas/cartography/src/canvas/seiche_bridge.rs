@@ -70,7 +70,7 @@ impl VisibleRelationTopology {
             .collect()
     }
 
-    #[cfg_attr(not(feature = "physics-engine"), allow(dead_code))]
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.rows.len()
     }

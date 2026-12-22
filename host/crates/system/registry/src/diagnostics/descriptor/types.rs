@@ -132,16 +132,15 @@ impl RuntimeChannelDescriptor {
         owner: DiagnosticsChannelOwner,
         description: Option<String>,
     ) -> Self {
-        let channel_id = channel_id.into();
         Self::new(
-            channel_id.clone(),
+            channel_id,
             schema_version,
             owner,
             description,
             ChannelSeverity::Info,
-            super::channel_payload_schema(&channel_id),
-            super::channel_retention_policy(&channel_id),
-            super::channel_sampling_policy(&channel_id),
+            DiagnosticPayloadSchema::FreeText,
+            RetentionPolicy::Session,
+            SamplingPolicy::All,
         )
     }
 
@@ -151,16 +150,15 @@ impl RuntimeChannelDescriptor {
         owner: DiagnosticsChannelOwner,
         description: Option<String>,
     ) -> Self {
-        let channel_id = channel_id.into();
         Self::new(
-            channel_id.clone(),
+            channel_id,
             schema_version,
             owner,
             description,
             ChannelSeverity::Warn,
-            super::channel_payload_schema(&channel_id),
-            super::channel_retention_policy(&channel_id),
-            super::channel_sampling_policy(&channel_id),
+            DiagnosticPayloadSchema::FreeText,
+            RetentionPolicy::Session,
+            SamplingPolicy::All,
         )
     }
 
@@ -170,16 +168,15 @@ impl RuntimeChannelDescriptor {
         owner: DiagnosticsChannelOwner,
         description: Option<String>,
     ) -> Self {
-        let channel_id = channel_id.into();
         Self::new(
-            channel_id.clone(),
+            channel_id,
             schema_version,
             owner,
             description,
             ChannelSeverity::Error,
-            super::channel_payload_schema(&channel_id),
-            super::channel_retention_policy(&channel_id),
-            super::channel_sampling_policy(&channel_id),
+            DiagnosticPayloadSchema::FreeText,
+            RetentionPolicy::Session,
+            SamplingPolicy::All,
         )
     }
 
@@ -190,9 +187,9 @@ impl RuntimeChannelDescriptor {
             DiagnosticsChannelOwner::core(),
             None,
             descriptor.severity,
-            super::channel_payload_schema(descriptor.channel_id),
-            super::channel_retention_policy(descriptor.channel_id),
-            super::channel_sampling_policy(descriptor.channel_id),
+            DiagnosticPayloadSchema::FreeText,
+            RetentionPolicy::Session,
+            SamplingPolicy::All,
         )
     }
 }

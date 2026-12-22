@@ -1,8 +1,6 @@
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
-use crate::diagnostics::channels::*;
-
 pub mod types;
 pub use types::*;
 
@@ -95,70 +93,6 @@ fn validate_runtime_channel_schema(
     }
 
     Ok(())
-}
-
-fn channel_payload_schema(channel_id: &str) -> DiagnosticPayloadSchema {
-    match channel_id {
-        CHANNEL_PROTOCOL_RESOLVE_STARTED
-        | CHANNEL_PROTOCOL_RESOLVE_SUCCEEDED
-        | CHANNEL_PROTOCOL_RESOLVE_FAILED
-        | CHANNEL_PROTOCOL_RESOLVE_FALLBACK_USED => {
-            DiagnosticPayloadSchema::Structured(PROTOCOL_RESOLVE_FIELDS.to_vec())
-        },
-        CHANNEL_VIEWER_SELECT_STARTED | CHANNEL_VIEWER_SELECT_SUCCEEDED => {
-            DiagnosticPayloadSchema::Structured(VIEWER_SELECT_FIELDS.to_vec())
-        },
-        CHANNEL_ACTION_EXECUTE_STARTED
-        | CHANNEL_ACTION_EXECUTE_SUCCEEDED
-        | CHANNEL_ACTION_EXECUTE_FAILED => {
-            DiagnosticPayloadSchema::Structured(ACTION_EXECUTE_FIELDS.to_vec())
-        },
-        CHANNEL_IDENTITY_SIGN_STARTED
-        | CHANNEL_IDENTITY_SIGN_SUCCEEDED
-        | CHANNEL_IDENTITY_SIGN_FAILED => {
-            DiagnosticPayloadSchema::Structured(IDENTITY_SIGN_FIELDS.to_vec())
-        },
-        CHANNEL_NOSTR_RELAY_CONNECT_STARTED
-        | CHANNEL_NOSTR_RELAY_CONNECT_SUCCEEDED
-        | CHANNEL_NOSTR_RELAY_CONNECT_FAILED
-        | CHANNEL_NOSTR_RELAY_DISCONNECTED => {
-            DiagnosticPayloadSchema::Structured(NOSTR_RELAY_CONNECT_FIELDS.to_vec())
-        },
-        CHANNEL_RENDERER_ATTACH | CHANNEL_RENDERER_DETACH => {
-            DiagnosticPayloadSchema::Structured(RENDERER_ATTACH_FIELDS.to_vec())
-        },
-        CHANNEL_UI_COMMAND_SURFACE_ROUTE_RESOLVED
-        | CHANNEL_UI_COMMAND_SURFACE_ROUTE_BLOCKED
-        | CHANNEL_UI_COMMAND_SURFACE_ROUTE_FALLBACK
-        | CHANNEL_UI_COMMAND_SURFACE_ROUTE_NO_TARGET => {
-            DiagnosticPayloadSchema::Structured(COMMAND_SURFACE_ROUTE_FIELDS.to_vec())
-        },
-        _ => DiagnosticPayloadSchema::FreeText,
-    }
-}
-
-fn channel_retention_policy(channel_id: &str) -> RetentionPolicy {
-    match channel_id {
-        CHANNEL_ACTION_EXECUTE_FAILED
-        | CHANNEL_IDENTITY_SIGN_FAILED
-        | CHANNEL_PROTOCOL_RESOLVE_FAILED
-        | CHANNEL_VIEWER_SURFACE_ALLOCATE_FAILED
-        | CHANNEL_VIEWER_CAPABILITY_NONE
-        | CHANNEL_NOSTR_RELAY_CONNECT_FAILED => RetentionPolicy::KeepRecent(500),
-        CHANNEL_COMPOSITOR_TILE_ACTIVITY => RetentionPolicy::KeepRecent(256),
-        _ => RetentionPolicy::Session,
-    }
-}
-
-fn channel_sampling_policy(channel_id: &str) -> SamplingPolicy {
-    match channel_id {
-        CHANNEL_COMPOSITOR_OVERLAY_BATCH_SIZE_SAMPLE
-        | CHANNEL_DIAGNOSTICS_COMPOSITOR_BRIDGE_CALLBACK_US_SAMPLE
-        | CHANNEL_DIAGNOSTICS_COMPOSITOR_BRIDGE_PRESENTATION_US_SAMPLE
-        | CHANNEL_COMPOSITOR_DIFFERENTIAL_SKIP_RATE_SAMPLE
-        | CHANNEL_COMPOSITOR_TILE_ACTIVITY => SamplingPolicy::SampleRate(0.25),
-        _ => SamplingPolicy::All,
-    }
 }
 
 fn current_unix_ms() -> u64 {

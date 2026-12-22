@@ -17,7 +17,6 @@ path = "src/lib.rs"
 default = []
 application = ["dep:toml"]
 arrangement = ["dep:serde_json", "dep:petgraph"]
-arrangement-store = ["arrangement"]
 view = ["dep:serde_json", "dep:sceno", "dep:hest", "dep:muniment", "dep:mere"]
 graph = ["arrangement", "dep:kernel", "dep:mere"]
 

@@ -29,10 +29,6 @@ use paint_list_api::ColorF;
 #[cfg(feature = "physics-engine")]
 use seiche_bridge::build_simulation;
 
-fn build_affinity_spring(scores: &crate::signals::AffinityScores) -> AffinitySpring {
-    AffinitySpring::new(scores.pairs.iter().map(|&((a, b), w)| (a, b, w)))
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AffinityBlend {
     #[default]

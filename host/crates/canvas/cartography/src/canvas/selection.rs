@@ -145,13 +145,6 @@ impl Canvas {
         )
     }
 
-    pub fn tag_node_by_url(&mut self, url: &str, tag: &str) -> bool {
-        let Some(member) = self.graph.get_node_by_url(url).map(|(_, node)| node.id) else {
-            return false;
-        };
-        self.tag_node(member, tag)
-    }
-
     pub fn untag_node(&mut self, member: uuid::Uuid, tag: &str) -> bool {
         let Some(key) = self.graph.get_node_key_by_id(member) else {
             return false;
@@ -166,13 +159,6 @@ impl Canvas {
             ),
             GraphDeltaResult::NodeMetadataUpdated(true)
         )
-    }
-
-    pub fn untag_node_by_url(&mut self, url: &str, tag: &str) -> bool {
-        let Some(member) = self.graph.get_node_by_url(url).map(|(_, node)| node.id) else {
-            return false;
-        };
-        self.untag_node(member, tag)
     }
 
     pub fn hide_selected_links(&mut self) -> usize {

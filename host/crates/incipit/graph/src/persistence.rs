@@ -15,9 +15,10 @@ pub use crate::graph::traversal::{
 };
 pub use crate::persistence_surface_edge::{EdgeRecord, PersistedSurfaceEdge};
 pub(crate) use mere::model::{
-    PersistedEdge, PersistedResourceFacet, PersistedResourceRecord, PersistedSemanticEdgeData,
-    PersistedSemanticStatement, PersistedSubKinds,
+    PersistedEdge, PersistedResourceFacet, PersistedResourceRecord, PersistedSemanticStatement,
 };
+#[cfg(test)]
+pub(crate) use mere::model::PersistedSemanticEdgeData;
 
 use crate::graph::SharedNavigationMemory;
 use crate::types::{

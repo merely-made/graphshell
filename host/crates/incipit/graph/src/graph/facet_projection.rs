@@ -6,7 +6,6 @@ use petgraph::visit::EdgeRef;
 use super::filter::{FacetProjection, FacetScalar, FacetValue, facet_keys};
 use super::{Graph, NodeKey};
 use crate::workspace::{self, ids as ws};
-use mere::profile::core::ids as core;
 use mere::profile::intern::TermId;
 
 pub fn facet_projection_for_node(graph: &Graph, key: NodeKey) -> Option<FacetProjection> {

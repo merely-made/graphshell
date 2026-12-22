@@ -8,7 +8,7 @@ use crate::persistence::{
 };
 use crate::persistence_surface_edge::persisted_surface_edge;
 pub(crate) use mere::model::edge_encode::{
-    persisted_assertion, persisted_edge_for_ids, persisted_edge_with_ids,
+    persisted_assertion, persisted_edge_for_ids,
 };
 
 impl Graph {

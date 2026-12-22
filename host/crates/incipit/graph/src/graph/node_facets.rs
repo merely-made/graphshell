@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use super::snapshot::ResourceSnapshotError;
 use super::{Graph, NodeKey};
-use crate::types::{NodeClassification, NodeProperty, NodeTagPresentationState};
+use crate::types::{NodeClassification, NodeProperty};
 
 pub const ARRANGEMENT_PIN: &str = "arrangement.pin";
 pub const ARRANGEMENT_FRAME_LAYOUT: &str = "arrangement.frame-layout";

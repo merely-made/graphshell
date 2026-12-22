@@ -270,7 +270,7 @@ fn test_snapshot_edge_with_missing_url_is_dropped() {
                 assertions: None,
                 from_node_id: Uuid::new_v4().to_string(),
                 to_node_id: Uuid::new_v4().to_string(),
-                semantic: Some(PersistedSemanticEdgeData {
+                semantic: Some(crate::persistence::PersistedSemanticEdgeData {
                     sub_kinds: vec!["Hyperlink".to_owned()],
                     label: None,
                     agent_decay_progress: None,

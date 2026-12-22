@@ -68,12 +68,12 @@ After **Comms** (in flight), the first three:
    links, and cache/parse diagnostics.
 3. **Gloss** — the Verse/Mere thesis.
 
-**Apparatus** can be built early but hidden behind a debug flag — it will save constant time as the actor/runtime work deepens. Its cleanest first live feed is `ux-events`, not the raw 253-channel `register-diagnostics` catalog.
+**Apparatus** can be built early but hidden behind a debug flag — it will save constant time as the actor/runtime work deepens. Its cleanest first live feed is `ux-events`, not the `register-diagnostics` catalog. That catalog held 253 channels; on 2026-12-22 it was cut to the 13 that code emits.
 
 ## Donor harvest per pane (shapes, not crates to revive)
 
 - **register-theme → harvest now** for edge styling (P3 of the nav-lineage plan (`mere/design_docs/archive_docs/2026-10-28/2026-06-05_node_navigation_lineage_wiring_plan.md`)). `edge_style.rs` (`EdgeStyleToken`, non-color signatures, endpoint markers, validation) is directly useful. **Correction:** the live kernel has **six** families (incl. `Provenance`); the donor has five — map forward, don't copy the enum. First insertion: `platen/platen/src/canvas_scene.rs` (~`family_color`), which already keeps `RelationKind`/tags.
-- **register-diagnostics → Apparatus** (not bulk adoption): the `emit` scaffold is serviceable; prune the old-host channel set around current `meerkat`/`armillary`/`inker`/`platen` terms. `ux-events` is the cleaner first feed.
+- **register-diagnostics → Apparatus** (not bulk adoption): the `emit` scaffold is serviceable, and the old-host channel set was pruned on 2026-12-22. Add a channel with the code that emits it. `ux-events` is the cleaner first feed.
 - **register-input → latent** (real binding/remap/conflict machinery): adopt when **Settings** grows shortcut editing, not before.
 - **register-lens → latent but valuable**: translate the named physics profiles into `gyre` / `arrangements` settings; do not recreate a lens registry as an authority (gyre owns runtime force integration).
 - **register-mod-loader → reference only**: good future vocabulary (manifests, dependency order, rollback, quarantine), but no extension system exists yet — importing now would be fake architecture.

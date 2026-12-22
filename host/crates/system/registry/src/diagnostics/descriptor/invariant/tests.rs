@@ -13,7 +13,6 @@ fn at(ms: u64) -> Duration {
 }
 fn registry() -> DiagnosticsRegistry {
     let mut registry = DiagnosticsRegistry::default();
-    registry.invariants.clear();
     registry
         .register_invariant(
             DiagnosticsInvariant {

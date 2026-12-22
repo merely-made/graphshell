@@ -230,7 +230,7 @@ fn checked_resource_load_rejects_invalid_endpoints_and_unhandled_semantic_data()
     aggregate.assertion_schema = 0;
     let edge = &mut aggregate.resource_edges[0];
     edge.assertions = None;
-    edge.semantic = Some(PersistedSemanticEdgeData {
+    edge.semantic = Some(crate::persistence::PersistedSemanticEdgeData {
         sub_kinds: vec!["Cites".to_owned()],
         ..Default::default()
     });

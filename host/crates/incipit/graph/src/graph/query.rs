@@ -14,7 +14,6 @@ use super::{
     SemanticEdgeView, SurfaceEdge,
 };
 use crate::workspace::{self, ids};
-use mere::model::RelationSelector;
 use mere::model::edge_payload::EdgePayload;
 use mere::profile::core::ids as core;
 

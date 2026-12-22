@@ -1,6 +1,6 @@
 use super::{CapturedDelta, Graph, NodeKey};
 use crate::persistence::{PersistedResourceFacet, PersistedResourceRecord};
-use crate::types::{ClassificationScheme, ClassificationStatus, NodeClassification, NodeProperty};
+use crate::types::NodeProperty;
 pub(crate) use mere::model::resource_content::{
     RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES, TAG_CONCEPT,
 };
@@ -9,19 +9,6 @@ pub(crate) use mere::model::resource_rules::validate_content_record;
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
-
-pub const LEGACY_CONTENT_ORIGINS: &str = "semantic.legacy-content-origins/v1";
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct LegacyContentOrigin {
-    pub kind: String,
-    pub record_id: String,
-    pub surface_id: Uuid,
-    pub original_url: String,
-    pub author: Option<super::Author>,
-    pub uncertainty: Option<String>,
-    pub original: serde_json::Value,
-}
 
 #[derive(Clone, PartialEq, Eq)]
 enum ResourceHandlePayload {
@@ -55,60 +42,18 @@ impl Graph {
     pub(crate) fn remove_node_tag(&mut self, key: NodeKey, tag: &str) -> bool {
         self.remove_shown_tag(key, tag)
     }
+    #[cfg(test)]
     pub(crate) fn append_node_property(&mut self, key: NodeKey, property: NodeProperty) -> bool {
         self.append_shown_properties(key, vec![property])
     }
+    #[cfg(test)]
     pub(crate) fn add_node_classification(
         &mut self,
         key: NodeKey,
-        classification: NodeClassification,
+        classification: crate::types::NodeClassification,
     ) -> bool {
         self.add_shown_classifications(key, vec![classification])
     }
-    pub(crate) fn remove_node_classification(
-        &mut self,
-        key: NodeKey,
-        scheme: &ClassificationScheme,
-        value: &str,
-    ) -> bool {
-        self.unique_shown_classification(key, scheme, value)
-            .ok()
-            .flatten()
-            .is_some_and(|(id, variant)| {
-                self.remove_resource_classification(id, &variant)
-                    .unwrap_or(false)
-            })
-    }
-    pub(crate) fn set_node_classification_status(
-        &mut self,
-        key: NodeKey,
-        scheme: &ClassificationScheme,
-        value: &str,
-        status: ClassificationStatus,
-    ) -> bool {
-        self.unique_shown_classification(key, scheme, value)
-            .ok()
-            .flatten()
-            .is_some_and(|(id, variant)| {
-                self.edit_resource_classification(id, &variant, Some(status), None)
-                    .unwrap_or(false)
-            })
-    }
-    pub(crate) fn set_node_primary_classification(
-        &mut self,
-        key: NodeKey,
-        scheme: &ClassificationScheme,
-        value: &str,
-    ) -> bool {
-        self.unique_shown_classification(key, scheme, value)
-            .ok()
-            .flatten()
-            .is_some_and(|(id, variant)| {
-                self.edit_resource_classification(id, &variant, None, Some(true))
-                    .unwrap_or(false)
-            })
-    }
-
     pub fn validate_active_resource_assertion_handles(&self) -> Result<(), ContentError> {
         self.validate_handles_after(None)
     }

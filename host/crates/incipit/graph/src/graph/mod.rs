@@ -1,20 +1,16 @@
 use euclid::default::Point2D;
-use petgraph::algo::{astar, dijkstra, has_path_connecting, kosaraju_scc};
 #[cfg(test)]
 use petgraph::stable_graph::NodeIndex;
-use petgraph::visit::{EdgeRef, IntoEdgeReferences};
-use rkyv::{Archive, Archived, Deserialize, Place, Resolver, Serialize, rancor::Fallible};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use petgraph::visit::IntoEdgeReferences;
+use rkyv::{Archive, Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
 pub use hodograph::TransitionKind as NodeHistoryTransitionKind;
 pub use muniment::Hash as ContentHash;
 
-use crate::address::{Address, AddressKind, address_from_url, cached_host_from_url, detect_mime};
-use crate::persistence::{
-    GraphSnapshot, PersistedAddress, PersistedEdge, PersistedNode, PersistedNodeSessionState,
-    PersistedSemanticEdgeData, PersistedSurfaceEdge,
-};
+use crate::address::{Address, address_from_url, cached_host_from_url, detect_mime};
+use crate::persistence::PersistedEdge;
 #[allow(unused_imports)]
 use crate::types::{
     ClassificationProvenance, ClassificationScheme, ClassificationStatus, DominantEdge,
@@ -102,7 +98,7 @@ pub use identity::{
 
 pub use assertion_write::StatementWriteError;
 pub use edge_ops::Retraction;
-pub(crate) use mere::model::{built_in_predicate_stratum, default_predicate_stratum};
+pub(crate) use mere::model::default_predicate_stratum;
 pub use node::{Node, SurfaceNode};
 pub use node_facets::{NodeFacetStore, VisitHistoryFacet};
 pub(crate) use predicate_declarations::PredicateDeclarationError;

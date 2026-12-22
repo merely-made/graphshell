@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::io::{self, Write};
 
 use serde::ser::{SerializeSeq, SerializeStruct};

@@ -2,18 +2,14 @@
 
 The pane composition home for the [mere](https://crates.io/crates/mere)
 browser. Platen compiles a `forme::Arrangement` into the presentation plans a
-host renders panes from: the workbench split tree, its tree projection, the
-projection-geometry sidecar, and the document-canvas scene input for a pane
-holding a document tile.
+host renders panes from: the workbench split tree, its tree projection and the
+projection-geometry sidecar.
 
 Platen emits structure and ratios. The host supplies the final rectangles.
 
-`document-layout` is enabled by default and supplies `document_scene` and
-`build_document_scene`. Consumers that need only pane plans, tree geometry and
-structural accessibility can use `default-features = false`. This excludes the
-document producer and its complex-script dictionary feature from their dependency
-cone; ordinary document hosts retain it. The independent `workspace-editor` feature adds
-checked Forme edits, previews, saves and history on either target.
+The `workspace-editor` feature adds checked Forme edits, previews, saves and
+history on either target. `document-layout` is an empty feature, kept until
+hosts stop naming it; document layout belongs to Inker's `document-canvas`.
 
 ## Modules
 
@@ -25,9 +21,8 @@ checked Forme edits, previews, saves and history on either target.
 | `workspace` | `FormeSession`, `FormeWorkspace`, `WorkspacePreferences`; graph-backed reading views and layout editing |
 | `accessibility` | `project_tile_layout`; AccessKit/uxtree structural projection of the live layout |
 | `projection_geometry` | `Axis`, `TreeGeometry`, `TreeBranch` |
-| `document_scene` | `build_document_scene` |
 
-Root re-exports: `build_document_scene`, `Axis`, `TreeBranch`, `TreeGeometry`,
+Root re-exports: `Axis`, `TreeBranch`, `TreeGeometry`,
 `PlanSlot`, `ProjectionKind`, `TilePlan`, `WorkbenchPlan`, `project_tree`,
 `SlotView`, `TileLayout`, the compatibility `Workbench` alias, `project_tile_layout`, plus the
 `VERSION` and `STAGE` consts.
@@ -43,7 +38,6 @@ Root re-exports: `build_document_scene`, `Axis`, `TreeBranch`, `TreeGeometry`,
 | `TileLayout::to_arrangement() -> (Arrangement, Option<TreeGeometry>)` | Derives graph membership and the view tree. Repeated views also require their document bindings. |
 | `TileLayout::to_persisted_json` / `from_persisted_json` | Saves geometry, document bindings and remembered identities. Prefer `from_persisted_json_with_limits` for recoverable errors. |
 | `accessibility::project_tile_layout(&TileLayout) -> UxTree` | Structural AccessKit/uxtree projection. Graph-resolved labels and bounds stay host-owned. |
-| `build_document_scene(&EngineDocument, Viewport, &DocumentStyleSheet) -> LaidOutDocument` | Wraps `document_canvas::layout_document` for a pane holding a document tile. |
 
 `TileLayout` mutation API covers `open_tile`, `open_split`, `open_stack`,
 `open_in_slot_of`, `close_tile`, `activate`, `move_to_slot_of`, `split_beside`,
@@ -94,8 +88,6 @@ nesting before rebuilding that tree. `FormeLimits::MAX_DEPTH` keeps the same
 | --- | --- |
 | `incipit` | Owns `forme::Arrangement` and `FormeDocument`. |
 | `workbench` (Cambium) | `Tile`, `TileTree`, `TileBranch`, `SplitAxis`, `TileId`, and `ContentSource`, the reusable workspace contract Platen projects onto. |
-| `document-canvas` (Mere workspace, optional) | Document layout behind the default-on `document-layout` feature and `build_document_scene`. |
-| `inker` (git, genet `main`) | `EngineDocument`, the document scene input. |
 | `serde` / `serde_json` | Plans and persisted workspaces. |
 | `uuid` | Graph member and view identifiers. |
 

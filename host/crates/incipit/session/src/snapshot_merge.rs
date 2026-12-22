@@ -5,7 +5,6 @@ use kernel::graph::Graph;
 #[cfg(test)]
 use kernel::persistence::PersistedSurfaceEdge;
 use kernel::persistence::{EdgeRecord, GraphSnapshot};
-use mere::model::PersistedEdge;
 #[cfg(test)]
 use mere::model::predicate_declarations::PREDICATE_DECLARATIONS_FACET;
 
@@ -268,7 +267,7 @@ mod tests {
     use euclid::default::Point2D;
     use kernel::graph::Graph;
     use kernel::graph::fixtures::GraphFixtures;
-    use mere::model::GraphStratum;
+    use mere::model::{GraphStratum, PersistedEdge};
     use mere::model::author::Author;
     use mere::model::predicate_declarations::{
         PredicateDeclaration, PredicateDeclarationError, PredicateDeclarations,

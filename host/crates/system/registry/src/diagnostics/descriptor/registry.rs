@@ -3,7 +3,6 @@ use crate::diagnostics::DiagnosticCorrelation;
 use std::{collections::HashMap, time::Duration};
 
 use super::*;
-use crate::diagnostics::channels::*;
 
 #[derive(Debug, Clone)]
 pub struct ChannelConfig {
@@ -58,11 +57,9 @@ impl Default for DiagnosticsRegistry {
             pending_invariants: InvariantTracker::default(),
         };
 
-        registry.register_batch(phase0_required_channels());
-        registry.register_batch(phase2_required_channels());
-        registry.register_batch(phase3_required_channels());
-        registry.register_batch(phase5_required_channels());
-        registry.register_default_invariants();
+        registry.register_batch(MOD_CHANNELS);
+        #[cfg(feature = "ux-lint")]
+        registry.register_batch(UX_CHANNELS);
 
         registry
     }
@@ -347,53 +344,6 @@ impl DiagnosticsRegistry {
 
     pub fn set_invariant_limits(&mut self, limits: InvariantLimits) -> InvariantStats {
         self.pending_invariants.set_limits(limits)
-    }
-
-    fn register_default_invariants(&mut self) {
-        let _ = self.register_invariant(
-            DiagnosticsInvariant {
-                invariant_id: "invariant.registry.protocol.resolve_completes".to_string(),
-                start_channel: CHANNEL_PROTOCOL_RESOLVE_STARTED.to_string(),
-                terminal_channels: vec![
-                    CHANNEL_PROTOCOL_RESOLVE_SUCCEEDED.to_string(),
-                    CHANNEL_PROTOCOL_RESOLVE_FAILED.to_string(),
-                ],
-                timeout_ms: 500,
-                owner: DiagnosticsChannelOwner::core(),
-                enabled: true,
-            },
-            &[DiagnosticsCapability::RegisterInvariants],
-        );
-
-        let phase5_terminal_channels = vec![
-            CHANNEL_VERSE_SYNC_INTENT_APPLIED.to_string(),
-            CHANNEL_VERSE_SYNC_ACCESS_DENIED.to_string(),
-            CHANNEL_VERSE_SYNC_CONNECTION_REJECTED.to_string(),
-        ];
-
-        let _ = self.register_invariant(
-            DiagnosticsInvariant {
-                invariant_id: INVARIANT_VERSE_SYNC_RECEIVED_COMPLETES.to_string(),
-                start_channel: CHANNEL_VERSE_SYNC_UNIT_RECEIVED.to_string(),
-                terminal_channels: phase5_terminal_channels.clone(),
-                timeout_ms: 1_000,
-                owner: DiagnosticsChannelOwner::core(),
-                enabled: true,
-            },
-            &[DiagnosticsCapability::RegisterInvariants],
-        );
-
-        let _ = self.register_invariant(
-            DiagnosticsInvariant {
-                invariant_id: INVARIANT_VERSE_SYNC_SENT_COMPLETES.to_string(),
-                start_channel: CHANNEL_VERSE_SYNC_UNIT_SENT.to_string(),
-                terminal_channels: phase5_terminal_channels,
-                timeout_ms: 2_000,
-                owner: DiagnosticsChannelOwner::core(),
-                enabled: true,
-            },
-            &[DiagnosticsCapability::RegisterInvariants],
-        );
     }
 }
 

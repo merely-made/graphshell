@@ -158,7 +158,7 @@ impl Graph {
         label: Option<String>,
         asserted_at_ms: Option<u64>,
     ) -> bool {
-        let Some((key, current)) = self.find_semantic_statement(statement_id) else {
+        let Some((_key, current)) = self.find_semantic_statement(statement_id) else {
             return false;
         };
         if current.withdrawn.is_some() {

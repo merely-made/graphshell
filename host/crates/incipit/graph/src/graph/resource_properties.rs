@@ -1,28 +1,8 @@
 use super::resource_content::{ContentError, RESOURCE_PROPERTIES};
 use super::{Graph, NodeKey};
 use crate::types::NodeProperty;
+pub use mere::model::resource_rules::merge_resource_properties;
 use uuid::Uuid;
-
-pub fn merge_resource_properties(
-    left: &[NodeProperty],
-    right: &[NodeProperty],
-) -> Result<Vec<NodeProperty>, ContentError> {
-    let mut merged = left.to_vec();
-    for property in right {
-        if let Some(existing) = merged
-            .iter()
-            .find(|held| held.statement_id == property.statement_id)
-        {
-            if existing != property {
-                return Err(ContentError::HandleCollision(property.statement_id.clone()));
-            }
-        } else {
-            merged.push(property.clone());
-        }
-    }
-    merged.sort_by(|a, b| a.statement_id.cmp(&b.statement_id));
-    Ok(merged)
-}
 
 impl Graph {
     pub fn resource_properties(&self, id: Uuid) -> Vec<NodeProperty> {

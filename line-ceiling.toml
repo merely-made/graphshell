@@ -53,10 +53,6 @@ path = "host/crates/incipit/graph/src/graph/capture.rs"
 reason = "Stable-id graph-delta capture/replay helpers. Existing source-size debt; a responsibility split must preserve CapturedDelta, GraphTableStats, ReplayAttribution and existing module visibility."
 
 [[exception]]
-path = "host/crates/incipit/src/roster.rs"
-reason = "Neutral roster snapshot vocabulary and pure helpers, shared by host data builders and views. Existing source-size debt; a responsibility split must preserve RosterTab, RosterSubject, FacetSubject and existing module visibility."
-
-[[exception]]
 path = "host/crates/graphshell/graphshell-host/src/coop/mod.rs"
 reason = "One explicitly chosen holder-owned graph. Existing source-size debt; a responsibility split must preserve Saved, GraphAuthority, GraphReading and existing module visibility."
 

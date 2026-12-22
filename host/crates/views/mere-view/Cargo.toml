@@ -24,8 +24,6 @@ gloss = [
     "cartography/canvas",
     "dep:accesskit",
     "dep:inker",
-    "dep:netrender",
-    "dep:tabard",
     "dep:tracing",
     "dep:uxtree",
 ]
@@ -44,8 +42,6 @@ serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 accesskit = { workspace = true, optional = true }
 inker = { workspace = true, optional = true }
-netrender = { workspace = true, optional = true }
-tabard = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 uxtree = { workspace = true, optional = true }
 

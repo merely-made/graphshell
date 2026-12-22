@@ -7,7 +7,7 @@ use kernel::workspace::ids as ws;
 use mere::model::RelationSelector;
 use mere::profile::core::ids as core;
 use mere::profile::intern::TermId;
-use paint_list_api::{ColorF, PaintCmd};
+use paint_list_api::ColorF;
 use scenograph::link::{
     LinkAssertion, LinkKey, LinkLegacyMember, LinkPairReading, LinkSource, LinkStratum,
 };
@@ -21,23 +21,6 @@ use super::scene_paint::Camera;
 #[path = "edge_cells/paint.rs"]
 mod paint;
 pub(crate) use paint::link_overlay_from_segments;
-
-pub(crate) fn visible_link_appearances(
-    graph: &Graph,
-    view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    node_size: impl Fn(NodeKey) -> f32,
-) -> Vec<LinkAppearanceSegment> {
-    visible_link_appearances_with_assertion_hides(
-        graph,
-        view,
-        hidden_links,
-        hidden_legacy_cells,
-        &HashSet::new(),
-        node_size,
-    )
-}
 
 pub(crate) fn visible_link_appearances_with_assertion_hides(
     graph: &Graph,
@@ -331,54 +314,6 @@ fn polyline_intersects_box(
         .any(|pair| segment_intersects_box(project(pair[0]), project(pair[1]), region))
 }
 
-pub(crate) fn link_overlay(
-    graph: &Graph,
-    view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    selected_links: &HashSet<LinkKey>,
-    node_visible: impl Fn(NodeKey) -> bool,
-    node_size: impl Fn(NodeKey) -> f32,
-) -> Vec<PaintCmd> {
-    link_overlay_with_assertion_hides(
-        graph,
-        view,
-        hidden_links,
-        hidden_legacy_cells,
-        &HashSet::new(),
-        selected_links,
-        node_visible,
-        node_size,
-        |_, _| 1.0,
-    )
-}
-
-pub(crate) fn link_overlay_with_assertion_hides(
-    graph: &Graph,
-    view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    hidden_assertions: &HashSet<String>,
-    selected_links: &HashSet<LinkKey>,
-    node_visible: impl Fn(NodeKey) -> bool,
-    node_size: impl Fn(NodeKey) -> f32,
-    tone: impl Fn(NodeKey, NodeKey) -> f32,
-) -> Vec<PaintCmd> {
-    link_overlay_from_segments(
-        visible_link_appearances_with_assertion_hides(
-            graph,
-            view,
-            hidden_links,
-            hidden_legacy_cells,
-            hidden_assertions,
-            node_size,
-        ),
-        selected_links,
-        node_visible,
-        tone,
-    )
-}
-
 pub(crate) use super::relationship_topology::selector_for_relation_kind;
 
 pub(crate) fn edge_cell_for_relation(from: NodeKey, to: NodeKey, kind: &RelationTerm) -> EdgeCell {
@@ -452,12 +387,13 @@ fn segment_intersects_box(a: Point2D<f32>, b: Point2D<f32>, r: Box2D<f32>) -> bo
 #[path = "edge_cells/hit_test.rs"]
 mod hit_test;
 
-pub(crate) use hit_test::{
-    link_hit_test, link_hit_test_segments, link_hit_test_segments_mapped,
-    link_hit_test_with_assertion_hides, links_in_rect, links_in_rect_segments,
-    links_in_rect_segments_mapped, links_in_rect_with_assertion_hides, self_link_hit_test,
-    self_link_hit_test_with_assertion_hides,
-};
+pub(crate) use hit_test::{link_hit_test_segments_mapped, links_in_rect_segments_mapped};
+
+#[cfg(test)]
+#[path = "edge_cells/test_support.rs"]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::{link_hit_test, link_hit_test_segments, visible_link_appearances};
 
 #[path = "edge_cells/self_link.rs"]
 mod self_link;

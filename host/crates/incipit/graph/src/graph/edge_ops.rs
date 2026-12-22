@@ -10,7 +10,7 @@ use super::identity::{EdgeKey, NodeKey, RelationKey};
 use super::traversal::{NavigationTrigger, Traversal};
 use super::{DissolvedTraversalRecord, Graph, RelationClaim, SurfaceEdge};
 use crate::persistence::PersistedSurfaceEdge;
-use crate::workspace::{self, ids};
+use crate::workspace::{self};
 use mere::model::RelationSelector;
 use mere::model::edge_data::{SemanticStatement, SemanticStatementSpec, StatementAssert};
 use mere::model::edge_payload::EdgePayload;
@@ -22,35 +22,6 @@ pub struct Retraction {
 }
 
 impl Graph {
-    pub(crate) fn dissolve_remove_node_collect_traversals(
-        &mut self,
-        key: NodeKey,
-    ) -> Option<Vec<DissolvedTraversalRecord>> {
-        let _ = self.get_node(key)?;
-
-        let mut records = Vec::new();
-        let inner = self.inner.inner();
-        for edge in inner
-            .edges_directed(key, Direction::Outgoing)
-            .chain(inner.edges_directed(key, Direction::Incoming))
-        {
-            if edge.weight().traversals().is_empty() {
-                continue;
-            }
-
-            let from_node = self.get_node(edge.source())?;
-            let to_node = self.get_node(edge.target())?;
-            records.push(DissolvedTraversalRecord {
-                from_node_id: from_node.id,
-                to_node_id: to_node.id,
-                traversals: edge.weight().traversals().to_vec(),
-            });
-        }
-
-        let _ = self.remove_node(key);
-        Some(records)
-    }
-
     pub fn collect_node_traversals(&self, key: NodeKey) -> Option<Vec<DissolvedTraversalRecord>> {
         let _ = self.get_node(key)?;
 
@@ -154,6 +125,7 @@ impl Graph {
             .ok()
     }
 
+    #[cfg(test)]
     pub(crate) fn assert_surface_persisted_semantic_statement(
         &mut self,
         from: NodeKey,
@@ -382,14 +354,6 @@ impl Graph {
             }
         }
         self.bump_revision();
-    }
-
-    pub(crate) fn set_edge_semantic_predicate(
-        &mut self,
-        key: EdgeKey,
-        predicate: Option<String>,
-    ) -> bool {
-        self.set_edge_semantic_predicate_as(key, predicate, self.write_author().asserter_iri())
     }
 
     pub(crate) fn set_edge_semantic_predicate_as(

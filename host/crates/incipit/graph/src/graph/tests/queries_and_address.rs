@@ -1,4 +1,5 @@
 use super::super::*;
+use crate::address::AddressKind;
 
 fn surface_group() -> crate::graph::RelationClaim {
     crate::graph::RelationClaim::of(mere::profile::core::ids::REL_USER_GROUPED)

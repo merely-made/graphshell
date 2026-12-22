@@ -1,10 +1,5 @@
 use petgraph::Directed;
 use petgraph::stable_graph::{EdgeIndex, NodeIndex};
-use rkyv::{
-    Archive, Archived, Deserialize, Place, Resolver, Serialize,
-    rancor::Fallible,
-    with::{ArchiveWith, DeserializeWith, SerializeWith},
-};
 use uuid::Uuid;
 
 pub type SurfaceNodeKey = NodeIndex;
@@ -62,41 +57,3 @@ impl Default for GraphViewId {
 }
 
 pub(crate) use mere::model::UuidAsBytes;
-
-pub(crate) struct LogIdAsString;
-
-impl ArchiveWith<muniment::LogId> for LogIdAsString {
-    type Archived = Archived<String>;
-    type Resolver = Resolver<String>;
-
-    fn resolve_with(field: &muniment::LogId, resolver: Self::Resolver, out: Place<Self::Archived>) {
-        field.as_str().to_string().resolve(resolver, out);
-    }
-}
-
-impl<S> SerializeWith<muniment::LogId, S> for LogIdAsString
-where
-    S: Fallible + ?Sized,
-    String: Serialize<S>,
-{
-    fn serialize_with(
-        field: &muniment::LogId,
-        serializer: &mut S,
-    ) -> Result<Self::Resolver, S::Error> {
-        field.as_str().to_string().serialize(serializer)
-    }
-}
-
-impl<D> DeserializeWith<Archived<String>, muniment::LogId, D> for LogIdAsString
-where
-    D: Fallible + ?Sized,
-    Archived<String>: Deserialize<String, D>,
-{
-    fn deserialize_with(
-        field: &Archived<String>,
-        deserializer: &mut D,
-    ) -> Result<muniment::LogId, D::Error> {
-        let raw: String = field.deserialize(deserializer)?;
-        Ok(muniment::LogId::new(raw))
-    }
-}

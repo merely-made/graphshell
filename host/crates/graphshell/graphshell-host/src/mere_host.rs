@@ -450,6 +450,7 @@ impl<B: Backend + Clone> MereHost<B> {
         Ok(host)
     }
 
+    #[cfg(test)]
     pub(crate) fn begin_session(&mut self, graph: Graph) {
         self.begin_profiled_session(graph, None)
             .expect("unqualified supplied graph has no legacy activation");
@@ -1516,10 +1517,6 @@ fn routed_link_key(
             ))
         },
     }
-}
-
-fn relation_kind_label(kind: &kernel::graph::RelationTerm) -> &'static str {
-    kernel::workspace::family_name(kind.family())
 }
 
 pub fn fixture_handlers() -> HandlerRegistry {

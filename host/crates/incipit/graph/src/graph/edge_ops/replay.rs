@@ -36,6 +36,7 @@ impl Graph {
         self.retract_surface_relations(from_key, to_key, selector)
     }
 
+    #[cfg(test)]
     pub(crate) fn replay_assert_relation_by_ids(
         &mut self,
         from_id: Uuid,
@@ -50,24 +51,6 @@ impl Graph {
             relation,
             self.write_author().asserter_iri(),
         )
-    }
-
-    pub(crate) fn replay_set_edge_semantic_predicate_by_ids(
-        &mut self,
-        from_id: Uuid,
-        to_id: Uuid,
-        predicate: Option<String>,
-    ) -> bool {
-        let Some(from_key) = self.get_node_key_by_id(from_id) else {
-            return false;
-        };
-        let Some(to_key) = self.get_node_key_by_id(to_id) else {
-            return false;
-        };
-        let Some(edge_key) = self.find_edge_key(from_key, to_key) else {
-            return false;
-        };
-        self.set_edge_semantic_predicate(edge_key, predicate)
     }
 
     pub(crate) fn replay_assert_semantic_predicate_by_ids(
@@ -191,18 +174,6 @@ impl Graph {
             }
         }
         result
-    }
-
-    pub(crate) fn replay_retract_relations(
-        &mut self,
-        from: NodeKey,
-        to: NodeKey,
-        selector: RelationSelector,
-    ) -> usize {
-        if !SurfaceEdge::is_traversal(&selector) {
-            return self.replay_withdraw_selected(from, to, selector);
-        }
-        self.retract_relations(from, to, selector)
     }
 
     pub(super) fn replay_withdraw_selected(

@@ -176,6 +176,7 @@ SPDX-License-Identifier: MPL-2.0
 - `host/crates/canvas/cartography/src/canvas/edge_cells/paint.rs`
 - `host/crates/canvas/cartography/src/canvas/edge_cells/self_link.rs`
 - `host/crates/canvas/cartography/src/canvas/edge_cells/self_link_tests.rs`
+- `host/crates/canvas/cartography/src/canvas/edge_cells/test_support.rs`
 - `host/crates/canvas/cartography/src/canvas/elapsed.rs`
 - `host/crates/canvas/cartography/src/canvas/face_alignment.rs`
 - `host/crates/canvas/cartography/src/canvas/field_bridge.rs`
@@ -707,7 +708,6 @@ SPDX-License-Identifier: MPL-2.0
 - `host/crates/incipit/src/forme/forme_document.rs`
 - `host/crates/incipit/src/forme/lens.rs`
 - `host/crates/incipit/src/forme/pressure.rs`
-- `host/crates/incipit/src/forme/store.rs`
 - `host/crates/incipit/src/forme/subgraph.rs`
 - `host/crates/incipit/src/forme/topology.rs`
 - `host/crates/incipit/src/forme/topology/tests.rs`
@@ -722,7 +722,6 @@ SPDX-License-Identifier: MPL-2.0
 - `host/crates/incipit/src/view/legacy_tag.rs`
 - `host/crates/incipit/src/view/tests.rs`
 - `host/crates/platen/platen/src/accessibility.rs`
-- `host/crates/platen/platen/src/document_scene.rs`
 - `host/crates/platen/platen/src/lib.rs`
 - `host/crates/platen/platen/src/projection_geometry.rs`
 - `host/crates/platen/platen/src/tree_projection.rs`
@@ -880,8 +879,6 @@ SPDX-License-Identifier: MPL-2.0
 - `host/crates/system/registry/src/diagnostics/correlation.rs`
 - `host/crates/system/registry/src/diagnostics/descriptor.rs`
 - `host/crates/system/registry/src/diagnostics/descriptor/catalog.rs`
-- `host/crates/system/registry/src/diagnostics/descriptor/catalog/phase3a.rs`
-- `host/crates/system/registry/src/diagnostics/descriptor/catalog/phase3b.rs`
 - `host/crates/system/registry/src/diagnostics/descriptor/invariant.rs`
 - `host/crates/system/registry/src/diagnostics/descriptor/invariant/tests.rs`
 - `host/crates/system/registry/src/diagnostics/descriptor/registry.rs`
@@ -1129,7 +1126,6 @@ SPDX-License-Identifier: MPL-2.0
 - `host/ports/mere-resident/tests/reservoir_two_process.rs`
 - `host/ports/mere-resident/tests/resident_harness/mod.rs`
 - `host/ports/mere-resident/tests/resident_status.rs`
-- `host/ports/mere-resident/tests/residue/mod.rs`
 - `host/ports/mere-resident/tests/residue_verdict/mod.rs`
 - `host/ports/mere-resident/tests/support/fixture_wallet.rs`
 - `host/ports/moot/examples/block_adapter_disclosure.rs`

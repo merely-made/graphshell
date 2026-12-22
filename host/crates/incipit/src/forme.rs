@@ -1,9 +1,6 @@
 pub mod arrangement;
 pub mod forme_document;
 
-#[cfg(feature = "arrangement-store")]
-pub mod store;
-
 pub use arrangement::{
     Arrangement, ArrangementEdge, ArrangementEdgeKind, ArrangementNode, ArrangementNodeId,
     ArrangementNodeKind, GraphMemberId,
