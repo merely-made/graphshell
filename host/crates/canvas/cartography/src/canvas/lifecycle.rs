@@ -111,7 +111,7 @@ impl Canvas {
         if self.physics_forces_are_graph_bound() {
             self.rebuild_law_forces();
         }
-        self.rebuild_node_document();
+        self.update_node_document();
         self.resync_view_to_graph();
         if memberships_retired {
             self.sync_arrangement_roles();

@@ -295,11 +295,7 @@ impl Canvas {
         } else {
             Vec::new()
         };
-        let caption_style = if caption_scale == 1.0 {
-            String::new()
-        } else {
-            format!("transform: scale({caption_scale}); transform-origin: 50% 0;")
-        };
+        let caption_style = labels::caption_style(caption_scale);
         observer.mark(3);
         let (_, restyle) = self.node_document.mutate_dom(|dom| {
             set_style(dom, stage_node, stage_style);

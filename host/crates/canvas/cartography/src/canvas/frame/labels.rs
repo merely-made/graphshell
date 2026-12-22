@@ -39,6 +39,14 @@ pub(crate) fn caption_rect(body: NodeBillboard, chars: usize, scale: f32) -> Box
 const CAPTION_FONT_PX: f32 = 14.0;
 const CAPTION_MAX_SCALE: f32 = 4.0;
 
+pub(crate) fn caption_style(scale: f32) -> String {
+    if scale == 1.0 {
+        String::new()
+    } else {
+        format!("transform: scale({scale}); transform-origin: 50% 0;")
+    }
+}
+
 pub(crate) fn caption_scale(zoom: f32, min_px: Option<f32>) -> f32 {
     let Some(min_px) = min_px else { return 1.0 };
     let on_screen = CAPTION_FONT_PX * zoom;

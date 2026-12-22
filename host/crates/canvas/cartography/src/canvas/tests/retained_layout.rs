@@ -104,3 +104,48 @@ fn real_camera_size_and_class_changes_invalidate_retained_paint() {
         "selection must repaint even when node geometry is unchanged"
     );
 }
+
+fn rows(canvas: &Canvas) -> Vec<(String, String)> {
+    let dom = canvas.node_document.dom();
+    dom.dom_children(canvas.stage_node)
+        .map(|gnode| {
+            let caption = dom.dom_children(gnode).next().unwrap();
+            let label = dom.dom_children(caption).next().unwrap();
+            let key = canvas.gnode_of.iter().find(|(_, held)| **held == gnode);
+            let name = canvas.graph.node_display_label(*key.unwrap().0);
+            (name, dom.text(label).unwrap_or_default().to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn an_unchanged_graph_keeps_its_node_layout_and_a_changed_one_matches_a_rebuild() {
+    let (mut canvas, first) = paused_canvas();
+    let _ = canvas.frame(800, 600);
+    let layout = canvas.node_document.layout_generation();
+    let kept = canvas.gnode_of[&first];
+    canvas.reconcile_derived();
+    let _ = canvas.frame(800, 600);
+    assert_eq!(canvas.node_document.layout_generation(), layout);
+    assert_eq!(canvas.gnode_of[&first], kept);
+
+    let add = |canvas: &mut Canvas, url: &str| {
+        let at = PortablePoint::new(40.0, 0.0);
+        canvas.graph.add_node(url.to_string(), at)
+    };
+    let second = add(&mut canvas, "https://second.example/");
+    add(&mut canvas, "https://third.example/");
+    canvas.reconcile_derived();
+    let _ = canvas.frame(800, 600);
+    canvas.graph.remove_node(second);
+    add(&mut canvas, "https://fourth.example/");
+    canvas.reconcile_derived();
+    let _ = canvas.frame(800, 600);
+    let synced = rows(&canvas);
+    assert_eq!(canvas.gnode_of[&first], kept);
+    assert_eq!(synced.len(), 3);
+
+    canvas.rebuild_node_document();
+    let _ = canvas.frame(800, 600);
+    assert_eq!(synced, rows(&canvas));
+}

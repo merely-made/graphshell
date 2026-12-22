@@ -9,7 +9,7 @@ use scenograph::link::LinkStratum;
 use super::data::{self, flags, shape};
 use super::pool::{self, DomMode};
 use super::{Candidate, DOM_MIN_SIDE_PX, select_dom};
-use crate::canvas::build::build_pool_dom;
+use crate::canvas::build::{build_pool_dom, sync_pool_dom};
 use crate::canvas::node_billboard::NodeBillboard;
 use crate::canvas::{Canvas, NodeShape, NodeState, palette};
 
@@ -33,6 +33,34 @@ impl Canvas {
 }
 
 impl Canvas {
+    pub(crate) fn update_node_document(&mut self) {
+        let bounded = self.gpu_node_tier_active();
+        let cap = self.node_tier.max_dom.min(self.graph.node_count()).max(1);
+        match self.node_tier.mode {
+            DomMode::Bounded(limit)
+                if bounded
+                    && limit == self.node_tier.max_dom
+                    && self.node_tier.dom.len() == cap => {},
+            DomMode::Full if !bounded => {
+                let Self {
+                    node_document,
+                    graph,
+                    gnode_of,
+                    stage_node,
+                    fold_badge_nodes,
+                    caption_scale,
+                    ..
+                } = self;
+                let style = crate::canvas::frame::labels::caption_style(*caption_scale);
+                let badges = fold_badge_nodes.first().map(|badge| badge.0);
+                node_document.mutate_dom(|dom| {
+                    sync_pool_dom(dom, graph, gnode_of, *stage_node, badges, &style);
+                });
+            },
+            _ => self.rebuild_node_document(),
+        }
+    }
+
     pub(crate) fn rebuild_node_document(&mut self) {
         let (dom, gnode_of, stage) = if self.gpu_node_tier_active() {
             let cap = self.node_tier.max_dom.min(self.graph.node_count()).max(1);
@@ -283,7 +311,9 @@ impl Canvas {
 
 fn set_fingerprint<T: std::hash::Hash>(set: &HashSet<T>) -> u64 {
     use std::hash::BuildHasher;
-    let state = std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default();
-    set.iter()
-        .fold(set.len() as u64, |sum, member| sum.wrapping_add(state.hash_one(member)))
+    let state =
+        std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default();
+    set.iter().fold(set.len() as u64, |sum, member| {
+        sum.wrapping_add(state.hash_one(member))
+    })
 }

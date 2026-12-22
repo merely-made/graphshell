@@ -188,20 +188,69 @@ pub(crate) fn build_pool_dom(
 
     let mut gnode_of = HashMap::new();
     for (key, _node) in graph.nodes() {
-        let gnode = dom.create_element(qual("div"));
-        dom.set_attribute(gnode, qual("class"), "gnode");
-        dom.set_attribute(gnode, qual("style"), "transform: translate(0px, 0px);");
-        let caption = dom.create_element(qual("div"));
-        dom.set_attribute(caption, qual("class"), "gcaption");
-        let label = dom.create_text(&crate::canvas::frame::labels::caption_text(
-            &graph.node_display_label(key),
-        ));
-        dom.append_child(caption, label);
-        dom.append_child(gnode, caption);
+        let gnode = create_gnode(&mut dom, &graph.node_display_label(key), "");
         dom.append_child(stage, gnode);
         gnode_of.insert(key, gnode);
     }
     (dom, gnode_of, stage)
+}
+
+fn create_gnode(dom: &mut ScriptedDom, label: &str, caption_style: &str) -> DomNodeId {
+    let gnode = dom.create_element(qual("div"));
+    dom.set_attribute(gnode, qual("class"), "gnode");
+    dom.set_attribute(gnode, qual("style"), "transform: translate(0px, 0px);");
+    let caption = dom.create_element(qual("div"));
+    dom.set_attribute(caption, qual("class"), "gcaption");
+    set_style(dom, caption, caption_style);
+    let label = dom.create_text(&crate::canvas::frame::labels::caption_text(label));
+    dom.append_child(caption, label);
+    dom.append_child(gnode, caption);
+    gnode
+}
+
+pub(crate) fn sync_pool_dom(
+    dom: &mut ScriptedDom,
+    graph: &Graph,
+    gnode_of: &mut HashMap<NodeKey, DomNodeId>,
+    stage: DomNodeId,
+    after: Option<DomNodeId>,
+    caption_style: &str,
+) {
+    gnode_of.retain(|key, gnode| {
+        let live = graph.get_node(*key).is_some();
+        if !live {
+            dom.remove(*gnode);
+        }
+        live
+    });
+    let keys: Vec<NodeKey> = graph.nodes().map(|(key, _)| key).collect();
+    let mut next = after;
+    for key in keys.into_iter().rev() {
+        let label = graph.node_display_label(key);
+        let gnode = match gnode_of.get(&key) {
+            Some(gnode) => {
+                let caption = dom.dom_children(*gnode).next();
+                let label = crate::canvas::frame::labels::caption_text(&label);
+                if let Some(caption) = caption
+                    && dom
+                        .dom_children(caption)
+                        .next()
+                        .and_then(|text| dom.text(text))
+                        != Some(label.as_str())
+                {
+                    dom.set_text_content(caption, &label);
+                }
+                *gnode
+            },
+            None => {
+                let gnode = create_gnode(dom, &label, caption_style);
+                dom.insert_before(stage, gnode, next);
+                gnode_of.insert(key, gnode);
+                gnode
+            },
+        };
+        next = Some(gnode);
+    }
 }
 
 pub(crate) fn stage_style(caption: Option<[u8; 3]>) -> String {
