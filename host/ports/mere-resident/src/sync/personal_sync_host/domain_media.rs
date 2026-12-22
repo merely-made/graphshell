@@ -290,6 +290,26 @@ impl DomainMedia<'_> {
         Ok(body.to_vec())
     }
 
+    /// Drops this device's copy, and stops serving it when this device staged it.
+    pub async fn withdraw(&self, reference: &MereBlobRef) -> Result<(), String> {
+        self.available()?;
+        if reference.mere != self.protection.record.id {
+            return Err("blob belongs to another mere".into());
+        }
+        if reference.origin_device == self.sync.node_id() {
+            let lease = BlobLease::new(
+                self.sync.blob_scope,
+                PERSONAL_STAGE_LEASE,
+                origin(reference).as_bytes(),
+            )
+            .map_err(err)?;
+            self.sync.blobs.release_lease(&lease).await.map_err(err)?;
+            let hash = BlobHash::from_bytes(reference.transport);
+            self.sync.blob_authority.release(self.sync.blob_scope, &hash);
+        }
+        self.cache.evict(reference).await
+    }
+
     async fn fetch(&self, reference: &MereBlobRef) -> Result<Vec<u8>, String> {
         let hash = BlobHash::from_bytes(reference.transport);
         let holders = [reference.origin_device];

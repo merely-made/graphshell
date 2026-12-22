@@ -9,6 +9,11 @@ impl MereRoutes {
         {
             errors.push(format!("document review: {reason}"));
         }
+        if let Some(history) = self.inner.history.get()
+            && let Err(reason) = history.close().await
+        {
+            errors.push(format!("document history: {reason}"));
+        }
         for (domain, graph) in graphs {
             if let Err(reason) = graph.shutdown().await {
                 errors.push(format!("{domain}: {reason}"));

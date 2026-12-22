@@ -1,12 +1,16 @@
 pub mod carriage;
 pub mod carriage_host;
+pub(crate) mod document_history;
 pub(crate) mod document_review;
 pub mod domain_graph;
 pub mod graph_keys;
 pub mod graph_seats;
 pub mod listed_device;
+#[cfg(test)]
+mod paired_devices;
 mod personal_door;
 pub mod personal_seals;
 pub mod personal_sync_host;
+mod private_lane;
 pub mod receipts;
 pub mod transfer_staging;

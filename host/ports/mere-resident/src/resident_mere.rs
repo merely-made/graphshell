@@ -120,6 +120,7 @@ struct Routes {
     )>,
     causal_served: Mutex<BTreeMap<String, Arc<crate::sync::domain_graph::GraphReplica<Protected<RedbBackend>>>>>,
     review: OnceCell<Arc<crate::sync::document_review::PrivateReview>>,
+    history: OnceCell<Arc<crate::sync::document_history::PrivateHistory>>,
     configured_vaults: domain_vaults::ConfiguredVaults,
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
     coop_wallet: PathBuf,
@@ -262,6 +263,7 @@ impl MereRoutes {
                 domain_transport: None,
                 causal_served: Default::default(),
                 review: OnceCell::new(),
+                history: OnceCell::new(),
                 coop_custody: None,
                 coop_wallet: PathBuf::new(),
                 coop_relays: Vec::new(),
@@ -358,8 +360,37 @@ impl MereRoutes {
             if let Err(reason) = start {
                 tracing::warn!(%reason, "private document review is unavailable");
             }
+            if let Err(reason) = self.serve_history(host, wallet, reservoir).await {
+                tracing::warn!(%reason, "document history sync is unavailable");
+            }
         }
         Ok(())
+    }
+
+    async fn serve_history(
+        &self,
+        host: &Arc<crate::sync::personal_sync_host::PersonalSyncHost>,
+        wallet: &Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
+        reservoir: &ResidentReservoir,
+    ) -> Result<(), String> {
+        self.inner
+            .history
+            .get_or_try_init(|| async {
+                let catalog = self.inner.catalog.upgrade().ok_or("resident catalog has closed")?;
+                let blobs = self.inner.domain_blobs.clone().ok_or("no private blob store")?;
+                let history = crate::sync::document_history::PrivateHistory::open(
+                    &self.inner.shared_root,
+                    host,
+                    wallet.clone(),
+                    reservoir.custody(),
+                    blobs,
+                )
+                .await?;
+                history.register(&catalog, self.inner.grants.clone()).await?;
+                Ok(history)
+            })
+            .await
+            .map(|_| ())
     }
 
     pub async fn set_access(
