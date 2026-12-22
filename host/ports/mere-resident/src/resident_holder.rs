@@ -1,3 +1,4 @@
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -5,18 +6,20 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use dramatis_resident::custody_host::{PersonaIndex, resolve_persona};
-use muniment::RedbBackend;
+use muniment::{MemoryBackend, RedbBackend};
 use murm_holder::{Agreement, HolderNode, Retention};
 use murm_resolve::{Hint, NoiseTcpAdapter, P2pandaAdapter, Resolver, release_alpn};
 use murm_sync::IrohOverlay;
 use murm_sync::overlay::HostPolicy;
 use murm_sync::sync_lane::SyncLane;
 use personae::{DeviceKeyProvider, DeviceKeypair, Ed25519Keypair, PersonaId};
+use release_gateway::{Gateway, HttpListenerPolicyV1, Route, Shelf};
 use serde::{Deserialize, Serialize};
-use stickleback::edition::edition_topic;
-use tokio::sync::{Semaphore, oneshot, watch};
+use stickleback::edition::{edition_topic, encode_evidence};
+use tokio::net::TcpListener;
+use tokio::sync::{Notify, Semaphore, oneshot, watch};
 use transport::security::SetupLimits;
-use transport::{IrohTransport, Transport};
+use transport::{IrohTransport, PeerAddr, Transport, decode_peer_ticket};
 
 use crate::settings::parse_hex32;
 
@@ -34,6 +37,17 @@ pub struct HeldLogSettings {
     pub max_editions: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold_until_ms: Option<u64>,
+    #[serde(default = "default_max_content_bytes")]
+    pub max_content_bytes: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct WebSettings {
+    pub listener: HttpListenerPolicyV1,
+    pub logs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub front: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -47,10 +61,24 @@ pub struct HolderLaneSettings {
     pub peer_tickets: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub logs: Vec<HeldLogSettings>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub relay_only: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub web: Option<WebSettings>,
 }
 
 fn default_max_editions() -> usize {
     256
+}
+
+fn default_max_content_bytes() -> u64 {
+    64 * 1024 * 1024
+}
+
+struct Web {
+    listener: HttpListenerPolicyV1,
+    logs: Vec<[u8; 32]>,
+    front: Option<[u8; 32]>,
 }
 
 impl Default for HolderLaneSettings {
@@ -61,6 +89,8 @@ impl Default for HolderLaneSettings {
             refresh_minutes: 60,
             peer_tickets: Vec::new(),
             logs: Vec::new(),
+            relay_only: false,
+            web: None,
         }
     }
 }
@@ -79,12 +109,52 @@ impl HolderLaneSettings {
                     log: parse_hex32(&held.log).map_err(|error| error.to_string())?,
                     retention: Retention {
                         max_editions: held.max_editions,
+                        max_content_bytes: held.max_content_bytes,
                         hold_until_ms: held.hold_until_ms.unwrap_or(u64::MAX),
                     },
                     hints,
                 })
             })
             .collect()
+    }
+
+    fn web(&self, held: &[Agreement]) -> Result<Option<Web>, String> {
+        let Some(web) = &self.web else {
+            return Ok(None);
+        };
+        web.listener.check().map_err(|error| error.to_string())?;
+        if !self.relay_only {
+            return Err("web pages need `relay_only`, so this holder never learns a publisher's address".into());
+        }
+        for ticket in &self.peer_tickets {
+            let (_, addrs) = decode_peer_ticket(ticket).map_err(|error| error.to_string())?;
+            if addrs.iter().any(|addr| matches!(addr, PeerAddr::Direct(_))) {
+                return Err("a peer ticket gives a direct address; ask for a relay-only one".into());
+            }
+        }
+        let key = |text: &String| parse_hex32(text).map_err(|error| error.to_string());
+        let logs = web.logs.iter().map(key).collect::<Result<Vec<_>, _>>()?;
+        for log in &logs {
+            let name = crate::settings::hex32(log);
+            let Some(agreement) = held.iter().find(|agreement| agreement.log == *log) else {
+                return Err(format!("web log {name} is not among the held logs"));
+            };
+            if agreement.retention.max_content_bytes == 0 {
+                return Err(format!("web log {name} keeps no pages"));
+            }
+            if agreement.hints.iter().any(|hint| matches!(hint, Hint::NoiseTcp { .. })) {
+                return Err(format!("web log {name} has a hint that is a direct address"));
+            }
+        }
+        let front = web.front.as_ref().map(key).transpose()?;
+        if front.is_some_and(|front| !logs.contains(&front)) {
+            return Err("the front page is not among the web logs".into());
+        }
+        Ok(Some(Web {
+            listener: web.listener.clone(),
+            front: front.or_else(|| (logs.len() == 1).then(|| logs[0])),
+            logs,
+        }))
     }
 }
 
@@ -129,8 +199,14 @@ impl HolderLane {
     }
 }
 
+struct Opened {
+    ticket: String,
+    web: Option<SocketAddr>,
+}
+
 pub struct ResidentHolder {
     ticket: String,
+    web: Option<SocketAddr>,
     stop: watch::Sender<bool>,
     worker: thread::JoinHandle<()>,
 }
@@ -141,6 +217,27 @@ struct Lane {
     resolver: Resolver,
     agreements: Vec<Agreement>,
     refresh: Duration,
+    web: Option<WebPages>,
+}
+
+struct WebPages {
+    shelf: Arc<Shelf<MemoryBackend>>,
+    logs: Vec<[u8; 32]>,
+    listener: TcpListener,
+    connections: usize,
+    front: Option<[u8; 32]>,
+}
+
+impl WebPages {
+    async fn open(web: Web) -> Result<Self, String> {
+        Ok(Self {
+            shelf: Arc::new(Shelf::new(MemoryBackend::new())),
+            listener: Gateway::<MemoryBackend>::bind(&web.listener).await?,
+            connections: web.listener.connections,
+            logs: web.logs,
+            front: web.front,
+        })
+    }
 }
 
 impl ResidentHolder {
@@ -151,6 +248,7 @@ impl ResidentHolder {
         policy: HostPolicy,
     ) -> Result<Self, String> {
         let agreements = settings.agreements()?;
+        let web = settings.web(&agreements)?;
         let settings = settings.clone();
         let (stop, stopped) = watch::channel(false);
         let (ready, opened) = oneshot::channel();
@@ -168,9 +266,9 @@ impl ResidentHolder {
                     },
                 };
                 tokio::task::LocalSet::new().block_on(&runtime, async move {
-                    match Lane::bind(&root, &key, &settings, agreements, policy).await {
-                        Ok((lane, ticket)) => {
-                            let _ = ready.send(Ok(ticket));
+                    match Lane::bind(&root, &key, &settings, agreements, web, policy).await {
+                        Ok((lane, opened)) => {
+                            let _ = ready.send(Ok(opened));
                             lane.run(stopped).await;
                         },
                         Err(error) => {
@@ -180,11 +278,12 @@ impl ResidentHolder {
                 });
             })
             .map_err(|error| error.to_string())?;
-        let ticket = opened
+        let Opened { ticket, web } = opened
             .await
             .map_err(|_| "the release holder stopped while opening".to_string())??;
         Ok(Self {
             ticket,
+            web,
             stop,
             worker,
         })
@@ -192,6 +291,10 @@ impl ResidentHolder {
 
     pub fn ticket(&self) -> &str {
         &self.ticket
+    }
+
+    pub fn web_address(&self) -> Option<SocketAddr> {
+        self.web
     }
 
     pub async fn close(self) -> Result<(), String> {
@@ -209,8 +312,9 @@ impl Lane {
         key: &DeviceKeypair,
         settings: &HolderLaneSettings,
         agreements: Vec<Agreement>,
-        policy: HostPolicy,
-    ) -> Result<(Self, String), String> {
+        web: Option<Web>,
+        mut policy: HostPolicy,
+    ) -> Result<(Self, Opened), String> {
         let text = |error: &dyn std::fmt::Display| error.to_string();
         std::fs::create_dir_all(root).map_err(|error| text(&error))?;
         let backend = RedbBackend::open(root.join("editions.redb")).map_err(|e| text(&e))?;
@@ -218,7 +322,11 @@ impl Lane {
         let node = HolderNode::new(backend, signer.clone(), settings.max_logs);
         node.settle(&agreements).await.map_err(|e| text(&e))?;
 
-        let builder = IrohTransport::builder_for(key).alpns(vec![release_alpn()]);
+        let mut builder = IrohTransport::builder_for(key).alpns(vec![release_alpn()]);
+        if settings.relay_only {
+            builder = builder.relay_only();
+            policy.mdns = None;
+        }
         let carrier = policy.configure_carrier(builder).bind().await;
         let carrier = Arc::new(carrier.map_err(|e| text(&e))?);
         let overlay = policy.configure_overlay(IrohOverlay::builder().discovery());
@@ -237,6 +345,16 @@ impl Lane {
             .await
             .map_err(|e| text(&e))?;
         let ticket = overlay.ticket().await.map_err(|e| text(&e))?;
+        let web = match web {
+            Some(web) => Some(WebPages::open(web).await?),
+            None => None,
+        };
+        let opened = Opened {
+            ticket,
+            web: web
+                .as_ref()
+                .and_then(|web| web.listener.local_addr().ok()),
+        };
         let lane = Self {
             node: Rc::new(node),
             carrier,
@@ -245,26 +363,36 @@ impl Lane {
                 .with(NoiseTcpAdapter::new(signer)),
             agreements,
             refresh: Duration::from_secs(60 * u64::from(settings.refresh_minutes.max(1))),
+            web,
         };
-        Ok((lane, ticket))
+        Ok((lane, opened))
     }
 
-    async fn run(self, mut stopped: watch::Receiver<bool>) {
-        let serving = tokio::task::spawn_local(serve(self.node.clone(), self.carrier.clone()));
+    async fn run(mut self, mut stopped: watch::Receiver<bool>) {
+        let changed = Rc::new(Notify::new());
+        let (node, carrier) = (self.node.clone(), self.carrier.clone());
+        let mut tasks = tokio::task::JoinSet::new();
+        tasks.spawn_local(serve(node.clone(), carrier, changed.clone()));
+        if let Some(web) = self.web.take() {
+            let gateway = Gateway::new(web.shelf.clone(), Route::Clearnet, web.front);
+            tasks.spawn_local(Arc::new(gateway).serve(web.listener, web.connections));
+            tasks.spawn_local(restock(node, web.shelf, web.logs, changed.clone()));
+        }
         let refreshing = async {
             let mut tick = tokio::time::interval(self.refresh);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
+                changed.notify_one();
                 self.refresh_once().await;
+                changed.notify_one();
             }
         };
         tokio::select! {
             _ = stopped.wait_for(|stop| *stop) => {},
             () = refreshing => {},
         }
-        serving.abort();
-        let _ = serving.await;
+        tasks.shutdown().await;
     }
 
     async fn refresh_once(&self) {
@@ -275,14 +403,61 @@ impl Lane {
         for (log, result) in round {
             let log = crate::settings::hex32(&log);
             match result {
-                Ok(got) => tracing::info!(%log, head = got.after, added = got.added, "held log read"),
+                Ok(got) => tracing::info!(%log, head = got.after, added = got.added, pages = got.content, pages_missing = got.content_missing, "held log read"),
                 Err(error) => tracing::warn!(%log, %error, "held log not read"),
             }
         }
     }
 }
 
-async fn serve(node: Rc<HolderNode<RedbBackend>>, carrier: Arc<IrohTransport>) {
+async fn restock(
+    node: Rc<HolderNode<RedbBackend>>,
+    shelf: Arc<Shelf<MemoryBackend>>,
+    logs: Vec<[u8; 32]>,
+    changed: Rc<Notify>,
+) {
+    loop {
+        changed.notified().await;
+        shelf.keep_only(|log| node.is_agreed(log));
+        for log in &logs {
+            if let Err(error) = shelve(&node, &shelf, log).await {
+                let log = crate::settings::hex32(log);
+                tracing::warn!(%log, %error, "held release not put on the web");
+            }
+        }
+    }
+}
+
+async fn shelve(
+    node: &HolderNode<RedbBackend>,
+    shelf: &Shelf<MemoryBackend>,
+    log: &[u8; 32],
+) -> Result<(), String> {
+    let Some(chain) = node.chain(log).await.map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    let head = chain.head();
+    let up = shelf.get(log);
+    if up.is_some_and(|up| up.statement.release == head.id.to_hex()) {
+        return Ok(());
+    }
+    let content = node.content(log, &head.body.content.digest()).await;
+    let Some(content) = content.map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    let editions = encode_evidence(chain.operations());
+    shelf
+        .put(*log, editions, content, now_ms())
+        .await
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
+
+async fn serve(
+    node: Rc<HolderNode<RedbBackend>>,
+    carrier: Arc<IrohTransport>,
+    changed: Rc<Notify>,
+) {
     let lane = Rc::new(SyncLane::new(release_alpn(), MAX_READERS, SetupLimits::default()));
     let slots = Arc::new(Semaphore::new(MAX_READERS));
     let mut readers = tokio::task::JoinSet::new();
@@ -297,12 +472,13 @@ async fn serve(node: Rc<HolderNode<RedbBackend>>, carrier: Arc<IrohTransport>) {
                 continue;
             },
         };
-        let (lane, service) = (lane.clone(), node.service());
+        let (lane, service, changed) = (lane.clone(), node.service(), changed.clone());
         readers.spawn_local(async move {
             let _slot = slot;
             if let Err(error) = lane.serve_native(accepted, |_| true, service).await {
                 tracing::debug!(%error, "release holder session ended early");
             }
+            changed.notify_one();
         });
     }
 }

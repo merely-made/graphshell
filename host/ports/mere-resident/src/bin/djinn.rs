@@ -1090,7 +1090,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         .await
     {
         HolderLane::Open(holder) => {
-            tracing::info!(ticket = holder.ticket(), "release holder open");
+            tracing::info!(ticket = holder.ticket(), web = ?holder.web_address(), "release holder open");
         },
         HolderLane::Unavailable(reason) => {
             tracing::warn!(%reason, "release holder unavailable");

@@ -83,6 +83,7 @@ impl Publisher {
             hints: vec![self.hint.clone()],
             max_editions: 8,
             hold_until_ms: None,
+            max_content_bytes: 1024 * 1024,
         }
     }
 }

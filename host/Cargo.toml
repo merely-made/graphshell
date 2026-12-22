@@ -33,6 +33,7 @@ members = [
     "crates/system/fetch/ipfs",
     "crates/system/registry",
     "crates/system/settings-wit",
+    "crates/system/release-gateway",
     "crates/system/smolweb-gateway",
     "ports/mere-cli",
     "ports/mere-resident",

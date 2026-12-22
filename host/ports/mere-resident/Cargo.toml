@@ -54,6 +54,7 @@ required-features = ["saved-views"]
 [dependencies]
 mere-ontology = { workspace = true, optional = true }
 murm-holder.workspace = true
+release-gateway = { path = "../../crates/system/release-gateway" }
 murm-resolve.workspace = true
 murm-sync = { workspace = true, features = ["sync-lane"] }
 dramatis-resident.workspace = true
@@ -200,6 +201,7 @@ windows = { version = "0.62", features = ["Win32_Security", "Win32_System_Statio
 [dev-dependencies]
 mesh = { workspace = true, features = ["fixtures"] }
 esp.workspace = true
+iroh-relay = { version = "1.0.3", features = ["server"] }
 mere-resident = { path = ".", default-features = false, features = ["passphrase-fd", "test-fixtures"] }
 castellan = { workspace = true, features = ["keeper", "os-presence", "test-support"] }
 djinn-testkit = { path = "../../crates/system/djinn-testkit" }

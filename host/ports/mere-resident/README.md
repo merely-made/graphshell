@@ -575,6 +575,7 @@ settings, and loads the list on restart:
       "log": "<64 hex digits: the log's public key>",
       "hints": ["noise+tcp://203.0.113.7:7000/<peer key>"],
       "max_editions": 256,
+      "max_content_bytes": 67108864,
       "hold_until_ms": null
     }]
   }
@@ -586,6 +587,32 @@ removed. A log that is no longer listed is deleted at the next start. The holder
 has a network key and a ticket of its own, written to the log when it opens, and
 its copies live in `release-holder/<persona>/` under the data root. Without a
 `holder` entry the lane stays off.
+
+It keeps the pages the newest editions name too, up to `max_content_bytes` for
+each log; older pages go first, and 0 keeps none.
+
+To put some of those logs on the web, add:
+
+```json
+{
+  "holder": {
+    "relay_only": true,
+    "web": {
+      "listener": { "version": 1, "listen": "127.0.0.1:8970", "public": false },
+      "logs": ["<64 hex digits>"],
+      "front": null
+    }
+  }
+}
+```
+
+`relay_only` is required, and needs a relay in `coop_relay_urls`: the holder
+then opens no direct connection, so it never learns a publisher's address and
+the publisher never learns the holder's. A hint or ticket that gives a direct address
+is refused. The publisher must be relay-only as well, or its device can still
+tell the holder its address through the relay. The relay sees both. See
+[`release-gateway`](../../crates/system/release-gateway/README.md) for what is
+served and who sees what.
 
 ## App-owned projections
 
