@@ -245,6 +245,7 @@ mod tests {
                     collection_id: id,
                     name: "Selected notes".into(),
                     fork: None,
+                    continues: None,
                     at_ms: 0,
                 },
             },

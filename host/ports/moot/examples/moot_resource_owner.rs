@@ -113,6 +113,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             collection_id: COLLECTION,
             name: "Protocol notes".into(),
             fork: None,
+            continues: None,
             at_ms: 10,
         },
     });
