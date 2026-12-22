@@ -7,7 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-blake3.workspace = true
+proofs.workspace = true
 semver = "1"
 wasi-preview1-component-adapter-provider = "51"
 wasmparser = "0.263"

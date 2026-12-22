@@ -251,16 +251,16 @@ fn inputs(state: &Pane) -> Vec<Element> {
 }
 
 fn identity(body: &mut Vec<Element>, id: &super::Identity) {
-    body.push(line("wasi-digest", format!("Source   {}", id.original)));
+    body.push(line("wasi-digest", format!("Source   {}", id.original.to_oci())));
     if let Some(adapter) = &id.adapter {
         body.push(line(
             "wasi-digest",
             format!(
                 "{} ({})   {}",
-                adapter.name, adapter.version, adapter.digest
+                adapter.name, adapter.version, adapter.digest.to_oci()
             ),
         ));
-        body.push(line("wasi-digest", format!("Component   {}", id.component)));
+        body.push(line("wasi-digest", format!("Component   {}", id.component.to_oci())));
     }
 }
 

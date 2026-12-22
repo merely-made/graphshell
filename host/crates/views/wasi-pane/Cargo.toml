@@ -19,12 +19,11 @@ required-features = ["desktop"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:cambium-desktop", "dep:layout_dom_api", "dep:blake3"]
+desktop = ["dep:cambium-desktop", "dep:layout_dom_api"]
 
 [dependencies]
 wasi-host.workspace = true
 cambium.workspace = true
-blake3 = { workspace = true, optional = true }
 cambium-desktop = { workspace = true, optional = true }
 layout_dom_api = { workspace = true, optional = true }
 

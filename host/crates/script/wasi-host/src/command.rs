@@ -9,7 +9,7 @@ use wasmtime_wasi::p2::pipe::MemoryInputPipe;
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiView, p2, p3};
 
 use crate::output::Pipes;
-use crate::{Artifact, Budget, Identity, Role};
+use crate::{Artifact, Budget, Hash, HashFn, Identity, Role};
 
 /// A host-selected directory. Never populate this from an untrusted artifact.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,16 +32,31 @@ pub struct Inputs {
 
 /// Comparison key only. A saved key is never authority to start a program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Binding(pub blake3::Hash);
+pub struct Binding(pub Hash);
 
 impl Binding {
+    /// The key names its function: v2 is SHA-256, and v1 was BLAKE3 throughout.
     #[must_use]
     pub fn for_inputs(id: &Identity, inputs: &Inputs) -> Self {
-        let mut hash = blake3::Hasher::new_derive_key("Graphshell WASI command binding v1");
+        let fields = Self::fields(id, inputs);
+        Self(match id.component.func() {
+            HashFn::Sha256 => {
+                let context = b"Graphshell WASI command binding v2";
+                Hash::sha256(&[context.as_slice(), &fields].concat())
+            },
+            HashFn::Blake3 => Hash::from_digest(
+                HashFn::Blake3,
+                blake3::derive_key("Graphshell WASI command binding v1", &fields),
+            ),
+        })
+    }
+
+    fn fields(id: &Identity, inputs: &Inputs) -> Vec<u8> {
+        let mut out = Vec::new();
         let mut field = |tag: u8, bytes: &[u8]| {
-            hash.update(&[tag]);
-            hash.update(&(bytes.len() as u64).to_le_bytes());
-            hash.update(bytes);
+            out.push(tag);
+            out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+            out.extend_from_slice(bytes);
         };
         field(0, id.original.as_bytes());
         field(1, id.component.as_bytes());
@@ -72,7 +87,7 @@ impl Binding {
             field(10, dir.guest.as_bytes());
             field(11, &[u8::from(dir.writable)]);
         }
-        Self(hash.finalize())
+        out
     }
 }
 
@@ -84,6 +99,7 @@ enum Entry {
 /// A checked, single-use launch. Nothing has been instantiated.
 pub struct Command {
     identity: Identity,
+    blake3_identity: Identity,
     engine: Engine,
     entry: Entry,
 }
@@ -118,6 +134,7 @@ impl Command {
         };
         Ok(Self {
             identity: artifact.identity().clone(),
+            blake3_identity: artifact.identity_under(HashFn::Blake3),
             engine,
             entry,
         })
@@ -126,6 +143,16 @@ impl Command {
     #[must_use]
     pub fn identity(&self) -> &Identity {
         &self.identity
+    }
+
+    /// Whether `key` was made for this command and these inputs, by either version.
+    #[must_use]
+    pub fn is_bound_by(&self, key: Binding, inputs: &Inputs) -> bool {
+        let id = match key.0.func() {
+            HashFn::Sha256 => &self.identity,
+            HashFn::Blake3 => &self.blake3_identity,
+        };
+        Binding::for_inputs(id, inputs) == key
     }
 
     pub(crate) fn execute(

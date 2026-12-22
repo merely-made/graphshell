@@ -1,4 +1,4 @@
-use crate::{Adapter, Error};
+use crate::{Adapter, Error, Hash, HashFn};
 use wasi_preview1_component_adapter_provider::{
     WASI_SNAPSHOT_PREVIEW1_ADAPTER_NAME as PREVIEW1,
     WASI_SNAPSHOT_PREVIEW1_COMMAND_ADAPTER as COMMAND,
@@ -78,6 +78,10 @@ fn check_command(input: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn adapter_digest(func: HashFn) -> Hash {
+    Hash::digest(func, COMMAND)
+}
+
 fn adapter_identity() -> Result<Adapter, Error> {
     for payload in Parser::new(0).parse_all(COMMAND) {
         if let Payload::ExportSection(exports) = payload? {
@@ -90,7 +94,7 @@ fn adapter_identity() -> Result<Adapter, Error> {
                     return Ok(Adapter {
                         name: "wasi_snapshot_preview1.command.wasm",
                         version,
-                        digest: blake3::hash(COMMAND),
+                        digest: adapter_digest(HashFn::Sha256),
                     });
                 }
             }

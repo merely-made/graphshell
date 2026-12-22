@@ -116,7 +116,7 @@ impl RunBook {
         authorize: impl FnOnce(&Identity, &Inputs) -> bool,
     ) -> Result<RunId> {
         let identity = command.identity().clone();
-        if Binding::for_inputs(&identity, &inputs) != binding {
+        if !command.is_bound_by(binding, &inputs) {
             wasmtime::bail!("component, adapter or inputs changed; inspect again");
         }
         if !authorize(&identity, &inputs) {

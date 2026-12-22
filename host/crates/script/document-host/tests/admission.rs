@@ -100,6 +100,30 @@ fn conformant_pins_the_hash_and_refuses_a_changed_component_until_readmitted() {
 }
 
 #[test]
+fn a_blake3_record_still_verifies_and_readmission_moves_it_to_sha256() {
+    let (_dir, wasm) = project();
+    let m = manifest("proj.earlier");
+    let bytes = std::fs::read(&wasm).unwrap();
+    let admit = |prior: Option<&InstallRecord>| {
+        admit_wasm(&m, "1.0.0", &wasm, AdmissionLevel::Conformant, &[ModCapability::Network], prior)
+    };
+    let mut earlier = admit(None).expect("admit");
+    assert!(earlier.source_hash.starts_with("sha256:"), "{}", earlier.source_hash);
+    earlier.source_hash = proofs::Hash::of(&bytes).to_oci();
+    earlier.build_hash = Some(proofs::Hash::of(b"built").to_oci());
+
+    earlier.verify_component(&bytes).expect("the recorded component");
+    earlier.verify_cwasm(b"built").expect("the recorded build");
+    assert!(earlier.verify_component(b"changed").is_err());
+    assert!(earlier.verify_cwasm(b"changed").is_err());
+
+    let next = admit(Some(&earlier)).expect("an unchanged component needs no re-admission");
+    assert_eq!(next.source_hash, hash_bytes(&bytes));
+    assert_eq!(next.granted, earlier.granted);
+    next.verify_cwasm(b"built").expect("its build is kept");
+}
+
+#[test]
 fn dev_mode_loads_the_changed_component_live_and_never_grants() {
     let (_dir, wasm) = project();
     let rt = net_runtime();

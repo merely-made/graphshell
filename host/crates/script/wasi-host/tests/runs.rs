@@ -1,10 +1,11 @@
 use std::time::{Duration, Instant};
 use wasi_host::{
-    Artifact, Binding, Budget, Close, ClosePolicy, Command, Exit, Inputs, RunBook, RunId,
+    Artifact, Binding, Budget, Close, ClosePolicy, Command, Exit, Hash, HashFn, Inputs, RunBook,
+    RunId,
 };
 
-fn command(body: &str) -> Command {
-    let bytes = wat::parse_str(format!(
+fn component(body: &str) -> Vec<u8> {
+    wat::parse_str(format!(
         r#"(component
         (core module $m (func (export "run") (result i32) {body}))
         (core instance $i (instantiate $m))
@@ -13,8 +14,11 @@ fn command(body: &str) -> Command {
         (export "wasi:cli/run@0.2.0" (instance $cmd))
     )"#
     ))
-    .unwrap();
-    Command::prepare(&Artifact::inspect(&bytes).unwrap()).unwrap()
+    .unwrap()
+}
+
+fn command(body: &str) -> Command {
+    Command::prepare(&Artifact::inspect(&component(body)).unwrap()).unwrap()
 }
 
 fn start(book: &mut RunBook, body: &str) -> RunId {
@@ -39,6 +43,47 @@ fn entry_must_match_even_if_the_label_matches() {
         let artifact = Artifact::inspect(&bytes).unwrap();
         assert!(Command::prepare(&artifact).is_err());
     }
+}
+
+/// The key as `bind` printed it before 2026-12-22, for a component without an adapter.
+fn first_version_key(component: &[u8], args: &[&str]) -> String {
+    let mut hash = blake3::Hasher::new_derive_key("Graphshell WASI command binding v1");
+    let mut field = |tag: u8, bytes: &[u8]| {
+        hash.update(&[tag]);
+        hash.update(&(bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    };
+    let digest = blake3::hash(component);
+    field(0, digest.as_bytes());
+    field(1, digest.as_bytes());
+    field(13, b"wasi:cli/run@0.2");
+    for arg in args {
+        field(5, arg.as_bytes());
+    }
+    field(8, b"");
+    field(12, &[0]);
+    hash.finalize().to_string()
+}
+
+#[test]
+fn a_binding_saved_with_blake3_still_launches_only_its_own_command() {
+    let bytes = component("i32.const 0");
+    let input = Inputs {
+        args: vec!["tool".into()],
+        ..Inputs::default()
+    };
+    let saved = Binding(Hash::parse(&first_version_key(&bytes, &["tool"])).unwrap());
+    let cmd = command("i32.const 0");
+    assert!(cmd.is_bound_by(saved, &input));
+    assert!(!cmd.is_bound_by(saved, &Inputs::default()));
+    assert!(!command("i32.const 1").is_bound_by(saved, &input));
+
+    let current = Binding::for_inputs(cmd.identity(), &input);
+    assert_eq!(current.0.func(), HashFn::Sha256);
+    assert!(cmd.is_bound_by(current, &input));
+    RunBook::default()
+        .launch(cmd, saved, input, Budget::interactive(), |_, _| true)
+        .unwrap();
 }
 
 #[test]

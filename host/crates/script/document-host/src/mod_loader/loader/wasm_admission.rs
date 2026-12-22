@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use proofs::Hash;
 use serde::{Deserialize, Serialize};
 
 use super::free_fns::component_preamble_ok;
@@ -8,8 +9,18 @@ use super::lua_pack::AdmissionLevel;
 use super::types::{ModCapability, ModManifest};
 use crate::{OriginRefusal, validate_origin};
 
+/// The component's checksum, `sha256:<hex>`: the form registries and `wkg.lock` use.
 pub fn hash_bytes(bytes: &[u8]) -> String {
-    format!("blake3:{}", blake3::hash(bytes).to_hex())
+    Hash::sha256(bytes).to_oci()
+}
+
+/// Rehash under the function the record names, so a BLAKE3 record still verifies.
+fn check_recorded(recorded: &str, bytes: &[u8]) -> Result<(), String> {
+    match Hash::parse(recorded) {
+        Ok(hash) if hash.matches(bytes) => Ok(()),
+        Ok(hash) => Err(Hash::digest(hash.func(), bytes).to_oci()),
+        Err(_) => Err(hash_bytes(bytes)),
+    }
 }
 
 pub fn capability_name(capability: ModCapability) -> &'static str {
@@ -72,28 +83,23 @@ impl InstallRecord {
         if self.level == AdmissionLevel::DevMode {
             return Ok(());
         }
-        let found = hash_bytes(bytes);
-        if found == self.source_hash {
-            Ok(())
-        } else {
-            Err(WasmRefusal::ComponentChanged {
-                id: self.id.clone(),
-                pinned: self.source_hash.clone(),
-                found,
-            })
-        }
+        check_recorded(&self.source_hash, bytes).map_err(|found| WasmRefusal::ComponentChanged {
+            id: self.id.clone(),
+            pinned: self.source_hash.clone(),
+            found,
+        })
     }
 
     pub fn verify_cwasm(&self, bytes: &[u8]) -> Result<(), WasmRefusal> {
-        let found = hash_bytes(bytes);
-        match (&self.level, &self.build_hash) {
-            (AdmissionLevel::Conformant, Some(recorded)) if *recorded == found => Ok(()),
-            _ => Err(WasmRefusal::ForeignCwasm {
-                id: self.id.clone(),
-                recorded: self.build_hash.clone(),
-                found,
-            }),
-        }
+        let checked = match (&self.level, &self.build_hash) {
+            (AdmissionLevel::Conformant, Some(recorded)) => check_recorded(recorded, bytes),
+            _ => Err(hash_bytes(bytes)),
+        };
+        checked.map_err(|found| WasmRefusal::ForeignCwasm {
+            id: self.id.clone(),
+            recorded: self.build_hash.clone(),
+            found,
+        })
     }
 
     pub fn note_trap(&mut self, why: impl Into<String>) {

@@ -13,7 +13,7 @@ use cambium::TextInput;
 pub use check::Report;
 use check::{Checked, Ticket};
 pub use view::{CSS, Element, render};
-pub use wasi_host::{Binding, Budget, Close, ClosePolicy, Exit, Identity, Inputs, RunId};
+pub use wasi_host::{Binding, Budget, Close, ClosePolicy, Exit, Hash, Identity, Inputs, RunId};
 use wasi_host::{RunBook, Snapshot, ViewId};
 
 type Admission = dyn Fn(&Identity, &Inputs) -> bool;

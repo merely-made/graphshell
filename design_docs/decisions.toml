@@ -2432,6 +2432,31 @@ area = "The stack"
 summary = "A script rule reads states as a set: states.selected is true when held and nil otherwise."
 plans = ["scenograph-editor"]
 
+[decisions."script-identity D1"]
+title = "The checksum is the identity (Mark, 2026-12-22)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-22_script_identity_plan.md"
+area = "The stack"
+summary = "A script, pack or component is identified by its checksum, which also names it as the author of what it did"
+draws_on = ["command-packs D10", "mod-projects D2"]
+plans = ["script-identity"]
+
+[decisions."script-identity D2"]
+title = "Multihash, SHA-256 by default (Mark, 2026-12-22)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-22_script_identity_plan.md"
+area = "The stack"
+summary = "Checksums of executable content are multihash with SHA-256 by default, and recorded BLAKE3 ones still verify"
+draws_on = ["mere:linked-data-platform-lessons D22"]
+amends = ["script-identity D1"]
+plans = ["script-identity"]
+
+[decisions."script-identity D3"]
+title = "Updates apply unless they ask for more (Mark, 2026-12-22)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-22_script_identity_plan.md"
+area = "The stack"
+summary = "An update applies automatically unless it asks for more permissions, as a setting, using existing standards"
+amends = ["script-identity D1"]
+plans = ["script-identity"]
+
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-14_table_projection_plan.md"

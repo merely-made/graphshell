@@ -5,7 +5,7 @@ use std::io::Write;
 use std::{env, fs, io};
 
 use wasi_host::{
-    Artifact, Binding, Budget, Command, Exit, MAX_COMPONENT_BYTES, RunBook,
+    Artifact, Binding, Budget, Command, Exit, Hash, MAX_COMPONENT_BYTES, RunBook,
     options::{bounded, inputs},
 };
 
@@ -46,8 +46,8 @@ fn execute() -> Result<i32> {
         return Err(HELP.into());
     }
     let pin = if mode == "launch" {
-        Some(Binding(blake3::Hash::from_hex(
-            args.next().ok_or("binding required")?,
+        Some(Binding(Hash::parse(
+            &args.next().ok_or("binding required")?,
         )?))
     } else {
         None
@@ -58,7 +58,11 @@ fn execute() -> Result<i32> {
     if let Some(adapter) = &id.adapter {
         eprintln!(
             "Preview 1 adapter {} (WASI {}): {}\noriginal: {}\ncomponent: {}",
-            adapter.name, adapter.version, adapter.digest, id.original, id.component
+            adapter.name,
+            adapter.version,
+            adapter.digest.to_oci(),
+            id.original.to_oci(),
+            id.component.to_oci()
         );
     }
     if mode == "inspect" {
@@ -69,7 +73,7 @@ fn execute() -> Result<i32> {
         };
         println!(
             "component: {}\ncandidate: {:?}",
-            id.component,
+            id.component.to_oci(),
             artifact.role()
         );
         for name in artifact.imports() {
@@ -93,7 +97,7 @@ fn execute() -> Result<i32> {
         Command::prepare(&artifact).map_err(|e| format!("cannot prepare command: {e:#}"))?;
     let binding = pin.unwrap_or_else(|| Binding::for_inputs(id, &input));
     if mode == "bind" {
-        println!("{}", binding.0);
+        println!("{}", binding.0.to_oci());
         return Ok(0);
     }
     let mut runs = RunBook::default();

@@ -4,6 +4,8 @@
 now include a [native WASI command host and retained pane](../../../host/crates/script/wasi-host/README.md).
 Turnstone registration, project and mod integration, HTTP execution,
 browser execution and broader conformance remain open.
+How a component is named, and how a change is traced to it, is in the
+[script identity plan](2026-12-22_script_identity_plan.md).
 
 Mark, 2026-12-17: "we're not making full use of webassembly, wasi, wit, wasm
 component model… you keep dipping your toes in with dependencies then making

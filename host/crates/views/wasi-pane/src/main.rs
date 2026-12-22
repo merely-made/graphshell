@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::{env, fs};
 
 use graphshell_wasi_pane::{
-    Binding, Budget, ClosePolicy, Workspace,
+    Binding, Budget, ClosePolicy, Hash, Workspace,
     desktop::{hooks, init, window},
 };
 use wasi_host::{WATCHDOG_TICK, options};
@@ -58,8 +58,8 @@ fn start() -> Result<(), Box<dyn Error>> {
             },
             "--save-to" => save_to = Some(PathBuf::from(args.next().ok_or("missing destination")?)),
             "--launch" => {
-                key = Some(Binding(blake3::Hash::from_hex(
-                    args.next().ok_or("missing key")?,
+                key = Some(Binding(Hash::parse(
+                    &args.next().ok_or("missing key")?,
                 )?));
             },
             _ if arg.starts_with('-') => return Err(HELP.into()),
@@ -73,7 +73,7 @@ fn start() -> Result<(), Box<dyn Error>> {
     if let Some(path) = save_to {
         workspace.set_save(move |_, key| {
             let mut file = fs::File::create_new(&path).map_err(|e| e.to_string())?;
-            writeln!(file, "{}", key.0).map_err(|e| e.to_string())
+            writeln!(file, "{}", key.0.to_oci()).map_err(|e| e.to_string())
         });
     }
     let mut pane = match key {

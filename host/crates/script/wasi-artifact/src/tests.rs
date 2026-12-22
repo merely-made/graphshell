@@ -18,12 +18,12 @@ fn preview1_derivation_is_inspectable_and_does_not_execute() {
     assert_ne!(artifact.bytes(), input);
     assert_eq!(artifact.role(), Role::Command02);
     let identity = artifact.identity();
-    assert_eq!(identity.original, blake3::hash(&input));
-    assert_eq!(identity.component, blake3::hash(artifact.bytes()));
+    assert_eq!(identity.original, Hash::sha256(&input));
+    assert_eq!(identity.component, Hash::sha256(artifact.bytes()));
     let adapter = identity.adapter.as_ref().unwrap();
     assert_eq!(
         adapter.digest,
-        blake3::hash(
+        Hash::sha256(
             wasi_preview1_component_adapter_provider::WASI_SNAPSHOT_PREVIEW1_COMMAND_ADAPTER
         )
     );

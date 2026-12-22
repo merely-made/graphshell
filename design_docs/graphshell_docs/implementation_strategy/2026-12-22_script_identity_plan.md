@@ -1,0 +1,162 @@
+# Script identity: a checksum names what ran
+
+**Status: in progress, 2026-12-22.** S1 landed in Eidetic
+and Graphshell; Turnstone is written and waits on a one-line change in
+Distillery. S2 to S4 are not started, and S3 waits on the open question below.
+
+One identity for everything a person lets in that can act: Lua scripts,
+command packs and Wasm components, in Graphshell, Turnstone and Knot. The
+[components plan](2026-12-17_wasm_components_plan.md) owns how a component is
+inspected, linked and run. This plan owns how any of them is named, how a
+change is traced to it, and what an update keeps.
+
+## Decisions
+
+- **D1. The checksum is the identity (Mark, 2026-12-22).** New. "Couldn't that
+  just be the identity? I'm not saying that like that arbitrarily changed files
+  have to maintain a same identity ... Just that the thing says that the thing
+  is what it says it is, and then you can also use that identity, right, in
+  order to say that that is the thing that did the thing". No registry, and no
+  key per script. An edited file is a different thing.
+
+  Links: area The stack · draws on command-packs D10, mod-projects D2 · plans script-identity S1, script-identity S2 · summary A script, pack or component is identified by its checksum, which also names it as the author of what it did
+
+- **D2. Multihash, SHA-256 by default (Mark, 2026-12-22).** Refines D1. Asked
+  how to square SHA-256 with the November ruling on vocabulary packs. Mark
+  chose "Multihash with SHA-256 as the default (recommended): matches what
+  people publish with downloads and what Wasm registries use, and BLAKE3
+  checksums still verify": "this". It covers scripts, command packs and
+  components. `mere:linked-data-platform-lessons D22` keeps BLAKE3 as the
+  default for vocabulary packs.
+
+  Links: area The stack · amends script-identity D1 · draws on mere:linked-data-platform-lessons D22 · plans script-identity S1 · summary Checksums of executable content are multihash with SHA-256 by default, and recorded BLAKE3 ones still verify
+
+- **D3. Updates apply unless they ask for more (Mark, 2026-12-22).** Refines
+  D1. Offered: keep an identity across an update automatically unless it asks
+  for more permissions, as a setting. "Well, that sounds like a good idea.
+  Sure. Then, if it's doable and reasonable and practicable", and "to not make
+  up our own solution to things, and instead to recognize the existing
+  standards and use of them."
+
+  Links: area The stack · amends script-identity D1 · plans script-identity S3 · summary An update applies automatically unless it asks for more permissions, as a setting, using existing standards
+
+**Open.** A checksum cannot say that one file is an update of another. The
+proposal is an optional author signature: a new version signed by the same key
+applies under D3, and an unsigned one asks first. Mark has not ruled on it.
+
+## The model
+
+| Question | Answered by |
+| --- | --- |
+| What is it? | The digest of its exact bytes |
+| Is it what I downloaded? | The same digest, compared with the published one |
+| What may it do? | Grants to its subject, checked live |
+| Which installed copy? | `ResidentId`, given by the host |
+| What did it do? | The change's author: subject and revision |
+| Is this an update of it? | The author's signature, if S3 is ruled that way |
+
+**Text and bytes.** Text is the OCI digest string, `sha256:<hex>` or
+`blake3:<hex>`. Bytes are the multihash. `proofs::Hash` is the one type for
+both and reads the multicodec name `sha2-256` too. Hex with no name in front is
+BLAKE3, because that is what every such stored value was.
+
+**Subject.** Servitor's `Subject` is 32 bytes with no function name, and
+certificates are issued to it. A script holds no key and signs nothing, so its
+subject is a name rather than a public key: the raw digest of the body at
+install. `BodyRevision` holds the named hash and is what a run checks.
+A subject is never rewritten, since its certificates, its file names and its
+node address all contain it.
+
+## What the switch does to existing installs
+
+Replacing the function alone would have broken three things. Each now verifies
+under the function it was recorded with.
+
+| Stored | A bare switch | Now |
+| --- | --- | --- |
+| Turnstone installs | `rebuild` compares the body's hash with the subject, so every earlier install would load as revoked | Keep subject, certificates and records |
+| The same pack installed again | A second copy beside the first, both answering the same watch | Finds the earlier install |
+| `InstallRecord` hashes | "Component changed", until re-admitted | Verify. Re-admission of the same bytes records SHA-256 and keeps the build |
+| Saved WASI command bindings | Back to inspection | A BLAKE3 key is checked with the first formula, a SHA-256 key with the second |
+
+## What stays on BLAKE3
+
+- Content addresses: blobs, manifests and anything Iroh fetches.
+- Vocabulary packs, by `mere:linked-data-platform-lessons D22`.
+- The resident's authority guests (`mere-resident/src/authority_guest.rs`).
+  They are signed `mere.pack/2` files addressed by the pack's canonical digest,
+  and D22 covers those. The pinned component hash follows the pack.
+- Identifiers derived from text, such as certificate nonces.
+
+## Phases
+
+### S1. Checksums
+
+- `proofs` holds the multihash type; Eidetic re-exports it.
+- New installs, admissions, builds and bindings use SHA-256.
+- Done when: the digest shown for a new install equals `sha256sum` of the file,
+  tests cover each row of the table above from its BLAKE3 form, and changed
+  bytes are still refused under both functions.
+
+### S2. Every change names what made it
+
+Turnstone's scripts and components already do this: a run's journal entries
+carry `Author::script(subject, revision)`. Command packs do not. Turnstone
+calls `PackHost::run`, which drops the checksum, and Knot keeps the last 32 in
+memory.
+
+- A pack is a manifest and its files, so one file's checksum does not cover
+  it: the grants are in the manifest. Name the pack by the digest of an
+  [OCI image manifest](https://github.com/opencontainers/image-spec/blob/main/manifest.md)
+  that lists each file with its own digest. That is the standard form for
+  content in several files.
+- `installed.json` records that digest. A conformant pack whose files changed
+  on disk is refused at load, as a component is. Today it holds only the path
+  and level, so an edit made while the app is closed loads as if admitted.
+- An invocation from a pack carries the pack's author entry into the journal,
+  and Knot's edit receipt keeps it.
+- Done when: after a restart, a change made by a pack, a script and a
+  component each lead back to the exact bytes that made it, and an edited
+  conformant pack is refused until re-admitted.
+
+### S3. Updates
+
+- `ResidentId` and the subject stay the same across an update; the revision and
+  generation change. `resident_delegation_petition_note` P2 asks the same
+  question of custody and is settled with this.
+- Compare the new version's requested grants with the current ones. The same or
+  fewer applies; more goes to review. The setting is `apply`, `ask` or `never`.
+- If ruled, the signature is a detached COSE_Sign1 file, which
+  `eidetic::pack` already verifies. The
+  [Wasm signature format](https://github.com/WebAssembly/tool-conventions/blob/main/Signatures.md)
+  calls itself a work in progress and describes modules.
+- Done when: an update with the same grants keeps history and permissions, one
+  asking for more waits, one signed by another key is treated as a stranger,
+  and going back to the previous version works.
+
+### S4. Seeing and managing them
+
+A later addition, once S1 to S3 hold. One list of everything let in: its name,
+checksum, author, grants and what it changed, with pause, revoke and undo
+its changes. It reads the records above and adds no store of its own.
+
+## Findings
+
+- 2026-12-22: why BLAKE3. Eidetic chose it on 2026-05-09
+  (`eidetic/design_docs/eidetic_docs/research/2026-05-09_eidetic_design_pass.md`
+  §11) because Iroh's blobs use it and it can verify part of a large download.
+  Neither applies to a small installed file. The component code took it on
+  2026-11-25 (`8a12d45d`) with no reason recorded.
+- 2026-12-22: the [OCI image specification](https://github.com/opencontainers/image-spec/blob/main/descriptor.md)
+  registers both `sha256` and `blake3`. Support for SHA-256 is required and for
+  BLAKE3 optional. `wasm-pkg-tools`, which writes `wkg.lock`, accepts only
+  `sha256:`.
+- 2026-12-22: no installed scripts, components or command packs were found on O-PC. The
+  rest of the fleet refused the login or did not answer, so it was not checked.
+
+## Progress
+
+- 2026-12-22: plan written; D1 to D3 recorded. S1 landed in Eidetic's
+  `proofs` and in Graphshell, with their tests passing. Turnstone needs
+  `servitor::BodyRevision` to hold the named hash, which Distillery's
+  `athanor` also constructs, so those two wait together.

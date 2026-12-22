@@ -7,6 +7,7 @@ mod preview1;
 use std::fmt;
 
 pub use interface::Role;
+pub use proofs::{Hash, HashFn};
 
 /// Keep the portable preflight ceiling aligned with guest-sandbox, without linking Wasmtime.
 pub const MAX_COMPONENT_BYTES: usize = 16 * 1024 * 1024;
@@ -26,14 +27,14 @@ pub struct Adapter {
     pub name: &'static str,
     /// Version of the WASI CLI ABI exported by the adapter (not the Cargo package).
     pub version: &'static str,
-    pub digest: blake3::Hash,
+    pub digest: Hash,
 }
 
 /// Compare the whole identity when rechecking a saved binding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {
-    pub original: blake3::Hash,
-    pub component: blake3::Hash,
+    pub original: Hash,
+    pub component: Hash,
     pub adapter: Option<Adapter>,
     /// Bind the entry selection, including for commands with compatibility exports.
     pub role: Role,
@@ -73,11 +74,11 @@ impl Artifact {
     /// core module. A valid unfamiliar component remains inspectable as `Role::Other`.
     pub fn inspect(input: &[u8]) -> Result<Self, Error> {
         check_size(input, "WebAssembly input")?;
-        let original = blake3::hash(input);
+        let original = Hash::sha256(input);
         let (adapted, adapter, component) = if wasmparser::Parser::is_core_wasm(input) {
             let (bytes, adapter) = preview1::adapt(input)?;
             check_size(&bytes, "Adapted component")?;
-            let digest = blake3::hash(&bytes);
+            let digest = Hash::sha256(&bytes);
             (Some(bytes), Some(adapter), digest)
         } else {
             (None, None, original)
@@ -99,6 +100,21 @@ impl Artifact {
             },
             interface,
         })
+    }
+
+    /// The identity with every digest taken under `func`. Bindings saved before
+    /// SHA-256 became the default were made from BLAKE3 digests.
+    #[must_use]
+    pub fn identity_under(&self, func: HashFn) -> Identity {
+        Identity {
+            original: Hash::digest(func, &self.original),
+            component: Hash::digest(func, self.bytes()),
+            adapter: self.identity.adapter.clone().map(|adapter| Adapter {
+                digest: preview1::adapter_digest(func),
+                ..adapter
+            }),
+            role: self.identity.role,
+        }
     }
 
     /// Decode the supplied or locally adapted component into its WIT world.
