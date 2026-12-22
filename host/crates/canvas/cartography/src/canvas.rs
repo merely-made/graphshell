@@ -359,6 +359,7 @@ pub struct Canvas {
     pub(crate) channels: crate::signals::ChannelRegistry,
     last_strategy_inputs: Option<(String, u64, u64, u64, u32, u32, Option<NodeKey>)>,
     strategy_graph_memo: std::sync::Mutex<Option<strategy_inputs::StrategyGraphMemo>>,
+    link_appearance_memo: std::sync::Mutex<edge_cells::AppearanceMemo>,
     strategy_footprint_revision: u64,
     strategy_footprints: HashMap<NodeKey, f32>,
     show_community_rings: bool,

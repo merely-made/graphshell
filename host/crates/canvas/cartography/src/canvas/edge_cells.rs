@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use euclid::default::{Box2D, Point2D};
 use kernel::graph::RelationTerm;
-use kernel::graph::{Graph, NodeKey};
+use kernel::graph::{Graph, GraphInputKey, NodeKey};
 use kernel::workspace::ids as ws;
 use mere::model::RelationSelector;
 use mere::profile::core::ids as core;
@@ -48,16 +48,14 @@ pub(crate) fn visible_link_segments_with_assertion_hides(
     hidden_assertions: &HashSet<String>,
     node_size: impl Fn(NodeKey) -> f32,
 ) -> Vec<LinkAppearanceSegment> {
-    visible_link_geometry_inner(
+    let (appearances, _) = visible_appearances(
         graph,
-        view,
         hidden_links,
         hidden_legacy_cells,
         hidden_assertions,
-        node_size,
         false,
-    )
-    .0
+    );
+    place_appearances(&appearances, view, node_size)
 }
 
 pub(crate) fn visible_link_geometry_with_assertion_hides(
@@ -68,26 +66,73 @@ pub(crate) fn visible_link_geometry_with_assertion_hides(
     hidden_assertions: &HashSet<String>,
     node_size: impl Fn(NodeKey) -> f32,
 ) -> (Vec<LinkAppearanceSegment>, Vec<LinkPairReading>) {
-    visible_link_geometry_inner(
+    let (appearances, readings) = visible_appearances(
         graph,
-        view,
         hidden_links,
         hidden_legacy_cells,
         hidden_assertions,
-        node_size,
         true,
-    )
+    );
+    (place_appearances(&appearances, view, node_size), readings)
 }
 
-fn visible_link_geometry_inner(
+#[derive(Default)]
+pub(crate) struct AppearanceMemo {
+    held: Option<HeldAppearances>,
+}
+
+struct HeldAppearances {
+    graph: [GraphInputKey; 2],
+    hidden_links: HashSet<LinkKey>,
+    hidden_legacy_cells: HashSet<EdgeCell>,
+    hidden_assertions: HashSet<String>,
+    appearances: Vec<LinkAppearance>,
+}
+
+impl AppearanceMemo {
+    pub(crate) fn get(
+        &mut self,
+        graph: &Graph,
+        hidden_links: &HashSet<LinkKey>,
+        hidden_legacy_cells: &HashSet<EdgeCell>,
+        hidden_assertions: &HashSet<String>,
+    ) -> &[LinkAppearance] {
+        let key = [graph.structural_input_key(), graph.content_input_key()];
+        let held = self.held.take().filter(|held| {
+            held.graph == key
+                && held.hidden_links == *hidden_links
+                && held.hidden_legacy_cells == *hidden_legacy_cells
+                && held.hidden_assertions == *hidden_assertions
+        });
+        &self
+            .held
+            .insert(held.unwrap_or_else(|| {
+                HeldAppearances {
+                    graph: key,
+                    hidden_links: hidden_links.clone(),
+                    hidden_legacy_cells: hidden_legacy_cells.clone(),
+                    hidden_assertions: hidden_assertions.clone(),
+                    appearances: visible_appearances(
+                        graph,
+                        hidden_links,
+                        hidden_legacy_cells,
+                        hidden_assertions,
+                        false,
+                    )
+                    .0,
+                }
+            }))
+            .appearances
+    }
+}
+
+fn visible_appearances(
     graph: &Graph,
-    view: &LayoutView,
     hidden_links: &HashSet<LinkKey>,
     hidden_legacy_cells: &HashSet<EdgeCell>,
     hidden_assertions: &HashSet<String>,
-    node_size: impl Fn(NodeKey) -> f32,
     retain_readings: bool,
-) -> (Vec<LinkAppearanceSegment>, Vec<LinkPairReading>) {
+) -> (Vec<LinkAppearance>, Vec<LinkPairReading>) {
     let source = LinkSource::Unavailable {
         reason:
             "Pictograph receives a graph without its owning source authority or public revision"
@@ -204,11 +249,19 @@ fn visible_link_geometry_inner(
             visible_readings.push(visible_pair);
         }
     }
+    (appearances.into_values().collect(), visible_readings)
+}
+
+pub(crate) fn place_appearances(
+    appearances: &[LinkAppearance],
+    view: &LayoutView,
+    node_size: impl Fn(NodeKey) -> f32,
+) -> Vec<LinkAppearanceSegment> {
     let mut strata_by_pair = std::collections::BTreeMap::<
         (NodeKey, NodeKey),
         std::collections::BTreeSet<LinkStratum>,
     >::new();
-    for appearance in appearances.values() {
+    for appearance in appearances {
         strata_by_pair
             .entry(endpoint_pair(
                 appearance.display_from,
@@ -218,7 +271,7 @@ fn visible_link_geometry_inner(
             .insert(appearance.key.stratum);
     }
     let mut segments = Vec::new();
-    for appearance in appearances.into_values() {
+    for appearance in appearances {
         let (Some(mut from), Some(mut to)) = (
             view.position_of(appearance.display_from),
             view.position_of(appearance.display_to),
@@ -256,19 +309,23 @@ fn visible_link_geometry_inner(
             vec![from, to]
         };
         segments.push(LinkAppearanceSegment {
-            appearance,
+            appearance: appearance.clone(),
             from,
             to,
             points,
             responsive: false,
         });
     }
-    (segments, visible_readings)
+    segments
 }
 
 #[cfg(test)]
 #[path = "edge_cells/self_link_tests.rs"]
 mod self_link_tests;
+
+#[cfg(test)]
+#[path = "edge_cells/memo_tests.rs"]
+mod memo_tests;
 
 fn selector_for_link_assertion(assertion: &LinkAssertion) -> Option<RelationSelector> {
     Some(RelationTerm::predicate(&assertion.predicate).selector())

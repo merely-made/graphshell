@@ -158,14 +158,16 @@ impl Canvas {
     pub(crate) fn rendered_link_segments(&self) -> Vec<edge_cells::LinkAppearanceSegment> {
         if !self.link_path_response.field_response && !self.link_path_response.compatible_attraction
         {
-            let mut segments = edge_cells::visible_link_segments_with_assertion_hides(
+            let mut memo = self.link_appearance_memo.lock().expect("link appearances");
+            let appearances = memo.get(
                 &self.graph,
-                &self.view,
                 &self.hidden_links,
                 &self.hidden_edges,
                 &self.hidden_assertions,
-                |key| self.node_size(key),
             );
+            let mut segments =
+                edge_cells::place_appearances(appearances, &self.view, |key| self.node_size(key));
+            drop(memo);
             geometry::attach_resting_paths(self, &mut segments);
             return segments;
         }

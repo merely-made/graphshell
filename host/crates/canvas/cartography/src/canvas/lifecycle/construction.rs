@@ -245,6 +245,7 @@ impl Canvas {
             channels: crate::signals::ChannelRegistry::new(),
             last_strategy_inputs: None,
             strategy_graph_memo: std::sync::Mutex::new(None),
+            link_appearance_memo: Default::default(),
             strategy_footprint_revision: 0,
             strategy_footprints: HashMap::new(),
             show_community_rings: false,
