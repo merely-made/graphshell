@@ -66,23 +66,10 @@ fn fetch(shelf: Option<Arc<dyn ClipShelf>>, text: &str) -> Result<Vec<u8>, Strin
     Ok(file)
 }
 
-pub async fn read(
-    shelf: Option<Arc<dyn ClipShelf>>,
-    id: u64,
-    address: String,
-) -> BrowserHostMessage {
-    let asked = address.clone();
-    let found = tokio::task::spawn_blocking(move || fetch(shelf, &asked))
+pub async fn read(shelf: Option<Arc<dyn ClipShelf>>, address: String) -> Result<Vec<u8>, String> {
+    tokio::task::spawn_blocking(move || fetch(shelf, &address))
         .await
-        .unwrap_or_else(|_| Err("this computer could not finish looking for the clip".into()));
-    match found {
-        Ok(file) => BrowserHostMessage::KeptClip {
-            id,
-            address,
-            file: URL_SAFE_NO_PAD.encode(file),
-        },
-        Err(problem) => BrowserHostMessage::ClipNotFound { id, problem },
-    }
+        .unwrap_or_else(|_| Err("this computer could not finish looking for the clip".into()))
 }
 
 #[cfg(test)]

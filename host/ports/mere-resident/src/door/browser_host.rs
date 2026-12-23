@@ -287,8 +287,13 @@ where
                 write_native_message_async(writer, &answer).await?;
             },
             BrowserMessage::ReadClip { id, address } => {
-                let answer = clip_keeping::read(clip_shelf.clone(), id, address).await;
-                write_native_message_async(writer, &answer).await?;
+                match clip_keeping::read(clip_shelf.clone(), address).await {
+                    Ok(file) => page_reads::write_parts(writer, id, &file).await?,
+                    Err(problem) => {
+                        let answer = BrowserHostMessage::ClipNotFound { id, problem };
+                        write_native_message_async(writer, &answer).await?;
+                    },
+                }
             },
             BrowserMessage::Connect { .. } => {
                 write_native_message_async(

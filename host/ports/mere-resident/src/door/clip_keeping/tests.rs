@@ -69,18 +69,10 @@ async fn a_clip_is_checked_on_its_way_to_another_computer_and_back() {
     assert!(matches!(kept, BrowserHostMessage::ClipKept { id: 4, devices } if devices == ["Desk"]));
     assert_eq!(desk.0.lock().unwrap()[0].1, content);
 
-    let BrowserHostMessage::KeptClip { file: back, .. } = read(shelf(), 5, address.clone()).await
-    else {
-        panic!("the clip did not come back");
-    };
-    assert_eq!(back, file);
-    let missing = read(shelf(), 5, other).await;
-    assert!(matches!(
-        missing,
-        BrowserHostMessage::ClipNotFound { id: 5, .. }
-    ));
+    let back = read(shelf(), address.clone()).await.unwrap();
+    assert_eq!(URL_SAFE_NO_PAD.encode(back), file);
+    assert!(read(shelf(), other).await.is_err());
 
     desk.0.lock().unwrap()[0].1.push(b'!');
-    let damaged = read(shelf(), 5, address).await;
-    assert!(matches!(damaged, BrowserHostMessage::ClipNotFound { .. }));
+    assert!(read(shelf(), address).await.is_err(), "a damaged copy");
 }

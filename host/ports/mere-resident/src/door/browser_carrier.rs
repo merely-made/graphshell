@@ -228,11 +228,6 @@ pub enum BrowserHostMessage {
         id: u64,
         problem: String,
     },
-    KeptClip {
-        id: u64,
-        address: String,
-        file: String,
-    },
     ClipNotFound {
         id: u64,
         problem: String,

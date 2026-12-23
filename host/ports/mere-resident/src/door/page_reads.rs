@@ -69,6 +69,15 @@ pub async fn answer<W: AsyncWrite + Unpin>(
             .await;
         },
     };
+    write_parts(writer, id, &bytes).await
+}
+
+/// Sends an answer in parts that fit a browser's limit for one message.
+pub async fn write_parts<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    id: u64,
+    bytes: &[u8],
+) -> Result<(), BrowserCarrierError> {
     let last = bytes.len().div_ceil(PART_BYTES).saturating_sub(1);
     for (index, part) in bytes.chunks(PART_BYTES).enumerate() {
         write_native_message_async(
