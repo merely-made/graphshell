@@ -70,28 +70,9 @@ impl Canvas {
             .insert(handle.into(), (rgba.into(), width, height));
     }
 
-    pub fn load_game_of_life(&mut self) {
-        let sim = GameOfLife::seeded(100, 64, 0x5EED_1234);
+    pub fn set_ambient(&mut self, sim: Box<dyn AmbientSim>) {
         self.ambient_tincture = sim.default_tincture();
-        self.ambient = Some(Box::new(sim));
-    }
-
-    pub fn load_nbody(&mut self) {
-        let sim = NBody::seeded(200, 0x0B17_2024);
-        self.ambient_tincture = sim.default_tincture();
-        self.ambient = Some(Box::new(sim));
-    }
-
-    pub fn load_particle_life(&mut self) {
-        let sim = ParticleLife::seeded(320, 0x9A17_2024);
-        self.ambient_tincture = sim.default_tincture();
-        self.ambient = Some(Box::new(sim));
-    }
-
-    pub fn load_sand(&mut self) {
-        let sim = SandFall::new(120, 76, 0x5A11_2024);
-        self.ambient_tincture = sim.default_tincture();
-        self.ambient = Some(Box::new(sim));
+        self.ambient = Some(sim);
     }
 
     pub fn clear_ambient(&mut self) {
@@ -107,59 +88,12 @@ impl Canvas {
         self.settle_physics(SETTLE_TICKS);
     }
 
-    pub fn load_demo_scene(&mut self) {
-        self.load_scene(drop_bowl_scene());
-    }
-
     pub fn clear_scene(&mut self) {
         self.physics.clear_scene();
     }
 
-    pub fn load_demo_fluid(&mut self) {
-        let basin = seiche::Basin {
-            min_x: -250.0,
-            max_x: 250.0,
-            floor_y: 250.0,
-        };
-        self.physics.load_fluid(
-            seiche::FluidParams::default(),
-            basin,
-            Point2D::new(-150.0, -170.0),
-            16,
-            10,
-            18.0,
-        );
-        self.settle_physics(SETTLE_TICKS);
-    }
-
     pub fn clear_fluid(&mut self) {
         self.physics.clear_fluid();
-    }
-
-    pub fn load_whirlpool(&mut self) {
-        self.physics.load_scene(whirlpool_scene());
-        self.physics
-            .set_scene_field(Some(seiche::SceneField::Vortex {
-                center: (0.0, 0.0),
-                strength: 90.0,
-                inward: 30.0,
-            }));
-        self.settle_physics(SETTLE_TICKS);
-    }
-
-    pub fn load_fountain(&mut self) {
-        self.physics.load_scene(fountain_scene());
-        self.physics.add_emitter(seiche::SceneEmitter {
-            collider: seiche::NodeCollider::Ball { radius: 7.0 },
-            position: (0.0, 260.0),
-            position_jitter: (10.0, 0.0),
-            velocity: (0.0, -430.0),
-            velocity_jitter: (70.0, 40.0),
-            rate_per_sec: 45.0,
-            lifetime_secs: 2.2,
-            max_alive: 130,
-        });
-        self.settle_physics(SETTLE_TICKS);
     }
 
     pub fn node_size_tier(&self, key: NodeKey) -> usize {

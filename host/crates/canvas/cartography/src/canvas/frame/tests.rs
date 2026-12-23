@@ -1,4 +1,4 @@
-use crate::canvas::{Canvas, DerivedFacePalette, Face};
+use crate::canvas::{Canvas, DerivedFacePalette, Face, GameOfLife};
 use euclid::default::Point2D;
 use kernel::graph::Graph;
 use kernel::graph::fixtures::GraphFixtures;
@@ -167,7 +167,7 @@ fn game_of_life_backdrop_keeps_redrawing_until_cleared() {
     let (_, settled_redraw) = canvas.frame(800, 600);
     assert!(!settled_redraw, "a settled graph with no ambient sim parks");
 
-    canvas.load_game_of_life();
+    canvas.set_ambient(Box::new(GameOfLife::seeded(100, 64, 0x5EED_1234)));
     let (_, with_gol) = canvas.frame(800, 600);
     assert!(with_gol, "the ambient backdrop keeps the canvas redrawing");
 
