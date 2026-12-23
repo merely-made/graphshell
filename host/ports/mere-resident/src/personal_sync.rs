@@ -145,7 +145,7 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         .await
         .map_err(|error| PersonalSyncHostError::Transport(error))?;
     let mut roots = sync.roster_root_keys()?;
-    roots.push(identity.master_public_key().to_bytes());
+    roots.push(identity.persona_public_key().to_bytes());
     roots.sort_unstable();
     roots.dedup();
     let paired_devices = paired_nodes_with_roots(&sync)?;
@@ -238,7 +238,7 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         Arc::clone(&host),
         settings_file,
         paired_devices,
-        identity.master_public_key().to_bytes(),
+        identity.persona_public_key().to_bytes(),
     );
     let reader_host = Arc::clone(&host);
     let blob_reader: Arc<crate::door::device_broker::BlobReader> =

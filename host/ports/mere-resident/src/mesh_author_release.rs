@@ -3,6 +3,7 @@ use personae::{Ed25519Keypair, Ed25519PublicKey, IdentityError, IdentityProvider
 
 pub struct HeldRelease {
     master: Ed25519PublicKey,
+    persona: Ed25519PublicKey,
     keys: Vec<(Vec<u8>, Ed25519Keypair, DerivedKeyAttestation)>,
 }
 
@@ -23,6 +24,7 @@ impl HeldRelease {
             .collect::<Result<_, IdentityError>>()?;
         Ok(Self {
             master: provider.master_public_key(),
+            persona: provider.persona_public_key(),
             keys,
         })
     }
@@ -41,6 +43,10 @@ impl HeldRelease {
 impl IdentityProvider for HeldRelease {
     fn master_public_key(&self) -> Ed25519PublicKey {
         self.master
+    }
+
+    fn persona_public_key(&self) -> Ed25519PublicKey {
+        self.persona
     }
 
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {

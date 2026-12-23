@@ -12,7 +12,7 @@ use crate::door::resident_identity::ResidentIdentity;
 /// Finds the key to one restricted link. This device's own sharing key stays here.
 pub fn unlock(custody: &Arc<dyn ResidentCustody>, lock: &Lock) -> Result<ContentKey, String> {
     let wallet = custody.wallet_dir().unwrap_or_default();
-    let persona = PersonaId::for_master(&custody.master_public_key().to_bytes());
+    let persona = PersonaId::for_master(&custody.persona_public_key().to_bytes());
     let reader = ResidentDeviceKeys::new(Arc::clone(custody), wallet, custody.device_label())
         .agreement_key(persona, READER_LABEL.as_bytes())
         .map_err(|error| match error {

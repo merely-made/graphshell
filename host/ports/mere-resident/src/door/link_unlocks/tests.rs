@@ -44,7 +44,7 @@ async fn a_link_naming_this_profile_opens_and_no_other_link_does() {
     let root = tempfile::tempdir().unwrap();
     let (host, wallet) = rooted_custody(root.path());
     host.name_device(Some("test device".into()));
-    let persona = PersonaId::for_master(&host.master_public_key().to_bytes());
+    let persona = PersonaId::for_master(&host.persona_public_key().to_bytes());
     let mine = host
         .device_agreement_key(
             &wallet,

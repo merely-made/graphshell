@@ -139,7 +139,7 @@ impl ResidentParty {
     }
 
     fn persona(&self) -> personae::PersonaId {
-        personae::PersonaId::for_master(&self.custody.master_public_key().to_bytes())
+        personae::PersonaId::for_master(&self.custody.persona_public_key().to_bytes())
     }
 }
 

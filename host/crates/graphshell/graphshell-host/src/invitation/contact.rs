@@ -19,6 +19,7 @@ pub struct Contact {
     label: String,
     persona: String,
     device: String,
+    named: [u8; 32],
     root: [u8; 32],
     peer: [u8; 32],
 }
@@ -82,11 +83,12 @@ impl Contact {
         if listed.label() != label {
             return Err(format!("the contact's carrier is not listed under {label}"));
         }
-        let root = *listed.master();
+        let (named, root) = (*listed.master(), *listed.root());
         Ok(Self {
             label: label.into(),
             persona,
             device,
+            named,
             root,
             peer,
         })
@@ -97,6 +99,10 @@ impl Contact {
             return Err("this contact is for another kind of invitation".into());
         }
         Ok(())
+    }
+
+    pub fn persona_key(&self) -> [u8; 32] {
+        self.named
     }
 
     pub fn root(&self) -> [u8; 32] {
@@ -112,7 +118,7 @@ impl Contact {
     }
 
     pub fn same_party(&self, other: &Self) -> bool {
-        self.root == other.root && self.peer == other.peer && self.label == other.label
+        self.named == other.named && self.peer == other.peer && self.label == other.label
     }
 }
 
@@ -121,7 +127,7 @@ impl InvitationParty for castellan_client::custody_identity::CustodyIdentity {
     fn documents(&self, label: &str) -> Result<(String, String), String> {
         use castellan_client::custody::DeviceEntry;
         use personae::IdentityProvider;
-        let persona = personae::PersonaId::for_master(&self.master_public_key().to_bytes());
+        let persona = personae::PersonaId::for_master(&self.persona_public_key().to_bytes());
         let entry = DeviceEntry {
             label: label.into(),
             author: false,
@@ -136,7 +142,7 @@ impl InvitationParty for castellan_client::custody_identity::CustodyIdentity {
 
     fn carrier(&self, label: &str) -> Result<personae::DeviceKeypair, String> {
         use personae::{DeviceKeyProvider, IdentityProvider};
-        let persona = personae::PersonaId::for_master(&self.master_public_key().to_bytes());
+        let persona = personae::PersonaId::for_master(&self.persona_public_key().to_bytes());
         (self.device_keys(self.device_label()).device_carrier(persona, label.as_bytes()))
             .map_err(|error| format!("this device's carrier: {error}"))
     }
