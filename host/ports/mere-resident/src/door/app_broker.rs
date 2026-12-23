@@ -292,10 +292,22 @@ where
                 );
             }
             let admitted = allowed.admit(request);
-            if let (Err(AppAdmissionError::NotAllowed(app)), Some(declaration), Some(consent)) =
+            if let (Err(refusal), Some(declaration), Some(consent)) =
                 (&admitted, &request.declaration, catalog.consent.get())
             {
-                consent.ask(app, declaration, peer.as_ref());
+                match refusal {
+                    AppAdmissionError::NotAllowed(app) => {
+                        consent.ask(app, declaration, peer.as_ref());
+                    },
+                    AppAdmissionError::RouteNotGranted { app, route }
+                        if allowed
+                            .app_grant(app)
+                            .is_some_and(|held| !held.agent && !held.grants_route(route)) =>
+                    {
+                        consent.ask_wider(app, declaration);
+                    },
+                    _ => {},
+                }
             }
             admitted
         }

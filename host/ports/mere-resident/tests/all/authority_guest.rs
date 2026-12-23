@@ -133,7 +133,7 @@ fn an_approved_guest_is_registered_as_a_guest_authority_and_decides_candidates()
     assert_eq!((stats.calls, stats.refused, stats.trapped), (4, 2, 0));
     assert!(stats.max_fuel > 0 && stats.encode > std::time::Duration::ZERO);
     let registry = DomainRegistry::resident_defaults(persona(), &store).unwrap();
-    assert_eq!(registry.domains(), ["fixture", "personal-facts", "projects"]);
+    assert_eq!(registry.domains(), ["fixture", "notes", "personal-facts", "projects"]);
 }
 
 #[test]
