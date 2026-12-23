@@ -26,3 +26,24 @@ All settings are optional.
 The gateway resolves each address itself, refuses private, loopback, link-local and other special addresses, and connects to the address it checked. This happens again on every redirect. It does not log requests, send a client certificate, or follow a redirect to another protocol.
 
 It pins each site's certificate in memory until it restarts. A changed certificate is reported and the page is not read. The browser sees what the gateway saw, which is not proof of what the site sent.
+
+## Running a public gateway
+
+You need a computer that is always on, a web address that points to it, and ports 80 and 443 open. A small rented server is enough.
+
+1. Build it from a Graphshell checkout: `cargo build --release --manifest-path host/Cargo.toml -p smolweb-gateway`.
+2. Put `client_header = "x-forwarded-for"` in `settings.toml` and leave the other settings alone. Keep it running under its own account with no other rights, for example as a systemd service with `DynamicUser=yes` and `Restart=always`.
+3. Put an HTTPS server in front. With [Caddy](https://caddyserver.com), which fetches its own certificate and replaces any `X-Forwarded-For` a visitor sends, this is the whole `Caddyfile`:
+
+   ```
+   gemini.example.org {
+       reverse_proxy 127.0.0.1:8965
+   }
+   ```
+
+   Leave its request log off, so nobody's reading is recorded.
+4. In the extension, add the address to the list of gateways and open a `gemini://` page. The inspector names the gateway that read it.
+
+To put it in the list every install starts with, add its name, operator and address to `ports/graphshell/web/extension/smolweb-services.toml` in Turnstone. List at least two that different people run, so one can go offline.
+
+The operator can see which public pages a visitor's address asks for, and Gemini sites see the gateway's address instead of the visitor's.
