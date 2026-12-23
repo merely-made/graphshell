@@ -1,4 +1,0 @@
-/wasmi-host/target/
-/tool/target/
-/web/module.wasm
-/web/wasmi_host.wasm

@@ -32,10 +32,8 @@ Scene contracts come from [Scenograph](https://github.com/merely-made/scenograph
 `scenomise` in the host. Incipit re-exports its library, `curation`, as `incipit::curation`.
 
 The production WIT worlds share `crates/graphshell-endpoint/wit/world.wit` (package
-`mere:script@0.1.0`). The standalone document-script P0 fixture keeps its historical
-world under `host/testing/document-script-p0/wit/`. `graphshell-endpoint` publishes
-the production directory to dependent build scripts through Cargo `links` metadata
-(`DEP_GRAPHSHELL_ENDPOINT_WIT`).
+`mere:script@0.1.0`). `graphshell-endpoint` publishes the production directory to
+dependent build scripts through Cargo `links` metadata (`DEP_GRAPHSHELL_ENDPOINT_WIT`).
 
 ## The host root (`host/`)
 

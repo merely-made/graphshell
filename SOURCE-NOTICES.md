@@ -1163,29 +1163,6 @@ SPDX-License-Identifier: MPL-2.0
 - `host/support/run_resident_inference_stages.ps1`
 - `host/support/run_resident_layer_streaming.ps1`
 - `host/support/run_resident_weight_formats.ps1`
-- `host/testing/guest-runtime-p1/tool/src/main.rs`
-- `host/testing/guest-runtime-p1/web-host/src/fetch_gate.rs`
-- `host/testing/guest-runtime-p1/web-host/src/lib.rs`
-- `host/testing/guest-runtime-p1/web-host/src/memory_cap.rs`
-- `host/testing/guest-runtime-p1/web/document-fixture.js`
-- `host/testing/guest-runtime-p1/web/env.js`
-- `host/testing/guest-runtime-p1/web/guest-worker.js`
-- `host/testing/guest-runtime-p1/web/run-document.js`
-- `host/testing/guest-runtime-p1/web/run-node-document.mjs`
-- `host/testing/guest-runtime-p1/web/run-node.mjs`
-- `host/testing/guest-runtime-p1/web/run-projection.js`
-- `host/testing/guest-runtime-p1/web/supervisor.js`
-- `host/testing/guest-runtime-p1/web/wasi-stubs.js`
-- `host/testing/guest-runtime-p2/tool/src/main.rs`
-- `host/testing/guest-runtime-p2/wasm-host/src/lib.rs`
-- `host/testing/guest-runtime-p3/tool/src/main.rs`
-- `host/testing/guest-runtime-p3/wasmi-host/src/lib.rs`
-- `host/testing/guest-runtime-p3/web/run-node.mjs`
-- `host/testing/guest-runtime-p3/web/run.js`
-- `host/testing/guest-runtime-p4/wasmer-host/src/lib.rs`
-- `host/testing/guest-runtime-p4/wasmer-host/src/main.rs`
-- `host/testing/guest-runtime-p4/web/run-node.mjs`
-- `host/testing/guest-runtime-p4/web/run.js`
 - `host/testing/guest-runtime-p7/shared/config.rs`
 - `host/testing/guest-runtime-p7/shared/document_host.rs`
 - `host/testing/guest-runtime-p7/shared/driver.rs`
@@ -1321,10 +1298,6 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 Copyright 2026 Mark Alan Boykin. SPDX-License-Identifier: MPL-2.0.
 ```
 
-- `host/testing/guest-runtime-p1/web/document.html`
-- `host/testing/guest-runtime-p1/web/index.html`
-- `host/testing/guest-runtime-p3/web/index.html`
-- `host/testing/guest-runtime-p4/web/index.html`
 - `host/testing/guest-runtime-p7/web/index.html`
 - `host/testing/guest-runtime-p7/web/timing.html`
 

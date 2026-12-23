@@ -287,6 +287,11 @@ outcome. D1 to D13 are in answer order.
    whose build downloads a prebuilt V8. Which, or neither, is Mark's.
 7. Whether Vano or Bole should get a `WebAssembly` object from wasmi or Wasmtime on Pulley
    (Findings 28). Raised by Mark on 2026-11-22; it belongs to Genet's plans, not this one.
+8. What to do with P7 now that the world has async functions. Its hosts implement the world of
+   2026-11-23 and do not compile against today's. Porting them needs Wasmtime's async component
+   support in the page build, which Findings 32 says did not run there. Port it, with P7's own
+   done-condition (it runs, or the plan says which step cannot and why), or retire it with its
+   findings kept. D14 and the components plan's W9 both ask for the route to stay.
 
 ## Findings
 
@@ -307,7 +312,7 @@ outcome. D1 to D13 are in answer order.
 6. The hosts are on Wasmtime 51 since `47455b8b`; `document-host` sets its epoch deadline before
    instantiating.
 
-7. The probe is `host/testing/guest-runtime-p1/`. `js-component-bindgen` converts a component from
+7. The probe was `guest-runtime-p1`, retired on 2026-12-23 with its README kept in the receipts. `js-component-bindgen` converts a component from
    Rust into its inner module, two small adapter modules and glue; the projection guest is 1.76 MB of
    module and 393 KB of glue.
 8. The endpoint's fixture server (`graphshell-endpoint`, feature `wit-testkit`) builds for
@@ -369,7 +374,7 @@ outcome. D1 to D13 are in answer order.
     version and settings, since the wasm-built one has no compiler.
 
 21. The projection component taken apart (P3; the account is
-    `host/testing/guest-runtime-p3/README.md`): an inner module that exports its three world
+    `guest-runtime-p3`'s README, kept in the receipts under 2026-12-23): an inner module that exports its three world
     functions, `memory`, `cabi_realloc` and two clean-up functions, and imports 35 functions of
     integers and floats only, 11 from the contract and 24 from WASI; two small modules of plumbing;
     and a wrapper that turns those integers back into values and keeps the handle table. A
@@ -389,7 +394,7 @@ outcome. D1 to D13 are in answer order.
     overflowed the stack, so that build cannot hold the guard. wasmi has no component model (Findings
     3), so no guest ran on it.
 
-25. Wasmer, read 2026-11-22 (sources in `host/testing/guest-runtime-p4/README.md`): 7.5.0, MIT. Its
+25. Wasmer, read 2026-11-22 (sources in `guest-runtime-p4`'s README, kept in the receipts under 2026-12-23): 7.5.0, MIT. Its
     maintainers "don't plan to support the Component Model" (issue 4439, closed as not planned), so
     it needs the same wrapper wasmi does. The crate has three flavours: `sys` with its own compilers,
     `v8`, and `js`, where Wasmer is built to wasm and the JavaScript host's engine runs the module.
@@ -445,19 +450,23 @@ outcome. D1 to D13 are in answer order.
   51). P1 met for the projection guest in Node and in a browser, each with a control that alters one
   reference outcome and is caught. The document guest's half of P1 is next.
 - 2026-11-21: D4 to D7 ruled for the document guest; its browser run is being built in
-  `host/testing/guest-runtime-p1/`.
+  `host/testing/guest-runtime-p1/` *(historical citation)* <!-- doc-audit: historical-path -->.
 - 2026-11-21: P1 met. The document guest's half landed in `a1a47e24`; five cases with their controls
   pass in Node and in a browser. Receipts carry the readings. P2 is next.
 - 2026-11-21: P2 met. Both guests reproduce P0 on Pulley with no host change; slowdown read on
   both; Wasmtime built for `wasm32-unknown-unknown` and ran Pulley bytecode in Node. The probe is
-  `host/testing/guest-runtime-p2/`, with three ignored timing readings in the hosts' tests. P3 is
+  `host/testing/guest-runtime-p2/` *(historical citation)* <!-- doc-audit: historical-path -->, with three ignored timing readings in the hosts' tests. P3 is
   next.
-- 2026-11-22: P3 met. The account and the wasmi probe are `host/testing/guest-runtime-p3/`; the
+- 2026-11-22: P3 met. The account and the wasmi probe are `host/testing/guest-runtime-p3/` *(historical citation)* <!-- doc-audit: historical-path -->; the
   probe passes natively, in Node and in Chromium. P4 is next.
 - 2026-11-22: P4 met except the native run. The desk study and probe are
-  `host/testing/guest-runtime-p4/`; the `js` flavour passes in Node and Chromium. P5 is next.
+  `host/testing/guest-runtime-p4/` *(historical citation)* <!-- doc-audit: historical-path -->; the `js` flavour passes in Node and Chromium. P5 is next.
 - 2026-11-22: P5 met. The readout table is written; D8 to D11 ruled. P6 and P7 added.
 - 2026-11-22: P6 met. The hosts' `pulley` feature landed. P7 is next.
 - 2026-11-23: P7 met. The probe is `host/testing/guest-runtime-p7/`; it passes in Node and
   Chromium. Every phase of this plan is met but P4's native Wasmer run.
 - 2026-11-23: D12 and D13 ruled; the plan is complete but for P4's native Wasmer run.
+- 2026-12-23: D14's removal carried out. The six earlier probe directories are gone and their
+  READMEs are kept in the receipts. D14's check is not met: P7 does not build against the current
+  WIT world, which has had async functions since 2026-12-17, with or without the six. The receipts
+  carry the errors. Open question 8 asks what to do with it.

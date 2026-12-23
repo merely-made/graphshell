@@ -526,7 +526,7 @@ not just two ports that share the same bug. Keep captures local.
   browser document, parser and viewer components as planned. It describes
   mod kinds, not the imports of an individual artifact.
   `crates/script-wire/tests/wit/conformance.wit` is synchronous.
-  The earlier browser probe in `host/testing/guest-runtime-p1/web/` uses
+  The earlier browser probe in `host/testing/guest-runtime-p1/web/` *(historical citation)* <!-- doc-audit: historical-path --> used
   the earlier projection contract. In the product,
   `turnstone/ports/graphshell/web/applets/wasi.mjs` supplies zero clocks
   and rejects blocking polls and timers. The block adapter path does not

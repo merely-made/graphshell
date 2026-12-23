@@ -1,7 +1,3 @@
-import { loadBytes } from '../../guest-runtime-p1/web/env.js';
-import { runProjection as runProjectionD1 } from '../../guest-runtime-p1/web/run-projection.js';
-import { DocumentFixture } from '../../guest-runtime-p1/web/document-fixture.js';
-import { APPLIED, ScriptSupervisor, TRAPPED } from '../../guest-runtime-p1/web/supervisor.js';
 import { PulleyHost, SLOT } from './pulley-host.js';
 
 const MIB = 1024 * 1024;
@@ -10,7 +6,6 @@ const TURN_ROUNDS = 5;
 const TURNS = 200;
 const BOMB_CAP = 256 * MIB;
 const LOOP_FUEL = [2_000_000, 50_000_000];
-const NO_TIME_LIMIT = 600_000;
 
 export function median(samples) {
   const sorted = [...samples].sort((a, b) => a - b);
@@ -28,18 +23,6 @@ async function timed(fn) {
   const started = performance.now();
   const value = await fn();
   return { ms: performance.now() - started, value };
-}
-
-async function projectionD1() {
-  const total = [];
-  const run = [];
-  for (let i = 0; i < ROUNDS; i += 1) {
-    const { ms, value } = await timed(() => runProjectionD1(loadBytes));
-    if (!value.equal) throw new Error('D1 projection run differs from the reference');
-    total.push(ms);
-    run.push(value.elapsedMs);
-  }
-  return { loadCompileInstantiateAndRun: summary(total), runOnly: summary(run) };
 }
 
 async function projectionP7(load) {
@@ -75,28 +58,6 @@ async function projectionP7(load) {
   };
 }
 
-async function documentD1() {
-  const attach = [];
-  const turn = [];
-  for (let round = 0; round < TURN_ROUNDS; round += 1) {
-    const document = new DocumentFixture();
-    const supervisor = new ScriptSupervisor(document, {
-      dir: 'document/', name: 'document', timeLimitMs: NO_TIME_LIMIT,
-      memoryCapBytes: 64 * MIB, origins: ['example.com'], maxFetchesPerTurn: 32,
-    });
-    attach.push((await timed(() => supervisor.attach())).ms);
-    const { ms, value } = await timed(async () => {
-      let last;
-      for (let i = 0; i < TURNS; i += 1) last = await supervisor.deliver('set', 'x');
-      return last;
-    });
-    if (value.outcome !== APPLIED || document.revision !== BigInt(TURNS)) throw new Error('D1 set turns did not all apply');
-    turn.push(ms / TURNS);
-    supervisor.detach();
-  }
-  return { attach: summary(attach), setTurn: summary(turn) };
-}
-
 async function documentP7(load) {
   const host = await PulleyHost.create(await load('build/host.wasm'));
   const bytes = await load('build/document.pulley32.cwasm');
@@ -116,22 +77,6 @@ async function documentP7(load) {
     host.detach();
   }
   return { deserializeGuest: summary(deserialize), attach: summary(attach), setTurn: summary(turn) };
-}
-
-async function bombD1() {
-  const ms = [];
-  for (let round = 0; round < TURN_ROUNDS; round += 1) {
-    const supervisor = new ScriptSupervisor(new DocumentFixture(), {
-      dir: 'bomb/', name: 'bomb', timeLimitMs: NO_TIME_LIMIT,
-      memoryCapBytes: BOMB_CAP, origins: ['example.com'], maxFetchesPerTurn: 32,
-    });
-    await supervisor.attach();
-    const result = await supervisor.deliver('grow', '');
-    if (result.outcome !== TRAPPED) throw new Error('D1 bomb did not trap');
-    ms.push(result.elapsedMs);
-    supervisor.detach();
-  }
-  return summary(ms);
 }
 
 async function bombP7(load) {
@@ -169,21 +114,9 @@ async function loopP7(load) {
 export async function timeAll(load) {
   return {
     note: 'Medians over the rounds named. Each timed run is checked (transcript equal, turns applied, traps as expected).',
-    projection_20_call_script: {
-      d1_engines_own_wasm: await projectionD1(),
-      pulley_in_wasmtime_wasm: await projectionP7(load),
-    },
-    document_set_turn_200_per_round: {
-      d1_engines_own_wasm: await documentD1(),
-      pulley_in_wasmtime_wasm: await documentP7(load),
-    },
-    bomb_grow_to_256MiB_cap_deliver_only: {
-      d1_engines_own_wasm: await bombD1(),
-      pulley_in_wasmtime_wasm: await bombP7(load),
-    },
-    runaway_loop_cut_off: {
-      d1_note: 'D1 ends a loop by terminating its worker at the time limit, so its time is the limit (P1 receipts: 1,008 ms for 1,000).',
-      pulley_by_fuel: await loopP7(load),
-    },
+    projection_20_call_script: await projectionP7(load),
+    document_set_turn_200_per_round: await documentP7(load),
+    bomb_grow_to_256MiB_cap_deliver_only: await bombP7(load),
+    runaway_loop_cut_off_by_fuel: await loopP7(load),
   };
 }
