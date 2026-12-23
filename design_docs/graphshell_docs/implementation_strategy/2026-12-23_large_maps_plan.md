@@ -104,6 +104,19 @@ last step, and physics is either at rest or on its own thread.
   drawing and physics together. A host that wants only the drawing no longer
   compiles CubeCL.
 
+### An overview reads an outline
+
+A small picture of the whole map needs every page's place and every linked pair,
+and little else. `Canvas::outline(&mut MapOutline)` (`canvas/outline.rs`) brings a
+host's copy of those up to date and says what moved: nothing, places only, or
+pages and links. Links are read again only after a structural edit or a change
+in what is hidden. Pages are numbered by `NodeKey::index()`, and a number with no
+place is one that no page has.
+
+`Canvas::first_selected` names the page to mark when several are selected.
+`minimap_geometry`, which copies an identity and a position for every page on
+every call, goes once Turnstone's Overview has moved over.
+
 ### A checkpoint is written in steps
 
 A session writes a full copy of its graph once per 1,000 journal entries, so that
@@ -198,3 +211,5 @@ In the browser extension, with 500 pages, that held the page for 0.18 seconds.
 - 2026-12-23: the stepped checkpoint landed, over Mere `d923df0a` and Eidetic
   `3fb3f98b`. The kernel passes 503 tests and `graphshell-host` 218. The browser
   extension does not call it yet.
+- 2026-12-23: the outline for overviews landed. The map suite passes 798 of 798
+  with `gpu-nodes`. Turnstone's Overview does not use it yet.

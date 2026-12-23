@@ -162,6 +162,8 @@ mod dynamics_record;
 pub mod node_billboard;
 mod node_looks;
 mod node_places;
+mod outline;
+pub use outline::{MapOutline, OutlineChange};
 mod node_tier;
 pub use node_tier::{
     DEFAULT_MAX_DOM_GNODES, DEFAULT_MIN_DOM_SIDE_PX, DEFAULT_MIN_FACE_SIDE_PX, NodeTierStats,
