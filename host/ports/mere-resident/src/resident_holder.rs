@@ -23,6 +23,9 @@ use transport::{IrohTransport, PeerAddr, Transport, decode_peer_ticket};
 
 use crate::settings::parse_hex32;
 
+mod onion;
+use onion::Onion;
+
 pub const HOLDER_LABEL: &[u8] = b"release-holder";
 const MAX_READERS: usize = 16;
 const ACCEPT_RETRY: Duration = Duration::from_secs(1);
@@ -44,7 +47,10 @@ pub struct HeldLogSettings {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct WebSettings {
-    pub listener: HttpListenerPolicyV1,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listener: Option<HttpListenerPolicyV1>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub onion: bool,
     pub logs: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub front: Option<String>,
@@ -76,7 +82,8 @@ fn default_max_content_bytes() -> u64 {
 }
 
 struct Web {
-    listener: HttpListenerPolicyV1,
+    listener: Option<HttpListenerPolicyV1>,
+    onion: bool,
     logs: Vec<[u8; 32]>,
     front: Option<[u8; 32]>,
 }
@@ -122,7 +129,11 @@ impl HolderLaneSettings {
         let Some(web) = &self.web else {
             return Ok(None);
         };
-        web.listener.check().map_err(|error| error.to_string())?;
+        match &web.listener {
+            Some(listener) => listener.check().map_err(|error| error.to_string())?,
+            None if !web.onion => return Err("web pages need a `listener`, `onion`, or both".into()),
+            None => {},
+        }
         if !self.relay_only {
             return Err("web pages need `relay_only`, so this holder never learns a publisher's address".into());
         }
@@ -152,6 +163,7 @@ impl HolderLaneSettings {
         }
         Ok(Some(Web {
             listener: web.listener.clone(),
+            onion: web.onion,
             front: front.or_else(|| (logs.len() == 1).then(|| logs[0])),
             logs,
         }))
@@ -202,11 +214,13 @@ impl HolderLane {
 struct Opened {
     ticket: String,
     web: Option<SocketAddr>,
+    onion: Option<String>,
 }
 
 pub struct ResidentHolder {
     ticket: String,
     web: Option<SocketAddr>,
+    onion: Option<String>,
     stop: watch::Sender<bool>,
     worker: thread::JoinHandle<()>,
 }
@@ -223,17 +237,24 @@ struct Lane {
 struct WebPages {
     shelf: Arc<Shelf<MemoryBackend>>,
     logs: Vec<[u8; 32]>,
-    listener: TcpListener,
-    connections: usize,
+    listener: Option<(TcpListener, usize)>,
+    onion: Option<Onion>,
     front: Option<[u8; 32]>,
 }
 
 impl WebPages {
-    async fn open(web: Web) -> Result<Self, String> {
+    async fn open(web: Web, root: &Path) -> Result<Self, String> {
+        let listener = match &web.listener {
+            Some(policy) => {
+                let bound = Gateway::<MemoryBackend>::bind(policy).await?;
+                Some((bound, policy.connections))
+            },
+            None => None,
+        };
         Ok(Self {
             shelf: Arc::new(Shelf::new(MemoryBackend::new())),
-            listener: Gateway::<MemoryBackend>::bind(&web.listener).await?,
-            connections: web.listener.connections,
+            listener,
+            onion: web.onion.then(|| Onion::open(root)).transpose()?,
             logs: web.logs,
             front: web.front,
         })
@@ -278,12 +299,13 @@ impl ResidentHolder {
                 });
             })
             .map_err(|error| error.to_string())?;
-        let Opened { ticket, web } = opened
+        let Opened { ticket, web, onion } = opened
             .await
             .map_err(|_| "the release holder stopped while opening".to_string())??;
         Ok(Self {
             ticket,
             web,
+            onion,
             stop,
             worker,
         })
@@ -295,6 +317,10 @@ impl ResidentHolder {
 
     pub fn web_address(&self) -> Option<SocketAddr> {
         self.web
+    }
+
+    pub fn onion_address(&self) -> Option<&str> {
+        self.onion.as_deref()
     }
 
     pub async fn close(self) -> Result<(), String> {
@@ -346,14 +372,17 @@ impl Lane {
             .map_err(|e| text(&e))?;
         let ticket = overlay.ticket().await.map_err(|e| text(&e))?;
         let web = match web {
-            Some(web) => Some(WebPages::open(web).await?),
+            Some(web) => Some(WebPages::open(web, root).await?),
             None => None,
         };
         let opened = Opened {
             ticket,
             web: web
                 .as_ref()
-                .and_then(|web| web.listener.local_addr().ok()),
+                .and_then(|web| web.listener.as_ref()?.0.local_addr().ok()),
+            onion: web
+                .as_ref()
+                .and_then(|web| Some(web.onion.as_ref()?.address())),
         };
         let lane = Self {
             node: Rc::new(node),
@@ -374,8 +403,13 @@ impl Lane {
         let mut tasks = tokio::task::JoinSet::new();
         tasks.spawn_local(serve(node.clone(), carrier, changed.clone()));
         if let Some(web) = self.web.take() {
-            let gateway = Gateway::new(web.shelf.clone(), Route::Clearnet, web.front);
-            tasks.spawn_local(Arc::new(gateway).serve(web.listener, web.connections));
+            let gateway = |route| Arc::new(Gateway::new(web.shelf.clone(), route, web.front));
+            if let Some((listener, connections)) = web.listener {
+                tasks.spawn_local(gateway(Route::Clearnet).serve(listener, connections));
+            }
+            if let Some(onion) = web.onion {
+                tasks.spawn_local(onion.serve(gateway(Route::Onion)));
+            }
             tasks.spawn_local(restock(node, web.shelf, web.logs, changed.clone()));
         }
         let refreshing = async {

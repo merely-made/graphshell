@@ -614,6 +614,12 @@ tell the holder its address through the relay. The relay sees both. See
 [`release-gateway`](../../crates/system/release-gateway/README.md) for what is
 served and who sees what.
 
+In a build with the `tor` feature, `"onion": true` beside `logs` also serves
+them as a Tor onion service, and `listener` can then be left out. The address is
+written to the log when the holder opens and stays the same across restarts; its
+key is in `release-holder/<persona>/tor/`, readable by whoever can read that
+folder. The first start takes a minute or so before Tor can reach it.
+
 ## Releasing the published site
 
 With a `releases` entry, every site the resident publishes also becomes a signed

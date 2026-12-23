@@ -29,6 +29,8 @@ mod profile_mismatch_view;
 mod published_site;
 mod resident_tasks;
 mod release_holder;
+#[cfg(feature = "tor")]
+mod release_onion;
 mod release_publish;
 mod release_web;
 mod residue_verdict_classifier;

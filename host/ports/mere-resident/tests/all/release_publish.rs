@@ -51,7 +51,8 @@ fn holding(log: Option<[u8; 32]>) -> HolderLaneSettings {
             .collect(),
         relay_only: true,
         web: (!logs.is_empty()).then(|| WebSettings {
-            listener: HttpListenerPolicyV1::loopback(0),
+            listener: Some(HttpListenerPolicyV1::loopback(0)),
+            onion: false,
             logs,
             front: None,
         }),

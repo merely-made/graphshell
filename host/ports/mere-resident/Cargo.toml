@@ -12,6 +12,7 @@ categories = ["command-line-utilities", "authentication"]
 
 [features]
 default = ["personal-sync"]
+tor = ["dep:murm-tor"]
 saved-views = ["mere-overmap/saved-views", "dep:mere-ontology"]
 in-process-custody = ["dramatis-resident/in-process-custody", "dep:castellan", "dep:djinn-custodian", "djinn-custodian/fixture"]
 personal-sync = []
@@ -57,6 +58,7 @@ murm-holder.workspace = true
 release-gateway = { path = "../../crates/system/release-gateway" }
 murm-resolve.workspace = true
 murm-sync = { workspace = true, features = ["sync-lane"] }
+murm-tor = { workspace = true, optional = true }
 dramatis-resident.workspace = true
 site-model = { workspace = true, features = ["named"] }
 gemot = { workspace = true, optional = true }

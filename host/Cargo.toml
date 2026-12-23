@@ -53,6 +53,7 @@ authors = ["Mark AB (markik)"]
 murm-holder = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main", features = ["p2panda"] }
 murm-resolve = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main", features = ["p2panda"] }
 murm-sync = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
+murm-tor = { version = ">=0.0.1", git = "https://github.com/merely-made/murm.git", branch = "main" }
 ostiary = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false }
 djinn = { version = ">=0.0.3", git = "https://github.com/merely-made/armillary.git", branch = "main", default-features = false }
 peer-facts = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary.git", branch = "main" }
@@ -224,6 +225,7 @@ tinct = { path = "../crates/tinct" }
 vector-sheet = { path = "../crates/vector-sheet" }
 
 [patch.crates-io]
+tor-dirmgr = { git = "https://github.com/mark-ik/tor-dirmgr.git", branch = "main" }
 sceno = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 scenotime = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
 scenograph = { git = "https://github.com/merely-made/scenograph.git", branch = "main" }
