@@ -34,7 +34,7 @@ suites in DIR into OUT.
   --seconds N          time limit for one case (default 60)
   --report FILE        write every result as JSON
   --stock WASMTIME     run the WASI programs on this Wasmtime, not on Graphshell
-  --without NAME       skip the cases that require NAME of the machine (ipv6)
+  --without NAME       skip the cases that require NAME (ipv6, threads)
   --inventories DIR    read the inventories from DIR
   --support FILE       read claims and known results from FILE";
 

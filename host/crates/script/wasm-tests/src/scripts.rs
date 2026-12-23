@@ -42,7 +42,10 @@ pub fn run(name: &str, path: &Path, any_message: bool) -> Result<Observed> {
     if seen.failures.is_empty() {
         return Ok(seen);
     }
-    let all: Vec<_> = OPTIONAL.iter().collect();
+    let all: Vec<_> = OPTIONAL
+        .iter()
+        .filter(|feature| engine_with(&[*feature]).is_ok())
+        .collect();
     let with_all = script.observe(&engine_with(&all)?)?;
     let cured: Vec<_> = seen
         .failures

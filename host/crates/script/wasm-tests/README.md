@@ -23,13 +23,17 @@ if every result, every file and every claim is as recorded.
 A machine without IPv6 cannot run eleven of the socket cases. Say so with
 `--without ipv6`: they are then counted as skipped, and no claim rests on them.
 
+`--features pulley` runs the suites on Wasmtime's interpreter instead of its
+compiler. The interpreter has no shared memories, and one component case needs
+them, so add `--without threads`. Every other result is the same.
+
 ## What is recorded
 
 - `suites/*.sha256` name the upstream revision of each suite and hold a
   digest of every file in it. A missing case is `absent` and a different one
   `changed`, and neither is run. A file the inventory lacks is reported.
 - `support.toml` holds the claims, the cases known not to pass with the
-  reason, and what some cases require of the machine.
+  reason, and what some cases require of the machine or the backend.
 
 A known failure stays a failure in the report. A claim that covers one is
 refused, and so is a claim whose cases did not all pass. `unsupported` means

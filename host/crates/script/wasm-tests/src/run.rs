@@ -94,7 +94,7 @@ impl Shelf {
     fn plan(&self, options: &Options, support: &Support) -> Vec<Planned<'_>> {
         let skipped = |case: &Case| {
             let lacking = support.lacking(&options.lacks, self.suite.name, &case.name)?;
-            let why = format!("needs {lacking}, which this machine lacks");
+            let why = format!("needs {lacking}, which this run does without");
             Some(Observed::because(Outcome::Skipped, why))
         };
         self.cases

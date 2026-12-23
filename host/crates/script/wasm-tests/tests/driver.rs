@@ -41,7 +41,7 @@ needs = ["component-model-map"]
 why = "maps are gated"
 
 [[requires]]
-machine = "luck"
+name = "luck"
 suite = "component"
 cases = ["good"]
 "#;
@@ -369,7 +369,7 @@ fn cases_that_did_not_run_support_no_claim() {
     let (code, text) = bench.run(&["--without", "luck"]);
     assert_eq!(code, Some(0), "{text}");
     assert!(
-        text.contains("component good: skipped: needs luck, which this machine lacks"),
+        text.contains("component good: skipped: needs luck, which this run does without"),
         "{text}"
     );
     assert!(

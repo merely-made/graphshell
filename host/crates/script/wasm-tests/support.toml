@@ -285,6 +285,11 @@ outcome = "failed"
 why = "The adapter turns every exit code but 0 into 1."
 
 [[requires]]
-machine = "ipv6"
+name = "ipv6"
 suite = "wasi-0.3"
 cases = ["sockets-tcp-*", "sockets-udp-*"]
+
+[[requires]]
+name = "threads"
+suite = "component"
+cases = ["validation/instantiation"]

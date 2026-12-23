@@ -32,7 +32,7 @@ pub struct Claim {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Requires {
-    machine: String,
+    name: String,
     suite: String,
     cases: Vec<String>,
 }
@@ -90,7 +90,7 @@ impl Support {
     pub fn check_lacks(&self, lacks: &[String]) -> Result<()> {
         match lacks
             .iter()
-            .find(|name| self.requires.iter().all(|needs| needs.machine != **name))
+            .find(|name| self.requires.iter().all(|needs| needs.name != **name))
         {
             Some(name) => Err(format!("no case is known to require {name}").into()),
             None => Ok(()),
@@ -101,7 +101,7 @@ impl Support {
         let short = |name: &&String| {
             self.requires
                 .iter()
-                .any(|needs| needs.machine == **name && needs.covers(suite, case))
+                .any(|needs| needs.name == **name && needs.covers(suite, case))
         };
         lacks.iter().find(short).map(String::as_str)
     }
@@ -147,7 +147,7 @@ impl Support {
             })
             .chain(self.requires.iter().map(|needs| {
                 (
-                    format!("the need for {}", needs.machine),
+                    format!("the need for {}", needs.name),
                     &needs.suite,
                     &needs.cases,
                 )
