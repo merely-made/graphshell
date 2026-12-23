@@ -182,3 +182,22 @@ fn an_intent_from_a_view_the_engine_moved_past_is_stale_and_applies_from_a_curre
     );
     assert_eq!(host.access_history_for(&url(1)).unwrap().records.len(), 2);
 }
+
+#[test]
+fn a_candidate_is_built_in_steps_while_the_live_session_stays_unchanged() {
+    pollster::block_on(async {
+        let mut host = host();
+        host.apply_edits(vec![node(1)]).unwrap();
+        host.persist(1).await.unwrap();
+        let mut candidate = host.candidate();
+        for n in 2..=3 {
+            host.within_candidate(&mut candidate, |host| host.apply_edits(vec![node(n)]))
+                .unwrap();
+            assert!(host.graph().get_node_by_url(&url(n)).is_none());
+        }
+        host.commit_candidate(candidate, 2, CommitExtra::default())
+            .await
+            .unwrap();
+        assert!((1..=3).all(|n| host.graph().get_node_by_url(&url(n)).is_some()));
+    });
+}

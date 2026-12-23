@@ -242,6 +242,13 @@ pub struct Candidate<B> {
     projection_revision: u64,
 }
 
+impl<B> Candidate<B> {
+    fn exchange(&mut self, host: &mut MereHost<B>) {
+        std::mem::swap(&mut self.session, &mut host.graph_session);
+        std::mem::swap(&mut self.projection_revision, &mut host.projection_revision);
+    }
+}
+
 fn saved_at(saved_at_secs: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(saved_at_secs)
 }
@@ -532,21 +539,27 @@ impl<B: LegacyTransactionBackend + Clone> MereHost<B> {
         &mut self,
         change: impl FnOnce(&mut Self) -> Result<R, E>,
     ) -> Result<(Candidate<B>, R), E> {
-        let cut = self.graph_session.detached_candidate();
-        let live = std::mem::replace(&mut self.graph_session, cut);
-        let revision = self.projection_revision;
+        let mut candidate = self.candidate();
+        self.within_candidate(&mut candidate, change)
+            .map(|value| (candidate, value))
+    }
+
+    pub fn candidate(&self) -> Candidate<B> {
+        Candidate {
+            session: self.graph_session.detached_candidate(),
+            projection_revision: self.projection_revision,
+        }
+    }
+
+    pub fn within_candidate<R>(
+        &mut self,
+        candidate: &mut Candidate<B>,
+        change: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        candidate.exchange(self);
         let result = change(self);
-        let session = std::mem::replace(&mut self.graph_session, live);
-        let projection_revision = std::mem::replace(&mut self.projection_revision, revision);
-        result.map(|value| {
-            (
-                Candidate {
-                    session,
-                    projection_revision,
-                },
-                value,
-            )
-        })
+        candidate.exchange(self);
+        result
     }
 
     pub async fn commit_candidate(
