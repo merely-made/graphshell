@@ -104,6 +104,20 @@ last step, and physics is either at rest or on its own thread.
   drawing and physics together. A host that wants only the drawing no longer
   compiles CubeCL.
 
+### A checkpoint is written in steps
+
+A session writes a full copy of its graph once per 1,000 journal entries, so that
+reopening it replays little. The commit that crossed the mark wrote it in one go.
+In the browser extension, with 500 pages, that held the page for 0.18 seconds.
+
+- `MereHost::checkpoint_ahead(rest)` writes it between commits, from half that
+  distance on, and calls `rest` after every 64 KB. A host passes whatever gives
+  its frame loop a turn. A commit still writes the checkpoint itself if nothing
+  did so ahead of it.
+- `Graph::snapshot_json_at(timestamp, rest)` writes the same bytes as encoding
+  `to_snapshot_at` whole, one item at a time. A link is encoded once, for the
+  sorting and the writing.
+
 ## Behaviour that changed
 
 - Hidden links and assertions leave the minimap too.
@@ -181,3 +195,6 @@ last step, and physics is either at rest or on its own thread.
   branch. Done-conditions 2 to 5 hold. Condition 1 holds except for zooming on
   the default path with about 4,300 icons in view, which read 9.8 ms on a busy
   machine and has to be read again on a quiet one.
+- 2026-12-23: the stepped checkpoint landed, over Mere `d923df0a` and Eidetic
+  `3fb3f98b`. The kernel passes 503 tests and `graphshell-host` 218. The browser
+  extension does not call it yet.

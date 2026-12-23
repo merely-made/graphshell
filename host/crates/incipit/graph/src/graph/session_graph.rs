@@ -24,6 +24,12 @@ impl SessionGraph for Graph {
         Graph::to_snapshot(self)
     }
 
+    async fn snapshot_json(&self, rest: impl AsyncFn()) -> Result<Vec<u8>, String> {
+        self.snapshot_json_at(crate::time::unix_epoch_seconds(), &rest)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     fn from_snapshot(snapshot: &GraphSnapshot, recorded: bool) -> Result<Self, String> {
         if recorded {
             Graph::try_from_recorded_snapshot(snapshot)

@@ -532,6 +532,13 @@ impl<B: LegacyTransactionBackend> MereHost<B> {
         }
         Ok(())
     }
+
+    pub async fn checkpoint_ahead(&mut self, rest: impl AsyncFn()) -> Result<bool, MereHostError> {
+        if self.observing {
+            return Ok(false);
+        }
+        Ok(self.graph_session.checkpoint_ahead(rest).await?)
+    }
 }
 
 impl<B: LegacyTransactionBackend + Clone> MereHost<B> {

@@ -1,5 +1,4 @@
 use super::*;
-use crate::graph::fixtures::GraphFixtures;
 use crate::graph::{RelationClaim, RelationSelector};
 use euclid::default::Point2D;
 use mere::profile::core::ids::{REL_CITES, REL_HYPERLINK};
