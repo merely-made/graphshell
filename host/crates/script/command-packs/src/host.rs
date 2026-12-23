@@ -10,9 +10,15 @@ use hest::menu::{Command, CommandSet};
 use proofs::Hash;
 use serde::{Deserialize, Serialize};
 
+use crate::release::{Release, UpdatePolicy};
 use crate::runs::{DEFAULT_RUNS_KEPT, RunLog, RunRecord, now_unix};
 use crate::store::{Store, write_whole};
 use crate::{CommandContext, PackRunner};
+
+mod listing;
+mod updates;
+pub use updates::PendingUpdate;
+use updates::Version;
 
 const INSTALLED_FILE: &str = "installed.json";
 const RUNS_FILE: &str = "runs.jsonl";
@@ -57,6 +63,15 @@ struct Installed {
     /// What was admitted. Absent in lists written before packs were pinned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     digest: Option<String>,
+    /// Who signed what was admitted. Read only when a person admits the pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    release: Option<Release>,
+    /// The version an update replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous: Option<Version>,
+    /// A version the person went back from. It is offered and never applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    declined: Option<String>,
 }
 
 /// An installed pack that did not load. It stays in the list, and runs nothing,
@@ -78,6 +93,11 @@ pub struct PackRow {
     pub commands: Vec<String>,
     pub grants: String,
     pub last_failure: Option<String>,
+    /// Who signed it, when it is signed.
+    pub release: Option<Release>,
+    pub update: Option<PendingUpdate>,
+    /// The version `PackHost::go_back` returns to.
+    pub previous: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -85,6 +105,7 @@ pub struct PackListing {
     pub rows: Vec<PackRow>,
     pub available: Vec<PathBuf>,
     pub held: Vec<HeldPack>,
+    pub policy: UpdatePolicy,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,6 +140,8 @@ struct State {
     held: Vec<(Installed, String)>,
     failures: BTreeMap<String, String>,
     refusals: VecDeque<String>,
+    updates: BTreeMap<String, PendingUpdate>,
+    policy: UpdatePolicy,
 }
 
 pub struct PackHost {
@@ -176,7 +199,11 @@ impl PackHost {
             registry: Mutex::new(registry),
             state: Mutex::new(State::default()),
         };
+        let policy = host.saved_policy();
+        lock(&host.state).policy = policy;
         host.load_list();
+        host.check_updates();
+        host.tidy_versions();
         host
     }
 
@@ -199,7 +226,7 @@ impl PackHost {
         match serde_json::from_slice::<Vec<Installed>>(&bytes) {
             Ok(list) => {
                 for pack in list {
-                    if let Err(why) = self.load(&pack) {
+                    if let Err(why) = self.load(&pack).or_else(|why| self.load_kept(&pack, why)) {
                         self.note(format!("startup: {}: {why}", pack.root.display()));
                         lock(&self.state).held.push((pack, why));
                     }
@@ -211,14 +238,26 @@ impl PackHost {
     }
 
     fn load(&self, pack: &Installed) -> Result<String, String> {
+        self.load_from(pack, &pack.root)
+    }
+
+    /// Load the pack from its folder, or from the copy kept of it.
+    fn load_from(&self, pack: &Installed, from: &Path) -> Result<String, String> {
         let pin = match &pack.digest {
             Some(text) => Some(Hash::parse(text).map_err(|error| format!("{text}: {error}"))?),
             None => None,
         };
         let mut registry = lock(&self.registry);
         let id = registry
-            .install_lua_pack_pinned(&pack.root, pack.level.admission(), pin.as_ref())
+            .install_lua_pack_pinned(from, pack.level.admission(), pin.as_ref())
             .map_err(|error| error.to_string())?;
+        if pack.level == Level::Conformant {
+            if let Some(admitted) = registry.lua_pack(&id) {
+                if let Err(error) = self.store.keep(&id, &admitted.content) {
+                    tracing::warn!(%error, "could not keep a copy of an admitted pack");
+                }
+            }
+        }
         let mut state = lock(&self.state);
         state.failures.remove(&id);
         state.held.retain(|(held, _)| held.root != pack.root);
@@ -256,7 +295,11 @@ impl PackHost {
             root: root.to_path_buf(),
             level,
             digest: None,
+            release: None,
+            previous: None,
+            declined: None,
         })
+        .inspect(|id| self.note_release(id))
     }
 
     fn install_as(&self, pack: &Installed) -> Result<String, String> {
@@ -274,6 +317,9 @@ impl PackHost {
     }
 
     pub fn reload(&self, id: &str) -> Result<(), String> {
+        if self.reload_as_update(id) {
+            return Ok(());
+        }
         let mut registry = lock(&self.registry);
         let result = registry.reload_lua_pack(id);
         let mut state = lock(&self.state);
@@ -283,7 +329,8 @@ impl PackHost {
                 if let Some(pack) = state.installed.get_mut(id) {
                     pack.digest = digest_of(&registry, id);
                 }
-                self.save_list(&state);
+                drop((registry, state));
+                self.note_release(id);
                 Ok(())
             },
             Err(error) => {
@@ -306,6 +353,7 @@ impl PackHost {
         let mut state = lock(&self.state);
         state.installed.remove(id);
         state.failures.remove(id);
+        state.updates.remove(id);
         self.save_list(&state);
         Ok(())
     }
@@ -430,7 +478,9 @@ impl PackHost {
             .and_then(|()| runs.push(record))
             .and_then(|dropped| {
                 if dropped {
-                    let named: BTreeSet<_> = runs.records().map(|r| r.digest.clone()).collect();
+                    let mut named: BTreeSet<_> =
+                        runs.records().map(|r| r.digest.clone()).collect();
+                    named.extend(self.digests_in_use());
                     self.store.prune(&named)?;
                 }
                 Ok(())
@@ -476,75 +526,6 @@ impl PackHost {
             lines.push("No command pack refusals".into());
         }
         lines
-    }
-
-    pub fn listing(&self) -> PackListing {
-        let (installed, held) = {
-            let state = lock(&self.state);
-            let listed = state.installed.values().chain(state.held.iter().map(|(pack, _)| pack));
-            let installed: Vec<PathBuf> = listed.map(|pack| pack.root.clone()).collect();
-            let held = state.held.iter().map(|(pack, why)| HeldPack {
-                root: pack.root.clone(),
-                level: pack.level,
-                why: why.clone(),
-            });
-            (installed, held.collect())
-        };
-        let mut available: Vec<PathBuf> = std::fs::read_dir(&self.directory)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.join("mod.toml").is_file() && !installed.contains(path))
-            .collect();
-        available.sort();
-        PackListing {
-            rows: self.rows(),
-            available,
-            held,
-        }
-    }
-
-    pub fn rows(&self) -> Vec<PackRow> {
-        let registry = lock(&self.registry);
-        let state = lock(&self.state);
-        state
-            .installed
-            .iter()
-            .filter_map(|(id, installed)| {
-                let pack = registry.lua_pack(id)?;
-                let grants = &pack.manifest.grants;
-                let mut parts: Vec<String> =
-                    grants.classes.iter().map(|c| format!("{c:?}")).collect();
-                parts.extend(grants.commands.iter().cloned());
-                Some(PackRow {
-                    id: id.clone(),
-                    name: display_name(&pack.manifest.display_name, id),
-                    level: installed.level,
-                    digest: pack.content.digest().to_oci(),
-                    status: registry
-                        .get_status(id)
-                        .map_or_else(|| "unknown".into(), |s| format!("{s:?}")),
-                    commands: pack
-                        .manifest
-                        .contributes
-                        .iter()
-                        .filter_map(|c| match c {
-                            Contribution::Command { id, label, .. } => {
-                                Some(format!("{label} ({id})"))
-                            },
-                            _ => None,
-                        })
-                        .collect(),
-                    grants: if parts.is_empty() {
-                        "none".into()
-                    } else {
-                        parts.join(", ")
-                    },
-                    last_failure: state.failures.get(id).cloned(),
-                })
-            })
-            .collect()
     }
 }
 

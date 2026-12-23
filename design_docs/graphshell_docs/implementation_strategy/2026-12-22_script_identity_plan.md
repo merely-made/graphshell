@@ -1,7 +1,6 @@
 # Script identity: a checksum names what ran
 
-**Status: in progress, 2026-12-22.** S1 and S2 landed. S3 and S4 are not
-started.
+**Status: in progress, 2026-12-23.** S1, S2 and S3 landed. S4 is not started.
 
 One identity for everything a person lets in that can act: Lua scripts,
 command packs and Wasm components, in Graphshell, Turnstone and Knot. The
@@ -133,15 +132,49 @@ survived a restart. Knot kept the last 32 pack edits in memory.
 
 ### S3. Updates
 
-- `ResidentId` and the subject stay the same across an update; the revision and
-  generation change. `resident_delegation_petition_note` P2 asks the same
-  question of custody and is settled with this.
-- Compare the new version's requested grants with the current ones. The same or
-  fewer applies; more goes to review. The setting is `apply`, `ask` or `never`.
-- The signature (D4) is a detached COSE_Sign1 file, which
-  `eidetic::pack` already verifies. The
-  [Wasm signature format](https://github.com/WebAssembly/tool-conventions/blob/main/Signatures.md)
-  calls itself a work in progress and describes modules.
+**The signed file.** A release is one of Eidetic's signed pack files
+(`mere.signed-pack/1`): a COSE_Sign1 signature by an Ed25519 key over a header.
+A command pack keeps it in `pack.signed` beside `mod.toml`, and a script or
+component in `<file>.signed`. No format is added. The
+[Wasm signature format](https://github.com/WebAssembly/tool-conventions/blob/main/Signatures.md)
+calls itself a work in progress and describes modules only.
+
+- The header's one part holds the SHA-256 of the code: a pack's OCI manifest,
+  or the file itself.
+- The header's id is the author's `did:key` and the name, as
+  `did:key:z6Mk...#tidy`. A reader rebuilds it from the key that signed, so a
+  key cannot sign under another author's id.
+- The header's version is a SemVer version.
+- Permissions are not repeated in the header. They are read from the code it
+  covers, so the two cannot disagree.
+
+**The rule.** The app remembers the release a person let in. A later one is an
+update of it when the author and the name are the same.
+
+| The new release | What happens |
+| --- | --- |
+| Same author, newer, asks for nothing new | Applies, when the setting is `apply` |
+| Same author, asks for more | Waits, and says what it asks for |
+| Same author, not newer | Waits, so an old release cannot be put back unseen |
+| Another author, or unsigned | Not an update. A changed pack is held, and a script is a separate install |
+
+- The setting is `apply` (the default), `ask` or `never`. Packs, scripts and
+  components in one app share it, in `command-packs/updates.json`.
+- While a pack's update waits, the version let in keeps running from its copy
+  in the store. The person accepts the exact checksum they were shown.
+- A signature found later beside a pack already let in is ignored until a
+  person admits the pack again. Otherwise anyone able to write to the folder
+  could sign it and then choose its updates.
+- Going back returns to the version the last update replaced. The version left
+  behind stays on offer and does not apply again by itself.
+- A script or component keeps its node, `ResidentId`, subject, world and history. Its
+  revision and generation change, its old certificates are withdrawn and new
+  ones are issued. The subject is then the checksum of the first version, and
+  the admission record names the current one. This is option B's outcome in
+  `resident_delegation_petition_note` P2 with the subject still made by
+  Turnstone; custody deriving it stays with that note.
+- Scripts and components update when a person chooses the new file. They have
+  no folder to look in.
 - Done when: an update with the same grants keeps history and permissions, one
   asking for more waits, one signed by another key is treated as a stranger,
   and going back to the previous version works.
@@ -172,6 +205,13 @@ its changes. It reads the records above and adds no store of its own.
 - 2026-12-22: uninstalling a component in Turnstone deletes its file, so its
   earlier changes then lead to its checksum and no longer to its bytes.
 
+- 2026-12-23: signing needs the author's Ed25519 key itself. Custody signs
+  with derived keys and does not hand one out for this, so the apps have no
+  "sign" action yet. The `sign_pack` example in `command-packs` signs a pack from a key file.
+- 2026-12-23: an update to a script writes its admission record at once and its
+  node when the session is saved. A crash between the two leaves the script
+  refused until it is installed again.
+
 ## Progress
 
 - 2026-12-22: plan written; D1 to D3 recorded. S1 landed in Eidetic's
@@ -185,3 +225,7 @@ its changes. It reads the records above and adds no store of its own.
   edited while the app is closed is listed as not loaded, with its reason, until
   it is admitted again or forgotten. Turnstone's inspector lists the latest
   saved runs that changed a node.
+- 2026-12-23: S3 finished in Graphshell, Turnstone and Knot. All three read
+  Eidetic's signed pack file. The pack controls in Turnstone and Knot show the
+  author and version, a waiting update and its reason, "Go back", and the
+  setting.
