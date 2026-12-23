@@ -151,7 +151,7 @@ fn read(directory: &Path) {
     let id = expected["claim"].as_str().unwrap();
     assert_eq!(
         graph
-            .find_assertion(id)
+            .find_semantic_statement(id)
             .unwrap()
             .1
             .withdrawn
@@ -160,7 +160,7 @@ fn read(directory: &Path) {
             .at_ms,
         Some(20)
     );
-    assert!(graph.find_held_assertion(id).is_none());
+    assert!(graph.find_held_semantic_statement(id).is_none());
     assert_eq!(
         graph.resource_properties(owner)[0].value,
         "A frozen review comment"

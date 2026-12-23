@@ -43,15 +43,7 @@ impl Graph {
         true
     }
 
-    pub fn bear_nested(&mut self, key: NodeKey, nested: Option<muniment::LogId>) -> bool {
-        self.set_node_nested(key, nested)
-    }
-
-    pub(crate) fn set_node_nested(
-        &mut self,
-        key: NodeKey,
-        nested: Option<muniment::LogId>,
-    ) -> bool {
+    pub fn set_node_nested(&mut self, key: NodeKey, nested: Option<muniment::LogId>) -> bool {
         let Some(node) = self.inner.node_mut(key) else {
             return false;
         };

@@ -86,13 +86,13 @@ fn rich_graph() -> Graph {
         Some(1_720_000_100_456),
     );
     published.datatype = Some("http://www.w3.org/2001/XMLSchema#date".to_string());
-    assert!(graph.append_node_properties(a, vec![published]));
+    assert!(graph.append_shown_properties(a, vec![published]));
     let mut summary = NodeProperty::new(
         "https://schema.org/abstract".to_string(),
         "Un article".to_string(),
     );
     summary.lang = Some("fr".to_string());
-    assert!(graph.append_node_properties(a, vec![summary]));
+    assert!(graph.append_shown_properties(a, vec![summary]));
 
     graph
 }

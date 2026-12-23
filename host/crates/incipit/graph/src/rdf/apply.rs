@@ -225,9 +225,9 @@ fn apply_suppressed(
         let (carried, plain): (Vec<_>, Vec<_>) = properties.into_iter().partition(|property| {
             evidence.is_some_and(|evidence| evidence.is_carried_property(&node.id, property))
         });
-        let _ = graph.append_node_properties(key, plain);
+        let _ = graph.append_shown_properties(key, plain);
         let _ = exact::import_properties(graph, key, &carried);
-        let _ = graph.add_node_classifications(
+        let _ = graph.add_shown_classifications(
             key,
             node.types
                 .iter()

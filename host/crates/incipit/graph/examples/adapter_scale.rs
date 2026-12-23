@@ -54,11 +54,11 @@ fn build(n: usize) -> (Graph, Vec<NodeKey>) {
     let t = Instant::now();
     for (i, key) in keys.iter().enumerate() {
         let property = NodeProperty::new("https://schema.org/position".to_string(), i.to_string());
-        graph.append_node_properties(*key, vec![property]);
+        graph.append_shown_properties(*key, vec![property]);
     }
     let properties_ms = t.elapsed().as_secs_f64() * 1000.0;
     eprintln!(
-        "build {n}: add_node {nodes_ms:.1} ms, assert_semantic_statement {statements_ms:.1} ms, append_node_properties {properties_ms:.1} ms"
+        "build {n}: add_node {nodes_ms:.1} ms, assert_semantic_statement {statements_ms:.1} ms, append_shown_properties {properties_ms:.1} ms"
     );
     (graph, keys)
 }

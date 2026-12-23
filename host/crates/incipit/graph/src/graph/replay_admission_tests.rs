@@ -61,13 +61,13 @@ fn live() -> Live {
         .statement_id
         .clone();
     assert!(matches!(key, RelationKey::Resource(_)));
-    assert!(graph.append_node_properties(keys[0], vec![property("literal", "1")]));
+    assert!(graph.append_shown_properties(keys[0], vec![property("literal", "1")]));
     assert!(graph.set_node_facet(keys[3], SEMANTIC_PROPERTIES, &vec![property("legacy", "1")]));
 
-    assert!(!graph.append_node_properties(keys[2], vec![property("literal", "1")]));
-    assert!(!graph.append_node_properties(keys[2], vec![property("legacy", "1")]));
-    assert!(!graph.append_node_properties(keys[2], vec![property(&relation, "1")]));
-    assert!(graph.append_node_properties(keys[2], vec![property("fresh", "1")]));
+    assert!(!graph.append_shown_properties(keys[2], vec![property("literal", "1")]));
+    assert!(!graph.append_shown_properties(keys[2], vec![property("legacy", "1")]));
+    assert!(!graph.append_shown_properties(keys[2], vec![property(&relation, "1")]));
+    assert!(graph.append_shown_properties(keys[2], vec![property("fresh", "1")]));
     assert!(
         graph
             .retract_resource_property(graph.shown_resource_id(keys[2]).unwrap(), "fresh")
@@ -264,7 +264,7 @@ fn a_journal_replays_to_the_live_graph_and_stops_at_a_colliding_entry() {
     let baseline = graph.clone();
     let a = graph.get_node_key_by_id(na).unwrap();
     assert!(graph.write_as(Author::user(), |graph| {
-        graph.append_node_properties(a, vec![property("later", "later")])
+        graph.append_shown_properties(a, vec![property("later", "later")])
     }));
     let mut journal = std::mem::take(&mut *journal.lock().unwrap());
     let live = journal.live_cursor();

@@ -130,7 +130,7 @@ impl Canvas {
     }
 
     pub fn visible_link_appearances(&self) -> Vec<crate::canvas::LinkAppearance> {
-        crate::canvas::edge_cells::visible_link_appearances_with_assertion_hides(
+        crate::canvas::edge_cells::visible_link_segments_with_assertion_hides(
             &self.graph,
             &self.view,
             &self.hidden_links,
@@ -158,7 +158,7 @@ impl Canvas {
             .get(key)
             .copied()
             .or_else(|| {
-                crate::canvas::edge_cells::visible_link_appearances_with_assertion_hides(
+                crate::canvas::edge_cells::visible_link_segments_with_assertion_hides(
                     &self.graph,
                     &self.view,
                     &self.hidden_links,

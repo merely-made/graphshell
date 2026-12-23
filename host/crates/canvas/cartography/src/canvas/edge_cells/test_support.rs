@@ -7,7 +7,7 @@ pub(crate) fn visible_link_appearances(
     hidden_legacy_cells: &HashSet<EdgeCell>,
     node_size: impl Fn(NodeKey) -> f32,
 ) -> Vec<LinkAppearanceSegment> {
-    visible_link_appearances_with_assertion_hides(
+    visible_link_segments_with_assertion_hides(
         graph,
         view,
         hidden_links,

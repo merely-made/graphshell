@@ -49,7 +49,7 @@ fn resource_content_aliases_literals_navigation_and_exact_retraction() {
     let (mut graph, a, b) = surfaces();
     let id = graph.shown_resource_id(a).unwrap();
     assert_eq!(graph.shown_resource_id(b), Some(id));
-    assert!(graph.append_node_properties(
+    assert!(graph.append_shown_properties(
         a,
         vec![
             property("literal-a", "urn:author:a", 0),
@@ -60,10 +60,12 @@ fn resource_content_aliases_literals_navigation_and_exact_retraction() {
     assert!(graph.legacy_node_properties(a).unwrap().is_empty());
     let revision = graph.revision();
     assert!(
-        !graph.append_node_properties(b, vec![property("duplicate-new-id", "urn:author:a", 0)])
+        !graph.append_shown_properties(b, vec![property("duplicate-new-id", "urn:author:a", 0)])
     );
     assert_eq!(graph.revision(), revision);
-    assert!(graph.append_node_properties(b, vec![property("duplicate-new-id", "urn:author:a", 7)]));
+    assert!(
+        graph.append_shown_properties(b, vec![property("duplicate-new-id", "urn:author:a", 7)])
+    );
     assert_eq!(graph.resource_properties(id)[0].statement_id, "literal-a");
     assert_eq!(graph.resource_properties(id)[0].asserted_at_ms, Some(7));
     graph.update_node_url(a, "https://example.test/next".into());
@@ -84,7 +86,7 @@ fn resource_content_aliases_literals_navigation_and_exact_retraction() {
 #[test]
 fn resource_content_literal_collision_is_atomic_with_distinct_id_control() {
     let (mut graph, a, b) = surfaces();
-    assert!(graph.append_node_properties(a, vec![property("held", "urn:author:a", 0)]));
+    assert!(graph.append_shown_properties(a, vec![property("held", "urn:author:a", 0)]));
     let id = graph.shown_resource_id(b).unwrap();
     let before = graph.to_snapshot();
     let revision = graph.revision();
@@ -158,12 +160,12 @@ fn resource_content_classification_conflicts_require_precise_edits() {
     let (mut graph, a, b) = surfaces();
     graph.write_as(Author::person("alice"), |graph| {
         assert!(
-            graph.add_node_classifications(a, vec![classification(ClassificationStatus::Accepted)])
+            graph.add_shown_classifications(a, vec![classification(ClassificationStatus::Accepted)])
         )
     });
     graph.write_as(Author::engine("classifier", "2"), |graph| {
         assert!(
-            graph.add_node_classifications(b, vec![classification(ClassificationStatus::Rejected)])
+            graph.add_shown_classifications(b, vec![classification(ClassificationStatus::Rejected)])
         )
     });
     let id = graph.shown_resource_id(a).unwrap();
@@ -308,7 +310,7 @@ fn resource_content_legacy_replay_remains_surface_only() {
     );
     assert!(graph.shown_resource_id(key).is_none());
     assert_eq!(graph.legacy_node_properties(key).unwrap().len(), 1);
-    assert!(graph.append_node_properties(key, vec![property("live", "urn:author:b", 1)]));
+    assert!(graph.append_shown_properties(key, vec![property("live", "urn:author:b", 1)]));
     assert_eq!(graph.node_properties(key).unwrap()[0].statement_id, "live");
     assert_eq!(
         graph.legacy_node_properties(key).unwrap()[0].statement_id,
@@ -492,8 +494,8 @@ fn resource_content_empty_batches_preserve_unbound_and_unknown_state() {
         sink.lock().unwrap().push(delta.clone());
     })));
     for key in [unbound, bound] {
-        assert!(!graph.append_node_properties(key, vec![]));
-        assert!(!graph.add_node_classifications(key, vec![]));
+        assert!(!graph.append_shown_properties(key, vec![]));
+        assert!(!graph.add_shown_classifications(key, vec![]));
     }
     assert_eq!(graph.revision(), revision);
     assert!(captures.lock().unwrap().is_empty());
@@ -506,14 +508,14 @@ fn resource_content_empty_batches_preserve_unbound_and_unknown_state() {
     );
     assert_eq!(graph.facets(), &facets);
 
-    assert!(graph.append_node_properties(
+    assert!(graph.append_shown_properties(
         unbound,
         vec![property("nonempty", "urn:author:positive", 10)]
     ));
     let new_resource = graph.shown_resource_id(unbound).unwrap();
     assert_eq!(graph.resource_properties(new_resource).len(), 1);
     assert!(
-        graph.add_node_classifications(bound, vec![classification(ClassificationStatus::Accepted)])
+        graph.add_shown_classifications(bound, vec![classification(ClassificationStatus::Accepted)])
     );
     assert_eq!(graph.resource_classification_variants(resource).len(), 1);
     assert!(

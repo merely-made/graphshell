@@ -36,7 +36,7 @@ fn sparql_graph_clause_sees_scoped_statements_and_properties() {
         None,
         GraphScope::Source,
     );
-    assert!(graph.append_node_properties(
+    assert!(graph.append_shown_properties(
         a,
         vec![
         NodeProperty::new(
@@ -110,7 +110,7 @@ fn sparql_exposes_reifier_metadata_but_node_quads_stay_clean() {
         Some(1_720_000_100_456),
     );
     property.statement_id = "stmt-prop-1".to_string();
-    assert!(graph.append_node_properties(a, vec![property]));
+    assert!(graph.append_shown_properties(a, vec![property]));
 
     let (_, node_a) = graph.get_node_by_url("https://a.test").expect("node a");
     assert!(

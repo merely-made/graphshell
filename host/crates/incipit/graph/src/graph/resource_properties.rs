@@ -44,11 +44,7 @@ impl Graph {
         self.write_resource_content(id, RESOURCE_PROPERTIES, &properties)
     }
 
-    pub(crate) fn append_shown_properties(
-        &mut self,
-        key: NodeKey,
-        incoming: Vec<NodeProperty>,
-    ) -> bool {
+    pub fn append_shown_properties(&mut self, key: NodeKey, incoming: Vec<NodeProperty>) -> bool {
         if incoming.is_empty() {
             return false;
         }

@@ -22,24 +22,6 @@ use super::scene_paint::Camera;
 mod paint;
 pub(crate) use paint::link_overlay_from_segments;
 
-pub(crate) fn visible_link_appearances_with_assertion_hides(
-    graph: &Graph,
-    view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    hidden_assertions: &HashSet<String>,
-    node_size: impl Fn(NodeKey) -> f32,
-) -> Vec<LinkAppearanceSegment> {
-    visible_link_segments_with_assertion_hides(
-        graph,
-        view,
-        hidden_links,
-        hidden_legacy_cells,
-        hidden_assertions,
-        node_size,
-    )
-}
-
 pub(crate) fn visible_link_segments_with_assertion_hides(
     graph: &Graph,
     view: &LayoutView,

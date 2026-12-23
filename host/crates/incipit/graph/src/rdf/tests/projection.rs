@@ -44,7 +44,7 @@ fn type_export_uses_affirmative_statuses_and_retains_review_records() {
             status,
             primary: true,
         };
-        assert!(graph.add_node_classifications(key, vec![record.clone()]));
+        assert!(graph.add_shown_classifications(key, vec![record.clone()]));
         let types: Vec<_> = mere::dataset_quads(&graph)
             .into_iter()
             .filter(|quad| quad.predicate.as_str() == mere::RDF_TYPE)

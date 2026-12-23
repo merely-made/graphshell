@@ -239,7 +239,7 @@ fn base() -> (Graph, Vec<NodeKey>) {
             )
             .expect("statement applies");
     }
-    graph.append_node_properties(keys[0], position("1"));
+    graph.append_shown_properties(keys[0], position("1"));
     graph
         .facets_mut()
         .set(
@@ -279,7 +279,7 @@ fn an_edit_and_its_replay_compare_equal_by_their_entries() {
         apply_graph_delta(g, title);
         contain(g, keys[1], keys[2]);
         g.assert_semantic_statement(keys[2], keys[0], statement("https://entries.test/v#back"));
-        g.append_node_properties(keys[1], position("2"));
+        g.append_shown_properties(keys[1], position("2"));
         let renamed = field(FieldExtent::Global).with_name("renamed");
         apply_graph_delta(g, GraphDelta::AddField { field: renamed });
         add_node(
@@ -420,12 +420,12 @@ fn edges_written_in_another_order_compare_as_the_snapshot_sorts_them() {
 fn resources_and_their_facets_compare_entry_by_entry() {
     let (graph, keys) = base();
     let (a, b, _) = sides(&graph, |g| {
-        g.append_node_properties(keys[1], position("2"));
+        g.append_shown_properties(keys[1], position("2"));
     });
     let (equal, decided) = check(&a, &b);
     assert!(equal && by_entries(decided), "{decided:?}");
     let mut c = b.clone();
-    c.append_node_properties(keys[2], position("3"));
+    c.append_shown_properties(keys[2], position("3"));
     assert!(!check(&a, &c).0, "control: a property on one side differs");
 }
 

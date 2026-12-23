@@ -128,7 +128,7 @@ pub fn inspect_link_history_with_source(
 
 pub fn inspect_statement(graph: &Graph, statement_id: &str) -> Result<StatementInspection, String> {
     let (key, statement) = graph
-        .find_held_assertion(statement_id)
+        .find_held_semantic_statement(statement_id)
         .ok_or_else(|| format!("Assertion {statement_id} is no longer held here"))?;
     let source = match key {
         RelationKey::Resource(key) => {

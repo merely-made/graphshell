@@ -89,18 +89,18 @@ fn warm_index_tracks_literals_on_resources_and_surfaces() {
         graph.shown_resource_id(b).unwrap(),
     );
     assert!(available(&graph, ra, &property("held", "1")));
-    assert!(graph.append_node_properties(a, vec![property("held", "1")]));
+    assert!(graph.append_shown_properties(a, vec![property("held", "1")]));
     assert!(available(&graph, ra, &property("held", "1")));
     assert!(!available(&graph, ra, &property("held", "2")));
     assert!(!available(&graph, rb, &property("held", "1")));
-    assert!(!graph.append_node_properties(b, vec![property("held", "1")]));
+    assert!(!graph.append_shown_properties(b, vec![property("held", "1")]));
 
     assert!(graph.set_node_facet(c, SEMANTIC_PROPERTIES, &vec![property("legacy", "1")]));
     assert!(!available(&graph, rb, &property("legacy", "1")));
 
     assert!(graph.retract_resource_property(ra, "held").unwrap());
     assert!(available(&graph, rb, &property("held", "1")));
-    assert!(graph.append_node_properties(b, vec![property("held", "1")]));
+    assert!(graph.append_shown_properties(b, vec![property("held", "1")]));
     assert!(!available(&graph, ra, &property("held", "1")));
 }
 

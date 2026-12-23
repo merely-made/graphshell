@@ -23,7 +23,7 @@ impl Graph {
         })
     }
 
-    pub(crate) fn add_shown_classifications(
+    pub fn add_shown_classifications(
         &mut self,
         key: NodeKey,
         incoming: Vec<NodeClassification>,

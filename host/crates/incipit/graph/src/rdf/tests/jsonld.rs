@@ -161,7 +161,7 @@ fn profile_graph() -> Graph {
         .find(|(_, node)| node.url() == "https://source.test/")
         .map(|(key, _)| key)
         .unwrap();
-    assert!(graph.append_node_properties(source, properties));
+    assert!(graph.append_shown_properties(source, properties));
     assert_eq!(graph.node_properties(source).unwrap().len(), 3);
     graph
 }

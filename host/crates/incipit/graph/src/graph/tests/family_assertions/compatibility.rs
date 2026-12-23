@@ -183,7 +183,7 @@ fn snapshot_rebuild_preserves_unmarked_canonical_urlpath_and_domain_claims() {
     let restored = Graph::from_snapshot(&graph.to_snapshot_at(0));
     for expected_record in expected {
         let (_, actual) = restored
-            .find_assertion(&expected_record.statement_id)
+            .find_semantic_statement(&expected_record.statement_id)
             .expect("canonical non-rule assertion survives the ordinary loader");
         assert_eq!(actual, &expected_record);
     }

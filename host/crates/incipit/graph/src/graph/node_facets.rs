@@ -3,7 +3,6 @@ use uuid::Uuid;
 
 use super::snapshot::ResourceSnapshotError;
 use super::{Graph, NodeKey};
-use crate::types::{NodeClassification, NodeProperty};
 
 pub const ARRANGEMENT_PIN: &str = "arrangement.pin";
 pub const ARRANGEMENT_FRAME_LAYOUT: &str = "arrangement.frame-layout";
@@ -107,17 +106,5 @@ impl Graph {
             changed |= self.insert_shown_tag(key, tag);
         }
         changed
-    }
-
-    pub fn append_node_properties(&mut self, key: NodeKey, incoming: Vec<NodeProperty>) -> bool {
-        self.append_shown_properties(key, incoming)
-    }
-
-    pub fn add_node_classifications(
-        &mut self,
-        key: NodeKey,
-        incoming: Vec<NodeClassification>,
-    ) -> bool {
-        self.add_shown_classifications(key, incoming)
     }
 }

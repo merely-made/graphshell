@@ -59,7 +59,7 @@ fn fixture() -> Graph {
         ("Suggested", ClassificationStatus::Suggested),
         ("Rejected", ClassificationStatus::Rejected),
     ] {
-        assert!(graph.add_node_classifications(
+        assert!(graph.add_shown_classifications(
             b,
             vec![NodeClassification {
                 scheme: ClassificationScheme::Custom("rdf:type".into()),

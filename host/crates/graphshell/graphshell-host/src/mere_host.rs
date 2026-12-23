@@ -1675,7 +1675,7 @@ mod tests {
                 mere::model::NodeProperty::new("urn:test:predicate".into(), "exact".into())
                     .with_metadata(Some("urn:test:source".into()), Some(42));
             resource_property.statement_id = "resource-literal-handle".into();
-            assert!(original.append_node_properties(key, vec![resource_property.clone()]));
+            assert!(original.append_shown_properties(key, vec![resource_property.clone()]));
             for placement in [None, Some(PlacementProfile::RecordedStrataV1)] {
                 for collision in [false, true] {
                     let backend = MemoryBackend::new();

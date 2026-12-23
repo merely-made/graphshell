@@ -493,12 +493,6 @@ impl Graph {
         self.record_delta(&self.resources.pair_delta(from, to).into());
     }
 
-    pub fn find_assertion(&self, id: &str) -> Option<(RelationKey, &SemanticStatement)> {
-        self.find_semantic_statement(id)
-    }
-    pub fn find_held_assertion(&self, id: &str) -> Option<(RelationKey, &SemanticStatement)> {
-        self.find_held_semantic_statement(id)
-    }
     pub fn try_assert_relation_statement(
         &mut self,
         from: NodeKey,

@@ -14,7 +14,7 @@ fn graph(status: ClassificationStatus, author: &str, handle: &str) -> Graph {
         "https://example.test/page".into(),
         Default::default(),
     );
-    assert!(graph.add_node_classifications(
+    assert!(graph.add_shown_classifications(
         key,
         vec![NodeClassification {
             scheme: ClassificationScheme::Custom("rdf:type".into()),

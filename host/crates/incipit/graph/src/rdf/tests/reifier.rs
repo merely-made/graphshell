@@ -345,7 +345,7 @@ fn unsafe_literal_handles_retain_datatype_language_source_time_and_scope() {
             asserted_at_ms: Some(43),
         },
     ];
-    assert!(graph.append_node_properties(source, properties.clone()));
+    assert!(graph.append_shown_properties(source, properties.clone()));
     let quads = mere::dataset_quads(&graph);
     let parsed = mere::from_quads(quads, "literal-ids").unwrap();
     assert!(parsed.edges.is_empty());

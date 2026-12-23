@@ -25,7 +25,7 @@ fn assert_literal_writers_keep_asserters_and_first_ids(batched: bool) {
     })));
     let write = |graph: &mut Graph, property: NodeProperty| {
         if batched {
-            graph.append_node_properties(key, vec![property])
+            graph.append_shown_properties(key, vec![property])
         } else {
             matches!(
                 apply_graph_delta(graph, GraphDelta::AppendNodeProperty { key, property }),

@@ -214,7 +214,7 @@ fn codicil_surface_sidecars_cannot_reuse_resource_handles() {
         let mut property = NodeProperty::new("urn:test:predicate".into(), "exact".into())
             .with_metadata(Some("urn:test:source".into()), Some(42));
         property.statement_id = "resource-literal-handle".into();
-        assert!(graph.append_node_properties(surface, vec![property.clone()]));
+        assert!(graph.append_shown_properties(surface, vec![property.clone()]));
         let original = graph.to_snapshot();
         let mut store = InMemoryStore::default();
         for collision in [false, true] {
@@ -441,7 +441,7 @@ fn a_profiled_codicil_save_materializes_with_its_placement() {
         let surface_id = graph.get_node(surface).unwrap().id;
         let mut held = NodeProperty::new("urn:test:predicate".into(), "held".into());
         held.statement_id = "owned-handle".into();
-        assert!(graph.append_node_properties(surface, vec![held.clone()]));
+        assert!(graph.append_shown_properties(surface, vec![held.clone()]));
         let recorded = ProfiledGraphCodicil {
             placement: Some(PlacementProfile::RecordedStrataV1),
             codicil: GraphCodicil {
