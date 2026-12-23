@@ -13,11 +13,23 @@ pub enum Role {
     Other,
 }
 
+impl Role {
+    #[must_use]
+    pub fn is_command(self) -> bool {
+        matches!(self, Self::Command02 | Self::Command03)
+    }
+
+    #[must_use]
+    pub fn is_service(self) -> bool {
+        matches!(self, Self::Service02 | Self::Service03)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Interface {
     pub imports: Vec<String>,
     pub exports: Vec<String>,
-    pub role: Role,
+    pub roles: Vec<Role>,
 }
 
 fn wasi(name: &str) -> Option<(&str, u64)> {
@@ -41,7 +53,7 @@ pub(crate) fn inspect(bytes: &[u8]) -> Result<Interface, Error> {
     let mut imports = Vec::new();
     let mut exports = Vec::new();
     let mut imports_handler = false;
-    let mut candidates = Vec::new();
+    let mut roles = Vec::new();
     let mut depth = 0;
     for payload in Parser::new(0).parse_all(bytes) {
         match payload? {
@@ -63,7 +75,7 @@ pub(crate) fn inspect(bytes: &[u8]) -> Result<Interface, Error> {
                     if export.kind == ComponentExternalKind::Instance
                         && let Some(role) = role_hint(&name)
                     {
-                        candidates.push(role);
+                        roles.push(role);
                     }
                     exports.push(name);
                 }
@@ -71,17 +83,19 @@ pub(crate) fn inspect(bytes: &[u8]) -> Result<Interface, Error> {
             _ => {},
         }
     }
-    let role = match candidates.as_slice() {
-        // Rust 0.3 commands can also export their runtime's 0.2 entry.
-        // Never retry a failed link or call via the compatibility export.
-        [Role::Command02, Role::Command03] | [Role::Command03, Role::Command02] => Role::Command03,
-        [Role::Service03] if imports_handler => Role::Middleware03,
-        [role] => *role,
-        _ => Role::Other,
-    };
+    // Rust 0.3 commands can also export their runtime's 0.2 entry.
+    // Never retry a failed link or call via the compatibility export.
+    if roles.contains(&Role::Command03) {
+        roles.retain(|role| *role != Role::Command02);
+    }
+    if imports_handler {
+        for role in roles.iter_mut().filter(|role| **role == Role::Service03) {
+            *role = Role::Middleware03;
+        }
+    }
     Ok(Interface {
         imports,
         exports,
-        role,
+        roles,
     })
 }

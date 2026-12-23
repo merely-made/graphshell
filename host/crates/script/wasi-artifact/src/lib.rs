@@ -84,7 +84,11 @@ impl Artifact {
             (None, None, original)
         };
         let interface = interface::inspect(adapted.as_deref().unwrap_or(input))?;
-        if adapted.is_some() && interface.role != Role::Command02 {
+        let role = match interface.roles[..] {
+            [role] => role,
+            _ => Role::Other,
+        };
+        if adapted.is_some() && role != Role::Command02 {
             return Err(Error(
                 "Preview 1 adaptation did not produce a WASI 0.2 command".into(),
             ));
@@ -96,10 +100,31 @@ impl Artifact {
                 original,
                 component,
                 adapter,
-                role: interface.role,
+                role,
             },
             interface,
         })
+    }
+
+    /// The same component, entered as a command where it has that entry too.
+    /// The selection is part of its identity.
+    #[must_use]
+    pub fn as_command(self) -> Self {
+        self.entered(Role::is_command)
+    }
+
+    /// The same component, entered as an HTTP service where it has that entry too.
+    #[must_use]
+    pub fn as_service(self) -> Self {
+        self.entered(Role::is_service)
+    }
+
+    fn entered(mut self, wanted: impl Fn(Role) -> bool) -> Self {
+        let mut roles = self.roles().iter().copied().filter(|role| wanted(*role));
+        if let (Some(role), None) = (roles.next(), roles.next()) {
+            self.identity.role = role;
+        }
+        self
     }
 
     /// The identity with every digest taken under `func`. Bindings saved before
@@ -172,6 +197,11 @@ impl Artifact {
     /// Ambiguous components require explicit selection rather than guessing a role.
     pub fn role(&self) -> Role {
         self.identity.role
+    }
+
+    /// Every entry this component offers, in the order it exports them.
+    pub fn roles(&self) -> &[Role] {
+        &self.interface.roles
     }
 
     /// Names on the outer component only, not on encapsulated modules or components.
