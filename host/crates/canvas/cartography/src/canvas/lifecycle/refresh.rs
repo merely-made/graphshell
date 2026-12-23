@@ -3,12 +3,24 @@ use super::*;
 impl Canvas {
     pub fn ingest_graph<F: FnOnce(&mut Graph) -> bool>(&mut self, mutate: F) -> bool {
         let held = (self.graph.revision(), self.graph.structural_input_key());
+        let coupled = self.graph.couplings().next().is_some();
         let claimed_change = mutate(&mut self.graph);
         let now = (self.graph.revision(), self.graph.structural_input_key());
         if !claimed_change && now == held {
             return false;
         }
+        let pulled = now != held
+            || coupled
+            || self.graph.couplings().next().is_some()
+            || (self.physics_forces_are_graph_bound() && !self.laws_are_current());
+        let sizes = self.strategy_footprint_revision;
         let arrived = self.reconcile_derived();
+        if !pulled {
+            if sizes != self.strategy_footprint_revision {
+                self.settle_physics(SIZE_RESETTLE_TICKS);
+            }
+            return true;
+        }
         let anchor = self
             .selected
             .iter()

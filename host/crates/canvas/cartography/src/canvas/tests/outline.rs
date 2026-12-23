@@ -14,12 +14,11 @@ fn an_outline_tells_a_moved_page_from_a_changed_graph() {
     let mut held = MapOutline::default();
     assert_eq!(canvas.outline(&mut held), OutlineChange::Pages);
     assert_eq!(held.links(), [(0, 1), (1, 2)]);
-    let (drawn, _) = canvas.minimap_geometry();
-    assert_eq!(drawn.len(), 4);
-    for (id, place, ..) in drawn {
-        let page = canvas.graph().get_node_key_by_id(id).unwrap();
-        assert_eq!(held.place(page), Some(place));
-        assert_eq!(held.places().nth(page.index()), Some(Some(place)));
+    for page in &pages {
+        let place = canvas.view.position_of(*page).map(|place| (place.x, place.y));
+        assert!(place.is_some());
+        assert_eq!(held.place(*page), place);
+        assert_eq!(held.places().nth(page.index()), Some(place));
     }
     assert_eq!(canvas.outline(&mut held), OutlineChange::Nothing);
 

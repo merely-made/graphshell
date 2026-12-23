@@ -306,6 +306,38 @@ fn a_title_or_a_selection_leaves_physics_sizes_and_links_alone() {
 }
 
 #[test]
+fn a_resting_map_wakes_only_for_an_edit_that_can_move_pages() {
+    let mut canvas = mixed_canvas();
+    canvas.pick_law(PhysicsLaw::Kinds).unwrap();
+    let pages: Vec<NodeKey> = canvas.graph.nodes().map(|(key, _)| key).collect();
+    let page = pages[0];
+    let node_id = canvas.graph.get_node(page).unwrap().id;
+    let wakes = |canvas: &mut Canvas, edit: GraphDelta| {
+        canvas.park_physics();
+        assert!(canvas.ingest_graph(|graph| {
+            let _ = apply_graph_delta(graph, edit);
+            true
+        }));
+        canvas.is_settling()
+    };
+    let title = "Loaded".to_string();
+    let new_url = "https://elsewhere.example/".to_string();
+    let visit = |timestamp_ms| GraphDelta::ReplayTouchNodeLastVisitedById {
+        node_id,
+        timestamp_ms,
+    };
+    assert!(!wakes(&mut canvas, GraphDelta::SetNodeTitle { key: page, title }));
+    assert_eq!(canvas.graph.get_node(page).unwrap().title, "Loaded");
+    assert!(!wakes(&mut canvas, visit(9_000)));
+    assert!(wakes(&mut canvas, GraphDelta::SetNodeUrl { key: page, new_url }));
+    assert!(canvas.ingest_graph(|graph| graph.remove_node(pages[1])));
+    assert!(canvas.is_settling());
+
+    canvas.set_size_by_recency(true);
+    assert!(wakes(&mut canvas, visit(9_000_000_000_000)));
+}
+
+#[test]
 fn setting_a_copy_of_the_same_graph_starts_over() {
     let mut canvas = mixed_canvas();
     canvas.set_size_by_degree(true);

@@ -86,6 +86,16 @@ view and the count of wakes from the physics thread are all as they were at the
 last step, and physics is either at rest or on its own thread.
 `Physics::Remote` always takes the full step.
 
+Only an edit that can move pages wakes a resting map (`Canvas::ingest_graph`):
+
+| What changed | Steps it settles for |
+|---|---|
+| The structure: a page, a link, what a page shows | 360 |
+| An input of the law in use, such as a page's site under a law that pulls sites together | 360 |
+| Anything at all, while a field pulls on pages | 360 |
+| Only the size of a page, when sizes follow links or visits | 90 |
+| A title, an icon, a stored fact, a visit | none |
+
 ### Drawing
 
 - A frame makes one pass over the rows to find the pages in view. Everything
@@ -113,9 +123,9 @@ pages and links. Links are read again only after a structural edit or a change
 in what is hidden. Pages are numbered by `NodeKey::index()`, and a number with no
 place is one that no page has.
 
-`Canvas::first_selected` names the page to mark when several are selected.
-`minimap_geometry`, which copies an identity and a position for every page on
-every call, goes once Turnstone's Overview has moved over.
+`Canvas::first_selected` names the page to mark when several are selected. The
+outline replaces `Canvas::minimap_geometry`, which copied an identity and a
+position for every page on every call.
 
 ### A checkpoint is written in steps
 
@@ -133,8 +143,10 @@ In the browser extension, with 500 pages, that held the page for 0.18 seconds.
 
 ## Behaviour that changed
 
-- Hidden links and assertions leave the minimap too.
+- Hidden links and assertions leave an overview too.
 - A small edit no longer clears scene bodies and fluid until the next frame.
+- A new title, icon or stored fact leaves a resting map at rest. Every such edit
+  used to restart its physics, and a page load makes several.
 - Faces, sizes and sprites set for a page the graph does not have are dropped on
   a full pass instead of at every edit.
 - `LayoutStats::stretch` is an estimate on graphs with loops: the longest
@@ -212,4 +224,7 @@ In the browser extension, with 500 pages, that held the page for 0.18 seconds.
   `3fb3f98b`. The kernel passes 503 tests and `graphshell-host` 218. The browser
   extension does not call it yet.
 - 2026-12-23: the outline for overviews landed. The map suite passes 798 of 798
-  with `gpu-nodes`. Turnstone's Overview does not use it yet.
+  with `gpu-nodes`.
+- 2026-12-23: a resting map wakes only for an edit that can move its pages, and
+  `minimap_geometry` is gone, since Turnstone's Overview reads the outline
+  (Turnstone `a32d1124`). The map suite passes 800 of 800 with `gpu-nodes`.

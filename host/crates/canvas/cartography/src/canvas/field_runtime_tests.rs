@@ -67,6 +67,18 @@ fn counter(canvas: &mut Canvas) -> Arc<AtomicUsize> {
 }
 
 #[test]
+fn field_runtime_any_edit_wakes_a_map_whose_pages_a_field_pulls() {
+    let (mut canvas, node, _) = canvas(NodeSelector::All, FieldExtent::Global);
+    canvas.park_physics();
+    let title = "Edited".to_string();
+    canvas.ingest_graph(|graph| {
+        apply_graph_delta(graph, GraphDelta::SetNodeTitle { key: node, title });
+        true
+    });
+    assert!(canvas.is_settling());
+}
+
+#[test]
 fn field_runtime_canvas_camera_changes_membership_neither_by_zoom_nor_pan() {
     let (mut canvas, _, _) = canvas(
         NodeSelector::All,
