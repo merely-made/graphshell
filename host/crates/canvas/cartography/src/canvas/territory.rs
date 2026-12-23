@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use kernel::geometry::PortablePoint;
 use paint_list_api::{ColorF, CommonPlacement, LayoutPoint, LayoutRect, PaintCmd, RectItem};
 
@@ -142,20 +140,12 @@ impl Canvas {
         if !self.territory_field || self.graph.nodes().count() > MAX_TERRITORY_NODES {
             return Vec::new();
         }
-        let sites = self.channels.sites(&self.graph).clone();
-        let mut names: Vec<&String> = sites.values().collect();
-        names.sort();
-        names.dedup();
-        let index: BTreeMap<&String, usize> =
-            names.into_iter().enumerate().map(|(i, n)| (n, i)).collect();
+        let domains = self.site_categories();
         let placed: Vec<(PortablePoint, usize)> = self
             .view
             .positions()
             .filter(|(key, _)| self.node_visible_in_canvas(*key))
-            .filter_map(|(key, at)| {
-                let site = sites.get(&key)?;
-                Some((PortablePoint::new(at.x, at.y), index[site]))
-            })
+            .filter_map(|(key, at)| Some((PortablePoint::new(at.x, at.y), *domains.get(&key)?)))
             .collect();
         let body = seiche::NODE_BODY_RADIUS;
         territory_in_rect(

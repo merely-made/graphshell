@@ -310,7 +310,7 @@ impl Canvas {
                 }
             }
             for (caption, label) in &caption_updates {
-                dom.set_text_content(*caption, label);
+                labels::set_caption(dom, *caption, label);
             }
             for caption in &caption_styles {
                 set_style(dom, *caption, &caption_style);

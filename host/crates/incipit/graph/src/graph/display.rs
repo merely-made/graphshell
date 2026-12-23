@@ -12,7 +12,10 @@ impl Graph {
         let url = node.url();
 
         let title = node.title.trim();
-        if !title.is_empty() && title != url && host_of(url).as_deref() != Some(title) {
+        if !title.is_empty()
+            && title != url
+            && (title.contains(' ') || host_of(url).as_deref() != Some(title))
+        {
             return title.to_string();
         }
 

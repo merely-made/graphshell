@@ -1,8 +1,10 @@
 use std::collections::HashSet;
 
 use euclid::default::{Box2D, Point2D};
+use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
 use kernel::geometry::PortablePoint;
 use kernel::graph::NodeKey;
+use layout_dom_api::{LayoutDom, LayoutDomMut};
 
 use crate::canvas::Canvas;
 use crate::canvas::grammar_view::GrammarFrame;
@@ -22,6 +24,15 @@ pub(crate) fn caption_text(label: &str) -> String {
     let mut cut: String = label.chars().take(CAPTION_MAX_CHARS - 1).collect();
     cut.push('…');
     cut
+}
+
+/// Edits the caption's text in place, so only that caption is laid out again.
+pub(crate) fn set_caption(dom: &mut ScriptedDom, caption: DomNodeId, label: &str) {
+    let text = dom
+        .dom_children(caption)
+        .next()
+        .filter(|text| dom.text(*text).is_some());
+    dom.set_text_content(text.unwrap_or(caption), label);
 }
 
 pub(crate) fn caption_rect(body: NodeBillboard, chars: usize, scale: f32) -> Box2D<f32> {

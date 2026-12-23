@@ -122,7 +122,7 @@ fn retained_and_suggested_nodes_carry_their_marks() {
         )
         .unwrap()
         .to_owned();
-    assert!(style.contains("width: 16.19"), "the smallest mark: {style}");
+    assert!(style.contains("width: 16.2px"), "the smallest mark: {style}");
 }
 
 #[test]

@@ -110,7 +110,7 @@ impl Canvas {
         })
     }
 
-    fn site_categories(&mut self) -> Arc<HashMap<NodeKey, usize>> {
+    pub(super) fn site_categories(&mut self) -> Arc<HashMap<NodeKey, usize>> {
         let key = (
             self.graph.structural_input_key(),
             self.graph.url_grouping_input_key(),
@@ -175,9 +175,9 @@ impl Canvas {
         let (r, g, b) = self.category_rgb(frame.category.get(&key).copied().unwrap_or(0));
         format!(
             " background-color: rgb({}, {}, {});",
-            (r * 255.0).round(),
-            (g * 255.0).round(),
-            (b * 255.0).round()
+            (r * 255.0).round() as u8,
+            (g * 255.0).round() as u8,
+            (b * 255.0).round() as u8
         )
     }
 

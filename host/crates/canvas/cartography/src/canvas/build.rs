@@ -239,7 +239,7 @@ pub(crate) fn sync_pool_dom(
                         .and_then(|text| dom.text(text))
                         != Some(label.as_str())
                 {
-                    dom.set_text_content(caption, &label);
+                    crate::canvas::frame::labels::set_caption(dom, caption, &label);
                 }
                 *gnode
             },
