@@ -94,17 +94,21 @@ fn palette_swap_recolors_the_cached_face_without_rederiving() {
     let mut canvas = Canvas::with_graph(graph);
     canvas.set_derived_face_palette(DerivedFacePalette::new([[255, 0, 0, 255]; 8]));
     let (red_scene, _) = canvas.frame(800, 600);
-    let cached = canvas.derived_face_cache.clone();
+    let bytes = |canvas: &Canvas| -> Vec<_> {
+        canvas
+            .derived_face_cache
+            .iter()
+            .map(|(key, (file, _))| (key.clone(), file.clone()))
+            .collect()
+    };
+    let cached = bytes(&canvas);
 
     canvas.set_derived_face_palette(DerivedFacePalette::new([[0, 0, 255, 255]; 8]));
     let (blue_scene, _) = canvas.frame(800, 600);
 
     assert!(has_shape_fill(&red_scene, [1.0, 0.0, 0.0, 1.0]));
     assert!(has_shape_fill(&blue_scene, [0.0, 0.0, 1.0, 1.0]));
-    assert_eq!(
-        canvas.derived_face_cache, cached,
-        "theme swaps keep the bytes"
-    );
+    assert_eq!(bytes(&canvas), cached, "theme swaps keep the bytes");
 }
 
 #[test]

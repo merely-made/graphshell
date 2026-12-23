@@ -121,6 +121,7 @@ pub mod physics_form;
 pub mod saved_scene;
 pub mod scene_host;
 pub use folds::FoldBadge;
+mod face_icon;
 mod frame;
 mod frame_profile;
 pub use frame_profile::CanvasFrameProfile;
@@ -341,7 +342,7 @@ pub struct Canvas {
     node_shapes: HashMap<NodeKey, NodeShape>,
     node_faces: HashMap<uuid::Uuid, Face>,
     derived_face_palette: DerivedFacePalette,
-    derived_face_cache: HashMap<pictograph::FaceKey, Vec<u8>>,
+    derived_face_cache: HashMap<pictograph::FaceKey, (Vec<u8>, face_icon::DecodedIcon)>,
     node_sizes: HashMap<uuid::Uuid, f32>,
     node_sprites: HashMap<uuid::Uuid, String>,
     node_sprite_hulls: HashMap<uuid::Uuid, Vec<(f32, f32)>>,

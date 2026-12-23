@@ -23,6 +23,7 @@ use super::build::{
     qual, set_class, set_style,
 };
 use super::edge_cells::link_overlay_from_segments;
+use super::face_icon::DecodedIcon;
 use super::fold_projection::FoldProjection;
 use super::{Canvas, Face, NodeShape, NodeState, PAN_DECAY};
 
@@ -105,22 +106,17 @@ impl Canvas {
                 else {
                     continue;
                 };
-                let side = bounds.width();
                 let file = self
                     .derived_face_cache
                     .entry(pictograph::FaceKey::address(address))
                     .or_insert_with_key(|face| {
-                        face.derive()
-                            .expect("pictograph must encode every canonical node address")
+                        let file = face
+                            .derive()
+                            .expect("pictograph must encode every canonical node address");
+                        (file, DecodedIcon::default())
                     });
-                let commands = pictograph::flat_icon::commands(
-                    file,
-                    &pictograph::palette_from_rgba(self.derived_face_palette.colors()),
-                    side,
-                    bounds,
-                )
-                .expect("pictograph output must decode into flat paint-list paths");
-                face_cmds.extend(commands);
+                file.1
+                    .draw(&file.0, self.derived_face_palette, bounds, &mut face_cmds);
                 continue;
             }
             if face != Face::Favicon {
@@ -398,7 +394,7 @@ mod tests;
 mod gnode;
 #[path = "frame/pin_mark.rs"]
 mod pin_mark;
-#[path = "frame/render_loop.rs"]
-mod render_loop;
 #[path = "frame/labels.rs"]
 pub(crate) mod labels;
+#[path = "frame/render_loop.rs"]
+mod render_loop;
