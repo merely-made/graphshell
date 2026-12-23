@@ -414,3 +414,6 @@ mod cancellation;
 
 #[path = "actor_tests/shutdown.rs"]
 mod shutdown;
+
+#[path = "actor_tests/superseding.rs"]
+mod superseding;

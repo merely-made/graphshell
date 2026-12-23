@@ -245,21 +245,27 @@ impl Shared {
             return Admission::Control;
         }
         let completion = Arc::new(Completion::new(&command, out.clone()));
-        let old = if let Key::Page { request, .. } = &completion.key {
-            let mut pages = self.pages.lock().unwrap();
-            let old = pages
-                .insert(*request, Arc::downgrade(&completion))
-                .and_then(|p| p.upgrade());
-            if let Some(old) = &old {
-                old.terminal.store(true, Ordering::Release);
-            }
-            old
-        } else {
-            None
-        };
-        if let Some(old) = old {
+        let superseded = self.supersede(&completion);
+        let admission = self.place(command, completion);
+        if let Some(old) = superseded {
             old.stop.send_replace(true);
         }
+        admission
+    }
+
+    fn supersede(&self, completion: &Arc<Completion>) -> Option<Arc<Completion>> {
+        let Key::Page { request, .. } = &completion.key else {
+            return None;
+        };
+        let mut pages = self.pages.lock().unwrap();
+        let old = pages
+            .insert(*request, Arc::downgrade(completion))
+            .and_then(|page| page.upgrade())?;
+        old.terminal.store(true, Ordering::Release);
+        Some(old)
+    }
+
+    fn place(self: &Arc<Self>, command: FetchCommand, completion: Arc<Completion>) -> Admission {
         if completion.terminal.load(Ordering::Acquire) {
             self.retire(&completion);
             return Admission::Rejected;
@@ -302,6 +308,7 @@ impl Shared {
             shared: self.clone(),
         }))
     }
+
     fn retire(&self, completion: &Arc<Completion>) {
         if let Key::Page { request, .. } = &completion.key {
             let mut pages = self.pages.lock().unwrap();
