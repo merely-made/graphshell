@@ -13,11 +13,11 @@ path = "src/lib.rs"
 [dependencies]
 document-host = { path = "../document-host" }
 hest = { workspace = true }
+proofs = { workspace = true }
 script-didge = { workspace = true }
 script-engine-api = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sha2 = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]

@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use document_host::mod_loader::{AdmittedPack, Contribution, Grants, LuaPackRuntime};
+use document_host::mod_loader::{
+    AdmittedPack, Contribution, Grants, LuaPackRuntime, PackContent, portable,
+};
 use hest::menu::{Command, CommandSet};
 use hest::{EffectClass, Invocation};
 use script_didge::{Budget, CommandLimits, DEFAULT_MAX_OPS, collect_invocations_with_context};
@@ -60,6 +62,7 @@ struct Entry {
     source: String,
     targets: Vec<String>,
     pinned: Option<String>,
+    content: Arc<PackContent>,
     grants: Grants,
 }
 
@@ -130,7 +133,7 @@ impl PackRunner {
         command_id: &str,
         context: &CommandContext,
     ) -> Result<Vec<Invocation>, Refusal> {
-        self.run_with_source(command_id, context)
+        self.run_with_content(command_id, context)
             .map(|(invocations, _)| invocations)
     }
 
@@ -140,24 +143,33 @@ impl PackRunner {
             .map(|entry| entry.pack.clone())
     }
 
-    pub fn run_with_source(
+    /// Run a command, and return the exact pack that ran.
+    pub fn run_with_content(
         &self,
         command_id: &str,
         context: &CommandContext,
-    ) -> Result<(Vec<Invocation>, String), Refusal> {
+    ) -> Result<(Vec<Invocation>, Arc<PackContent>), Refusal> {
         let entry = lock(&self.entries).get(command_id).cloned();
         let entry = entry.ok_or_else(|| Refusal::UnknownCommand {
             id: command_id.to_string(),
         })?;
         let id = command_id.to_string();
-        let source = match entry.pinned.clone() {
-            Some(text) => text,
-            None => std::fs::read_to_string(entry.root.join(&entry.source)).map_err(|error| {
-                Refusal::SourceUnreadable {
+        let (source, content) = match entry.pinned.clone() {
+            Some(text) => (text, entry.content),
+            None => {
+                let content = entry.content.reread(&entry.root);
+                let unreadable = |why: String| Refusal::SourceUnreadable {
                     id: id.clone(),
-                    why: error.to_string(),
-                }
-            })?,
+                    why,
+                };
+                let bytes = content
+                    .files()
+                    .get(&portable(Path::new(&entry.source)))
+                    .ok_or_else(|| unreadable(format!("{} cannot be read", entry.source)))?;
+                let text = String::from_utf8(bytes.clone())
+                    .map_err(|error| unreadable(error.to_string()))?;
+                (text, Arc::new(content))
+            },
         };
         let offered = lock(&self.commands).clone();
         let invocations = collect_invocations_with_context(
@@ -183,12 +195,13 @@ impl PackRunner {
                 });
             }
         }
-        Ok((invocations, source))
+        Ok((invocations, content))
     }
 }
 
 fn pack_commands(pack: &AdmittedPack) -> Vec<(Command, Entry)> {
     let mod_id = &pack.manifest.mod_id;
+    let content = Arc::new(pack.content.clone());
     let mut out = Vec::new();
     for contribution in &pack.manifest.contributes {
         let Contribution::Command {
@@ -207,6 +220,7 @@ fn pack_commands(pack: &AdmittedPack) -> Vec<(Command, Entry)> {
             source: source.clone(),
             targets: targets.clone(),
             pinned: pack.sources.get(source).cloned(),
+            content: content.clone(),
             grants: pack.manifest.grants.clone(),
         };
         out.push((Command::new(id, label, mod_id, *effect), entry));

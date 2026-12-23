@@ -1,15 +1,20 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use document_host::mod_loader::{AdmissionLevel, Contribution, ModRegistry};
+use document_host::mod_loader::{AdmissionLevel, Contribution, ModRegistry, PackContent};
 use hest::Invocation;
 use hest::menu::{Command, CommandSet};
+use proofs::Hash;
 use serde::{Deserialize, Serialize};
 
+use crate::runs::{DEFAULT_RUNS_KEPT, RunLog, RunRecord, now_unix};
+use crate::store::{Store, write_whole};
 use crate::{CommandContext, PackRunner};
 
 const INSTALLED_FILE: &str = "installed.json";
+const RUNS_FILE: &str = "runs.jsonl";
+const STORE_DIR: &str = "store";
 pub const PACKS_DIR: &str = "command-packs";
 const HISTORY: usize = 8;
 
@@ -47,6 +52,18 @@ impl Level {
 struct Installed {
     root: PathBuf,
     level: Level,
+    /// What was admitted. Absent in lists written before packs were pinned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    digest: Option<String>,
+}
+
+/// An installed pack that did not load. It stays in the list, and runs nothing,
+/// until it is admitted again or forgotten.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeldPack {
+    pub root: PathBuf,
+    pub level: Level,
+    pub why: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +71,7 @@ pub struct PackRow {
     pub id: String,
     pub name: String,
     pub level: Level,
+    pub digest: String,
     pub status: String,
     pub commands: Vec<String>,
     pub grants: String,
@@ -64,6 +82,7 @@ pub struct PackRow {
 pub struct PackListing {
     pub rows: Vec<PackRow>,
     pub available: Vec<PathBuf>,
+    pub held: Vec<HeldPack>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,12 +92,29 @@ pub struct PackRun {
     pub pack_name: String,
     pub label: String,
     pub level: Level,
-    pub source_sha256: String,
+    pub command: String,
+    pub content: Arc<PackContent>,
+}
+
+/// What the app did with a run's requests.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RunOutcome {
+    pub target: Option<String>,
+    pub changed: Vec<String>,
+    pub receipt: Option<serde_json::Value>,
+}
+
+impl PackRun {
+    /// The checksum of the whole pack as it ran.
+    pub fn digest(&self) -> String {
+        self.content.digest().to_oci()
+    }
 }
 
 #[derive(Default)]
 struct State {
     installed: BTreeMap<String, Installed>,
+    held: Vec<(Installed, String)>,
     failures: BTreeMap<String, String>,
     refusals: VecDeque<String>,
 }
@@ -89,6 +125,8 @@ pub struct PackHost {
     runner: Arc<PackRunner>,
     registry: Mutex<ModRegistry>,
     state: Mutex<State>,
+    store: Store,
+    runs: Mutex<RunLog>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -97,11 +135,19 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl PackHost {
     pub fn open(data_root: &Path, schema: &str) -> Self {
+        Self::open_keeping(data_root, schema, DEFAULT_RUNS_KEPT)
+    }
+
+    /// Open with a chosen number of runs to remember.
+    pub fn open_keeping(data_root: &Path, schema: &str, runs_kept: usize) -> Self {
+        let directory = data_root.join(PACKS_DIR);
         let commands = Arc::new(Mutex::new(CommandSet::new()));
         let runner = Arc::new(PackRunner::new(commands.clone(), schema));
         let registry = ModRegistry::new().with_lua_runtime(runner.clone());
         let host = Self {
-            directory: data_root.join(PACKS_DIR),
+            store: Store::new(directory.join(STORE_DIR)),
+            runs: Mutex::new(RunLog::open(directory.join(RUNS_FILE), runs_kept)),
+            directory,
             commands,
             runner,
             registry: Mutex::new(registry),
@@ -126,20 +172,44 @@ impl PackHost {
         match serde_json::from_slice::<Vec<Installed>>(&bytes) {
             Ok(list) => {
                 for pack in list {
-                    if let Err(error) = self.install(&pack.root, pack.level) {
-                        self.note(format!("startup: {error}"));
+                    if let Err(why) = self.load(&pack) {
+                        self.note(format!("startup: {}: {why}", pack.root.display()));
+                        lock(&self.state).held.push((pack, why));
                     }
                 }
+                self.save_list(&lock(&self.state));
             },
             Err(error) => self.note(format!("startup: {INSTALLED_FILE} unreadable: {error}")),
         }
     }
 
+    fn load(&self, pack: &Installed) -> Result<String, String> {
+        let pin = match &pack.digest {
+            Some(text) => Some(Hash::parse(text).map_err(|error| format!("{text}: {error}"))?),
+            None => None,
+        };
+        let mut registry = lock(&self.registry);
+        let id = registry
+            .install_lua_pack_pinned(&pack.root, pack.level.admission(), pin.as_ref())
+            .map_err(|error| error.to_string())?;
+        let mut state = lock(&self.state);
+        state.failures.remove(&id);
+        state.held.retain(|(held, _)| held.root != pack.root);
+        state.installed.insert(
+            id.clone(),
+            Installed {
+                digest: digest_of(&registry, &id),
+                ..pack.clone()
+            },
+        );
+        Ok(id)
+    }
+
     fn save_list(&self, state: &State) {
-        let list: Vec<&Installed> = state.installed.values().collect();
+        let held = state.held.iter().map(|(pack, _)| pack);
+        let list: Vec<&Installed> = state.installed.values().chain(held).collect();
         let write = || -> std::io::Result<()> {
-            std::fs::create_dir_all(&self.directory)?;
-            std::fs::write(self.list_path(), serde_json::to_vec_pretty(&list)?)
+            write_whole(&self.list_path(), &serde_json::to_vec_pretty(&list)?)
         };
         if let Err(error) = write() {
             tracing::warn!(%error, "could not save the command pack list");
@@ -152,24 +222,24 @@ impl PackHost {
         state.refusals.truncate(HISTORY);
     }
 
+    /// Admit the pack as it is on disk now. This is also how a held pack is
+    /// admitted again.
     pub fn install(&self, root: &Path, level: Level) -> Result<String, String> {
-        let result = lock(&self.registry).install_lua_pack(root, level.admission());
-        match result {
+        self.install_as(&Installed {
+            root: root.to_path_buf(),
+            level,
+            digest: None,
+        })
+    }
+
+    fn install_as(&self, pack: &Installed) -> Result<String, String> {
+        match self.load(pack) {
             Ok(id) => {
-                let mut state = lock(&self.state);
-                state.failures.remove(&id);
-                state.installed.insert(
-                    id.clone(),
-                    Installed {
-                        root: root.to_path_buf(),
-                        level,
-                    },
-                );
-                self.save_list(&state);
+                self.save_list(&lock(&self.state));
                 Ok(id)
             },
             Err(error) => {
-                let line = format!("install {}: {error}", root.display());
+                let line = format!("install {}: {error}", pack.root.display());
                 self.note(line.clone());
                 Err(line)
             },
@@ -177,11 +247,16 @@ impl PackHost {
     }
 
     pub fn reload(&self, id: &str) -> Result<(), String> {
-        let result = lock(&self.registry).reload_lua_pack(id);
+        let mut registry = lock(&self.registry);
+        let result = registry.reload_lua_pack(id);
         let mut state = lock(&self.state);
         match result {
             Ok(()) => {
                 state.failures.remove(id);
+                if let Some(pack) = state.installed.get_mut(id) {
+                    pack.digest = digest_of(&registry, id);
+                }
+                self.save_list(&state);
                 Ok(())
             },
             Err(error) => {
@@ -208,6 +283,13 @@ impl PackHost {
         Ok(())
     }
 
+    /// Take a held pack out of the list. Its files stay.
+    pub fn forget_held(&self, root: &Path) {
+        let mut state = lock(&self.state);
+        state.held.retain(|(pack, _)| pack.root != root);
+        self.save_list(&state);
+    }
+
     pub fn set_level(&self, id: &str, level: Level) -> Result<(), String> {
         let Some(old) = lock(&self.state).installed.get(id).cloned() else {
             return Err(format!("no pack {id}"));
@@ -219,7 +301,7 @@ impl PackHost {
         match self.install(&old.root, level) {
             Ok(_) => Ok(()),
             Err(error) => {
-                let _ = self.install(&old.root, old.level);
+                let _ = self.install_as(&old);
                 lock(&self.state)
                     .failures
                     .insert(id.to_string(), error.clone());
@@ -264,9 +346,9 @@ impl PackHost {
             self.note(line.clone());
             line
         };
-        let (invocations, source) = self
+        let (invocations, content) = self
             .runner
-            .run_with_source(id, context)
+            .run_with_content(id, context)
             .map_err(|refusal| refused(refusal.to_string()))?;
         let pack = self.runner.pack_of(id).unwrap_or_default();
         let (pack_name, label) = {
@@ -297,8 +379,53 @@ impl PackHost {
             pack_name,
             label,
             level,
-            source_sha256: sha256_hex(source.as_bytes()),
+            command: id.to_string(),
+            content,
         })
+    }
+
+    /// Remember a run the app acted on, and keep the pack that did it.
+    pub fn record_run(&self, run: &PackRun, outcome: RunOutcome) {
+        let mut runs = lock(&self.runs);
+        let record = RunRecord {
+            at_unix: now_unix(),
+            name: run.pack.clone(),
+            digest: run.digest(),
+            level: Some(run.level),
+            command: run.command.clone(),
+            target: outcome.target,
+            changed: outcome.changed,
+            receipt: outcome.receipt,
+        };
+        let saved = self
+            .store
+            .keep(&run.pack, &run.content)
+            .and_then(|()| runs.push(record))
+            .and_then(|dropped| {
+                if dropped {
+                    let named: BTreeSet<_> = runs.records().map(|r| r.digest.clone()).collect();
+                    self.store.prune(&named)?;
+                }
+                Ok(())
+            });
+        if let Err(error) = saved {
+            self.note(format!("{}: the run was not saved: {error}", run.command));
+        }
+    }
+
+    /// Runs that changed this thing, newest first.
+    pub fn runs_that_changed(&self, id: &str) -> Vec<RunRecord> {
+        lock(&self.runs).that_changed(id)
+    }
+
+    /// Runs the app acted on, newest first, earlier sessions included.
+    pub fn runs(&self) -> Vec<RunRecord> {
+        lock(&self.runs).records().cloned().collect()
+    }
+
+    /// The exact files of a pack that ran.
+    pub fn kept_pack(&self, digest: &str) -> Result<PackContent, String> {
+        self.store.open(digest)
     }
 
     pub fn note_refusal(&self, line: String) {
@@ -325,11 +452,17 @@ impl PackHost {
     }
 
     pub fn listing(&self) -> PackListing {
-        let installed: Vec<PathBuf> = lock(&self.state)
-            .installed
-            .values()
-            .map(|pack| pack.root.clone())
-            .collect();
+        let (installed, held) = {
+            let state = lock(&self.state);
+            let listed = state.installed.values().chain(state.held.iter().map(|(pack, _)| pack));
+            let installed: Vec<PathBuf> = listed.map(|pack| pack.root.clone()).collect();
+            let held = state.held.iter().map(|(pack, why)| HeldPack {
+                root: pack.root.clone(),
+                level: pack.level,
+                why: why.clone(),
+            });
+            (installed, held.collect())
+        };
         let mut available: Vec<PathBuf> = std::fs::read_dir(&self.directory)
             .into_iter()
             .flatten()
@@ -341,6 +474,7 @@ impl PackHost {
         PackListing {
             rows: self.rows(),
             available,
+            held,
         }
     }
 
@@ -360,6 +494,7 @@ impl PackHost {
                     id: id.clone(),
                     name: display_name(&pack.manifest.display_name, id),
                     level: installed.level,
+                    digest: pack.content.digest().to_oci(),
                     status: registry
                         .get_status(id)
                         .map_or_else(|| "unknown".into(), |s| format!("{s:?}")),
@@ -394,10 +529,6 @@ fn display_name(name: &str, id: &str) -> String {
     }
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+fn digest_of(registry: &ModRegistry, id: &str) -> Option<String> {
+    registry.lua_pack(id).map(|pack| pack.content.digest().to_oci())
 }

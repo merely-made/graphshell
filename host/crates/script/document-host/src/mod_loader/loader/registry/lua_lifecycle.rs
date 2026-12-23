@@ -25,9 +25,18 @@ impl ModRegistry {
         root: impl AsRef<Path>,
         level: AdmissionLevel,
     ) -> Result<String, PackLifecycleError> {
+        self.install_lua_pack_pinned(root, level, None)
+    }
+
+    pub fn install_lua_pack_pinned(
+        &mut self,
+        root: impl AsRef<Path>,
+        level: AdmissionLevel,
+        pin: Option<&proofs::Hash>,
+    ) -> Result<String, PackLifecycleError> {
         let runtime = self.lua_runtime_or_err()?;
         let mod_id = self
-            .admit_lua_pack(root, level)
+            .admit_lua_pack_pinned(root, level, pin)
             .map_err(PackLifecycleError::Refused)?;
         if self.status.get(&mod_id) == Some(&ModStatus::Unloaded) {
             return Ok(mod_id);

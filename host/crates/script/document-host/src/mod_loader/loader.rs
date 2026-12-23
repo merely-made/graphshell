@@ -4,7 +4,11 @@ pub use contributes::{Contribution, ContributionKind};
 pub mod lua_pack;
 pub use lua_pack::{
     AdmissionLevel, AdmittedPack, LUA_PACK_ABI, LUA_PACK_MANIFEST, PackLifecycleError, PackRefusal,
+    portable,
 };
+
+pub mod pack_content;
+pub use pack_content::{Descriptor, EMPTY_CONFIG, OCI_MANIFEST_TYPE, OciManifest, PackContent};
 
 pub mod wasm_admission;
 pub use wasm_admission::{

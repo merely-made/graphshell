@@ -1,7 +1,7 @@
 # Script identity: a checksum names what ran
 
-**Status: in progress, 2026-12-22.** S1 landed. S2 to S4 are not started, and
-S3 waits on the open question below.
+**Status: in progress, 2026-12-22.** S1 and S2 landed. S3 and S4 are not
+started.
 
 One identity for everything a person lets in that can act: Lua scripts,
 command packs and Wasm components, in Graphshell, Turnstone and Knot. The
@@ -39,9 +39,12 @@ change is traced to it, and what an update keeps.
 
   Links: area The stack · amends script-identity D1 · plans script-identity S3 · summary An update applies automatically unless it asks for more permissions, as a setting, using existing standards
 
-**Open.** A checksum cannot say that one file is an update of another. The
-proposal is an optional author signature: a new version signed by the same key
-applies under D3, and an unsigned one asks first. Mark has not ruled on it.
+- **D4. The author's signature marks an update (Mark, 2026-12-22).** Refines
+  D3. A checksum cannot say that one file is an update of another. Offered: an
+  update signed by the same author, asking for no new permissions, applies on
+  its own, and an unsigned one asks first. "yes".
+
+  Links: area The stack · amends script-identity D3 · plans script-identity S3 · summary An update signed by the same author applies on its own when it asks for no new permissions, and an unsigned one asks first
 
 ## The model
 
@@ -52,7 +55,7 @@ applies under D3, and an unsigned one asks first. Mark has not ruled on it.
 | What may it do? | Grants to its subject, checked live |
 | Which installed copy? | `ResidentId`, given by the host |
 | What did it do? | The change's author: subject and revision |
-| Is this an update of it? | The author's signature, if S3 is ruled that way |
+| Is this an update of it? | The author's signature (D4) |
 
 **Text and bytes.** Text is the OCI digest string, `sha256:<hex>` or
 `blake3:<hex>`. Bytes are the multihash. `proofs::Hash` is the one type for
@@ -99,10 +102,10 @@ under the function it was recorded with.
 
 ### S2. Every change names what made it
 
-Turnstone's scripts and components already do this: a run's journal entries
-carry `Author::script(subject, revision)`. Command packs do not. Turnstone
-calls `PackHost::run`, which drops the checksum, and Knot keeps the last 32 in
-memory.
+Before this phase, a run's journal entries for Turnstone's scripts and
+components carried `Author::script(subject, revision)`, and a pack's were
+credited to the person. Turnstone's journal is held in memory, so neither
+survived a restart. Knot kept the last 32 pack edits in memory.
 
 - A pack is a manifest and its files, so one file's checksum does not cover
   it: the grants are in the manifest. Name the pack by the digest of an
@@ -112,8 +115,18 @@ memory.
 - `installed.json` records that digest. A conformant pack whose files changed
   on disk is refused at load, as a component is. Today it holds only the path
   and level, so an edit made while the app is closed loads as if admitted.
-- An invocation from a pack carries the pack's author entry into the journal,
-  and Knot's edit receipt keeps it.
+- An invocation from a pack carries the pack's author entry into the journal.
+- Each run the app acted on goes in `command-packs/runs.jsonl`: the pack's
+  digest, the command, what it changed and, in Knot, the edit receipt. The
+  pack's bytes go in `command-packs/store`, an
+  [OCI image layout](https://github.com/opencontainers/image-spec/blob/main/image-layout.md).
+  The last 1000 runs are kept by default, and a pack no kept run names is
+  removed.
+- Turnstone's scripts and components use the same log, one per session, in
+  `denizens/changes.jsonl`. Their bytes are already in the session.
+- A dev-mode run is named by its files as they were read for that run, under
+  the `mod.toml` that was loaded. A list saved before packs were pinned loads
+  once as it is and is pinned then.
 - Done when: after a restart, a change made by a pack, a script and a
   component each lead back to the exact bytes that made it, and an edited
   conformant pack is refused until re-admitted.
@@ -125,7 +138,7 @@ memory.
   question of custody and is settled with this.
 - Compare the new version's requested grants with the current ones. The same or
   fewer applies; more goes to review. The setting is `apply`, `ask` or `never`.
-- If ruled, the signature is a detached COSE_Sign1 file, which
+- The signature (D4) is a detached COSE_Sign1 file, which
   `eidetic::pack` already verifies. The
   [Wasm signature format](https://github.com/WebAssembly/tool-conventions/blob/main/Signatures.md)
   calls itself a work in progress and describes modules.
@@ -153,6 +166,12 @@ its changes. It reads the records above and adds no store of its own.
 - 2026-12-22: no installed scripts, components or command packs were found on O-PC. The
   rest of the fleet refused the login or did not answer, so it was not checked.
 
+- 2026-12-22: a change that a request makes later, such as a page load the pack
+  asked for, is still credited to the person in Turnstone's journal. The author
+  is set only while the requests are carried out. Scripts already had this limit.
+- 2026-12-22: uninstalling a component in Turnstone deletes its file, so its
+  earlier changes then lead to its checksum and no longer to its bytes.
+
 ## Progress
 
 - 2026-12-22: plan written; D1 to D3 recorded. S1 landed in Eidetic's
@@ -162,3 +181,7 @@ its changes. It reads the records above and adds no store of its own.
 - 2026-12-22: S1 finished. Turnstone names a new install by its published
   checksum and keeps the identity of one made under BLAKE3. Distillery labels
   its workshop revision as BLAKE3, with its records unchanged.
+- 2026-12-22: D4 recorded. S2 finished in Graphshell, Turnstone and Knot. A pack
+  edited while the app is closed is listed as not loaded, with its reason, until
+  it is admitted again or forgotten. Turnstone's inspector lists the latest
+  saved runs that changed a node.

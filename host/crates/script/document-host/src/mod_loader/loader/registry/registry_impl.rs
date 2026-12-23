@@ -149,7 +149,16 @@ impl ModRegistry {
         root: impl AsRef<Path>,
         level: AdmissionLevel,
     ) -> Result<String, PackRefusal> {
-        let pack = lua_pack::admit(root.as_ref(), level)?;
+        self.admit_lua_pack_pinned(root, level, None)
+    }
+
+    pub fn admit_lua_pack_pinned(
+        &mut self,
+        root: impl AsRef<Path>,
+        level: AdmissionLevel,
+        pin: Option<&proofs::Hash>,
+    ) -> Result<String, PackRefusal> {
+        let pack = lua_pack::admit_pinned(root.as_ref(), level, pin)?;
         let mod_id = pack.manifest.mod_id.clone();
         if self.manifests.contains_key(&mod_id) {
             return Err(PackRefusal::DuplicateModId { mod_id });

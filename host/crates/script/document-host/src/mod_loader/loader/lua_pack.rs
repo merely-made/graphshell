@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
+use proofs::Hash;
 use serde::{Deserialize, Serialize};
 
 use super::contributes::Contribution;
+use super::pack_content::PackContent;
 use super::types::{Grants, ModManifest, ModType};
 
 pub const LUA_PACK_MANIFEST: &str = "mod.toml";
@@ -77,6 +79,10 @@ pub enum PackRefusal {
     DuplicateModId {
         mod_id: String,
     },
+    PackChanged {
+        pinned: String,
+        found: String,
+    },
 }
 
 impl PackRefusal {
@@ -107,6 +113,9 @@ impl PackRefusal {
             },
             Self::EmptyPack { root } => format!("{root} declares no commands"),
             Self::DuplicateModId { mod_id } => format!("a mod with id {mod_id} is already known"),
+            Self::PackChanged { pinned, found } => {
+                format!("its files changed since it was admitted: {pinned} is now {found}")
+            },
         }
     }
 }
@@ -118,6 +127,7 @@ pub struct AdmittedPack {
     pub level: AdmissionLevel,
     pub diagnostics: Vec<PackRefusal>,
     pub sources: BTreeMap<String, String>,
+    pub content: PackContent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,6 +169,24 @@ struct RawPack {
     grants: Grants,
     #[serde(default)]
     contributes: Vec<Contribution>,
+}
+
+/// Admit only the pack that was admitted before. Dev mode follows the files.
+pub fn admit_pinned(
+    root: &Path,
+    level: AdmissionLevel,
+    pin: Option<&Hash>,
+) -> Result<AdmittedPack, PackRefusal> {
+    let pack = admit(root, level)?;
+    match pin {
+        Some(pin) if level == AdmissionLevel::Conformant && *pin != pack.content.digest() => {
+            Err(PackRefusal::PackChanged {
+                pinned: pin.to_oci(),
+                found: pack.content.digest().to_oci(),
+            })
+        },
+        _ => Ok(pack),
+    }
 }
 
 pub fn admit(root: &Path, level: AdmissionLevel) -> Result<AdmittedPack, PackRefusal> {
@@ -219,15 +247,32 @@ pub fn admit(root: &Path, level: AdmissionLevel) -> Result<AdmittedPack, PackRef
         });
     }
 
+    // Read once: the text that runs and the digest that names it are the same bytes.
+    let mut files = BTreeMap::from([(LUA_PACK_MANIFEST.to_string(), text.into_bytes())]);
+    for relative in loaded.iter().filter_map(source_of).chain(raw.files.iter()) {
+        let Ok(path) = declared_file(root, relative) else {
+            continue;
+        };
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                files.insert(portable(Path::new(relative)), bytes);
+            },
+            Err(error) => found.push(PackRefusal::Unreadable {
+                path: relative.clone(),
+                why: error.to_string(),
+            }),
+        }
+    }
+
     let mut sources = BTreeMap::new();
     if level == AdmissionLevel::Conformant {
-        for contribution in &loaded {
-            let Contribution::Command { source, .. } = contribution else {
+        for source in loaded.iter().filter_map(source_of) {
+            let Some(bytes) = files.get(&portable(Path::new(source))) else {
                 continue;
             };
-            match std::fs::read_to_string(root.join(source)) {
+            match std::str::from_utf8(bytes) {
                 Ok(text) => {
-                    sources.insert(source.clone(), text);
+                    sources.insert(source.clone(), text.to_owned());
                 },
                 Err(error) => found.push(PackRefusal::Unreadable {
                     path: source.clone(),
@@ -263,7 +308,15 @@ pub fn admit(root: &Path, level: AdmissionLevel) -> Result<AdmittedPack, PackRef
         level,
         diagnostics,
         sources,
+        content: PackContent::new(files),
     })
+}
+
+fn source_of(contribution: &Contribution) -> Option<&String> {
+    match contribution {
+        Contribution::Command { source, .. } => Some(source),
+        _ => None,
+    }
 }
 
 fn check_commands(
@@ -437,7 +490,8 @@ fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-fn portable(path: &Path) -> String {
+/// `./lib/a.lua` and `lib/a.lua` are one file, so they get one name.
+pub fn portable(path: &Path) -> String {
     path.components()
         .filter_map(|component| match component {
             Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
