@@ -125,6 +125,7 @@ mere-view = { version = "0.1.0", path = "crates/views/mere-view" }
 mere-overmap = { version = "0.1.0", path = "crates/views/mere-overmap", default-features = false }
 errand = { version = "0.4.0", git = "https://github.com/merely-made/errand.git", branch = "main" }
 gemini-protocol = { version = "0.1.7" }
+gopher-protocol = { version = "0.2.0" }
 scroll-protocol = { version = "0.1.0" }
 netfetcher = { version = "0.1.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
 tabard = { version = "0.0.2", git = "https://github.com/merely-made/cambium.git", branch = "main" }
@@ -236,6 +237,7 @@ ostiary = { version = ">=0.0.1", git = "https://github.com/merely-made/armillary
 document-session-api = { git = "https://github.com/merely-made/genet.git", branch = "main" }
 eidetic = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }
 gemini-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
+gopher-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
 scroll-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
 spartan-protocol = { git = "https://github.com/merely-made/errand.git", branch = "main" }
 muniment = { git = "https://github.com/merely-made/eidetic.git", branch = "main" }

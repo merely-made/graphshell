@@ -1,6 +1,6 @@
 # smolweb-gateway
 
-Reads public Gemini pages for browsers, which cannot open Gemini connections themselves. It answers in the `page-load` wire format (`mere-pageload`, feature `wire`).
+Reads public Gemini and Gopher pages for browsers, which cannot open those connections themselves. It answers in the `page-load` wire format (`mere-pageload`, feature `wire`).
 
 It speaks plain HTTP. For anything but local use, put it behind an HTTPS server on the same machine.
 
@@ -25,7 +25,7 @@ All settings are optional.
 
 The gateway resolves each address itself, refuses private, loopback, link-local and other special addresses, and connects to the address it checked. This happens again on every redirect. It does not log requests, send a client certificate, or follow a redirect to another protocol.
 
-It pins each site's certificate in memory until it restarts. A changed certificate is reported and the page is not read. The browser sees what the gateway saw, which is not proof of what the site sent.
+It pins each site's certificate in memory until it restarts. A changed certificate is reported and the page is not read. The browser sees what the gateway saw, which is not proof of what the site sent. Gopher has no encryption or certificates: the gateway reads its menus, text and searches, and refuses its other item types.
 
 ## Running a public gateway
 
@@ -42,8 +42,8 @@ You need a computer that is always on, a web address that points to it, and port
    ```
 
    Leave its request log off, so nobody's reading is recorded.
-4. In the extension, add the address to the list of gateways and open a `gemini://` page. The inspector names the gateway that read it.
+4. In the extension, add the address to the list of gateways and open a `gemini://` or `gopher://` page. The inspector names the gateway that read it.
 
 To put it in the list every install starts with, add its name, operator and address to `ports/graphshell/web/extension/smolweb-services.toml` in Turnstone. List at least two that different people run, so one can go offline.
 
-The operator can see which public pages a visitor's address asks for, and Gemini sites see the gateway's address instead of the visitor's.
+The operator can see which public pages a visitor's address asks for, and sites see the gateway's address instead of the visitor's.

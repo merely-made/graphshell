@@ -10,15 +10,12 @@ use hyper::body::Incoming;
 use hyper::header::{self, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use page_load::wire::{
-    ANSWER_MEDIA_TYPE, Answer, AnswerHead, MAX_URL_BYTES, Outcome, READ_PATH, ReadRequest,
-    RefusalReason, WIRE_VERSION, WireLimits,
-};
+use page_load::wire::{ANSWER_MEDIA_TYPE, MAX_URL_BYTES, READ_PATH, ReadRequest, WireLimits};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
 use crate::admission::{Admission, Limits};
-use crate::read::{ReadPolicy, read};
+use crate::read::{ReadPolicy, read_encoded};
 
 const MAX_REQUEST_BYTES: usize = MAX_URL_BYTES * 2;
 const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
@@ -108,25 +105,13 @@ impl Gateway {
         let Some(_permit) = self.admission.read(&origin) else {
             return busy();
         };
-        let limits = WireLimits::default();
-        let answer = read(&read_request, &self.config.read, &self.trust).await;
-        let encoded = answer.encode(&limits).or_else(|_| {
-            Answer {
-                head: AnswerHead {
-                    version: WIRE_VERSION,
-                    requested_url: read_request.url.clone(),
-                    final_url: read_request.url.clone(),
-                    redirects: Vec::new(),
-                    gateway_saw_certificate: None,
-                    outcome: Outcome::GatewayRefused {
-                        reason: RefusalReason::TooLarge,
-                        message: "the answer is too large".into(),
-                    },
-                },
-                body: Vec::new(),
-            }
-            .encode(&limits)
-        });
+        let encoded = read_encoded(
+            &read_request,
+            &self.config.read,
+            &self.trust,
+            &WireLimits::default(),
+        )
+        .await;
         match encoded {
             Ok(bytes) => {
                 let mut reply = Response::new(Full::new(Bytes::from(bytes)));

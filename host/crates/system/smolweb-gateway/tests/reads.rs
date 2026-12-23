@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use gemini_protocol::{InMemoryTofu, TofuStore};
@@ -64,6 +64,7 @@ async fn capsule(acceptor: TlsAcceptor, listener: TcpListener, visits: Arc<Atomi
                 "/moved" => b"31 /notes\r\n".to_vec(),
                 "/loop" => b"30 /loop\r\n".to_vec(),
                 "/to-web" => b"30 https://example.com/\r\n".to_vec(),
+                "/to-gopher" => b"30 gopher://localhost:7070/\r\n".to_vec(),
                 "/to-ssh" => b"30 gemini://localhost:22/\r\n".to_vec(),
                 "/ask" => b"10 Which plant?\r\n".to_vec(),
                 "/secret" => b"11 Password\r\n".to_vec(),
@@ -209,6 +210,7 @@ async fn a_browser_reads_a_capsule_through_the_gateway() {
     for (path, reason) in [
         ("/loop", RefusalReason::Redirects),
         ("/to-web", RefusalReason::Scheme),
+        ("/to-gopher", RefusalReason::Scheme),
         ("/to-ssh", RefusalReason::Port),
     ] {
         assert_eq!(refusal(&read(open, &format!("{site}{path}")).await), reason);
@@ -245,6 +247,83 @@ async fn a_browser_reads_a_capsule_through_the_gateway() {
         outcome("/notes").await,
         Outcome::CertificateChanged { .. }
     ));
+}
+
+async fn burrow(listener: TcpListener, asked: Arc<Mutex<Vec<String>>>) {
+    loop {
+        let (mut tcp, _) = listener.accept().await.unwrap();
+        let mut request = [0u8; 256];
+        let read = tcp.read(&mut request).await.unwrap_or(0);
+        let request = String::from_utf8_lossy(&request[..read]).into_owned();
+        let reply: &[u8] = match request.as_str() {
+            "\r\n" => b"iWelcome\t\t\t70\r\n0My notes\t/my notes\tlocalhost\t70\r\n.\r\n",
+            "/my notes\r\n" => b"Mind the bins.\r\n.\r\n",
+            "/find\tbins\r\n" => b"0My notes\t/my notes\tlocalhost\t70\r\n.\r\n",
+            _ => b"",
+        };
+        asked.lock().unwrap().push(request);
+        let _ = tcp.write_all(reply).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_reads_gopher_through_the_same_gateway() {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(burrow(listener, asked.clone()));
+    let site = format!("gopher://127.0.0.1:{port}");
+
+    let public = gateway(policy(Reach::PublicInternet), trust()).await;
+    let private = read(public, &format!("{site}/")).await;
+    assert_eq!(refusal(&private), RefusalReason::PrivateNetwork);
+
+    let open = gateway(policy(Reach::AnyNetwork), trust()).await;
+    let page = async |path: &str| read(open, &format!("{site}{path}")).await;
+    let search = page("/7/find").await;
+    assert!(matches!(
+        search.head.outcome,
+        Outcome::InputRequired {
+            sensitive: false,
+            status: None,
+            ..
+        }
+    ));
+    for (path, reason) in [
+        ("/8shell", RefusalReason::Scheme),
+        ("/9/tool.zip", RefusalReason::Scheme),
+        ("/0/x%0D%0AQUIT", RefusalReason::Address),
+    ] {
+        assert_eq!(refusal(&page(path).await), reason, "{path}");
+    }
+    assert!(
+        !asked
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.contains("QUIT"))
+    );
+
+    for (path, media_type, text) in [
+        ("", "application/gopher-menu", "iWelcome"),
+        ("/0/my%20notes", "text/plain", "Mind the bins."),
+        ("/7/find?bins", "application/gopher-menu", "0My notes"),
+    ] {
+        let answer = page(path).await;
+        assert!(answer.body.starts_with(text.as_bytes()), "{path}");
+        assert_eq!(answer.head.gateway_saw_certificate, None);
+        assert_eq!(
+            answer.head.outcome,
+            Outcome::Document {
+                media_type: media_type.into(),
+                status: None
+            }
+        );
+    }
+    let nothing = page("/0/gone").await;
+    assert!(matches!(nothing.head.outcome, Outcome::OriginFailed { .. }));
+    let ssh = read(open, "gopher://localhost:22/").await;
+    assert_eq!(refusal(&ssh), RefusalReason::Port);
 }
 
 #[tokio::test(flavor = "multi_thread")]
