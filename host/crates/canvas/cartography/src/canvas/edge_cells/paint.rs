@@ -15,24 +15,21 @@ use super::LinkAppearanceSegment;
 const SELECTED_HALO_COLOR: ColorF = ColorF::new(0.91, 0.59, 0.16, 0.48);
 const SELECTED_HALO_WIDTH: f32 = 5.0;
 
+pub(crate) const ARROW_LENGTH: f32 = 7.0;
+pub(crate) const ARROW_FROM_PX: f32 = 2.0;
+
 pub(crate) fn link_overlay_from_segments(
-    segments: Vec<LinkAppearanceSegment>,
+    segments: &[LinkAppearanceSegment],
     selected_links: &HashSet<scenograph::link::LinkKey>,
     node_visible: impl Fn(NodeKey) -> bool,
     tone: impl Fn(NodeKey, NodeKey) -> f32,
+    zoom: f32,
 ) -> Vec<PaintCmd> {
+    let arrows = ARROW_LENGTH * zoom >= ARROW_FROM_PX;
     let visible = |segment: &&LinkAppearanceSegment| {
         node_visible(segment.appearance.display_from) && node_visible(segment.appearance.display_to)
     };
-    let mut commands = Vec::new();
-
-    for segment in segments.iter().filter(visible) {
-        if selected_links.contains(&segment.appearance.key)
-            && let Some(halo) = stroke(&segment.points, SELECTED_HALO_COLOR, SELECTED_HALO_WIDTH)
-        {
-            commands.push(halo);
-        }
-    }
+    let mut commands = link_halos(segments, selected_links, &node_visible);
 
     for segment in segments.iter().filter(visible) {
         let selected = selected_links.contains(&segment.appearance.key);
@@ -44,22 +41,52 @@ pub(crate) fn link_overlay_from_segments(
                 segment.appearance.display_to,
             )
         };
-        commands.extend(link_strokes(segment, share));
+        link_strokes(segment, share, arrows, &mut commands);
     }
     commands
 }
 
-fn link_strokes(segment: &LinkAppearanceSegment, share: f32) -> Vec<PaintCmd> {
+pub(crate) fn link_halos(
+    segments: &[LinkAppearanceSegment],
+    selected_links: &HashSet<scenograph::link::LinkKey>,
+    node_visible: impl Fn(NodeKey) -> bool,
+) -> Vec<PaintCmd> {
+    if selected_links.is_empty() {
+        return Vec::new();
+    }
+    segments
+        .iter()
+        .filter(|segment| {
+            selected_links.contains(&segment.appearance.key)
+                && node_visible(segment.appearance.display_from)
+                && node_visible(segment.appearance.display_to)
+        })
+        .filter_map(|segment| stroke(&segment.points, SELECTED_HALO_COLOR, SELECTED_HALO_WIDTH))
+        .collect()
+}
+
+pub(crate) fn link_width(strength: f32) -> f32 {
+    1.35 + strength.max(0.0).ln_1p().min(3.0) * 0.55
+}
+
+fn link_strokes(
+    segment: &LinkAppearanceSegment,
+    share: f32,
+    arrows: bool,
+    strokes: &mut Vec<PaintCmd>,
+) {
     let mut color = stratum_color(&segment.appearance);
     color.a *= share;
     if share < 1.0 {
-        return stroke(&segment.points, color, 1.0).into_iter().collect();
+        strokes.extend(stroke(&segment.points, color, 1.0));
+        return;
     }
 
-    let width = 1.35 + segment.appearance.strength.max(0.0).ln_1p().min(3.0) * 0.55;
-    let mut strokes = stroke(&segment.points, color, width)
-        .into_iter()
-        .collect::<Vec<_>>();
+    let width = link_width(segment.appearance.strength);
+    strokes.extend(stroke(&segment.points, color, width));
+    if !arrows {
+        return;
+    }
     let marks = segment.appearance.marks;
     if marks.forward {
         let fraction = if segment.is_self_link() { 0.67 } else { 0.72 };
@@ -89,10 +116,9 @@ fn link_strokes(segment: &LinkAppearanceSegment, share: f32) -> Vec<PaintCmd> {
         ];
         strokes.extend(stroke(&tick, color, 2.0));
     }
-    strokes
 }
 
-fn stratum_color(appearance: &LinkAppearance) -> ColorF {
+pub(crate) fn stratum_color(appearance: &LinkAppearance) -> ColorF {
     match appearance.key.stratum {
         LinkStratum::Surface => ColorF::new(0.93, 0.70, 0.34, 0.76),
         LinkStratum::Resource => ColorF::new(0.55, 0.72, 0.92, 0.82),
@@ -112,7 +138,7 @@ fn arrowhead_at_fraction(
         ux = -ux;
         uy = -uy;
     }
-    let back = Point2D::new(tip.x - ux * 7.0, tip.y - uy * 7.0);
+    let back = Point2D::new(tip.x - ux * ARROW_LENGTH, tip.y - uy * ARROW_LENGTH);
     let side = Point2D::new(-uy * 3.5, ux * 3.5);
     let left = [tip, Point2D::new(back.x - side.x, back.y - side.y)];
     let right = [tip, Point2D::new(back.x + side.x, back.y + side.y)];
@@ -211,13 +237,13 @@ mod tests {
         points: &[Point2D<f32>],
     ) -> LinkAppearanceSegment {
         LinkAppearanceSegment {
-            appearance: LinkAppearance {
+            appearance: std::sync::Arc::new(LinkAppearance {
                 key: LinkKey::new(stratum, key_pair.0, key_pair.1),
                 display_from: NodeKey::new(display_pair.0),
                 display_to: NodeKey::new(display_pair.1),
                 marks,
                 strength: 2.0,
-            },
+            }),
             from: points[0],
             to: *points.last().unwrap(),
             points: points.to_vec(),
@@ -290,10 +316,11 @@ mod tests {
             ),
         ];
         let commands = link_overlay_from_segments(
-            segments.clone(),
+            &segments,
             &HashSet::from([resource]),
             |_| true,
             |_, _| 0.25,
+            1.0,
         );
 
         assert_eq!(commands.len(), 12);
@@ -360,7 +387,8 @@ mod tests {
             },
             &uneven,
         );
-        let opposed_strokes = link_strokes(&opposed, 1.0);
+        let mut opposed_strokes = Vec::new();
+        link_strokes(&opposed, 1.0, true, &mut opposed_strokes);
         assert_eq!(opposed_strokes.len(), 2);
         let tick_from = move_point(draw_stroke(&opposed_strokes[1]));
         let tick_to = line_point(draw_stroke(&opposed_strokes[1]));
@@ -385,10 +413,11 @@ mod tests {
             &points,
         );
         let commands = link_overlay_from_segments(
-            vec![selected.clone()],
+            std::slice::from_ref(&selected),
             &HashSet::from([selected.appearance.key.clone()]),
             |_| true,
             |_, _| 0.1,
+            1.0,
         );
         assert_eq!(commands.len(), 4);
         assert_eq!(draw_stroke(&commands[1]).color.a, 0.76);

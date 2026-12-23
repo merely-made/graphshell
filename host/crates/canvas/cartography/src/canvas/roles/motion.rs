@@ -138,11 +138,17 @@ impl Canvas {
     }
 
     pub(super) fn advance_home(&mut self) {
-        self.roles.rest.step(&mut self.physics);
+        if self.roles.rest.gliding() {
+            self.roles.rest.step(&mut self.physics);
+        }
     }
 
     pub(crate) fn unpark(&mut self) {
-        let roles = self.roles_of(self.view.positions().map(|(key, _)| key));
+        let held = self.roles.rest.held();
+        if held.is_empty() {
+            return;
+        }
+        let roles = self.roles_of(held);
         let keep = |key: NodeKey| roles.get(&key) == Some(&Role::Pinned);
         self.roles.rest.release(&mut self.physics, keep);
     }

@@ -1,14 +1,11 @@
-use std::collections::HashSet;
-
 use euclid::default::{Box2D, Point2D};
 use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
-use kernel::geometry::PortablePoint;
-use kernel::graph::NodeKey;
-use layout_dom_api::{LayoutDom, LayoutDomMut};
+use layout_dom_api::LayoutDom;
 
+use super::bodies::{ScreenBody, nearest};
 use crate::canvas::Canvas;
-use crate::canvas::grammar_view::GrammarFrame;
 use crate::canvas::node_billboard::NodeBillboard;
+use crate::canvas::node_looks::{Rung, marks};
 
 pub const DEFAULT_LABEL_BUDGET: usize = 40;
 pub const CAPTION_MAX_CHARS: usize = 24;
@@ -26,7 +23,6 @@ pub(crate) fn caption_text(label: &str) -> String {
     cut
 }
 
-/// Edits the caption's text in place, so only that caption is laid out again.
 pub(crate) fn set_caption(dom: &mut ScriptedDom, caption: DomNodeId, label: &str) {
     let text = dom
         .dom_children(caption)
@@ -49,6 +45,7 @@ pub(crate) fn caption_rect(body: NodeBillboard, chars: usize, scale: f32) -> Box
 
 const CAPTION_FONT_PX: f32 = 14.0;
 const CAPTION_MAX_SCALE: f32 = 4.0;
+const CAPTION_LEGIBLE_PX: f32 = 4.0;
 
 pub(crate) fn caption_style(scale: f32) -> String {
     if scale == 1.0 {
@@ -67,68 +64,53 @@ pub(crate) fn caption_scale(zoom: f32, min_px: Option<f32>) -> f32 {
     ((min_px / on_screen).min(CAPTION_MAX_SCALE) * 20.0).round() / 20.0
 }
 
-pub(crate) struct LabelCandidate {
-    pub key: NodeKey,
-    pub rect: Box2D<f32>,
-    pub priority: bool,
-    pub dist2: f32,
-}
+const LOOK_PAST_BUDGET: usize = 64;
 
-pub(crate) fn choose_labels(candidates: &mut [LabelCandidate], budget: usize) -> HashSet<NodeKey> {
-    candidates.sort_by(|a, b| {
-        b.priority
-            .cmp(&a.priority)
-            .then(a.dist2.total_cmp(&b.dist2))
-    });
+pub(crate) fn choose_labels(
+    candidates: impl IntoIterator<Item = (usize, Box2D<f32>)>,
+    budget: usize,
+) -> Vec<usize> {
     let mut placed: Vec<Box2D<f32>> = Vec::new();
-    let mut labelled = HashSet::new();
-    for candidate in candidates.iter() {
+    let mut labelled = Vec::new();
+    for (index, rect) in candidates {
         if labelled.len() >= budget {
             break;
         }
-        if placed.iter().any(|rect| rect.intersects(&candidate.rect)) {
+        if placed.iter().any(|held| held.intersects(&rect)) {
             continue;
         }
-        placed.push(candidate.rect);
-        labelled.insert(candidate.key);
+        placed.push(rect);
+        labelled.push(index);
     }
     labelled
 }
 
 impl Canvas {
-    pub(super) fn labelled_nodes(
-        &self,
-        keys: &[NodeKey],
-        position: impl Fn(NodeKey) -> Option<PortablePoint>,
-        grammar: &Option<GrammarFrame>,
-        (w, h): (u32, u32),
-    ) -> HashSet<NodeKey> {
-        let cursor = Point2D::new(self.cursor.0, self.cursor.1);
-        let (cx, cy) = (w as f32 * 0.5, h as f32 * 0.5);
-        let mut candidates: Vec<LabelCandidate> = keys
+    pub(super) fn label_bodies(&self, bodies: &mut [ScreenBody]) {
+        let budget = self.node_tier.label_budget;
+        let scale = caption_scale(self.camera.zoom, self.caption_min_px);
+        if CAPTION_FONT_PX * self.camera.zoom * scale < CAPTION_LEGIBLE_PX {
+            return;
+        }
+        let mut waiting: Vec<(bool, f32, usize)> = bodies
             .iter()
-            .filter(|key| {
-                grammar
-                    .as_ref()
-                    .is_none_or(|frame| frame.labelled.contains(*key))
-            })
-            .filter(|key| self.node_representation_class(**key) != " gnode-representation-glyph")
-            .filter_map(|&key| {
-                let body = self.node_billboard_at(key, position(key)?)?;
-                let chars = caption_text(&self.graph.node_display_label(key))
-                    .chars()
-                    .count();
-                Some(LabelCandidate {
-                    key,
-                    rect: caption_rect(body, chars, caption_scale(body.zoom, self.caption_min_px)),
-                    priority: self.selected.contains(&key)
-                        || self.pinned_nodes.contains(&key)
-                        || body.contains_screen(cursor),
-                    dist2: (body.center.x - cx).powi(2) + (body.center.y - cy).powi(2),
-                })
-            })
+            .enumerate()
+            .filter(|(_, body)| body.look.rung != Rung::Glyph && self.grammar_labels(body.marks))
+            .map(|(index, body)| (!body.has(marks::FIRST), body.from_centre, index))
             .collect();
-        choose_labels(&mut candidates, self.node_tier.label_budget)
+        nearest(&mut waiting, budget.saturating_mul(LOOK_PAST_BUDGET), |a, b| {
+            a.0.cmp(&b.0)
+                .then(a.1.total_cmp(&b.1))
+                .then(bodies[a.2].key.cmp(&bodies[b.2].key))
+        });
+        let captions = waiting.iter().map(|&(_, _, index)| {
+            let label = self.graph.node_display_label(bodies[index].key);
+            let chars = label.chars().take(CAPTION_MAX_CHARS).count();
+            (index, caption_rect(bodies[index].body, chars, scale))
+        });
+        for index in choose_labels(captions, budget) {
+            bodies[index].marks |= marks::LABELLED;
+        }
     }
 
     pub fn set_label_budget(&mut self, budget: usize) {
@@ -170,19 +152,10 @@ impl Canvas {
     }
 
     pub(crate) fn caption_nodes(&self) -> Vec<genet_scripted_dom::NodeId> {
-        use layout_dom_api::LayoutDom;
-        if !self.node_tier.dom.is_empty() {
-            return self
-                .node_tier
-                .dom
-                .iter()
-                .map(|element| element.caption)
-                .collect();
-        }
-        let dom = self.node_document.dom();
-        self.gnode_of
-            .values()
-            .filter_map(|gnode| dom.dom_children(*gnode).next())
+        self.node_tier
+            .dom
+            .iter()
+            .map(|element| element.caption)
             .collect()
     }
 

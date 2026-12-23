@@ -6,7 +6,7 @@ fn pair() -> (Canvas, Vec<NodeKey>) {
         graph.add_node(url.to_string(), PortablePoint::new(0.0, 0.0));
     }
     let mut canvas = Canvas::with_graph(graph);
-    assert!(matches!(canvas.physics, Physics::Inline(_)));
+    assert!(matches!(*canvas.physics, Physics::Inline(_)));
     canvas.resize(800, 600);
     let keys: Vec<_> = canvas.graph().nodes().map(|(key, _)| key).collect();
     canvas.set_layout_strategy(Some("test.live".to_string()));

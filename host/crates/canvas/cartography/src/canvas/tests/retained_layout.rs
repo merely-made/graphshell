@@ -105,14 +105,15 @@ fn real_camera_size_and_class_changes_invalidate_retained_paint() {
     );
 }
 
-fn rows(canvas: &Canvas) -> Vec<(String, String)> {
+fn rows(canvas: &Canvas) -> std::collections::BTreeMap<String, String> {
     let dom = canvas.node_document.dom();
-    dom.dom_children(canvas.stage_node)
-        .map(|gnode| {
-            let caption = dom.dom_children(gnode).next().unwrap();
+    canvas
+        .gnode_of
+        .iter()
+        .map(|(key, gnode)| {
+            let caption = dom.dom_children(*gnode).next().unwrap();
             let label = dom.dom_children(caption).next().unwrap();
-            let key = canvas.gnode_of.iter().find(|(_, held)| **held == gnode);
-            let name = canvas.graph.node_display_label(*key.unwrap().0);
+            let name = canvas.graph.node_display_label(*key);
             (name, dom.text(label).unwrap_or_default().to_owned())
         })
         .collect()

@@ -3,6 +3,7 @@ use kernel::graph::{Graph, Retraction};
 use mere::model::GraphScope;
 use mere::model::SemanticStatement;
 
+use super::hides::cells_between;
 use super::*;
 
 fn retract_via_delta(
@@ -176,13 +177,11 @@ impl Canvas {
         &mut self,
         keys: impl IntoIterator<Item = scenograph::link::LinkKey>,
     ) -> bool {
-        let replacement: std::collections::HashSet<_> = keys.into_iter().collect();
-        if replacement == self.hidden_links {
-            return false;
+        let changed = self.hidden_links.set(keys.into_iter().collect());
+        if changed {
+            self.resync_edge_springs();
         }
-        self.hidden_links = replacement;
-        self.resync_edge_springs();
-        true
+        changed
     }
 
     pub fn hidden_link_keys(&self) -> Vec<scenograph::link::LinkKey> {
@@ -202,13 +201,11 @@ impl Canvas {
     }
 
     pub fn set_hidden_assertion_ids(&mut self, ids: impl IntoIterator<Item = String>) -> bool {
-        let replacement: HashSet<_> = ids.into_iter().collect();
-        if replacement == self.hidden_assertions {
-            return false;
+        let changed = self.hidden_assertions.set(ids.into_iter().collect());
+        if changed {
+            self.resync_edge_springs();
         }
-        self.hidden_assertions = replacement;
-        self.resync_edge_springs();
-        true
+        changed
     }
 
     pub fn show_all_assertions(&mut self) -> usize {
@@ -221,12 +218,10 @@ impl Canvas {
     }
 
     pub fn show_all_links(&mut self) -> usize {
-        let link_count = self.hidden_links.len();
-        let legacy_count = self.hidden_edges.len();
-        let count = link_count + legacy_count;
-        self.hidden_links.clear();
-        self.hidden_edges.clear();
-        if legacy_count > 0 || link_count > 0 {
+        let count = self.hidden_links.len() + self.hidden_edges.len();
+        if count > 0 {
+            self.hidden_links.clear();
+            self.hidden_edges.clear();
             self.resync_edge_springs();
         }
         count
@@ -324,12 +319,6 @@ impl Canvas {
             .collect()
     }
 
-    pub(crate) fn edge_pair_has_visible_relation(&self, a: NodeKey, b: NodeKey) -> bool {
-        self.edge_cells_between_pair(a, b)
-            .into_iter()
-            .any(|cell| !self.hidden_edges.contains(&cell))
-    }
-
     fn edge_pair_between_members(
         &self,
         from_id: uuid::Uuid,
@@ -348,12 +337,7 @@ impl Canvas {
     ) -> Option<EdgeCell> {
         let from = self.graph.get_node_key_by_id(from_id)?;
         let to = self.graph.get_node_key_by_id(to_id)?;
-        let found = self.graph.projected_relations().any(|(_, relation)| {
-            relation.from == from
-                && relation.to == to
-                && crate::canvas::edge_cells::selector_for_relation_kind(&relation.kind) == selector
-        });
-        found.then_some(EdgeCell { from, to, selector })
+        cells_between(&self.graph, from, to).find(|cell| cell.selector == selector)
     }
 
     fn edge_cells_between_members(
@@ -367,21 +351,9 @@ impl Canvas {
     }
 
     fn edge_cells_between_pair(&self, a: NodeKey, b: NodeKey) -> Vec<EdgeCell> {
-        let pair = if a <= b { (a, b) } else { (b, a) };
-        self.graph
-            .projected_relations()
-            .filter_map(|(_, relation)| {
-                let rel_pair = if relation.from <= relation.to {
-                    (relation.from, relation.to)
-                } else {
-                    (relation.to, relation.from)
-                };
-                (rel_pair == pair).then_some(crate::canvas::edge_cells::edge_cell_for_relation(
-                    relation.from,
-                    relation.to,
-                    &relation.kind,
-                ))
-            })
+        let back = (a != b).then(|| cells_between(&self.graph, b, a));
+        cells_between(&self.graph, a, b)
+            .chain(back.into_iter().flatten())
             .collect()
     }
 
@@ -391,15 +363,16 @@ impl Canvas {
 
     fn resync_edge_springs(&mut self) {
         self.physics_view_revision += 1;
-        self.physics.sync_edge_topology(self.controller_topology());
+        self.push_links();
         self.settle_physics(SETTLE_TICKS / 3);
     }
 
     pub fn set_node_states(&mut self, states: HashMap<uuid::Uuid, NodeState>) {
-        self.node_states = states
+        let states = states
             .into_iter()
             .filter_map(|(id, state)| self.graph.get_node_by_id(id).map(|(key, _)| (key, state)))
             .collect();
+        self.node_states.set(states);
     }
 }
 

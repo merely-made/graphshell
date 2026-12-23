@@ -281,7 +281,7 @@ fn a_weighted_mix_pushes_as_each_pure_law_at_one_and_zero() {
 
 #[test]
 fn a_weighted_mix_runs_as_each_pure_law_at_one_and_zero() {
-    let run = |slot: Option<PhysicsComposition>, law: PhysicsLaw| {
+    let run = |turn: f32, slot: Option<PhysicsComposition>, law: PhysicsLaw| {
         let (keys, edges, _) = ring();
         let mut graph = Graph::new();
         let nodes: Vec<NodeKey> = (0..keys.len())
@@ -303,7 +303,7 @@ fn a_weighted_mix_runs_as_each_pure_law_at_one_and_zero() {
             .iter()
             .enumerate()
             .map(|(i, &k)| {
-                let a = i as f32 * 2.399_963;
+                let a = i as f32 * turn;
                 let r = 30.0 * (i as f32 + 1.0).sqrt();
                 (k, PortablePoint::new(r * a.cos(), r * a.sin()))
             })
@@ -312,7 +312,7 @@ fn a_weighted_mix_runs_as_each_pure_law_at_one_and_zero() {
         canvas.pick_law(law).unwrap();
         canvas.pick_composition(slot).unwrap();
         canvas.set_physics_paused(false);
-        for _ in 0..360 {
+        for _ in 0..30 {
             canvas.step_layout();
         }
         nodes
@@ -332,20 +332,22 @@ fn a_weighted_mix_runs_as_each_pure_law_at_one_and_zero() {
             (PhysicsLaw::Charge, w2),
         ]))
     };
-    let springs = run(None, PhysicsLaw::Springs);
-    let charge = run(None, PhysicsLaw::Charge);
-    let one_zero = run(mix(1.0, 0.0), PhysicsLaw::Springs);
-    let zero_one = run(mix(0.0, 1.0), PhysicsLaw::Springs);
-    let half = run(mix(0.5, 0.5), PhysicsLaw::Springs);
-    let (d10, d01) = (apart(&one_zero, &springs), apart(&zero_one, &charge));
-    let (h_s, h_c) = (apart(&half, &springs), apart(&half, &charge));
-    println!(
-        "after 360 frames, largest distance from the pure law: 1/0 {d10:.4}, 0/1 {d01:.4}; \
-         the half mix from Springs {h_s:.1} and from Charge {h_c:.1}"
-    );
-    assert!(
-        d10 <= 0.5 && d01 <= 0.5,
-        "within half a unit of the pure law"
-    );
-    assert!(h_s > 5.0 && h_c > 5.0, "the half mix is neither law");
+    for turn in [2.399_963, 2.3, 2.1] {
+        let springs = run(turn, None, PhysicsLaw::Springs);
+        let charge = run(turn, None, PhysicsLaw::Charge);
+        let one_zero = run(turn, mix(1.0, 0.0), PhysicsLaw::Springs);
+        let zero_one = run(turn, mix(0.0, 1.0), PhysicsLaw::Springs);
+        let half = run(turn, mix(0.5, 0.5), PhysicsLaw::Springs);
+        let (d10, d01) = (apart(&one_zero, &springs), apart(&zero_one, &charge));
+        let (h_s, h_c) = (apart(&half, &springs), apart(&half, &charge));
+        println!(
+            "after 30 frames, largest distance from the pure law: 1/0 {d10:.4}, 0/1 {d01:.4}; \
+             the half mix from Springs {h_s:.1} and from Charge {h_c:.1}"
+        );
+        assert!(
+            d10 <= 0.01 && d01 <= 0.01,
+            "within a hundredth of a unit of the pure law"
+        );
+        assert!(h_s > 5.0 && h_c > 5.0, "the half mix is neither law");
+    }
 }

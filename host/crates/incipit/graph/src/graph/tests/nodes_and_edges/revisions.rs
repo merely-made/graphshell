@@ -163,3 +163,41 @@ fn visit_revision_advances_on_visit_history_only() {
     let _ = graph.facets_mut();
     assert!(graph.visit_revision() > generic, "raw facet access");
 }
+
+#[test]
+fn description_key_advances_on_type_tag_and_property_edits() {
+    use crate::graph::apply::{GraphDelta, apply_graph_delta};
+    use crate::graph::node_facets::{SEMANTIC_CLASSIFICATIONS, SEMANTIC_PROPERTIES};
+    let mut graph = Graph::new();
+    let page = graph.add_node("https://a.example".to_string(), Point2D::new(0.0, 0.0));
+    let mut held = graph.description_input_key();
+    assert!(graph.set_node_title(page, "Saturn".to_string()));
+    assert!(graph.set_node_last_visited_at_ms(page, 1_000));
+    assert_eq!(graph.description_input_key(), held, "a title or a visit");
+
+    let mut moved = |graph: &Graph, what: &str| {
+        let now = graph.description_input_key();
+        assert_ne!(now, held, "{what} describes the page");
+        held = now;
+    };
+    assert!(graph.set_node_mime_hint(page, Some("text/gemini".to_string())));
+    moved(&graph, "a media type");
+    assert!(graph.legacy_insert_node_tag(page, "astronomy".to_string()));
+    moved(&graph, "a tag");
+    assert!(graph.legacy_remove_node_tag(page, "astronomy"));
+    moved(&graph, "a removed tag");
+    for facet in [SEMANTIC_PROPERTIES, SEMANTIC_CLASSIFICATIONS] {
+        apply_graph_delta(
+            &mut graph,
+            GraphDelta::SetNodeFacet {
+                key: page,
+                facet: facet.to_string(),
+                value: serde_json::json!([]),
+            },
+        );
+        moved(&graph, facet);
+    }
+    let settled = graph.description_input_key();
+    assert!(!graph.set_node_mime_hint(page, Some("text/gemini".to_string())));
+    assert_eq!(graph.description_input_key(), settled, "nothing changed");
+}

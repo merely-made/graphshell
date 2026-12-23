@@ -1,16 +1,20 @@
-use super::data::NodeCpuData;
+use super::data::{Changed, NodeCpuData};
 use super::{GpuNodeDevice, GpuNodeTarget};
+use crate::canvas::edge_cells::{ARROW_FROM_PX, ARROW_LENGTH};
 use crate::canvas::palette;
 use crate::canvas::scene_paint::Camera;
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-const GLOBALS_BYTES: usize = 96;
+const GLOBALS_BYTES: usize = 64;
+const ROW_WORDS: usize = 4;
 
 pub(crate) struct PassInput<'a> {
     pub viewport: (f32, f32),
     pub pixel_scale: f32,
     pub camera: Camera,
-    pub cpu: &'a NodeCpuData,
+    pub quiet: f32,
+    pub caption: [u8; 3],
+    pub cpu: &'a mut NodeCpuData,
     pub key: u64,
 }
 
@@ -20,27 +24,24 @@ pub(crate) struct PassReport {
 }
 
 struct Store {
+    label: &'static str,
     buffer: wgpu::Buffer,
     capacity: u64,
-    last: Vec<u8>,
 }
 
 fn words_to_bytes(out: &mut Vec<u8>, words: &[u32]) {
-    out.clear();
-    out.extend(words.iter().flat_map(|w| w.to_le_bytes()));
-}
-
-fn floats_to_bytes(out: &mut Vec<u8>, floats: &[f32]) {
-    out.clear();
-    out.extend(floats.iter().flat_map(|f| f.to_le_bytes()));
+    out.resize(words.len() * 4, 0);
+    for (bytes, word) in out.chunks_exact_mut(4).zip(words) {
+        bytes.copy_from_slice(&word.to_le_bytes());
+    }
 }
 
 impl Store {
-    fn new(device: &wgpu::Device, label: &str) -> Self {
+    fn new(device: &wgpu::Device, label: &'static str) -> Self {
         Self {
+            label,
             buffer: Self::alloc(device, label, 16),
             capacity: 16,
-            last: Vec::new(),
         }
     }
 
@@ -57,30 +58,42 @@ impl Store {
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        label: &str,
-        bytes: &[u8],
+        scratch: &mut Vec<u8>,
+        words: &[u32],
     ) -> (bool, usize) {
-        let need = bytes.len() as u64;
+        words_to_bytes(scratch, words);
+        let need = scratch.len() as u64;
         let grew = need > self.capacity;
-        let span = if !grew && self.last.len() == bytes.len() {
-            let Some(first) = self.last.iter().zip(bytes).position(|(a, b)| a != b) else {
-                return (false, 0);
-            };
-            let last = self.last.iter().zip(bytes).rposition(|(a, b)| a != b).unwrap_or(first);
-            (first & !3)..((last + 1).next_multiple_of(4)).min(bytes.len())
-        } else {
-            0..bytes.len()
-        };
         if grew {
             self.capacity = need.next_power_of_two();
-            self.buffer = Self::alloc(device, label, self.capacity);
+            self.buffer = Self::alloc(device, self.label, self.capacity);
         }
-        if !span.is_empty() {
-            queue.write_buffer(&self.buffer, span.start as u64, &bytes[span.clone()]);
+        if !scratch.is_empty() {
+            queue.write_buffer(&self.buffer, 0, scratch);
         }
-        self.last.clear();
-        self.last.extend_from_slice(bytes);
-        (grew, span.len())
+        (grew, scratch.len())
+    }
+
+    fn write_rows(
+        &self,
+        queue: &wgpu::Queue,
+        scratch: &mut Vec<u8>,
+        words: &[u32],
+        mut rows: Vec<u32>,
+    ) -> usize {
+        rows.sort_unstable();
+        rows.dedup();
+        let mut sent = 0;
+        for run in rows.chunk_by(|a, b| a + 1 == *b) {
+            let from = run[0] as usize * ROW_WORDS;
+            let to = (from + run.len() * ROW_WORDS).min(words.len());
+            words_to_bytes(scratch, &words[from.min(to)..to]);
+            if !scratch.is_empty() {
+                queue.write_buffer(&self.buffer, from as u64 * 4, scratch);
+            }
+            sent += scratch.len();
+        }
+        sent
     }
 }
 
@@ -90,20 +103,28 @@ pub(crate) struct GpuNodes {
     layout: wgpu::BindGroupLayout,
     node_pipeline: wgpu::RenderPipeline,
     link_pipeline: wgpu::RenderPipeline,
+    arrow_pipeline: wgpu::RenderPipeline,
     globals: wgpu::Buffer,
     last_globals: [u8; GLOBALS_BYTES],
     positions: Store,
     attrs: Store,
     order: Store,
     links: Store,
+    arrows: Store,
     external_positions: Option<wgpu::Buffer>,
     bind_group: Option<wgpu::BindGroup>,
     texture: Option<(wgpu::Texture, wgpu::TextureView, [u32; 2])>,
     generation: u64,
     key: u64,
-    bodies: u32,
-    link_count: u32,
+    drawn: Drawn,
     scratch: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Drawn {
+    bodies: u32,
+    links: u32,
+    arrows: u32,
 }
 
 fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
@@ -143,6 +164,7 @@ impl GpuNodes {
                 storage_entry(2),
                 storage_entry(3),
                 storage_entry(4),
+                storage_entry(5),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -178,7 +200,8 @@ impl GpuNodes {
             })
         };
         let node_pipeline = make("cartography node bodies", "vs_node", "fs_node");
-        let link_pipeline = make("cartography node links", "vs_link", "fs_link");
+        let link_pipeline = make("cartography node links", "vs_link", "fs_line");
+        let arrow_pipeline = make("cartography link arrows", "vs_arrow", "fs_line");
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("cartography node tier globals"),
             size: GLOBALS_BYTES as u64,
@@ -190,11 +213,13 @@ impl GpuNodes {
             attrs: Store::new(&device, "node attributes"),
             order: Store::new(&device, "node draw order"),
             links: Store::new(&device, "node links"),
+            arrows: Store::new(&device, "link arrows"),
             device,
             queue,
             layout,
             node_pipeline,
             link_pipeline,
+            arrow_pipeline,
             globals,
             last_globals: [0; GLOBALS_BYTES],
             external_positions: None,
@@ -202,8 +227,7 @@ impl GpuNodes {
             texture: None,
             generation: 0,
             key: 0,
-            bodies: 0,
-            link_count: 0,
+            drawn: Drawn::default(),
             scratch: Vec::new(),
         }
     }
@@ -212,7 +236,6 @@ impl GpuNodes {
     pub(crate) fn bind_positions(&mut self, buffer: Option<wgpu::Buffer>) {
         self.external_positions = buffer;
         self.bind_group = None;
-        self.positions.last.clear();
     }
 
     pub(crate) fn target(&self) -> Option<GpuNodeTarget> {
@@ -232,16 +255,8 @@ impl GpuNodes {
     fn globals_bytes(input: &PassInput) -> [u8; GLOBALS_BYTES] {
         let cam = input.camera;
         let (sin, cos) = cam.yaw.sin_cos();
-        let accent = |rgb: [u8; 3], a: f32| {
-            [
-                f32::from(rgb[0]) / 255.0,
-                f32::from(rgb[1]) / 255.0,
-                f32::from(rgb[2]) / 255.0,
-                a,
-            ]
-        };
-        let mut words = [0f32; GLOBALS_BYTES / 4];
-        let head = [
+        let [r, g, b] = palette::unit(input.caption);
+        let words: [f32; GLOBALS_BYTES / 4] = [
             cam.offset.0,
             cam.offset.1,
             input.viewport.0,
@@ -251,14 +266,14 @@ impl GpuNodes {
             sin,
             cos,
             input.pixel_scale,
+            input.quiet,
             0.0,
             0.0,
-            0.0,
+            r,
+            g,
+            b,
+            1.0,
         ];
-        words[..12].copy_from_slice(&head);
-        words[12..16].copy_from_slice(&accent([250, 196, 112], 0.95));
-        words[16..20].copy_from_slice(&accent(palette::CAPTION_FG, 0.9));
-        words[20..24].copy_from_slice(&accent([20, 22, 30], 0.85));
         let mut out = [0u8; GLOBALS_BYTES];
         for (chunk, word) in out.chunks_exact_mut(4).zip(words) {
             chunk.copy_from_slice(&word.to_le_bytes());
@@ -295,7 +310,41 @@ impl GpuNodes {
         true
     }
 
-    pub(crate) fn render(&mut self, input: &PassInput) -> PassReport {
+    fn upload(&mut self, cpu: &mut NodeCpuData) -> usize {
+        let (device, queue, scratch) = (&self.device, &self.queue, &mut self.scratch);
+        let mut sent = 0;
+        let mut replaced = false;
+        let mut whole = |store: &mut Store, words: &[u32]| {
+            let (grew, bytes) = store.write(device, queue, scratch, words);
+            replaced |= grew;
+            sent += bytes;
+        };
+        if std::mem::take(&mut cpu.positions_changed) && self.external_positions.is_none() {
+            whole(&mut self.positions, &cpu.positions);
+        }
+        if std::mem::take(&mut cpu.order_changed) {
+            whole(&mut self.order, &cpu.order);
+        }
+        if std::mem::take(&mut cpu.links_changed) {
+            whole(&mut self.links, &cpu.links);
+            whole(&mut self.arrows, &cpu.arrows);
+        }
+        let rows = match std::mem::take(&mut cpu.attrs_changed) {
+            Changed::Nothing => Vec::new(),
+            Changed::Rows(rows) => rows,
+            Changed::All => {
+                whole(&mut self.attrs, &cpu.attrs);
+                Vec::new()
+            },
+        };
+        sent += self.attrs.write_rows(queue, scratch, &cpu.attrs, rows);
+        if replaced {
+            self.bind_group = None;
+        }
+        sent
+    }
+
+    pub(crate) fn render(&mut self, input: PassInput) -> PassReport {
         let max = self.device.limits().max_texture_dimension_2d as f32;
         let size = [
             (input.viewport.0 * input.pixel_scale).round().clamp(1.0, max) as u32,
@@ -303,42 +352,27 @@ impl GpuNodes {
         ];
         let mut stale = self.ensure_texture(size) || self.key != input.key;
         self.key = input.key;
-        let mut uploaded = 0;
+        let globals = Self::globals_bytes(&input);
         let cpu = input.cpu;
-        if self.external_positions.is_none() {
-            floats_to_bytes(&mut self.scratch, &cpu.positions);
-            let (replaced, bytes) =
-                self.positions
-                    .write(&self.device, &self.queue, "node positions", &self.scratch);
-            stale |= bytes > 0;
-            if replaced {
-                self.bind_group = None;
-            }
-            uploaded += bytes;
-        }
-        for (store, label, words) in [
-            (&mut self.attrs, "node attributes", &cpu.attrs[..]),
-            (&mut self.order, "node draw order", &cpu.order[..]),
-            (&mut self.links, "node links", &cpu.links[..]),
-        ] {
-            words_to_bytes(&mut self.scratch, words);
-            let (replaced, bytes) = store.write(&self.device, &self.queue, label, &self.scratch);
-            stale |= bytes > 0;
-            if replaced {
-                self.bind_group = None;
-            }
-            uploaded += bytes;
-        }
-        let globals = Self::globals_bytes(input);
+        let mut uploaded = self.upload(cpu);
+        stale |= uploaded > 0;
         if globals != self.last_globals {
             self.queue.write_buffer(&self.globals, 0, &globals);
             self.last_globals = globals;
             stale = true;
             uploaded += GLOBALS_BYTES;
         }
-        let counts = (cpu.order.len() as u32, (cpu.links.len() / 4) as u32);
-        stale |= counts != (self.bodies, self.link_count);
-        (self.bodies, self.link_count) = counts;
+        let drawn = Drawn {
+            bodies: cpu.order.len() as u32,
+            links: (cpu.links.len() / ROW_WORDS) as u32,
+            arrows: if ARROW_LENGTH * input.camera.zoom >= ARROW_FROM_PX {
+                cpu.arrows.len() as u32
+            } else {
+                0
+            },
+        };
+        stale |= drawn != self.drawn;
+        self.drawn = drawn;
         if !stale {
             return PassReport {
                 rendered: false,
@@ -365,6 +399,7 @@ impl GpuNodes {
                     entry(2, &self.attrs.buffer),
                     entry(3, &self.order.buffer),
                     entry(4, &self.links.buffer),
+                    entry(5, &self.arrows.buffer),
                 ],
             })
         });
@@ -392,13 +427,15 @@ impl GpuNodes {
                 multiview_mask: None,
             });
             pass.set_bind_group(0, &*group, &[]);
-            if self.link_count > 0 {
-                pass.set_pipeline(&self.link_pipeline);
-                pass.draw(0..6, 0..self.link_count);
-            }
-            if self.bodies > 0 {
-                pass.set_pipeline(&self.node_pipeline);
-                pass.draw(0..6, 0..self.bodies);
+            for (pipeline, vertices, count) in [
+                (&self.link_pipeline, 6, drawn.links),
+                (&self.arrow_pipeline, 12, drawn.arrows),
+                (&self.node_pipeline, 6, drawn.bodies),
+            ] {
+                if count > 0 {
+                    pass.set_pipeline(pipeline);
+                    pass.draw(0..vertices, 0..count);
+                }
             }
         }
         self.queue.submit([encoder.finish()]);

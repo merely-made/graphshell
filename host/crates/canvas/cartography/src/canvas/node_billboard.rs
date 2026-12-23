@@ -1,3 +1,4 @@
+use super::scene_paint::Camera;
 use super::{Canvas, NodeShape};
 use euclid::default::{Box2D, Point2D};
 use kernel::geometry::PortablePoint;
@@ -207,60 +208,65 @@ impl Canvas {
         key: NodeKey,
         pos: PortablePoint,
     ) -> Option<NodeBillboard> {
-        if self.graph.get_node(key).is_none() || !self.camera.is_valid() {
-            return None;
-        }
+        self.graph.get_node(key)?;
+        let solid = self
+            .node_look(key)
+            .solid(self.graph_grammar, self.attention_of_key(key));
+        Projector::new(self.camera)?.place(pos, solid)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Solid {
+    pub side: f32,
+    pub height: f32,
+    pub shape: NodeShape,
+    pub corner_radius: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Projector {
+    camera: Camera,
+    sin: f32,
+    cos: f32,
+}
+
+impl Projector {
+    pub(crate) fn new(camera: Camera) -> Option<Self> {
+        let (sin, cos) = camera.yaw.sin_cos();
+        camera.is_valid().then_some(Self { camera, sin, cos })
+    }
+
+    pub(crate) fn zoom(&self) -> f32 {
+        self.camera.zoom
+    }
+
+    pub(crate) fn to_screen(&self, x: f32, y: f32) -> (f32, f32) {
+        let across = x * self.cos - y * self.sin;
+        let down = x * self.sin + y * self.cos;
+        (
+            across * self.camera.zoom + self.camera.offset.0,
+            down * self.camera.tilt * self.camera.zoom + self.camera.offset.1,
+        )
+    }
+
+    pub(crate) fn place(&self, pos: PortablePoint, solid: Solid) -> Option<NodeBillboard> {
         let zoom = self.camera.zoom;
-        let grammar_scale = if self.graph_grammar {
-            self.grammar_face_scale(key)
-        } else {
-            1.0
-        };
-        let local_side = self.node_size(key) * grammar_scale;
-        let lift = self.node_height(key) * zoom;
-        let screen_side = local_side * zoom;
-        let (x, y) = self.camera.to_screen(pos);
-        let (s, c) = self.camera.yaw.sin_cos();
-        let depth = (pos.x * s + pos.y * c).round();
-        let center_y = y - lift;
-        let half_screen = screen_side * 0.5;
-        let rect_values = [
-            x - half_screen,
-            y - half_screen,
-            x + half_screen,
-            y + half_screen,
-            center_y - half_screen,
-            center_y + half_screen,
-        ];
-        if !pos.x.is_finite()
-            || !pos.y.is_finite()
-            || !x.is_finite()
-            || !y.is_finite()
-            || !depth.is_finite()
-            || !local_side.is_finite()
-            || local_side <= 0.0
-            || !screen_side.is_finite()
-            || screen_side <= 0.0
-            || !lift.is_finite()
-            || !center_y.is_finite()
-            || rect_values.iter().any(|value| !value.is_finite())
-        {
-            return None;
-        }
-        let radius = self.node_effective_local_corner_radius(key, local_side);
-        if !radius.is_finite() {
-            return None;
-        }
+        let (x, y) = self.to_screen(pos.x, pos.y);
         let billboard = NodeBillboard {
             ground_anchor: Point2D::new(x, y),
-            center: Point2D::new(x, center_y),
-            local_side,
+            center: Point2D::new(x, y - solid.height * zoom),
+            local_side: solid.side,
             zoom,
-            depth,
-            silhouette: self.node_shape(key),
-            corner_radius: radius.clamp(0.0, local_side * 0.5),
+            depth: (pos.x * self.sin + pos.y * self.cos).round(),
+            silhouette: solid.shape,
+            corner_radius: solid.corner_radius.clamp(0.0, (solid.side * 0.5).max(0.0)),
         };
-        billboard.is_valid().then_some(billboard)
+        (pos.x.is_finite()
+            && pos.y.is_finite()
+            && solid.corner_radius.is_finite()
+            && billboard.is_valid())
+        .then_some(billboard)
     }
 }
 

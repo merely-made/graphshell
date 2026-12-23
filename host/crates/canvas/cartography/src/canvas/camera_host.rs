@@ -1,4 +1,4 @@
-use super::{CameraView, Canvas, MAX_ZOOM, MIN_ZOOM, WHEEL_PAN_SCALE, ZOOM_STEP};
+use super::{CameraView, Canvas, MAX_ZOOM, WHEEL_PAN_SCALE, ZOOM_STEP};
 
 pub type ScreenRect = (f32, f32, f32, f32);
 
@@ -70,7 +70,7 @@ impl CameraHost for Canvas {
     }
 
     fn zoom_range(&self) -> (f32, f32) {
-        (MIN_ZOOM, MAX_ZOOM)
+        (self.min_zoom(), MAX_ZOOM)
     }
 
     fn set_view_follow(&mut self, follow: bool) {
@@ -169,6 +169,7 @@ impl FaceGeometry for Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::canvas::MIN_ZOOM;
     use crate::canvas::controls::CanvasCommand;
     use crate::canvas::face_alignment::FaceAlignment;
     use crate::canvas::gestures::{PAN_GLIDE, two_finger, wheel_zoom};

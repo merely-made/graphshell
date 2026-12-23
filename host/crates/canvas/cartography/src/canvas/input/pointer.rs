@@ -95,14 +95,24 @@ impl Canvas {
 
     pub(crate) fn pick_at(&self, cursor: (f32, f32)) -> Option<NodeKey> {
         let point = Point2D::new(cursor.0, cursor.1);
+        let projector = Projector::new(self.camera)?;
+        let table = self.fresh_looks();
         self.view
             .positions()
-            .filter(|(key, _)| self.node_visible_in_canvas(*key))
             .filter_map(|(key, pos)| {
-                let body = self.node_billboard_at(key, PortablePoint::new(pos.x, pos.y))?;
-                body.contains_screen(point).then_some((key, body.depth))
+                let look = match table {
+                    Some(table) => *table.look(key)?,
+                    None => {
+                        self.graph.get_node(key)?;
+                        self.node_look(key)
+                    },
+                };
+                let solid = look.solid(self.graph_grammar, self.attention_of_key(key));
+                let body = projector.place(PortablePoint::new(pos.x, pos.y), solid)?;
+                (body.contains_screen(point) && self.node_visible_in_canvas(key))
+                    .then_some((key, body.depth))
             })
-            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .max_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
             .map(|(key, _)| key)
     }
 
@@ -125,7 +135,7 @@ impl Canvas {
                     None
                 } else {
                     link_hit_test_segments_mapped(
-                        self.rendered_link_segments(),
+                        self.link_segments_at_cursor(),
                         Point2D::new(self.cursor.0, self.cursor.1),
                         EDGE_PICK_TOL,
                         |key| self.node_visible_in_canvas(key),
@@ -290,7 +300,7 @@ impl Canvas {
         self.sync_attention();
         self.selected = sel;
         let appearances = links_in_rect_segments_mapped(
-            self.rendered_link_segments(),
+            self.rendered_link_segments_in(Some(self.world_region(region))),
             region,
             |key| self.node_visible_in_canvas(key),
             |point| self.project_link_point(point),
@@ -300,6 +310,12 @@ impl Canvas {
             .into_iter()
             .map(|item| (item.key, (item.display_from, item.display_to)))
             .collect();
+    }
+
+    fn link_segments_at_cursor(&self) -> Vec<LinkAppearanceSegment> {
+        let near = Point2D::new(self.cursor.0, self.cursor.1);
+        let near = Box2D::new(near, near).inflate(EDGE_PICK_TOL, EDGE_PICK_TOL);
+        self.rendered_link_segments_in(Some(self.world_region(near)))
     }
 
     pub(super) fn project_link_point(&self, point: Point2D<f32>) -> Point2D<f32> {
@@ -313,7 +329,7 @@ impl Canvas {
         self.selected_links.clear();
         self.selected_link_appearances.clear();
         if let Some(appearance) = link_hit_test_segments_mapped(
-            self.rendered_link_segments(),
+            self.link_segments_at_cursor(),
             Point2D::new(self.cursor.0, self.cursor.1),
             EDGE_PICK_TOL,
             |key| self.node_visible_in_canvas(key),

@@ -16,7 +16,7 @@ fn rule_representations_preserve_source_pose_selection_pins_and_footprint() {
         .set_node_rule_representations(epoch, HashMap::from([(id, sceno::Representation::Glyph)]))
         .unwrap();
     assert_eq!(
-        canvas.node_representation_class(key),
+        canvas.node_rung(key).class(),
         " gnode-representation-glyph"
     );
     assert_eq!(canvas.node_presentation_screen_size(id), size);
@@ -30,7 +30,7 @@ fn rule_representations_preserve_source_pose_selection_pins_and_footprint() {
     );
     canvas.set_node_rule_representations(epoch, HashMap::new()).unwrap();
     assert_eq!(
-        canvas.node_representation_class(key),
+        canvas.node_rung(key).class(),
         " gnode-representation-card"
     );
 }

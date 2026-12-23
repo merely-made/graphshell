@@ -1,7 +1,8 @@
-use std::sync::Arc;
 use std::time::Duration;
 
+use super::super::coupling_paint::visual_overlays;
 use super::super::elapsed::FrameElapsed;
+use super::super::node_tier::ShownPages;
 use super::*;
 
 impl Canvas {
@@ -45,25 +46,16 @@ impl Canvas {
             .as_ref()
             .map_or(Duration::from_secs_f32(seiche::TICK_DT), |elapsed| elapsed.presentation);
 
-        self.sync_node_document_mode();
+        self.update_node_document();
         let tiered = self.gpu_node_tier_active();
         self.apply_forme_region();
         self.sync_attention();
         self.tend_link_suggestions();
-        let settling = if let Some(elapsed) = elapsed {
-            let report = self
-                .physics
-                .advance_elapsed(&mut self.view, elapsed.physics, elapsed.config);
-            self.elapsed_step = Some(report);
-            report.settling
-        } else {
-            self.physics.advance_frame(&mut self.view)
-        };
+        let settling = self.step_physics(elapsed.as_ref());
         observer.mark(0);
         if let Some(sim) = self.ambient.as_mut() {
             sim.advance(1.0 / 60.0);
         }
-        self.apply_strategy_to_view();
         self.advance_roles();
         self.apply_forme_region();
         self.drain_community();
@@ -78,12 +70,11 @@ impl Canvas {
         if self.gloss_size_by_importance {
             self.recompute_importance();
         }
-        self.refresh_weighted_edges();
         let dragging = self.drag.is_some_and(|d| d.moved);
         if let Some(d) = self.drag {
             if d.moved {
-                self.view
-                    .set_position(d.node, self.screen_to_world(self.cursor));
+                let at = self.screen_to_world(self.cursor);
+                self.view.set_position(d.node, at);
             }
         }
         if std::mem::take(&mut self.fit_visible_on_next_frame) {
@@ -103,94 +94,43 @@ impl Canvas {
         let following = self.follow_step(dt);
         self.generation = self.generation.wrapping_add(1);
 
-        let mut positions: HashMap<NodeKey, PortablePoint> = if tiered {
-            HashMap::new()
-        } else {
-            self.view
-                .positions()
-                .map(|(k, p)| (k, PortablePoint::new(p.x, p.y)))
-                .collect()
-        };
-        let mut on_screen: HashSet<NodeKey> = self
-            .view
-            .cull_aabb(self.world_viewport())
-            .into_iter()
-            .collect();
-        let scoped: Option<HashSet<NodeKey>> =
-            self.scope.as_ref().map(|s| s.iter().copied().collect());
+        self.refresh_looks();
         let folds = self.fold_projections();
-        let folded_members: HashSet<NodeKey> =
-            folds.iter().flat_map(FoldProjection::hidden).collect();
-        let fold_members: HashSet<_> = folds
-            .iter()
-            .flat_map(|fold| fold.members.iter().copied())
-            .collect();
-        let node_visible = |key: NodeKey| {
-            scoped.as_ref().is_none_or(|scope| scope.contains(&key))
-                && !folded_members.contains(&key)
+        let shown = ShownPages {
+            scope: self.scope.as_ref().map(|s| s.iter().copied().collect()),
+            folded: folds.iter().flat_map(FoldProjection::hidden).collect(),
+            fold_members: folds
+                .iter()
+                .flat_map(|fold| fold.members.iter().copied())
+                .collect(),
         };
-        on_screen.retain(|key| node_visible(*key));
-        let visible_keys: Vec<NodeKey> = if tiered {
-            Vec::new()
-        } else {
-            self.graph
-                .nodes()
-                .map(|(key, _)| key)
-                .filter(|key| node_visible(*key))
-                .collect()
-        };
-        let tier_choice = tiered.then(|| self.tier_choose(&on_screen, w, h));
-        let chosen_set: Option<HashSet<NodeKey>> = tier_choice
-            .as_ref()
-            .map(|choice| choice.chosen.iter().copied().collect());
-        if let Some(chosen) = &chosen_set {
-            for key in chosen.iter().chain(fold_members.iter()) {
-                if let Some(p) = self.view.position_of(*key) {
-                    positions.insert(*key, PortablePoint::new(p.x, p.y));
-                }
-            }
+        let mut bodies = self.screen_bodies((w, h), |key| shown.page(key));
+        let mut updates = gnode::ElementUpdates::default();
+        if !self.render_gnodes_as_dom {
+            self.label_bodies(&mut bodies);
+            let chosen = self.seat_bodies(&mut bodies);
+            updates = self.seat_elements(&bodies, &chosen);
         }
-
-        let grammar = self.grammar_frame();
-
-        let arrangement = (!tiered).then(|| match (&self.scope, folds.is_empty()) {
-            (None, true) => self.cached_identity_arrangement(),
-            _ => Arc::new(crate::canvas::underlay::arrangement_of_keys(
-                &self.graph,
-                &visible_keys,
-            )),
-        });
         observer.mark(1);
-        let mut underlay = match &arrangement {
-            None => canvas_paint_list_empty(viewport, self.camera, &self.style, self.generation),
-            Some(arrangement) => canvas_paint_list_demoted_from_arrangement(
-                &self.graph,
-                arrangement,
-                |k| positions.get(&k).copied(),
-                |k| !on_screen.contains(&k),
-                |_| false,
-                |k| Some(self.node_size(k) / 2.0),
-                viewport,
-                self.camera,
-                &self.style,
-                self.generation,
-            ),
-        };
+
+        let mut underlay =
+            canvas_paint_list_empty(viewport, self.camera, &self.style, self.generation);
+        underlay.splice_world_overlays(self.coupling_overlay(&bodies));
         underlay.splice_world_underlay(field_overlay(
             &self.graph,
             self.active_field(),
             self.hidden_field_ids(),
         ));
         underlay.splice_world_underlay(self.forme_overlay());
-        if !tiered {
-            underlay.splice_world_overlays(link_overlay_from_segments(
-                self.rendered_link_segments(),
-                &self.selected_links,
-                |key| node_visible(key) && !fold_members.contains(&key),
-                |from, to| super::super::grammar_view::link_tone(grammar.as_ref(), from, to),
-            ));
-        }
-        underlay.splice_world_overlays(self.fold_overlay(&folds, &positions));
+        let region = self.world_viewport();
+        let (link_cmds, tier_cmds) = if tiered {
+            let links = self.tier_link_cmds(region, &shown);
+            (links, self.tier_render_pass(w, h, &shown))
+        } else {
+            (self.link_cmds(region, &shown), Vec::new())
+        };
+        underlay.splice_world_overlays(link_cmds);
+        underlay.splice_world_overlays(self.fold_overlay(&folds, |key| self.world_position_of(key)));
         if self.show_community_rings
             && let Some(community) = self.channels.community_held()
         {
@@ -205,82 +145,18 @@ impl Canvas {
         }
 
         observer.mark(2);
-        let mut gnode_updates: Vec<(DomNodeId, String, Option<String>)> = Vec::new();
-        let mut caption_updates: Vec<(DomNodeId, String)> = Vec::new();
-        let mut tier_cmds: Vec<PaintCmd> = Vec::new();
-        if let (Some(choice), Some(chosen)) = (&tier_choice, &chosen_set) {
-            tier_cmds = self.tier_render_pass(w, h, chosen, choice.hovered, &node_visible);
-            self.tier_seat(&choice.chosen);
-            let held: HashSet<usize> = self.node_tier.assigner.holders().map(|(_, s)| s).collect();
-            for (slot, element) in self.node_tier.dom.iter_mut().enumerate() {
-                if !held.contains(&slot) && !element.hidden {
-                    gnode_updates.push((element.gnode, HIDDEN.to_string(), None));
-                    element.hidden = true;
-                }
-            }
-            let labelled =
-                self.labelled_nodes(&choice.chosen, |key| positions.get(&key).copied(), &grammar, (w, h));
-            for &key in &choice.chosen {
-                let Some(slot) = self.node_tier.assigner.slot(key) else { continue };
-                let pos = positions.get(&key).copied().unwrap_or_default();
-                let element = &self.node_tier.dom[slot];
-                let Some((style, mut class)) = self.gnode_presentation(key, pos, &grammar) else {
-                    if !element.hidden {
-                        gnode_updates.push((element.gnode, HIDDEN.to_string(), None));
-                        self.node_tier.dom[slot].hidden = true;
-                    }
-                    continue;
-                };
-                if !labelled.contains(&key) {
-                    class.push_str(labels::UNLABELLED);
-                }
-                gnode_updates.push((element.gnode, style, Some(class)));
-                let label = labels::caption_text(&self.graph.node_display_label(key));
-                let element = &mut self.node_tier.dom[slot];
-                element.hidden = false;
-                if element.label != label {
-                    caption_updates.push((element.caption, label.clone()));
-                    element.label = label;
-                }
-            }
+        let body_cmds = if tiered || self.render_gnodes_as_dom {
+            Vec::new()
         } else {
-            let gnodes: Vec<(NodeKey, DomNodeId)> = if self.render_gnodes_as_dom {
-                Vec::new()
-            } else {
-                self.gnode_of.iter().map(|(&k, &g)| (k, g)).collect()
-            };
-            gnode_updates.reserve(gnodes.len());
-            let shown: Vec<NodeKey> = gnodes
-                .iter()
-                .map(|(key, _)| *key)
-                .filter(|key| node_visible(*key) && on_screen.contains(key))
-                .collect();
-            let labelled =
-                self.labelled_nodes(&shown, |key| positions.get(&key).copied(), &grammar, (w, h));
-            for (key, gnode) in gnodes {
-                if !node_visible(key) {
-                    gnode_updates.push((gnode, HIDDEN.to_string(), None));
-                    continue;
-                }
-                let pos = positions.get(&key).copied().unwrap_or_default();
-                match self.gnode_presentation(key, pos, &grammar) {
-                    Some((style, mut class)) => {
-                        if !labelled.contains(&key) {
-                            class.push_str(labels::UNLABELLED);
-                        }
-                        gnode_updates.push((gnode, style, Some(class)));
-                    },
-                    None => gnode_updates.push((gnode, HIDDEN.to_string(), None)),
-                }
-            }
-        }
+            self.body_cmds(&bodies)
+        };
         let badges: Vec<((f32, f32), String)> = if self.render_gnodes_as_dom {
             Vec::new()
         } else {
             folds
                 .iter()
                 .filter_map(|fold| {
-                    let at = self.fold_badge_anchor(fold, |key| positions.get(&key).copied())?;
+                    let at = self.fold_badge_anchor(fold, |key| self.world_position_of(key))?;
                     Some((at, fold.badge()))
                 })
                 .collect()
@@ -299,17 +175,14 @@ impl Canvas {
         observer.mark(3);
         let (_, restyle) = self.node_document.mutate_dom(|dom| {
             set_style(dom, stage_node, stage_style);
-            for (gnode, style, class) in &gnode_updates {
-                if style == HIDDEN {
-                    hide_box(dom, *gnode);
-                    continue;
-                }
-                set_style(dom, *gnode, style);
-                if let Some(class) = class {
-                    set_class(dom, *gnode, class);
-                }
+            for gnode in &updates.hidden {
+                hide_box(dom, *gnode);
             }
-            for (caption, label) in &caption_updates {
+            for (gnode, style, class) in &updates.shown {
+                set_style(dom, *gnode, style);
+                set_class(dom, *gnode, class);
+            }
+            for (caption, label) in &updates.captions {
                 labels::set_caption(dom, *caption, label);
             }
             for caption in &caption_styles {
@@ -326,19 +199,18 @@ impl Canvas {
             .expect("canvas Livery/Buckram node frame");
         observer.mark(5);
 
-        let dom_keys = chosen_set.as_ref().unwrap_or(&on_screen);
-        let (face_cmds, face_images) = self.face_layer(dom_keys, &positions);
+        let (face_cmds, face_images) = self.face_layer(&bodies);
         observer.mark(6);
 
-        let stem_cmds = self.height_stem_cmds(dom_keys, &positions);
-        let pin_cmds = self.pin_mark_cmds(&on_screen, &positions);
+        let stem_cmds = self.height_stem_cmds(&bodies);
+        let pin_cmds = self.pin_mark_cmds(&bodies);
 
         let marquee_cmds = self
             .marquee
             .map(|origin| marquee_rect_cmds(origin, self.cursor));
         let bg_cmds = background_cmds(w, h, self.backdrop);
         let (wash_cmds, wash_pending) =
-            self.content_backdrop_commands(presentation_dt, scoped, folded_members);
+            self.content_backdrop_commands(presentation_dt, shown.scope, shown.folded);
         let territory_cmds = self.territory_commands();
         let projection_backdrop_cmds = self.projection_backdrop_commands();
         let strategy_region_cmds = self.strategy_region_commands();
@@ -396,6 +268,9 @@ impl Canvas {
             if !stem_cmds.is_empty() {
                 layers.push(CompositeLayer::commands_only(&stem_cmds));
             }
+            if !body_cmds.is_empty() {
+                layers.push(CompositeLayer::commands_only(&body_cmds));
+            }
             layers.push(CompositeLayer {
                 commands: &node_commands,
                 fonts: nodes_plist.fonts(),
@@ -429,7 +304,7 @@ impl Canvas {
             };
         observer.counts(
             self.graph.node_count(),
-            on_screen.len(),
+            bodies.len(),
             after_cull + culled,
             after_cull,
         );
@@ -441,21 +316,28 @@ impl Canvas {
             || self.ambient.is_some()
             || self.meaning_pending()
             || wash_pending;
+        self.body_scratch = bodies;
         observer.mark(9);
         (scene, needs_redraw)
     }
 }
 
 impl Canvas {
-    fn cached_identity_arrangement(&mut self) -> Arc<incipit::forme::Arrangement> {
-        let key = (self.graph.structural_input_key(), self.graph.node_count());
-        if let Some((held, arrangement)) = &self.identity_arrangement
-            && *held == key
-        {
-            return Arc::clone(arrangement);
+    fn coupling_overlay(&self, bodies: &[ScreenBody]) -> Vec<PaintCmd> {
+        if self.graph.couplings().next().is_none() {
+            return Vec::new();
         }
-        let arrangement = Arc::new(identity_arrangement(&self.graph));
-        self.identity_arrangement = Some((key, Arc::clone(&arrangement)));
-        arrangement
+        let projection = crate::Projection {
+            nodes: bodies
+                .iter()
+                .map(|item| crate::projection::PositionedNode {
+                    node: item.key,
+                    position: item.at,
+                    radius: item.look.side * 0.5,
+                })
+                .collect(),
+            ..crate::Projection::empty()
+        };
+        visual_overlays(&self.graph, &projection, &self.style)
     }
 }

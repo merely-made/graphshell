@@ -23,13 +23,13 @@ fn billboard(
 
 fn segment(start: (f32, f32), end: (f32, f32), offset: (f32, f32)) -> LinkAppearanceSegment {
     LinkAppearanceSegment {
-        appearance: LinkAppearance {
+        appearance: std::sync::Arc::new(LinkAppearance {
             key: LinkKey::new(LinkStratum::Resource, "source:a", "source:b"),
             display_from: kernel::graph::NodeKey::new(1),
             display_to: kernel::graph::NodeKey::new(2),
             marks: LinkMarks::default(),
             strength: 1.0,
-        },
+        }),
         from: Point2D::new(start.0 + offset.0, start.1 + offset.1),
         to: Point2D::new(end.0 + offset.0, end.1 + offset.1),
         points: vec![Point2D::new(start.0, start.1), Point2D::new(end.0, end.1)],

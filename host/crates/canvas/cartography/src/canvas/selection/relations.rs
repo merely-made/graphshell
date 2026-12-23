@@ -130,17 +130,17 @@ impl Canvas {
     }
 
     pub fn visible_link_appearances(&self) -> Vec<crate::canvas::LinkAppearance> {
-        crate::canvas::edge_cells::visible_link_segments_with_assertion_hides(
-            &self.graph,
-            &self.view,
-            &self.hidden_links,
-            &self.hidden_edges,
-            &self.hidden_assertions,
-            |key| self.node_size(key),
-        )
-        .into_iter()
-        .map(|segment| segment.appearance)
-        .collect()
+        self.held_links()
+            .iter()
+            .map(|link| &*link.appearance)
+            .filter(|link| self.link_is_placed(link))
+            .cloned()
+            .collect()
+    }
+
+    fn link_is_placed(&self, link: &crate::canvas::LinkAppearance) -> bool {
+        self.view.position_of(link.display_from).is_some()
+            && self.view.position_of(link.display_to).is_some()
     }
 
     pub fn selected_link_keys(&self) -> Vec<scenograph::link::LinkKey> {
@@ -158,22 +158,11 @@ impl Canvas {
             .get(key)
             .copied()
             .or_else(|| {
-                crate::canvas::edge_cells::visible_link_segments_with_assertion_hides(
-                    &self.graph,
-                    &self.view,
-                    &self.hidden_links,
-                    &self.hidden_edges,
-                    &self.hidden_assertions,
-                    |key| self.node_size(key),
-                )
-                .into_iter()
-                .find(|segment| &segment.appearance.key == key)
-                .map(|segment| {
-                    (
-                        segment.appearance.display_from,
-                        segment.appearance.display_to,
-                    )
-                })
+                self.held_links()
+                    .iter()
+                    .map(|link| &link.appearance)
+                    .find(|link| &link.key == key && self.link_is_placed(link))
+                    .map(|link| (link.display_from, link.display_to))
             })?;
         Some((
             self.graph.get_node(pair.0)?.id,

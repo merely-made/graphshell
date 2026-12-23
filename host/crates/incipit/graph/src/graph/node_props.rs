@@ -23,7 +23,7 @@ impl Graph {
             return false;
         }
         node.title = title;
-        self.bump_content_revision();
+        self.bump_content_revision(key);
         true
     }
 
@@ -62,6 +62,7 @@ impl Graph {
             return false;
         }
         node.media_type = mime_hint;
+        self.note_description_change(Some(key));
         true
     }
 
@@ -172,6 +173,7 @@ impl Graph {
             node.tags.insert(tag.clone())
         };
         if inserted {
+            self.note_description_change(Some(key));
             let mut presentation =
                 self.node_facet_or_default::<NodeTagPresentationState>(key, PRESENTATION_TAGS);
             if !presentation.ordered_tags.contains(&tag) {
@@ -190,6 +192,7 @@ impl Graph {
             node.tags.remove(tag)
         };
         if removed {
+            self.note_description_change(Some(key));
             let mut presentation =
                 self.node_facet_or_default::<NodeTagPresentationState>(key, PRESENTATION_TAGS);
             presentation.ordered_tags.retain(|entry| entry != tag);

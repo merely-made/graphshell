@@ -27,12 +27,7 @@ fn ordinary_canvas_response_is_off_by_default_and_does_not_touch_graph_truth() {
 fn declared_view_field_replaces_live_canvas_rest_path_and_remains_pickable() {
     let mut canvas = Canvas::with_sample_graph();
     let revision = canvas.graph.revision();
-    let topology = crate::canvas::seiche_bridge::visible_relation_edges_with_assertion_hides(
-        &canvas.graph,
-        &canvas.hidden_edges,
-        &canvas.hidden_links,
-        &canvas.hidden_assertions,
-    );
+    let topology = canvas.controller_edges();
     let mut settings = LinkPathResponse::default();
     settings.field_response = true;
     settings.view_field = Some(fieldbook::field_ast::VectorField::ConstVec { x: 0.0, y: 500.0 }.into());
@@ -62,12 +57,7 @@ fn declared_view_field_replaces_live_canvas_rest_path_and_remains_pickable() {
         "rendered path evaluation must not mutate graph truth"
     );
     assert_eq!(
-        crate::canvas::seiche_bridge::visible_relation_edges_with_assertion_hides(
-            &canvas.graph,
-            &canvas.hidden_edges,
-            &canvas.hidden_links,
-            &canvas.hidden_assertions,
-        ),
+        canvas.controller_edges(),
         topology,
         "render-only responses must not alter spring topology"
     );

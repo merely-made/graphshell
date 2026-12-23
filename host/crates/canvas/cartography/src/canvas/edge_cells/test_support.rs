@@ -1,4 +1,32 @@
+use std::collections::HashSet;
+
+use scenograph::link::LinkKey;
+
 use super::*;
+
+pub(crate) fn visible_link_segments_with_assertion_hides(
+    graph: &Graph,
+    view: &LayoutView,
+    hidden_links: &HashSet<LinkKey>,
+    hidden_legacy_cells: &HashSet<EdgeCell>,
+    hidden_assertions: &HashSet<String>,
+    node_size: impl Fn(NodeKey) -> f32,
+) -> Vec<LinkAppearanceSegment> {
+    let (appearances, _) = visible_appearances(
+        graph,
+        Hides {
+            links: hidden_links,
+            cells: hidden_legacy_cells,
+            assertions: hidden_assertions,
+        },
+    );
+    place_links(
+        &hold_links(appearances),
+        |key| view.position_of(key),
+        None,
+        node_size,
+    )
+}
 
 pub(crate) fn visible_link_appearances(
     graph: &Graph,

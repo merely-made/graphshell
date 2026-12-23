@@ -45,8 +45,8 @@ impl Graph {
         self.set_node_last_visited_at_ms(key, Self::epoch_ms());
 
         self.add_url_mapping(&url, key);
-        self.bump_revision();
-        self.bump_content_revision();
+        self.structure_changed([super::changes::Change::Page(key)]);
+        self.bump_content_revision(key);
         key
     }
 

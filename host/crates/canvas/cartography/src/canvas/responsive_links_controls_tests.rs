@@ -9,7 +9,7 @@ fn geometry(canvas: &Canvas) -> Vec<(LinkKey, NodeKey, NodeKey, Vec<(f32, f32)>)
         .into_iter()
         .map(|segment| {
             (
-                segment.appearance.key,
+                segment.appearance.key.clone(),
                 segment.appearance.display_from,
                 segment.appearance.display_to,
                 segment

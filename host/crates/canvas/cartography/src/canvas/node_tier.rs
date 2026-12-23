@@ -3,23 +3,25 @@ mod frame;
 mod lod;
 mod pool;
 
-#[cfg(feature = "gpu")]
+#[cfg(feature = "gpu-nodes")]
 mod gpu;
 
-#[cfg(all(test, feature = "gpu"))]
+#[cfg(all(test, feature = "gpu-nodes"))]
 mod gpu_tests;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use data::NodeCpuData;
-pub(crate) use lod::{Candidate, SlotAssigner, select_dom};
-pub(crate) use pool::{DomMode, PoolDom};
+pub(crate) use data::{NodeCpuData, ShownPages};
+pub(crate) use lod::SlotAssigner;
+pub(crate) use pool::PoolDom;
 
 use super::Canvas;
 
 pub const DEFAULT_MAX_DOM_GNODES: usize = 64;
 
-pub const DOM_MIN_SIDE_PX: f32 = 12.0;
+pub const DEFAULT_MIN_DOM_SIDE_PX: f32 = 12.0;
+
+pub const DEFAULT_MIN_FACE_SIDE_PX: f32 = 8.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct NodeTierStats {
@@ -31,7 +33,7 @@ pub struct NodeTierStats {
     pub cpu_ms: f64,
 }
 
-#[cfg(feature = "gpu")]
+#[cfg(feature = "gpu-nodes")]
 #[derive(Clone, Debug)]
 pub struct GpuNodeTarget {
     pub view: wgpu::TextureView,
@@ -40,14 +42,14 @@ pub struct GpuNodeTarget {
     pub generation: u64,
 }
 
-#[cfg(feature = "gpu")]
+#[cfg(feature = "gpu-nodes")]
 #[derive(Clone)]
 pub struct GpuNodeDevice {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
 }
 
-#[cfg(feature = "gpu")]
+#[cfg(feature = "gpu-nodes")]
 pub fn gpu_node_device_for(handles: &netrender::WgpuHandles) -> GpuNodeDevice {
     GpuNodeDevice {
         device: handles.device.clone(),
@@ -60,13 +62,14 @@ pub(crate) struct NodeTier {
     pub(crate) producer_key: u64,
     pub(crate) pixel_scale: f32,
     pub(crate) max_dom: usize,
+    pub(crate) min_dom_side: f32,
+    pub(crate) min_face_side: f32,
     pub(crate) label_budget: usize,
     pub(crate) assigner: SlotAssigner,
     pub(crate) dom: Vec<PoolDom>,
-    pub(crate) mode: DomMode,
     pub(crate) cpu: NodeCpuData,
     pub(crate) stats: NodeTierStats,
-    #[cfg(feature = "gpu")]
+    #[cfg(feature = "gpu-nodes")]
     pub(crate) gpu: Option<gpu::GpuNodes>,
     #[cfg(test)]
     pub(crate) forced: bool,
@@ -79,13 +82,14 @@ impl NodeTier {
             producer_key: 0,
             pixel_scale: 1.0,
             max_dom: DEFAULT_MAX_DOM_GNODES,
+            min_dom_side: DEFAULT_MIN_DOM_SIDE_PX,
+            min_face_side: DEFAULT_MIN_FACE_SIDE_PX,
             label_budget: crate::canvas::frame::labels::DEFAULT_LABEL_BUDGET,
             assigner: SlotAssigner::default(),
             dom: Vec::new(),
-            mode: DomMode::Full,
             cpu: NodeCpuData::default(),
             stats: NodeTierStats::default(),
-            #[cfg(feature = "gpu")]
+            #[cfg(feature = "gpu-nodes")]
             gpu: None,
             #[cfg(test)]
             forced: false,
@@ -97,11 +101,11 @@ impl NodeTier {
         if self.forced {
             return true;
         }
-        #[cfg(feature = "gpu")]
+        #[cfg(feature = "gpu-nodes")]
         {
             self.enabled && self.gpu.is_some()
         }
-        #[cfg(not(feature = "gpu"))]
+        #[cfg(not(feature = "gpu-nodes"))]
         {
             false
         }
@@ -132,6 +136,22 @@ impl Canvas {
 
     pub fn max_dom_gnodes(&self) -> usize {
         self.node_tier.max_dom
+    }
+
+    pub fn set_min_dom_side_px(&mut self, side: f32) {
+        self.node_tier.min_dom_side = side.max(0.0);
+    }
+
+    pub fn min_dom_side_px(&self) -> f32 {
+        self.node_tier.min_dom_side
+    }
+
+    pub fn set_min_face_side_px(&mut self, side: f32) {
+        self.node_tier.min_face_side = side.max(0.0);
+    }
+
+    pub fn min_face_side_px(&self) -> f32 {
+        self.node_tier.min_face_side
     }
 
     pub fn gpu_node_stats(&self) -> NodeTierStats {

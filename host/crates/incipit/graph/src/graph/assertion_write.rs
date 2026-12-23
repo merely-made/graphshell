@@ -143,7 +143,7 @@ impl Graph {
             .expect("resource bucket")
             .assert_semantic_statement(spec);
         if asserted.changed {
-            self.bump_revision();
+            self.relation_changed(key);
             self.capture_statement_bucket(key);
         }
         Ok((key, asserted))
@@ -310,7 +310,7 @@ impl Graph {
             .expect("assertion bucket")
             .assert_semantic_statement(spec);
         if outcome.changed {
-            self.bump_revision();
+            self.relation_changed(key);
             self.capture_statement_bucket(key);
         }
         Ok((key, outcome))
@@ -376,7 +376,7 @@ impl Graph {
             .expect("assertion bucket")
             .push_persisted_semantic_statement(statement)
         {
-            self.bump_revision();
+            self.relation_changed(key);
             self.capture_statement_bucket(key);
         }
         Ok(key)
@@ -464,7 +464,7 @@ impl Graph {
         if changed_owners.is_empty() {
             return false;
         }
-        self.bump_revision();
+        self.relations_changed(&changed_owners);
         for owner in changed_owners {
             self.capture_statement_bucket(owner);
         }

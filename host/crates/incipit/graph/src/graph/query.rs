@@ -10,8 +10,8 @@ use super::identity::{EdgeKey, NodeKey, RelationKey};
 use super::node::Node;
 use super::snapshot::containment_parent_url;
 use super::{
-    ArrangementEdgeView, ContainmentEdgeView, Graph, RelationClaim, RelationTerm, RelationView,
-    SemanticEdgeView, SurfaceEdge,
+    ArrangementEdgeView, ContainmentEdgeView, Graph, RelationClaim, RelationRef, RelationTerm,
+    RelationView, SemanticEdgeView, SurfaceEdge,
 };
 use crate::workspace::{self, ids};
 use mere::model::edge_payload::EdgePayload;
@@ -129,71 +129,24 @@ impl Graph {
     }
 
     pub fn projected_relations(&self) -> impl Iterator<Item = (RelationKey, RelationView)> + '_ {
-        let surfaces = self.inner.inner().edge_references().flat_map(|edge| {
-            let key = RelationKey::Surface(edge.id());
-            surface_rows(edge.source(), edge.target(), edge.weight())
-                .into_iter()
-                .map(move |row| (key, row))
-        });
-        let resources = self
-            .resource_relations()
-            .flat_map(|(key, from, to, payload)| {
-                let sources = self.surface_ids_showing_resource(from);
-                let targets = self.surface_ids_showing_resource(to);
-                let mut rows = Vec::new();
-                for source in sources {
-                    let Some(source) = self.get_node_key_by_id(source) else {
-                        continue;
-                    };
-                    for target in &targets {
-                        let Some(target) = self.get_node_key_by_id(*target) else {
-                            continue;
-                        };
-                        rows.extend(
-                            relation_rows(source, target, payload, false)
-                                .into_iter()
-                                .map(|row| (RelationKey::Resource(key), row)),
-                        );
-                    }
-                }
-                rows
-            });
-        surfaces.chain(resources)
+        self.projected_links().flat_map(|(key, from, to, relation)| {
+            let rows = match relation {
+                RelationRef::Surface(edge) => surface_rows(from, to, edge),
+                RelationRef::Resource(payload) => relation_rows(from, to, payload, false),
+            };
+            rows.into_iter().map(move |row| (key, row))
+        })
     }
 
     pub fn projected_assertions(
         &self,
     ) -> impl Iterator<Item = (RelationKey, NodeKey, NodeKey, &super::SemanticStatement)> + '_ {
-        let surfaces = self.inner.inner().edge_references().flat_map(|edge| {
-            let (key, from, to) = (
-                RelationKey::Surface(edge.id()),
-                edge.source(),
-                edge.target(),
-            );
-            edge.weight()
+        self.projected_links().flat_map(|(key, from, to, relation)| {
+            relation
+                .payload()
                 .held_assertions()
-                .map(move |record| (key, from, to, record))
-        });
-        let resources =
-            self.resource_relations()
-                .flat_map(|(key, from, to, payload)| {
-                    let mut rows = Vec::new();
-                    for source in self.surface_ids_showing_resource(from) {
-                        let Some(source) = self.get_node_key_by_id(source) else {
-                            continue;
-                        };
-                        for target in self.surface_ids_showing_resource(to) {
-                            let Some(target) = self.get_node_key_by_id(target) else {
-                                continue;
-                            };
-                            rows.extend(payload.held_assertions().map(|record| {
-                                (RelationKey::Resource(key), source, target, record)
-                            }));
-                        }
-                    }
-                    rows
-                });
-        surfaces.chain(resources)
+                .map(move |held| (key, from, to, held))
+        })
     }
 
     pub fn outgoing_relations(&self, key: NodeKey) -> impl Iterator<Item = RelationView> + '_ {

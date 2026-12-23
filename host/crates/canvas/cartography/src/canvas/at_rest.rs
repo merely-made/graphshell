@@ -41,6 +41,11 @@ impl AtRest {
         self.armed = true;
     }
 
+    pub(crate) fn held(&self) -> Vec<NodeKey> {
+        let gliding = self.glide.iter().map(|(key, _, _)| *key);
+        gliding.chain(self.parked.iter().copied()).collect()
+    }
+
     pub(crate) fn parked_count(&self) -> usize {
         self.parked.len()
     }

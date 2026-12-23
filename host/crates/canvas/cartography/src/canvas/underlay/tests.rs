@@ -49,98 +49,6 @@ fn empty_graph_projects_empty() {
 }
 
 #[test]
-fn demoted_underlay_draws_only_the_off_screen_nodes() {
-    let mut g = Graph::new();
-    let a = node(&mut g, 1, 0.0, 0.0);
-    let b = node(&mut g, 2, 100.0, 0.0);
-    let _ = g.assert_relation(a, b, hyperlink());
-
-    let full = canvas_paint_list_demoted(
-        &g,
-        |k| {
-            Some(if k == a {
-                PortablePoint::new(0.0, 0.0)
-            } else {
-                PortablePoint::new(100.0, 0.0)
-            })
-        },
-        |_| true,
-        |_| true,
-        DeviceIntSize::new(200, 200),
-        Camera::default(),
-        &ScenePaintStyle::default(),
-        0,
-    );
-    assert_eq!(
-        draw_rect_count(&full),
-        2,
-        "both nodes drawn when all demoted"
-    );
-
-    let one = canvas_paint_list_demoted(
-        &g,
-        |k| {
-            Some(if k == a {
-                PortablePoint::new(0.0, 0.0)
-            } else {
-                PortablePoint::new(100.0, 0.0)
-            })
-        },
-        |k| k == a,
-        |_| true,
-        DeviceIntSize::new(200, 200),
-        Camera::default(),
-        &ScenePaintStyle::default(),
-        0,
-    );
-    assert_eq!(
-        draw_rect_count(&one),
-        1,
-        "only the demoted node draws a rect"
-    );
-    let strokes = one
-        .commands()
-        .iter()
-        .filter(|c| matches!(c, PaintCmd::DrawStroke(_)))
-        .count();
-    assert_eq!(strokes, 1, "the edge to the on-screen node still draws");
-}
-
-#[test]
-fn edge_visibility_predicate_hides_relations() {
-    let mut g = Graph::new();
-    let a = node(&mut g, 1, 0.0, 0.0);
-    let b = node(&mut g, 2, 100.0, 0.0);
-    let _ = g.assert_relation(a, b, hyperlink());
-
-    let strokes = |edge_visible: fn(&RelationView) -> bool| {
-        canvas_paint_list_demoted(
-            &g,
-            |k| {
-                Some(if k == a {
-                    PortablePoint::new(0.0, 0.0)
-                } else {
-                    PortablePoint::new(100.0, 0.0)
-                })
-            },
-            |_| true,
-            edge_visible,
-            DeviceIntSize::new(200, 200),
-            Camera::default(),
-            &ScenePaintStyle::default(),
-            0,
-        )
-        .commands()
-        .iter()
-        .filter(|c| matches!(c, PaintCmd::DrawStroke(_)))
-        .count()
-    };
-
-    assert_eq!(strokes(|_| true), 1, "the edge draws when visible");
-    assert_eq!(strokes(|_| false), 0, "hiding the relation drops the edge");
-}
-
-#[test]
 fn projection_from_positions_places_live_nodes_and_parks_the_rest() {
     let mut g = Graph::new();
     let a = node(&mut g, 1, 10.0, 20.0);
@@ -209,61 +117,6 @@ fn canvas_paint_list_composes_nodes_and_a_visual_overlay() {
 }
 
 #[test]
-fn identity_arrangement_projects_byte_identically_to_the_whole_graph() {
-    let mut g = Graph::new();
-    let a = node(&mut g, 1, 10.0, 20.0);
-    let b = node(&mut g, 2, 30.0, 40.0);
-    let c = node(&mut g, 3, 50.0, 60.0);
-    let _ = g.assert_relation(a, b, hyperlink());
-    let _ = g.assert_relation(b, c, hyperlink());
-
-    let pos = |k: NodeKey| (k == a).then_some(PortablePoint::new(99.0, 99.0));
-    let via_graph = projection_from_positions(&g, pos);
-    let via_arrangement = projection_from_arrangement(&g, &identity_arrangement(&g), pos);
-
-    let tuples = |p: &Projection| {
-        p.nodes
-            .iter()
-            .map(|n| (n.node, n.position))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        tuples(&via_arrangement),
-        tuples(&via_graph),
-        "same nodes + positions, in the same (graph) order"
-    );
-    assert_eq!(
-        via_arrangement.edges.len(),
-        via_graph.edges.len(),
-        "same edges"
-    );
-    assert_eq!(
-        via_arrangement.content_bounds.min_x(),
-        via_graph.content_bounds.min_x()
-    );
-    assert_eq!(
-        via_arrangement.content_bounds.max_y(),
-        via_graph.content_bounds.max_y()
-    );
-}
-
-#[test]
-fn curated_arrangement_projects_only_its_members() {
-    let mut g = Graph::new();
-    let a = node(&mut g, 1, 0.0, 0.0);
-    let _b = node(&mut g, 2, 10.0, 10.0);
-    let c = node(&mut g, 3, 20.0, 20.0);
-    let arr = Arrangement::identity([Uuid::from_u128(1), Uuid::from_u128(3)]);
-    let p = projection_from_arrangement(&g, &arr, |_| None);
-    let keys: HashSet<NodeKey> = p.nodes.iter().map(|n| n.node).collect();
-    assert_eq!(p.nodes.len(), 2, "only the curated members project");
-    assert!(
-        keys.contains(&a) && keys.contains(&c),
-        "members 1 and 3, not 2"
-    );
-}
-
-#[test]
 fn projected_edges_dedup_per_pair_and_weight_by_multiplicity() {
     let mut g = Graph::new();
     let a = node(&mut g, 1, 0.0, 0.0);
@@ -271,7 +124,7 @@ fn projected_edges_dedup_per_pair_and_weight_by_multiplicity() {
     let c = node(&mut g, 3, 2.0, 0.0);
     let _ = g.assert_relation(a, b, hyperlink());
     let _ = g.assert_relation(b, c, hyperlink());
-    let edges = projected_undirected_edges(&g, &|_| true);
+    let edges = projected_undirected_edges(&g);
     assert_eq!(edges.len(), 2, "one edge per connected pair");
     assert!(
         edges.iter().all(|e| (e.weight - 1.0).abs() < 1e-6),
@@ -283,7 +136,7 @@ fn projected_edges_dedup_per_pair_and_weight_by_multiplicity() {
     let y = node(&mut g2, 11, 1.0, 0.0);
     let _ = g2.assert_relation(x, y, hyperlink());
     let _ = g2.assert_relation(y, x, hyperlink());
-    let edges = projected_undirected_edges(&g2, &|_| true);
+    let edges = projected_undirected_edges(&g2);
     assert_eq!(edges.len(), 1, "still one edge for the pair");
     assert!(
         (edges[0].weight - 2.0).abs() < 1e-6,

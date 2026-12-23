@@ -73,7 +73,7 @@ impl Graph {
         if derived {
             self.normalize_derived_membership(key, predicate);
         }
-        self.bump_revision();
+        self.relation_changed(key);
         self.capture_statement_bucket(key);
         Some(key)
     }
@@ -129,7 +129,7 @@ impl Graph {
                 if derived {
                     self.normalize_derived_membership(RelationKey::Surface(edge_key), predicate);
                 }
-                self.bump_revision();
+                self.links_changed([(from, to)]);
                 return Some(RelationKey::Surface(edge_key));
             }
             return None;
@@ -150,7 +150,7 @@ impl Graph {
         if derived {
             self.normalize_derived_membership(RelationKey::Surface(edge_key), predicate);
         }
-        self.bump_revision();
+        self.links_changed([(from, to)]);
         Some(RelationKey::Surface(edge_key))
     }
 

@@ -77,8 +77,8 @@ impl Canvas {
         if self.node_materials.remove(&id).is_some()
             && let Some(key) = self.graph.get_node_key_by_id(id)
         {
-            self.physics
-                .set_node_materials(vec![(key, self.node_material(key))]);
+            let material = self.node_material(key);
+            self.physics.set_node_materials(vec![(key, material)]);
         }
     }
 
@@ -114,14 +114,14 @@ impl Canvas {
     pub fn set_node_size(&mut self, id: uuid::Uuid, size: f32) {
         if self.graph.get_node_key_by_id(id).is_some() {
             self.node_sizes.insert(id, size.clamp(16.0, 160.0));
-            self.resettle_for_size();
+            self.resettle_page(id);
         }
     }
 
     pub fn clear_node_size(&mut self, id: uuid::Uuid) {
         if self.graph.get_node_key_by_id(id).is_some() {
             self.node_sizes.remove(&id);
-            self.resettle_for_size();
+            self.resettle_page(id);
         }
     }
 }

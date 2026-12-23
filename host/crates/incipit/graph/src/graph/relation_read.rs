@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use petgraph::Direction;
-use petgraph::visit::{EdgeRef, IntoEdgeReferences};
+use petgraph::visit::{EdgeRef, IntoEdgeReferences, NodeIndexable};
 use uuid::Uuid;
 
 use super::{EdgePayload, Graph, NodeKey, RelationKey, RelationRef, ResourceEdgeKey};
@@ -48,6 +50,56 @@ impl Graph {
                 &**edge.weight(),
             )
         })
+    }
+
+    pub fn projected_links(
+        &self,
+    ) -> impl Iterator<Item = (RelationKey, NodeKey, NodeKey, RelationRef<'_>)> {
+        let surfaces = self.inner.inner().edge_references().map(|edge| {
+            (
+                RelationKey::Surface(edge.id()),
+                edge.source(),
+                edge.target(),
+                RelationRef::Surface(edge.weight()),
+            )
+        });
+        let shown = Arc::new(self.pages_by_resource());
+        let resources = self
+            .resources
+            .inner()
+            .edge_references()
+            .flat_map(move |edge| {
+                let shown = Arc::clone(&shown);
+                let (from, to) = (edge.source().index(), edge.target().index());
+                let across = shown[to].len();
+                (0..shown[from].len() * across).map(move |at| {
+                    (
+                        RelationKey::Resource(ResourceEdgeKey::from_raw(edge.id())),
+                        shown[from][at / across],
+                        shown[to][at % across],
+                        RelationRef::Resource(edge.weight()),
+                    )
+                })
+            });
+        surfaces
+            .chain(resources)
+            .filter(|(_, _, _, relation)| relation.has_held_topology())
+    }
+
+    fn pages_by_resource(&self) -> Vec<Vec<NodeKey>> {
+        let resources = self.resources.inner();
+        if resources.edge_count() == 0 {
+            return Vec::new();
+        }
+        let mut pages = vec![Vec::new(); resources.node_bound()];
+        for (surface, resource) in self.shown_resources.iter() {
+            if let (Some(page), Some(resource)) =
+                (self.inner.key_of(surface), self.resources.key_of(resource))
+            {
+                pages[resource.index()].push(page);
+            }
+        }
+        pages
     }
 
     pub fn retained_relations_between(
@@ -149,20 +201,13 @@ impl Graph {
                     .node(neighbor)
                     .expect("resource endpoint exists")
                     .id();
-                self.shown_resources
-                    .iter()
-                    .filter_map(move |(surface, resource)| {
-                        (*resource == id)
-                            .then(|| self.get_node_key_by_id(*surface))
-                            .flatten()
-                            .map(|surface| {
-                                (
-                                    surface,
-                                    RelationKey::Resource(ResourceEdgeKey::from_raw(edge.id())),
-                                    RelationRef::Resource(edge.weight()),
-                                )
-                            })
-                    })
+                self.pages_showing(id).into_iter().map(move |surface| {
+                    (
+                        surface,
+                        RelationKey::Resource(ResourceEdgeKey::from_raw(edge.id())),
+                        RelationRef::Resource(edge.weight()),
+                    )
+                })
             });
         direct.chain(lifted)
     }

@@ -72,6 +72,11 @@ impl Canvas {
 
     pub fn set_caption_color(&mut self, color: Option<[u8; 3]>) {
         self.stage_style = crate::canvas::build::stage_style(color);
+        self.caption_color = color;
+    }
+
+    pub(crate) fn caption_ink(&self) -> [u8; 3] {
+        self.caption_color.unwrap_or(super::palette::CAPTION_FG)
     }
 }
 

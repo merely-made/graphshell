@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use euclid::default::{Box2D, Point2D};
 use kernel::graph::{FieldDefinition, FieldExtent, FieldId, NodeKey};
 use scenograph::link::{LinkKey, LinkPairReading, LinkSource, LinkStratum};
 
@@ -141,38 +142,81 @@ impl Canvas {
     }
 
     fn link_geometry(&self) -> (Vec<edge_cells::LinkAppearanceSegment>, Vec<LinkPairReading>) {
-        edge_cells::visible_link_geometry_with_assertion_hides(
-            &self.graph,
-            &self.view,
-            &self.hidden_links,
-            &self.hidden_edges,
-            &self.hidden_assertions,
-            |key| self.node_size(key),
-        )
+        edge_cells::visible_link_geometry(&self.graph, &self.view, self.hides(), |key| {
+            self.node_size(key)
+        })
     }
 
     pub fn visible_link_paths(&self) -> Vec<EvaluatedLinkPath> {
         self.link_path_response_report().paths
     }
 
+    pub(crate) fn held_links(&self) -> Arc<edge_cells::HeldLinks> {
+        self.link_memo
+            .lock()
+            .expect("link appearances")
+            .get(&self.graph, self.hides(), self.hide_edits())
+    }
+
+    pub(crate) fn links_respond(&self) -> bool {
+        self.link_path_response.field_response || self.link_path_response.compatible_attraction
+    }
+
+    #[cfg(test)]
     pub(crate) fn rendered_link_segments(&self) -> Vec<edge_cells::LinkAppearanceSegment> {
-        if !self.link_path_response.field_response && !self.link_path_response.compatible_attraction
-        {
-            let mut memo = self.link_appearance_memo.lock().expect("link appearances");
-            let appearances = memo.get(
-                &self.graph,
-                &self.hidden_links,
-                &self.hidden_edges,
-                &self.hidden_assertions,
-            );
-            let mut segments =
-                edge_cells::place_appearances(appearances, &self.view, |key| self.node_size(key));
-            drop(memo);
-            geometry::attach_resting_paths(self, &mut segments);
+        self.rendered_link_segments_in(None)
+    }
+
+    pub(crate) fn rendered_link_segments_in(
+        &self,
+        region: Option<Box2D<f32>>,
+    ) -> Vec<edge_cells::LinkAppearanceSegment> {
+        self.link_segments(region, |key| self.view.position_of(key))
+    }
+
+    pub(crate) fn placed_link_segments(
+        &self,
+        region: Box2D<f32>,
+    ) -> Vec<edge_cells::LinkAppearanceSegment> {
+        self.link_segments(Some(region), |key| self.places.get(key))
+    }
+
+    fn link_segments(
+        &self,
+        region: Option<Box2D<f32>>,
+        position: impl Fn(NodeKey) -> Option<Point2D<f32>>,
+    ) -> Vec<edge_cells::LinkAppearanceSegment> {
+        if self.links_respond() {
+            let (mut segments, readings) = self.link_geometry();
+            evaluate_canvas(self, &mut segments, &readings);
             return segments;
         }
-        let (mut segments, readings) = self.link_geometry();
-        evaluate_canvas(self, &mut segments, &readings);
+        self.attached_links(edge_cells::place_links(
+            self.held_links().iter(),
+            position,
+            region,
+            |key| self.node_size(key),
+        ))
+    }
+
+    pub(crate) fn place_held_links(
+        &self,
+        links: &[edge_cells::HeldLink],
+        region: Box2D<f32>,
+    ) -> Vec<edge_cells::LinkAppearanceSegment> {
+        self.attached_links(edge_cells::place_links(
+            links,
+            |key| self.places.get(key),
+            Some(region),
+            |key| self.node_size(key),
+        ))
+    }
+
+    fn attached_links(
+        &self,
+        mut segments: Vec<edge_cells::LinkAppearanceSegment>,
+    ) -> Vec<edge_cells::LinkAppearanceSegment> {
+        geometry::attach_resting_paths(self, &mut segments);
         segments
     }
 }

@@ -319,23 +319,6 @@ impl Canvas {
         self.channels.bridges_held(self.bridge_metric)
     }
 
-    pub(crate) fn refresh_weighted_edges(&mut self) {
-        let revision = self.graph.structural_input_key();
-        if self
-            .weighted_edges_cache
-            .as_ref()
-            .is_none_or(|(r, _)| *r != revision)
-        {
-            self.weighted_edges_cache = Some((revision, dedup_edges_weighted(&self.graph)));
-            self.weighted_edges_rebuilds += 1;
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn weighted_edges_rebuilds(&self) -> u64 {
-        self.weighted_edges_rebuilds
-    }
-
     pub fn set_cluster_by_affinity(&mut self, on: bool) {
         self.cluster_by_affinity = on;
     }

@@ -4,13 +4,13 @@ use scenograph::link::{LinkKey, LinkMarks, LinkStratum};
 
 fn segment(key: NodeKey, stratum: LinkStratum) -> LinkAppearanceSegment {
     LinkAppearanceSegment {
-        appearance: LinkAppearance {
+        appearance: Arc::new(LinkAppearance {
             key: LinkKey::new(stratum, "self", "self"),
             display_from: key,
             display_to: key,
             marks: LinkMarks::default(),
             strength: 1.0,
-        },
+        }),
         from: Point2D::new(0.0, 0.0),
         to: Point2D::new(0.0, 0.0),
         points: vec![Point2D::new(0.0, 0.0); 2],

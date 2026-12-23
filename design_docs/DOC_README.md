@@ -28,6 +28,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 - [Graphshell applications and the pane workspace](graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md): **in progress, 2026-12-20**. Modular workspace, cheap child identity subject to measurement, source-based views and coordination. Incipit reads and preflights definitions and runs linear workflows. W7–W8 cover pinned installations, linked development, authoring and private draft recovery with Mere. Turnstone is the reference browser.
 
+- [large_maps_plan](graphshell_docs/implementation_strategy/2026-12-23_large_maps_plan.md): **in progress, 2026-12-23**; maps of 10,000 to 100,000 pages: the graph names what changed, the canvas patches what it keeps, a resting map reads no positions, and `gpu-nodes` draws without GPU physics.
 - [virtualized_editor_plan](graphshell_docs/implementation_strategy/2026-07-09_virtualized_editor_plan.md): **partly built**; Knot's editor over Cambium's arrangement and Sprigging's `VirtualWindow`. Editable folds and live editing are open.
 - [appearance_plan](graphshell_docs/implementation_strategy/2026-10-28_appearance_plan.md): **backlog cut 2026-10-28**; Tabard themes and typography.
 - [device_pairing_plan](graphshell_docs/implementation_strategy/2026-10-28_device_pairing_plan.md): **backlog cut 2026-10-28**; pairing by key.

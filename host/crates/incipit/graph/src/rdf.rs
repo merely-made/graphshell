@@ -284,7 +284,7 @@ impl RdfSource for Graph {
             structural.1,
             content.0,
             content.1,
-            0,
+            self.description_input_key().parts().1,
         ])
     }
 

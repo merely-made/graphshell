@@ -22,7 +22,7 @@ mod build;
 mod build_tests;
 mod seiche_bridge;
 use build::{
-    build_pool_dom, cluster_color, dark_scene_style, dedup_edges, dedup_edges_weighted,
+    cluster_color, dark_scene_style, dedup_edges_weighted,
     sample_graph, surface_bg,
 };
 use paint_list_api::ColorF;
@@ -94,10 +94,12 @@ pub mod theme;
 pub use theme::{CanvasRoles, CanvasTheme};
 
 mod area_share;
+mod layout_stats;
 #[cfg(feature = "meaning")]
 pub mod canvas_search;
 mod coupling_trace;
 mod edge_cells;
+mod hides;
 #[cfg(feature = "meaning")]
 pub mod field_bridge;
 mod fields;
@@ -157,12 +159,18 @@ pub mod composition;
 mod dynamics_inspection;
 mod dynamics_record;
 pub mod node_billboard;
+mod node_looks;
+mod node_places;
 mod node_tier;
-pub use node_tier::{DEFAULT_MAX_DOM_GNODES, DOM_MIN_SIDE_PX, NodeTierStats};
-#[cfg(feature = "gpu")]
+pub use node_tier::{
+    DEFAULT_MAX_DOM_GNODES, DEFAULT_MIN_DOM_SIDE_PX, DEFAULT_MIN_FACE_SIDE_PX, NodeTierStats,
+};
+#[cfg(feature = "gpu-nodes")]
 pub use node_tier::{GpuNodeDevice, GpuNodeTarget, gpu_node_device_for};
 mod node_presentation;
 mod projection_marks;
+mod tracked;
+use tracked::Tracked;
 pub mod relationship_topology;
 pub use dynamics_inspection::{
     DynamicsInspection, DynamicsSubject, DynamicsTarget, DynamicsTopologyMode,
@@ -232,6 +240,7 @@ const ZOOM_STEP: f32 = 1.15;
 const PAN_DECAY: f32 = 0.85;
 const FOLLOW_EASE_SECONDS: f32 = 0.25;
 const MIN_ZOOM: f32 = 0.1;
+const SMALLEST_ZOOM: f32 = 0.001;
 const MAX_ZOOM: f32 = 8.0;
 const CLICK_SLOP: f32 = 4.0;
 const ORBIT_YAW_PER_PX: f32 = 0.005;
@@ -273,20 +282,25 @@ pub type WithdrawPolicy = Box<dyn Fn(&mere::model::SemanticStatement) -> bool + 
 pub struct Canvas {
     last_translation_error: Option<paint_list_render::TranslationError>,
     graph: Graph,
+    reconciled: Option<kernel::graph::GraphInputKey>,
+    sizes_sent: bool,
+    laws_built_from: Option<physics_catalog::LawKey>,
     described_keys: reader::DescribedKeyRegistry,
     cache_memberships: HashMap<NodeKey, (uuid::Uuid, kernel::graph::SurfaceNodeLifetime)>,
     result_owner: Arc<()>,
-    physics: Physics,
+    physics: Tracked<Physics>,
+    stepping: stepping::Stepping,
     #[cfg(feature = "gpu")]
     physics_device: Option<PhysicsDevice>,
     frame_timestamp: Option<std::time::Duration>,
     elapsed_step: Option<ElapsedStepReport>,
     physics_paused: bool,
-    view: LayoutView,
+    view: Tracked<LayoutView>,
     node_document: LiveryDocument<ScriptedDom>,
     gnode_of: HashMap<NodeKey, DomNodeId>,
     stage_node: DomNodeId,
     stage_style: String,
+    caption_color: Option<[u8; 3]>,
     camera: Camera,
     style: ScenePaintStyle,
     backdrop: ColorF,
@@ -313,14 +327,10 @@ pub struct Canvas {
     node_font: Option<Vec<u8>>,
     caption_min_px: Option<f32>,
     caption_scale: f32,
-    identity_arrangement: Option<(
-        (kernel::graph::GraphInputKey, usize),
-        Arc<incipit::forme::Arrangement>,
-    )>,
-    grammar_categories: Option<(
-        (kernel::graph::GraphInputKey, kernel::graph::GraphInputKey),
-        Arc<HashMap<NodeKey, usize>>,
-    )>,
+    looks: node_looks::LookTable,
+    places: node_places::Places,
+    body_scratch: Vec<frame::bodies::ScreenBody>,
+    sites: site_ranks::SiteRanks,
     withdraw_policy: Option<WithdrawPolicy>,
     category_colors: Vec<[u8; 3]>,
     field_drag: Option<fields::FieldDrag>,
@@ -330,20 +340,20 @@ pub struct Canvas {
     selected: HashSet<NodeKey>,
     selected_links: HashSet<LinkKey>,
     selected_link_appearances: HashMap<LinkKey, (NodeKey, NodeKey)>,
-    hidden_edges: HashSet<EdgeCell>,
-    hidden_links: HashSet<LinkKey>,
-    hidden_assertions: HashSet<String>,
+    hidden_edges: Tracked<HashSet<EdgeCell>>,
+    hidden_links: Tracked<HashSet<LinkKey>>,
+    hidden_assertions: Tracked<HashSet<String>>,
     link_path_response: responsive_links::LinkPathResponse,
     occurrence_edges: Option<Vec<(NodeKey, NodeKey)>>,
     physics_view_revision: u64,
     active_field: Option<FieldId>,
     hidden_fields: HashSet<FieldId>,
-    node_states: HashMap<NodeKey, NodeState>,
-    node_shapes: HashMap<NodeKey, NodeShape>,
+    node_states: Tracked<HashMap<NodeKey, NodeState>>,
+    node_shapes: Tracked<HashMap<NodeKey, NodeShape>>,
     node_faces: HashMap<uuid::Uuid, Face>,
     derived_face_palette: DerivedFacePalette,
     derived_face_cache: HashMap<pictograph::FaceKey, (Vec<u8>, face_icon::DecodedIcon)>,
-    node_sizes: HashMap<uuid::Uuid, f32>,
+    node_sizes: Tracked<HashMap<uuid::Uuid, f32>>,
     node_sprites: HashMap<uuid::Uuid, String>,
     node_sprite_hulls: HashMap<uuid::Uuid, Vec<(f32, f32)>>,
     scene_sprite_textures: HashMap<String, (Arc<Vec<u8>>, u32, u32)>,
@@ -360,7 +370,7 @@ pub struct Canvas {
     pub(crate) channels: crate::signals::ChannelRegistry,
     last_strategy_inputs: Option<(String, u64, u64, u64, u32, u32, Option<NodeKey>)>,
     strategy_graph_memo: std::sync::Mutex<Option<strategy_inputs::StrategyGraphMemo>>,
-    link_appearance_memo: std::sync::Mutex<edge_cells::AppearanceMemo>,
+    link_memo: std::sync::Mutex<edge_cells::LinkMemo>,
     strategy_footprint_revision: u64,
     strategy_footprints: HashMap<NodeKey, f32>,
     show_community_rings: bool,
@@ -389,8 +399,7 @@ pub struct Canvas {
     gloss_overlays: Vec<crate::signals::Overlay>,
     gloss_scope_selection: bool,
     gloss_size_by_importance: bool,
-    weighted_edges_cache: Option<(kernel::graph::GraphInputKey, Vec<(NodeKey, NodeKey, u32)>)>,
-    weighted_edges_rebuilds: u64,
+    weighted_edges: std::cell::RefCell<gloss::WeightedEdges>,
     height_by_degree: bool,
     marquee: Option<(f32, f32)>,
     empty_press: Option<EmptyPress>,
@@ -405,11 +414,11 @@ pub struct Canvas {
     strategy_positions: Option<Vec<(NodeKey, PortablePoint)>>,
     paused_positions: Option<Vec<(NodeKey, PortablePoint)>>,
     projection_score: Option<sceno::Score>,
-    projection_representations: HashMap<NodeKey, sceno::Representation>,
-    projection_marks: HashMap<NodeKey, scenograph::presentation::NodeMark>,
+    projection_representations: Tracked<HashMap<NodeKey, sceno::Representation>>,
+    projection_marks: Tracked<HashMap<NodeKey, scenograph::presentation::NodeMark>>,
     graph_view_epoch: u64,
-    node_rule_representations: HashMap<uuid::Uuid, sceno::Representation>,
-    node_rule_marks: HashMap<uuid::Uuid, scenograph::presentation::NodeMark>,
+    node_rule_representations: Tracked<HashMap<uuid::Uuid, sceno::Representation>>,
+    node_rule_marks: Tracked<HashMap<uuid::Uuid, scenograph::presentation::NodeMark>>,
     roles: roles::ArrangementRoles,
     physics_law: PhysicsLaw,
     physics_overlays: Vec<PhysicsOverlay>,
@@ -460,7 +469,9 @@ pub mod scene_axes;
 mod scene_regions;
 mod scene_state;
 mod selection;
+mod site_ranks;
 mod source_time;
+mod stepping;
 mod strategy;
 mod strategy_inputs;
 mod suggestions;

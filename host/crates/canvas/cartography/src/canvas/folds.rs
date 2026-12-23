@@ -270,9 +270,7 @@ impl Canvas {
 
     fn fold_visible(&self, record: &FoldRecord) -> bool {
         fold_keys(&self.graph, record).is_some_and(|(members, _)| {
-            self.scope
-                .as_ref()
-                .is_none_or(|scope| members.iter().all(|key| scope.contains(key)))
+            members.iter().all(|&key| self.scope_holds(key))
         })
     }
 

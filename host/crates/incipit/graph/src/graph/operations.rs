@@ -1,9 +1,11 @@
+use super::changes::{Change, ChangeLog};
 use super::*;
 
 impl Graph {
     pub fn new() -> Self {
         Self {
-            runtime_input_keys: [GraphInputKey::new_source(); 4],
+            runtime_input_keys: std::array::from_fn(|_| GraphInputKey::new_source()),
+            change_logs: std::array::from_fn(|_| ChangeLog::default().into()),
             inner: periplus::Graph::new(),
             surface_node_lifetimes: HashMap::new(),
             resources: mere::model::ResourceStore::new(),
@@ -88,22 +90,57 @@ impl Graph {
 
     pub(super) fn bump_revision(&mut self) {
         self.revision = self.revision.wrapping_add(1);
+        self.change_logs[0].forget();
         self.runtime_input_keys[0].advance();
     }
 
-    pub(super) fn bump_url_grouping_revision(&mut self) {
+    pub(super) fn structure_changed(&mut self, changes: impl IntoIterator<Item = Change>) {
+        self.revision = self.revision.wrapping_add(1);
+        self.input_changed(0, changes);
+    }
+
+    fn input_changed(&mut self, input: usize, changes: impl IntoIterator<Item = Change>) {
+        let before = self.runtime_input_keys[input].parts().1;
+        self.change_logs[input].record(before, changes);
+        self.runtime_input_keys[input].advance();
+    }
+
+    fn page_input_changed(&mut self, input: usize, page: Option<NodeKey>) {
+        match page {
+            Some(page) => self.input_changed(input, [Change::Page(page)]),
+            None => {
+                self.change_logs[input].forget();
+                self.runtime_input_keys[input].advance();
+            },
+        }
+    }
+
+    pub(super) fn bump_url_grouping_revision(&mut self, page: NodeKey) {
         self.url_grouping_revision = self.url_grouping_revision.wrapping_add(1);
-        self.runtime_input_keys[2].advance();
+        self.page_input_changed(2, Some(page));
     }
 
-    pub(crate) fn bump_content_revision(&mut self) {
+    pub(crate) fn bump_content_revision(&mut self, page: NodeKey) {
         self.content_revision = self.content_revision.wrapping_add(1);
-        self.runtime_input_keys[1].advance();
+        self.page_input_changed(1, Some(page));
     }
 
-    pub(crate) fn bump_visit_revision(&mut self) {
+    pub(crate) fn bump_visit_revision(&mut self, page: Option<NodeKey>) {
         self.visit_revision = self.visit_revision.wrapping_add(1);
-        self.runtime_input_keys[3].advance();
+        self.page_input_changed(3, page);
+    }
+
+    pub(super) fn visits_changed(&mut self, pages: Vec<NodeKey>) {
+        self.visit_revision = self.visit_revision.wrapping_add(1);
+        self.input_changed(3, pages.into_iter().map(Change::Page));
+    }
+
+    pub(super) fn note_description_change(&mut self, page: Option<NodeKey>) {
+        self.page_input_changed(4, page);
+    }
+
+    pub(super) fn descriptions_changed(&mut self, pages: Vec<NodeKey>) {
+        self.input_changed(4, pages.into_iter().map(Change::Page));
     }
 
     const NODE_NAMESPACE: Uuid = Uuid::from_u128(0x6D65_7265_4E4F_4445_6E61_6D65_7370_6163);
@@ -144,13 +181,14 @@ impl Graph {
         if inserted {
             self.set_node_last_visited_at_ms(key, Self::epoch_ms());
             self.add_url_mapping(&url, key);
-            self.bump_revision();
-            self.bump_content_revision();
+            self.structure_changed([Change::Page(key)]);
+            self.bump_content_revision(key);
         }
         (key, inserted)
     }
 
     pub(crate) fn remove_node(&mut self, key: NodeKey) -> bool {
+        let pairs = self.pairs_of(key);
         if let Some(node) = self.inner.remove(key) {
             for address in &node.addresses {
                 self.remove_url_mapping(address.as_url_str(), key);
@@ -175,8 +213,9 @@ impl Graph {
                 }
                 records.retain(|record| !record.memberships.is_empty());
             }
-            self.bump_revision();
-            self.bump_content_revision();
+            let gone = pairs.into_iter().map(|(a, b)| Change::Pair(a, b));
+            self.structure_changed(gone.chain([Change::Page(key)]));
+            self.bump_content_revision(key);
             true
         } else {
             false
@@ -200,10 +239,10 @@ impl Graph {
         self.remove_url_mapping(&old_url, key);
         self.add_url_mapping(&new_url, key);
         if site_group_changed {
-            self.bump_url_grouping_revision();
+            self.bump_url_grouping_revision(key);
         }
         if url_changed {
-            self.bump_content_revision();
+            self.bump_content_revision(key);
         }
         Some(old_url)
     }

@@ -80,7 +80,7 @@ impl Graph {
                     basis: Default::default(),
                 });
         if outcome.changed {
-            self.bump_revision();
+            self.links_changed([(from_key, to_key)]);
             self.capture_semantic_pair(from_key, to_key);
         }
         Some(RelationKey::Surface(edge_key))
@@ -132,7 +132,7 @@ impl Graph {
                         basis: Default::default(),
                     });
             if outcome.changed {
-                self.bump_revision();
+                self.links_changed([(from, to)]);
                 self.capture_semantic_pair(from, to);
             }
             return Some(RelationKey::Surface(edge_key));

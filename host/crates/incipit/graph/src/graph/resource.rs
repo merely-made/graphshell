@@ -1,3 +1,4 @@
+use super::changes::Change;
 use super::{Graph, NodeKey};
 use crate::persistence::{PersistedEdge, PersistedResourceRecord};
 use mere::model::ResourceDelta;
@@ -64,11 +65,12 @@ impl Graph {
                 return None;
             }
             let delta = self.resources.remove_record(id)?;
-            self.bump_revision();
+            self.structure_changed([]);
             return Some(delta);
         };
         let delta = self.resources.put_record(id, record)?;
-        self.bump_revision();
+        let shown = self.pages_showing(id).into_iter().map(Change::Page);
+        self.structure_changed(shown.collect::<Vec<_>>());
         Some(delta)
     }
 
@@ -77,14 +79,15 @@ impl Graph {
     }
 
     pub(crate) fn set_shown_resource(&mut self, surface: Uuid, resource: Option<Uuid>) -> bool {
-        if self.inner.key_of(&surface).is_none()
-            || resource.is_some_and(|id| self.resource(id).is_none())
+        let Some(page) = self.inner.key_of(&surface) else {
+            return false;
+        };
+        if resource.is_some_and(|id| self.resource(id).is_none())
+            || self.shown_resources.get(&surface).copied() == resource
         {
             return false;
         }
-        if self.shown_resources.get(&surface).copied() == resource {
-            return false;
-        }
+        let mut pairs = self.pairs_of(page);
         let previous = if let Some(resource) = resource {
             if !self.resource_surfaces.contains_key(&resource) {
                 let surfaces = std::collections::BTreeSet::from([surface]);
@@ -100,7 +103,9 @@ impl Graph {
         if let Some(previous) = previous {
             self.unlink_shown_surface(previous, surface);
         }
-        self.bump_revision();
+        pairs.extend(self.pairs_of(page));
+        let links = pairs.into_iter().map(|(a, b)| Change::Pair(a, b));
+        self.structure_changed(links.chain([Change::Page(page)]));
         true
     }
 
@@ -168,7 +173,7 @@ impl Graph {
             .map(super::snapshot::payload_from_persisted)
             .collect();
         let delta = self.resources.replace_edges(from, to, payloads)?;
-        self.bump_revision();
+        self.links_changed(self.pairs_showing(from, to));
         Some(delta)
     }
 }

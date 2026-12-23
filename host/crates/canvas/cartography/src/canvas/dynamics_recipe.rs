@@ -67,7 +67,7 @@ impl Progress {
         canvas: &mut Canvas,
         spec: &DynamicsSpec,
     ) -> Result<(), BindError> {
-        if !matches!(canvas.physics, seiche::Physics::Inline(_)) {
+        if !matches!(*canvas.physics, seiche::Physics::Inline(_)) {
             return Err(refused(
                 "settle.inputs",
                 "fixed-step execution requires an inline controller",
