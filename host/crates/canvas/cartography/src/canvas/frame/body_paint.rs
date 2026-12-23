@@ -25,7 +25,7 @@ fn ink(rgb: [u8; 3], alpha: f32) -> ColorF {
     ColorF::new(r, g, b, alpha)
 }
 
-fn silhouette(shape: NodeShape, rect: LayoutRect, radius: f32) -> PathData {
+pub(super) fn silhouette(shape: NodeShape, rect: LayoutRect, radius: f32) -> PathData {
     let (min, max) = (rect.min, rect.max);
     if let Some(outline) = shape.outline() {
         let (cx, cy) = ((min.x + max.x) * 0.5, (min.y + max.y) * 0.5);

@@ -59,14 +59,22 @@ impl Canvas {
         }
     }
 
+    pub(crate) fn toggle_selected(&mut self, key: NodeKey) {
+        if self.selected.remove(&key) {
+            return;
+        }
+        if self.selected.len() < 2 {
+            self.first_selected = Some(self.selected.iter().next().copied().unwrap_or(key));
+        }
+        self.selected.insert(key);
+    }
+
     pub fn toggle_select_member(&mut self, member: uuid::Uuid) -> bool {
         let Some(key) = self.graph.get_node_key_by_id(member) else {
             return false;
         };
         self.sync_attention();
-        if !self.selected.remove(&key) {
-            self.selected.insert(key);
-        }
+        self.toggle_selected(key);
         self.selected_links.clear();
         self.selected_link_appearances.clear();
         true

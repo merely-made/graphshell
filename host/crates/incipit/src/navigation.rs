@@ -1,4 +1,5 @@
 pub mod browser;
+pub mod routes;
 
 use kernel::graph::{Graph, RelationTerm};
 use kernel::workspace::ids as ws;
@@ -113,7 +114,7 @@ pub fn relationships<G: Copy + Eq + std::hash::Hash>(
     rows
 }
 
-fn relationship_label(kind: &RelationTerm, incoming: bool) -> String {
+pub fn relationship_label(kind: &RelationTerm, incoming: bool) -> String {
     let id = if kind.is_traversal() {
         Some(ws::REL_TRAVERSAL)
     } else {

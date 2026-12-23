@@ -20,10 +20,11 @@ pub(crate) mod marks {
     pub const HOVERED: u16 = 1 << 7;
     pub const LABELLED: u16 = 1 << 8;
     pub const SEATED: u16 = 1 << 9;
+    pub const ROUTE: u16 = 1 << 10;
 
     pub const FORWARD: u16 = SELECTED | KEPT;
     pub const LOUD: u16 = FORWARD | HOVERED;
-    pub const FIRST: u16 = SELECTED | PINNED | KEPT | HOVERED;
+    pub const FIRST: u16 = SELECTED | PINNED | KEPT | HOVERED | ROUTE;
 
     pub fn attention(marks: u16) -> Attention {
         if marks & FORWARD != 0 {
@@ -365,6 +366,7 @@ impl Canvas {
     }
 
     fn refresh_marks(&mut self) {
+        let route = self.route_keys();
         let Self {
             looks,
             graph,
@@ -376,6 +378,9 @@ impl Canvas {
             ..
         } = self;
         looks.clear_marks();
+        for key in route {
+            looks.mark(key, marks::ROUTE);
+        }
         let book = grammar.attention_book();
         for &key in selected.iter() {
             looks.mark(key, marks::SELECTED);

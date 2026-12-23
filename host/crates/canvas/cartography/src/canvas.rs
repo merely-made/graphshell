@@ -125,6 +125,7 @@ pub mod scene_host;
 pub use folds::FoldBadge;
 mod face_icon;
 mod frame;
+pub use frame::RouteEmphasis;
 mod frame_profile;
 pub use frame_profile::CanvasFrameProfile;
 pub use seiche::{
@@ -337,7 +338,9 @@ pub struct Canvas {
     forme_region: Option<FormeRegion>,
     forme_guides: Option<(uuid::Uuid, bool)>,
     forme_held: HashSet<NodeKey>,
+    route: Option<RouteEmphasis>,
     selected: HashSet<NodeKey>,
+    first_selected: Option<NodeKey>,
     selected_links: HashSet<LinkKey>,
     selected_link_appearances: HashMap<LinkKey, (NodeKey, NodeKey)>,
     hidden_edges: Tracked<HashSet<EdgeCell>>,

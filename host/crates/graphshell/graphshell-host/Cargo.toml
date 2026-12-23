@@ -76,6 +76,8 @@ link-inspection = [
     "dep:cambium",
     "dep:cartography",
     "cartography/canvas",
+    "dep:incipit",
+    "incipit/graph",
     "dep:kernel",
     "dep:mere",
     "dep:scenograph",

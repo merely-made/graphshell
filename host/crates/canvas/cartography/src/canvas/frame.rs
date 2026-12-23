@@ -385,6 +385,9 @@ pub(crate) mod body_paint;
 mod gnode;
 #[path = "frame/pin_mark.rs"]
 mod pin_mark;
+#[path = "frame/route_mark.rs"]
+mod route_mark;
+pub use route_mark::RouteEmphasis;
 #[path = "frame/labels.rs"]
 pub(crate) mod labels;
 #[path = "frame/render_loop.rs"]

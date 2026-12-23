@@ -244,9 +244,7 @@ impl Canvas {
                         self.mosaic_drop(d.node);
                     } else if self.shift {
                         self.sync_attention();
-                        if !self.selected.remove(&d.node) {
-                            self.selected.insert(d.node);
-                        }
+                        self.toggle_selected(d.node);
                         self.selected_links.clear();
                         self.selected_link_appearances.clear();
                     } else {

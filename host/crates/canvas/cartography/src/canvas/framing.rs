@@ -19,6 +19,23 @@ impl Canvas {
         self.frame_points(self.framing_points(true))
     }
 
+    pub fn fit_route(&mut self) -> bool {
+        let folds = self.fold_projections();
+        let points = self
+            .route_keys()
+            .into_iter()
+            .filter(|key| self.scope_holds(*key))
+            .filter_map(|key| match folds.iter().find(|fold| fold.hides(key)) {
+                Some(fold) => fold
+                    .stand_in
+                    .and_then(|key| self.world_position_of(key))
+                    .or_else(|| fold.summary_center(|key| self.world_position_of(key))),
+                None => self.world_position_of(key),
+            })
+            .collect();
+        self.frame_points(points)
+    }
+
     pub fn can_fit_selection(&self) -> bool {
         self.selected.iter().any(|&key| {
             self.node_in_scope(key)

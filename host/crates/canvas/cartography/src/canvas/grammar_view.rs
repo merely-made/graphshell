@@ -56,7 +56,7 @@ impl Canvas {
     pub(crate) fn grammar_labels(&self, marked: u16) -> bool {
         !self.graph_grammar
             || self.grammar_labels_at_rest
-            || marked & (marks::LOUD | marks::NEAR | marks::RETAINED) != 0
+            || marked & (marks::LOUD | marks::NEAR | marks::RETAINED | marks::ROUTE) != 0
     }
 
     pub(crate) fn grammar_class(&self, marked: u16, category: u32) -> String {

@@ -204,6 +204,7 @@ impl Canvas {
 
         let stem_cmds = self.height_stem_cmds(&bodies);
         let pin_cmds = self.pin_mark_cmds(&bodies);
+        let route_cmds = self.route_cmds(&folds);
 
         let marquee_cmds = self
             .marquee
@@ -261,6 +262,9 @@ impl Canvas {
             layers.push(CompositeLayer::commands_only(&fluid_cmds));
         }
         layers.push(CompositeLayer::commands_only(&underlay_commands));
+        if !route_cmds.is_empty() {
+            layers.push(CompositeLayer::commands_only(&route_cmds));
+        }
         if !tier_cmds.is_empty() {
             layers.push(CompositeLayer::commands_only(&tier_cmds));
         }
