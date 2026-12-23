@@ -4,7 +4,7 @@ pub use contributes::{Contribution, ContributionKind};
 pub mod lua_pack;
 pub use lua_pack::{
     AdmissionLevel, AdmittedPack, LUA_PACK_ABI, LUA_PACK_MANIFEST, PackLifecycleError, PackRefusal,
-    portable,
+    admit as admit_lua_pack, portable,
 };
 
 pub mod pack_content;
