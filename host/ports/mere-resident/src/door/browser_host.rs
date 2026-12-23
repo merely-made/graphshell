@@ -12,7 +12,7 @@ use crate::door::identity_endpoint::IdentityEndpoint;
 use crate::door::local_session::{
     DoorIdentity, LocalSession, admit_local_client, identity_endpoint_for,
 };
-use crate::door::{link_unlocks, page_reads};
+use crate::door::{clip_signing, link_unlocks, page_reads};
 use crate::door::resident_identity::ResidentIdentity;
 use armillary::tasks::spawn_tracked_with_handle;
 use ostiary::route::ResidentEndpointRoute;
@@ -272,6 +272,10 @@ where
             },
             BrowserMessage::UnlockLink { id, lock } => {
                 let answer = link_unlocks::answer(Arc::clone(&personae), id, lock).await;
+                write_native_message_async(writer, &answer).await?;
+            },
+            BrowserMessage::SignClip { id, clip } => {
+                let answer = clip_signing::answer(Arc::clone(&personae), id, clip, now_ms()).await;
                 write_native_message_async(writer, &answer).await?;
             },
             BrowserMessage::Connect { .. } => {

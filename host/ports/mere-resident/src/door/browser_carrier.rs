@@ -14,6 +14,7 @@ use notochord::{
 };
 use page_load::wire::ReadRequest;
 use personae::IdentityProvider;
+use site_model::clip::ClipPayloadV1;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
@@ -153,6 +154,10 @@ pub enum BrowserMessage {
         id: u64,
         lock: String,
     },
+    SignClip {
+        id: u64,
+        clip: ClipPayloadV1,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,6 +199,15 @@ pub enum BrowserHostMessage {
         key: String,
     },
     LinkLocked {
+        id: u64,
+        problem: String,
+    },
+    SignedClip {
+        id: u64,
+        address: String,
+        file: String,
+    },
+    ClipUnsigned {
         id: u64,
         problem: String,
     },
