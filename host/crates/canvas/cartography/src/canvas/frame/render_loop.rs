@@ -204,7 +204,7 @@ impl Canvas {
 
         let stem_cmds = self.height_stem_cmds(&bodies);
         let pin_cmds = self.pin_mark_cmds(&bodies);
-        let route_cmds = self.route_cmds(&folds);
+        let route_cmds = self.route_cmds(&folds, &bodies);
 
         let marquee_cmds = self
             .marquee

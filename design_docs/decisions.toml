@@ -2476,7 +2476,7 @@ plans = ["script-identity"]
 title = "The shared server's plan and home are Graphshell (Mark, 2026-12-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-12-23_shared_mcp_server_plan.md"
 summary = "The MCP server is a shared native library in Graphshell's host workspace; Turnstone keeps the reference host and whatever launch policy is its own."
-draws_on = ["mere:capability-door D27", "distillery:station-agent D16"]
+draws_on = ["distillery:station-agent D16", "mere:capability-door D27"]
 amends = ["mere:engine-split D23", "mere:engine-split D82"]
 
 [decisions."table-projection D1"]

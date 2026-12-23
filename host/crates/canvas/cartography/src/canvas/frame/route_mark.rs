@@ -7,7 +7,9 @@ use super::super::fold_projection::FOLD_SUMMARY_RADIUS;
 use super::super::node_billboard::{NodeBillboard, Projector};
 use super::super::node_looks::marks;
 use super::super::palette;
+use super::bodies::ScreenBody;
 use super::body_paint::silhouette;
+use super::labels;
 use super::*;
 
 const LINE: f32 = 4.0;
@@ -15,6 +17,7 @@ const CASING: f32 = 9.0;
 const HALO: f32 = 5.0;
 const ARROW: f32 = 15.0;
 const INK: [u8; 3] = [12, 16, 24];
+const PLATE: f32 = 0.85;
 
 /// Pages in reading order. Each neighbouring pair is a step.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -136,6 +139,27 @@ fn at_length(points: &[Point2D<f32>], mut along: f32) -> Option<(Point2D<f32>, (
     None
 }
 
+/// Whether a straight step passes through a box.
+fn crosses(area: &euclid::default::Box2D<f32>, from: Point2D<f32>, to: Point2D<f32>) -> bool {
+    let (mut enter, mut leave) = (0.0_f32, 1.0_f32);
+    for (start, end, min, max) in [
+        (from.x, to.x, area.min.x, area.max.x),
+        (from.y, to.y, area.min.y, area.max.y),
+    ] {
+        let run = end - start;
+        if run.abs() <= f32::EPSILON {
+            if start < min || start > max {
+                return false;
+            }
+            continue;
+        }
+        let (a, b) = ((min - start) / run, (max - start) / run);
+        enter = enter.max(a.min(b));
+        leave = leave.min(a.max(b));
+    }
+    enter <= leave
+}
+
 fn arrow(points: &[Point2D<f32>], from: Seat, to: Seat) -> Option<[Point2D<f32>; 3]> {
     let whole: f32 = points.windows(2).map(|p| (p[1] - p[0]).length()).sum();
     let open = whole - from.radius() - to.radius() - 2.0 * HALO;
@@ -220,7 +244,39 @@ impl Canvas {
         Some((key, seat))
     }
 
-    pub(super) fn route_cmds(&self, folds: &[FoldProjection]) -> Vec<PaintCmd> {
+    /// The Map's own colour behind each caption the route runs under.
+    fn caption_plates(&self, lines: &[Vec<Point2D<f32>>], bodies: &[ScreenBody]) -> Vec<PaintCmd> {
+        let scale = labels::caption_scale(self.camera.zoom, self.caption_min_px);
+        let mut color = self.backdrop;
+        color.a = PLATE;
+        bodies
+            .iter()
+            .filter(|body| body.has(marks::LABELLED))
+            .filter_map(|body| {
+                let label = labels::caption_text(&self.graph.node_display_label(body.key));
+                let rect = labels::caption_rect(body.body, label.chars().count(), scale);
+                let near = rect.inflate(CASING * 0.5, CASING * 0.5);
+                lines
+                    .iter()
+                    .flat_map(|line| line.windows(2))
+                    .any(|step| crosses(&near, step[0], step[1]))
+                    .then(|| {
+                        let min = LayoutPoint::new(rect.min.x, rect.min.y);
+                        let rect = LayoutRect::new(min, LayoutPoint::new(rect.max.x, rect.max.y));
+                        PaintCmd::DrawRect(RectItem {
+                            placement: CommonPlacement::new(rect),
+                            color,
+                        })
+                    })
+            })
+            .collect()
+    }
+
+    pub(super) fn route_cmds(
+        &self,
+        folds: &[FoldProjection],
+        bodies: &[ScreenBody],
+    ) -> Vec<PaintCmd> {
         let Some(route) = &self.route else {
             return Vec::new();
         };
@@ -292,6 +348,7 @@ impl Canvas {
                 ));
             }
         }
+        cmds.extend(self.caption_plates(&lines, bodies));
         for tip in &arrows {
             for (color, stroke) in [(INK, Some((INK, CASING - LINE))), (light, None)] {
                 cmds.push(draw(polyline(tip, true), bounds(tip), Some(color), stroke));

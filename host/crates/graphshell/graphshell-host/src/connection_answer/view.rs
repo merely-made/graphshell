@@ -26,7 +26,7 @@ pub enum ConnectionCommand {
 }
 
 const TEXT_BUTTON: &str =
-    "text-decoration:underline;cursor:pointer;font-weight:600;overflow-wrap:anywhere;";
+    "border-bottom:1px solid currentColor;cursor:pointer;font-weight:600;overflow-wrap:anywhere;";
 
 /// The question or its answer. `take_focus` is for the build that first shows it.
 pub fn connection_panel<State, Action, OA>(

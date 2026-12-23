@@ -1,7 +1,7 @@
 use super::*;
-use kernel::graph::{Graph, RelationClaim};
 use kernel::graph::apply::assert_relation;
 use kernel::graph::fixtures::GraphFixtures;
+use kernel::graph::{Graph, RelationClaim};
 use mere::profile::core::ids;
 
 fn row() -> (Canvas, [NodeKey; 3], [Uuid; 3]) {
@@ -38,7 +38,7 @@ fn drawn(canvas: &mut Canvas) -> Vec<PathItem> {
     canvas.refresh_looks();
     let folds = canvas.fold_projections();
     canvas
-        .route_cmds(&folds)
+        .route_cmds(&folds, &[])
         .into_iter()
         .map(|cmd| match cmd {
             PaintCmd::DrawPath(item) => item,
@@ -107,6 +107,35 @@ fn a_route_changes_only_what_is_drawn() {
         keys.iter()
             .all(|key| canvas.looks.marks(*key) & marks::ROUTE != 0)
     );
+}
+
+/// How many captions the route clears a space behind.
+fn plates(canvas: &mut Canvas) -> usize {
+    canvas.refresh_looks();
+    let folds = canvas.fold_projections();
+    let mut bodies = canvas.screen_bodies((900, 600), |_| true);
+    canvas.label_bodies(&mut bodies);
+    let cmds = canvas.route_cmds(&folds, &bodies);
+    cmds.iter()
+        .filter(|cmd| matches!(cmd, PaintCmd::DrawRect(_)))
+        .count()
+}
+
+#[test]
+fn a_caption_the_route_runs_under_stays_readable() {
+    let (mut canvas, keys, [a, b, c]) = row();
+    canvas.set_route(route(&[a, b, c]));
+    assert_eq!(
+        plates(&mut canvas),
+        0,
+        "a level route is clear of the captions"
+    );
+    for (key, y) in keys.iter().zip([-200.0, 0.0, 200.0]) {
+        canvas.view.set_position(*key, Point2D::new(0.0, y));
+    }
+    assert_eq!(plates(&mut canvas), 2, "going down it runs under two");
+    canvas.set_route(None);
+    assert_eq!(plates(&mut canvas), 0);
 }
 
 #[test]
