@@ -66,7 +66,7 @@ fn shown_joins_cost_zero_and_hidden_resources_carry_relation_hops() {
         assert!(graph.set_resource_edges_between(from, to, &records));
     }
     assert!(graph.append_traversal(c, d, NavigationTrigger::LinkClick, Some(19)));
-    let before = graph.to_snapshot();
+    let before = graph.to_snapshot_at(0);
     let revision = graph.revision();
     let [a_id, alias_id, c_id, d_id, isolated_id] = ids;
     let semantic = [mere::model::RelationSelector::family(
@@ -112,7 +112,7 @@ fn shown_joins_cost_zero_and_hidden_resources_carry_relation_hops() {
     assert!(graph.component_members(Uuid::nil(), &[]).is_empty());
     assert_eq!(graph.resource_relations().count(), 4);
     assert_eq!(
-        serde_json::to_value(graph.to_snapshot()).unwrap(),
+        serde_json::to_value(graph.to_snapshot_at(0)).unwrap(),
         serde_json::to_value(before).unwrap(),
         "walking retains all stored assertions"
     );
