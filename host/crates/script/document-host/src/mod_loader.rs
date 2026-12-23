@@ -1,5 +1,7 @@
 pub mod loader;
 
+pub use ::registry::diagnostics::{DiagnosticSender, EmissionLoss};
+
 pub use loader::{
     AdmissionLevel, AdmittedPack, Contribution, ContributionKind, Descriptor, EMPTY_CONFIG, Grants, LUA_PACK_ABI,
     LUA_PACK_MANIFEST, LuaPackRuntime, ModActivationError, ModCapability, ModDependencyError,

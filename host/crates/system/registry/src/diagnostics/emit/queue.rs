@@ -70,6 +70,22 @@ pub struct EmissionLoss {
     pub evicted: u64,
     pub discarded_on_disconnect: u64,
 }
+impl EmissionLoss {
+    pub fn record(&mut self, reason: EmissionRejection) {
+        let count = match reason {
+            EmissionRejection::NoSink => &mut self.no_sink,
+            EmissionRejection::Disabled => &mut self.disabled,
+            EmissionRejection::Full => &mut self.full,
+            EmissionRejection::Oversized => &mut self.oversized,
+            EmissionRejection::AccountingOverflow => &mut self.accounting_overflow,
+            EmissionRejection::Disconnected => &mut self.disconnected,
+            EmissionRejection::Contended => &mut self.contended,
+            EmissionRejection::Poisoned => &mut self.poisoned,
+            EmissionRejection::SequenceExhausted => &mut self.sequence_exhausted,
+        };
+        *count = count.saturating_add(1);
+    }
+}
 pub(super) struct Counters([AtomicU64; 12]);
 impl Counters {
     pub(super) const fn new() -> Self {

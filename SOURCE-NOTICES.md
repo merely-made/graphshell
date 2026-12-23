@@ -790,6 +790,7 @@ SPDX-License-Identifier: MPL-2.0
 - `host/crates/script/document-host/src/mod_loader/loader/registry/registry_default.rs`
 - `host/crates/script/document-host/src/mod_loader/loader/registry/registry_impl.rs`
 - `host/crates/script/document-host/src/mod_loader/loader/tests.rs`
+- `host/crates/script/document-host/src/mod_loader/loader/tests/diagnostics.rs`
 - `host/crates/script/document-host/src/mod_loader/loader/tests/rollback.rs`
 - `host/crates/script/document-host/src/mod_loader/loader/types.rs`
 - `host/crates/script/document-host/src/mod_loader/loader/wasm_admission.rs`

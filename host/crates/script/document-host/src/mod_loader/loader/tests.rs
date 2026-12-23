@@ -405,5 +405,7 @@ fn load_mod_rejects_unknown_capabilities() {
     ));
 }
 
+#[path = "tests/diagnostics.rs"]
+mod diagnostics;
 #[path = "tests/rollback.rs"]
 mod rollback;

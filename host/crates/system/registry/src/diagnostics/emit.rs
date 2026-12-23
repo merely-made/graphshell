@@ -1,4 +1,3 @@
-use std::sync::OnceLock;
 use std::{marker::PhantomData, rc::Rc};
 
 mod queue;
@@ -50,22 +49,12 @@ pub enum DiagnosticEvent {
     },
 }
 
-static GLOBAL_DIAGNOSTICS_TX: OnceLock<DiagnosticSender> = OnceLock::new();
 static UNINSTALLED_LOSS: queue::Counters = queue::Counters::new();
 
 thread_local! {
     static THREAD_LOCAL_DIAGNOSTICS_TX: std::cell::RefCell<Option<DiagnosticSender>> =
         const { std::cell::RefCell::new(None) };
 }
-
-pub fn install_global_sender(sender: DiagnosticSender) -> Result<(), SenderAlreadyInstalled> {
-    GLOBAL_DIAGNOSTICS_TX
-        .set(sender)
-        .map_err(|_| SenderAlreadyInstalled)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SenderAlreadyInstalled;
 
 pub struct ThreadSenderGuard {
     previous: Option<DiagnosticSender>,
@@ -103,9 +92,7 @@ pub fn try_emit_correlated(event: DiagnosticEvent, key: DiagnosticCorrelation) -
 }
 
 fn route(event: DiagnosticEvent, key: Option<DiagnosticCorrelation>) -> EmitOutcome {
-    let sender = THREAD_LOCAL_DIAGNOSTICS_TX
-        .with(|slot| slot.borrow().clone())
-        .or_else(|| GLOBAL_DIAGNOSTICS_TX.get().cloned());
+    let sender = THREAD_LOCAL_DIAGNOSTICS_TX.with(|slot| slot.borrow().clone());
     match sender {
         Some(sender) => match key {
             Some(key) => sender.try_send_correlated(event, key),

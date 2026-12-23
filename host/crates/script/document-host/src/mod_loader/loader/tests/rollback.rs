@@ -3,11 +3,11 @@ use super::*;
 #[test]
 fn load_all_rolls_back_applied_records_on_activation_failure() {
     let (diag_tx, diag_rx) = diagnostic_channel(IngressLimits::default());
-    let _diagnostic_scope = scoped_thread_sender(diag_tx);
 
     let protocol = test_manifest("mod:protocol", &["ProtocolRegistry"], &[]);
     let failing = test_manifest("mod:failing", &["protocol:test"], &["ProtocolRegistry"]);
-    let mut registry = ModRegistry::from_manifests_for_tests(vec![protocol, failing]);
+    let mut registry =
+        ModRegistry::from_manifests_for_tests(vec![protocol, failing]).with_diagnostics(diag_tx);
 
     registry
         .resolve_dependencies()
@@ -52,11 +52,11 @@ fn load_all_rolls_back_applied_records_on_activation_failure() {
 #[test]
 fn load_all_quarantines_when_rollback_fails() {
     let (diag_tx, diag_rx) = diagnostic_channel(IngressLimits::default());
-    let _diagnostic_scope = scoped_thread_sender(diag_tx);
 
     let protocol = test_manifest("mod:protocol", &["ProtocolRegistry"], &[]);
     let failing = test_manifest("mod:failing", &["protocol:test"], &["ProtocolRegistry"]);
-    let mut registry = ModRegistry::from_manifests_for_tests(vec![protocol, failing]);
+    let mut registry =
+        ModRegistry::from_manifests_for_tests(vec![protocol, failing]).with_diagnostics(diag_tx);
 
     registry
         .resolve_dependencies()
@@ -120,11 +120,11 @@ fn load_all_quarantines_when_rollback_fails() {
 #[test]
 fn unload_mod_quarantines_and_preserves_records_on_removal_failure() {
     let (diag_tx, diag_rx) = diagnostic_channel(IngressLimits::default());
-    let _diagnostic_scope = scoped_thread_sender(diag_tx);
 
     let protocol = test_manifest("mod:protocol", &["ProtocolRegistry"], &[]);
     let target = test_manifest("mod:target", &["protocol:test"], &["ProtocolRegistry"]);
-    let mut registry = ModRegistry::from_manifests_for_tests(vec![protocol, target]);
+    let mut registry =
+        ModRegistry::from_manifests_for_tests(vec![protocol, target]).with_diagnostics(diag_tx);
 
     registry
         .resolve_dependencies()

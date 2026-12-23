@@ -8,8 +8,9 @@ use super::super::free_fns::{
 };
 use super::super::lua_pack::{self, AdmissionLevel, AdmittedPack, PackRefusal};
 use super::super::types::*;
-use super::ModRegistry;
 use super::parse_disabled_mod_ids_from_env;
+use super::{LoaderDiagnostics, ModRegistry};
+use ::registry::diagnostics::{DiagnosticSender, EmissionLoss};
 
 impl ModRegistry {
     fn rollback_extension_records<F>(
@@ -60,7 +61,17 @@ impl ModRegistry {
             native_runtime: None,
             lua_runtime: None,
             lua_packs: HashMap::new(),
+            diagnostics: LoaderDiagnostics::default(),
         }
+    }
+
+    pub fn with_diagnostics(mut self, sender: DiagnosticSender) -> Self {
+        self.diagnostics.sender = Some(sender);
+        self
+    }
+
+    pub fn diagnostic_loss(&self) -> EmissionLoss {
+        self.diagnostics.loss
     }
 
     pub fn with_wasm_runtime(mut self, runtime: std::sync::Arc<dyn WasmModRuntime>) -> Self {
@@ -94,7 +105,6 @@ impl ModRegistry {
 
     pub fn resolve_dependencies(&mut self) -> Result<(), ModDependencyError> {
         use ::registry::diagnostics::channels::CHANNEL_MOD_DEPENDENCY_MISSING;
-        use ::registry::diagnostics::{DiagnosticEvent, emit_event};
 
         let manifests_vec: Vec<_> = self
             .manifests
@@ -113,10 +123,10 @@ impl ModRegistry {
                     requirement,
                 } = &err
                 {
-                    emit_event(DiagnosticEvent::MessageSent {
-                        channel_id: CHANNEL_MOD_DEPENDENCY_MISSING,
-                        byte_len: mod_id.len() + requirement.len(),
-                    });
+                    self.diagnostics.message(
+                        CHANNEL_MOD_DEPENDENCY_MISSING,
+                        mod_id.len() + requirement.len(),
+                    );
                 }
                 Err(err)
             },
@@ -274,7 +284,6 @@ impl ModRegistry {
             CHANNEL_MOD_LOAD_FAILED, CHANNEL_MOD_LOAD_STARTED, CHANNEL_MOD_LOAD_SUCCEEDED,
             CHANNEL_MOD_QUARANTINED, CHANNEL_MOD_ROLLBACK_FAILED, CHANNEL_MOD_ROLLBACK_SUCCEEDED,
         };
-        use ::registry::diagnostics::{DiagnosticEvent, emit_event};
 
         let mut loaded = Vec::new();
 
@@ -287,10 +296,10 @@ impl ModRegistry {
                 None => continue,
             };
 
-            emit_event(DiagnosticEvent::MessageSent {
-                channel_id: CHANNEL_MOD_LOAD_STARTED,
-                byte_len: mod_id.len() + manifest.display_name.len(),
-            });
+            self.diagnostics.message(
+                CHANNEL_MOD_LOAD_STARTED,
+                mod_id.len() + manifest.display_name.len(),
+            );
 
             self.status.insert(mod_id.clone(), ModStatus::Loading);
 
@@ -302,11 +311,10 @@ impl ModRegistry {
                     self.status.insert(mod_id.clone(), ModStatus::Active);
                     self.extension_records
                         .insert(mod_id.clone(), extension_records);
-                    emit_event(DiagnosticEvent::MessageSent {
-                        channel_id: CHANNEL_MOD_LOAD_SUCCEEDED,
-                        byte_len: mod_id.len()
-                            + manifest.provides.iter().map(|s| s.len()).sum::<usize>(),
-                    });
+                    self.diagnostics.message(
+                        CHANNEL_MOD_LOAD_SUCCEEDED,
+                        mod_id.len() + manifest.provides.iter().map(|s| s.len()).sum::<usize>(),
+                    );
                     loaded.push(mod_id.clone());
                 },
                 Err(error) => {
@@ -319,32 +327,30 @@ impl ModRegistry {
                         {
                             Ok(()) => {
                                 self.status.insert(mod_id.clone(), ModStatus::Failed);
-                                emit_event(DiagnosticEvent::MessageSent {
-                                    channel_id: CHANNEL_MOD_ROLLBACK_SUCCEEDED,
-                                    byte_len: mod_id.len() + reason.len(),
-                                });
+                                self.diagnostics.message(
+                                    CHANNEL_MOD_ROLLBACK_SUCCEEDED,
+                                    mod_id.len() + reason.len(),
+                                );
                                 reason
                             },
                             Err(rollback_reason) => {
                                 self.status.insert(mod_id.clone(), ModStatus::Quarantined);
                                 self.extension_records
                                     .insert(mod_id.clone(), applied_records);
-                                emit_event(DiagnosticEvent::MessageSent {
-                                    channel_id: CHANNEL_MOD_ROLLBACK_FAILED,
-                                    byte_len: mod_id.len() + rollback_reason.len(),
-                                });
-                                emit_event(DiagnosticEvent::MessageSent {
-                                    channel_id: CHANNEL_MOD_QUARANTINED,
-                                    byte_len: mod_id.len() + rollback_reason.len(),
-                                });
+                                self.diagnostics.message(
+                                    CHANNEL_MOD_ROLLBACK_FAILED,
+                                    mod_id.len() + rollback_reason.len(),
+                                );
+                                self.diagnostics.message(
+                                    CHANNEL_MOD_QUARANTINED,
+                                    mod_id.len() + rollback_reason.len(),
+                                );
                                 format!("{reason}; rollback failed: {rollback_reason}")
                             },
                         }
                     };
-                    emit_event(DiagnosticEvent::MessageSent {
-                        channel_id: CHANNEL_MOD_LOAD_FAILED,
-                        byte_len: mod_id.len() + failure_reason.len(),
-                    });
+                    self.diagnostics
+                        .message(CHANNEL_MOD_LOAD_FAILED, mod_id.len() + failure_reason.len());
                 },
             }
         }
@@ -367,7 +373,6 @@ impl ModRegistry {
         use ::registry::diagnostics::channels::{
             CHANNEL_MOD_QUARANTINED, CHANNEL_MOD_UNLOAD_FAILED,
         };
-        use ::registry::diagnostics::{DiagnosticEvent, emit_event};
 
         let normalized = mod_id.trim().to_ascii_lowercase();
         let Some(status) = self.status.get(&normalized).copied() else {
@@ -394,14 +399,14 @@ impl ModRegistry {
                     records.push(record);
                     self.status
                         .insert(manifest.mod_id.clone(), ModStatus::Quarantined);
-                    emit_event(DiagnosticEvent::MessageSent {
-                        channel_id: CHANNEL_MOD_UNLOAD_FAILED,
-                        byte_len: manifest.mod_id.len() + reason.len(),
-                    });
-                    emit_event(DiagnosticEvent::MessageSent {
-                        channel_id: CHANNEL_MOD_QUARANTINED,
-                        byte_len: manifest.mod_id.len() + reason.len(),
-                    });
+                    self.diagnostics.message(
+                        CHANNEL_MOD_UNLOAD_FAILED,
+                        manifest.mod_id.len() + reason.len(),
+                    );
+                    self.diagnostics.message(
+                        CHANNEL_MOD_QUARANTINED,
+                        manifest.mod_id.len() + reason.len(),
+                    );
                     return Err(ModUnloadError::ExtensionRemovalFailed {
                         mod_id: manifest.mod_id,
                         reason,

@@ -1,6 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
+use ::registry::diagnostics::{
+    DiagnosticEvent, DiagnosticSender, EmissionLoss, EmissionRejection, EmitOutcome,
+};
+
 use super::free_fns::{LuaPackRuntime, NativeModRuntime, WasmModRuntime};
 use super::lua_pack::AdmittedPack;
 use super::types::*;
@@ -20,6 +24,31 @@ pub struct ModRegistry {
     native_runtime: Option<std::sync::Arc<dyn NativeModRuntime>>,
     lua_runtime: Option<std::sync::Arc<dyn LuaPackRuntime>>,
     lua_packs: HashMap<String, AdmittedPack>,
+    diagnostics: LoaderDiagnostics,
+}
+
+#[derive(Default)]
+struct LoaderDiagnostics {
+    sender: Option<DiagnosticSender>,
+    loss: EmissionLoss,
+}
+
+impl LoaderDiagnostics {
+    fn message(&mut self, channel_id: &'static str, byte_len: usize) {
+        let reason = match &self.sender {
+            Some(sender) => {
+                match sender.try_send(DiagnosticEvent::MessageSent {
+                    channel_id,
+                    byte_len,
+                }) {
+                    EmitOutcome::Accepted { .. } => return,
+                    EmitOutcome::Rejected { reason, .. } => reason,
+                }
+            },
+            None => EmissionRejection::NoSink,
+        };
+        self.loss.record(reason);
+    }
 }
 
 static ACTIVE_CAPABILITIES: OnceLock<HashSet<String>> = OnceLock::new();

@@ -2,7 +2,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use document_host::mod_loader::{AdmissionLevel, Contribution, ModRegistry, PackContent};
+use document_host::mod_loader::{
+    AdmissionLevel, Contribution, DiagnosticSender, EmissionLoss, ModRegistry, PackContent,
+};
 use hest::Invocation;
 use hest::menu::{Command, CommandSet};
 use proofs::Hash;
@@ -140,10 +142,31 @@ impl PackHost {
 
     /// Open with a chosen number of runs to remember.
     pub fn open_keeping(data_root: &Path, schema: &str, runs_kept: usize) -> Self {
+        Self::build(data_root, schema, runs_kept, None)
+    }
+
+    pub fn open_reporting(
+        data_root: &Path,
+        schema: &str,
+        runs_kept: usize,
+        diagnostics: DiagnosticSender,
+    ) -> Self {
+        Self::build(data_root, schema, runs_kept, Some(diagnostics))
+    }
+
+    fn build(
+        data_root: &Path,
+        schema: &str,
+        runs_kept: usize,
+        diagnostics: Option<DiagnosticSender>,
+    ) -> Self {
         let directory = data_root.join(PACKS_DIR);
         let commands = Arc::new(Mutex::new(CommandSet::new()));
         let runner = Arc::new(PackRunner::new(commands.clone(), schema));
-        let registry = ModRegistry::new().with_lua_runtime(runner.clone());
+        let mut registry = ModRegistry::new().with_lua_runtime(runner.clone());
+        if let Some(sender) = diagnostics {
+            registry = registry.with_diagnostics(sender);
+        }
         let host = Self {
             store: Store::new(directory.join(STORE_DIR)),
             runs: Mutex::new(RunLog::open(directory.join(RUNS_FILE), runs_kept)),
@@ -159,6 +182,10 @@ impl PackHost {
 
     pub fn directory(&self) -> &Path {
         &self.directory
+    }
+
+    pub fn diagnostic_loss(&self) -> EmissionLoss {
+        lock(&self.registry).diagnostic_loss()
     }
 
     fn list_path(&self) -> PathBuf {
