@@ -313,6 +313,49 @@ fn a_supplied_transport_is_the_wire_the_handle_sends_through() {
     );
 }
 
+struct AsksForHttps(Mutex<Vec<String>>);
+
+impl Transport for AsksForHttps {
+    fn send(&self, request: WireRequest) -> TransportFuture<'_> {
+        self.0.lock().unwrap().push(request.url.to_string());
+        Box::pin(async {
+            Some(RawResponse::once(
+                200,
+                vec![(
+                    "strict-transport-security".to_owned(),
+                    "max-age=3600".to_owned(),
+                )],
+                bytes::Bytes::from_static(b"ok"),
+            ))
+        })
+    }
+}
+
+#[test]
+fn the_process_session_remembers_a_host_that_asked_for_https() {
+    let wire = Arc::new(AsksForHttps(Mutex::new(Vec::new())));
+    let read = |url: &str| {
+        let mut stores = crate::session_stores().clone();
+        stores.transport = Some(wire.clone());
+        handle(&stores).read_all(url, None, 16).unwrap();
+    };
+    read("http://hsts-memory.fetch.test/before");
+    read("https://hsts-memory.fetch.test/asks");
+    read("http://hsts-memory.fetch.test/after");
+    assert_eq!(
+        *wire.0.lock().unwrap(),
+        [
+            "http://hsts-memory.fetch.test/before",
+            "https://hsts-memory.fetch.test/asks",
+            "https://hsts-memory.fetch.test/after",
+        ]
+    );
+
+    let later = crate::session_stores().context();
+    assert!(later.hsts.is_secure("hsts-memory.fetch.test"));
+    assert!(!later.hsts.is_secure("never-asked.fetch.test"));
+}
+
 #[derive(Clone)]
 struct Recording(Arc<Mutex<Vec<String>>>);
 

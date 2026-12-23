@@ -12,6 +12,7 @@ path = "src/lib.rs"
 
 [features]
 pulley = ["guest-sandbox/pulley"]
+test-support = []
 
 [dependencies]
 graphshell-endpoint = { workspace = true, features = ["wit"] }
@@ -24,6 +25,7 @@ tokio = { version = "1", default-features = false, features = ["sync"] }
 guest-build = { workspace = true }
 
 [dev-dependencies]
+app-host = { path = ".", features = ["test-support"] }
 chirograph = { workspace = true }
 wasmtime-wasi = "51"
 tokio = { version = "1", features = ["rt", "macros"] }

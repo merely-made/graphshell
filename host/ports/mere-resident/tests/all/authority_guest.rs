@@ -17,7 +17,7 @@ fn component() -> Vec<u8> {
         "/../../crates/script/authority-host/guest/target/wasm32-wasip2/release/authority_fixture_guest.wasm"
     );
     std::fs::read(path).unwrap_or_else(|error| {
-        panic!("fixture guest missing ({error}); build authority-host (its build.rs builds the guest)")
+        panic!("fixture guest missing ({error}); build authority-host with test-support (its build.rs builds the guest)")
     })
 }
 

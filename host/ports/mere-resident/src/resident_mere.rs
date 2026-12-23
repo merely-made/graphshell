@@ -2761,8 +2761,8 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../crates/script/authority-host/guest/target/wasm32-wasip2/release/authority_fixture_guest.wasm"
         );
-        let bytes =
-            std::fs::read(path).expect("the fixture guest is built by authority-host's build.rs");
+        let bytes = std::fs::read(path)
+            .expect("authority-host's build.rs builds the fixture guest with test-support");
         let runtime = Arc::new(
             crate::authority_guest::GuestRuntime::load(
                 "fixture",

@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
 
 use eidetic::Store;
-use netfetcher::{CookieRecord, SameSite};
+use netfetcher::{CookieRecord, InMemoryCookieJar, SameSite};
 use pandect::PersonaId;
 use serde::{Deserialize, Serialize};
 
@@ -61,19 +61,30 @@ impl PersistedCookie {
     }
 }
 
-type CookieKey = (String, String, String);
+type CookieKey = (String, String, String, bool);
 
-pub(crate) fn last_persisted() -> &'static Mutex<HashMap<CookieKey, PersistedCookie>> {
-    static LAST: OnceLock<Mutex<HashMap<CookieKey, PersistedCookie>>> = OnceLock::new();
+pub(crate) struct SavedCookie {
+    blob_key: String,
+    cookie: PersistedCookie,
+}
+
+pub(crate) fn last_persisted() -> &'static Mutex<HashMap<CookieKey, SavedCookie>> {
+    static LAST: OnceLock<Mutex<HashMap<CookieKey, SavedCookie>>> = OnceLock::new();
     LAST.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 pub(crate) fn cookie_key_of(c: &PersistedCookie) -> CookieKey {
-    (c.domain.clone(), c.path.clone(), c.name.clone())
+    (
+        c.domain.clone(),
+        c.path.clone(),
+        c.name.clone(),
+        c.host_only,
+    )
 }
 
 pub(crate) fn cookie_blob_key(persona: PersonaId, key: &CookieKey) -> String {
-    let identity = format!("{}\u{0}{}\u{0}{}", key.0, key.1, key.2);
+    let scope = if key.3 { "host" } else { "domain" };
+    let identity = format!("{}\u{0}{}\u{0}{}\u{0}{scope}", key.0, key.1, key.2);
     let hex: String = identity.bytes().map(|b| format!("{b:02x}")).collect();
     format!("{}{hex}", cookie_prefix(persona))
 }
@@ -86,34 +97,48 @@ pub fn persist_cookies(store: &mut dyn Store, persona: PersonaId) {
     if !COOKIES_DIRTY.swap(false, Ordering::Relaxed) {
         return;
     }
-    let current: HashMap<CookieKey, PersistedCookie> = session_jar()
+    let mut shadow = match last_persisted().lock() {
+        Ok(shadow) => shadow,
+        Err(_) => return,
+    };
+    if !save_jar(session_jar(), &mut shadow, store, persona) {
+        COOKIES_DIRTY.store(true, Ordering::Relaxed);
+    }
+}
+
+fn save_jar(
+    jar: &InMemoryCookieJar,
+    shadow: &mut HashMap<CookieKey, SavedCookie>,
+    store: &mut dyn Store,
+    persona: PersonaId,
+) -> bool {
+    let current: HashMap<CookieKey, PersistedCookie> = jar
         .all_records()
         .into_iter()
         .map(PersistedCookie::from_record)
         .map(|c| (cookie_key_of(&c), c))
         .collect();
-
-    let mut shadow = match last_persisted().lock() {
-        Ok(shadow) => shadow,
-        Err(_) => return,
-    };
     let mut any_failed = false;
 
     for (key, cookie) in &current {
-        if shadow.get(key) == Some(cookie) {
+        let saved = shadow.get(key);
+        if saved.is_some_and(|saved| saved.cookie == *cookie) {
             continue;
         }
+        let blob_key = saved.map_or_else(
+            || cookie_blob_key(persona, key),
+            |saved| saved.blob_key.clone(),
+        );
         match serde_json::to_vec(cookie) {
-            Ok(bytes) => {
-                match pollster::block_on(store.put(&cookie_blob_key(persona, key), &bytes)) {
-                    Ok(()) => {
-                        shadow.insert(key.clone(), cookie.clone());
-                    },
-                    Err(err) => {
-                        tracing::warn!(%err, "cookie persist: save failed");
-                        any_failed = true;
-                    },
-                }
+            Ok(bytes) => match pollster::block_on(store.put(&blob_key, &bytes)) {
+                Ok(()) => {
+                    let cookie = cookie.clone();
+                    shadow.insert(key.clone(), SavedCookie { blob_key, cookie });
+                },
+                Err(err) => {
+                    tracing::warn!(%err, "cookie persist: save failed");
+                    any_failed = true;
+                },
             },
             Err(err) => {
                 tracing::warn!(%err, "cookie persist: serialize failed");
@@ -128,7 +153,7 @@ pub fn persist_cookies(store: &mut dyn Store, persona: PersonaId) {
         .cloned()
         .collect();
     for key in removed {
-        match pollster::block_on(store.delete(&cookie_blob_key(persona, &key))) {
+        match pollster::block_on(store.delete(&shadow[&key].blob_key)) {
             Ok(_) => {
                 shadow.remove(&key);
             },
@@ -139,12 +164,21 @@ pub fn persist_cookies(store: &mut dyn Store, persona: PersonaId) {
         }
     }
 
-    if any_failed {
-        COOKIES_DIRTY.store(true, Ordering::Relaxed);
-    }
+    !any_failed
 }
 
 pub fn load_cookies(store: &mut dyn Store, persona: PersonaId) {
+    if let Ok(mut shadow) = last_persisted().lock() {
+        load_jar(session_jar(), &mut shadow, store, persona);
+    }
+}
+
+fn load_jar(
+    jar: &InMemoryCookieJar,
+    shadow: &mut HashMap<CookieKey, SavedCookie>,
+    store: &mut dyn Store,
+    persona: PersonaId,
+) {
     let keys = match pollster::block_on(store.list(&cookie_prefix(persona))) {
         Ok(keys) => keys,
         Err(err) => {
@@ -153,16 +187,13 @@ pub fn load_cookies(store: &mut dyn Store, persona: PersonaId) {
         },
     };
     let mut records = Vec::with_capacity(keys.len());
-    let mut shadow = match last_persisted().lock() {
-        Ok(shadow) => shadow,
-        Err(_) => return,
-    };
     for key in keys {
         match pollster::block_on(store.get(&key)) {
             Ok(Some(bytes)) => match serde_json::from_slice::<PersistedCookie>(&bytes) {
                 Ok(cookie) => {
-                    shadow.insert(cookie_key_of(&cookie), cookie.clone());
-                    records.push(cookie.into_record());
+                    records.push(cookie.clone().into_record());
+                    let blob_key = key;
+                    shadow.insert(cookie_key_of(&cookie), SavedCookie { blob_key, cookie });
                 },
                 Err(err) => tracing::warn!(%err, "cookie load: deserialize failed"),
             },
@@ -170,6 +201,9 @@ pub fn load_cookies(store: &mut dyn Store, persona: PersonaId) {
             Err(err) => tracing::warn!(%err, "cookie load: read failed"),
         }
     }
-    drop(shadow);
-    session_jar().load_records(records);
+    jar.load_records(records);
 }
+
+#[cfg(test)]
+#[path = "cookies_persist_tests.rs"]
+mod tests;

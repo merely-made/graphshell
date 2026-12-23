@@ -206,6 +206,7 @@ esp.workspace = true
 iroh-relay = { version = "1.0.3", features = ["server"] }
 mere-resident = { path = ".", default-features = false, features = ["passphrase-fd", "test-fixtures"] }
 castellan = { workspace = true, features = ["keeper", "os-presence", "test-support"] }
+authority-host = { workspace = true, features = ["test-support"] }
 djinn-testkit = { path = "../../crates/system/djinn-testkit" }
 insigne = { workspace = true, features = ["verify"] }
 djinn-custodian = { workspace = true, features = ["fixture"] }

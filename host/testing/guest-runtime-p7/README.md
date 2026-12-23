@@ -69,7 +69,9 @@ $T native projection.pulley64.cwasm document.pulley64.cwasm bomb.pulley64.cwasm 
 ```
 
 Rebuild the guests from current sources before any comparison (the plan's
-Findings 5): `Cargo.lock` is untracked, so a guest resolves fresh.
+Findings 5): `Cargo.lock` is untracked, so a guest resolves fresh. The hosts'
+build scripts build their guests only for a test build (the `test-support`
+feature), so a plain build of `app-host` or `document-host` leaves none.
 
 ## Run
 

@@ -12,6 +12,7 @@ path = "src/lib.rs"
 
 [features]
 pulley = ["guest-sandbox/pulley"]
+test-support = []
 
 [dependencies]
 graphshell-endpoint = { workspace = true }
@@ -23,6 +24,9 @@ serde_json = { workspace = true }
 
 [build-dependencies]
 guest-build = { workspace = true }
+
+[dev-dependencies]
+authority-host = { path = ".", features = ["test-support"] }
 
 [lints]
 workspace = true

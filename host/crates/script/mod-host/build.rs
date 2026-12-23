@@ -14,7 +14,9 @@ fn main() {
         println!("cargo::rustc-env={var}={}", guest.path().display());
     }
     println!("cargo::rerun-if-env-changed=MOD_HOST_SKIP_FIXTURE");
-    if std::env::var_os("MOD_HOST_SKIP_FIXTURE").is_none() {
+    if std::env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some()
+        && std::env::var_os("MOD_HOST_SKIP_FIXTURE").is_none()
+    {
         build_guest(&PARSER);
         build_guest(&VIEWER);
     }

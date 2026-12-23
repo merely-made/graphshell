@@ -31,20 +31,13 @@ pub fn session_stores() -> &'static Stores {
     STORES.get_or_init(|| Stores {
         cookies: Arc::new(SharedJar(session_jar().clone())),
         cache: Arc::new(netfetcher::NoHttpCache),
-        hsts: Arc::new(Forgetful),
+        hsts: Arc::new(netfetcher::InMemoryHsts::new()),
         alt_svc: Arc::new(Forgetful),
         transport: None,
     })
 }
 
 struct Forgetful;
-
-impl netfetcher::HstsStore for Forgetful {
-    fn is_secure(&self, _host: &str) -> bool {
-        false
-    }
-    fn record(&self, _host: &str, _max_age_secs: u64, _include_subdomains: bool) {}
-}
 
 impl netfetcher::AltSvcStore for Forgetful {
     fn h3_port(&self, _host: &str) -> Option<u16> {
