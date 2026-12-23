@@ -1,7 +1,7 @@
 use kernel::graph::{Graph, Node, NodeKey};
 
 use super::law_inputs::{
-    law_inputs_without_relation_edges, with_link_hides, with_meaning, with_registry,
+    law_inputs_without_relation_edges, with_meaning, with_registry,
 };
 use super::physics_catalog::{LawInputs, PhysicsDepthSource, PhysicsKindSource, PhysicsMassSource};
 use super::{
@@ -257,13 +257,7 @@ impl Canvas {
             self.channels.community_held(),
             self.channels.sites_fresh(&self.graph),
         );
-        let inputs = with_link_hides(
-            inputs,
-            &self.graph,
-            &self.hidden_edges,
-            &self.hidden_links,
-            &self.hidden_assertions,
-        );
+        let inputs = inputs.with_edges(self.link_edges());
         let inputs = with_meaning(inputs, self.meaning.snapshot());
         with_registry(inputs, &self.channels, self.physics_view_key())
     }

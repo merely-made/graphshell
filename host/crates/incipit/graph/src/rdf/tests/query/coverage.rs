@@ -1,3 +1,4 @@
+use super::answers::{rows, sorted};
 use super::*;
 use crate::graph::{
     CoverageLayer, CoverageLimit, CoverageNote, PendingLink, ResourceNode, SemanticStatementSpec,
@@ -16,17 +17,19 @@ fn select_empty_select_and_ask_preserve_every_known_coverage_layer() {
     truth.timestamp_secs = 0;
     graph.set_known_coverage(note.clone());
     for query in ["SELECT ?s WHERE { ?s ?p ?o }", "ASK { ?s ?p ?o }"] {
-        let rows = sparql(&graph, query).unwrap();
-        assert_eq!(rows.coverage, note);
-        assert_eq!(rows, sparql_materialized(&graph, query).unwrap());
+        assert_eq!(sparql(&graph, query).unwrap().coverage, note);
+        assert_eq!(
+            sorted(sparql(&graph, query)),
+            sorted(sparql_materialized(&graph, query))
+        );
     }
     let nonempty = sparql(
         &graph,
         "SELECT ?s WHERE { VALUES ?s { <urn:held-result> } }",
     )
     .unwrap();
-    assert_eq!(nonempty.rows.len(), 1);
     assert_eq!(nonempty.coverage, note);
+    assert_eq!(rows(Ok(nonempty)).len(), 1);
     let mut after = graph.to_snapshot();
     after.timestamp_secs = 0;
     assert_eq!(

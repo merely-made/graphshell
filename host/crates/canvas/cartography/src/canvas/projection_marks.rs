@@ -26,7 +26,7 @@ impl Canvas {
             marks.entry(key).or_insert_with(|| resolved.clone());
         }
         self.set_projection_score(Some(projection.score.clone()));
-        self.projection_marks = marks;
+        *self.projection_marks = marks;
         self.refresh_projection_bodies();
         Ok(())
     }
@@ -92,12 +92,12 @@ impl Canvas {
                 return Err(format!("Unsupported or conflicting node mark for {member}"));
             }
         }
-        if self.node_rule_representations == rungs && self.node_rule_marks == marks {
+        if *self.node_rule_representations == rungs && *self.node_rule_marks == marks {
             return Ok(false);
         }
-        let changed_bodies = self.node_rule_marks != marks;
-        self.node_rule_representations = rungs;
-        self.node_rule_marks = marks;
+        let changed_bodies = *self.node_rule_marks != marks;
+        *self.node_rule_representations = rungs;
+        *self.node_rule_marks = marks;
         if changed_bodies {
             self.refresh_projection_bodies();
         }

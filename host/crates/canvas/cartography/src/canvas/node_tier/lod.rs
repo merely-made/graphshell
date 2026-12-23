@@ -2,30 +2,6 @@ use std::collections::{HashMap, HashSet};
 
 use kernel::graph::NodeKey;
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Candidate {
-    pub key: NodeKey,
-    pub side_px: f32,
-    pub dist2: f32,
-    pub priority: bool,
-    pub assigned: bool,
-}
-
-pub(crate) fn select_dom(
-    candidates: &mut Vec<Candidate>,
-    cap: usize,
-    min_side: f32,
-) -> Vec<NodeKey> {
-    candidates.retain(|c| c.priority || c.side_px >= min_side);
-    candidates.sort_by(|a, b| {
-        b.priority
-            .cmp(&a.priority)
-            .then(b.assigned.cmp(&a.assigned))
-            .then(a.dist2.total_cmp(&b.dist2))
-    });
-    candidates.iter().take(cap).map(|c| c.key).collect()
-}
-
 #[derive(Default)]
 pub(crate) struct SlotAssigner {
     owner: Vec<Option<NodeKey>>,
@@ -40,12 +16,21 @@ pub(crate) struct Reassigned {
 }
 
 impl SlotAssigner {
-    pub fn reset(&mut self, cap: usize) {
-        self.owner.clear();
+    pub fn grow(&mut self, cap: usize) {
+        let cap = cap.max(self.owner.len());
         self.owner.resize(cap, None);
-        self.last_owner.clear();
         self.last_owner.resize(cap, None);
-        self.slot_of.clear();
+    }
+
+    pub fn release(&mut self, gone: impl Fn(NodeKey) -> bool) {
+        for owner in &mut self.owner {
+            if let Some(key) = *owner
+                && gone(key)
+            {
+                self.slot_of.remove(&key);
+                *owner = None;
+            }
+        }
     }
 
     pub fn capacity(&self) -> usize {
@@ -56,6 +41,7 @@ impl SlotAssigner {
         self.slot_of.get(&key).copied()
     }
 
+    #[cfg(test)]
     pub fn holds(&self, key: NodeKey) -> bool {
         self.slot_of.contains_key(&key)
     }
@@ -133,53 +119,11 @@ mod tests {
             .collect()
     }
 
-    fn cand(key: NodeKey, side: f32, dist2: f32, priority: bool, assigned: bool) -> Candidate {
-        Candidate {
-            key,
-            side_px: side,
-            dist2,
-            priority,
-            assigned,
-        }
-    }
-
-    #[test]
-    fn the_set_is_bounded_and_priority_first() {
-        let k = keys(10);
-        let mut all: Vec<Candidate> = (0..10)
-            .map(|i| cand(k[i], 20.0, i as f32, i == 9, false))
-            .collect();
-        let chosen = select_dom(&mut all, 3, 12.0);
-        assert_eq!(chosen, vec![k[9], k[0], k[1]]);
-    }
-
-    #[test]
-    fn small_nodes_qualify_only_by_priority() {
-        let k = keys(3);
-        let mut all = vec![
-            cand(k[0], 4.0, 0.0, false, false),
-            cand(k[1], 4.0, 1.0, true, false),
-            cand(k[2], 14.0, 9.0, false, false),
-        ];
-        assert_eq!(select_dom(&mut all, 8, 12.0), vec![k[1], k[2]]);
-    }
-
-    #[test]
-    fn a_holder_beats_a_nearer_newcomer_at_the_cap() {
-        let k = keys(3);
-        let mut all = vec![
-            cand(k[0], 20.0, 1.0, false, false),
-            cand(k[1], 20.0, 50.0, false, true),
-            cand(k[2], 20.0, 2.0, false, false),
-        ];
-        assert_eq!(select_dom(&mut all, 2, 12.0), vec![k[1], k[0]]);
-    }
-
     #[test]
     fn assignment_is_stable_across_frames() {
         let k = keys(6);
         let mut pool = SlotAssigner::default();
-        pool.reset(3);
+        pool.grow(3);
         let first = pool.assign(&[k[0], k[1], k[2]]);
         assert_eq!(first.taken.len(), 3);
         let slots: Vec<_> = k[..3].iter().map(|&key| pool.slot(key).unwrap()).collect();
@@ -193,5 +137,26 @@ mod tests {
         assert!(!pool.holds(k[1]));
         pool.assign(&k);
         assert_eq!(pool.len(), 3);
+    }
+
+    #[test]
+    fn growing_keeps_every_holder_and_a_released_seat_is_free_again() {
+        let k = keys(5);
+        let mut pool = SlotAssigner::default();
+        pool.grow(2);
+        pool.assign(&k[..2]);
+        let held: Vec<_> = k[..2].iter().map(|&key| pool.slot(key)).collect();
+        pool.grow(4);
+        pool.grow(1);
+        assert_eq!(pool.capacity(), 4);
+        assert_eq!(pool.assign(&k[..2]), Reassigned::default());
+        assert_eq!(
+            held,
+            k[..2].iter().map(|&key| pool.slot(key)).collect::<Vec<_>>()
+        );
+        pool.release(|key| key == k[0]);
+        assert!(!pool.holds(k[0]) && pool.holds(k[1]));
+        pool.assign(&k[1..]);
+        assert_eq!(pool.len(), 4);
     }
 }

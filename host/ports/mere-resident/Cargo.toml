@@ -12,6 +12,7 @@ categories = ["command-line-utilities", "authentication"]
 
 [features]
 default = ["personal-sync"]
+tor = ["dep:murm-tor"]
 saved-views = ["mere-overmap/saved-views", "dep:mere-ontology"]
 in-process-custody = ["dramatis-resident/in-process-custody", "dep:castellan", "dep:djinn-custodian", "djinn-custodian/fixture"]
 personal-sync = []
@@ -57,8 +58,9 @@ murm-holder.workspace = true
 release-gateway = { path = "../../crates/system/release-gateway" }
 murm-resolve.workspace = true
 murm-sync = { workspace = true, features = ["sync-lane"] }
+murm-tor = { workspace = true, optional = true }
 dramatis-resident.workspace = true
-site-model.workspace = true
+site-model = { workspace = true, features = ["named"] }
 gemot = { workspace = true, optional = true }
 errand = { workspace = true, optional = true, features = ["serve"] }
 retinue = { workspace = true, optional = true }
@@ -84,10 +86,12 @@ personal-facts.workspace = true
 mere-projects.workspace = true
 mere-checkout.workspace = true
 gaz.workspace = true
+page-load = { workspace = true, features = ["wire"] }
+smolweb-gateway = { path = "../../crates/system/smolweb-gateway" }
 incipit = { workspace = true, features = ["view"] }
 distillery = { workspace = true, features = ["inference-wire"] }
 graphshell-endpoint = { workspace = true, features = ["projection"] }
-graphshell-door = { workspace = true, features = ["projection-door", "projection-offer", "profile", "blob-door", "declaration"] }
+graphshell-door = { workspace = true, features = ["projection-door", "projection-offer", "profile", "blob-door", "log-door", "declaration"] }
 peer-facts.workspace = true
 djinn = { workspace = true, features = ["resident", "door-serve"] }
 ostiary = { workspace = true, features = ["native"] }
@@ -126,6 +130,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 transport = { workspace = true, features = ["notochord"] }
 uuid = { workspace = true, features = ["v5"] }
+futures-util = "0.3"
 webrtc-carrier = { workspace = true, optional = true }
 zeroize = "1"
 tempfile = "3"
@@ -148,7 +153,6 @@ windows = { version = "0.62", features = [
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-futures-util = "0.3"
 zbus = { version = "5.19", default-features = false, features = ["tokio"] }
 
 [target.'cfg(unix)'.dependencies]
@@ -204,6 +208,7 @@ esp.workspace = true
 iroh-relay = { version = "1.0.3", features = ["server"] }
 mere-resident = { path = ".", default-features = false, features = ["passphrase-fd", "test-fixtures"] }
 castellan = { workspace = true, features = ["keeper", "os-presence", "test-support"] }
+authority-host = { workspace = true, features = ["test-support"] }
 djinn-testkit = { path = "../../crates/system/djinn-testkit" }
 insigne = { workspace = true, features = ["verify"] }
 djinn-custodian = { workspace = true, features = ["fixture"] }
@@ -216,6 +221,7 @@ ostiary = { workspace = true, features = ["native"] }
 castellan-client = { workspace = true, features = ["client"] }
 pollster = "1"
 mere-view.workspace = true
+mere-records = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
 p2panda-core = { package = "p2mere-core", version = ">=0.13.0" }
 stickleback.workspace = true
 safetensors = "0.8"

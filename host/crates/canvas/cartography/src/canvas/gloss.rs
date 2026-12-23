@@ -1,34 +1,21 @@
+use std::sync::Arc;
+
 use super::*;
 
+#[derive(Debug, Default)]
+pub(crate) struct WeightedEdges {
+    read_from: Option<kernel::graph::GraphInputKey>,
+    rows: Arc<[(NodeKey, NodeKey, u32)]>,
+}
+
 impl Canvas {
-    #[allow(clippy::type_complexity)]
-    pub fn minimap_geometry(
-        &self,
-    ) -> (
-        Vec<(uuid::Uuid, (f32, f32), bool, f32)>,
-        Vec<((f32, f32), (f32, f32), f32)>,
-    ) {
-        let nodes = self
-            .view
-            .positions()
-            .filter_map(|(key, p)| {
-                self.graph
-                    .get_node(key)
-                    .map(|node| (node.id, (p.x, p.y), self.selected.contains(&key), 1.0))
-            })
-            .collect();
-        let edges = self
-            .view
-            .edge_segments()
-            .filter_map(|(a, b, pa, pb)| {
-                self.edge_pair_has_visible_relation(a, b).then_some((
-                    (pa.x, pa.y),
-                    (pb.x, pb.y),
-                    1.0,
-                ))
-            })
-            .collect();
-        (nodes, edges)
+    pub(crate) fn weighted_edges(&self) -> Arc<[(NodeKey, NodeKey, u32)]> {
+        let mut held = self.weighted_edges.borrow_mut();
+        let key = self.graph.structural_input_key();
+        if held.read_from.replace(key) != Some(key) {
+            held.rows = dedup_edges_weighted(&self.graph).into();
+        }
+        Arc::clone(&held.rows)
     }
 
     #[allow(clippy::type_complexity)]
@@ -69,25 +56,15 @@ impl Canvas {
                 })
             })
             .collect();
-        let fresh_edges = self
-            .weighted_edges_cache
-            .as_ref()
-            .filter(|(rev, _)| *rev == self.graph.structural_input_key());
-        let fallback_edges;
-        let weighted: &[(NodeKey, NodeKey, u32)] = match fresh_edges {
-            Some((_, edges)) => edges,
-            None => {
-                fallback_edges = dedup_edges_weighted(&self.graph);
-                &fallback_edges
-            },
-        };
-        let edges = weighted
+        let held = self.held_links();
+        let edges = self
+            .weighted_edges()
             .iter()
             .filter_map(|&(a, b, weight)| {
                 if !in_scope(&a) || !in_scope(&b) {
                     return None;
                 }
-                if !self.edge_pair_has_visible_relation(a, b) {
+                if !held.joins(a, b) {
                     return None;
                 }
                 let pa = positions.get(&a)?;

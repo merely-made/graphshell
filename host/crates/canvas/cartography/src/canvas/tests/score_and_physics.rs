@@ -39,7 +39,6 @@ fn score_representation_changes_the_class_painted_by_frame() {
     let mut canvas = Canvas::new();
     let key = canvas.visit("https://face.example");
     let id = canvas.graph().get_node(key).unwrap().id;
-    let gnode = canvas.gnode_of[&key];
     let ns = Namespace::from("");
     let class = LocalName::from("class");
 
@@ -53,6 +52,7 @@ fn score_representation_changes_the_class_painted_by_frame() {
     ] {
         canvas.set_projection_score(Some(one_item_score(id, representation)));
         canvas.frame(800, 600);
+        let gnode = canvas.gnode_of[&key];
         let painted = canvas
             .node_document
             .dom()

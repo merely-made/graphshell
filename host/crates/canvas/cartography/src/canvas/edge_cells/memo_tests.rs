@@ -1,5 +1,7 @@
 use super::*;
 use crate::canvas::Canvas;
+use crate::canvas::hides::visible_relation_pairs;
+use crate::canvas::tests::edits::{Dice, mixed_canvas, random_edit};
 use kernel::graph::fixtures::GraphFixtures;
 
 fn drawn(canvas: &Canvas) -> Vec<String> {
@@ -43,6 +45,36 @@ fn remembered_links_follow_positions_relations_and_hides() {
     let related = drawn(&canvas);
     assert_ne!(related, moved);
 
-    canvas.hidden_links.insert(linked.key);
+    canvas.hidden_links.insert(linked.key.clone());
     assert!(drawn(&canvas).len() < related.len());
+}
+
+#[test]
+fn any_run_of_edits_leaves_the_links_a_full_reading_gives() {
+    let mut canvas = mixed_canvas();
+    let mut dice = Dice(5);
+    let mut rebuilt = 0;
+    for step in 0..1_000 {
+        random_edit(&mut canvas, &mut dice);
+        let held = canvas.held_links();
+        let mut read = hold_links(visible_appearances(&canvas.graph, canvas.hides()).0);
+        read.sort_by_key(|link| (link.from, link.to));
+        for (read, held) in read.iter_mut().zip(held.iter()) {
+            (read.forward, read.reverse) = (held.forward, held.reverse);
+        }
+        assert_eq!(held[..], read[..], "after edit {step}");
+        let whole = HeldLinks::read(&canvas.graph, canvas.hides());
+        assert_eq!(held[..], whole[..], "after edit {step}");
+        let mut pulls: Vec<_> = held.topology().iter().copied().collect();
+        let mut stated = visible_relation_pairs(&canvas.graph, canvas.hides());
+        pulls.sort_unstable();
+        stated.sort_unstable();
+        assert_eq!(pulls, stated, "after edit {step}");
+        rebuilt = held.revision;
+        for link in held.iter() {
+            assert!(held.joins(link.to, link.from));
+        }
+        assert!(held.pairs().is_sorted());
+    }
+    assert!(rebuilt > 300, "the run changed the links");
 }

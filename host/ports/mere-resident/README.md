@@ -512,7 +512,7 @@ change:
 {
   "applications": [{
     "app": "knot-editor",
-    "routes": [{ "exact": "custody" }, { "prefix": "mere/" }, { "exact": "published-site-v1" }],
+    "routes": [{ "exact": "custody" }, { "exact": "reservoir" }, { "prefix": "mere/" }, { "exact": "published-site-v1" }],
     "custody": {
       "operations": ["status", "roster", "watch_lock", "release_epoch_keys"],
       "epoch": [{ "prefix": "mere.knot." }]
@@ -520,6 +520,10 @@ change:
   }]
 }
 ```
+
+When an application that already holds a grant declares a route the grant does
+not cover, the owner is asked once per run whether to add it. A yes adds only
+the declared routes and keeps the rest of the grant. A no changes nothing.
 
 A declared provider still needs its `projection_providers` permission, and
 offers only routes its declaration names. Other applications keep their label
@@ -613,6 +617,12 @@ is refused. The publisher must be relay-only as well, or its device can still
 tell the holder its address through the relay. The relay sees both. See
 [`release-gateway`](../../crates/system/release-gateway/README.md) for what is
 served and who sees what.
+
+In a build with the `tor` feature, `"onion": true` beside `logs` also serves
+them as a Tor onion service, and `listener` can then be left out. The address is
+written to the log when the holder opens and stays the same across restarts; its
+key is in `release-holder/<persona>/tor/`, readable by whoever can read that
+folder. The first start takes a minute or so before Tor can reach it.
 
 ## Releasing the published site
 

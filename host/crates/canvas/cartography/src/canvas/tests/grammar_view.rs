@@ -1,5 +1,5 @@
 use super::*;
-use crate::canvas::grammar_view::{LINK_QUIET, link_tone};
+use crate::canvas::grammar_view::LINK_QUIET;
 use paint_list_api::{PaintCmd, PaintList};
 use scenograph::attention::Attention;
 
@@ -30,6 +30,7 @@ fn grammar_canvas() -> (Canvas, [NodeKey; 5]) {
     graph.assert_relation(keys[0], keys[2], hyperlink());
     let mut canvas = Canvas::with_graph(graph);
     canvas.resize(800, 600);
+    canvas.recenter();
     let spread = [
         (0.0, 0.0),
         (-120.0, 60.0),
@@ -168,18 +169,19 @@ fn captions_take_the_themes_ink() {
 #[test]
 fn links_are_quiet_until_they_touch_the_foreground() {
     let (mut canvas, keys) = grammar_canvas();
+    canvas.refresh_looks();
     assert_eq!(
-        link_tone(None, keys[0], keys[1]),
+        canvas.link_tone(keys[0], keys[1]),
         1.0,
         "no grammar, no quieting"
     );
     canvas.set_graph_grammar(true);
-    let frame = canvas.grammar_frame().unwrap();
-    assert_eq!(link_tone(Some(&frame), keys[0], keys[1]), LINK_QUIET);
+    canvas.refresh_looks();
+    assert_eq!(canvas.link_tone(keys[0], keys[1]), LINK_QUIET);
     canvas.select_member(id(&canvas, keys[0]));
-    let frame = canvas.grammar_frame().unwrap();
-    assert_eq!(link_tone(Some(&frame), keys[0], keys[1]), 1.0);
-    assert_eq!(link_tone(Some(&frame), keys[3], keys[4]), LINK_QUIET);
+    canvas.refresh_looks();
+    assert_eq!(canvas.link_tone(keys[0], keys[1]), 1.0);
+    assert_eq!(canvas.link_tone(keys[3], keys[4]), LINK_QUIET);
 }
 
 #[test]

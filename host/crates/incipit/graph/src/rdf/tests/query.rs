@@ -1,3 +1,4 @@
+use super::answers::{Table, rows, sorted, table};
 use super::*;
 use crate::graph::SemanticStatementSpec;
 use crate::graph::apply::assert_semantic_relation_in_scope;
@@ -25,13 +26,9 @@ fn hash_functions_return_known_digests() {
         ),
     ] {
         let query = format!("SELECT ({function}(\"abc\") AS ?hash) WHERE {{}}");
-        let rows = sparql(&graph, &query).expect(function);
-        assert_eq!(rows.variables, ["hash"]);
-        assert_eq!(
-            rows.rows,
-            vec![vec![Some(expected.to_string())]],
-            "{function}"
-        );
+        let (columns, rows, _) = table(sparql(&graph, &query));
+        assert_eq!(columns, ["hash"]);
+        assert_eq!(rows, [[Some(expected.to_string())]], "{function}");
     }
 }
 
@@ -97,11 +94,6 @@ fn rich_graph() -> Graph {
     graph
 }
 
-fn sorted(mut rows: QueryRows) -> QueryRows {
-    rows.rows.sort();
-    rows
-}
-
 const PARITY_QUERIES: &[&str] = &[
     "SELECT ?s ?p ?o WHERE { ?s ?p ?o }",
     "SELECT ?g ?s ?p ?o WHERE { GRAPH ?g { ?s ?p ?o } }",
@@ -118,21 +110,21 @@ const PARITY_QUERIES: &[&str] = &[
 fn adapter_rows_match_materialized_dataset() {
     let graph = rich_graph();
     for query in PARITY_QUERIES {
-        let mainline = sorted(sparql(&graph, query).expect(query));
+        let mainline = sorted(sparql(&graph, query));
         assert_eq!(
             mainline,
-            sorted(sparql_materialized(&graph, query).expect(query)),
+            sorted(sparql_materialized(&graph, query)),
             "materialized dataset parity for: {query}"
         );
         assert!(
-            !mainline.rows.is_empty(),
+            !mainline.1.is_empty(),
             "parity query must exercise rows: {query}"
         );
     }
     for (query, expected) in [(PARITY_QUERIES[7], "true"), (PARITY_QUERIES[8], "false")] {
         assert_eq!(
-            sparql(&graph, query).unwrap().rows,
-            vec![vec![Some(expected.to_string())]],
+            rows(sparql(&graph, query)),
+            [[Some(expected.to_string())]],
             "canonical resource ASK control: {query}"
         );
     }
@@ -145,16 +137,16 @@ fn feature_compat_adjust_preserves_timezone_conversion() {
             SELECT (ADJUST("2026-10-09T12:00:00Z"^^xsd:dateTime,
                            "PT2H"^^xsd:dayTimeDuration) AS ?adjusted)
             WHERE {}"#;
-    let expected = QueryRows {
-        variables: vec!["adjusted".to_string()],
-        rows: vec![vec![Some("2026-10-09T14:00:00+02:00".to_string())]],
-        coverage: graph.coverage_note(),
-    };
+    let expected: Table = (
+        vec!["adjusted".to_string()],
+        vec![vec![Some("2026-10-09T14:00:00+02:00".to_string())]],
+        graph.coverage_note(),
+    );
     for (path, actual) in [
         ("adapter", sparql(&graph, query)),
         ("materialized", sparql_materialized(&graph, query)),
     ] {
-        assert_eq!(actual, Ok(expected.clone()), "{path} ADJUST result");
+        assert_eq!(table(actual), expected, "{path} ADJUST result");
     }
 }
 
@@ -165,19 +157,19 @@ fn feature_compat_lateral_preserves_per_row_correlation() {
             VALUES ?value { 1 2 }
             LATERAL { SELECT ?value (?value + 1 AS ?next) WHERE {} LIMIT 1 }
         } ORDER BY ?value";
-    let expected = QueryRows {
-        variables: vec!["value".to_string(), "next".to_string()],
-        rows: vec![
+    let expected: Table = (
+        vec!["value".to_string(), "next".to_string()],
+        vec![
             vec![Some("1".to_string()), Some("2".to_string())],
             vec![Some("2".to_string()), Some("3".to_string())],
         ],
-        coverage: graph.coverage_note(),
-    };
+        graph.coverage_note(),
+    );
     for (path, actual) in [
         ("adapter", sparql(&graph, query)),
         ("materialized", sparql_materialized(&graph, query)),
     ] {
-        assert_eq!(actual, Ok(expected.clone()), "{path} LATERAL result");
+        assert_eq!(table(actual), expected, "{path} LATERAL result");
     }
 }
 
@@ -188,16 +180,16 @@ fn feature_compat_calendar_preserves_year_month_extraction() {
             SELECT (YEAR("2026-10"^^xsd:gYearMonth) AS ?year)
                    (MONTH("2026-10"^^xsd:gYearMonth) AS ?month)
             WHERE {}"#;
-    let expected = QueryRows {
-        variables: vec!["year".to_string(), "month".to_string()],
-        rows: vec![vec![Some("2026".to_string()), Some("10".to_string())]],
-        coverage: graph.coverage_note(),
-    };
+    let expected: Table = (
+        vec!["year".to_string(), "month".to_string()],
+        vec![vec![Some("2026".to_string()), Some("10".to_string())]],
+        graph.coverage_note(),
+    );
     for (path, actual) in [
         ("adapter", sparql(&graph, query)),
         ("materialized", sparql_materialized(&graph, query)),
     ] {
-        assert_eq!(actual, Ok(expected.clone()), "{path} calendar result");
+        assert_eq!(table(actual), expected, "{path} calendar result");
     }
 }
 
@@ -350,9 +342,9 @@ fn adapter_deduplicates_base_quads_but_keeps_each_assertion_reifier() {
         ),
     ];
     for (query, count) in controls {
-        let actual = sorted(sparql(&graph, query).unwrap());
-        assert_eq!(actual.rows.len(), count, "{query}");
-        assert_eq!(actual, sorted(sparql_materialized(&graph, query).unwrap()));
+        let actual = sorted(sparql(&graph, query));
+        assert_eq!(actual.1.len(), count, "{query}");
+        assert_eq!(actual, sorted(sparql_materialized(&graph, query)));
     }
     for (query, expected) in [
         (
@@ -369,11 +361,14 @@ fn adapter_deduplicates_base_quads_but_keeps_each_assertion_reifier() {
         ),
     ] {
         assert_eq!(
-            sparql(&graph, query).unwrap().rows,
-            vec![vec![Some(expected.to_string())]],
+            rows(sparql(&graph, query)),
+            [[Some(expected.to_string())]],
             "canonical resource and raw Surface control: {query}"
         );
-        assert_eq!(sparql(&graph, query), sparql_materialized(&graph, query));
+        assert_eq!(
+            sorted(sparql(&graph, query)),
+            sorted(sparql_materialized(&graph, query))
+        );
     }
 }
 
@@ -449,26 +444,27 @@ fn explicit_resource_assertions_keep_canonical_pages_exact_terms_and_scopes() {
         ),
     ];
     for (query, count) in controls {
-        let actual = sorted(sparql(&graph, query).unwrap());
-        assert_eq!(actual.rows.len(), count, "{query}");
-        assert_eq!(actual, sorted(sparql_materialized(&graph, query).unwrap()));
+        let actual = sorted(sparql(&graph, query));
+        assert_eq!(actual.1.len(), count, "{query}");
+        assert_eq!(actual, sorted(sparql_materialized(&graph, query)));
     }
-    let default_targets = sparql(&graph, controls[1].0).unwrap();
     assert_eq!(
-        default_targets.rows,
-        vec![vec![Some(dog.canonical_iri().to_string())]]
+        rows(sparql(&graph, controls[1].0)),
+        [[Some(dog.canonical_iri().to_string())]]
     );
-    let user_targets = sparql(&graph, controls[0].0).unwrap();
     assert_eq!(
-        user_targets.rows,
-        vec![vec![Some(cat.canonical_iri().to_string())]]
+        rows(sparql(&graph, controls[0].0)),
+        [[Some(cat.canonical_iri().to_string())]]
     );
     let absent = "ASK { <https://page.test/item> <https://mere.computer/ns/rel#taggedWith> <https://vocabulary.test/ns#Cat> }";
     assert_eq!(
-        sparql(&graph, absent).unwrap().rows,
-        vec![vec![Some("false".to_string())]]
+        rows(sparql(&graph, absent)),
+        [[Some("false".to_string())]]
     );
-    assert_eq!(sparql(&graph, absent), sparql_materialized(&graph, absent));
+    assert_eq!(
+        sorted(sparql(&graph, absent)),
+        sorted(sparql_materialized(&graph, absent))
+    );
     let quads = mere::dataset_quads(&graph);
     let reifiers: std::collections::HashSet<_> = quads
         .iter()

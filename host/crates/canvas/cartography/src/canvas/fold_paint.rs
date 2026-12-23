@@ -42,7 +42,7 @@ impl Canvas {
                 .get(&key)
                 .map_or(FoldEndpoint::Node(key), |&index| FoldEndpoint::Fold(index))
         };
-        let in_scope = |key| self.scope.as_ref().is_none_or(|scope| scope.contains(&key));
+        let in_scope = |key| self.scope_holds(key);
         let mut bundles = BTreeMap::new();
         for (_, relation) in self.graph.projected_relations() {
             if !membership.contains_key(&relation.from) && !membership.contains_key(&relation.to) {
@@ -79,12 +79,11 @@ impl Canvas {
     pub(super) fn fold_overlay(
         &self,
         folds: &[FoldProjection],
-        positions: &HashMap<NodeKey, PortablePoint>,
+        position: impl Fn(NodeKey) -> Option<PortablePoint> + Copy,
     ) -> Vec<PaintCmd> {
         if folds.is_empty() {
             return Vec::new();
         }
-        let position = |key| positions.get(&key).copied();
         let geometry = |endpoint| match endpoint {
             FoldEndpoint::Node(key) => position(key).map(|p| (p, self.node_size(key) / 2.0)),
             FoldEndpoint::Fold(index) => {
@@ -205,13 +204,10 @@ mod tests {
     }
 
     fn strokes(canvas: &Canvas) -> Vec<StrokeItem> {
-        let positions = canvas
-            .view
-            .positions()
-            .map(|(k, p)| (k, PortablePoint::new(p.x, p.y)))
-            .collect();
         canvas
-            .fold_overlay(&canvas.fold_projections(), &positions)
+            .fold_overlay(&canvas.fold_projections(), |key| {
+                canvas.world_position_of(key)
+            })
             .into_iter()
             .filter_map(|cmd| match cmd {
                 PaintCmd::DrawStroke(stroke) => Some(stroke),

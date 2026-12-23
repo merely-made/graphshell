@@ -22,6 +22,8 @@ wasmtime = "51"
 [build-dependencies]
 guest-build = { workspace = true }
 
+[dev-dependencies]
+block-host = { path = ".", features = ["test-support"] }
 
 [lints]
 workspace = true

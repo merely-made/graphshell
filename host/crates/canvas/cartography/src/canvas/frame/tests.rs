@@ -183,23 +183,6 @@ fn game_of_life_backdrop_keeps_redrawing_until_cleared() {
 }
 
 #[test]
-fn the_identity_arrangement_is_kept_until_the_node_set_changes() {
-    let (graph, _) = graph_with_one_node("https://ex.test/");
-    let mut canvas = Canvas::with_graph(graph);
-    canvas.resize(400, 300);
-    canvas.frame(400, 300);
-    let first = canvas.identity_arrangement.clone().expect("built").1;
-    canvas.frame(400, 300);
-    let again = canvas.identity_arrangement.clone().expect("kept").1;
-    assert!(std::sync::Arc::ptr_eq(&first, &again));
-    canvas.add_node_at((10.0, 10.0), "https://two.test/");
-    canvas.frame(400, 300);
-    let grown = canvas.identity_arrangement.clone().expect("rebuilt").1;
-    assert!(!std::sync::Arc::ptr_eq(&first, &grown));
-    assert_eq!(grown.referenced_members().len(), 2);
-}
-
-#[test]
 fn a_kept_page_carries_a_pin_whether_or_not_it_is_selected() {
     let (graph, keys) = {
         let mut graph = kernel::graph::Graph::new();
@@ -209,36 +192,39 @@ fn a_kept_page_carries_a_pin_whether_or_not_it_is_selected() {
     };
     let mut canvas = Canvas::with_graph(graph);
     canvas.resize(800, 600);
+    canvas.recenter();
     for (key, x) in keys.iter().zip([-120.0, 120.0]) {
         canvas.view.set_position(*key, Point2D::new(x, 0.0));
     }
     canvas.set_physics_paused(true);
     canvas.set_graph_grammar(true);
     let [a, b] = keys.map(|key| canvas.graph().get_node(key).unwrap().id);
-    let shown: std::collections::HashSet<kernel::graph::NodeKey> = keys.into_iter().collect();
-    let marks = |canvas: &Canvas| canvas.pin_mark_cmds(&shown, &Default::default()).len();
+    let marks = |canvas: &mut Canvas| {
+        canvas.refresh_looks();
+        let bodies = canvas.screen_bodies((800, 600), |_| true);
+        assert_eq!(bodies.len(), 2);
+        canvas.pin_mark_cmds(&bodies).len()
+    };
 
     canvas.select_member(a);
-    assert_eq!(marks(&canvas), 0, "selection alone draws no pin");
+    assert_eq!(marks(&mut canvas), 0, "selection alone draws no pin");
     canvas.set_member_foreground_pin(a, true);
-    let one = marks(&canvas);
+    let one = marks(&mut canvas);
     assert!(one > 0, "pinned and selected");
     canvas.select_member(b);
-    assert_eq!(marks(&canvas), one, "pinned only");
+    assert_eq!(marks(&mut canvas), one, "pinned only");
     canvas.frame(800, 600);
     assert_eq!(canvas.last_translation_error(), None);
 
-    let hidden: std::collections::HashSet<kernel::graph::NodeKey> = [keys[1]].into_iter().collect();
-    assert!(canvas.pin_mark_cmds(&hidden, &Default::default()).is_empty());
+    canvas.refresh_looks();
+    let hidden = canvas.screen_bodies((800, 600), |key| key == keys[1]);
+    assert!(canvas.pin_mark_cmds(&hidden).is_empty());
 
-    let at = canvas.view.position_of(keys[0]).unwrap();
     let body = canvas.node_billboard(keys[0]).unwrap();
-    let (head, foot) = canvas
-        .pin_mark_at(keys[0], Point2D::new(at.x, at.y))
-        .unwrap();
+    let (head, foot) = Canvas::pin_mark_at(body);
     assert!(!body.contains_screen(Point2D::new(head.x, head.y)));
     let inside = Point2D::new(foot.x + 1.0, foot.y + 1.0);
     assert!(body.contains_screen(inside), "the pin touches the page");
     canvas.set_member_foreground_pin(a, false);
-    assert_eq!(marks(&canvas), 0);
+    assert_eq!(marks(&mut canvas), 0);
 }

@@ -48,8 +48,30 @@ pub(super) async fn fetch_page_interactive_capped<F>(
     stores: &Stores,
     policy: ClientFetchPolicy,
     hop_admission: Option<&SmolwebHopAdmission>,
-    mut on_progress: F,
+    on_progress: F,
 ) -> Result<Fetched, FetchFailure>
+where
+    F: FnMut(&url::Url, Option<&str>, &[u8]),
+{
+    let policy = ClientFetchPolicy {
+        error_pages: false,
+        ..policy
+    };
+    match fetch_answer(url, max_bytes, identity, stores, policy, hop_admission, on_progress).await? {
+        PageAnswer::Page(page) => Ok(page),
+        PageAnswer::Error { status, .. } => Err(FetchFailure::Failed(format!("HTTP {status}"))),
+    }
+}
+
+pub(super) async fn fetch_answer<F>(
+    url: &str,
+    max_bytes: usize,
+    identity: Option<&GeminiClientIdentity>,
+    stores: &Stores,
+    policy: ClientFetchPolicy,
+    hop_admission: Option<&SmolwebHopAdmission>,
+    mut on_progress: F,
+) -> Result<PageAnswer, FetchFailure>
 where
     F: FnMut(&url::Url, Option<&str>, &[u8]),
 {
@@ -96,16 +118,17 @@ where
                     ),
                     Err(error) => tracing::warn!(url = %log_url, %error, "smolweb failed"),
                 }
-                return result;
+                return result.map(PageAnswer::Page);
             }
         }
-        do_fetch_ua_with_context_observed(
+        http_answer(
             url,
             max_bytes,
             None,
             &stores
                 .context()
                 .with_redirect_limit(policy.max_http_redirects),
+            policy.error_pages,
             |response_url, content_type, bytes| {
                 on_progress(response_url, content_type, bytes);
             },

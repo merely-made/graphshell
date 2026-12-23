@@ -191,3 +191,33 @@ async fn a_no_is_kept_and_not_asked_again() {
     assert!(connect(&endpoint, "fixture-app", Some(declaration())).await.is_err());
     assert_eq!(again.asked.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_admitted_application_that_declares_a_new_route_is_put_to_the_owner() {
+    for yes in [true, false] {
+        let directory = tempfile::tempdir().unwrap();
+        let settings = directory.path().join("settings.json");
+        let app = AppId::new("fixture-app");
+        let mut held = mere_resident::applications::grant_for(&app, &declaration(), None);
+        held.routes = vec![NamePattern::exact("reservoir")];
+        OwnerSettings::update(&settings, |kept| {
+            kept.applications = Some(vec![held.clone()]);
+            Ok::<_, mere_resident::settings::OwnerSettingsError>(())
+        })
+        .unwrap();
+        let owner = Arc::new(Owner { yes, asked: AtomicUsize::new(0) });
+        let (endpoint, grants) = serve(&settings, owner.clone()).await;
+        grants.update(|routes| routes.grant_app(held.clone()));
+
+        let opened = connect(&endpoint, "fixture-app", Some(declaration())).await;
+        assert_eq!(opened.is_ok(), yes);
+        assert_eq!(owner.asked.load(Ordering::SeqCst), 1, "asked once for every retry");
+        let kept = OwnerSettings::load(&settings).unwrap();
+        assert!(kept.refused_applications.is_empty());
+        let mut wanted = held.routes.clone();
+        if yes {
+            wanted.extend(declaration().routes);
+        }
+        assert_eq!(kept.applications.unwrap()[0].routes, wanted);
+    }
+}

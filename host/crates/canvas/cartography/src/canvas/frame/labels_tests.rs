@@ -5,17 +5,8 @@ use kernel::graph::{Graph, NodeKey, apply};
 use super::*;
 use layout_dom_api::LayoutDom;
 
-fn key(i: u32) -> NodeKey {
-    NodeKey::new(i as usize)
-}
-
-fn candidate(i: u32, x: f32, priority: bool, dist2: f32) -> LabelCandidate {
-    LabelCandidate {
-        key: key(i),
-        rect: Box2D::new(Point2D::new(x, 0.0), Point2D::new(x + 100.0, 18.0)),
-        priority,
-        dist2,
-    }
+fn caption_at(x: f32) -> Box2D<f32> {
+    Box2D::new(Point2D::new(x, 0.0), Point2D::new(x + 100.0, 18.0))
 }
 
 #[test]
@@ -29,26 +20,11 @@ fn a_caption_is_cut_to_one_short_line() {
 
 #[test]
 fn overlap_drops_the_worse_caption_and_the_budget_caps_the_rest() {
-    let mut candidates = vec![
-        candidate(0, 0.0, true, 900.0),
-        candidate(1, 50.0, false, 10.0),
-        candidate(2, 200.0, false, 20.0),
-        candidate(3, 400.0, false, 30.0),
-    ];
-    let labelled = choose_labels(&mut candidates, 40);
-    assert_eq!(
-        labelled,
-        [key(0), key(2), key(3)]
-            .into_iter()
-            .collect::<std::collections::HashSet<_>>()
-    );
-    let labelled = choose_labels(&mut candidates, 2);
-    assert_eq!(
-        labelled,
-        [key(0), key(2)]
-            .into_iter()
-            .collect::<std::collections::HashSet<_>>()
-    );
+    let captions = [0.0, 50.0, 200.0, 400.0].map(caption_at);
+    let choose = |budget| choose_labels(captions.iter().copied().enumerate(), budget);
+    assert_eq!(choose(40), vec![0, 2, 3]);
+    assert_eq!(choose(2), vec![0, 2]);
+    assert!(choose(0).is_empty());
 }
 
 fn grid(count: usize, spacing: f32) -> (Canvas, Vec<NodeKey>) {
@@ -204,6 +180,7 @@ fn zoomed_out_captions_counter_scale_to_a_readable_size() {
     canvas.fit_visible();
     let offset = canvas.camera().offset;
     canvas.set_camera(crate::canvas::CameraView { offset, zoom: 0.3 });
+    canvas.select_only(keys[0]);
     canvas.frame(1000, 800);
     let gnode = canvas.gnode_of[&keys[0]];
     let caption = canvas

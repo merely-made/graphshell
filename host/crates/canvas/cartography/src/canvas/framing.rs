@@ -19,6 +19,23 @@ impl Canvas {
         self.frame_points(self.framing_points(true))
     }
 
+    pub fn fit_route(&mut self) -> bool {
+        let folds = self.fold_projections();
+        let points = self
+            .route_keys()
+            .into_iter()
+            .filter(|key| self.scope_holds(*key))
+            .filter_map(|key| match folds.iter().find(|fold| fold.hides(key)) {
+                Some(fold) => fold
+                    .stand_in
+                    .and_then(|key| self.world_position_of(key))
+                    .or_else(|| fold.summary_center(|key| self.world_position_of(key))),
+                None => self.world_position_of(key),
+            })
+            .collect();
+        self.frame_points(points)
+    }
+
     pub fn can_fit_selection(&self) -> bool {
         self.selected.iter().any(|&key| {
             self.node_in_scope(key)
@@ -30,14 +47,10 @@ impl Canvas {
 
     fn framing_points(&self, selected_only: bool) -> Vec<PortablePoint> {
         let hidden = self.fold_hidden_keys();
-        let scope = self
-            .scope
-            .as_ref()
-            .map(|keys| keys.iter().copied().collect::<HashSet<_>>());
         self.graph
             .nodes()
             .filter_map(|(key, _)| {
-                (scope.as_ref().is_none_or(|keys| keys.contains(&key))
+                (self.scope_holds(key)
                     && !hidden.contains(&key)
                     && (!selected_only || self.selected.contains(&key)))
                 .then(|| self.world_position_of(key))
@@ -46,7 +59,37 @@ impl Canvas {
             .collect()
     }
 
+    pub(crate) fn clamp_zoom(&self, zoom: f32) -> f32 {
+        let floor = if zoom < MIN_ZOOM {
+            self.min_zoom()
+        } else {
+            MIN_ZOOM
+        };
+        zoom.clamp(floor, MAX_ZOOM)
+    }
+
+    pub(crate) fn min_zoom(&self) -> f32 {
+        let pages = self.view.positions();
+        self.middle_and_zoom(pages.map(|(_, at)| PortablePoint::new(at.x, at.y)))
+            .map_or(MIN_ZOOM, |(_, zoom)| zoom.min(MIN_ZOOM))
+    }
+
     fn frame_points(&mut self, points: Vec<PortablePoint>) -> bool {
+        let Some((middle, zoom)) = self.middle_and_zoom(points) else {
+            return false;
+        };
+        let (w, h) = (self.view_w as f32, self.view_h as f32);
+        self.follow = false;
+        self.camera.zoom = zoom;
+        self.camera.offset = (w * 0.5 - middle.0 * zoom, h * 0.5 - middle.1 * zoom);
+        self.pan_velocity = (0.0, 0.0);
+        true
+    }
+
+    fn middle_and_zoom(
+        &self,
+        points: impl IntoIterator<Item = PortablePoint>,
+    ) -> Option<((f32, f32), f32)> {
         let projection = scene_paint::Camera {
             offset: (0.0, 0.0),
             zoom: 1.0,
@@ -65,19 +108,14 @@ impl Canvas {
             max = (max.0.max(p.0), max.1.max(p.1));
         }
         if !any {
-            return false;
+            return None;
         }
         const MARGIN: f32 = 160.0;
         let (w, h) = (self.view_w as f32, self.view_h as f32);
         let zoom = (w / (max.0 - min.0 + 2.0 * MARGIN))
             .min(h / (max.1 - min.1 + 2.0 * MARGIN))
-            .clamp(MIN_ZOOM, MAX_ZOOM);
-        let center = (min.0 * 0.5 + max.0 * 0.5, min.1 * 0.5 + max.1 * 0.5);
-        self.set_camera(CameraView {
-            offset: (w * 0.5 - center.0 * zoom, h * 0.5 - center.1 * zoom),
-            zoom,
-        });
-        self.pan_velocity = (0.0, 0.0);
-        true
+            .clamp(SMALLEST_ZOOM, MAX_ZOOM);
+        let middle = (min.0 * 0.5 + max.0 * 0.5, min.1 * 0.5 + max.1 * 0.5);
+        Some((middle, zoom))
     }
 }

@@ -137,15 +137,18 @@ impl Canvas {
     }
 
     pub(crate) fn territory_runs(&mut self) -> Vec<TerritoryRun> {
-        if !self.territory_field || self.graph.nodes().count() > MAX_TERRITORY_NODES {
+        if !self.territory_field || self.graph.node_count() > MAX_TERRITORY_NODES {
             return Vec::new();
         }
-        let domains = self.site_categories();
+        self.sites.refresh(&self.graph);
         let placed: Vec<(PortablePoint, usize)> = self
             .view
             .positions()
             .filter(|(key, _)| self.node_visible_in_canvas(*key))
-            .filter_map(|(key, at)| Some((PortablePoint::new(at.x, at.y), *domains.get(&key)?)))
+            .filter_map(|(key, at)| {
+                let site = self.sites.rank(key)? as usize;
+                Some((PortablePoint::new(at.x, at.y), site))
+            })
             .collect();
         let body = seiche::NODE_BODY_RADIUS;
         territory_in_rect(

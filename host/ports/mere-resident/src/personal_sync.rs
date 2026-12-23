@@ -145,7 +145,7 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         .await
         .map_err(|error| PersonalSyncHostError::Transport(error))?;
     let mut roots = sync.roster_root_keys()?;
-    roots.push(identity.master_public_key().to_bytes());
+    roots.push(identity.persona_public_key().to_bytes());
     roots.sort_unstable();
     roots.dedup();
     let paired_devices = paired_nodes_with_roots(&sync)?;
@@ -233,12 +233,16 @@ pub async fn start<P: IdentityProvider + ?Sized>(
 
     run_blob_actions(&host, blob_actions).await;
 
+    let clip_shelf = Arc::new(crate::resident_holder::PairedShelf::new(
+        Arc::clone(&host),
+        settings_file.clone(),
+    ));
     let directory = DeviceDirectorySource::live(Arc::clone(&host), settings_file.clone());
     spawn_pairing_watch(
         Arc::clone(&host),
         settings_file,
         paired_devices,
-        identity.master_public_key().to_bytes(),
+        identity.persona_public_key().to_bytes(),
     );
     let reader_host = Arc::clone(&host);
     let blob_reader: Arc<crate::door::device_broker::BlobReader> =
@@ -257,6 +261,7 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         released_blobs: Vec::new(),
         decisions: Default::default(),
         blob_reader: Some(blob_reader),
+        clip_shelf: Some(clip_shelf),
     }));
     spawn_card_refresh(Arc::clone(&host), Arc::clone(&surface));
     spawn_receipt_intake(

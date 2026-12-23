@@ -9,12 +9,12 @@ pub(crate) fn area_shares_and_rim(points: &[(f32, f32)]) -> (Vec<f32>, Vec<bool>
     if n < 2 {
         return (vec![0.0; n], vec![true; n]);
     }
-    let margin = mean_nearest(points) / 2.0;
     let (mut lo, mut hi) = (points[0], points[0]);
     for &(x, y) in points {
         lo = (lo.0.min(x), lo.1.min(y));
         hi = (hi.0.max(x), hi.1.max(y));
     }
+    let margin = mean_nearest(points, &Buckets::new(points, lo, hi)) / 2.0;
     let (lo, hi) = (
         (lo.0 - margin, lo.1 - margin),
         (hi.0 + margin, hi.1 + margin),
@@ -32,7 +32,7 @@ pub(crate) fn area_shares_and_rim(points: &[(f32, f32)]) -> (Vec<f32>, Vec<bool>
                 lo.0 + (col as f32 + 0.5) * cell,
                 lo.1 + (row as f32 + 0.5) * cell,
             );
-            let owner = buckets.nearest(points, p);
+            let owner = buckets.nearest(points, p, None).1;
             area[owner] += cell * cell;
             if row == 0 || col == 0 || row + 1 == rows || col + 1 == cols {
                 rim[owner] = true;
@@ -42,18 +42,9 @@ pub(crate) fn area_shares_and_rim(points: &[(f32, f32)]) -> (Vec<f32>, Vec<bool>
     (area, rim)
 }
 
-fn mean_nearest(points: &[(f32, f32)]) -> f32 {
-    let mut total = 0.0;
-    for (i, a) in points.iter().enumerate() {
-        let mut best = f32::MAX;
-        for (j, b) in points.iter().enumerate() {
-            if i != j {
-                best = best.min((a.0 - b.0).hypot(a.1 - b.1));
-            }
-        }
-        total += best;
-    }
-    total / points.len() as f32
+fn mean_nearest(points: &[(f32, f32)], buckets: &Buckets) -> f32 {
+    let nearest = |(i, &at)| buckets.nearest(points, at, Some(i)).0;
+    points.iter().enumerate().map(nearest).sum::<f32>() / points.len() as f32
 }
 
 struct Buckets {
@@ -90,11 +81,14 @@ impl Buckets {
         )
     }
 
-    fn nearest(&self, points: &[(f32, f32)], p: (f32, f32)) -> usize {
+    fn nearest(&self, points: &[(f32, f32)], p: (f32, f32), but: Option<usize>) -> (f32, usize) {
         let (c, r) = self.index(p);
         let mut best = (f32::MAX, 0usize);
         for ring in 0..=self.side as i32 {
             if best.0 < f32::MAX && (ring as f32 - 1.0) * self.size > best.0 {
+                break;
+            }
+            if best.0 == 0.0 && but.is_some() {
                 break;
             }
             for dr in -ring..=ring {
@@ -107,6 +101,9 @@ impl Buckets {
                         continue;
                     }
                     for &i in &self.cells[rr as usize * self.side + cc as usize] {
+                        if but == Some(i) {
+                            continue;
+                        }
                         let d = (points[i].0 - p.0).hypot(points[i].1 - p.1);
                         if d < best.0 || (d == best.0 && i < best.1) {
                             best = (d, i);
@@ -115,7 +112,7 @@ impl Buckets {
                 }
             }
         }
-        best.1
+        best
     }
 }
 

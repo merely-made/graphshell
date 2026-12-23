@@ -25,14 +25,16 @@ use sceno::{
     SourceRef, Transform2,
 };
 use scenotime::{Revision, SceneEpoch, SceneSnapshot};
-use serde::{Deserialize, Serialize};
 
 use dramatis_resident::custody_host::{PersonaIndex, resolve_persona};
 use crate::reservoir_custody::{Protected, ReservoirCustody};
 use crate::resident_mere::MereRoutes;
 use crate::settings::ReservoirLaneSettings;
 
-pub const RESIDENT_RESERVOIR_ROUTE: &str = "reservoir";
+pub use graphshell_door::domain_door::{
+    ENSURE_MERE_SCHEMA, EnsureMereV1, RESERVOIR_ENSURE_MERE_INTENT, RESIDENT_RESERVOIR_ROUTE,
+};
+
 pub fn mere_client_declaration() -> ostiary::declaration::AppDeclaration {
     use ostiary::declaration::NamePattern;
     ostiary::declaration::AppDeclaration {
@@ -47,28 +49,10 @@ pub fn mere_client_declaration() -> ostiary::declaration::AppDeclaration {
 }
 
 pub const RESIDENT_RESERVOIR_NOTICE_POLL: Duration = Duration::from_millis(50);
-pub const RESERVOIR_ENSURE_MERE_INTENT: &str = "mere.reservoir.ensure";
-pub const ENSURE_MERE_SCHEMA: &str = "mere.reservoir.ensure/v1";
 const SESSION: &str = "djinn.reservoir/v1";
 const SOURCE_KIND: &str = "mere.reservoir";
 const EPOCH: SceneEpoch = SceneEpoch(1);
 const RESERVOIR_INSTANCE: InstanceId = InstanceId(0);
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct EnsureMereV1 {
-    pub schema: String,
-    pub domain: String,
-}
-
-impl EnsureMereV1 {
-    pub fn new(domain: impl Into<String>) -> Self {
-        Self {
-            schema: ENSURE_MERE_SCHEMA.to_string(),
-            domain: domain.into(),
-        }
-    }
-}
 
 pub enum ReservoirLane {
     Off,

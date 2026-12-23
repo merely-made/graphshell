@@ -11,6 +11,7 @@ use crate::door::browser_carrier::{
     write_native_message_async,
 };
 use crate::door::browser_host::{BrowserHostError, serve_identity_native_messages_with_cards};
+use crate::door::clip_keeping::ClipShelf;
 use crate::door::identity_endpoint::{SupplementalCard, TransferDecisions};
 use crate::door::resident_identity::ResidentIdentity;
 use chirograph::ContentHash;
@@ -26,6 +27,7 @@ pub struct DeviceSurface {
     pub released_blobs: Vec<(ContentHash, Vec<u8>)>,
     pub decisions: TransferDecisions,
     pub blob_reader: Option<Arc<BlobReader>>,
+    pub clip_shelf: Option<Arc<dyn ClipShelf>>,
 }
 
 pub type BlobReader = dyn Fn(&ContentHash) -> Option<Vec<u8>> + Send + Sync;
@@ -37,6 +39,7 @@ impl std::fmt::Debug for DeviceSurface {
             .field("released_blobs", &self.released_blobs.len())
             .field("decisions", &self.decisions)
             .field("blob_reader", &self.blob_reader.is_some())
+            .field("clip_shelf", &self.clip_shelf.is_some())
             .finish()
     }
 }

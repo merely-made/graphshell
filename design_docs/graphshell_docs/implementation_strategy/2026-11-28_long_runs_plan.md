@@ -1,6 +1,6 @@
 # Long runs: the heavy tests, what a lane spends, Linux runs over SSH, and the installed resident kept current
 
-**Status:** 2026-12-04: L1 to L4 and the Burn pre.3 move (D29) landed. L5's update route is withdrawn (D90): the upgrade crate, its release scripts and the Luggage dependency are deleted from Graphshell, and its rulings are history. L6 is next. Forks ruled D1 to D90.
+**Status:** 2026-12-04: L1 to L4 and the Burn pre.3 move (D29) landed. L5's update route is withdrawn (D90): the upgrade crate, its release scripts and the Luggage dependency are deleted from Graphshell, and its rulings are history. L6 is next. Forks ruled D1 to D91.
 
 **For:** the long background work of the engine-split lanes stops costing what it costs today. Single-host tests stop
 tripping the Windows firewall; main's red tests go green so a lane needs no baseline run; a lane's build spends less
@@ -79,12 +79,13 @@ the tests Mark named reach the transport through those hosts and not through the
   `b/debug/build/mere-resident/*/out/` are sized, so D5 (6)'s second step is decided with measurements.
 - The 15 `[[bin]]` targets with no tests stop producing a test executable each (`test = false`, D5 (6)).
 - `house` prunes cargo's git checkouts older than 48 hours, keeping the three newest per repository, at most once a
-  day, from the post-commit `house resolved record` (D19, D23).
+  day, from the post-commit `house resolved record` (D19, D23). The same hook keeps a shared build folder under its
+  size limits (D91).
 - Baselines stop once main is green (D5 (5)). T-PC's standing build directory moved to L4 (D24).
 - Done when: a lane's hooked commit under `house watch` leaves no second build directory; the watchdog control (a dummy
   cargo in another directory survives a triggered kill) passes; Findings carries the per-crate compile times and the
   executable sizes; D5 (5) and (6) are carried out and the next lane's summary shows the difference in seconds and GB.
-- Needs: L1 (a green main). Rulings: D5 (5), (6), (8); D19; D22 to D28.
+- Needs: L1 (a green main). Rulings: D5 (5), (6), (8); D19; D22 to D28; D91.
 
 ### L4. Linux runs on a Linux host
 The harness plan's H5 runner, used for real: a bundle per changed repository to T-PC, a worktree there with its own
@@ -974,6 +975,19 @@ Dramatis (D70, D74). It runs after L5's repairs and before its LAN probe and mac
   D59, D73, D76).
 
   Links: contradicts long-runs D3, long-runs D4, long-runs D34, long-runs D38, long-runs D39, long-runs D40, long-runs D49, long-runs D53 · plans long-runs L5 · summary No update system of our own: established tools used as intended, thin adapters at most, no accounts made for updates.
+
+- **D91. Build caches are pruned by size, by the hook that prunes checkouts by age (Mark, 2026-12-23):** O-PC gives
+  every checkout its own cache in one folder, `C:/t/build` (`CARGO_BUILD_BUILD_DIR`), and cargo never deletes one. On
+  2026-12-22 it held 394 GB in about 70 caches, 116 GB of it Graphshell main's, with 571 GB free on C:. The caches idle
+  for over a day held 0.3 GB, so an age rule like D19's would have freed nothing. "Do all of it", to a daily cleanup
+  that clears any cache over 60 GB, then the least recently used until the folder is under 300 GB, skips any cache in
+  use, and has both limits adjustable. Eidetic's `house builds prune` does it: the post-commit `house resolved record`
+  starts it once a day (D23), and the limits are in the folder's own `house-builds.toml`. A cache is in use while a
+  cargo holds its lock, a program runs from it, or anything in it was written within the last six hours. A machine
+  without a shared build folder is untouched, and so is a Mac, where a running program cannot be told. Outcome: refines
+  D19.
+
+  Links: draws on long-runs D19, long-runs D23 · plans long-runs L3 · summary O-PC's shared build folder stays under 300 GB, with no idle cache over 60 GB.
 
 ## Open questions
 

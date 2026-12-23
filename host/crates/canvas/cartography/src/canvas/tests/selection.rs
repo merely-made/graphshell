@@ -1,5 +1,4 @@
 use crate::canvas::Canvas;
-use mere::model::RelationSelector;
 
 #[test]
 fn member_addressed_relation_editing_targets_one_relation_cell() {

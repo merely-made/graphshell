@@ -1,5 +1,7 @@
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+#[cfg(test)]
+use std::collections::HashSet;
 
 use kernel::graph::{Graph, NodeKey};
 #[cfg(feature = "meaning")]
@@ -8,7 +10,6 @@ use seiche::catalog::{Channels, LawInputs};
 
 #[cfg(test)]
 use crate::canvas::seiche_bridge::visible_relation_edges;
-use crate::canvas::seiche_bridge::visible_relation_edges_with_assertion_hides;
 use crate::signals::physics::{PhysicsView, PhysicsViewKey};
 use crate::signals::{ChannelRegistry, ClusterSet};
 
@@ -163,21 +164,6 @@ pub(crate) fn with_occurrence_edges<'a>(
         Some(edges) => inputs.with_edges(edges.to_vec()),
         None => inputs,
     }
-}
-
-pub(crate) fn with_link_hides<'a>(
-    inputs: LawInputs<'a>,
-    graph: &Graph,
-    hidden_edges: &HashSet<crate::canvas::EdgeCell>,
-    hidden_links: &HashSet<scenograph::link::LinkKey>,
-    hidden_assertions: &HashSet<String>,
-) -> LawInputs<'a> {
-    inputs.with_edges(visible_relation_edges_with_assertion_hides(
-        graph,
-        hidden_edges,
-        hidden_links,
-        hidden_assertions,
-    ))
 }
 
 #[cfg(feature = "meaning")]

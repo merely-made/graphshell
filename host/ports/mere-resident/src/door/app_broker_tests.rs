@@ -62,6 +62,7 @@ fn receipt_surface(capture: &[u8]) -> (DeviceSurface, ContentHash) {
             blob_reader: Some(Arc::new(move |wanted: &ContentHash| {
                 (*wanted == hash).then(|| bytes.clone())
             })),
+            clip_shelf: None,
         },
         hash,
     )

@@ -189,18 +189,23 @@ impl Canvas {
         }
     }
 
+    /// The page selected first is in front.
     pub fn selected_members(&self) -> Vec<uuid::Uuid> {
-        self.selected
-            .iter()
-            .filter_map(|&k| self.graph.get_node(k).map(|n| n.id))
+        let first = self.first_selected.filter(|key| self.selected.contains(key));
+        let rest = self.selected.iter().copied().filter(|key| first != Some(*key));
+        first
+            .into_iter()
+            .chain(rest)
+            .filter_map(|k| self.graph.get_node(k).map(|n| n.id))
             .collect()
     }
 
     pub fn set_selected_members(&mut self, members: &[uuid::Uuid]) {
-        let new: HashSet<NodeKey> = members
+        let keys = members
             .iter()
-            .filter_map(|id| self.graph.get_node_by_id(*id).map(|(k, _)| k))
-            .collect();
+            .filter_map(|id| self.graph.get_node_by_id(*id).map(|(k, _)| k));
+        self.first_selected = keys.clone().next();
+        let new: HashSet<NodeKey> = keys.collect();
         if new == self.selected {
             return;
         }

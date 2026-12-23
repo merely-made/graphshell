@@ -224,9 +224,18 @@ pub enum FetchUpdate {
     PeerAssets { request: FetchRequestId, url: String, assets: std::sync::Arc<peer::PeerAssets> },
     PageProgress(PageProgress),
     Page(FetchOutcome),
+    ErrorPage(ErrorPage),
     Subresource(SubresourceOutcome),
     Favicon(FaviconOutcome),
     Submission(SubmissionOutcome),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ErrorPage {
+    pub request: FetchRequestId,
+    pub url: String,
+    pub status: u16,
+    pub page: Fetched,
 }
 
 pub struct FaviconOutcome {
@@ -302,13 +311,35 @@ async fn read_capped(
 pub const CRAWLER_USER_AGENT: &str =
     "Mozilla/5.0 (compatible; merebot/0.1; +https://mere.computer/bot)";
 
+enum PageAnswer {
+    Page(Fetched),
+    Error { status: u16, page: Fetched },
+}
+
 async fn do_fetch_ua_with_context_observed<F>(
     url: &str,
     max_bytes: usize,
     user_agent: Option<&str>,
     cx: &netfetcher::FetchContext,
-    mut on_complete: F,
+    on_complete: F,
 ) -> Result<Fetched, String>
+where
+    F: FnMut(&url::Url, Option<&str>, &[u8]),
+{
+    match http_answer(url, max_bytes, user_agent, cx, false, on_complete).await? {
+        PageAnswer::Page(page) => Ok(page),
+        PageAnswer::Error { status, .. } => Err(format!("HTTP {status}")),
+    }
+}
+
+async fn http_answer<F>(
+    url: &str,
+    max_bytes: usize,
+    user_agent: Option<&str>,
+    cx: &netfetcher::FetchContext,
+    error_pages: bool,
+    mut on_complete: F,
+) -> Result<PageAnswer, String>
 where
     F: FnMut(&url::Url, Option<&str>, &[u8]),
 {
@@ -324,7 +355,8 @@ where
         return Err("network error".to_string());
     }
     let status = response.status;
-    if !(200..300).contains(&status) {
+    let error = !(200..300).contains(&status);
+    if error && !error_pages {
         return Err(format!("HTTP {status}"));
     }
     let content_type = response
@@ -348,12 +380,20 @@ where
         http_response: final_url
             .map(|url| HttpDocumentResponse::new(url.as_str(), response.headers)),
     };
-    if !page_load::is_download_response(&fetched)
-        && let Some(final_url) = final_url
-    {
+    let download = page_load::is_download_response(&fetched);
+    if error {
+        if download || fetched.bytes.trim_ascii().is_empty() {
+            return Err(format!("HTTP {status}"));
+        }
+        return Ok(PageAnswer::Error {
+            status,
+            page: fetched,
+        });
+    }
+    if !download && let Some(final_url) = final_url {
         on_complete(final_url, fetched.content_type.as_deref(), &fetched.bytes);
     }
-    Ok(fetched)
+    Ok(PageAnswer::Page(fetched))
 }
 
 #[cfg(feature = "actor")]
@@ -450,6 +490,10 @@ pub use page::fetch_page_capped;
 
 pub use page::fetch_page_with_policy;
 
+#[cfg(feature = "actor")]
+use page::fetch_answer;
+
+#[cfg(all(test, feature = "smolweb", feature = "actor"))]
 use page::fetch_page_interactive_capped;
 
 use page::request_timeout_message;

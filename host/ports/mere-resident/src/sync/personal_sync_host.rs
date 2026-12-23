@@ -483,7 +483,6 @@ impl PersonalSyncHost {
         self.graph
     }
 
-    #[cfg(feature = "inference-stages")]
     pub(crate) fn stage_transport(&self) -> &IrohTransport {
         self.network.carrier()
     }
@@ -793,6 +792,10 @@ impl PersonalSyncHost {
         }
         self.blob_authority.deny_reader(self.blob_scope, &node_id);
         Ok(())
+    }
+
+    pub fn is_own_device(&self, node_id: &[u8; 32]) -> bool {
+        self.blob_authority.readers(self.blob_scope).contains(node_id)
     }
 
     pub async fn known_peers(&self) -> Result<Vec<KnownPeer>, PersonalSyncHostError> {
@@ -2021,6 +2024,12 @@ mod tests {
         )
         .await;
         super::super::domain_graph::tests::projects::exercise_projects(
+            directory.path(),
+            [owner.clone(), sibling.clone()],
+            [owner_blobs.clone(), sibling_blobs.clone()],
+        )
+        .await;
+        super::super::domain_graph::tests::lines::exercise_lines(
             directory.path(),
             [owner.clone(), sibling.clone()],
             [owner_blobs.clone(), sibling_blobs.clone()],

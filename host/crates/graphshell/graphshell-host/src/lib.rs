@@ -28,6 +28,8 @@ pub mod carrier;
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub mod endpoint_catalog;
 #[cfg(feature = "link-inspection")]
+pub mod connection_answer;
+#[cfg(feature = "link-inspection")]
 pub mod field_inspection;
 #[cfg(feature = "clip")]
 pub mod clip;

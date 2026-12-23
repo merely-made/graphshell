@@ -52,6 +52,8 @@ pub mod filter;
 pub mod fixtures;
 pub mod history;
 pub mod identity;
+mod changes;
+pub use changes::GraphChanges;
 mod input_key;
 pub use input_key::GraphInputKey;
 mod membership;
@@ -255,7 +257,8 @@ pub struct ContainmentEdgeView {
 
 #[derive(Clone)]
 pub struct Graph {
-    runtime_input_keys: [GraphInputKey; 4],
+    runtime_input_keys: [GraphInputKey; 5],
+    change_logs: [mere::model::Shared<changes::ChangeLog>; 5],
     pub(crate) inner: periplus::Graph<mere::model::Shared<Node>, mere::model::Shared<SurfaceEdge>>,
     surface_node_lifetimes: HashMap<Uuid, SurfaceNodeLifetime>,
 

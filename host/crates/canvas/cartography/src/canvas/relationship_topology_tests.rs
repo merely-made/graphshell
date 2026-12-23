@@ -1,4 +1,5 @@
 use super::*;
+use crate::canvas::hides::{HideSets, visible_relation_pairs};
 use kernel::graph::apply::{GraphDelta, add_node, apply_graph_delta};
 use mere::model::GraphScope;
 use mere::model::{SemanticStatement, SemanticStatementSpec};
@@ -94,10 +95,13 @@ fn closed_surface_link_hide_filters_all_rows_without_merging_their_controller_we
     let ak = graph.get_node_key_by_id(a).unwrap();
     let bk = graph.get_node_key_by_id(b).unwrap();
     assert_eq!(
-        crate::canvas::seiche_bridge::visible_relation_edges_with_link_hides(
+        visible_relation_pairs(
             &graph,
-            &std::collections::HashSet::new(),
-            &hidden.iter().cloned().collect(),
+            HideSets {
+                links: hidden.iter().cloned().collect(),
+                ..Default::default()
+            }
+            .hides(),
         )
         .into_iter()
         .filter(|(from, to)| (*from == ak && *to == bk) || (*from == bk && *to == ak))

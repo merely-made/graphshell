@@ -676,6 +676,14 @@ summary = "A pack's admission level is shown where packs are managed, not in the
 amends = ["graph-behaviors D3"]
 plans = ["graph-behaviors"]
 
+[decisions."graph-view-curation D1"]
+title = "The outline goes into Overview now, off at first (Mark, 2026-12-23)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_graph_view_curation_plan.md"
+area = "The stack"
+summary = "Turnstone's Overview hosts the graph outline as a section that starts switched off, nested by web address, with nesting by link type to follow"
+draws_on = ["turnstone:graphshell-synthesis D59"]
+plans = ["graph-view-curation"]
+
 [decisions."guest-runtime D1"]
 title = "The web build runs guests on the browser's own engine (Mark, 2026-11-21)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_guest_runtime_plan.md"
@@ -1423,6 +1431,13 @@ title = "No update system of our own; established standards, used as intended (M
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
 summary = "No update system of our own: established tools used as intended, thin adapters at most, no accounts made for updates."
 contradicts = ["long-runs D3", "long-runs D4", "long-runs D34", "long-runs D38", "long-runs D39", "long-runs D40", "long-runs D49", "long-runs D53"]
+plans = ["long-runs"]
+
+[decisions."long-runs D91"]
+title = "Build caches are pruned by size, by the hook that prunes checkouts by age (Mark, 2026-12-23)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-11-28_long_runs_plan.md"
+summary = "O-PC's shared build folder stays under 300 GB, with no idle cache over 60 GB."
+draws_on = ["long-runs D19", "long-runs D23"]
 plans = ["long-runs"]
 
 [decisions."mere-cli D1"]
@@ -2464,6 +2479,13 @@ area = "The stack"
 summary = "An update signed by the same author applies on its own when it asks for no new permissions, and an unsigned one asks first"
 amends = ["script-identity D3"]
 plans = ["script-identity"]
+
+[decisions."shared-mcp-server D1"]
+title = "The shared server's plan and home are Graphshell (Mark, 2026-12-23)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-23_shared_mcp_server_plan.md"
+summary = "The MCP server is a shared native library in Graphshell's host workspace; Turnstone keeps the reference host and whatever launch policy is its own."
+draws_on = ["distillery:station-agent D16", "mere:capability-door D27"]
+amends = ["mere:engine-split D23", "mere:engine-split D82"]
 
 [decisions."table-projection D1"]
 title = "Rows are instances, cells are addressed (Mark, 2026-11-14)"

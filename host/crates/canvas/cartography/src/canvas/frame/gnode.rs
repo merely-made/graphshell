@@ -1,14 +1,20 @@
+use std::fmt::Write;
+
+use super::bodies::ScreenBody;
+use super::labels::{self, UNLABELLED};
 use super::*;
-use crate::canvas::grammar_view::GrammarFrame;
+use crate::canvas::node_looks::marks;
+
+#[derive(Default)]
+pub(super) struct ElementUpdates {
+    pub hidden: Vec<DomNodeId>,
+    pub shown: Vec<(DomNodeId, String, String)>,
+    pub captions: Vec<(DomNodeId, String)>,
+}
 
 impl Canvas {
-    pub(super) fn gnode_presentation(
-        &self,
-        key: NodeKey,
-        pos: PortablePoint,
-        grammar: &Option<GrammarFrame>,
-    ) -> Option<(String, String)> {
-        let body = self.node_billboard_at(key, pos)?;
+    fn gnode_style(&self, item: &ScreenBody) -> String {
+        let body = item.body;
         let bounds = body.screen_rect();
         let mut style = String::with_capacity(192);
         for (before, value, places) in [
@@ -24,41 +30,76 @@ impl Canvas {
             push_decimal(&mut style, value, places);
         }
         style.push_str("px;");
-        if let Some(frame) = grammar {
-            style.push_str(&self.grammar_fill(key, frame));
+        if self.graph_grammar
+            && let Some([r, g, b]) = self.grammar_fill(item.marks, item.look.category)
+        {
+            let _ = write!(style, " background-color: rgb({r}, {g}, {b});");
         }
-        let state_class = if self.selected.contains(&key) {
-            "gnode-selected"
+        style
+    }
+
+    fn gnode_class(&self, item: &ScreenBody) -> String {
+        let mut class = if self.graph_grammar {
+            self.grammar_class(item.marks, item.look.category)
+        } else if item.has(marks::SELECTED) {
+            "gnode-selected".to_string()
         } else {
-            match self.node_states.get(&key) {
-                Some(NodeState::Open) => "gnode-open",
-                Some(NodeState::Closed) => "gnode-closed",
-                _ => "gnode-idle",
+            match item.look.state {
+                NodeState::Open => "gnode-open",
+                NodeState::Closed => "gnode-closed",
+                NodeState::Idle => "gnode-idle",
             }
+            .to_string()
         };
-        let shape_class = match body.silhouette {
-            NodeShape::RoundedSquare if grammar.is_none() => " gnode-rounded",
-            NodeShape::Circle if grammar.is_none() => " gnode-circle",
+        class.push_str(match item.body.silhouette {
+            NodeShape::RoundedSquare if !self.graph_grammar => " gnode-rounded",
+            NodeShape::Circle if !self.graph_grammar => " gnode-circle",
             NodeShape::Diamond => " gnode-diamond",
             NodeShape::Hexagon => " gnode-hexagon",
             _ => "",
-        };
-        let representation_class = self.node_representation_class(key);
-        let class = match grammar {
-            Some(frame) => {
-                format!(
-                    "{}{shape_class}{representation_class}",
-                    self.grammar_class(key, frame)
-                )
-            },
-            None => format!("{state_class}{shape_class}{representation_class}"),
-        };
-        Some((style, class))
+        });
+        class.push_str(item.look.rung.class());
+        if !item.has(marks::LABELLED) {
+            class.push_str(UNLABELLED);
+        }
+        class
+    }
+
+    pub(super) fn seat_elements(
+        &mut self,
+        bodies: &[ScreenBody],
+        chosen: &[usize],
+    ) -> ElementUpdates {
+        let keys: Vec<NodeKey> = chosen.iter().map(|&index| bodies[index].key).collect();
+        self.tier_seat(&keys);
+        let mut updates = ElementUpdates::default();
+        let mut held = vec![false; self.node_tier.dom.len()];
+        for &index in chosen {
+            let item = &bodies[index];
+            let Some(slot) = self.node_tier.assigner.slot(item.key) else {
+                continue;
+            };
+            held[slot] = true;
+            let (style, class) = (self.gnode_style(item), self.gnode_class(item));
+            let label = labels::caption_text(&self.graph.node_display_label(item.key));
+            let element = &mut self.node_tier.dom[slot];
+            element.hidden = false;
+            updates.shown.push((element.gnode, style, class));
+            if element.label != label {
+                updates.captions.push((element.caption, label.clone()));
+                element.label = label;
+            }
+        }
+        for (element, held) in self.node_tier.dom.iter_mut().zip(held) {
+            if !held && !element.hidden {
+                updates.hidden.push(element.gnode);
+                element.hidden = true;
+            }
+        }
+        updates
     }
 }
 
-/// Writes `value` with up to `places` decimals. Every node is written on every moving frame,
-/// and the standard formatter's search for the shortest exact form is most of that cost.
 fn push_decimal(out: &mut String, value: f32, places: u32) {
     use std::fmt::Write;
     if !value.is_finite() || value.abs() > 1e9 {

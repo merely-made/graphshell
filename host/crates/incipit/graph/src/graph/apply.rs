@@ -470,19 +470,16 @@ fn set_node_facet(
         return Ok(false);
     };
     graph.admit_surface_facet(node_id, facet, &value)?;
-    let visits = facet == super::node_facets::VISIT_HISTORY;
-    let facet = periplus::FacetId::new(facet);
-    if graph.facets().get(&node_id, &facet) == Some(&value) {
+    let id = periplus::FacetId::new(facet);
+    if graph.facets().get(&node_id, &id) == Some(&value) {
         return Ok(false);
     }
     graph
         .facets
-        .set(node_id, facet, value, &periplus::AcceptAll)
+        .set(node_id, id, value, &periplus::AcceptAll)
         .expect("AcceptAll cannot reject a graph facet");
     graph.note_surface_literals(node_id);
-    if visits {
-        graph.bump_visit_revision();
-    }
+    graph.note_facet_change(key, facet);
     Ok(true)
 }
 
@@ -494,8 +491,8 @@ fn remove_node_facet(graph: &mut Graph, key: NodeKey, facet: &str) -> bool {
         .facets
         .remove(&node_id, &periplus::FacetId::new(facet))
         .is_some();
-    if removed && facet == super::node_facets::VISIT_HISTORY {
-        graph.bump_visit_revision();
+    if removed {
+        graph.note_facet_change(key, facet);
     }
     removed
 }

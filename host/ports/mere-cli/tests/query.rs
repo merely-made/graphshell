@@ -38,6 +38,67 @@ fn local_query_preserves_unbound_and_escaped_cells() {
     );
 }
 
+#[test]
+fn a_format_keeps_the_types_of_an_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("data.ttl"),
+        "<urn:book> <urn:title> \"Ada, or 1\"@en ; <urn:pages> 208 .",
+    )
+    .unwrap();
+    let ask = |query: &str, format: &[&str]| {
+        fs::write(dir.path().join("read.rq"), query).unwrap();
+        let args = ["query", "--graph", "data.ttl", "--query", "read.rq"];
+        let result = run(dir.path(), &[&args, format].concat());
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        match result.status.success() {
+            true => Ok(text(result.stdout)),
+            false => Err(text(result.stderr)),
+        }
+    };
+    let rows = "SELECT ?title ?pages { ?book <urn:title> ?title ; <urn:pages> ?pages }";
+    assert_eq!(
+        ask(rows, &["--format", "tsv"]).unwrap(),
+        "?title\t?pages\n\"Ada, or 1\"@en\t208\n"
+    );
+    assert_eq!(
+        ask(rows, &["--format", "csv"]).unwrap(),
+        "title,pages\r\n\"Ada, or 1\",208\r\n"
+    );
+    let typed: Value = serde_json::from_str(&ask(rows, &["--format", "json"]).unwrap()).unwrap();
+    assert_eq!(
+        typed["results"]["bindings"][0]["pages"],
+        json!({
+            "type": "literal",
+            "value": "208",
+            "datatype": "http://www.w3.org/2001/XMLSchema#integer"
+        })
+    );
+
+    let graph = "CONSTRUCT { ?book <urn:length> ?pages } { ?book <urn:pages> ?pages }";
+    assert_eq!(ask(graph, &[]).unwrap(), "<urn:book> <urn:length> 208 .\n");
+    assert_eq!(
+        ask(graph, &["--format", "ntriples"]).unwrap(),
+        "<urn:book> <urn:length> \"208\"^^<http://www.w3.org/2001/XMLSchema#integer> .\n"
+    );
+
+    let yes = "ASK { ?book <urn:pages> 208 }";
+    assert_eq!(ask(yes, &[]).unwrap(), "[[\"true\"]]\n");
+    assert_eq!(
+        ask(yes, &["--format", "json"]).unwrap(),
+        "{\"head\":{},\"boolean\":true}"
+    );
+
+    for (query, format, refusal) in [
+        (rows, "turtle", "Turtle cannot hold rows"),
+        (yes, "csv", "SPARQL Results in CSV cannot hold a yes or no"),
+        (graph, "json", "SPARQL Results in JSON cannot hold a graph"),
+    ] {
+        let error = ask(query, &["--format", format]).unwrap_err();
+        assert!(error.contains(refusal), "{error}");
+    }
+}
+
 #[cfg(feature = "test-identity")]
 #[test]
 fn a_build_without_a_carrier_refuses_it_by_name() {

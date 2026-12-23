@@ -9,7 +9,9 @@ fn main() {
         FIXTURE.path().display()
     );
     println!("cargo::rerun-if-env-changed=BLOCK_HOST_SKIP_FIXTURE");
-    if std::env::var_os("BLOCK_HOST_SKIP_FIXTURE").is_none() {
+    if std::env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some()
+        && std::env::var_os("BLOCK_HOST_SKIP_FIXTURE").is_none()
+    {
         build_guest(&FIXTURE);
     }
 }

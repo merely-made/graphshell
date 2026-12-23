@@ -34,11 +34,11 @@ impl ContentSource for Pages {
     }
 }
 
-struct Publisher {
-    log: [u8; 32],
+pub(super) struct Publisher {
+    pub(super) log: [u8; 32],
     hint: String,
     ticket: String,
-    serving: tokio::task::JoinHandle<()>,
+    pub(super) serving: tokio::task::JoinHandle<()>,
 }
 
 pub(super) fn site(text: &str) -> PublishedSnapshotV1 {
@@ -60,7 +60,7 @@ pub(super) fn site(text: &str) -> PublishedSnapshotV1 {
 }
 
 impl Publisher {
-    async fn start(relay: &RelayUrl, tampered: bool) -> Self {
+    pub(super) async fn start(relay: &RelayUrl, tampered: bool) -> Self {
         let snapshot = site("Still here.");
         let mut bytes = snapshot.encode().unwrap();
         let mut digest = snapshot.digest().unwrap();
@@ -153,13 +153,14 @@ pub(super) async fn page(
     .ok()
 }
 
-fn settings(publishers: &[&Publisher]) -> HolderLaneSettings {
+pub(super) fn settings(publishers: &[&Publisher]) -> HolderLaneSettings {
     HolderLaneSettings {
         logs: publishers.iter().map(|p| p.listed()).collect(),
         peer_tickets: publishers.iter().map(|p| p.ticket.clone()).collect(),
         relay_only: true,
         web: Some(WebSettings {
-            listener: HttpListenerPolicyV1::loopback(0),
+            listener: Some(HttpListenerPolicyV1::loopback(0)),
+            onion: false,
             logs: publishers.iter().map(|p| hex32(&p.log)).collect(),
             front: None,
         }),
@@ -242,6 +243,14 @@ async fn a_held_release_opens_on_the_web_after_its_publisher_leaves() {
             assert_eq!(private, None, "a held log is only on the web when listed for it");
             holder.close().await.unwrap();
 
+            let mut nowhere = both.clone();
+            nowhere.web.as_mut().unwrap().listener = None;
+            assert!(open(nowhere.clone()).await.err().unwrap().contains("onion"));
+            #[cfg(not(feature = "tor"))]
+            {
+                nowhere.web.as_mut().unwrap().onion = true;
+                assert!(open(nowhere).await.err().unwrap().contains("no Tor"));
+            }
             let mut exposed = both.clone();
             exposed.relay_only = false;
             assert!(open(exposed).await.err().unwrap().contains("relay_only"));

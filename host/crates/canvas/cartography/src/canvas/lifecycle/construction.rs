@@ -47,17 +47,18 @@ impl Canvas {
             self.physics.unpin(key);
         }
         self.graph = graph;
+        self.reconciled = None;
+        self.sizes_sent = false;
+        self.laws_built_from = None;
         self.wash = Default::default();
         self.described_keys = Default::default();
         if let Some(roster) = self.exact_scope.clone() {
             self.scope = Some(self.resolve_exact_scope(&roster));
         } else if let Some(members) = scope_members {
-            self.scope = Some(
-                members
-                    .into_iter()
-                    .filter_map(|id| self.graph.get_node_key_by_id(id))
-                    .collect(),
-            );
+            let keys = members
+                .into_iter()
+                .filter_map(|id| self.graph.get_node_key_by_id(id));
+            self.scope = Some(crate::canvas::view::in_order(keys));
         }
         self.forget_graph_models();
         self.last_strategy_inputs = None;
@@ -155,7 +156,8 @@ impl Canvas {
                 crate::canvas::seiche_bridge::remote_physics(&graph, transport, SETTLE_TICKS)
             },
         };
-        let (node_dom, gnode_of, stage_node) = build_pool_dom(&graph);
+        let mut node_tier = super::super::node_tier::NodeTier::new();
+        let (node_dom, stage_node) = node_tier.build_pool(graph.node_count());
         let node_document = genet_livery::LiveryDocument::new(
             node_dom,
             genet_livery::StyleSet::cambium(&crate::canvas::build::NODE_SHEET),
@@ -165,18 +167,23 @@ impl Canvas {
             graph,
             described_keys: Default::default(),
             cache_memberships: Default::default(),
+            reconciled: None,
+            sizes_sent: false,
+            laws_built_from: None,
             result_owner: Arc::new(()),
-            physics,
+            physics: physics.into(),
+            stepping: Default::default(),
             #[cfg(feature = "gpu")]
             physics_device: None,
             frame_timestamp: None,
             elapsed_step: None,
             physics_paused: false,
-            view,
+            view: view.into(),
             node_document,
-            gnode_of,
+            gnode_of: HashMap::new(),
             stage_node,
             stage_style: crate::canvas::build::stage_style(None),
+            caption_color: None,
             camera: Camera::default(),
             style: dark_scene_style(),
             backdrop: surface_bg(),
@@ -194,7 +201,7 @@ impl Canvas {
             orbit_drag: None,
             drag: None,
             pinned_nodes: HashSet::new(),
-            node_tier: super::super::node_tier::NodeTier::new(),
+            node_tier,
             grammar: Default::default(),
             strategy_regions: Vec::new(),
             mosaic: Default::default(),
@@ -204,31 +211,35 @@ impl Canvas {
             node_font: None,
             caption_min_px: None,
             caption_scale: 1.0,
-            identity_arrangement: None,
-            grammar_categories: None,
+            looks: Default::default(),
+            places: Default::default(),
+            body_scratch: Vec::new(),
+            sites: Default::default(),
             withdraw_policy: None,
             category_colors: Vec::new(),
             field_drag: None,
             forme_region: None,
             forme_guides: None,
             forme_held: HashSet::new(),
+            route: None,
             selected: HashSet::new(),
+            first_selected: None,
             selected_links: HashSet::new(),
             selected_link_appearances: HashMap::new(),
-            hidden_edges: HashSet::new(),
-            hidden_links: HashSet::new(),
-            hidden_assertions: HashSet::new(),
+            hidden_edges: Default::default(),
+            hidden_links: Default::default(),
+            hidden_assertions: Default::default(),
             link_path_response: Default::default(),
             occurrence_edges: None,
             physics_view_revision: 0,
             active_field: None,
             hidden_fields: HashSet::new(),
-            node_states: HashMap::new(),
-            node_shapes: HashMap::new(),
+            node_states: Default::default(),
+            node_shapes: Default::default(),
             node_faces: HashMap::new(),
             derived_face_palette: DerivedFacePalette::default(),
             derived_face_cache: HashMap::new(),
-            node_sizes: HashMap::new(),
+            node_sizes: Default::default(),
             node_sprites: HashMap::new(),
             node_sprite_hulls: HashMap::new(),
             scene_sprite_textures: HashMap::new(),
@@ -245,7 +256,7 @@ impl Canvas {
             channels: crate::signals::ChannelRegistry::new(),
             last_strategy_inputs: None,
             strategy_graph_memo: std::sync::Mutex::new(None),
-            link_appearance_memo: Default::default(),
+            link_memo: Default::default(),
             strategy_footprint_revision: 0,
             strategy_footprints: HashMap::new(),
             show_community_rings: false,
@@ -265,8 +276,7 @@ impl Canvas {
             gloss_overlays: Vec::new(),
             gloss_scope_selection: false,
             gloss_size_by_importance: false,
-            weighted_edges_cache: None,
-            weighted_edges_rebuilds: 0,
+            weighted_edges: Default::default(),
             height_by_degree: false,
             marquee: None,
             empty_press: None,
@@ -281,11 +291,11 @@ impl Canvas {
             strategy_positions: None,
             paused_positions: None,
             projection_score: None,
-            projection_representations: HashMap::new(),
-            projection_marks: HashMap::new(),
+            projection_representations: Default::default(),
+            projection_marks: Default::default(),
             graph_view_epoch: 0,
-            node_rule_representations: HashMap::new(),
-            node_rule_marks: HashMap::new(),
+            node_rule_representations: Default::default(),
+            node_rule_marks: Default::default(),
             roles: Default::default(),
             physics_law: crate::canvas::PhysicsLaw::Springs,
             physics_overlays: Vec::new(),
@@ -310,8 +320,8 @@ impl Canvas {
             render_gnodes_as_dom: false,
         };
         canvas.channels.bind_graph(&canvas.graph);
-        canvas.described_keys.reconcile(&canvas.graph);
-        canvas.reconcile_member_lifetimes();
+        let pages: Vec<NodeKey> = canvas.graph.nodes().map(|(key, _)| key).collect();
+        canvas.reconcile_members(&pages);
         canvas.strategy_footprints = canvas
             .graph
             .nodes()

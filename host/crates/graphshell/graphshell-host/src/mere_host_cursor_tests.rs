@@ -83,3 +83,38 @@ fn a_view_is_rebuilt_from_its_cursor_after_later_edits_and_a_reopen() {
         assert_ne!(rebuilt_view, later);
     });
 }
+
+#[test]
+fn an_early_checkpoint_rests_between_its_pieces_and_a_reopen_starts_from_it() {
+    pollster::block_on(async {
+        let backend = MemoryBackend::new();
+        let context = AccessContext {
+            persona: FIXTURE_PERSONA_ADDRESS.to_string(),
+            device: FIXTURE_DEVICE_TWO_ADDRESS.to_string(),
+            at_ms: 3_000,
+        };
+        let mut host =
+            MereHost::empty(backend.clone(), persona(), fixture_handlers(), context.clone());
+        let edits = (1..=400).map(node).collect();
+        host.through("turnstone".into(), |host| host.apply_edits(edits))
+            .unwrap();
+        let unstored = host.checkpoint_ahead(async || {}).await.unwrap();
+        assert!(!unstored, "the edits are not stored yet");
+        host.persist(1_800_000_000).await.unwrap();
+
+        let entries = host.graph_session().journal().len() as u64;
+        assert!((500..pandect::DEFAULT_CHECKPOINT_INTERVAL).contains(&entries));
+
+        let rests = std::cell::Cell::new(0);
+        let rest = async || rests.set(rests.get() + 1);
+        assert!(host.checkpoint_ahead(rest).await.unwrap());
+        assert!(rests.get() > 5, "{} rests", rests.get());
+        assert!(!host.checkpoint_ahead(async || {}).await.unwrap());
+
+        let id = host.graph_session().id();
+        let reopened = MereHost::open_session(backend, id, persona(), fixture_handlers(), context)
+            .await
+            .unwrap();
+        assert_eq!(snapshot_json(reopened.graph()), snapshot_json(host.graph()));
+    });
+}

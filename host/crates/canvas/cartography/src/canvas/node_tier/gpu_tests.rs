@@ -1,7 +1,19 @@
 use std::collections::HashMap;
 
-use super::{GpuNodeTarget, gpu_node_device_for};
+use super::{GpuNodeTarget, gpu_node_device_for, lacking};
 use crate::canvas::{Canvas, NodeShape, NodeState};
+
+#[test]
+fn a_card_that_cannot_read_the_stored_lists_is_named() {
+    let (all, limits) = (wgpu::DownlevelFlags::all(), wgpu::Limits::default());
+    assert_eq!(lacking(all, &limits), None);
+    assert!(lacking(all - wgpu::DownlevelFlags::VERTEX_STORAGE, &limits).is_some());
+    let few = wgpu::Limits {
+        max_storage_buffers_per_shader_stage: 4,
+        ..limits
+    };
+    assert!(lacking(all, &few).is_some());
+}
 
 fn read_back(handles: &netrender::WgpuHandles, canvas: &Canvas) -> (Vec<u8>, [u32; 2]) {
     let gpu = canvas.node_tier.gpu.as_ref().unwrap();

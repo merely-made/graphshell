@@ -1,5 +1,12 @@
 use super::*;
 
+pub(super) fn in_order(keys: impl IntoIterator<Item = NodeKey>) -> Vec<NodeKey> {
+    let mut keys: Vec<NodeKey> = keys.into_iter().collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys
+}
+
 impl Canvas {
     pub fn graph(&self) -> &Graph {
         &self.graph
@@ -26,7 +33,7 @@ impl Canvas {
     pub fn set_camera(&mut self, view: CameraView) {
         self.follow = false;
         self.camera.zoom = if view.zoom.is_finite() && view.zoom > 0.0 {
-            view.zoom.clamp(MIN_ZOOM, MAX_ZOOM)
+            self.clamp_zoom(view.zoom)
         } else {
             1.0
         };
@@ -47,7 +54,7 @@ impl Canvas {
     pub fn set_viewport(&mut self, v: Viewport) {
         self.camera.offset = v.offset;
         self.camera.zoom = if v.zoom.is_finite() && v.zoom > 0.0 {
-            v.zoom.clamp(MIN_ZOOM, MAX_ZOOM)
+            self.clamp_zoom(v.zoom)
         } else {
             1.0
         };
@@ -100,7 +107,7 @@ impl Canvas {
             scope.extend(self.graph.projected_neighbors(key));
         }
         self.exact_scope = None;
-        self.scope = Some(scope.into_iter().collect());
+        self.scope = Some(in_order(scope));
     }
 
     pub fn scope_to_members(&mut self, members: impl IntoIterator<Item = uuid::Uuid>) {
@@ -109,7 +116,7 @@ impl Canvas {
             .filter_map(|id| self.graph.get_node_by_id(id).map(|(key, _)| key))
             .collect();
         self.exact_scope = None;
-        self.scope = (!keys.is_empty()).then_some(keys);
+        self.scope = (!keys.is_empty()).then(|| in_order(keys));
     }
 
     pub fn scope_to_exact_members(&mut self, members: impl IntoIterator<Item = uuid::Uuid>) {
@@ -122,10 +129,8 @@ impl Canvas {
         &self,
         roster: &std::collections::BTreeSet<uuid::Uuid>,
     ) -> Vec<NodeKey> {
-        roster
-            .iter()
-            .filter_map(|id| self.graph.get_node_by_id(*id).map(|(key, _)| key))
-            .collect()
+        let keys = roster.iter().filter_map(|id| self.graph.get_node_key_by_id(*id));
+        in_order(keys)
     }
 
     pub fn clear_scope(&mut self) {
@@ -145,12 +150,17 @@ impl Canvas {
     }
 
     pub fn node_in_scope(&self, key: NodeKey) -> bool {
-        self.scope.as_ref().is_none_or(|s| s.contains(&key)) && !self.fold_hides(key)
+        self.scope_holds(key) && !self.fold_hides(key)
+    }
+
+    pub(crate) fn scope_holds(&self, key: NodeKey) -> bool {
+        let scope = self.scope.as_ref();
+        scope.is_none_or(|scope| scope.binary_search(&key).is_ok())
     }
 
     pub(crate) fn zoom_at(&mut self, anchor: (f32, f32), factor: f32) {
         let world_under = self.camera.to_world(anchor);
-        self.camera.zoom = (self.camera.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.camera.zoom = self.clamp_zoom(self.camera.zoom * factor);
         let landed = self.camera.to_screen(world_under);
         self.camera.offset.0 += anchor.0 - landed.0;
         self.camera.offset.1 += anchor.1 - landed.1;
@@ -193,7 +203,7 @@ impl Canvas {
         if self.render_gnodes_as_dom {
             return None;
         }
-        if self.gpu_node_tier_active() && !self.gnode_of.contains_key(&key) {
+        if !self.gnode_of.contains_key(&key) {
             if !self.node_visible_in_canvas(key) {
                 return None;
             }
@@ -269,12 +279,19 @@ impl Canvas {
     }
 
     pub(crate) fn world_viewport(&self) -> Box2D<f32> {
-        let (w, h) = (self.view_w as f32, self.view_h as f32);
+        self.world_region(Box2D::new(
+            Point2D::zero(),
+            Point2D::new(self.view_w as f32, self.view_h as f32),
+        ))
+    }
+
+    pub(crate) fn world_region(&self, screen: Box2D<f32>) -> Box2D<f32> {
+        let (from, to) = (screen.min, screen.max);
         let corners = [
-            self.screen_to_world((0.0, 0.0)),
-            self.screen_to_world((w, 0.0)),
-            self.screen_to_world((0.0, h)),
-            self.screen_to_world((w, h)),
+            self.screen_to_world((from.x, from.y)),
+            self.screen_to_world((to.x, from.y)),
+            self.screen_to_world((from.x, to.y)),
+            self.screen_to_world((to.x, to.y)),
         ];
         let mut min = corners[0];
         let mut max = corners[0];
@@ -312,7 +329,7 @@ impl Canvas {
         let (z, o) = (self.camera.zoom, self.camera.offset);
         let centre = ((w - o.0) / z, (h - o.1) / z);
         let goal = ((w - fit.offset.0) / fit.zoom, (h - fit.offset.1) / fit.zoom);
-        let zoom = (z * (fit.zoom / z).powf(k)).clamp(MIN_ZOOM, MAX_ZOOM);
+        let zoom = (z * (fit.zoom / z).powf(k)).clamp(SMALLEST_ZOOM, MAX_ZOOM);
         let centre = (
             centre.0 + (goal.0 - centre.0) * k,
             centre.1 + (goal.1 - centre.1) * k,

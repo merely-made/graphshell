@@ -58,9 +58,7 @@ fn occurrence_controller_mode_is_explicit_and_inspection_uses_its_ordered_runs()
         (keys[0], keys[1]),
         (keys[1], keys[0]),
     ]);
-    canvas
-        .physics
-        .sync_edge_topology(canvas.controller_topology());
+    canvas.push_links();
 
     let report = canvas
         .inspect_dynamics(DynamicsTarget::Pair {

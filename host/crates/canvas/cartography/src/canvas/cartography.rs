@@ -136,7 +136,6 @@ impl Canvas {
         for (id, hull) in hulls {
             self.set_node_sprite_hull(id, hull);
         }
-        self.push_node_geometry();
     }
 
     pub fn apply_cartography_materials(
@@ -166,11 +165,13 @@ impl Canvas {
     }
 
     pub fn set_node_shapes(&mut self, shapes: HashMap<uuid::Uuid, NodeShape>) {
-        self.node_shapes = shapes
+        let shapes = shapes
             .into_iter()
             .filter_map(|(id, shape)| self.graph.get_node_by_id(id).map(|(key, _)| (key, shape)))
             .collect();
-        self.push_node_geometry();
+        if self.node_shapes.set(shapes) {
+            self.push_node_geometry();
+        }
     }
 
     pub fn set_node_face(&mut self, id: uuid::Uuid, face: Face) {
@@ -185,7 +186,7 @@ impl Canvas {
 
     pub fn clear_node_body(&mut self, id: uuid::Uuid) {
         if self.node_sprite_hulls.remove(&id).is_some() {
-            self.push_node_geometry();
+            self.push_geometry_of(id);
         }
     }
 
@@ -215,7 +216,7 @@ impl Canvas {
             } else {
                 self.node_sprite_hulls.remove(&id);
             }
-            self.push_node_geometry();
+            self.push_geometry_of(id);
         }
     }
 

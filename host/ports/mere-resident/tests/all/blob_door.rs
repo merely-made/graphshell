@@ -20,10 +20,10 @@ use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
 use personae::{IdentityError, InMemoryProvider, RetainedKeys};
 
 #[cfg(not(windows))]
-struct SocketPath(std::path::PathBuf);
+pub(super) struct SocketPath(std::path::PathBuf);
 
 #[cfg(windows)]
-struct SocketPath;
+pub(super) struct SocketPath;
 
 #[cfg(not(windows))]
 impl Drop for SocketPath {
@@ -32,7 +32,7 @@ impl Drop for SocketPath {
     }
 }
 
-struct FixtureResident(InMemoryProvider);
+pub(super) struct FixtureResident(InMemoryProvider);
 
 impl DoorIdentity for FixtureResident {
     fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError> {
@@ -60,13 +60,13 @@ impl IdentityAuthority for FixtureResident {
     }
 }
 
-fn resident_host() -> Arc<FixtureResident> {
+pub(super) fn resident_host() -> Arc<FixtureResident> {
     Arc::new(FixtureResident(InMemoryProvider::from_seed([0xA1; 32])))
 }
 
 const SCOPE: [u8; 32] = [0x77; 32];
 
-fn socket() -> (String, Option<SocketPath>) {
+pub(super) fn socket() -> (String, Option<SocketPath>) {
     #[cfg(windows)]
     return (format!(r"\\.\pipe\blob-door-{}", uuid::Uuid::new_v4()), None);
     #[cfg(not(windows))]

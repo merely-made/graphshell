@@ -2,21 +2,25 @@ use super::*;
 
 impl Canvas {
     pub fn ingest_graph<F: FnOnce(&mut Graph) -> bool>(&mut self, mutate: F) -> bool {
-        let before: std::collections::HashMap<_, _> = self
-            .graph
-            .nodes()
-            .map(|(key, node)| (key, self.graph.surface_node_lifetime(node.id)))
-            .collect();
-        let revision = self.graph.revision();
+        let held = (self.graph.revision(), self.graph.structural_input_key());
+        let coupled = self.graph.couplings().next().is_some();
         let claimed_change = mutate(&mut self.graph);
-        let memberships_changed = self.graph.node_count() != before.len()
-            || self.graph.nodes().any(|(key, node)| {
-                before.get(&key) != Some(&self.graph.surface_node_lifetime(node.id))
-            });
-        if !claimed_change && self.graph.revision() == revision && !memberships_changed {
+        let now = (self.graph.revision(), self.graph.structural_input_key());
+        if !claimed_change && now == held {
             return false;
         }
-        self.reconcile_derived();
+        let pulled = now != held
+            || coupled
+            || self.graph.couplings().next().is_some()
+            || (self.physics_forces_are_graph_bound() && !self.laws_are_current());
+        let sizes = self.strategy_footprint_revision;
+        let arrived = self.reconcile_derived();
+        if !pulled {
+            if sizes != self.strategy_footprint_revision {
+                self.settle_physics(SIZE_RESETTLE_TICKS);
+            }
+            return true;
+        }
         let anchor = self
             .selected
             .iter()
@@ -24,13 +28,8 @@ impl Canvas {
             .next()
             .and_then(|k| self.view.position_of(k))
             .unwrap_or(Point2D::new(0.0, 0.0));
-        let seeds: Vec<_> = self
-            .graph
-            .nodes()
-            .filter(|(key, node)| {
-                before.get(key) != Some(&self.graph.surface_node_lifetime(node.id))
-            })
-            .map(|(key, _)| key)
+        let seeds: Vec<_> = arrived
+            .into_iter()
             .enumerate()
             .map(|(i, k)| {
                 let col = (i % 6) as f32;

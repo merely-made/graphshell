@@ -48,7 +48,7 @@ impl Graph {
             }
             semantic.rebuild_compat();
         }
-        self.bump_revision();
+        self.relations_changed(&owners);
         for owner in owners {
             self.capture_statement_bucket(owner);
         }
@@ -135,7 +135,7 @@ impl Graph {
         if changed_owners.is_empty() {
             return false;
         }
-        self.bump_revision();
+        self.relations_changed(&changed_owners);
         for owner in changed_owners {
             self.capture_statement_bucket(owner);
         }

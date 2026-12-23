@@ -12,10 +12,14 @@ path = "src/lib.rs"
 
 [dependencies]
 document-host = { path = "../document-host" }
+eidetic = { workspace = true, features = ["pack-signing"] }
 hest = { workspace = true }
+identity = { workspace = true }
+insigne = { workspace = true, features = ["document"] }
 proofs = { workspace = true }
 script-didge = { workspace = true }
 script-engine-api = { workspace = true }
+semver = { version = "1", features = ["serde"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }

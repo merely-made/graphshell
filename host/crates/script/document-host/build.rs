@@ -7,5 +7,7 @@ const GUESTS: &[Guest] = &[
 
 fn main() {
     materialize_wit();
-    GUESTS.iter().for_each(build_guest);
+    if std::env::var_os("CARGO_FEATURE_TEST_SUPPORT").is_some() {
+        GUESTS.iter().for_each(build_guest);
+    }
 }

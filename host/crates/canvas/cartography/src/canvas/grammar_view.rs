@@ -1,21 +1,12 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
-
 use kernel::graph::NodeKey;
 use scenograph::attention::Attention;
 use scenograph::suggestion::SuggestionMark;
 
 use super::Canvas;
+use super::node_looks::marks;
 
 pub const LINK_QUIET: f32 = 0.22;
 pub const SUGGESTION_SCALE: f32 = 0.45;
-
-#[derive(Clone, Debug, Default)]
-pub(crate) struct GrammarFrame {
-    pub loud: HashSet<NodeKey>,
-    pub labelled: HashSet<NodeKey>,
-    pub category: Arc<HashMap<NodeKey, usize>>,
-}
 
 impl Canvas {
     pub fn set_graph_grammar(&mut self, on: bool) {
@@ -56,96 +47,28 @@ impl Canvas {
         }
     }
 
-    fn attention_of_key(&self, key: NodeKey) -> Attention {
+    pub(crate) fn attention_of_key(&self, key: NodeKey) -> Attention {
         self.grammar
             .attention_book()
             .attention_with(&key, self.selected.contains(&key))
     }
 
-    pub(crate) fn grammar_frame(&mut self) -> Option<GrammarFrame> {
-        self.grammar_frame_with(None)
+    pub(crate) fn grammar_labels(&self, marked: u16) -> bool {
+        !self.graph_grammar
+            || self.grammar_labels_at_rest
+            || marked & (marks::LOUD | marks::NEAR | marks::RETAINED | marks::ROUTE) != 0
     }
 
-    pub(crate) fn grammar_frame_with(
-        &mut self,
-        hovered: Option<Option<NodeKey>>,
-    ) -> Option<GrammarFrame> {
-        if !self.graph_grammar {
-            return None;
-        }
-        let forward: HashSet<NodeKey> = self
-            .graph
-            .nodes()
-            .map(|(key, _)| key)
-            .filter(|key| self.attention_of_key(*key) == Attention::Forward)
-            .collect();
-        let hovered = hovered.unwrap_or_else(|| self.pick_at(self.cursor));
-        let mut loud = forward.clone();
-        loud.extend(hovered);
-        let mut labelled = loud.clone();
-        if !forward.is_empty() {
-            for (_, relation) in self.graph.projected_relations() {
-                if forward.contains(&relation.from) {
-                    labelled.insert(relation.to);
-                }
-                if forward.contains(&relation.to) {
-                    labelled.insert(relation.from);
-                }
-            }
-        }
-        labelled.extend(
-            self.graph
-                .nodes()
-                .map(|(key, _)| key)
-                .filter(|key| self.attention_of_key(*key) == Attention::Retained),
-        );
-        if self.grammar_labels_at_rest {
-            labelled.extend(self.graph.nodes().map(|(key, _)| key));
-        }
-        let category = self.site_categories();
-        Some(GrammarFrame {
-            loud,
-            labelled,
-            category,
-        })
-    }
-
-    pub(super) fn site_categories(&mut self) -> Arc<HashMap<NodeKey, usize>> {
-        let key = (
-            self.graph.structural_input_key(),
-            self.graph.url_grouping_input_key(),
-        );
-        if let Some((held, categories)) = &self.grammar_categories
-            && *held == key
-        {
-            return Arc::clone(categories);
-        }
-        let sites = self.channels.sites(&self.graph).clone();
-        let mut names: Vec<&String> = sites.values().collect();
-        names.sort();
-        names.dedup();
-        let index: BTreeMap<&String, usize> =
-            names.into_iter().enumerate().map(|(i, n)| (n, i)).collect();
-        let categories: Arc<HashMap<NodeKey, usize>> = Arc::new(
-            sites
-                .iter()
-                .map(|(key, site)| (*key, index[site]))
-                .collect(),
-        );
-        self.grammar_categories = Some((key, Arc::clone(&categories)));
-        categories
-    }
-
-    pub(crate) fn grammar_class(&self, key: NodeKey, frame: &GrammarFrame) -> String {
-        let attention = self.attention_of_key(key);
+    pub(crate) fn grammar_class(&self, marked: u16, category: u32) -> String {
+        let attention = marks::attention(marked);
         let site = || {
             format!(
                 "gnode-site gnode-cat-{}",
-                frame.category.get(&key).copied().unwrap_or(0) % self.category_count()
+                category as usize % self.category_count()
             )
         };
         let mut class = match attention {
-            Attention::Forward if self.selected.contains(&key) => "gnode-body".to_string(),
+            Attention::Forward if marked & marks::SELECTED != 0 => "gnode-body".to_string(),
             Attention::Forward => format!("{} gnode-kept", site()),
             _ => site(),
         };
@@ -157,42 +80,32 @@ impl Canvas {
             },
             _ => {},
         }
-        if !frame.labelled.contains(&key) {
+        if !self.grammar_labels(marked) {
             class.push_str(" gnode-quiet");
         }
         class
     }
 
-    pub(crate) fn grammar_fill(&self, key: NodeKey, frame: &GrammarFrame) -> String {
-        let attention = self.attention_of_key(key);
+    pub(crate) fn grammar_fill(&self, marked: u16, category: u32) -> Option<[u8; 3]> {
         let bare = matches!(
             self.grammar.suggestions.mark,
             SuggestionMark::Dot | SuggestionMark::Ring
         );
-        if self.selected.contains(&key) || (attention == Attention::Suggestion && bare) {
-            return String::new();
+        if marked & marks::SELECTED != 0
+            || (marks::attention(marked) == Attention::Suggestion && bare)
+        {
+            return None;
         }
-        let (r, g, b) = self.category_rgb(frame.category.get(&key).copied().unwrap_or(0));
-        format!(
-            " background-color: rgb({}, {}, {});",
-            (r * 255.0).round() as u8,
-            (g * 255.0).round() as u8,
-            (b * 255.0).round() as u8
-        )
+        let (r, g, b) = self.category_rgb(category as usize);
+        Some([r, g, b].map(|part| (part * 255.0).round() as u8))
     }
 
-    pub(crate) fn grammar_face_scale(&self, key: NodeKey) -> f32 {
-        if self.attention_of_key(key) == Attention::Suggestion {
-            SUGGESTION_SCALE
+    pub(crate) fn link_tone(&self, from: NodeKey, to: NodeKey) -> f32 {
+        let loud = |key| self.looks.marks(key) & marks::LOUD != 0;
+        if self.graph_grammar && !loud(from) && !loud(to) {
+            LINK_QUIET
         } else {
             1.0
         }
-    }
-}
-
-pub(crate) fn link_tone(frame: Option<&GrammarFrame>, from: NodeKey, to: NodeKey) -> f32 {
-    match frame {
-        Some(frame) if !frame.loud.contains(&from) && !frame.loud.contains(&to) => LINK_QUIET,
-        _ => 1.0,
     }
 }

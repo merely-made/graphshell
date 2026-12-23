@@ -1,168 +1,40 @@
+#[cfg(test)]
 use std::collections::HashSet;
 
 use euclid::default::Point2D;
-use kernel::graph::{Graph, NodeKey, RelationKey};
+use kernel::graph::{Graph, NodeKey};
 use numen::FieldRegistry;
-use scenograph::link::{LinkKey, LinkStratum};
 use seiche::CouplingForce;
 #[cfg(feature = "physics-engine")]
 use seiche::{Boundary, EdgeSpring, NodeExclusion, Simulation};
+
+use super::edge_cells::HeldLinks;
+use super::hides::HideSets;
+#[cfg(test)]
+use super::hides::visible_relation_pairs;
 
 #[cfg(test)]
 pub(crate) fn visible_relation_edges(
     graph: &Graph,
     hidden_edges: &HashSet<crate::canvas::EdgeCell>,
 ) -> Vec<(NodeKey, NodeKey)> {
-    visible_relation_edges_with_link_hides(graph, hidden_edges, &HashSet::new())
+    let hidden = HideSets {
+        cells: hidden_edges.clone(),
+        ..Default::default()
+    };
+    let links = HeldLinks::read(graph, hidden.hides());
+    links.topology().iter().copied().collect()
 }
 
-#[cfg(test)]
-pub(crate) fn visible_relation_edges_with_link_hides(
-    graph: &Graph,
-    hidden_edges: &HashSet<crate::canvas::EdgeCell>,
-    hidden_links: &HashSet<LinkKey>,
-) -> Vec<(NodeKey, NodeKey)> {
-    visible_relation_edges_with_assertion_hides(graph, hidden_edges, hidden_links, &HashSet::new())
-}
-
-pub(crate) fn visible_relation_edges_with_assertion_hides(
-    graph: &Graph,
-    hidden_edges: &HashSet<crate::canvas::EdgeCell>,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_assertions: &HashSet<String>,
-) -> Vec<(NodeKey, NodeKey)> {
-    visible_relation_topology_with_assertion_hides(
-        graph,
-        hidden_edges,
-        hidden_links,
-        hidden_assertions,
-    )
-    .rows
-    .into_iter()
-    .map(|row| (row.displayed_from, row.displayed_to))
-    .collect()
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct VisibleRelationTopology {
-    pub rows: Vec<VisibleRelationRow>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct VisibleRelationRow {
-    pub displayed_from: NodeKey,
-    pub displayed_to: NodeKey,
-    pub key: LinkKey,
-    pub origin: VisibleRelationOrigin,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum VisibleRelationOrigin {
-    Assertion { statement_id: String },
-    Traversal,
-}
-
-impl VisibleRelationTopology {
-    pub(crate) fn edge_topology(&self) -> seiche::EdgeTopology {
-        self.rows
-            .iter()
-            .map(|row| (row.displayed_from, row.displayed_to))
-            .collect()
-    }
-
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        self.rows.len()
-    }
-}
-
-pub(crate) fn visible_relation_topology(
-    graph: &Graph,
-    hidden_edges: &HashSet<crate::canvas::EdgeCell>,
-) -> VisibleRelationTopology {
-    visible_relation_topology_with_link_hides(graph, hidden_edges, &HashSet::new())
-}
-
-pub(crate) fn visible_relation_topology_with_link_hides(
-    graph: &Graph,
-    hidden_edges: &HashSet<crate::canvas::EdgeCell>,
-    hidden_links: &HashSet<LinkKey>,
-) -> VisibleRelationTopology {
-    visible_relation_topology_with_assertion_hides(
-        graph,
-        hidden_edges,
-        hidden_links,
-        &HashSet::new(),
-    )
-}
-
-pub(crate) fn visible_relation_topology_with_assertion_hides(
-    graph: &Graph,
-    hidden_edges: &HashSet<crate::canvas::EdgeCell>,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_assertions: &HashSet<String>,
-) -> VisibleRelationTopology {
-    let assertions = graph
-        .projected_assertions()
-        .filter(|(_, _, _, statement)| !hidden_assertions.contains(&statement.statement_id))
-        .map(|(owner, from, to, statement)| {
-            (
-                owner,
-                kernel::graph::RelationView {
-                    from,
-                    to,
-                    kind: kernel::graph::RelationTerm::predicate(&statement.predicate),
-                },
-                VisibleRelationOrigin::Assertion {
-                    statement_id: statement.statement_id.clone(),
-                },
-            )
-        });
-    let traversals = graph
-        .projected_relations()
-        .filter(|(_, relation)| relation.kind.is_traversal())
-        .map(|(key, relation)| (key, relation, VisibleRelationOrigin::Traversal));
-    let rows = assertions
-        .chain(traversals)
-        .filter_map(|(relation_key, relation, origin)| {
-            let selector = super::relationship_topology::selector_for_relation_kind(&relation.kind);
-            if hidden_edges.contains(&crate::canvas::EdgeCell {
-                from: relation.from,
-                to: relation.to,
-                selector,
-            }) {
-                return None;
-            }
-            let key = match relation_key {
-                RelationKey::Surface(_) => {
-                    let from = graph.get_node(relation.from)?.id.to_string();
-                    let to = graph.get_node(relation.to)?.id.to_string();
-                    LinkKey::new(LinkStratum::Surface, from, to)
-                },
-                RelationKey::Resource(_) => {
-                    let from_id = graph.shown_resource_id(relation.from)?;
-                    let to_id = graph.shown_resource_id(relation.to)?;
-                    let from = graph.resource(from_id)?.canonical_iri().to_owned();
-                    let to = graph.resource(to_id)?.canonical_iri().to_owned();
-                    LinkKey::new(LinkStratum::Resource, from, to)
-                },
-            };
-            (!hidden_links.contains(&key)).then_some(VisibleRelationRow {
-                displayed_from: relation.from,
-                displayed_to: relation.to,
-                key,
-                origin,
-            })
-        })
-        .collect::<Vec<_>>();
-    VisibleRelationTopology { rows }
+fn whole_topology(graph: &Graph) -> seiche::EdgeTopology {
+    HeldLinks::read(graph, HideSets::default().hides()).topology()
 }
 
 #[cfg(feature = "physics-engine")]
 pub(crate) fn build_simulation(graph: &Graph) -> Simulation {
     let mut sim = Simulation::new();
     sync_sim_with_graph(&mut sim, graph);
-    sim.sync_edge_topology(visible_relation_topology(graph, &HashSet::new()).edge_topology());
+    sim.sync_edge_topology(whole_topology(graph));
 
     sim.add_force(NodeExclusion::default());
     sim.add_force(EdgeSpring::default());
@@ -218,8 +90,7 @@ pub(crate) fn remote_physics(
             .map(|(key, _node)| (key, Point2D::zero()))
             .collect(),
     );
-    let topology = visible_relation_topology(graph, &HashSet::new()).edge_topology();
-    physics.sync_edge_topology(topology.clone());
+    physics.sync_edge_topology(whole_topology(graph));
     physics.set_force_set(springs_descriptor());
     physics.set_coupling_forces(
         graph
@@ -230,9 +101,7 @@ pub(crate) fn remote_physics(
     let seeds = seed_cluster(graph);
     physics.seed(seeds.clone());
     physics.settle(settle);
-    let mut view =
-        seiche::LayoutView::from_parts(seeds, std::iter::empty(), seiche::NODE_BODY_RADIUS);
-    view.set_edge_topology(topology);
+    let view = seiche::LayoutView::from_parts(seeds, std::iter::empty(), seiche::NODE_BODY_RADIUS);
     (physics, view)
 }
 
@@ -433,25 +302,15 @@ mod assertion_hide_controls {
             visible_relation_edges(&graph, &HashSet::new()),
             vec![(from, to), (from, to)]
         );
-        let hidden = HashSet::from([ids[0].clone()]);
-        assert_eq!(
-            visible_relation_edges_with_assertion_hides(
-                &graph,
-                &HashSet::new(),
-                &HashSet::new(),
-                &hidden
-            ),
-            vec![(from, to)]
-        );
-        assert_eq!(
-            visible_relation_edges_with_assertion_hides(
-                &graph,
-                &HashSet::new(),
-                &HashSet::new(),
-                &HashSet::from(["urn:missing".into()])
-            ),
-            vec![(from, to), (from, to)]
-        );
+        let without = |id: &str| {
+            let hidden = HideSets {
+                assertions: HashSet::from([id.to_owned()]),
+                ..Default::default()
+            };
+            visible_relation_pairs(&graph, hidden.hides())
+        };
+        assert_eq!(without(&ids[0]), vec![(from, to)]);
+        assert_eq!(without("urn:missing"), vec![(from, to), (from, to)]);
         assert_eq!(
             serde_json::to_value(graph.to_snapshot_at(0)).unwrap(),
             serde_json::to_value(before).unwrap()

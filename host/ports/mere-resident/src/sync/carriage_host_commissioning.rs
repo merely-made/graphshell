@@ -20,8 +20,8 @@ impl CustodyLeaseKey<'_> {
     }
 
     fn signed(&self, message: &[u8]) -> Result<([u8; 32], Vec<u8>), String> {
-        let master = self.custody.master_public_key().to_bytes();
-        if PersonaId::for_master(&master) != self.persona {
+        let named = self.custody.persona_public_key().to_bytes();
+        if PersonaId::for_master(&named) != self.persona {
             return Err(format!("custody's open profile is not persona {}", self.persona.as_uuid()));
         }
         self.custody

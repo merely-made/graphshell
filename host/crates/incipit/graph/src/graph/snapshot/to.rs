@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use petgraph::visit::EdgeRef;
 
 use super::super::*;
@@ -17,25 +19,53 @@ impl Graph {
     }
 
     pub fn to_snapshot_at(&self, timestamp_secs: u64) -> GraphSnapshot {
-        let nodes = self.nodes().map(|(_, node)| persisted_node(node)).collect();
-
-        let mut edges: Vec<_> = self
-            .inner
-            .inner()
-            .edge_references()
-            .map(|edge| self.persisted_edge(edge.source(), edge.target(), edge.weight()))
-            .collect();
+        let mut edges: Vec<_> = self.persisted_edges().collect();
         edges.sort_by_cached_key(|edge| {
             serde_json::to_vec(edge).expect("persisted surface edge encodes")
         });
+        GraphSnapshot {
+            nodes: self.nodes().map(|(_, node)| persisted_node(node)).collect(),
+            edges,
+            resources: self.resources.resource_records(),
+            resource_edges: self
+                .resource_pairs()
+                .into_iter()
+                .flat_map(|(from, to)| self.persisted_resource_edges_between(from, to))
+                .collect(),
+            shown_resources: self
+                .shown_resources
+                .iter()
+                .map(persisted_shown_resource)
+                .collect(),
+            ..self.snapshot_frame(timestamp_secs)
+        }
+    }
 
-        let fields = self.fields().map(persisted_field).collect();
+    pub(super) fn snapshot_frame(&self, timestamp_secs: u64) -> GraphSnapshot {
+        GraphSnapshot {
+            assertion_schema: 1,
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            import_records: self.import_records.to_vec(),
+            timestamp_secs,
+            fields: self.fields().map(persisted_field).collect(),
+            couplings: self.couplings().map(persisted_coupling).collect(),
+            navigation: (*self.nav).clone(),
+            resources: Vec::new(),
+            resource_edges: Vec::new(),
+            shown_resources: Vec::new(),
+        }
+    }
 
-        let couplings = self.couplings().map(persisted_coupling).collect();
+    pub(super) fn persisted_edges(&self) -> impl Iterator<Item = PersistedSurfaceEdge> {
+        self.inner
+            .inner()
+            .edge_references()
+            .map(|edge| self.persisted_edge(edge.source(), edge.target(), edge.weight()))
+    }
 
-        let resources = self.resources.resource_records();
-        let resource_pairs = self
-            .resources
+    pub(super) fn resource_pairs(&self) -> BTreeSet<(Uuid, Uuid)> {
+        self.resources
             .inner()
             .edge_references()
             .filter_map(|edge| {
@@ -43,33 +73,16 @@ impl Graph {
                 let to = self.resources.node(edge.target())?.id();
                 Some((from, to))
             })
-            .collect::<std::collections::BTreeSet<_>>();
-        let resource_edges = resource_pairs
-            .into_iter()
-            .flat_map(|(from, to)| self.persisted_resource_edges_between(from, to))
-            .collect();
-        let shown_resources = self
-            .shown_resources
-            .iter()
-            .map(|(surface_id, resource_id)| PersistedShownResource {
-                surface_id: surface_id.to_string(),
-                resource_id: resource_id.to_string(),
-            })
-            .collect();
+            .collect()
+    }
+}
 
-        GraphSnapshot {
-            assertion_schema: 1,
-            nodes,
-            edges,
-            import_records: self.import_records.to_vec(),
-            timestamp_secs,
-            fields,
-            couplings,
-            navigation: (*self.nav).clone(),
-            resources,
-            resource_edges,
-            shown_resources,
-        }
+pub(super) fn persisted_shown_resource(
+    (surface_id, resource_id): (&Uuid, &Uuid),
+) -> PersistedShownResource {
+    PersistedShownResource {
+        surface_id: surface_id.to_string(),
+        resource_id: resource_id.to_string(),
     }
 }
 

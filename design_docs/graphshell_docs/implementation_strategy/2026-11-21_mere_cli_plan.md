@@ -318,3 +318,9 @@ the event-driven reader.
   reaching it by the route; and a route naming another peer, or a route on a
   version 1 file, refused before dialing. The iroh and I2P flows pass
   unchanged.
+- 2026-12-23: `mere query --format` prints an answer in a W3C format and keeps its
+  types and languages; without it a `CONSTRUCT` or `DESCRIBE` prints Turtle.
+  Mere's `query` module answers with terms since today (S3 of its standards and
+  scale plan), and the query host and mere-view use that too. An invited reader
+  still gets the text of each value (D6). Whether the wire form gets types is
+  question 5 for Mark in Mere's plan.

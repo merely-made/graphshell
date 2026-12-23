@@ -14,7 +14,40 @@ pub const PROVENANCE_DERIVATIONS: &str = "provenance.derivations";
 pub const SEMANTIC_CLASSIFICATIONS: &str = "semantic.classifications";
 pub const SEMANTIC_PROPERTIES: &str = "semantic.properties";
 
+const DESCRIBING: [&str; 3] = [
+    PRESENTATION_TAGS,
+    SEMANTIC_CLASSIFICATIONS,
+    SEMANTIC_PROPERTIES,
+];
+
 pub type NodeFacetStore = periplus::FacetStore<Uuid>;
+
+#[derive(Default)]
+struct FacetEdits {
+    visited: Vec<Uuid>,
+    described: Vec<Uuid>,
+    restate_properties: bool,
+}
+
+impl FacetEdits {
+    fn between(held: &NodeFacetStore, next: &NodeFacetStore) -> Self {
+        let visits = periplus::FacetId::new(VISIT_HISTORY);
+        let properties = periplus::FacetId::new(SEMANTIC_PROPERTIES);
+        let describing = DESCRIBING.map(periplus::FacetId::new);
+        let mut edits = Self::default();
+        for id in held.unshared_nodes(next) {
+            let differs = |facet| held.get(id, facet) != next.get(id, facet);
+            if differs(&visits) {
+                edits.visited.push(*id);
+            }
+            if describing.iter().any(differs) {
+                edits.described.push(*id);
+            }
+            edits.restate_properties |= differs(&properties);
+        }
+        edits
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct VisitHistoryFacet {
@@ -30,20 +63,37 @@ impl Graph {
     }
 
     pub(crate) fn facets_mut(&mut self) -> &mut NodeFacetStore {
-        self.bump_visit_revision();
+        self.bump_visit_revision(None);
+        self.note_description_change(None);
         self.clear_handle_index();
         &mut self.facets
     }
 
     pub fn install_facets(&mut self, facets: NodeFacetStore) -> Result<(), ResourceSnapshotError> {
+        let edits = FacetEdits::between(&self.facets, &facets);
         let previous = std::mem::replace(&mut self.facets, facets);
-        self.clear_handle_index();
-        if let Err(error) = self.validate_active_resource_assertion_handles() {
-            self.facets = previous;
-            return Err(ResourceSnapshotError::InvalidFacets(error));
+        if edits.restate_properties {
+            self.clear_handle_index();
+            if let Err(error) = self.validate_active_resource_assertion_handles() {
+                self.facets = previous;
+                return Err(ResourceSnapshotError::InvalidFacets(error));
+            }
         }
-        self.bump_visit_revision();
+        if !edits.visited.is_empty() {
+            let pages = self.pages_named(&edits.visited);
+            self.visits_changed(pages);
+        }
+        if !edits.described.is_empty() {
+            let pages = self.pages_named(&edits.described);
+            self.descriptions_changed(pages);
+        }
         Ok(())
+    }
+
+    fn pages_named(&self, ids: &[Uuid]) -> Vec<NodeKey> {
+        ids.iter()
+            .filter_map(|id| self.get_node_key_by_id(*id))
+            .collect()
     }
 
     pub fn overlay_facets(&mut self, facets: NodeFacetStore) -> Result<(), ResourceSnapshotError> {
@@ -88,10 +138,16 @@ impl Graph {
             .set(node_id, facet_id, value, &periplus::AcceptAll)
             .expect("AcceptAll cannot reject a kernel facet");
         self.note_surface_literals(node_id);
-        if facet == VISIT_HISTORY {
-            self.bump_visit_revision();
-        }
+        self.note_facet_change(key, facet);
         true
+    }
+
+    pub(super) fn note_facet_change(&mut self, page: NodeKey, facet: &str) {
+        match facet {
+            VISIT_HISTORY => self.bump_visit_revision(Some(page)),
+            facet if DESCRIBING.contains(&facet) => self.note_description_change(Some(page)),
+            _ => {},
+        }
     }
 
     pub(crate) fn remove_facets_for_node(&mut self, node_id: Uuid) {

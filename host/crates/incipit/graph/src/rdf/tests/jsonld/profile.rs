@@ -81,8 +81,8 @@ fn four_formats_preserve_the_complete_assertion_profile() {
                 mere::PROV_WAS_ATTRIBUTED_TO,
                 mere::PROV_GENERATED_AT_TIME,
             );
-            let mut expected_rows = mere::query::sparql(&graph, &query).unwrap().rows;
-            let mut rows = mere::query::sparql(&restored, &query).unwrap().rows;
+            let mut expected_rows = rows(mere::query::sparql(&graph, &query));
+            let mut rows = rows(mere::query::sparql(&restored, &query));
             assert_eq!(
                 expected_rows.len(),
                 5,

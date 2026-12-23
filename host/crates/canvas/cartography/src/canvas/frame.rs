@@ -1,8 +1,5 @@
-use std::collections::{HashMap, HashSet};
-
-use crate::canvas::underlay::{
-    canvas_paint_list_demoted_from_arrangement, canvas_paint_list_empty, identity_arrangement,
-};
+use crate::canvas::underlay::canvas_paint_list_empty;
+use euclid::default::Point2D;
 use genet_scripted_dom::NodeId as DomNodeId;
 use kernel::geometry::PortablePoint;
 use kernel::graph::NodeKey;
@@ -19,13 +16,13 @@ use paint_list_render::{CompositeLayer, composite_paint_layers};
 use seiche::NodeCollider;
 
 use super::build::{
-    HIDDEN, background_cmds, bridge_ring_overlay, community_ring_overlay, field_overlay, hide_box,
+    background_cmds, bridge_ring_overlay, community_ring_overlay, field_overlay, hide_box,
     marquee_rect_cmds, qual, set_class, set_style,
 };
-use super::edge_cells::link_overlay_from_segments;
 use super::face_icon::DecodedIcon;
 use super::fold_projection::FoldProjection;
-use super::{Canvas, Face, NodeShape, NodeState, PAN_DECAY};
+use super::{Canvas, FACE_INSET, Face, NodeShape, NodeState, PAN_DECAY};
+use bodies::ScreenBody;
 
 fn place_fold_badges(
     dom: &mut genet_scripted_dom::ScriptedDom,
@@ -86,21 +83,20 @@ impl Canvas {
         (scene, moving, observer.profile)
     }
 
-    fn face_layer(
-        &mut self,
-        on_screen: &HashSet<NodeKey>,
-        positions: &HashMap<NodeKey, PortablePoint>,
-    ) -> (Vec<PaintCmd>, Vec<ImageResource>) {
+    fn face_layer(&mut self, bodies: &[ScreenBody]) -> (Vec<PaintCmd>, Vec<ImageResource>) {
         let mut face_cmds: Vec<PaintCmd> = Vec::new();
         let mut face_images: Vec<ImageResource> = Vec::new();
-        for &key in on_screen {
-            let Some(pos) = positions.get(&key) else {
+        for item in bodies {
+            if item.side_px() < self.node_tier.min_face_side {
                 continue;
-            };
+            }
+            let key = item.key;
             let face = self.node_face(key);
-            let Some(bounds) = self.face_rect_at(key, *pos) else {
-                continue;
-            };
+            let bounds = item.body.inset_screen_rect(FACE_INSET);
+            let bounds = LayoutRect::new(
+                LayoutPoint::new(bounds.min.x, bounds.min.y),
+                LayoutPoint::new(bounds.max.x, bounds.max.y),
+            );
             if face == Face::Derived {
                 let Some(address) = self.graph.get_node(key).map(|node| node.url().to_owned())
                 else {
@@ -162,19 +158,10 @@ impl Canvas {
         (face_cmds, face_images)
     }
 
-    fn height_stem_cmds(
-        &self,
-        on_screen: &HashSet<NodeKey>,
-        positions: &HashMap<NodeKey, PortablePoint>,
-    ) -> Vec<PaintCmd> {
+    fn height_stem_cmds(&self, bodies: &[ScreenBody]) -> Vec<PaintCmd> {
         let mut stem_cmds: Vec<PaintCmd> = Vec::new();
-        for &key in on_screen {
-            let Some(pos) = positions.get(&key) else {
-                continue;
-            };
-            let Some(body) = self.node_billboard_at(key, *pos) else {
-                continue;
-            };
+        for item in bodies {
+            let body = item.body;
             if body.ground_anchor.y - body.center.y < 0.5 {
                 continue;
             }
@@ -390,10 +377,17 @@ fn scene_body_half(collider: &NodeCollider) -> f32 {
 #[path = "frame/tests.rs"]
 mod tests;
 
+#[path = "frame/bodies.rs"]
+pub(crate) mod bodies;
+#[path = "frame/body_paint.rs"]
+pub(crate) mod body_paint;
 #[path = "frame/gnode.rs"]
 mod gnode;
 #[path = "frame/pin_mark.rs"]
 mod pin_mark;
+#[path = "frame/route_mark.rs"]
+mod route_mark;
+pub use route_mark::RouteEmphasis;
 #[path = "frame/labels.rs"]
 pub(crate) mod labels;
 #[path = "frame/render_loop.rs"]

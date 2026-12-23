@@ -6,6 +6,7 @@ use crate::persistence::GraphSnapshot;
 
 mod checked;
 pub mod from;
+mod json;
 pub mod to;
 pub mod unshared;
 
@@ -18,6 +19,8 @@ pub(crate) use to::persisted_edge_for_ids;
 mod bounded_resource_tests;
 #[cfg(test)]
 mod handle_tests;
+#[cfg(test)]
+mod json_tests;
 #[cfg(test)]
 mod tests;
 

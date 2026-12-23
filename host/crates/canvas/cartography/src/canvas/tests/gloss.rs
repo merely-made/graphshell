@@ -308,7 +308,7 @@ fn gloss_edges_carry_multiplicity_weight() {
 }
 
 #[test]
-fn weighted_edges_memo_skips_recompute_on_static_frames() {
+fn weighted_edges_are_read_once_for_each_shape_of_the_graph() {
     let mut graph = Graph::new();
     let a = graph.add_node(
         "https://a.example".to_string(),
@@ -321,28 +321,20 @@ fn weighted_edges_memo_skips_recompute_on_static_frames() {
     graph.assert_relation(a, b, crate::canvas::build::hyperlink());
     let mut canvas = Canvas::with_graph(graph);
 
+    let first = canvas.weighted_edges();
+    assert_eq!(*first, [(a, b, 1)]);
     let _ = canvas.frame(800, 600);
-    let after_first = canvas.weighted_edges_rebuilds();
-    assert!(after_first >= 1, "the first frame builds the memo");
-    let _ = canvas.frame(800, 600);
-    assert_eq!(
-        canvas.weighted_edges_rebuilds(),
-        after_first,
-        "a static frame reuses the cached edge topology"
-    );
+    assert!(std::sync::Arc::ptr_eq(&first, &canvas.weighted_edges()));
 
     canvas.ingest_graph(|g| {
-        g.add_node(
+        let c = g.add_node(
             "https://c.example".to_string(),
             PortablePoint::new(2.0, 0.0),
         );
+        g.assert_relation(b, c, crate::canvas::build::hyperlink());
         true
     });
-    let _ = canvas.frame(800, 600);
-    assert!(
-        canvas.weighted_edges_rebuilds() > after_first,
-        "a structural change refreshes the memo"
-    );
+    assert_eq!(canvas.weighted_edges().len(), 2);
 }
 
 #[test]

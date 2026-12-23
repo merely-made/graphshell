@@ -13,37 +13,27 @@ pub(super) struct DescribedKeyRegistry {
 }
 
 impl DescribedKeyRegistry {
-    fn key_for(&mut self, member: uuid::Uuid, life: kernel::graph::SurfaceNodeLifetime) -> u64 {
+    pub(super) fn admit(&mut self, member: uuid::Uuid, life: kernel::graph::SurfaceNodeLifetime) {
         if let Some(key) = self.by_member.get(&member) {
             if self.by_key.get(key) == Some(&(member, life)) {
-                return *key;
+                return;
             }
             self.by_key.remove(key);
         }
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT_KEY: AtomicU64 = AtomicU64::new(1);
         let key = NEXT_KEY
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |key| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |key| {
                 key.checked_add(1)
             })
             .expect("described action key space exhausted");
         self.by_member.insert(member, key);
         self.by_key.insert(key, (member, life));
-        key
     }
 
-    fn retain_live(&mut self, live: &std::collections::HashSet<uuid::Uuid>) {
-        self.by_member.retain(|member, _| live.contains(member));
-        self.by_key.retain(|_, (member, _)| live.contains(member));
-    }
-
-    pub(super) fn reconcile(&mut self, graph: &kernel::graph::Graph) {
-        let live = graph.nodes().map(|(_, node)| node.id).collect();
-        self.retain_live(&live);
-        for (_, node) in graph.nodes() {
-            if let Some(life) = graph.surface_node_lifetime(node.id) {
-                self.key_for(node.id, life);
-            }
+    pub(super) fn retire(&mut self, member: uuid::Uuid) {
+        if let Some(key) = self.by_member.remove(&member) {
+            self.by_key.remove(&key);
         }
     }
 }

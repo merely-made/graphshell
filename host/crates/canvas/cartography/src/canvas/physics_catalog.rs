@@ -1,9 +1,7 @@
-use std::collections::HashMap;
-
-use kernel::graph::NodeKey;
+use kernel::graph::{GraphInputKey, NodeKey};
 
 use crate::canvas::law_inputs::{
-    law_inputs_without_relation_edges, with_link_hides, with_meaning, with_occurrence_edges,
+    law_inputs_without_relation_edges, with_meaning, with_occurrence_edges,
     with_registry,
 };
 use crate::canvas::{Canvas, SETTLE_TICKS};
@@ -22,6 +20,13 @@ pub use seiche::{
     DENSITY_ADMITS, DENSITY_REFUSAL, OverlayRefusal, PhysicsDepthSource, PhysicsKindSource,
     PhysicsLaw, PhysicsMassSource, PhysicsOverlay,
 };
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LawKey {
+    view: PhysicsViewKey,
+    sites: GraphInputKey,
+    sources: LawSources,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LayoutStats {
@@ -221,35 +226,21 @@ pub fn physics_profile(id: &str) -> Option<&'static PhysicsProfile> {
 }
 
 impl Canvas {
-    pub(crate) fn controller_topology_reading(
-        &self,
-    ) -> Option<super::seiche_bridge::VisibleRelationTopology> {
-        self.occurrence_edges.is_none().then(|| {
-            super::seiche_bridge::visible_relation_topology_with_assertion_hides(
-                &self.graph,
-                &self.hidden_edges,
-                &self.hidden_links,
-                &self.hidden_assertions,
-            )
-        })
+    pub(crate) fn controller_topology(&self) -> seiche::EdgeTopology {
+        match &self.occurrence_edges {
+            Some(edges) => edges.iter().copied().collect(),
+            None => self.held_links().topology(),
+        }
     }
 
-    pub(crate) fn controller_topology(&self) -> seiche::EdgeTopology {
-        self.controller_topology_reading()
-            .map(|reading| reading.edge_topology())
-            .unwrap_or_else(|| {
-                self.occurrence_edges
-                    .as_ref()
-                    .expect("occurrence topology selected when no relation reading exists")
-                    .iter()
-                    .copied()
-                    .collect()
-            })
+    pub(crate) fn link_edges(&self) -> Vec<(NodeKey, NodeKey)> {
+        self.held_links().topology().iter().copied().collect()
     }
 
     pub(crate) fn controller_edges(&self) -> Vec<(NodeKey, NodeKey)> {
         self.controller_topology().iter().copied().collect()
     }
+
     pub(crate) fn physics_forces_are_graph_bound(&self) -> bool {
         self.physics_composition.is_some()
             || self.physics_law.graph_bound()
@@ -286,6 +277,7 @@ impl Canvas {
         {
             self.law_rebuilds += 1;
         }
+        self.laws_built_from = self.law_key();
         if self.roles.encoded == seiche::Axes::BOTH {
             let cutoff = 2.0 * seiche::NODE_BODY_RADIUS;
             if self.physics.runs_inline() {
@@ -323,13 +315,7 @@ impl Canvas {
                 },
                 self.channels.sites_fresh(&self.graph),
             );
-            let inputs = with_link_hides(
-                inputs,
-                &self.graph,
-                &self.hidden_edges,
-                &self.hidden_links,
-                &self.hidden_assertions,
-            );
+            let inputs = inputs.with_edges(self.link_edges());
             let inputs = with_occurrence_edges(inputs, self.occurrence_edges.as_deref());
             let inputs = with_meaning(inputs, self.meaning.snapshot());
             if inline {
@@ -361,6 +347,21 @@ impl Canvas {
         }
     }
 
+    fn law_key(&self) -> Option<LawKey> {
+        let settles_later = [PhysicsKindSource::Cluster, PhysicsKindSource::Meaning]
+            .into_iter()
+            .any(|source| self.physics_reads(source));
+        (!settles_later).then(|| LawKey {
+            view: self.physics_view_key(),
+            sites: self.graph.url_grouping_input_key(),
+            sources: self.law_sources(),
+        })
+    }
+
+    pub(crate) fn laws_are_current(&self) -> bool {
+        self.laws_built_from.is_some() && self.laws_built_from == self.law_key()
+    }
+
     pub(crate) fn physics_reads(&self, source: PhysicsKindSource) -> bool {
         use super::composition::{GroupSource, PhysicsComposition};
         (self.physics_law == PhysicsLaw::Kinds && self.physics_kind_source == source)
@@ -387,91 +388,9 @@ impl Canvas {
         self.physics.kinetic_energy()
     }
 
-    pub fn layout_stats(&self) -> LayoutStats {
-        let positions: Vec<(NodeKey, euclid::default::Point2D<f32>)> =
-            self.view.positions().collect();
-        let n = positions.len();
-        if n == 0 {
-            return LayoutStats {
-                energy: self.physics_energy(),
-                ..LayoutStats::default()
-            };
-        }
-        let centroid = positions
-            .iter()
-            .fold(euclid::default::Vector2D::<f32>::zero(), |acc, (_, p)| {
-                acc + p.to_vector()
-            })
-            / n as f32;
-        let spread = (positions
-            .iter()
-            .map(|(_, p)| (p.to_vector() - centroid).square_length())
-            .sum::<f32>()
-            / n as f32)
-            .sqrt();
-        let diameter = 2.0 * crate::canvas::NODE_HALF;
-        let mut overlaps = 0;
-        for i in 0..n {
-            for j in (i + 1)..n {
-                if (positions[i].1 - positions[j].1).length() < diameter {
-                    overlaps += 1;
-                }
-            }
-        }
-        let (mass_area_rank, density_cv) = {
-            let masses: HashMap<NodeKey, f32> = self
-                .law_inputs_now()
-                .masses(self.physics_mass_source)
-                .into_iter()
-                .collect();
-            let points: Vec<(f32, f32)> = positions.iter().map(|(_, p)| (p.x, p.y)).collect();
-            let weights: Vec<f32> = positions
-                .iter()
-                .map(|(k, _)| masses.get(k).copied().unwrap_or(1.0))
-                .collect();
-            crate::canvas::area_share::mass_area_stats(&points, &weights)
-        };
-        let at: HashMap<NodeKey, euclid::default::Point2D<f32>> = positions.into_iter().collect();
-        let edges = self.controller_edges();
-        let lengths: Vec<f32> = edges
-            .iter()
-            .filter_map(|(a, b)| Some((*at.get(a)? - *at.get(b)?).length()))
-            .collect();
-        let stretch = if lengths.is_empty() {
-            0.0
-        } else {
-            let mean_edge = lengths.iter().sum::<f32>() / lengths.len() as f32;
-            let keys: Vec<NodeKey> = at.keys().copied().collect();
-            let mut farthest: Option<(NodeKey, NodeKey, u32)> = None;
-            for (a, b, hops) in seiche::graph_distances(keys.iter().copied(), &edges) {
-                if farthest.is_none_or(|(_, _, best)| hops > best) {
-                    farthest = Some((a, b, hops));
-                }
-            }
-            match farthest {
-                Some((a, b, _)) if mean_edge > 0.0 => (at[&a] - at[&b]).length() / mean_edge,
-                _ => 0.0,
-            }
-        };
-        LayoutStats {
-            energy: self.physics_energy(),
-            spread,
-            overlaps,
-            stretch,
-            mass_area_rank,
-            density_cv,
-        }
-    }
-
-    fn law_inputs_now(&self) -> LawInputs<'_> {
+    pub(super) fn law_inputs_now(&self) -> LawInputs<'_> {
         let inputs = law_inputs_without_relation_edges(&self.graph, None, None);
-        let inputs = with_link_hides(
-            inputs,
-            &self.graph,
-            &self.hidden_edges,
-            &self.hidden_links,
-            &self.hidden_assertions,
-        );
+        let inputs = inputs.with_edges(self.link_edges());
         let inputs = with_occurrence_edges(inputs, self.occurrence_edges.as_deref());
         with_registry(inputs, &self.channels, self.physics_view_key())
     }
@@ -496,60 +415,5 @@ impl Canvas {
     #[cfg(test)]
     pub(crate) fn law_inputs(&self) -> LawInputs<'_> {
         self.law_inputs_now()
-    }
-
-    pub fn layout_stats_without_stretch(&self) -> LayoutStats {
-        let positions: Vec<euclid::default::Point2D<f32>> =
-            self.view.positions().map(|(_, p)| p).collect();
-        let n = positions.len();
-        if n == 0 {
-            return LayoutStats {
-                energy: self.physics_energy(),
-                ..LayoutStats::default()
-            };
-        }
-        let centroid = positions
-            .iter()
-            .fold(euclid::default::Vector2D::<f32>::zero(), |acc, p| {
-                acc + p.to_vector()
-            })
-            / n as f32;
-        let spread = (positions
-            .iter()
-            .map(|p| (p.to_vector() - centroid).square_length())
-            .sum::<f32>()
-            / n as f32)
-            .sqrt();
-        let diameter = 2.0 * crate::canvas::NODE_HALF;
-        let cell_of = |p: &euclid::default::Point2D<f32>| {
-            (
-                (p.x / diameter).floor() as i64,
-                (p.y / diameter).floor() as i64,
-            )
-        };
-        let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-        for (i, p) in positions.iter().enumerate() {
-            grid.entry(cell_of(p)).or_default().push(i);
-        }
-        let mut overlaps = 0;
-        for (i, p) in positions.iter().enumerate() {
-            let (cx, cy) = cell_of(p);
-            for dx in -1..=1 {
-                for dy in -1..=1 {
-                    for &j in grid.get(&(cx + dx, cy + dy)).into_iter().flatten() {
-                        if j > i && (positions[j] - *p).length() < diameter {
-                            overlaps += 1;
-                        }
-                    }
-                }
-            }
-        }
-        LayoutStats {
-            energy: self.physics_energy(),
-            spread,
-            overlaps,
-            stretch: 0.0,
-            ..LayoutStats::default()
-        }
     }
 }

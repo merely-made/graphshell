@@ -1,6 +1,43 @@
 use super::*;
 
 #[test]
+fn a_server_error_page_is_the_only_answer_to_its_request() {
+    let mut server = mockito::Server::new();
+    let gone = server
+        .mock("GET", "/gone")
+        .with_status(410)
+        .with_header("content-type", "text/html")
+        .with_body("<p>gone")
+        .create();
+    let url = format!("{}/gone", server.url());
+    let (actor, updates) = spawn_fetcher_with_admission(
+        wake(),
+        Stores::in_memory(),
+        ClientFetchPolicy {
+            error_pages: true,
+            ..ClientFetchPolicy::default()
+        },
+        bounded(1, 0, WAIT),
+    )
+    .unwrap();
+    assert!(actor.command(page(31, url.clone())));
+    match next_update(&updates) {
+        FetchUpdate::ErrorPage(error) => {
+            assert_eq!((error.request, error.status), (31, 410));
+            assert_eq!(error.url, url);
+            assert_eq!(error.page.bytes, b"<p>gone");
+        },
+        _ => panic!("expected the server's own page"),
+    }
+    gone.assert();
+    assert!(actor.close_and_join().unwrap().tasks.is_clean());
+    assert!(matches!(
+        updates.try_recv(),
+        Err(TryRecvError::Disconnected)
+    ));
+}
+
+#[test]
 fn admission_sheds_overflow_without_contacting_the_second_origin() {
     let server = StalledHttp::start();
     let url_a = server.url("/active");

@@ -20,7 +20,7 @@ pub(crate) fn link_hit_test_segments_mapped(
             (distance <= tolerance).then_some((segment.appearance, distance))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(appearance, _)| appearance)
+        .map(|(appearance, _)| LinkAppearance::clone(&appearance))
 }
 
 pub(crate) fn links_in_rect_segments_mapped(
@@ -41,7 +41,7 @@ pub(crate) fn links_in_rect_segments_mapped(
             |mut appearances, segment| {
                 appearances
                     .entry(segment.appearance.key.clone())
-                    .or_insert(segment.appearance);
+                    .or_insert_with(|| LinkAppearance::clone(&segment.appearance));
                 appearances
             },
         )

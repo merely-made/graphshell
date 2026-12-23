@@ -15,13 +15,19 @@ use murm_sync::sync_lane::SyncLane;
 use personae::{DeviceKeyProvider, DeviceKeypair, Ed25519Keypair, PersonaId};
 use release_gateway::{Gateway, HttpListenerPolicyV1, Route, Shelf};
 use serde::{Deserialize, Serialize};
-use stickleback::edition::{edition_topic, encode_evidence};
+use stickleback::edition::encode_evidence;
 use tokio::net::TcpListener;
-use tokio::sync::{Notify, Semaphore, oneshot, watch};
+use tokio::sync::{Notify, Semaphore, mpsc, oneshot, watch};
 use transport::security::SetupLimits;
 use transport::{IrohTransport, PeerAddr, Transport, decode_peer_ticket};
 
 use crate::settings::parse_hex32;
+use crate::sync::personal_sync_host::PersonalSyncHost;
+
+mod onion;
+mod own_devices;
+use onion::Onion;
+pub use own_devices::{HeldHere, OwnDeviceSettings, PairedShelf, leave_with};
 
 pub const HOLDER_LABEL: &[u8] = b"release-holder";
 const MAX_READERS: usize = 16;
@@ -44,7 +50,10 @@ pub struct HeldLogSettings {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct WebSettings {
-    pub listener: HttpListenerPolicyV1,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listener: Option<HttpListenerPolicyV1>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub onion: bool,
     pub logs: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub front: Option<String>,
@@ -65,6 +74,7 @@ pub struct HolderLaneSettings {
     pub relay_only: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub web: Option<WebSettings>,
+    pub own_devices: OwnDeviceSettings,
 }
 
 fn default_max_editions() -> usize {
@@ -76,7 +86,8 @@ fn default_max_content_bytes() -> u64 {
 }
 
 struct Web {
-    listener: HttpListenerPolicyV1,
+    listener: Option<HttpListenerPolicyV1>,
+    onion: bool,
     logs: Vec<[u8; 32]>,
     front: Option<[u8; 32]>,
 }
@@ -91,6 +102,7 @@ impl Default for HolderLaneSettings {
             logs: Vec::new(),
             relay_only: false,
             web: None,
+            own_devices: OwnDeviceSettings::default(),
         }
     }
 }
@@ -122,14 +134,25 @@ impl HolderLaneSettings {
         let Some(web) = &self.web else {
             return Ok(None);
         };
-        web.listener.check().map_err(|error| error.to_string())?;
+        match &web.listener {
+            Some(listener) => listener.check().map_err(|error| error.to_string())?,
+            None if !web.onion => {
+                return Err("web pages need a `listener`, `onion`, or both".into());
+            },
+            None => {},
+        }
         if !self.relay_only {
-            return Err("web pages need `relay_only`, so this holder never learns a publisher's address".into());
+            return Err(
+                "web pages need `relay_only`, so this holder never learns a publisher's address"
+                    .into(),
+            );
         }
         for ticket in &self.peer_tickets {
             let (_, addrs) = decode_peer_ticket(ticket).map_err(|error| error.to_string())?;
             if addrs.iter().any(|addr| matches!(addr, PeerAddr::Direct(_))) {
-                return Err("a peer ticket gives a direct address; ask for a relay-only one".into());
+                return Err(
+                    "a peer ticket gives a direct address; ask for a relay-only one".into(),
+                );
             }
         }
         let key = |text: &String| parse_hex32(text).map_err(|error| error.to_string());
@@ -142,8 +165,14 @@ impl HolderLaneSettings {
             if agreement.retention.max_content_bytes == 0 {
                 return Err(format!("web log {name} keeps no pages"));
             }
-            if agreement.hints.iter().any(|hint| matches!(hint, Hint::NoiseTcp { .. })) {
-                return Err(format!("web log {name} has a hint that is a direct address"));
+            if agreement
+                .hints
+                .iter()
+                .any(|hint| matches!(hint, Hint::NoiseTcp { .. }))
+            {
+                return Err(format!(
+                    "web log {name} has a hint that is a direct address"
+                ));
             }
         }
         let front = web.front.as_ref().map(key).transpose()?;
@@ -152,6 +181,7 @@ impl HolderLaneSettings {
         }
         Ok(Some(Web {
             listener: web.listener.clone(),
+            onion: web.onion,
             front: front.or_else(|| (logs.len() == 1).then(|| logs[0])),
             logs,
         }))
@@ -202,11 +232,14 @@ impl HolderLane {
 struct Opened {
     ticket: String,
     web: Option<SocketAddr>,
+    onion: Option<String>,
 }
 
 pub struct ResidentHolder {
     ticket: String,
     web: Option<SocketAddr>,
+    onion: Option<String>,
+    own: Option<mpsc::Sender<own_devices::Arrival>>,
     stop: watch::Sender<bool>,
     worker: thread::JoinHandle<()>,
 }
@@ -215,6 +248,7 @@ struct Lane {
     node: Rc<HolderNode<RedbBackend>>,
     carrier: Arc<IrohTransport>,
     resolver: Resolver,
+    overlay: Rc<P2pandaAdapter>,
     agreements: Vec<Agreement>,
     refresh: Duration,
     web: Option<WebPages>,
@@ -223,17 +257,24 @@ struct Lane {
 struct WebPages {
     shelf: Arc<Shelf<MemoryBackend>>,
     logs: Vec<[u8; 32]>,
-    listener: TcpListener,
-    connections: usize,
+    listener: Option<(TcpListener, usize)>,
+    onion: Option<Onion>,
     front: Option<[u8; 32]>,
 }
 
 impl WebPages {
-    async fn open(web: Web) -> Result<Self, String> {
+    async fn open(web: Web, root: &Path) -> Result<Self, String> {
+        let listener = match &web.listener {
+            Some(policy) => {
+                let bound = Gateway::<MemoryBackend>::bind(policy).await?;
+                Some((bound, policy.connections))
+            },
+            None => None,
+        };
         Ok(Self {
             shelf: Arc::new(Shelf::new(MemoryBackend::new())),
-            listener: Gateway::<MemoryBackend>::bind(&web.listener).await?,
-            connections: web.listener.connections,
+            listener,
+            onion: web.onion.then(|| Onion::open(root)).transpose()?,
             logs: web.logs,
             front: web.front,
         })
@@ -252,6 +293,8 @@ impl ResidentHolder {
         let settings = settings.clone();
         let (stop, stopped) = watch::channel(false);
         let (ready, opened) = oneshot::channel();
+        let (own, arrivals) = mpsc::channel(own_devices::AT_ONCE);
+        let own = (settings.own_devices.max_logs > 0).then_some(own);
         let worker = thread::Builder::new()
             .name("release-holder".into())
             .spawn(move || {
@@ -269,7 +312,7 @@ impl ResidentHolder {
                     match Lane::bind(&root, &key, &settings, agreements, web, policy).await {
                         Ok((lane, opened)) => {
                             let _ = ready.send(Ok(opened));
-                            lane.run(stopped).await;
+                            lane.run(stopped, arrivals).await;
                         },
                         Err(error) => {
                             let _ = ready.send(Err(error));
@@ -278,12 +321,14 @@ impl ResidentHolder {
                 });
             })
             .map_err(|error| error.to_string())?;
-        let Opened { ticket, web } = opened
+        let Opened { ticket, web, onion } = opened
             .await
             .map_err(|_| "the release holder stopped while opening".to_string())??;
         Ok(Self {
             ticket,
             web,
+            onion,
+            own,
             stop,
             worker,
         })
@@ -295,6 +340,22 @@ impl ResidentHolder {
 
     pub fn web_address(&self) -> Option<SocketAddr> {
         self.web
+    }
+
+    pub fn onion_address(&self) -> Option<&str> {
+        self.onion.as_deref()
+    }
+
+    /// Keeps logs that devices paired with `host` leave here. None when settings refuse it.
+    pub fn receive_from(
+        &self,
+        host: Arc<PersonalSyncHost>,
+    ) -> Option<impl Future<Output = ()> + Send + 'static> {
+        Some(own_devices::receive(host, self.own.clone()?))
+    }
+
+    pub fn held_here(&self) -> Option<HeldHere> {
+        self.own.clone().map(HeldHere)
     }
 
     pub async fn close(self) -> Result<(), String> {
@@ -319,7 +380,15 @@ impl Lane {
         std::fs::create_dir_all(root).map_err(|error| text(&error))?;
         let backend = RedbBackend::open(root.join("editions.redb")).map_err(|e| text(&e))?;
         let signer = Ed25519Keypair::from_seed(key.to_seed());
-        let node = HolderNode::new(backend, signer.clone(), settings.max_logs);
+        let own = settings.own_devices.allowance();
+        let max_logs = settings.max_logs + own.map_or(0, |own| own.max_logs);
+        if agreements.len() > settings.max_logs {
+            return Err(format!("more than {} logs are listed", settings.max_logs));
+        }
+        let mut node = HolderNode::new(backend, signer.clone(), max_logs);
+        if let Some(own) = own {
+            node.allow_own_devices(own);
+        }
         node.settle(&agreements).await.map_err(|e| text(&e))?;
 
         let mut builder = IrohTransport::builder_for(key).alpns(vec![release_alpn()]);
@@ -336,31 +405,29 @@ impl Lane {
                 tracing::warn!(%error, "release holder ignores a peer ticket");
             }
         }
-        let topics: Vec<_> = agreements
-            .iter()
-            .map(|held| *edition_topic(&held.log).as_bytes())
-            .collect();
-        overlay
-            .set_topics(overlay.local_peer_id(), &topics)
-            .await
-            .map_err(|e| text(&e))?;
-        let ticket = overlay.ticket().await.map_err(|e| text(&e))?;
+        let overlay = Rc::new(P2pandaAdapter::new(overlay));
+        own_devices::announce(&overlay, &agreements, &node).await?;
+        let ticket = overlay.transport().ticket().await.map_err(|e| text(&e))?;
         let web = match web {
-            Some(web) => Some(WebPages::open(web).await?),
+            Some(web) => Some(WebPages::open(web, root).await?),
             None => None,
         };
         let opened = Opened {
             ticket,
             web: web
                 .as_ref()
-                .and_then(|web| web.listener.local_addr().ok()),
+                .and_then(|web| web.listener.as_ref()?.0.local_addr().ok()),
+            onion: web
+                .as_ref()
+                .and_then(|web| Some(web.onion.as_ref()?.address())),
         };
         let lane = Self {
             node: Rc::new(node),
             carrier,
             resolver: Resolver::new()
-                .with(P2pandaAdapter::new(overlay))
+                .with(own_devices::Shared(overlay.clone()))
                 .with(NoiseTcpAdapter::new(signer)),
+            overlay,
             agreements,
             refresh: Duration::from_secs(60 * u64::from(settings.refresh_minutes.max(1))),
             web,
@@ -368,14 +435,30 @@ impl Lane {
         Ok((lane, opened))
     }
 
-    async fn run(mut self, mut stopped: watch::Receiver<bool>) {
+    async fn run(
+        mut self,
+        mut stopped: watch::Receiver<bool>,
+        arrivals: mpsc::Receiver<own_devices::Arrival>,
+    ) {
         let changed = Rc::new(Notify::new());
         let (node, carrier) = (self.node.clone(), self.carrier.clone());
         let mut tasks = tokio::task::JoinSet::new();
         tasks.spawn_local(serve(node.clone(), carrier, changed.clone()));
+        let listed = self.agreements.clone();
+        tasks.spawn_local(own_devices::take_in(
+            node.clone(),
+            self.overlay.clone(),
+            listed,
+            arrivals,
+        ));
         if let Some(web) = self.web.take() {
-            let gateway = Gateway::new(web.shelf.clone(), Route::Clearnet, web.front);
-            tasks.spawn_local(Arc::new(gateway).serve(web.listener, web.connections));
+            let gateway = |route| Arc::new(Gateway::new(web.shelf.clone(), route, web.front));
+            if let Some((listener, connections)) = web.listener {
+                tasks.spawn_local(gateway(Route::Clearnet).serve(listener, connections));
+            }
+            if let Some(onion) = web.onion {
+                tasks.spawn_local(onion.serve(gateway(Route::Onion)));
+            }
             tasks.spawn_local(restock(node, web.shelf, web.logs, changed.clone()));
         }
         let refreshing = async {
@@ -403,7 +486,9 @@ impl Lane {
         for (log, result) in round {
             let log = crate::settings::hex32(&log);
             match result {
-                Ok(got) => tracing::info!(%log, head = got.after, added = got.added, pages = got.content, pages_missing = got.content_missing, "held log read"),
+                Ok(got) => {
+                    tracing::info!(%log, head = got.after, added = got.added, pages = got.content, pages_missing = got.content_missing, "held log read")
+                },
                 Err(error) => tracing::warn!(%log, %error, "held log not read"),
             }
         }
@@ -458,7 +543,11 @@ async fn serve(
     carrier: Arc<IrohTransport>,
     changed: Rc<Notify>,
 ) {
-    let lane = Rc::new(SyncLane::new(release_alpn(), MAX_READERS, SetupLimits::default()));
+    let lane = Rc::new(SyncLane::new(
+        release_alpn(),
+        MAX_READERS,
+        SetupLimits::default(),
+    ));
     let slots = Arc::new(Semaphore::new(MAX_READERS));
     let mut readers = tokio::task::JoinSet::new();
     loop {

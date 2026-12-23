@@ -1092,7 +1092,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         .await
     {
         HolderLane::Open(holder) => {
-            tracing::info!(ticket = holder.ticket(), web = ?holder.web_address(), "release holder open");
+            tracing::info!(ticket = holder.ticket(), web = ?holder.web_address(), onion = ?holder.onion_address(), "release holder open");
         },
         HolderLane::Unavailable(reason) => {
             tracing::warn!(%reason, "release holder unavailable");
@@ -1200,6 +1200,15 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             },
             None => (None, DeviceDirectorySource::sync_off(), None),
         };
+        #[cfg(feature = "personal-sync")]
+        if let Some(host) = &personal_sync_host {
+            resident.hold_for_paired(host);
+            if let (Some(surface), Some(here)) = (&supplemental_cards, resident.held_here())
+                && let Some(shelf) = &surface.read().await.clip_shelf
+            {
+                shelf.also_here(here);
+            }
+        }
         #[cfg(feature = "inference")]
         {
             resident.start_inference(personae.as_ref(), personal_sync_host.clone()).await?;

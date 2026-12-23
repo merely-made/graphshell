@@ -14,7 +14,7 @@ impl Canvas {
     pub fn reset_frame_time(&mut self) {
         self.frame_timestamp = None;
         self.elapsed_step = None;
-        self.physics.reset_elapsed();
+        self.physics.uncounted().reset_elapsed();
     }
 
     pub fn elapsed_step_report(&self) -> Option<ElapsedStepReport> {
@@ -51,7 +51,7 @@ impl Canvas {
         let previous = self.frame_timestamp.unwrap_or(timestamp);
         let presentation = timestamp.saturating_sub(previous);
         let physics = if self.elapsed_step.is_some_and(|report| !report.settling) {
-            self.physics.reset_elapsed();
+            self.physics.uncounted().reset_elapsed();
             Duration::ZERO
         } else {
             presentation

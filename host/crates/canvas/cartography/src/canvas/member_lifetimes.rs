@@ -3,6 +3,17 @@ use kernel::graph::SurfaceNodeLifetime;
 
 type Memberships = HashMap<NodeKey, (uuid::Uuid, SurfaceNodeLifetime)>;
 
+pub(super) struct MemberMoves {
+    pub arrived: Vec<NodeKey>,
+    pub retired: Vec<NodeKey>,
+}
+
+impl MemberMoves {
+    pub(super) fn is_empty(&self) -> bool {
+        self.arrived.is_empty() && self.retired.is_empty()
+    }
+}
+
 impl Canvas {
     pub(super) fn forget_graph_models(&mut self) {
         self.meaning.forget_graph();
@@ -12,7 +23,6 @@ impl Canvas {
         self.installed_affinity_revision = None;
         self.affinity_force_installed = false;
         self.physics.set_affinity_force(None);
-        self.weighted_edges_cache = None;
         self.last_strategy_inputs = None;
         *self
             .strategy_graph_memo
@@ -23,23 +33,39 @@ impl Canvas {
         self.gloss_overlays.clear();
     }
 
-    pub(super) fn reconcile_member_lifetimes(&mut self) -> Vec<NodeKey> {
-        let live: Memberships = self
-            .graph
-            .nodes()
-            .filter_map(|(key, node)| {
-                Some((key, (node.id, self.graph.surface_node_lifetime(node.id)?)))
-            })
-            .collect();
-        let retired: Memberships = self
-            .cache_memberships
-            .iter()
-            .filter(|(key, member)| live.get(key) != Some(member))
-            .map(|(&key, &member)| (key, member))
-            .collect();
+    pub(super) fn reconcile_members(&mut self, pages: &[NodeKey]) -> MemberMoves {
+        let mut arrived = Vec::new();
+        let mut retired = Memberships::new();
+        for &page in pages {
+            let now = self
+                .graph
+                .get_node(page)
+                .and_then(|node| Some((node.id, self.graph.surface_node_lifetime(node.id)?)));
+            let was = self.cache_memberships.get(&page).copied();
+            if now == was {
+                continue;
+            }
+            if let Some(was) = was {
+                self.cache_memberships.remove(&page);
+                retired.insert(page, was);
+            }
+            if let Some(now) = now {
+                self.cache_memberships.insert(page, now);
+                arrived.push(page);
+            }
+        }
         self.retire_member_caches(&retired);
-        self.cache_memberships = live;
-        retired.keys().copied().collect()
+        for (member, _) in retired.values() {
+            self.described_keys.retire(*member);
+        }
+        for page in &arrived {
+            let (member, life) = self.cache_memberships[page];
+            self.described_keys.admit(member, life);
+        }
+        MemberMoves {
+            arrived,
+            retired: retired.into_keys().collect(),
+        }
     }
 
     pub(super) fn retire_member_caches(&mut self, retired: &Memberships) {
@@ -78,8 +104,10 @@ impl Canvas {
         } else if let Some(scope) = &mut self.scope {
             scope.retain(keep);
         }
-        self.hidden_edges
-            .retain(|cell| keep(&cell.from) && keep(&cell.to));
+        let kept = |cell: &EdgeCell| keep(&cell.from) && keep(&cell.to);
+        if !self.hidden_edges.iter().all(kept) {
+            self.hidden_edges.retain(kept);
+        }
         let retire_appearances =
             |selected: &mut HashSet<LinkKey>,
              appearances: &mut HashMap<LinkKey, (NodeKey, NodeKey)>| {
@@ -146,7 +174,6 @@ impl Canvas {
         self.projection_score = None;
         self.restored_score_hold = None;
         self.last_strategy_inputs = None;
-        self.weighted_edges_cache = None;
         self.installed_affinity_revision = None;
         self.affinity_force_installed = false;
         self.physics.set_affinity_force(None);

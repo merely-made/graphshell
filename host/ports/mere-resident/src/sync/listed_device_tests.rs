@@ -12,6 +12,18 @@ use super::*;
 const GRAPH: [u8; 32] = [0xa1; 32];
 
 pub(crate) fn custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
+    custody_over(root, |_| None)
+}
+
+/// Custody that names its own wallet folder, as an installed resident's does.
+pub(crate) fn rooted_custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
+    custody_over(root, |wallet| Some(wallet.to_path_buf()))
+}
+
+fn custody_over(
+    root: &Path,
+    data_root: impl FnOnce(&Path) -> Option<PathBuf>,
+) -> (Arc<dyn ResidentCustody>, PathBuf) {
     let master = Ed25519Keypair::from_seed([0xa2; 32]);
     let chain = personae::carry::PersonaChainRoot(master.public_key().to_bytes());
     let wallet = root.join("wallet");
@@ -25,7 +37,7 @@ pub(crate) fn custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
     storage.save_profile(&profile).unwrap();
     let host: Arc<dyn ResidentCustody> = Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(storage, profile),
-        None,
+        data_root(&wallet),
         VaultProtectionView::OsProtected,
     ));
     mint_device(&host, &wallet);
@@ -33,7 +45,7 @@ pub(crate) fn custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
 }
 
 pub(crate) fn mint_device(host: &Arc<dyn ResidentCustody>, wallet: &Path) {
-    let persona = PersonaId::for_master(&host.master_public_key().to_bytes());
+    let persona = PersonaId::for_master(&host.persona_public_key().to_bytes());
     host.device_carrier_key(wallet, persona, Some("test device"), b"mint")
         .unwrap();
 }
@@ -123,6 +135,43 @@ fn a_graph_opens_listed_and_publishes_its_entries_when_none_are_held() {
     assert_ne!(carrier, key(Role::Author));
 
     assert_eq!(device.documents().unwrap(), presented);
+}
+
+#[test]
+fn a_persona_made_with_words_is_named_by_them_and_acts_through_its_root() {
+    use graphshell_host::invitation::Contact;
+    use personae::recovery_phrase::RecoveryPhrase;
+    let root = tempfile::tempdir().unwrap();
+    let wallet = root.path().join("wallet");
+    castellan::custody::os_kek::install_memory_os_kek(&wallet);
+    let master = Ed25519Keypair::from_seed([0xa2; 32]);
+    let chain = personae::carry::PersonaChainRoot(master.public_key().to_bytes());
+    castellan::custody::wallet::ensure_wallet_state(&wallet, chain, "listed test").unwrap();
+    let profile = Profile::new(ProfileId("first".into()), "First", master);
+    let storage = SealedProfileStorage::open_with_key(root.path().join("vault"), [0xa4; 32]);
+    storage.save_profile(&profile).unwrap();
+    let host: Arc<dyn ResidentCustody> = Arc::new(PersonaeHost::new(
+        IdentityVault::with_profile(storage, profile),
+        Some(wallet.clone()),
+        VaultProtectionView::OsProtected,
+    ));
+    let words = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    let phrase = RecoveryPhrase::parse(words).unwrap();
+    let named = host.seat_persona(&ProfileId("words".into()), "Words", &phrase).unwrap();
+    let acting = host.master_public_key().to_bytes();
+    assert_eq!(named, phrase.keypair().public_key().to_bytes());
+    assert_ne!(named, acting);
+
+    mint_device(&host, &wallet);
+    let device = ListedDevice::open(host.clone(), wallet.clone(), GRAPH).unwrap();
+    assert_eq!(device.master(), named);
+    assert_eq!(device.writer().unwrap().persona(), Some(named));
+
+    let party = crate::resident_mere_coop_identity::ResidentParty::new(host, wallet);
+    let contact = Contact::create(&party, &graphshell_host::coop::TERMS).unwrap();
+    assert_eq!((contact.persona_key(), contact.root()), (named, acting));
+    let sent = serde_json::to_string(&contact).unwrap();
+    assert!(contact.same_party(&serde_json::from_str(&sent).unwrap()));
 }
 
 #[test]

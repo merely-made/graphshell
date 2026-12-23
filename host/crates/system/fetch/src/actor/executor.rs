@@ -68,7 +68,7 @@ pub(super) async fn execute(
             }
             let request_url = url.clone();
             let progress = completion.clone();
-            let result = fetch_page_interactive_capped(
+            let answer = fetch_answer(
                 &url,
                 policy.max_page_bytes,
                 identity.as_ref(),
@@ -88,6 +88,18 @@ pub(super) async fn execute(
                 },
             )
             .await;
+            let result = match answer {
+                Ok(PageAnswer::Error { status, page }) => {
+                    return FetchUpdate::ErrorPage(ErrorPage {
+                        request,
+                        url,
+                        status,
+                        page,
+                    });
+                },
+                Ok(PageAnswer::Page(page)) => Ok(page),
+                Err(failure) => Err(failure),
+            };
             FetchUpdate::Page(FetchOutcome {
                 request,
                 url,

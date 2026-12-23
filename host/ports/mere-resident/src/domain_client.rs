@@ -4,6 +4,7 @@ use chirograph::{
     ProjectionRequest, ProjectionSnapshot, ResourceRequest,
 };
 use graphshell_door::blob_door::MAX_PART_BYTES;
+pub use graphshell_door::domain_door::ensure_domain;
 use graphshell_door::projection::AppBrokerClient;
 use kernel::graph::Graph;
 use mere_overmap::wire::{self, domain_media};
@@ -13,6 +14,9 @@ use pandect::SessionId;
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
+
+mod lines;
+pub use lines::{Head, Line, Seen, Versions, combine};
 
 pub const ATTEMPTS: usize = 4;
 pub const MOVED: &str = "the domain changed while it was being edited";
@@ -61,45 +65,6 @@ impl DomainDoor for AppBrokerClient {
             other => Err(format!("the resident answered an edit with {other:?}")),
         }
     }
-}
-
-pub async fn ensure_domain(
-    endpoint: &str,
-    app: &AppId,
-    declaration: &AppDeclaration,
-    domain: &str,
-) -> Result<String, String> {
-    let route =
-        AppRouteId::new(crate::resident_reservoir::RESIDENT_RESERVOIR_ROUTE).map_err(err)?;
-    let mut reservoir =
-        AppBrokerClient::open_declared_route_at(endpoint, app.clone(), route, declaration.clone())
-            .await
-            .map_err(err)?;
-    let persona = reservoir
-        .read_cards()
-        .await
-        .map_err(err)?
-        .into_iter()
-        .flat_map(|c| c.card.values)
-        .find(|v| v.label == "Persona")
-        .ok_or("resident did not disclose persona")?
-        .value;
-    let request = reservoir
-        .projections()
-        .await?
-        .into_iter()
-        .next()
-        .ok_or("no reservoir projection")?;
-    let snapshot = DomainDoor::snapshot(&mut reservoir, request).await?;
-    let ensure = crate::resident_reservoir::EnsureMereV1::new(domain);
-    let intent = invocation(
-        &snapshot,
-        crate::resident_reservoir::RESERVOIR_ENSURE_MERE_INTENT,
-        chirograph::wire::encode(&ensure).map_err(err)?,
-    );
-    accepted(reservoir.invoke(intent).await?)?;
-    reservoir.close().await.map_err(err)?;
-    Ok(persona)
 }
 
 pub struct DomainClient<D> {
@@ -305,14 +270,18 @@ impl<D: DomainDoor> DomainClient<D> {
     ) -> Result<T, String> {
         self.refresh().await?;
         if self.envelope.is_none() {
-            let sessions = self.sessions.as_ref().ok_or("no sessions")?;
-            let mint = wire::SessionsActionV1::mint(Some(title.into()));
-            let payload = chirograph::wire::encode(&mint).map_err(err)?;
-            let intent = invocation(sessions, wire::MINT_SESSION_INTENT, payload);
-            accepted(self.door.invoke(intent).await?)?;
-            self.refresh().await?;
+            self.mint(title).await?;
         }
         self.apply(wire::APPLY_EDITS_INTENT, change).await
+    }
+
+    async fn mint(&mut self, title: &str) -> Result<(), String> {
+        let sessions = self.sessions.as_ref().ok_or("no sessions")?;
+        let mint = wire::SessionsActionV1::mint(Some(title.into()));
+        let payload = chirograph::wire::encode(&mint).map_err(err)?;
+        let intent = invocation(sessions, wire::MINT_SESSION_INTENT, payload);
+        accepted(self.door.invoke(intent).await?)?;
+        self.refresh().await
     }
 
     pub async fn resolve<T>(

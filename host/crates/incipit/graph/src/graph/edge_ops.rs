@@ -109,7 +109,7 @@ impl Graph {
             payload.assert_semantic_statement(spec)
         };
         if outcome.changed {
-            self.bump_revision();
+            self.links_changed([(from, to)]);
             self.capture_semantic_pair(from, to);
         }
         Some((RelationKey::Surface(edge_key), outcome))
@@ -146,7 +146,7 @@ impl Graph {
             payload.upsert_persisted_semantic_statement(statement)
         };
         if changed {
-            self.bump_revision();
+            self.links_changed([(from, to)]);
             self.capture_semantic_pair(from, to);
         }
         Some(RelationKey::Surface(edge_key))
@@ -233,7 +233,7 @@ impl Graph {
             }
         }
         if resource_removed > 0 {
-            self.bump_revision();
+            self.links_changed(self.pairs_showing(source, target));
             self.capture_resource_pair(source, target);
             removed += resource_removed;
         }
@@ -327,7 +327,7 @@ impl Graph {
             let _ = self.inner.disconnect(edge_id);
         }
         if removed > 0 {
-            self.bump_revision();
+            self.links_changed([(from, to)]);
         }
         removed
     }
@@ -353,7 +353,7 @@ impl Graph {
                 self.connect_surface(from, to, payload);
             }
         }
-        self.bump_revision();
+        self.links_changed([(from, to)]);
     }
 
     pub(crate) fn set_edge_semantic_predicate_as(
@@ -376,7 +376,7 @@ impl Graph {
             }
         }
         if *payload != before {
-            self.bump_revision();
+            self.relation_changed(RelationKey::Surface(key));
         }
         true
     }
@@ -393,13 +393,17 @@ impl Graph {
         if let Some(edge_key) = self.find_edge_key(from, to)
             && let Some(payload) = self.get_edge_mut(edge_key)
         {
+            let first = payload.traversal.is_none();
             payload.push_traversal(traversal);
+            if first {
+                self.links_changed([(from, to)]);
+            }
             return true;
         }
         let mut payload = SurfaceEdge::new();
         payload.push_traversal(traversal);
         let _ = self.connect_surface(from, to, payload);
-        self.bump_revision();
+        self.links_changed([(from, to)]);
         true
     }
 

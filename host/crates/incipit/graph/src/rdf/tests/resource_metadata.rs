@@ -1,3 +1,5 @@
+#[cfg(feature = "query")]
+use super::answers::rows;
 use super::*;
 use crate::graph::apply::{GraphDelta, add_node, apply_graph_delta};
 use crate::graph::{Author, ResourceNode};
@@ -126,18 +128,16 @@ fn resource_metadata_canonical_subjects_affirmative_types_and_reifiers() {
     );
     #[cfg(feature = "query")]
     {
-        let rows = mere::query::sparql(
+        let greeted = rows(mere::query::sparql(
             &graph,
             "SELECT ?s WHERE { ?s <urn:predicate:greeting> ?v } ORDER BY ?s",
-        )
-        .unwrap();
-        assert_eq!(rows.rows.len(), 1);
-        assert_eq!(
-            rows.rows[0][0].as_deref(),
-            Some("https://example.test/page")
-        );
-        let rows=mere::query::sparql(&graph,"SELECT ?r WHERE { { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?t } UNION { GRAPH ?g { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?t } } }").unwrap();
-        assert_eq!(rows.rows.len(), 4);
+        ));
+        assert_eq!(greeted, [[Some("https://example.test/page".to_string())]]);
+        let reifiers = rows(mere::query::sparql(
+            &graph,
+            "SELECT ?r WHERE { { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?t } UNION { GRAPH ?g { ?r <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?t } } }",
+        ));
+        assert_eq!(reifiers.len(), 4);
     }
 }
 

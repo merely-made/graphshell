@@ -2,14 +2,14 @@ use super::*;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn owner_browses_an_existing_record_while_turnstone_is_denied() {
-    let fixture = fixture(57, "notes").await;
+    let fixture = fixture(57, "scratch").await;
     let mere = fixture
         .reservoir
         .meres()
         .await
         .unwrap()
         .into_iter()
-        .find(|m| m.domain.as_str() == "notes")
+        .find(|m| m.domain.as_str() == "scratch")
         .unwrap();
     let app = AppId::new("turnstone");
     let route = AppRouteId::new(&fixture.route).unwrap();
@@ -100,7 +100,7 @@ async fn owner_browses_an_existing_record_while_turnstone_is_denied() {
     assert_eq!(
         address,
         format!(
-            "mere://resident/notes@{}/{}#{id}",
+            "mere://resident/scratch@{}/{}#{id}",
             mere.id,
             reading.selected.unwrap().as_uuid()
         )
@@ -148,8 +148,8 @@ async fn remote_search_requires_the_issued_mere_and_the_invited_reader() {
     let bob = custody(49);
     let owner_id = PersonaId::for_master(&alice.master_public_key().to_bytes());
     let guest_id = PersonaId::for_master(&bob.master_public_key().to_bytes());
-    let a = fixture(owner_id.as_uuid().as_u128(), "notes").await;
-    let b = fixture(guest_id.as_uuid().as_u128(), "notes").await;
+    let a = fixture(owner_id.as_uuid().as_u128(), "scratch").await;
+    let b = fixture(guest_id.as_uuid().as_u128(), "scratch").await;
     crate::resident_mere::fixture::seed_device_wallet(a._root.path(), alice.master_public_key().to_bytes());
     crate::resident_mere::fixture::seed_device_wallet(b._root.path(), bob.master_public_key().to_bytes());
     let server = make(&a, alice.clone());

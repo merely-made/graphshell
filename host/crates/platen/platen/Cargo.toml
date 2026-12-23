@@ -16,7 +16,6 @@ path = "src/lib.rs"
 
 [features]
 default = []
-document-layout = []
 workspace-editor = ["dep:kernel", "dep:backstep"]
 
 [dependencies]

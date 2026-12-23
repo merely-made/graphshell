@@ -45,6 +45,9 @@ impl Graph {
     pub fn visit_input_key(&self) -> GraphInputKey {
         self.runtime_input_keys[3]
     }
+    pub fn description_input_key(&self) -> GraphInputKey {
+        self.runtime_input_keys[4]
+    }
 }
 
 #[cfg(test)]

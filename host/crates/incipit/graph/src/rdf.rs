@@ -284,7 +284,7 @@ impl RdfSource for Graph {
             structural.1,
             content.0,
             content.1,
-            0,
+            self.description_input_key().parts().1,
         ])
     }
 
@@ -351,6 +351,9 @@ impl RdfSource for Graph {
     }
 }
 
+#[cfg(all(test, feature = "query"))]
+#[path = "rdf/tests/answers.rs"]
+mod answers;
 #[cfg(test)]
 #[path = "rdf/tests/ingest.rs"]
 mod ingest_tests;

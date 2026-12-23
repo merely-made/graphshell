@@ -30,7 +30,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    #[command(about = "Run a SPARQL query and print its rows as JSON arrays in column order")]
+    #[command(about = "Run a SPARQL query and print its rows as JSON arrays in column order, or a graph as Turtle")]
     #[command(group(ArgGroup::new("source").args(["graph", "invite"]).required(true)))]
     Query {
         #[arg(help = "A local RDF dataset")]
@@ -42,6 +42,9 @@ enum Command {
         #[arg(help = "A UTF-8 SPARQL query file")]
         #[arg(long)]
         query: PathBuf,
+        #[arg(help = "Print the answer in a W3C format, which keeps its types: json, xml, csv or tsv for rows, json or xml for an ASK, the others for a graph")]
+        #[arg(long, value_enum, conflicts_with = "invite")]
+        format: Option<local::Format>,
         #[arg(help = "The loopback I2P SAM bridge (default 127.0.0.1:7656)")]
         #[arg(long, requires = "invite")]
         sam: Option<SocketAddr>,
@@ -77,20 +80,23 @@ async fn main() -> Result<()> {
             graph,
             invite,
             query,
+            format,
             sam,
             connect,
         } => {
             let query = read_query(&query)?;
-            let rows = match (graph, invite) {
-                (Some(path), None) => local::query(&local::dataset(&path)?, &query)?,
+            let out = std::io::stdout().lock();
+            match (graph, invite) {
+                (Some(path), None) => local::query(&local::dataset(&path)?, &query, format, out)?,
                 (None, Some(path)) => {
                     let invite: InviteFile = read_json(&path)?;
-                    carriers::ask(&identity::identity(seed, named)?, &invite, query, carriers::Reach { sam, connect }).await?
+                    let reach = carriers::Reach { sam, connect };
+                    let identity = identity::identity(seed, named)?;
+                    let rows = carriers::ask(&identity, &invite, query, reach).await?;
+                    local::print_rows(&rows, out)?
                 },
                 _ => unreachable!("clap requires exactly one source"),
-            };
-            serde_json::to_writer(std::io::stdout().lock(), &rows)?;
-            println!();
+            }
         },
         Command::Contact { out } => {
             let contact = Contact::create(identity::identity(seed, named)?.as_ref(), &identity::TERMS)

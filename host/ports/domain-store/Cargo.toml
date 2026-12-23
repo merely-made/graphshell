@@ -1,0 +1,28 @@
+[package]
+rust-version = "1.97.1"
+name = "domain-store"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "An application's records in a shared Mere domain: attach to the resident or run one, save, combine what other devices wrote, and fetch bodies."
+
+[dependencies]
+blake3 = "1"
+catchment.workspace = true
+dramatis-resident = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main", default-features = false }
+graphshell-door = { workspace = true, features = ["projection-door"] }
+kernel.workspace = true
+mere-records = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
+mere-resident = { path = "../mere-resident", default-features = false }
+ostiary.workspace = true
+personae.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+
+[features]
+test-support = []
+
+[lints]
+workspace = true

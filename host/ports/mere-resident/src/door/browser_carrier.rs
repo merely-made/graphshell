@@ -12,7 +12,9 @@ use notochord::{
     AdmittedSession, DenyReason, IoHandshakeError, LocalNetworkPolicy, NetworkId, ProfileRef,
     ProofBinding, RevocationLedger, SessionReply, TrafficClass, initiate_session,
 };
+use page_load::wire::ReadRequest;
 use personae::IdentityProvider;
+use site_model::clip::ClipPayloadV1;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
@@ -144,6 +146,27 @@ pub enum BrowserMessage {
     NativeIdentity {
         request: NativeIdentityRequest,
     },
+    ReadPage {
+        id: u64,
+        request: ReadRequest,
+    },
+    UnlockLink {
+        id: u64,
+        lock: String,
+    },
+    SignClip {
+        id: u64,
+        clip: ClipPayloadV1,
+    },
+    KeepClip {
+        id: u64,
+        address: String,
+        file: String,
+    },
+    ReadClip {
+        id: u64,
+        address: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -170,6 +193,44 @@ pub enum BrowserHostMessage {
     NativeIdentityResult {
         id: u64,
         result: NativeIdentityResult,
+    },
+    PagePart {
+        id: u64,
+        bytes: String,
+        last: bool,
+    },
+    PageUnread {
+        id: u64,
+        problem: String,
+    },
+    LinkKey {
+        id: u64,
+        key: String,
+    },
+    LinkLocked {
+        id: u64,
+        problem: String,
+    },
+    SignedClip {
+        id: u64,
+        address: String,
+        file: String,
+    },
+    ClipUnsigned {
+        id: u64,
+        problem: String,
+    },
+    ClipKept {
+        id: u64,
+        devices: Vec<String>,
+    },
+    ClipNotKept {
+        id: u64,
+        problem: String,
+    },
+    ClipNotFound {
+        id: u64,
+        problem: String,
     },
     Failure {
         message: String,
