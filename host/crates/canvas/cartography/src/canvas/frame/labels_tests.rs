@@ -260,3 +260,27 @@ fn hiding_a_label_that_now_overlaps_keeps_the_layout() {
         );
     }
 }
+
+#[test]
+fn captions_counter_scale_through_a_zoom_without_laying_out_again() {
+    for forced in [true, false] {
+        let (mut canvas, _) = grid(12, 220.0);
+        canvas.node_tier.forced = forced;
+        canvas.set_caption_min_px(Some(12.0));
+        canvas.fit_visible();
+        canvas.frame(1000, 800);
+        canvas.frame(1000, 800);
+        let layout = canvas.node_document.layout_generation();
+        let offset = canvas.camera().offset;
+        for zoom in [0.9, 0.8, 0.6, 0.45, 0.6, 1.0] {
+            canvas.set_camera(crate::canvas::CameraView { offset, zoom });
+            canvas.frame(1000, 800);
+            assert_eq!(
+                canvas.node_document.layout_generation(),
+                layout,
+                "forced {forced} zoom {zoom}"
+            );
+        }
+        assert_eq!(canvas.caption_scale, 1.0);
+    }
+}

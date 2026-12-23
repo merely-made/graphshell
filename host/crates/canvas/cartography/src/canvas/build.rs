@@ -62,7 +62,7 @@ fn build_node_sheet() -> Vec<String> {
             .to_string(),
         ".gnode-mark-word .gcaption { display: block; }".to_string(),
         ".gcaption { position: absolute; top: 100%; margin-top: 2px; left: 50%; width: 180px; \
-            margin-left: -90px; text-align: center; white-space: nowrap; overflow: hidden; \
+            margin-left: -90px; z-index: 0; transform: scale(1); transform-origin: 50% 0; text-align: center; white-space: nowrap; overflow: hidden; \
             color: var(--node-caption-fg); font-size: 14px; line-height: 18px; }"
             .to_string(),
         ".gnode-unlabelled .gcaption { visibility: hidden; }".to_string(),
@@ -260,6 +260,20 @@ pub(crate) fn stage_style(caption: Option<[u8; 3]>) -> String {
         Some(ink) => format!("{identity} --node-caption-fg: {};", palette::rgb(ink)),
         None => identity.to_string(),
     }
+}
+
+pub(crate) const HIDDEN: &str = "display: none;";
+const UNSEEN: &str = " visibility: hidden;";
+
+/// Hides a box that has been shown without dropping its layout.
+pub(crate) fn hide_box(dom: &mut ScriptedDom, node: DomNodeId) {
+    let shown = dom.attribute(node, &Namespace::from(""), &LocalName::from("style"));
+    let style = match shown {
+        Some(style) if style == HIDDEN || style.ends_with(UNSEEN) => return,
+        Some(style) if style.contains("width:") => format!("{style}{UNSEEN}"),
+        _ => HIDDEN.to_string(),
+    };
+    set_style(dom, node, &style);
 }
 
 pub(crate) fn set_style(dom: &mut ScriptedDom, node: DomNodeId, style: &str) {

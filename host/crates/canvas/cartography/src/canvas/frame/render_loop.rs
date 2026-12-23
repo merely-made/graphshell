@@ -214,7 +214,7 @@ impl Canvas {
             let held: HashSet<usize> = self.node_tier.assigner.holders().map(|(_, s)| s).collect();
             for (slot, element) in self.node_tier.dom.iter_mut().enumerate() {
                 if !held.contains(&slot) && !element.hidden {
-                    gnode_updates.push((element.gnode, "display: none;".to_string(), None));
+                    gnode_updates.push((element.gnode, HIDDEN.to_string(), None));
                     element.hidden = true;
                 }
             }
@@ -226,7 +226,7 @@ impl Canvas {
                 let element = &self.node_tier.dom[slot];
                 let Some((style, mut class)) = self.gnode_presentation(key, pos, &grammar) else {
                     if !element.hidden {
-                        gnode_updates.push((element.gnode, "display: none;".to_string(), None));
+                        gnode_updates.push((element.gnode, HIDDEN.to_string(), None));
                         self.node_tier.dom[slot].hidden = true;
                     }
                     continue;
@@ -259,7 +259,7 @@ impl Canvas {
                 self.labelled_nodes(&shown, |key| positions.get(&key).copied(), &grammar, (w, h));
             for (key, gnode) in gnodes {
                 if !node_visible(key) {
-                    gnode_updates.push((gnode, "display: none;".to_string(), None));
+                    gnode_updates.push((gnode, HIDDEN.to_string(), None));
                     continue;
                 }
                 let pos = positions.get(&key).copied().unwrap_or_default();
@@ -270,7 +270,7 @@ impl Canvas {
                         }
                         gnode_updates.push((gnode, style, Some(class)));
                     },
-                    None => gnode_updates.push((gnode, "display: none;".to_string(), None)),
+                    None => gnode_updates.push((gnode, HIDDEN.to_string(), None)),
                 }
             }
         }
@@ -300,6 +300,10 @@ impl Canvas {
         let (_, restyle) = self.node_document.mutate_dom(|dom| {
             set_style(dom, stage_node, stage_style);
             for (gnode, style, class) in &gnode_updates {
+                if style == HIDDEN {
+                    hide_box(dom, *gnode);
+                    continue;
+                }
                 set_style(dom, *gnode, style);
                 if let Some(class) = class {
                     set_class(dom, *gnode, class);

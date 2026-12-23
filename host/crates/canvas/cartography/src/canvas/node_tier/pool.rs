@@ -1,7 +1,7 @@
 use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
 use layout_dom_api::{LayoutDom, LayoutDomMut};
 
-use crate::canvas::build::{qual, stage_style};
+use crate::canvas::build::{HIDDEN, qual, stage_style};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DomMode {
@@ -42,5 +42,3 @@ pub(crate) fn build_bounded_pool_dom(capacity: usize) -> (ScriptedDom, Vec<PoolD
         .collect();
     (dom, slots, stage)
 }
-
-pub(crate) const HIDDEN: &str = "display: none;";

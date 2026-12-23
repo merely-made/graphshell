@@ -29,6 +29,7 @@ pub(crate) fn select_dom(
 #[derive(Default)]
 pub(crate) struct SlotAssigner {
     owner: Vec<Option<NodeKey>>,
+    last_owner: Vec<Option<NodeKey>>,
     slot_of: HashMap<NodeKey, usize>,
 }
 
@@ -42,6 +43,8 @@ impl SlotAssigner {
     pub fn reset(&mut self, cap: usize) {
         self.owner.clear();
         self.owner.resize(cap, None);
+        self.last_owner.clear();
+        self.last_owner.resize(cap, None);
         self.slot_of.clear();
     }
 
@@ -73,24 +76,36 @@ impl SlotAssigner {
                 out.released.push(slot);
             }
         }
-        let mut free: std::vec::IntoIter<usize> = self
-            .owner
+        let mut free: Vec<usize> = (0..self.owner.len())
+            .filter(|&slot| self.owner[slot].is_none())
+            .collect();
+        free.sort_by_key(|&slot| self.last_owner[slot].is_some());
+        let left: HashMap<NodeKey, usize> = free
             .iter()
-            .enumerate()
-            .filter(|(_, owner)| owner.is_none())
-            .map(|(slot, _)| slot)
-            .collect::<Vec<_>>()
-            .into_iter();
+            .filter_map(|&slot| Some((self.last_owner[slot]?, slot)))
+            .collect();
+        let mut waiting = Vec::new();
         for &key in chosen.iter().take(self.owner.len()) {
             if self.slot_of.contains_key(&key) {
                 continue;
             }
-            let Some(slot) = free.next() else { break };
-            self.owner[slot] = Some(key);
-            self.slot_of.insert(key, slot);
-            out.taken.push((slot, key));
+            match left.get(&key) {
+                Some(&slot) => self.seat(slot, key, &mut out),
+                None => waiting.push(key),
+            }
+        }
+        free.retain(|&slot| self.owner[slot].is_none());
+        for (key, slot) in waiting.into_iter().zip(free) {
+            self.seat(slot, key, &mut out);
         }
         out
+    }
+
+    fn seat(&mut self, slot: usize, key: NodeKey, out: &mut Reassigned) {
+        self.owner[slot] = Some(key);
+        self.last_owner[slot] = Some(key);
+        self.slot_of.insert(key, slot);
+        out.taken.push((slot, key));
     }
 
     pub fn holders(&self) -> impl Iterator<Item = (NodeKey, usize)> + '_ {

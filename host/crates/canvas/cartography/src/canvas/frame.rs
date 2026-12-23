@@ -19,8 +19,8 @@ use paint_list_render::{CompositeLayer, composite_paint_layers};
 use seiche::NodeCollider;
 
 use super::build::{
-    background_cmds, bridge_ring_overlay, community_ring_overlay, field_overlay, marquee_rect_cmds,
-    qual, set_class, set_style,
+    HIDDEN, background_cmds, bridge_ring_overlay, community_ring_overlay, field_overlay, hide_box,
+    marquee_rect_cmds, qual, set_class, set_style,
 };
 use super::edge_cells::link_overlay_from_segments;
 use super::face_icon::DecodedIcon;
