@@ -24,6 +24,7 @@ pub struct ClientFetchPolicy {
     pub max_redirects: u32,
     pub max_http_redirects: u32,
     pub timeout: Duration,
+    pub error_pages: bool,
 }
 
 impl Default for ClientFetchPolicy {
@@ -38,6 +39,7 @@ impl Default for ClientFetchPolicy {
             max_redirects: 4,
             max_http_redirects: 20,
             timeout: Duration::from_secs(30),
+            error_pages: false,
         }
     }
 }
