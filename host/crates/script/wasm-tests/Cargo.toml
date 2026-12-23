@@ -1,0 +1,31 @@
+[package]
+name = "wasm-tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Runs the upstream WebAssembly and WASI suites against Graphshell's own hosts"
+
+[[bin]]
+name = "graphshell-wasm-tests"
+path = "src/main.rs"
+
+[features]
+pulley = ["guest-sandbox/pulley"]
+
+[dependencies]
+guest-sandbox.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile = "3"
+toml = "1"
+wasi-host.workspace = true
+wasmtime-wast = { version = "51", features = ["component-model", "component-model-async"] }
+wast = "263"
+
+[dev-dependencies]
+wat = "1"
+
+[lints]
+workspace = true

@@ -1,0 +1,290 @@
+[[claim]]
+name = "WebAssembly 3.0: the whole core language"
+suite = "core"
+cases = ["*"]
+
+[[claim]]
+name = "The component model without its gated features"
+suite = "component"
+cases = [
+    "async/async-calls-sync",
+    "async/builtin-trap-poisons-instance",
+    "async/closed-stream",
+    "async/cross-abi-calls",
+    "async/cross-task-future",
+    "async/deadlock",
+    "async/dont-block-start",
+    "async/drop-cross-task-borrow",
+    "async/drop-stream",
+    "async/drop-subtask",
+    "async/drop-waitable-set",
+    "async/empty-wait",
+    "async/future-completion-order",
+    "async/partial-stream-copies",
+    "async/passing-resources",
+    "async/same-component-stream-future",
+    "async/trap-if-done",
+    "async/trap-if-transfer-in-waitable-set",
+    "async/validate-no-stream-char",
+    "async/validate-task-return",
+    "async/wait-during-callback",
+    "linking/link-time-virtualization",
+    "linking/shared-everything-dynamic-linking",
+    "linking/tags",
+    "linking/unit",
+    "resources/borrows",
+    "resources/handle-table",
+    "resources/multiple-resources",
+    "validation/abi",
+    "validation/annotated-names",
+    "validation/core-modules",
+    "validation/defined-types",
+    "validation/extern-names",
+    "validation/external-visibility",
+    "validation/instantiation",
+    "validation/outer-alias",
+    "validation/resources",
+    "values/alignment",
+    "values/numerics",
+    "values/realloc",
+    "values/strings",
+    "values/transcode",
+]
+
+[[claim]]
+name = "WASI 0.3 commands with files, streams, clocks and random numbers"
+suite = "wasi-0.3"
+cases = [
+    "cli-*",
+    "filesystem-*",
+    "monotonic-clock",
+    "multi-clock-wait",
+    "random",
+    "run-with-err",
+    "wall-clock",
+]
+
+[[claim]]
+name = "WASI 0.3 HTTP requests"
+suite = "wasi-0.3"
+cases = [
+    "http-client",
+    "http-client-chunked",
+    "http-client-headers",
+    "http-client-method",
+    "http-client-path",
+    "http-client-send-errors",
+    "http-client-sent",
+    "http-client-status",
+    "http-client-trailer-error",
+    "http-client-trailers",
+    "http-fields",
+    "http-request-options",
+    "http-response",
+]
+
+[[claim]]
+name = "WASI 0.3 HTTP services"
+suite = "wasi-0.3"
+cases = ["http-service*"]
+
+[[claim]]
+name = "WASI 0.3 sockets on IPv4"
+suite = "wasi-0.3"
+cases = ["sockets-echo"]
+
+[[claim]]
+name = "Preview 1 commands through the official adapter"
+suite = "wasi-preview1"
+cases = ["c/*", "rust/*"]
+
+[[known]]
+suite = "component"
+cases = [
+    "async/cancel-and-exclusive-lock",
+    "async/cancel-stream",
+    "async/cancel-subtask",
+    "async/dtor-context-is-zero",
+    "async/futures-must-write",
+    "async/idle-drop",
+    "async/sync-streams",
+    "async/zero-length",
+]
+outcome = "unsupported"
+needs = ["component-model-more-async-builtins"]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = [
+    "async/during-sync-call-exclusive-resume",
+    "async/during-sync-call-may-block-if-other-ready-threads",
+    "async/during-sync-call-no-sibling-resume",
+    "async/self-switch-traps",
+    "async/switch-to-ready-callback",
+    "validation/indicies",
+]
+outcome = "unsupported"
+needs = ["component-model-threading"]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = [
+    "async/sync-barges-in",
+    "async/validate-no-async-abi-for-sync-type",
+    "values/variants",
+]
+outcome = "unsupported"
+needs = ["component-model-async-stackful"]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = ["validation/map", "values/concat"]
+outcome = "unsupported"
+needs = ["component-model-map"]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = ["validation/attributes"]
+outcome = "unsupported"
+needs = ["component-model-implements"]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = [
+    "async/during-sync-call-blocking-ops",
+    "async/reentrance",
+    "async/trap-if-block-and-sync",
+    "async/trap-if-sync-and-waitable-set",
+]
+outcome = "unsupported"
+needs = ["component-model-more-async-builtins", "component-model-threading"]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = ["async/cancel-delivery", "async/cancel-not-delivered"]
+outcome = "unsupported"
+needs = ["component-model-more-async-builtins", "component-model-async-stackful"]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = ["async/during-sync-scheduling-candidates"]
+outcome = "unsupported"
+needs = ["component-model-async-stackful", "component-model-threading"]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = ["validation/max-value-size"]
+outcome = "unsupported"
+needs = ["component-model-map", "component-model-fixed-length-lists"]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = ["validation/version-suffix"]
+outcome = "unsupported"
+needs = ["component-model-implements", "component-model-canonical-names"]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = ["async/cancel-resumed-callback-switch", "async/cancel-targeted-resume"]
+outcome = "unsupported"
+needs = [
+    "component-model-more-async-builtins",
+    "component-model-async-stackful",
+    "component-model-threading",
+]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = ["binary/binary"]
+outcome = "unsupported"
+needs = [
+    "component-model-more-async-builtins",
+    "component-model-threading",
+    "component-model-map",
+    "component-model-fixed-length-lists",
+    "component-model-implements",
+    "component-model-canonical-names",
+]
+why = "The specification still gates this, and Wasmtime keeps it off by default."
+
+[[known]]
+suite = "component"
+cases = ["async/big-interleaving-test", "async/forward", "values/post-return"]
+outcome = "failed"
+why = "They use `stream.forward`, which Wasmtime 51 does not implement."
+
+[[known]]
+suite = "component"
+cases = ["async/exit-without-resolving"]
+outcome = "failed"
+at = ["81", "86", "91", "92"]
+why = "A caller may outlive a callee that ends without a result. Wasmtime 51 traps instead."
+
+[[known]]
+suite = "component"
+cases = ["validation/kebab"]
+outcome = "failed"
+at = ["159"]
+why = "The component is refused. The message spells the name as written, and the case wants it in lower case."
+
+[[known]]
+suite = "component"
+cases = ["validation/outer-alias-component-type"]
+outcome = "failed"
+why = "Wasmtime 51 still lets a component type name a resource of the component around it."
+
+[[known]]
+suite = "component"
+cases = ["values/transcode-memory64"]
+outcome = "failed"
+needs = ["component-model-memory64"]
+why = "It needs 64-bit memories, which are gated, and a string still traps when they are on."
+
+[[known]]
+suite = "wasi-0.3"
+cases = ["http-client-path-none"]
+outcome = "failed"
+why = "Wasmtime 51 refuses a request without a path. Its authors expect this case to fail."
+
+[[known]]
+suite = "wasi-0.3"
+cases = ["http-request"]
+outcome = "failed"
+why = "The case names a user in the address. Wasmtime 51 refuses that, as RFC 9110 section 4.2.4 asks."
+
+[[known]]
+suite = "wasi-preview1"
+cases = [
+    "assemblyscript/args_get-multiple-arguments",
+    "assemblyscript/environ_get-multiple-variables",
+]
+outcome = "failed"
+why = "AssemblyScript's allocator takes the page the adapter keeps for itself, and the adapter traps."
+
+[[known]]
+suite = "wasi-preview1"
+cases = ["assemblyscript/fd_write-to-invalid-fd"]
+outcome = "failed"
+why = "The adapter accepts an empty write without looking at the descriptor."
+
+[[known]]
+suite = "wasi-preview1"
+cases = ["assemblyscript/proc_exit-failure"]
+outcome = "failed"
+why = "The adapter turns every exit code but 0 into 1."
+
+[[requires]]
+machine = "ipv6"
+suite = "wasi-0.3"
+cases = ["sockets-tcp-*", "sockets-udp-*"]
