@@ -8,8 +8,7 @@ projection-geometry sidecar.
 Platen emits structure and ratios. The host supplies the final rectangles.
 
 The `workspace-editor` feature adds checked Forme edits, previews, saves and
-history on either target. `document-layout` is an empty feature, kept until
-hosts stop naming it; document layout belongs to Inker's `document-canvas`.
+history on either target.
 
 ## Modules
 
