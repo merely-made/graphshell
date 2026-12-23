@@ -193,14 +193,17 @@ fn all_family_assertions_export_distinct_reifiers_and_withdrawal_history() {
     assert!(!expanded.contains(&statement_reifier_id("family:withdrawn")));
     #[cfg(feature = "query")]
     {
-        let rows = mere::query::sparql(
+        let rows = rows(mere::query::sparql(
             &graph,
             &format!(
                 "SELECT ?target WHERE {{ GRAPH <urn:family:scope> {{ <https://family.test/from> <{predicate}> ?target }} }}"
             ),
-        )
-        .expect("SPARQL reads the canonical family assertion projection");
-        assert_eq!(rows.rows, vec![vec![Some("https://family.test/to".into())]]);
+        ));
+        assert_eq!(
+            rows,
+            [[Some("https://family.test/to".into())]],
+            "SPARQL reads the canonical family assertion projection"
+        );
     }
     let scope = GraphName::NamedNode(NamedNode::new("urn:family:scope").unwrap());
     let from_id = NamedNode::new("https://family.test/from").unwrap();

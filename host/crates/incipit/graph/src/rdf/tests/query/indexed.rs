@@ -1,5 +1,5 @@
 use crate::graph::{Graph, SemanticStatementSpec};
-use mere::query::{IndexedDataset, View, sparql, sparql_on};
+use mere::query::{IndexedDataset, View, plain_text, sparql, sparql_on};
 use oxrdf::{GraphName, Literal, NamedNode, Quad};
 
 fn named(iri: &str) -> NamedNode {
@@ -9,7 +9,8 @@ fn named(iri: &str) -> NamedNode {
 fn rows(dataset: &IndexedDataset, query: &str, view: View) -> Vec<Vec<Option<String>>> {
     let mut rows = sparql_on(dataset, query, view, Default::default())
         .unwrap()
-        .rows;
+        .table(plain_text)
+        .1;
     rows.sort();
     rows
 }
@@ -98,7 +99,8 @@ fn for_graph_is_current_until_the_kernel_counters_move() {
         rows(&dataset, query, View::Live).is_empty(),
         "the held dataset is the old revision"
     );
-    assert_eq!(sparql(&graph, query).unwrap().rows.len(), 1);
+    let now = sparql(&graph, query).unwrap();
+    assert_eq!(now.table(plain_text).1.len(), 1);
     assert!(!IndexedDataset::from_quads([]).is_current(&graph));
 }
 

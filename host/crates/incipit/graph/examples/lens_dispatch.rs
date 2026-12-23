@@ -10,7 +10,7 @@ use mere::model::{GraphStratum, SemanticStatementSpec};
 use mere::profile::intern::{TermId, TermTable};
 use mere::profile::load::{Limits, Profile, load};
 use mere::profile::resolve::{Offered, PackRef, PackSource};
-use mere::query::{IndexedDataset, View, sparql_on};
+use mere::query::{IndexedDataset, View, plain_text, sparql_on};
 
 const WORKSPACE: &str = include_str!("fixtures/workspace.toml");
 const WORKSPACE_LENS: &str = include_str!("fixtures/workspace_lens.toml");
@@ -354,9 +354,10 @@ fn build(n: usize) -> (Graph, Vec<NodeKey>) {
 }
 
 fn query_rows(indexed: &IndexedDataset, graph: &Graph, query: &str) -> usize {
-    sparql_on(indexed, query, View::Live, graph.coverage_note())
+    sparql_on(indexed, query, View::Live, graph.coverage_note().into())
         .expect("held query")
-        .rows
+        .table(plain_text)
+        .1
         .len()
 }
 

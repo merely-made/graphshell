@@ -5,7 +5,7 @@ use kernel::rdf::touched_sources;
 use mere::dataset::Refresh;
 use mere::model::NodeProperty;
 use mere::model::SemanticStatementSpec;
-use mere::query::{IndexedDataset, View, sparql, sparql_on};
+use mere::query::{Answered, IndexedDataset, View, plain_text, sparql, sparql_on};
 use spareval::{QueryEvaluator, QueryResults};
 use spargebra::SparqlParser;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -133,11 +133,12 @@ fn main() {
                 continue;
             }
             let t = Instant::now();
-            let call = sparql(&graph, query).map(|r| r.rows.len());
+            let call = sparql(&graph, query).map(|r| row_count(&r));
             let call_ms = t.elapsed();
             let coverage = graph.coverage_note();
             let t = Instant::now();
-            let held = sparql_on(&indexed, query, View::Live, coverage).map(|r| r.rows.len());
+            let held =
+                sparql_on(&indexed, query, View::Live, coverage.into()).map(|r| row_count(&r));
             let indexed_ms = t.elapsed();
             let t = Instant::now();
             let materialized = materialized_rows(&dataset, query);
@@ -193,11 +194,13 @@ fn edit_assert(graph: &mut Graph, keys: &[NodeKey], tag: &str) -> String {
     outcome.statement_id
 }
 
+fn row_count(answered: &Answered) -> usize {
+    answered.table(plain_text).1.len()
+}
+
 fn query_rows(indexed: &IndexedDataset, graph: &Graph, query: &str) -> usize {
-    sparql_on(indexed, query, View::Live, graph.coverage_note())
-        .expect("held query")
-        .rows
-        .len()
+    let answered = sparql_on(indexed, query, View::Live, graph.coverage_note().into());
+    row_count(&answered.expect("held query"))
 }
 
 fn edit_scale(n: usize, graph: &mut Graph, keys: &[NodeKey], indexed: &mut IndexedDataset) {

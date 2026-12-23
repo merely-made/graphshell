@@ -351,6 +351,9 @@ impl RdfSource for Graph {
     }
 }
 
+#[cfg(all(test, feature = "query"))]
+#[path = "rdf/tests/answers.rs"]
+mod answers;
 #[cfg(test)]
 #[path = "rdf/tests/ingest.rs"]
 mod ingest_tests;

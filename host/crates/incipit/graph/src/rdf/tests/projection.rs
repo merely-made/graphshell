@@ -1,3 +1,5 @@
+#[cfg(feature = "query")]
+use super::answers::rows;
 use super::node_direct_quads;
 #[cfg(feature = "query")]
 use super::node_quads;
@@ -64,14 +66,13 @@ fn type_export_uses_affirmative_statuses_and_retains_review_records() {
         assert_eq!(node.types.contains(&record.value), exported, "{record:?}");
         #[cfg(feature = "query")]
         {
-            let rows = mere::query::sparql(
+            let rows = rows(mere::query::sparql(
                 &graph,
                 "SELECT ?type WHERE { <https://classification.test> a ?type }",
-            )
-            .expect("classification query");
-            assert_eq!(rows.rows.len(), usize::from(exported), "{record:?}");
+            ));
+            assert_eq!(rows.len(), usize::from(exported), "{record:?}");
             if exported {
-                assert_eq!(rows.rows[0], vec![Some(record.value.clone())]);
+                assert_eq!(rows[0], [Some(record.value.clone())]);
             }
         }
         assert_eq!(graph.node_classifications(key).unwrap(), vec![record]);

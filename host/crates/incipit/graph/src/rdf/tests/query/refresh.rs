@@ -42,7 +42,8 @@ const QUERIES: &[&str] = &[
 fn rows(dataset: &IndexedDataset, query: &str, view: View) -> Vec<Vec<Option<String>>> {
     let mut rows = sparql_on(dataset, query, view, Default::default())
         .unwrap()
-        .rows;
+        .table(mere::query::plain_text)
+        .1;
     rows.sort();
     rows
 }

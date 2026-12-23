@@ -1,3 +1,5 @@
+#[cfg(feature = "query")]
+use super::answers::rows;
 use super::*;
 use crate::graph::{Graph, SemanticStatement};
 use crate::types::GraphScope;
@@ -276,12 +278,11 @@ fn production_dataset_ingest_apply_preserves_arbitrary_assertion_handles() {
         );
         #[cfg(feature = "query")]
         {
-            let rows = mere::query::sparql(
+            let reifiers = rows(mere::query::sparql(
                 &graph,
                 "SELECT ?stmt WHERE { GRAPH <https://mere.computer/ns/graph#user> { ?stmt <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?triple } }",
-            ).unwrap();
-            let actual: std::collections::BTreeSet<_> = rows
-                .rows
+            ));
+            let actual: std::collections::BTreeSet<_> = reifiers
                 .into_iter()
                 .map(|row| row[0].clone().unwrap())
                 .collect();
@@ -290,14 +291,13 @@ fn production_dataset_ingest_apply_preserves_arbitrary_assertion_handles() {
                 .map(|handle| statement_reifier_id(handle))
                 .collect();
             assert_eq!(actual, expected, "borrowed SPARQL sees each exact reifier");
-            let absent = mere::query::sparql(
+            let absent = rows(mere::query::sparql(
                 &graph,
                 "ASK { ?stmt <http://www.w3.org/1999/02/22-rdf-syntax-ns#reifies> ?triple }",
-            )
-            .unwrap();
+            ));
             assert_eq!(
-                absent.rows,
-                vec![vec![Some("false".to_string())]],
+                absent,
+                [[Some("false".to_string())]],
                 "User assertions do not leak into Default scope"
             );
         }
