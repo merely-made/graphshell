@@ -676,6 +676,14 @@ summary = "A pack's admission level is shown where packs are managed, not in the
 amends = ["graph-behaviors D3"]
 plans = ["graph-behaviors"]
 
+[decisions."graph-view-curation D1"]
+title = "The outline goes into Overview now, off at first (Mark, 2026-12-23)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_graph_view_curation_plan.md"
+area = "The stack"
+summary = "Turnstone's Overview hosts the graph outline as a section that starts switched off, nested by web address, with nesting by link type to follow"
+draws_on = ["turnstone:graphshell-synthesis D59"]
+plans = ["graph-view-curation"]
+
 [decisions."guest-runtime D1"]
 title = "The web build runs guests on the browser's own engine (Mark, 2026-11-21)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-21_guest_runtime_plan.md"
