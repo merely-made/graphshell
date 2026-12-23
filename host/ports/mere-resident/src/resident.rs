@@ -325,6 +325,16 @@ impl DjinnResident {
         Ok(())
     }
 
+    /// Lets the owner's paired devices leave logs with this computer's holder.
+    pub fn hold_for_paired(&self, host: &Arc<crate::sync::personal_sync_host::PersonalSyncHost>) {
+        let HolderLane::Open(holder) = &self.holder else {
+            return;
+        };
+        if let Some(receiving) = holder.receive_from(host.clone()) {
+            armillary::tasks::spawn_tracked(receiving);
+        }
+    }
+
     #[cfg(feature = "inference")]
     pub fn inference_lock_holder(&self) -> Option<Arc<dyn VaultLockHolder>> {
         self.inference

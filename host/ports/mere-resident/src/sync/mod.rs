@@ -7,7 +7,7 @@ pub mod graph_keys;
 pub mod graph_seats;
 pub mod listed_device;
 #[cfg(test)]
-mod paired_devices;
+pub(crate) mod paired_devices;
 mod personal_door;
 pub mod personal_seals;
 pub mod personal_sync_host;

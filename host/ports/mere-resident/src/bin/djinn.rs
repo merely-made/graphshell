@@ -1200,6 +1200,10 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
             },
             None => (None, DeviceDirectorySource::sync_off(), None),
         };
+        #[cfg(feature = "personal-sync")]
+        if let Some(host) = &personal_sync_host {
+            resident.hold_for_paired(host);
+        }
         #[cfg(feature = "inference")]
         {
             resident.start_inference(personae.as_ref(), personal_sync_host.clone()).await?;
