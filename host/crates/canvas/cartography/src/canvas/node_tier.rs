@@ -50,6 +50,27 @@ pub struct GpuNodeDevice {
 }
 
 #[cfg(feature = "gpu-nodes")]
+impl GpuNodeDevice {
+    pub fn lacking(handles: &netrender::WgpuHandles) -> Option<&'static str> {
+        lacking(
+            handles.adapter.get_downlevel_capabilities().flags,
+            &handles.device.limits(),
+        )
+    }
+}
+
+#[cfg(feature = "gpu-nodes")]
+fn lacking(flags: wgpu::DownlevelFlags, limits: &wgpu::Limits) -> Option<&'static str> {
+    if !flags.contains(wgpu::DownlevelFlags::VERTEX_STORAGE) {
+        Some("it cannot read stored lists while it places shapes")
+    } else if limits.max_storage_buffers_per_shader_stage < gpu::STORED_LISTS {
+        Some("it cannot read enough stored lists at once")
+    } else {
+        None
+    }
+}
+
+#[cfg(feature = "gpu-nodes")]
 pub fn gpu_node_device_for(handles: &netrender::WgpuHandles) -> GpuNodeDevice {
     GpuNodeDevice {
         device: handles.device.clone(),

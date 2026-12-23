@@ -71,7 +71,7 @@ fn a_duplicate_or_invalid_registration_is_refused() {
 #[test]
 fn mere_defaults_install_its_own_domains_and_reserve_divination() {
     let defaults = DomainRegistry::mere_defaults(persona());
-    assert_eq!(defaults.domains(), ["personal-facts", "projects"]);
+    assert_eq!(defaults.domains(), ["notes", "personal-facts", "projects"]);
     assert_eq!(defaults.get("personal-facts").unwrap().authority.kind(), "graph");
     assert!(defaults.get("divination").is_none());
     let root = tempfile::tempdir().unwrap();
@@ -79,7 +79,7 @@ fn mere_defaults_install_its_own_domains_and_reserve_divination() {
     let resident = DomainRegistry::resident_defaults(persona(), &store).unwrap();
     assert_eq!(
         resident.domains(),
-        ["personal-facts", "projects"],
+        ["notes", "personal-facts", "projects"],
         "no guest approved, none registered"
     );
 }
@@ -92,7 +92,7 @@ async fn a_reserved_domain_without_a_registration_is_refused_with_the_typed_erro
         let refusal = routes.serve(named(&meres, domain)).await.unwrap_err();
         assert_eq!(
             refusal,
-            format!("domain-not-registered: {domain} (registered: personal-facts, projects)")
+            format!("domain-not-registered: {domain} (registered: notes, personal-facts, projects)")
         );
     }
 }
@@ -111,18 +111,18 @@ async fn resident_defaults_serve_personal_facts_and_refuse_divination_without_a_
     let shown = routes.registered_domains();
     assert_eq!(
         shown.iter().map(|d| d.domain.as_str()).collect::<Vec<_>>(),
-        ["personal-facts", "projects"]
+        ["notes", "personal-facts", "projects"]
     );
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unregistered_domain_is_served_generically_until_strict() {
-    let (_root, routes, meres, _catalog) = routes_with(&["notes"], DomainRegistry::mere_defaults).await;
-    routes.serve(named(&meres, "notes")).await.unwrap();
+    let (_root, routes, meres, _catalog) = routes_with(&["scratch"], DomainRegistry::mere_defaults).await;
+    routes.serve(named(&meres, "scratch")).await.unwrap();
     let strict = |persona| DomainRegistry::mere_defaults(persona).unregistered(Unregistered::Refuse);
-    let (_root, routes, meres, _catalog) = routes_with(&["notes"], strict).await;
-    let refusal = routes.serve(named(&meres, "notes")).await.unwrap_err();
-    assert!(refusal.starts_with("domain-not-registered: notes"), "{refusal}");
+    let (_root, routes, meres, _catalog) = routes_with(&["scratch"], strict).await;
+    let refusal = routes.serve(named(&meres, "scratch")).await.unwrap_err();
+    assert!(refusal.starts_with("domain-not-registered: scratch"), "{refusal}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -143,7 +143,7 @@ async fn a_registry_naming_an_installed_domain_is_refused() {
         routes
             .with_registry(&DomainRegistry::mere_defaults(persona()))
             .err(),
-        Some(RegistryError::Duplicate("personal-facts".into()))
+        Some(RegistryError::Duplicate("notes".into()))
     );
 }
 

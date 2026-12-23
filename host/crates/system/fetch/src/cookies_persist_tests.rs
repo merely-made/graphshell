@@ -28,9 +28,7 @@ impl Session {
     }
 
     fn sent(&self) -> Vec<String> {
-        let mut sent = self.jar.cookies_for(&site(), SameSiteContext::same_site());
-        sent.sort();
-        sent
+        self.jar.cookies_for(&site(), SameSiteContext::same_site())
     }
 
     fn save(&mut self, store: &mut MemoryBackend) {
@@ -61,6 +59,46 @@ fn a_host_only_and_a_domain_cookie_of_one_name_are_saved_apart() {
     session.save(&mut store);
 
     assert_eq!(Session::start(&mut store).sent(), ["sid=shared"]);
+}
+
+#[test]
+fn cookies_of_one_name_are_sent_in_the_order_they_were_set() {
+    let mut store = MemoryBackend::default();
+    let mut session = Session::start(&mut store);
+    session.set("sid=host");
+    session.set(&format!("sid=domain; Domain={HOST}"));
+    session.save(&mut store);
+
+    let mut session = Session::start(&mut store);
+    assert_eq!(session.sent(), ["sid=host", "sid=domain"]);
+    session.set("sid=; Max-Age=0");
+    session.set("sid=again");
+    session.save(&mut store);
+
+    let mut session = Session::start(&mut store);
+    assert_eq!(session.sent(), ["sid=domain", "sid=again"]);
+    session.set(&format!("sid=changed; Domain={HOST}"));
+    session.save(&mut store);
+
+    assert_eq!(
+        Session::start(&mut store).sent(),
+        ["sid=changed", "sid=again"]
+    );
+}
+
+#[test]
+fn a_cookie_saved_without_its_place_still_loads() {
+    let mut store = MemoryBackend::default();
+    let mut session = Session::start(&mut store);
+    session.set("sid=kept");
+    session.save(&mut store);
+    let key = blob_keys(&store).remove(0);
+    let bytes = pollster::block_on(store.get(&key)).unwrap().unwrap();
+    let mut saved: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    saved.as_object_mut().unwrap().remove("place").unwrap();
+    pollster::block_on(store.put(&key, saved.to_string().as_bytes())).unwrap();
+
+    assert_eq!(Session::start(&mut store).sent(), ["sid=kept"]);
 }
 
 #[test]

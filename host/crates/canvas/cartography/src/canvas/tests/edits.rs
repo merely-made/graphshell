@@ -175,10 +175,6 @@ fn any_run_of_edits_leaves_the_map_as_a_rebuild_would() {
 fn drawn(canvas: &mut Canvas) -> Vec<String> {
     let (scene, _) = canvas.frame(800, 600);
     let placed = |op: &netrender::SceneOp| {
-        let mut op = op.clone();
-        if let netrender::SceneOp::GlyphRun(run) = &mut op {
-            run.color = [0.0; 4];
-        }
         let text = format!("{op:?}");
         let Some((before, after)) = text.split_once("transform_id: ") else {
             return text;
@@ -303,6 +299,38 @@ fn a_title_or_a_selection_leaves_physics_sizes_and_links_alone() {
     );
     canvas.open_member_as_new_node(None, "https://new.example/");
     assert_eq!(canvas.law_rebuilds(), laws + 2);
+}
+
+#[test]
+fn a_resting_map_wakes_only_for_an_edit_that_can_move_pages() {
+    let mut canvas = mixed_canvas();
+    canvas.pick_law(PhysicsLaw::Kinds).unwrap();
+    let pages: Vec<NodeKey> = canvas.graph.nodes().map(|(key, _)| key).collect();
+    let page = pages[0];
+    let node_id = canvas.graph.get_node(page).unwrap().id;
+    let wakes = |canvas: &mut Canvas, edit: GraphDelta| {
+        canvas.park_physics();
+        assert!(canvas.ingest_graph(|graph| {
+            let _ = apply_graph_delta(graph, edit);
+            true
+        }));
+        canvas.is_settling()
+    };
+    let title = "Loaded".to_string();
+    let new_url = "https://elsewhere.example/".to_string();
+    let visit = |timestamp_ms| GraphDelta::ReplayTouchNodeLastVisitedById {
+        node_id,
+        timestamp_ms,
+    };
+    assert!(!wakes(&mut canvas, GraphDelta::SetNodeTitle { key: page, title }));
+    assert_eq!(canvas.graph.get_node(page).unwrap().title, "Loaded");
+    assert!(!wakes(&mut canvas, visit(9_000)));
+    assert!(wakes(&mut canvas, GraphDelta::SetNodeUrl { key: page, new_url }));
+    assert!(canvas.ingest_graph(|graph| graph.remove_node(pages[1])));
+    assert!(canvas.is_settling());
+
+    canvas.set_size_by_recency(true);
+    assert!(wakes(&mut canvas, visit(9_000_000_000_000)));
 }
 
 #[test]

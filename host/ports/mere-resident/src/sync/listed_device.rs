@@ -55,7 +55,7 @@ impl ListedDevice {
         wallet: PathBuf,
         label: String,
     ) -> Result<Self, ListedError> {
-        let master = custody.master_public_key().to_bytes();
+        let master = custody.persona_public_key().to_bytes();
         let named = custody.device_label();
         let device = Self {
             keys: ResidentDeviceKeys::new(custody, wallet, named),

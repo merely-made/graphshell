@@ -38,7 +38,9 @@ impl GraphshellIdentity {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let master = identity.master_public_key();
-        let keys = RetainedKeys::kept_elsewhere(master, attested, Arc::new(SignsInCustody(identity)))?;
+        let persona = identity.persona_public_key();
+        let keys = RetainedKeys::kept_elsewhere(master, attested, Arc::new(SignsInCustody(identity)))?
+            .under(persona);
         Ok(Self::from_keys(keys, profile, protection))
     }
 
@@ -93,6 +95,10 @@ impl GraphshellIdentity {
 impl IdentityProvider for GraphshellIdentity {
     fn master_public_key(&self) -> Ed25519PublicKey {
         self.keys.master_public_key()
+    }
+
+    fn persona_public_key(&self) -> Ed25519PublicKey {
+        self.keys.persona_public_key()
     }
 
     fn derive_keypair(&self, salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {

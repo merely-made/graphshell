@@ -3,6 +3,7 @@ use super::*;
 impl MereRoutes {
     pub async fn close_domains(&self) -> Result<(), String> {
         let graphs = std::mem::take(&mut *self.inner.causal_served.lock().await);
+        self.inner.logs.lock().await.clear();
         let mut errors = Vec::new();
         if let Some(review) = self.inner.review.get()
             && let Err(reason) = review.close().await

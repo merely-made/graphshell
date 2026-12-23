@@ -20,6 +20,18 @@ pub mod blob_door;
     not(target_arch = "wasm32")
 ))]
 pub mod blob_door_source;
+#[cfg(all(
+    feature = "domain-door",
+    any(unix, windows),
+    not(target_arch = "wasm32")
+))]
+pub mod domain_door;
+#[cfg(all(
+    feature = "log-door",
+    any(unix, windows),
+    not(target_arch = "wasm32")
+))]
+pub mod log_door;
 #[cfg(feature = "projection-offer")]
 pub mod projection_offer;
 #[cfg(all(

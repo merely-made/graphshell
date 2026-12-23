@@ -121,7 +121,7 @@ pub async fn ask(identity: &Identity, invite: &InviteFile, query: String, reach:
     );
     let sam = reach.sam;
     ensure!(
-        identity.master_public_key().to_bytes() == invite.invitation.guest.root(),
+        identity.persona_public_key().to_bytes() == invite.invitation.guest.persona_key(),
         "this invitation was issued to another persona"
     );
     let key = identity

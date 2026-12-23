@@ -8,6 +8,7 @@ use chirograph::{
 };
 use insigne::delegation::SignedDelegationCertificate;
 use mere::dataset::{IndexedDataset, View};
+use mere::query::{Answer, plain_text};
 use notochord::{
     AdmittedPrincipal, LocalNetworkPolicy, NetworkId, ProfileRef, ServiceAccess, ServiceRule,
     TrustedRoot,
@@ -23,6 +24,9 @@ use crate::projection_host::{ResidentProjectionHost, SelectedRoute};
 pub const QUERY_ROUTE: &str = "mere-query";
 
 const ONLY_QUERIES: &str = "this endpoint answers its one granted query";
+
+const UNTYPED: &str =
+    "an answer to a peer has no types, so it cannot be the graph of a CONSTRUCT or a DESCRIBE";
 
 pub fn query_policy(
     terms: &InvitationTerms,
@@ -138,9 +142,14 @@ impl ResidentEndpoint for QueryEndpoint {
             return Err("query is not enabled by this invitation".into());
         }
         if self.result.is_none() {
-            let rows =
-                mere::query::sparql_on(&self.dataset, &request.query, View::Live, Default::default())?;
-            self.result = Some(PreparedQueryResult::new(rows.variables, rows.rows));
+            let answered =
+                mere::query::sparql_on(&self.dataset, &request.query, View::Live, Default::default())
+                    .map_err(String::from)?;
+            if matches!(answered.answer, Answer::Graph(_)) {
+                return Err(UNTYPED.into());
+            }
+            let (columns, rows) = answered.table(plain_text);
+            self.result = Some(PreparedQueryResult::new(columns, rows));
         }
         self.result
             .as_ref()

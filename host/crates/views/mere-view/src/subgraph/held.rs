@@ -47,13 +47,13 @@ impl HeldDataset {
         }
         let dataset = held.as_ref()?;
         Some(
-            sparql_resource_members_on(dataset, graph, query, member_variable).map(|r| {
-                DerivedMembers {
+            sparql_resource_members_on(dataset, graph, query, member_variable, Default::default())
+                .map(|r| DerivedMembers {
                     members: r.members,
                     missing_resources: r.missing_resources,
                     coverage: r.coverage,
-                }
-            }),
+                })
+                .map_err(String::from),
         )
     }
 }

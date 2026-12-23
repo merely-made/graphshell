@@ -19,33 +19,6 @@ impl Canvas {
     }
 
     #[allow(clippy::type_complexity)]
-    pub fn minimap_geometry(
-        &self,
-    ) -> (
-        Vec<(uuid::Uuid, (f32, f32), bool, f32)>,
-        Vec<((f32, f32), (f32, f32), f32)>,
-    ) {
-        let nodes = self
-            .view
-            .positions()
-            .filter_map(|(key, p)| {
-                self.graph
-                    .get_node(key)
-                    .map(|node| (node.id, (p.x, p.y), self.selected.contains(&key), 1.0))
-            })
-            .collect();
-        let edges = self
-            .held_links()
-            .pairs()
-            .filter_map(|(a, b)| {
-                let (a, b) = (self.view.position_of(a)?, self.view.position_of(b)?);
-                Some(((a.x, a.y), (b.x, b.y), 1.0))
-            })
-            .collect();
-        (nodes, edges)
-    }
-
-    #[allow(clippy::type_complexity)]
     pub fn gloss_geometry(
         &self,
         positions: &HashMap<NodeKey, PortablePoint>,

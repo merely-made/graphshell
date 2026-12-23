@@ -62,6 +62,20 @@ drawing the next frame took 19.6 ms a round over 612 rounds. Of that, 27% is the
 physics step that follows an arrival, 20% sends physics the page list and 16%
 its links.
 
+## 2026-12-23: one physics step, before and after Seiche `e63d3ed`
+
+M4 iMac, release, `Simulation::tick` alone, load about 30. The pages start on a
+spiral with three links each. Milliseconds, fastest tick; at 100,000 pages only
+two ticks were timed. In every cell both versions left all pages in the same
+places, compared by a hash of the positions.
+
+| pages | springs | springs and hubs | Flock | Kinds |
+|---|---|---|---|---|
+| 500 | 0.25 to 0.23 | 0.44 to 0.40 | 0.46 to 0.31 | 0.42 to 0.27 |
+| 1,000 | 0.70 to 0.51 | 1.36 to 0.87 | 1.54 to 0.70 | 1.41 to 0.63 |
+| 10,000 | 44.5 to 6.3 | 98.7 to 10.0 | 126 to 9.4 | 114 to 8.4 |
+| 100,000 | 6,149 to 184 | 11,784 to 256 | 19,439 to 194 | 18,431 to 208 |
+
 ## 2026-12-23: how far physics runs part when only the link order differs
 
 Largest distance between a mix of two laws weighted 1 to 0 and the pure law, on

@@ -1,3 +1,5 @@
+#[cfg(feature = "query")]
+use super::answers::rows;
 use super::*;
 use crate::graph::resource::ResourceNode;
 use crate::graph::{Graph, SemanticStatement};

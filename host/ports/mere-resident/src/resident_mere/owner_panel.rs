@@ -120,18 +120,18 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn owner_panel_reads_live_direct_and_ambient_policy() {
-        let fixture = super::super::fixture::fixture(51, "notes").await;
+        let fixture = super::super::fixture::fixture(51, "scratch").await;
         let mere = fixture
             .reservoir
             .meres()
             .await
             .unwrap()
             .into_iter()
-            .find(|r| r.domain.as_str() == "notes")
+            .find(|r| r.domain.as_str() == "scratch")
             .unwrap();
         let app = AppId::new("knot-editor");
-        let explicit = AppRouteId::new(mere_route_id("notes")).unwrap();
-        let ambient = AppRouteId::new(ambient_mere_route_id("notes")).unwrap();
+        let explicit = AppRouteId::new(mere_route_id("scratch")).unwrap();
+        let ambient = AppRouteId::new(ambient_mere_route_id("scratch")).unwrap();
         fixture.grants.grant(
             app.clone(),
             ResidentEndpointRoute::new(ambient.as_str(), MERE_NOTICE_POLL).unwrap(),

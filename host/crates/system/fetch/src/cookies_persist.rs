@@ -20,11 +20,14 @@ pub(crate) struct PersistedCookie {
     http_only: bool,
     same_site: Option<u8>,
     expires: Option<f64>,
+    #[serde(default)]
+    place: u64,
 }
 
 impl PersistedCookie {
-    fn from_record(r: CookieRecord) -> Self {
+    fn from_record(r: CookieRecord, place: u64) -> Self {
         Self {
+            place,
             name: r.name,
             value: r.value,
             domain: r.domain,
@@ -112,11 +115,19 @@ fn save_jar(
     store: &mut dyn Store,
     persona: PersonaId,
 ) -> bool {
+    let mut last_place = 0;
     let current: HashMap<CookieKey, PersistedCookie> = jar
         .all_records()
         .into_iter()
-        .map(PersistedCookie::from_record)
-        .map(|c| (cookie_key_of(&c), c))
+        .map(|record| {
+            let mut cookie = PersistedCookie::from_record(record, last_place + 1);
+            let key = cookie_key_of(&cookie);
+            if let Some(saved) = shadow.get(&key) {
+                cookie.place = cookie.place.max(saved.cookie.place);
+            }
+            last_place = cookie.place;
+            (key, cookie)
+        })
         .collect();
     let mut any_failed = false;
 
@@ -186,12 +197,12 @@ fn load_jar(
             return;
         },
     };
-    let mut records = Vec::with_capacity(keys.len());
+    let mut cookies = Vec::with_capacity(keys.len());
     for key in keys {
         match pollster::block_on(store.get(&key)) {
             Ok(Some(bytes)) => match serde_json::from_slice::<PersistedCookie>(&bytes) {
                 Ok(cookie) => {
-                    records.push(cookie.clone().into_record());
+                    cookies.push(cookie.clone());
                     let blob_key = key;
                     shadow.insert(cookie_key_of(&cookie), SavedCookie { blob_key, cookie });
                 },
@@ -201,7 +212,8 @@ fn load_jar(
             Err(err) => tracing::warn!(%err, "cookie load: read failed"),
         }
     }
-    jar.load_records(records);
+    cookies.sort_by_key(|cookie| cookie.place);
+    jar.load_records(cookies.into_iter().map(PersistedCookie::into_record));
 }
 
 #[cfg(test)]

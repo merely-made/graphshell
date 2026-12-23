@@ -82,6 +82,7 @@ fn now_secs() -> u64 {
 fn install(registration: &DomainRegistration) -> Installed {
     Installed {
         causal_history: registration.causal_history(),
+        kept_log: matches!(registration.authority, crate::domain_registry::Authority::KeptLog),
         vault: registration.vault(),
         owner: Some(registration.owner.clone()),
         version: registration.version,
@@ -110,6 +111,7 @@ struct PersonaLaunch {
 mod causal_endpoint;
 mod domain_replication;
 mod domain_vaults;
+mod kept_log;
 
 struct Routes {
     domain_blobs: Option<crate::resident_blobs::ResidentBlobCustody>,
@@ -138,6 +140,7 @@ struct Routes {
     profile_lookup: Option<ProfileLookup>,
     remote: Option<graphshell_host::projection_host::SharedCatalog>,
     served: Mutex<BTreeMap<String, Arc<MereShared>>>,
+    logs: Mutex<BTreeMap<String, Arc<kept_log::KeptLog>>>,
     access: Mutex<BTreeMap<(MereId, AppId), MereApplicationAccess>>,
     keys: std::sync::OnceLock<ReservoirCustody>,
     vaults: BTreeMap<uuid::Uuid, ReservoirCustody>,
@@ -283,6 +286,7 @@ impl MereRoutes {
                 profile_lookup: None,
                 remote: None,
                 served: Mutex::new(BTreeMap::new()),
+                logs: Mutex::new(BTreeMap::new()),
                 access: Mutex::new(BTreeMap::new()),
                 keys: std::sync::OnceLock::new(),
                 vaults: BTreeMap::new(),
@@ -469,6 +473,7 @@ impl MereRoutes {
                 domain.into(),
                 Installed {
                     causal_history: false,
+                    kept_log: false,
                 vault: None,
                     owner: None,
                     version: "",
@@ -517,6 +522,9 @@ impl MereRoutes {
                 registered: self.inner.registered.keys().cloned().collect(),
             }
             .to_string());
+        }
+        if let Some(Installed { kept_log: true, owner: Some(owner), .. }) = installed {
+            return self.serve_log(mere, keys, owner.clone()).await;
         }
         if self.uses_causal_store(mere)? {
             return self.serve_causal(mere, keys).await;

@@ -1,15 +1,14 @@
 use zeroize::Zeroizing;
 #[cfg(feature = "in-process-custody")]
 use castellan::custody::OsPresence;
-#[cfg(not(target_os = "linux"))]
-use light_file_dialog::dialog::InputBox;
-use light_file_dialog::dialog::{Dialog, DialogBackend};
+use light_file_dialog::dialog::{Dialog, DialogBackend, InputBox};
 use light_file_dialog::{MessageBoxButton, MessageBoxType};
 use dramatis_resident::native::NativeIdentityFailure;
 use dramatis_resident::identity_ui::NativeIdentityUi;
 
 #[cfg(all(windows, feature = "in-process-custody"))]
 mod windows_presence;
+mod recovery_words;
 
 const MAX_CONFIRMATION_CHARS: usize = 2000;
 const MAX_CONFIRMATION_LINES: usize = 20;
@@ -207,6 +206,31 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
                 Ok(None)
             },
         }
+    }
+
+    fn ask_persona_name(&self, message: &str) -> Result<Option<String>, NativeIdentityFailure> {
+        self.require_graphical_backend()?;
+        Ok(InputBox::new("Djinn · Persona", message).show())
+    }
+
+    fn show_recovery_words(&self, words: &[&str]) -> Result<bool, NativeIdentityFailure> {
+        let message = recovery_words::message(words);
+        #[cfg(windows)]
+        {
+            self.confirmation(recovery_words::TITLE, &message)
+        }
+        #[cfg(not(windows))]
+        {
+            self.require_graphical_backend()?;
+            recovery_words::show(&Self::dialog_backend().name, &message)
+        }
+    }
+
+    fn ask_recovery_words(
+        &self,
+        message: &str,
+    ) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
+        self.password_input(recovery_words::TITLE, message)
     }
 
     fn prompt_vault_passphrase(&self) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {

@@ -512,7 +512,7 @@ change:
 {
   "applications": [{
     "app": "knot-editor",
-    "routes": [{ "exact": "custody" }, { "prefix": "mere/" }, { "exact": "published-site-v1" }],
+    "routes": [{ "exact": "custody" }, { "exact": "reservoir" }, { "prefix": "mere/" }, { "exact": "published-site-v1" }],
     "custody": {
       "operations": ["status", "roster", "watch_lock", "release_epoch_keys"],
       "epoch": [{ "prefix": "mere.knot." }]
@@ -520,6 +520,10 @@ change:
   }]
 }
 ```
+
+When an application that already holds a grant declares a route the grant does
+not cover, the owner is asked once per run whether to add it. A yes adds only
+the declared routes and keeps the rest of the grant. A no changes nothing.
 
 A declared provider still needs its `projection_providers` permission, and
 offers only routes its declaration names. Other applications keep their label

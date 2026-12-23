@@ -90,6 +90,7 @@ pub enum Authority {
     },
     Guest(GuestAuthority),
     Declared(DeclaredAuthority),
+    KeptLog,
 }
 
 impl Authority {
@@ -105,6 +106,7 @@ impl Authority {
             Self::Graph { .. } => "graph",
             Self::Guest(_) => "guest",
             Self::Declared(_) => "declared",
+            Self::KeptLog => "kept-log",
         }
     }
 
@@ -116,6 +118,10 @@ impl Authority {
                 None => pending(domain, guest.reason.as_deref()),
             },
             Self::Declared(_) => pending(domain, None),
+            Self::KeptLog => {
+                let message = format!("{domain} keeps a history, not a graph");
+                Arc::new(move |_| Err(message.clone()))
+            },
         }
     }
 
@@ -123,7 +129,7 @@ impl Authority {
         match self {
             Self::Graph { admission, .. } => admission.clone(),
             Self::Guest(guest) => guest.runtime.as_ref().and_then(|runtime| runtime.admission()),
-            Self::Declared(_) => None,
+            Self::Declared(_) | Self::KeptLog => None,
         }
     }
 }
@@ -249,6 +255,7 @@ impl DomainRegistry {
             .reserve("music")
             .register(personal_facts_registration(persona))
             .and_then(|registry| registry.register(projects_registration()))
+            .and_then(|registry| registry.register(notes_registration()))
             .expect("a fresh registry takes Mere's own domains")
     }
 
@@ -305,6 +312,7 @@ impl DomainRegistry {
 #[derive(Clone)]
 pub(crate) struct Installed {
     pub causal_history: bool,
+    pub kept_log: bool,
     pub vault: Option<uuid::Uuid>,
     pub owner: Option<AppId>,
     pub version: &'static str,
@@ -319,6 +327,10 @@ pub struct RegisteredDomain {
     pub owner: Option<String>,
     pub version: String,
     pub authority: String,
+}
+
+pub fn notes_registration() -> DomainRegistration {
+    DomainRegistration::new("notes", AppId::new("knot-editor"), "1", Authority::KeptLog)
 }
 
 pub fn personal_facts_registration(persona: PersonaId) -> DomainRegistration {

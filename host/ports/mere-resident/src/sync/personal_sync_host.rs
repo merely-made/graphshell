@@ -2029,6 +2029,12 @@ mod tests {
             [owner_blobs.clone(), sibling_blobs.clone()],
         )
         .await;
+        super::super::domain_graph::tests::lines::exercise_lines(
+            directory.path(),
+            [owner.clone(), sibling.clone()],
+            [owner_blobs.clone(), sibling_blobs.clone()],
+        )
+        .await;
         let node = Uuid::from_u128(0xc4);
         owner
             .author(vec![PersonalGraphEvent::AddNode {
