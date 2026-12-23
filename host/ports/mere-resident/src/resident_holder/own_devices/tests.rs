@@ -8,9 +8,11 @@ use stickleback::edition::{
     ContentRef, EditionBody, EditionId, EditionKind, EditionLimits, EditionWriter, Provenance,
     SigningKey, edition_topic, verify_edition_chain,
 };
-use transport::BindIps;
+use transport::content::HeldContent;
+use transport::{BindIps, IrohTransport};
 
 use super::super::{HOLDER_LABEL, HolderLaneSettings, ResidentHolder};
+use super::paired::{leave_with_each, read_from};
 use super::*;
 use crate::sync::paired_devices::pair;
 
@@ -110,8 +112,21 @@ async fn a_paired_device_leaves_a_clip_that_others_read_until_it_is_unpaired() {
 
         let holder = open(temp.path(), limits.clone()).await;
         let receiving = tokio::spawn(holder.receive_from(desk.host.clone()).unwrap());
-        leave(&kept).await.unwrap();
+        let named = vec![
+            (desk_id, "Desk".to_owned()),
+            ([9; 32], "Unpaired".to_owned()),
+        ];
+        let each = leave_with_each(&laptop.host, named, &kept.0, kept.1.clone());
+        assert_eq!(each.await.unwrap(), ["Desk"]);
         assert!(stranger_reads(&holder, *kept.0.key(), PATIENCE).await);
+        let (log, pin) = (*kept.0.key(), Some(kept.0.head().id.0));
+        let back = read_from(&laptop.host, None, vec![desk_id], log, pin).await;
+        assert_eq!(back.unwrap().1, vec![7; 9000]);
+        let here = holder.held_here();
+        let back = read_from(&desk.host, here.as_ref(), Vec::new(), log, None).await;
+        assert_eq!(back.unwrap().1, vec![7; 9000]);
+        let missing = read_from(&laptop.host, None, vec![desk_id], *big.0.key(), None).await;
+        assert!(missing.unwrap_err().contains("answered has it"));
         let refused = leave(&big).await.unwrap_err();
         assert!(refused.contains("too large"), "{refused}");
         holder.close().await.unwrap();

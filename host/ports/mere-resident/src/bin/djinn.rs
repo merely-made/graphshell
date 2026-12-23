@@ -1203,6 +1203,11 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         #[cfg(feature = "personal-sync")]
         if let Some(host) = &personal_sync_host {
             resident.hold_for_paired(host);
+            if let (Some(surface), Some(here)) = (&supplemental_cards, resident.held_here())
+                && let Some(shelf) = &surface.read().await.clip_shelf
+            {
+                shelf.also_here(here);
+            }
         }
         #[cfg(feature = "inference")]
         {

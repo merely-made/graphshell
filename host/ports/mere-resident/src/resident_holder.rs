@@ -27,7 +27,7 @@ use crate::sync::personal_sync_host::PersonalSyncHost;
 mod onion;
 mod own_devices;
 use onion::Onion;
-pub use own_devices::{OwnDeviceSettings, leave_with};
+pub use own_devices::{HeldHere, OwnDeviceSettings, PairedShelf, leave_with};
 
 pub const HOLDER_LABEL: &[u8] = b"release-holder";
 const MAX_READERS: usize = 16;
@@ -352,6 +352,10 @@ impl ResidentHolder {
         host: Arc<PersonalSyncHost>,
     ) -> Option<impl Future<Output = ()> + Send + 'static> {
         Some(own_devices::receive(host, self.own.clone()?))
+    }
+
+    pub fn held_here(&self) -> Option<HeldHere> {
+        self.own.clone().map(HeldHere)
     }
 
     pub async fn close(self) -> Result<(), String> {

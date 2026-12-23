@@ -233,6 +233,10 @@ pub async fn start<P: IdentityProvider + ?Sized>(
 
     run_blob_actions(&host, blob_actions).await;
 
+    let clip_shelf = Arc::new(crate::resident_holder::PairedShelf::new(
+        Arc::clone(&host),
+        settings_file.clone(),
+    ));
     let directory = DeviceDirectorySource::live(Arc::clone(&host), settings_file.clone());
     spawn_pairing_watch(
         Arc::clone(&host),
@@ -257,6 +261,7 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         released_blobs: Vec::new(),
         decisions: Default::default(),
         blob_reader: Some(blob_reader),
+        clip_shelf: Some(clip_shelf),
     }));
     spawn_card_refresh(Arc::clone(&host), Arc::clone(&surface));
     spawn_receipt_intake(

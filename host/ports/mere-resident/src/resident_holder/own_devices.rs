@@ -1,22 +1,20 @@
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use muniment::RedbBackend;
-use murm_holder::{
-    Agreement, Allowance, Dial, DialError, Errand, HolderNode, HolderTarget, Reach, RoundError,
-    push, push_content,
-};
+use murm_holder::{Agreement, Allowance, HolderNode};
 use murm_resolve::{Ask, Carrier, Local, P2pandaAdapter, Pull, PullError, release_alpn};
 use murm_sync::StreamSyncOutcome;
 use murm_sync::sync_lane::SyncLane;
 use serde::{Deserialize, Serialize};
-use stickleback::edition::{EditionChain, edition_topic};
-use tokio::sync::mpsc;
-use transport::content::HeldContent;
+use stickleback::edition::{EditionChain, EditionId, edition_topic};
+use tokio::sync::{mpsc, oneshot};
 use transport::security::SetupLimits;
-use transport::{AcceptedSession, IrohStream, IrohTransport, PeerID, Transport};
+use transport::{AcceptedSession, IrohStream, Transport};
+
+mod paired;
+pub use paired::{PairedShelf, leave_with};
 
 use super::{Retention, default_max_content_bytes, default_max_editions};
 use crate::sync::personal_sync_host::PersonalSyncHost;
@@ -58,7 +56,52 @@ impl OwnDeviceSettings {
     }
 }
 
-pub(super) type Arrival = AcceptedSession<IrohStream>;
+/// What reaches the holder from outside its own thread.
+pub(super) enum Arrival {
+    Session(AcceptedSession<IrohStream>),
+    Wanted {
+        log: [u8; 32],
+        edition: Option<EditionId>,
+        reply: oneshot::Sender<Option<Release>>,
+    },
+}
+
+pub(super) type Release = (EditionChain, Vec<u8>);
+
+/// Reads what this computer's own holder keeps.
+#[derive(Clone)]
+pub struct HeldHere(pub(super) mpsc::Sender<Arrival>);
+
+impl HeldHere {
+    async fn read(&self, log: [u8; 32], edition: Option<EditionId>) -> Option<Release> {
+        let (reply, read) = oneshot::channel();
+        let wanted = Arrival::Wanted {
+            log,
+            edition,
+            reply,
+        };
+        self.0.send(wanted).await.ok()?;
+        read.await.ok()?
+    }
+}
+
+async fn held(
+    node: &HolderNode<RedbBackend>,
+    log: [u8; 32],
+    edition: Option<EditionId>,
+) -> Option<Release> {
+    if !node.is_agreed(&log) {
+        return None;
+    }
+    let chain = node.chain(&log).await.ok()??;
+    let chosen = match edition {
+        Some(id) => chain.get(&id)?,
+        None => chain.head(),
+    };
+    let digest = chosen.body.content.digest();
+    let content = node.content(&log, &digest).await.ok()??;
+    Some((chain, content))
+}
 
 /// Passes on holder sessions that paired devices open on the personal graph's carrier.
 pub(super) async fn receive(host: Arc<PersonalSyncHost>, sessions: mpsc::Sender<Arrival>) {
@@ -82,7 +125,7 @@ pub(super) async fn receive(host: Arc<PersonalSyncHost>, sessions: mpsc::Sender<
             tracing::warn!("the holder refused a device that is not paired");
             continue;
         }
-        if sessions.send(session).await.is_err() {
+        if sessions.send(Arrival::Session(session)).await.is_err() {
             break;
         }
     }
@@ -140,15 +183,24 @@ pub(super) async fn take_in(
         tokio::select! {
             arrived = arrivals.recv(), if sessions.len() < slots => {
                 let Some(arrived) = arrived else { break };
-                let (lane, service) = (lane.clone(), node.service().for_own_device());
-                sessions.spawn_local(async move {
-                    lane.serve_native(arrived, |_| true, service).await
-                });
-            },
-            Some(ended) = sessions.join_next() => {
-                if let Ok(Err(error)) = ended {
-                    tracing::debug!(%error, "a paired device's holder session ended early");
+                match arrived {
+                    Arrival::Session(arrived) => {
+                        let (lane, service) = (lane.clone(), node.service().for_own_device());
+                        sessions.spawn_local(async move {
+                            if let Err(error) = lane.serve_native(arrived, |_| true, service).await {
+                                tracing::debug!(%error, "a paired device's holder session ended early");
+                            }
+                        });
+                    },
+                    Arrival::Wanted { log, edition, reply } => {
+                        let node = node.clone();
+                        sessions.spawn_local(async move {
+                            let _ = reply.send(held(&node, log, edition).await);
+                        });
+                    },
                 }
+            },
+            Some(_) = sessions.join_next() => {
                 let holds = node.brought_logs().len();
                 if holds != known {
                     known = holds;
@@ -159,86 +211,6 @@ pub(super) async fn take_in(
                 }
             },
         }
-    }
-}
-
-struct Paired<'c> {
-    carrier: &'c IrohTransport,
-    unreached: RefCell<Option<String>>,
-}
-
-impl Dial for Paired<'_> {
-    fn name(&self) -> &'static str {
-        "paired device"
-    }
-
-    fn handles(&self, reach: &Reach) -> bool {
-        matches!(reach, Reach::Peer(_))
-    }
-
-    fn run<'a>(
-        &'a self,
-        target: &'a HolderTarget,
-        _key: [u8; 32],
-        errand: Errand,
-    ) -> Local<'a, Result<(), DialError>> {
-        Box::pin(async move {
-            let Reach::Peer(peer) = target.reach else {
-                return Err(DialError::NoCarrier);
-            };
-            SyncLane::new(release_alpn(), AT_ONCE, SetupLimits::default())
-                .dial_native(self.carrier, peer, errand)
-                .await
-                .inspect_err(|error| {
-                    self.unreached.replace(Some(error.to_string()));
-                })?;
-            Ok(())
-        })
-    }
-}
-
-/// Leaves one log and its current content with a paired device that holds releases.
-pub async fn leave_with(
-    host: &PersonalSyncHost,
-    device: [u8; 32],
-    chain: &EditionChain,
-    content: Arc<HeldContent>,
-) -> Result<(), String> {
-    if !host.is_own_device(&device) {
-        return Err("that computer is not paired with this one".into());
-    }
-    let peer = PeerID::from_bytes(&device).map_err(|error| error.to_string())?;
-    let target = [HolderTarget {
-        holder: peer,
-        reach: Reach::Peer(peer),
-    }];
-    let dialer = Paired {
-        carrier: host.stage_transport(),
-        unreached: RefCell::default(),
-    };
-    let log = *chain.key();
-    let done = |rounds: Vec<murm_holder::Round>| {
-        rounds
-            .into_iter()
-            .next()
-            .map_or(Err("nothing was sent".to_owned()), |round| {
-                round.result.map_err(|error| in_words(&error, &dialer))
-            })
-    };
-    done(push(chain, log, &target, &[&dialer]).await)?;
-    done(push_content(&content, log, &target, &[&dialer]).await)
-}
-
-fn in_words(error: &RoundError, dialer: &Paired<'_>) -> String {
-    match dialer.unreached.take() {
-        Some(reason) => {
-            tracing::info!(%reason, "a paired device did not take a log");
-            "that computer did not answer, or it does not keep clips".into()
-        },
-        None => {
-            tracing::info!(%error, "a paired device refused a log");
-            "that computer has no room for this, or it is too large for it".into()
-        },
     }
 }
 

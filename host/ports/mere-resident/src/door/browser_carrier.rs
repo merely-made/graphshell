@@ -158,6 +158,15 @@ pub enum BrowserMessage {
         id: u64,
         clip: ClipPayloadV1,
     },
+    KeepClip {
+        id: u64,
+        address: String,
+        file: String,
+    },
+    ReadClip {
+        id: u64,
+        address: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,6 +217,23 @@ pub enum BrowserHostMessage {
         file: String,
     },
     ClipUnsigned {
+        id: u64,
+        problem: String,
+    },
+    ClipKept {
+        id: u64,
+        devices: Vec<String>,
+    },
+    ClipNotKept {
+        id: u64,
+        problem: String,
+    },
+    KeptClip {
+        id: u64,
+        address: String,
+        file: String,
+    },
+    ClipNotFound {
         id: u64,
         problem: String,
     },

@@ -71,6 +71,7 @@ async fn admitted_browser_receives_resident_personal_sync_cards() {
             released_blobs: Vec::new(),
             decisions: Default::default(),
             blob_reader: None,
+            clip_shelf: None,
         },
     );
     let browser = async {

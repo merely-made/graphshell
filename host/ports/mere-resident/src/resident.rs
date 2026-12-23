@@ -335,6 +335,13 @@ impl DjinnResident {
         }
     }
 
+    pub fn held_here(&self) -> Option<crate::resident_holder::HeldHere> {
+        match &self.holder {
+            HolderLane::Open(holder) => holder.held_here(),
+            _ => None,
+        }
+    }
+
     #[cfg(feature = "inference")]
     pub fn inference_lock_holder(&self) -> Option<Arc<dyn VaultLockHolder>> {
         self.inference
