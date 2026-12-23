@@ -72,6 +72,15 @@ impl RunLog {
         named.cloned().collect()
     }
 
+    /// Change saved runs in place. `edit` says whether it changed one.
+    pub fn edit(&mut self, mut edit: impl FnMut(&mut RunRecord) -> bool) -> io::Result<()> {
+        let mut changed = false;
+        for record in &mut self.records {
+            changed |= edit(record);
+        }
+        if changed { self.rewrite() } else { Ok(()) }
+    }
+
     /// Append a run. True when older runs were dropped from the file.
     pub fn push(&mut self, record: RunRecord) -> io::Result<bool> {
         let mut line = serde_json::to_vec(&record)?;

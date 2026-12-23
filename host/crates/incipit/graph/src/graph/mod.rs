@@ -125,8 +125,8 @@ pub(crate) use journal::Author;
 pub use journal::{AttributedDelta, GraphJournal, ReplayPoint, journal_capture_hook};
 pub use merge::import_edits;
 pub use revert::{
-    Part, Revert, Touched, part_edits, part_node, part_of, part_value, recreate_node_edits,
-    revert_change,
+    KeptUndo, Part, Revert, Touched, part_edits, part_node, part_of, part_value, recreate_node_edits,
+    removes, revert_change,
 };
 pub use source_time::{SourceExtent, SourceTime};
 #[allow(unused_imports)]
