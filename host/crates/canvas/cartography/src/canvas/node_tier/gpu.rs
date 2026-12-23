@@ -7,6 +7,7 @@ use crate::canvas::scene_paint::Camera;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const GLOBALS_BYTES: usize = 64;
 const ROW_WORDS: usize = 4;
+pub(super) const STORED_LISTS: u32 = 5;
 
 pub(crate) struct PassInput<'a> {
     pub viewport: (f32, f32),
@@ -147,25 +148,20 @@ impl GpuNodes {
             label: Some("cartography node tier"),
             source: wgpu::ShaderSource::Wgsl(include_str!("nodes.wgsl").into()),
         });
+        let mut entries = vec![wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }];
+        entries.extend((1..=STORED_LISTS).map(storage_entry));
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("cartography node tier layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                storage_entry(1),
-                storage_entry(2),
-                storage_entry(3),
-                storage_entry(4),
-                storage_entry(5),
-            ],
+            entries: &entries,
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("cartography node tier pipeline layout"),

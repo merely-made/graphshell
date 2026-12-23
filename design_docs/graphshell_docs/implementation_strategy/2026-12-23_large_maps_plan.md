@@ -113,6 +113,11 @@ Only an edit that can move pages wakes a resting map (`Canvas::ingest_graph`):
 - `gpu-nodes` is the drawing half of the old `gpu` feature. `gpu` still means
   drawing and physics together. A host that wants only the drawing no longer
   compiles CubeCL.
+- `GpuNodeDevice::lacking` says what a graphics device is missing for the GPU
+  path, or nothing. The pass places its shapes from five stored lists read in the
+  vertex stage, which WebGL and older desktop drivers may not offer. A host asks
+  before it hands the canvas a device, and keeps the default path when something
+  is missing.
 
 ### An overview reads an outline
 
@@ -188,13 +193,20 @@ In the browser extension, with 500 pages, that held the page for 0.18 seconds.
    allows 0.01 units after 30 steps, from three layouts.
 6. **2026-12-23.** Writing numbers with the standard formatter was most of the
    cost of a moving page's style (`push_decimal`, from `cd356b57`).
-7. **2026-12-23.** A caption first laid out while hidden stays invisible after
-   it is shown. This is in Genet: shaped text carries a transparent colour while
-   it is hidden (`brush` in `genet-livery/src/text.rs`), and the shortcut that
-   keeps a layout when only visibility changed (`e5956a3ff85`) paints that text
-   again. It has been reported there with a failing test. Until it is fixed,
-   `any_run_of_edits_draws_what_a_rebuild_draws` compares captions by class and
-   leaves their colour out.
+7. **2026-12-23.** A caption first laid out while hidden stayed invisible after
+   it was shown. This was in Genet: shaped text carries a transparent colour
+   while it is hidden (`brush` in `genet-livery/src/text.rs`), and the shortcut
+   that keeps a layout when only visibility changed (`e5956a3ff85`) painted that
+   text again. Genet `44ae171` fixed it, and
+   `any_run_of_edits_draws_what_a_rebuild_draws` compares caption colours again.
+8. **2026-12-23.** One physics step took 44.5 ms at 10,000 pages and 6 seconds at
+   100,000. The forces with a limited reach (page spacing, hubs, Flock and Kinds)
+   compared every pair of pages and then dropped those out of reach. Seiche
+   `e63d3ed` sorts the pages into cells a little wider than the reach and
+   compares neighbouring cells only: 6.3 ms and 0.18 seconds. Every page ends in
+   exactly the same place, because each page adds up the same pushes in the same
+   order. Whole table:
+   [receipts](../../archive_docs/receipts/2026-12-23_large_maps_plan_receipts.md).
 
 ## Open
 
@@ -228,3 +240,6 @@ In the browser extension, with 500 pages, that held the page for 0.18 seconds.
 - 2026-12-23: a resting map wakes only for an edit that can move its pages, and
   `minimap_geometry` is gone, since Turnstone's Overview reads the outline
   (Turnstone `a32d1124`). The map suite passes 800 of 800 with `gpu-nodes`.
+- 2026-12-23: Seiche `e63d3ed` made the forces with a reach cheap (Finding 8), and
+  `GpuNodeDevice::lacking` landed, for Turnstone to draw on the GPU path by
+  default. The map suite passes 801 of 801 with `gpu-nodes` on that Seiche.

@@ -175,10 +175,6 @@ fn any_run_of_edits_leaves_the_map_as_a_rebuild_would() {
 fn drawn(canvas: &mut Canvas) -> Vec<String> {
     let (scene, _) = canvas.frame(800, 600);
     let placed = |op: &netrender::SceneOp| {
-        let mut op = op.clone();
-        if let netrender::SceneOp::GlyphRun(run) = &mut op {
-            run.color = [0.0; 4];
-        }
         let text = format!("{op:?}");
         let Some((before, after)) = text.split_once("transform_id: ") else {
             return text;
