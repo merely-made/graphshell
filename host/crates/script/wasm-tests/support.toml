@@ -89,9 +89,9 @@ suite = "wasi-0.3"
 cases = ["http-service*"]
 
 [[claim]]
-name = "WASI 0.3 sockets on IPv4"
+name = "WASI 0.3 sockets"
 suite = "wasi-0.3"
-cases = ["sockets-echo"]
+cases = ["sockets-*"]
 
 [[claim]]
 name = "Preview 1 commands through the official adapter"

@@ -481,11 +481,12 @@ not just two ports that share the same bug. Keep captures local.
   upstream cases for the service world do. `Artifact::roles` lists every
   entry, `as_command` and `as_service` choose one, and the choice is part of
   a binding.
-- 2026-12-23: Eleven of the upstream socket cases need IPv6. Two more fail
-  on stock Wasmtime 51.0.2 as they do here: one sends a request without a
-  path, the other puts a user name in the address. Four AssemblyScript cases
-  for Preview 1 pass on stock Wasmtime, which runs such modules directly,
-  and fail through its official adapter, which we use.
+- 2026-12-23: Eleven of the upstream socket cases need IPv6 and pass on a
+  machine that has it. The two WASI 0.3 cases that fail here fail on stock
+  Wasmtime 51.0.2 too: one sends a request without a path, the other puts a
+  user name in the address. Four AssemblyScript cases for Preview 1 pass on
+  stock Wasmtime, which runs such modules directly, and fail through its
+  official adapter, which we use.
 - 2026-12-21: The previous output pipe cloned the entire capture on each
   read. `wasi-host/src/output.rs` now copies only the requested bytes per
   stream from a bounded capture. A fast view cannot consume a slow view's
@@ -686,12 +687,12 @@ not just two ports that share the same bug. Keep captures local.
 - 2026-12-23: W10, upstream suites. `graphshell-wasm-tests` records each
   suite's revision and files, the claims and the known results, and runs
   every case in a process of its own. Passing: all 260 core language files,
-  42 of 81 component files, 42 of 55 WASI 0.3 programs and 68 of 72
+  42 of 81 component files, 53 of 55 WASI 0.3 programs and 68 of 72
   Preview 1 programs. Of the component files 32 need features Wasmtime 51
-  keeps off, and the 7 failures are on Wasmtime's own list of files that do
-  not pass. The 13 WASI 0.3 programs give the same result on stock Wasmtime
-  51.0.2, and 11 of them need IPv6. The 4 Preview 1 failures come from the
-  official adapter. Wasmtime's interpreter gives the same results, except
-  that one component file needs shared memories, which it lacks. Open:
-  the socket cases on a machine with IPv6, a service that calls a missing
-  next handler, a reply sent to the wrong mount, and the application rows.
+  keeps off, and the 7 failures are the files the suite itself lists as not
+  yet working on Wasmtime. The 2 WASI 0.3 failures are the same on stock
+  Wasmtime 51.0.2. The 4 Preview 1 failures come from the official adapter.
+  Wasmtime's interpreter gives the same results, except that one component
+  file needs shared memories, which it lacks. Open: a service that calls a
+  missing next handler, a reply sent to the wrong mount, and the
+  application rows.

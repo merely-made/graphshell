@@ -21,7 +21,8 @@ cargo run --release -p wasm-tests -- run ~/wasm-suites
 if every result, every file and every claim is as recorded.
 
 A machine without IPv6 cannot run eleven of the socket cases. Say so with
-`--without ipv6`: they are then counted as skipped, and no claim rests on them.
+`--without ipv6`: they are then counted as skipped, and the claim about
+sockets is reported as not disproved instead of holding.
 
 `--features pulley` runs the suites on Wasmtime's interpreter instead of its
 compiler. The interpreter has no shared memories, and one component case needs
