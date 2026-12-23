@@ -85,10 +85,6 @@ path = "host/ports/mere-resident/src/door/browser_carrier.rs"
 reason = "Browser-extension carrier over WebExtensions native messaging. Existing source-size debt; a responsibility split must preserve BrowserFamily, BrowserLauncher, AllowedExtensions and existing module visibility."
 
 [[exception]]
-path = "host/ports/mere-resident/src/door/browser_host.rs"
-reason = "Resident identity authority served over the browser native-messaging edge. Existing source-size debt; a responsibility split must preserve BrowserHostError, BrowserSessionEndpoint and existing module visibility."
-
-[[exception]]
 path = "host/ports/mere-resident/src/door/identity_endpoint.rs"
 reason = "Graphshell endpoint adapter for the resident Personae authority. Existing source-size debt; a responsibility split must preserve IdentityAuthority, ResourceReader, SupplementalCard and existing module visibility."
 

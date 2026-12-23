@@ -12,6 +12,7 @@ use notochord::{
     AdmittedSession, DenyReason, IoHandshakeError, LocalNetworkPolicy, NetworkId, ProfileRef,
     ProofBinding, RevocationLedger, SessionReply, TrafficClass, initiate_session,
 };
+use page_load::wire::ReadRequest;
 use personae::IdentityProvider;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -144,6 +145,14 @@ pub enum BrowserMessage {
     NativeIdentity {
         request: NativeIdentityRequest,
     },
+    ReadPage {
+        id: u64,
+        request: ReadRequest,
+    },
+    UnlockLink {
+        id: u64,
+        lock: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -170,6 +179,23 @@ pub enum BrowserHostMessage {
     NativeIdentityResult {
         id: u64,
         result: NativeIdentityResult,
+    },
+    PagePart {
+        id: u64,
+        bytes: String,
+        last: bool,
+    },
+    PageUnread {
+        id: u64,
+        problem: String,
+    },
+    LinkKey {
+        id: u64,
+        key: String,
+    },
+    LinkLocked {
+        id: u64,
+        problem: String,
     },
     Failure {
         message: String,

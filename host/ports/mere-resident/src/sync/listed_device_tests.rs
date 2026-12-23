@@ -12,6 +12,18 @@ use super::*;
 const GRAPH: [u8; 32] = [0xa1; 32];
 
 pub(crate) fn custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
+    custody_over(root, |_| None)
+}
+
+/// Custody that names its own wallet folder, as an installed resident's does.
+pub(crate) fn rooted_custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
+    custody_over(root, |wallet| Some(wallet.to_path_buf()))
+}
+
+fn custody_over(
+    root: &Path,
+    data_root: impl FnOnce(&Path) -> Option<PathBuf>,
+) -> (Arc<dyn ResidentCustody>, PathBuf) {
     let master = Ed25519Keypair::from_seed([0xa2; 32]);
     let chain = personae::carry::PersonaChainRoot(master.public_key().to_bytes());
     let wallet = root.join("wallet");
@@ -25,7 +37,7 @@ pub(crate) fn custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
     storage.save_profile(&profile).unwrap();
     let host: Arc<dyn ResidentCustody> = Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(storage, profile),
-        None,
+        data_root(&wallet),
         VaultProtectionView::OsProtected,
     ));
     mint_device(&host, &wallet);

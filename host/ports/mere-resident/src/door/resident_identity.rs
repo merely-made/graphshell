@@ -6,6 +6,7 @@ use dramatis_resident::native::{NativeIdentityAction, NativeIdentityFailure, Nat
 use dramatis_resident::identity::IdentityAuthority;
 use crate::door::local_session::DoorIdentity;
 use ostiary::app_admission::AppId;
+use site_model::named::{ContentKey, Lock};
 use castellan_client::custody::{CustodyAnswer, CustodyCall, CustodyRefusal};
 use ostiary::declaration::AppAuthority;
 
@@ -18,6 +19,11 @@ pub trait ResidentIdentity: DoorIdentity + IdentityAuthority + Send + Sync + 'st
         NativeIdentityResult::Rejected {
             reason: NativeIdentityFailure::UiUnavailable,
         }
+    }
+
+    fn unlock_link(&self, lock: &Lock) -> Result<ContentKey, String> {
+        let _ = lock;
+        Err("this computer holds no key for links made for you".into())
     }
 
     fn custody(

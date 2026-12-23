@@ -10,6 +10,8 @@ pub mod identity_endpoint;
 pub mod identity_projection;
 #[cfg(test)]
 mod identity_session_tests;
+pub mod link_unlocks;
 pub mod local_session;
+pub mod page_reads;
 pub mod projection_offers;
 pub mod resident_identity;
