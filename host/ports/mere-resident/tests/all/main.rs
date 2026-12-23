@@ -20,6 +20,7 @@ mod inference_automatic;
 mod inference_gpu_reclaim;
 mod inference_route;
 mod keeper_endpoint;
+mod kept_log;
 mod locked_restart;
 mod mdns_first_contact_two_instance;
 mod native_confirmation_windows;

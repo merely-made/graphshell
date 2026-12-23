@@ -91,7 +91,7 @@ smolweb-gateway = { path = "../../crates/system/smolweb-gateway" }
 incipit = { workspace = true, features = ["view"] }
 distillery = { workspace = true, features = ["inference-wire"] }
 graphshell-endpoint = { workspace = true, features = ["projection"] }
-graphshell-door = { workspace = true, features = ["projection-door", "projection-offer", "profile", "blob-door", "declaration"] }
+graphshell-door = { workspace = true, features = ["projection-door", "projection-offer", "profile", "blob-door", "log-door", "declaration"] }
 peer-facts.workspace = true
 djinn = { workspace = true, features = ["resident", "door-serve"] }
 ostiary = { workspace = true, features = ["native"] }
@@ -221,6 +221,7 @@ ostiary = { workspace = true, features = ["native"] }
 castellan-client = { workspace = true, features = ["client"] }
 pollster = "1"
 mere-view.workspace = true
+mere-records = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
 p2panda-core = { package = "p2mere-core", version = ">=0.13.0" }
 stickleback.workspace = true
 safetensors = "0.8"

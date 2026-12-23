@@ -30,7 +30,7 @@ fn panel(route: &crate::resident_mere::owner_route::OwnerRoute) -> MereRouteSess
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_owner_window_reads_the_sessions_graph_and_writes_nothing() {
-    let fixture = fixture(58, "notes").await;
+    let fixture = fixture(58, "scratch").await;
     let mere = fixture.reservoir.meres().await.unwrap().remove(0);
     assert!(
         fixture.routes.owner_route(&mere, None).await.is_err(),

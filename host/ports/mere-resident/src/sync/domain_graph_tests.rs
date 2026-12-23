@@ -20,6 +20,9 @@ mod attachment;
 #[path = "project_recovery_tests.rs"]
 pub(crate) mod projects;
 
+#[path = "domain_lines_tests.rs"]
+pub(crate) mod lines;
+
 #[cfg(unix)]
 #[path = "../../tests/custodian_fixture/mod.rs"]
 mod custodian_fixture;

@@ -204,6 +204,9 @@ impl MereRoutes {
             selected: None,
             graph: None,
         };
+        if let Some(log) = self.inner.logs.lock().await.get(domain) {
+            return Err(format!("Open {} to read this mere.", log.owner()));
+        }
         let shared = self.inner.served.lock().await.get(domain).cloned();
         if let Some(shared) = shared {
             if shared.mere != mere.id || shared.persona != mere.persona {

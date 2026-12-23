@@ -1,28 +1,16 @@
+mod history;
 mod media;
 mod serve;
 use super::*;
+use history::{forks, live, shared};
+pub(super) use history::lines;
 use crate::sync::domain_graph::{DomainView, GraphRecord, GraphReplica};
 use mere_overmap::wire::RESOLVE_HEADS_INTENT;
-use pandect::domain_graph::GraphLineEvent;
+use pandect::domain_graph::{GraphLine, GraphLineEvent};
 use session_item::domain_media::{MEDIA_INTENT, MERE_MEDIA};
 use stickleback::domain::RevisionId;
 
 type Replica = GraphReplica<Protected<RedbBackend>>;
-
-pub(super) fn lines(view: &DomainView) -> BTreeMap<SessionId, (SessionId, RevisionId)> {
-    let mut lines = BTreeMap::new();
-    for (line, heads) in &view.heads {
-        for (index, head) in heads.iter().enumerate() {
-            let alias = if index == 0 {
-                *line
-            } else {
-                SessionId(uuid::Uuid::new_v5(line.as_uuid(), head))
-            };
-            lines.insert(alias, (*line, *head));
-        }
-    }
-    lines
-}
 
 pub(super) struct CausalEndpoint {
     graph: Arc<Replica>,
@@ -128,6 +116,28 @@ impl CausalEndpoint {
         )
     }
 
+    fn disclose(
+        &self,
+        session: SessionId,
+        state: &GraphLine<kernel::graph::Graph>,
+        read_only: bool,
+        (epoch, revision): (SceneEpoch, Revision),
+    ) -> Result<Vec<u8>, String> {
+        serde_json::to_vec(&session_item::SessionGraphV1 {
+            schema: session_item::SESSION_GRAPH_SCHEMA.into(),
+            application: self.request.app.as_str().into(),
+            views: Default::default(),
+            attention: Default::default(),
+            session,
+            read_only,
+            epoch,
+            revision,
+            graph: state.graph.to_snapshot_at(0),
+            facets: state.graph.facets().clone(),
+        })
+        .map_err(|e| e.to_string())
+    }
+
     fn cards(&self, scope: &str, view: &DomainView) -> Result<Vec<SessionsCard>, String> {
         if scope == MERE_MEDIA {
             return Ok(vec![self.media.card()?]);
@@ -154,6 +164,8 @@ impl CausalEndpoint {
             });
             root.bytes = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
             cards.push(root);
+            let forks = forks(view);
+            let position = self.position(scope, view);
             for (&id, &(line, head)) in &current {
                 let state = &view.revisions[&head].state;
                 let mut badges = Vec::new();
@@ -164,7 +176,10 @@ impl CausalEndpoint {
                     badges.push("Attached".into());
                 }
                 if state.trashed {
-                    badges.push("Trashed".into());
+                    badges.push(session_item::TRASHED_BADGE.into());
+                }
+                if forks.contains(&line) {
+                    badges.push(session_item::FORK_BADGE.into());
                 }
                 let mut actions = vec![lifecycle_action(
                     ATTACH_SESSION_INTENT,
@@ -189,13 +204,29 @@ impl CausalEndpoint {
                         "Move this session to trash.",
                     ));
                 }
-                cards.push(card(
+                let graphs = shared(view, &line)
+                    .iter()
+                    .map(|base| self.disclose(id, &view.revisions[base].state, true, position))
+                    .collect::<Result<_, _>>()?;
+                let mut held = card(
                     id.as_uuid().to_string(),
                     "Session".into(),
                     badges,
-                    Vec::new(),
+                    graphs,
                     actions,
-                )?);
+                )?;
+                let mut body: PortableCardV1 =
+                    serde_json::from_slice(&held.bytes).map_err(|e| e.to_string())?;
+                body.values.push(CardValueV1 {
+                    label: session_item::LINE_LABEL.into(),
+                    value: line.as_uuid().to_string(),
+                });
+                body.values.push(CardValueV1 {
+                    label: session_item::HEAD_LABEL.into(),
+                    value: blake3::Hash::from_bytes(head).to_string(),
+                });
+                held.bytes = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
+                cards.push(held);
             }
             for (id, reason) in &view.rejected {
                 let hash = blake3::Hash::from_bytes(*id).to_string();
@@ -221,22 +252,10 @@ impl CausalEndpoint {
             if current.is_empty() {
                 return Ok(cards);
             }
-            let (alias, _, head) = self.selected(&current)?;
+            let (alias, line, head) = self.selected(&current)?;
             let state = &view.revisions[&head].state;
             let (epoch, revision) = self.position(scope, view);
-            let graph = serde_json::to_vec(&session_item::SessionGraphV1 {
-                schema: session_item::SESSION_GRAPH_SCHEMA.into(),
-                application: self.request.app.as_str().into(),
-                views: Default::default(),
-                attention: Default::default(),
-                session: alias,
-                read_only: state.trashed,
-                epoch,
-                revision,
-                graph: state.graph.to_snapshot_at(0),
-                facets: state.graph.facets().clone(),
-            })
-            .map_err(|e| e.to_string())?;
+            let graph = self.disclose(alias, state, state.trashed, (epoch, revision))?;
             let mut actions = Vec::new();
             let mut offer = |intent, label, detail| {
                 actions.push(AdvertisedAction {
@@ -250,7 +269,7 @@ impl CausalEndpoint {
                     "Apply edits",
                     "Edit this revision.",
                 );
-                if view.heads[&current[&alias].0].len() > 1 {
+                if live(view, &line).len() > 1 {
                     offer(
                         RESOLVE_HEADS_INTENT,
                         "Resolve concurrent edits",
@@ -312,7 +331,7 @@ impl CausalEndpoint {
             if intent.intent == RESOLVE_HEADS_INTENT {
                 GraphRecord {
                     line,
-                    bases: view.heads[&line].iter().copied().collect(),
+                    bases: live(&view, &line),
                     event: GraphLineEvent::Resolve {
                         starting: head,
                         entries,

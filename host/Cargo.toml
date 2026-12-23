@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/script/document-host",
+    "ports/domain-store",
     "crates/system/ux-events",
     "crates/graphshell/graphshell-client-tests",
     "crates/views/dramatis-pane",

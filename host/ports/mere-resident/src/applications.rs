@@ -94,6 +94,7 @@ fn pin(peer: Option<&peer_facts::Peer>) -> Option<AppIdentity> {
 
 pub trait ApplicationConsent: Send + Sync {
     fn ask(&self, app: &AppId, declaration: &AppDeclaration, peer: Option<&peer_facts::Peer>);
+    fn ask_wider(&self, app: &AppId, declaration: &AppDeclaration);
 }
 
 #[derive(Clone)]
@@ -101,7 +102,7 @@ pub struct OwnerConsent {
     settings: PathBuf,
     grants: AppRouteGrants,
     ui: Arc<dyn NativeIdentityUi>,
-    asked: Arc<Mutex<BTreeSet<AppId>>>,
+    asked: Arc<Mutex<BTreeSet<(AppId, bool)>>>,
 }
 
 impl OwnerConsent {
@@ -141,17 +142,66 @@ impl OwnerConsent {
         }
         Ok(yes)
     }
+
+    pub fn widen(&self, app: &AppId, declaration: &AppDeclaration) -> Result<bool, String> {
+        let current = self.grants.current();
+        let Some(mut grant) = current.app_grant(app).cloned() else {
+            return Ok(false);
+        };
+        for route in &declaration.routes {
+            if !grant.routes.contains(route) {
+                grant.routes.push(route.clone());
+            }
+        }
+        let yes = self
+            .ui
+            .confirm_application(app.as_str(), &describe(&grant))
+            .map_err(|failure| format!("{failure:?}"))?;
+        if !yes {
+            return Ok(false);
+        }
+        let kept = OwnerSettings::update(&self.settings, |settings| {
+            let held = settings
+                .applications
+                .iter_mut()
+                .flatten()
+                .find(|held| held.app == grant.app);
+            let kept = held.map(|held| held.routes = grant.routes.clone()).is_some();
+            Ok::<_, crate::settings::OwnerSettingsError>(kept)
+        })
+        .map_err(|error| error.to_string())?;
+        if kept {
+            self.grants.update(|routes| routes.grant_app(grant));
+        }
+        Ok(kept)
+    }
+
+    fn first(&self, app: &AppId, wider: bool) -> bool {
+        let mut asked = self.asked.lock().expect("consent set");
+        asked.insert((app.clone(), wider))
+    }
 }
 
 impl ApplicationConsent for OwnerConsent {
     fn ask(&self, app: &AppId, declaration: &AppDeclaration, peer: Option<&peer_facts::Peer>) {
-        if !self.asked.lock().expect("consent set").insert(app.clone()) {
+        if !self.first(app, false) {
             return;
         }
         let (consent, app, declaration, peer) = (self.clone(), app.clone(), declaration.clone(), peer.cloned());
         std::thread::spawn(move || match consent.decide(&app, &declaration, peer.as_ref()) {
             Ok(granted) => tracing::info!(app = %app, granted, "the owner answered an application's declaration"),
             Err(error) => tracing::warn!(app = %app, %error, "an application's declaration was not put to the owner"),
+        });
+    }
+
+    fn ask_wider(&self, app: &AppId, declaration: &AppDeclaration) {
+        if !self.first(app, true) {
+            return;
+        }
+        let (consent, app, declaration) = (self.clone(), app.clone(), declaration.clone());
+        std::thread::spawn(move || match consent.widen(&app, &declaration) {
+            Ok(granted) => tracing::info!(app = %app, granted, "the owner answered an application's added routes"),
+            Err(error) => tracing::warn!(app = %app, %error, "an application's added routes were not put to the owner"),
         });
     }
 }
