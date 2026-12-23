@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use zeroize::Zeroizing;
 #[cfg(feature = "in-process-custody")]
 use castellan::custody::OsPresence;
@@ -8,8 +7,6 @@ use light_file_dialog::dialog::{Dialog, DialogBackend};
 use light_file_dialog::{MessageBoxButton, MessageBoxType};
 use dramatis_resident::native::NativeIdentityFailure;
 use dramatis_resident::identity_ui::NativeIdentityUi;
-
-const PICKER_START_ENV: &str = "GRAPHSHELL_NATIVE_PICKER_START";
 
 #[cfg(all(windows, feature = "in-process-custody"))]
 mod windows_presence;
@@ -60,29 +57,12 @@ pub(crate) fn fits(message: &str) -> bool {
         && message.lines().count() <= MAX_CONFIRMATION_LINES
 }
 
-fn shown_field(text: &str) -> String {
-    const LONGEST: usize = 256;
-    let cut: String = text.chars().take(LONGEST).collect();
-    match text.chars().count().saturating_sub(LONGEST) {
-        0 => shown(&cut),
-        more => format!("{} [cut: {more} more characters]", shown(&cut)),
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct SystemNativeIdentityUi {
-    picker_start: Option<PathBuf>,
     prefer_passphrase: bool,
 }
 
 impl SystemNativeIdentityUi {
-    pub fn with_picker_start(path: PathBuf) -> Self {
-        Self {
-            picker_start: Some(path),
-            ..Self::default()
-        }
-    }
-
     pub fn with_passphrase_preference(mut self, prefer: bool) -> Self {
         self.prefer_passphrase = prefer;
         self
@@ -243,7 +223,7 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
 
 #[cfg(test)]
 mod shown_tests {
-    use super::{shown, shown_field, shown_name, shown_windows_path};
+    use super::{shown, shown_name, shown_windows_path};
 
     #[test]
     fn printable_text_is_kept_and_everything_else_is_named() {
@@ -271,12 +251,6 @@ mod shown_tests {
             "C:/Program Files/Mark[U+0027]s/app.exe"
         );
         assert_eq!(shown("/opt/a\\b"), "/opt/a[U+005C]b");
-    }
-
-    #[test]
-    fn a_cut_field_says_so() {
-        assert_eq!(shown_field(&"x".repeat(256)), "x".repeat(256));
-        assert!(shown_field(&"x".repeat(300)).ends_with("x [cut: 44 more characters]"));
     }
 }
 

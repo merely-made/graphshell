@@ -39,7 +39,6 @@ pub struct CarriageHost {
     node_id: [u8; 32],
     writer: SigningKey,
     trusted_roots: Vec<[u8; 32]>,
-    ceilings: CarriageCeilings,
     held: Arc<RwLock<HashMap<BlindedSlotId, HeldLease>>>,
 }
 
@@ -183,7 +182,6 @@ impl CarriageHost {
             transport: Some(transport),
             writer,
             trusted_roots: config.trusted_roots,
-            ceilings: config.ceilings,
             held,
         })
     }
@@ -235,7 +233,6 @@ impl CarriageHost {
             transport: None,
             writer,
             trusted_roots,
-            ceilings,
             held,
         })
     }

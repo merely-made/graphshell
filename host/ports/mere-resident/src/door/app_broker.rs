@@ -229,6 +229,7 @@ where
 #[cfg(test)]
 pub(crate) use serve_app_connection as serve_app_connection_for_tests;
 
+#[cfg(test)]
 pub(crate) async fn serve_app_connection<A, R, W>(
     reader: &mut R,
     writer: &mut W,

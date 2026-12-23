@@ -897,9 +897,7 @@ SPDX-License-Identifier: MPL-2.0
 - `host/crates/system/settings-wit/src/testkit.rs`
 - `host/crates/system/settings-wit/src/testkit/outcomes.rs`
 - `host/crates/system/settings-wit/tests/native.rs`
-- `host/crates/system/ux-events/src/command_surface_telemetry.rs`
 - `host/crates/system/ux-events/src/lib.rs`
-- `host/crates/system/ux-events/src/routing.rs`
 - `host/crates/system/ux-events/src/ux_diagnostics.rs`
 - `host/crates/system/ux-events/src/ux_observability.rs`
 - `host/crates/system/ux-events/src/ux_probes.rs`
