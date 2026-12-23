@@ -1,8 +1,7 @@
 # Script identity: a checksum names what ran
 
-**Status: in progress, 2026-12-22.** S1 landed in Eidetic
-and Graphshell; Turnstone is written and waits on a one-line change in
-Distillery. S2 to S4 are not started, and S3 waits on the open question below.
+**Status: in progress, 2026-12-22.** S1 landed. S2 to S4 are not started, and
+S3 waits on the open question below.
 
 One identity for everything a person lets in that can act: Lua scripts,
 command packs and Wasm components, in Graphshell, Turnstone and Knot. The
@@ -160,3 +159,6 @@ its changes. It reads the records above and adds no store of its own.
   `proofs` and in Graphshell, with their tests passing. Turnstone needs
   `servitor::BodyRevision` to hold the named hash, which Distillery's
   `athanor` also constructs, so those two wait together.
+- 2026-12-22: S1 finished. Turnstone names a new install by its published
+  checksum and keeps the identity of one made under BLAKE3. Distillery labels
+  its workshop revision as BLAKE3, with its records unchanged.
