@@ -86,10 +86,16 @@ const SLEEPER: &str = r#"(component
   (core module $m
     (import "" "sub" (func $sub (param i64) (result i32)))
     (import "" "block" (func $block (param i32)))
-    (func (export "sleep") (param i64) (call $block (call $sub (local.get 0)))))
+    (func (export "sleep") (param i64) (call $block (call $sub (local.get 0))))
+    (func (export "hoard") (param i64)
+      (loop $again
+        (drop (call $sub (i64.const 0)))
+        (local.set 0 (i64.sub (local.get 0) (i64.const 1)))
+        (br_if $again (i64.ne (local.get 0) (i64.const 0))))))
   (core instance $i (instantiate $m (with "" (instance
     (export "sub" (func $sub)) (export "block" (func $block))))))
-  (func (export "sleep") (param "nanos" u64) (canon lift (core func $i "sleep"))))"#;
+  (func (export "sleep") (param "nanos" u64) (canon lift (core func $i "sleep")))
+  (func (export "hoard") (param "timers" u64) (canon lift (core func $i "hoard"))))"#;
 
 const SHOUTER: &str = r#"(component
   (import "mere:script/log@0.1.0" (instance $log
@@ -222,6 +228,18 @@ fn a_call_hands_over_no_more_than_the_budget() {
     let mut run = start(SHOUTER, Floor::Pure, budget).unwrap();
     let error = run.call::<_, ()>("shout", (1u64,)).unwrap_err();
     assert!(format!("{error:?}").contains("too much data"), "{error:?}");
+}
+
+#[test]
+fn a_guest_holds_no_more_handles_than_the_budget() {
+    let budget = Budget {
+        handles: 16,
+        ..Budget::interactive()
+    };
+    let mut guest = start(SLEEPER, Floor::Interactive, budget).unwrap();
+    guest.call::<_, ()>("hoard", (4u64,)).unwrap();
+    let error = guest.call::<_, ()>("hoard", (100u64,)).unwrap_err();
+    assert!(format!("{error:?}").contains("resource table"), "{error:?}");
 }
 
 #[test]

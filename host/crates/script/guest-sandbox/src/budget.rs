@@ -14,6 +14,7 @@ pub struct Budget {
     pub instances: usize,
     pub tables: usize,
     pub memories: usize,
+    pub handles: usize,
     pub log_lines: usize,
     pub log_chars: usize,
 }
@@ -30,6 +31,7 @@ impl Budget {
             instances: 64,
             tables: 64,
             memories: 16,
+            handles: 256,
             log_lines: 256,
             log_chars: 1024,
         }
