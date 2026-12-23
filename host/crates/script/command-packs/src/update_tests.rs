@@ -194,3 +194,37 @@ fn a_damaged_kept_copy_is_not_run() {
     assert!(host.rows().is_empty());
     assert_eq!(host.listing().held.len(), 1);
 }
+
+#[test]
+fn a_paused_pack_runs_nothing_and_stays_paused_through_a_restart_and_an_update() {
+    let desk = Desk::new();
+    let host = desk.open();
+    host.set_paused("tidy", true).unwrap();
+    drop(host);
+
+    publish(&desk.root, "1.1.0", SECOND, "\"Curation\"", 1);
+    let host = desk.open();
+    assert_eq!(version(&host), "1.1.0");
+    assert!(row(&host).paused);
+    assert!(host.commands_for("host").iter().all(|command| command.id != "tidy:go"));
+    let refusal = host.run("tidy:go", &CommandContext::new()).unwrap_err();
+    assert!(refusal.contains("paused"), "{refusal}");
+
+    host.set_paused("tidy", false).unwrap();
+    assert_eq!(ran(&host), SECOND);
+}
+
+#[test]
+fn a_saved_run_can_be_marked_and_the_mark_is_kept() {
+    let desk = Desk::new();
+    let host = desk.open();
+    let run = host.run_detailed("tidy:go", &CommandContext::new()).unwrap();
+    host.record_run(&run, crate::RunOutcome::default());
+    host.edit_runs(|run| {
+        run.receipt = Some(serde_json::json!({ "undone_at": 1 }));
+        true
+    })
+    .unwrap();
+    drop(host);
+    assert_eq!(desk.open().runs()[0].receipt.as_ref().unwrap()["undone_at"], 1);
+}

@@ -516,3 +516,11 @@ mod touched;
 mod replay;
 
 pub use replay::revert_change;
+
+#[path = "revert/kept_undo.rs"]
+mod kept_undo;
+pub use kept_undo::{KeptUndo, removes};
+
+#[cfg(test)]
+#[path = "revert/kept_undo_tests.rs"]
+mod kept_undo_tests;

@@ -1,6 +1,7 @@
 # Script identity: a checksum names what ran
 
-**Status: in progress, 2026-12-23.** S1, S2 and S3 landed. S4 is not started.
+**Status: in progress, 2026-12-23.** S1, S2 and S3 landed. S4 is being
+built.
 
 One identity for everything a person lets in that can act: Lua scripts,
 command packs and Wasm components, in Graphshell, Turnstone and Knot. The
@@ -181,9 +182,44 @@ update of it when the author and the name are the same.
 
 ### S4. Seeing and managing them
 
-A later addition, once S1 to S3 hold. One list of everything let in: its name,
-checksum, author, grants and what it changed, with pause, revoke and undo
-its changes. It reads the records above and adds no store of its own.
+One list of everything let in, under "What you've let in" in Turnstone's
+Settings. It reads the records above and adds no store of its own.
+
+**A row.** Name and kind (script, component or command pack), whether it is
+running, paused or stopped and why, its checksum, its author and version, what
+it may do, and what it changed on this map: how many runs, how many pages, and
+the latest pages by name.
+
+| Button | Script or component | Command pack |
+| --- | --- | --- |
+| Pause, Resume | Its triggers are skipped and counted | Its commands leave the menus and do not run. Kept across a restart |
+| Undo its changes | Every run on this map that can still be undone, newest first | The same |
+| Update, Go back | As in S3 | As in S3 |
+| Remove | Withdraws its permissions and takes it off the list | Takes it off the list. Its files stay |
+
+Something removed stays on the list while it has changes that can be undone.
+
+**Undo.** `revert_change` in `incipit-graph` already works out the reverse of a
+change and leaves alone what somebody else changed since. It needs the map
+before, after and now, which the app does not have after a restart.
+
+- When a run ends, the app takes the reverse edits and, for each, the value the
+  run left behind. For a page the run added, that includes its links.
+- They go in the run's saved record, in `receipt`. A run whose undo is over
+  64 KB is saved without it, and the row says so.
+- Undoing applies an edit only where the map still holds the value the run left.
+  Anything changed since is kept, and the result says how many were.
+- An undo is the person's own change in the journal. The run's record then says
+  when it was undone, so it is not offered twice.
+- Undo covers the map. A page opened, a file written or a message sent is not
+  taken back, and the row says that.
+- Knot's document undo already takes back a pack's edit as one step, so Knot
+  gets Pause and Resume only.
+
+- Done when: a script, a component and a pack each appear with their checksum,
+  author, permissions and changes; a paused one does nothing and stays paused
+  after a restart; undoing after a restart removes what a run added and keeps
+  what the person changed since; and a removed one can still be undone.
 
 ## Findings
 

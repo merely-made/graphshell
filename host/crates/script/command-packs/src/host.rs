@@ -72,6 +72,8 @@ struct Installed {
     /// A version the person went back from. It is offered and never applied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     declined: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    paused: bool,
 }
 
 /// An installed pack that did not load. It stays in the list, and runs nothing,
@@ -88,6 +90,7 @@ pub struct PackRow {
     pub id: String,
     pub name: String,
     pub level: Level,
+    pub paused: bool,
     pub digest: String,
     pub status: String,
     pub commands: Vec<String>,
@@ -298,6 +301,7 @@ impl PackHost {
             release: None,
             previous: None,
             declined: None,
+            paused: false,
         })
         .inspect(|id| self.note_release(id))
     }
@@ -374,6 +378,7 @@ impl PackHost {
         }
         self.unload(id)?;
         match self.install(&old.root, level) {
+            Ok(_) if old.paused => self.set_paused(id, true),
             Ok(_) => Ok(()),
             Err(error) => {
                 let _ = self.install_as(&old);
@@ -385,8 +390,27 @@ impl PackHost {
         }
     }
 
+    /// A paused pack stays loaded and in the list. Its commands do not run.
+    pub fn set_paused(&self, id: &str, paused: bool) -> Result<(), String> {
+        let mut state = lock(&self.state);
+        let pack = state.installed.get_mut(id).ok_or_else(|| format!("no pack {id}"))?;
+        pack.paused = paused;
+        self.save_list(&state);
+        Ok(())
+    }
+
+    fn is_paused(&self, command: &str) -> bool {
+        let state = lock(&self.state);
+        self.runner
+            .pack_of(command)
+            .and_then(|pack| state.installed.get(&pack).map(|pack| pack.paused))
+            .unwrap_or(false)
+    }
+
     pub fn commands_for(&self, target: &str) -> Vec<Command> {
-        self.runner.commands_for(target)
+        let mut commands = self.runner.commands_for(target);
+        commands.retain(|command| !self.is_paused(&command.id));
+        commands
     }
 
     pub fn offer(&self, host: &CommandSet) {
@@ -421,6 +445,9 @@ impl PackHost {
             self.note(line.clone());
             line
         };
+        if self.is_paused(id) {
+            return Err(refused("its pack is paused".into()));
+        }
         let (invocations, content) = self
             .runner
             .run_with_content(id, context)
@@ -498,6 +525,16 @@ impl PackHost {
     /// Runs the app acted on, newest first, earlier sessions included.
     pub fn runs(&self) -> Vec<RunRecord> {
         lock(&self.runs).records().cloned().collect()
+    }
+
+    /// Read the saved runs without copying them.
+    pub fn read_runs<R>(&self, read: impl FnOnce(&RunLog) -> R) -> R {
+        read(&lock(&self.runs))
+    }
+
+    /// Change saved runs in place, as when one is undone.
+    pub fn edit_runs(&self, edit: impl FnMut(&mut RunRecord) -> bool) -> Result<(), String> {
+        lock(&self.runs).edit(edit).map_err(|error| format!("runs not saved: {error}"))
     }
 
     /// The exact files of a pack that ran.
