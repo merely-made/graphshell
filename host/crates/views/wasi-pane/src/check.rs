@@ -34,7 +34,9 @@ pub(crate) fn check(path: &Path) -> Result<Checked, String> {
     file.take(MAX_COMPONENT_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
-    let artifact = Artifact::inspect(&bytes).map_err(|e| e.to_string())?;
+    let artifact = Artifact::inspect(&bytes)
+        .map_err(|e| e.to_string())?
+        .as_command();
     let (command, unavailable) = match Command::prepare(&artifact) {
         Ok(command) => (Some(command), None),
         Err(reason) => (None, Some(format!("{reason:#}"))),

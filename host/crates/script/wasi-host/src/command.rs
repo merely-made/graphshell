@@ -1,15 +1,14 @@
 use std::path::PathBuf;
-use std::time::Instant;
 
-use guest_sandbox::{Floor, Guest, GuestStore, WATCHDOG_TICK, wasmtime};
+use guest_sandbox::{Guest, wasmtime};
 use tokio::sync::watch;
-use wasmtime::component::Linker;
-use wasmtime::{Engine, Result, UpdateDeadline};
-use wasmtime_wasi::p2::pipe::MemoryInputPipe;
-use wasmtime_wasi::{FsPerms, WasiCtx, WasiView, p2, p3};
+use wasmtime::Result;
+use wasmtime_wasi::{p2, p3};
 
+use crate::link::Access;
 use crate::output::Pipes;
-use crate::{Artifact, Budget, Hash, HashFn, Identity, Role};
+use crate::program::Program;
+use crate::{Artifact, Budget, Hash, HashFn, Identity, Network, Role};
 
 /// A host-selected directory. Never populate this from an untrusted artifact.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +27,7 @@ pub struct Inputs {
     /// Leave stdin open for a foreground writer instead of supplying a fixed buffer.
     pub live_stdin: bool,
     pub directories: Vec<Directory>,
+    pub network: Network,
 }
 
 /// Comparison key only. A saved key is never authority to start a program.
@@ -65,6 +65,8 @@ impl Binding {
             match id.role {
                 Role::Command02 => b"wasi:cli/run@0.2",
                 Role::Command03 => b"wasi:cli/run@0.3",
+                Role::Service02 => b"wasi:http/incoming-handler@0.2",
+                Role::Service03 => b"wasi:http/handler@0.3",
                 _ => b"not a command",
             },
         );
@@ -87,20 +89,32 @@ impl Binding {
             field(10, dir.guest.as_bytes());
             field(11, &[u8::from(dir.writable)]);
         }
+        let Network { tcp, udp, requests } = &inputs.network;
+        for (tag, reach) in [
+            (14, &tcp.remote),
+            (15, &tcp.local),
+            (16, &udp.remote),
+            (17, &udp.local),
+        ] {
+            for reach in reach {
+                field(tag, reach.to_string().as_bytes());
+            }
+        }
+        for origin in requests {
+            field(18, origin.to_string().as_bytes());
+        }
         out
     }
 }
 
 enum Entry {
-    P2(p2::bindings::CommandPre<Guest<()>>),
-    P3(p3::bindings::CommandPre<Guest<()>>),
+    P2(p2::bindings::CommandPre<Guest<Access>>),
+    P3(p3::bindings::CommandPre<Guest<Access>>),
 }
 
 /// A checked, single-use launch. Nothing has been instantiated.
 pub struct Command {
-    identity: Identity,
-    blake3_identity: Identity,
-    engine: Engine,
+    pub(crate) program: Program,
     entry: Entry,
 }
 
@@ -110,49 +124,27 @@ impl Command {
     /// # Errors
     /// Refuses non-commands, malformed types, unsupported imports and oversize components.
     pub fn prepare(artifact: &Artifact) -> Result<Self> {
-        if !matches!(artifact.role(), Role::Command02 | Role::Command03) {
+        if !artifact.role().is_command() {
             wasmtime::bail!("not a supported WASI command: {:?}", artifact.role());
         }
-        let engine = guest_sandbox::guarded_engine()?;
-        let component = guest_sandbox::compile(&engine, artifact.bytes())?;
-        let mut linker = Linker::<Guest<()>>::new(&engine);
-        // A 0.3 program may use 0.2 through its language runtime. Bind the
-        // versioned interfaces independently of the exported entry point.
-        guest_sandbox::link_wasi(&mut linker, Floor::Interactive)?;
-        p3::cli::add_to_linker(&mut linker)?;
-        p3::clocks::add_to_linker(&mut linker)?;
-        p3::filesystem::add_to_linker(&mut linker)?;
-        p3::random::add_to_linker(&mut linker)?;
-        let entry = match artifact.role() {
-            Role::Command02 => Entry::P2(p2::bindings::CommandPre::new(
-                linker.instantiate_pre(&component)?,
-            )?),
-            Role::Command03 => Entry::P3(p3::bindings::CommandPre::new(
-                linker.instantiate_pre(&component)?,
-            )?),
-            role => wasmtime::bail!("not a supported WASI command: {role:?}"),
+        let (program, linked) = Program::check(artifact)?;
+        let entry = if artifact.role() == Role::Command02 {
+            Entry::P2(p2::bindings::CommandPre::new(linked)?)
+        } else {
+            Entry::P3(p3::bindings::CommandPre::new(linked)?)
         };
-        Ok(Self {
-            identity: artifact.identity().clone(),
-            blake3_identity: artifact.identity_under(HashFn::Blake3),
-            engine,
-            entry,
-        })
+        Ok(Self { program, entry })
     }
 
     #[must_use]
     pub fn identity(&self) -> &Identity {
-        &self.identity
+        self.program.identity()
     }
 
     /// Whether `key` was made for this command and these inputs, by either version.
     #[must_use]
     pub fn is_bound_by(&self, key: Binding, inputs: &Inputs) -> bool {
-        let id = match key.0.func() {
-            HashFn::Sha256 => &self.identity,
-            HashFn::Blake3 => &self.blake3_identity,
-        };
-        Binding::for_inputs(id, inputs) == key
+        self.program.is_bound_by(key, inputs)
     }
 
     pub(crate) fn execute(
@@ -161,53 +153,12 @@ impl Command {
         budget: Budget,
         pipes: &Pipes,
         reader: Option<tokio::io::DuplexStream>,
-        mut stop: watch::Receiver<bool>,
+        stop: watch::Receiver<bool>,
     ) -> Result<Exit> {
-        if *stop.borrow() {
-            return Ok(Exit::Cancelled);
-        }
-        let mut wasi = WasiCtx::builder();
-        wasi.args(&inputs.args)
-            .envs(&inputs.environment)
-            .stdout(pipes.out.clone())
-            .stderr(pipes.err.clone())
-            .allow_tcp(false)
-            .allow_udp(false)
-            .allow_ip_name_lookup(false);
-        if let Some(reader) = reader {
-            wasi.stdin(wasmtime_wasi::cli::AsyncStdinStream::new(reader));
-        } else {
-            wasi.stdin(MemoryInputPipe::new(inputs.stdin));
-        }
-        for directory in inputs.directories {
-            let perms = if directory.writable {
-                FsPerms::ReadWrite
-            } else {
-                FsPerms::ReadOnly
-            };
-            wasi.preopened_dir(&directory.host, directory.guest, perms)?;
-        }
-
-        let mut guest = GuestStore::new(&self.engine, Floor::Interactive, budget, vec![], ())?;
-        let store = guest.armed();
-        *store.data_mut().ctx().ctx = wasi.build();
-        let interrupt = stop.clone();
-        let stopped = stop.clone();
-        let started = Instant::now();
-        // The same wall deadline applies during instantiation and the entry call.
-        // Epochs interrupt CPU work. The select below wakes blocked async imports.
-        store.set_epoch_deadline(1);
-        store.epoch_deadline_callback(move |_| {
-            if *interrupt.borrow() || started.elapsed() >= budget.deadline() {
-                Ok(UpdateDeadline::Interrupt)
-            } else {
-                Ok(UpdateDeadline::Continue(1))
-            }
-        });
-        let _watch = guest_sandbox::Watchdog::start(self.engine, WATCHDOG_TICK);
-        let result = guest.run_on(|store| async move {
-            let run = async move {
-                let status = match self.entry {
+        let ran = self
+            .program
+            .run(inputs, reader, budget, pipes, stop, async |store| {
+                Ok(match self.entry {
                     Entry::P2(pre) => {
                         let cmd = pre.instantiate_async(&mut *store).await?;
                         cmd.wasi_cli_run().call_run(store).await?
@@ -220,28 +171,16 @@ impl Command {
                             })
                             .await??
                     },
-                };
-                Ok(Exit::Code(if status.is_ok() { 0 } else { 1 }))
-            };
-            tokio::select! {
-                biased;
-                _ = stop.wait_for(|s| *s) => Ok(Exit::Cancelled),
-                result = run => result,
-            }
-        });
-        let Err(error) = result else { return result };
-        if let Some(exit) = error.downcast_ref::<wasmtime_wasi::I32Exit>() {
-            return Ok(Exit::Code(exit.0));
+                })
+            });
+        match ran {
+            Ok(Some(status)) => Ok(Exit::Code(i32::from(status.is_err()))),
+            Ok(None) => Ok(Exit::Cancelled),
+            Err(error) => match error.downcast_ref::<wasmtime_wasi::I32Exit>() {
+                Some(exit) => Ok(Exit::Code(exit.0)),
+                None => Err(error),
+            },
         }
-        if *stopped.borrow()
-            && matches!(
-                error.downcast_ref::<wasmtime::Trap>(),
-                Some(wasmtime::Trap::Interrupt)
-            )
-        {
-            return Ok(Exit::Cancelled);
-        }
-        Err(error)
     }
 }
 

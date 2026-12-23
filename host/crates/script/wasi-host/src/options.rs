@@ -1,9 +1,37 @@
 //! Argument and grant parsing shared by native command entry points.
-use crate::{Directory, Inputs};
+use crate::{Budget, Directory, Inputs, WATCHDOG_TICK};
 use std::io::Read;
 use std::{error::Error, fs, io, path::Path};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+/// What [`inputs`] reads, for the help text of each entry point.
+pub const HELP: &str = "\
+  --stdin FILE             read bytes from FILE (- for standard input)
+  --env NAME=VALUE         provide one environment variable
+  --ro NAME=DIR            grant a read-only directory at NAME
+  --rw NAME=DIR            grant a writable directory at NAME
+  --tcp HOST:PORT          let it call HOST:PORT
+  --tcp-listen HOST:PORT   let it answer calls on this address of this machine
+  --udp HOST:PORT          let it exchange packets with HOST:PORT
+  --udp-listen HOST:PORT   let it receive packets from anyone on this address
+  --http ORIGIN            let it send HTTP requests to ORIGIN (https://example.com)
+
+HOST and PORT may each be * for any. A run reaches nothing that is not granted.";
+
+/// Set how long a run may take, rounded up to sandbox ticks.
+///
+/// # Errors
+/// Refuses text that is not a number of milliseconds in range.
+pub fn timeout(milliseconds: Option<&str>, budget: &mut Budget) -> Result<()> {
+    let ms: u64 = milliseconds.ok_or("missing milliseconds")?.parse()?;
+    let ticks = u128::from(ms).div_ceil(WATCHDOG_TICK.as_millis());
+    if ticks == 0 || ticks > u128::from(u32::MAX) {
+        return Err("duration outside supported range".into());
+    }
+    budget.epoch_deadline_ticks = u64::try_from(ticks)?;
+    Ok(())
+}
 
 /// Read at most one byte beyond the allowed input.
 ///
@@ -70,6 +98,19 @@ pub fn inputs(
                         host: fs::canonicalize(value)?,
                         writable: flag == "--rw",
                     });
+                }
+            },
+            "--tcp" | "--tcp-listen" | "--udp" | "--udp-listen" | "--http" => {
+                let grant = args
+                    .next()
+                    .ok_or_else(|| format!("missing value of {flag}"))?;
+                let network = &mut input.network;
+                match flag.as_str() {
+                    "--tcp" => network.tcp.remote.push(grant.parse()?),
+                    "--tcp-listen" => network.tcp.local.push(grant.parse()?),
+                    "--udp" => network.udp.remote.push(grant.parse()?),
+                    "--udp-listen" => network.udp.local.push(grant.parse()?),
+                    _ => network.requests.push(grant.parse()?),
                 }
             },
             _ => {

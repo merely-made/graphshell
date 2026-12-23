@@ -1,5 +1,5 @@
 use cambium::{AnyView, GenetCtx, GenetElement, TextInput, clickable, el, lens, text_field_typed};
-use wasi_host::Role;
+use wasi_host::{Network, Role};
 
 use super::{ClosePolicy, Exit, Pane, Tail};
 
@@ -215,10 +215,18 @@ fn inputs(state: &Pane) -> Vec<Element> {
     let mut detail = vec![line(
         "wasi-label",
         format!(
-            "Input: {stdin}   ·   Network: off   ·   Time limit: {} ms",
+            "Input: {stdin}   ·   Network: {}   ·   Time limit: {} ms",
+            if input.network == Network::default() {
+                "off"
+            } else {
+                "limited to the grants below"
+            },
             state.host.0.budget.deadline().as_millis()
         ),
     )];
+    for grant in input.network.grants() {
+        detail.push(line("wasi-code", grant));
+    }
     if input.args.len() > 1 {
         detail.push(line(
             "wasi-code",
