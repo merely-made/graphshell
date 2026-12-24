@@ -9,8 +9,8 @@ use genet_host_api::{
 };
 use netfetcher::{
     AltSvcStore, CacheMode, CachePart, CookieStore, FetchContext, HstsStore, HttpCache,
-    InMemoryAltSvc, InMemoryCookieJar, InMemoryHsts, InMemoryHttpCache, Request, Response,
-    Transport,
+    InMemoryAltSvc, InMemoryCookieJar, InMemoryHsts, InMemoryHttpCache, NoFilter, Request,
+    RequestFilter, Response, Transport,
 };
 use tokio::runtime::Runtime;
 use url::Url;
@@ -48,6 +48,7 @@ pub struct Body {
 pub enum FetchError {
     BadAddress(String),
     Unreachable(String),
+    Refused(String),
     Status(u16),
     RangeIgnored,
     Changed,
@@ -62,6 +63,7 @@ impl std::fmt::Display for FetchError {
         match self {
             Self::BadAddress(why) => write!(f, "bad address: {why}"),
             Self::Unreachable(why) => write!(f, "unreachable: {why}"),
+            Self::Refused(url) => write!(f, "refused by a filter list: {url}"),
             Self::Status(status) => write!(f, "HTTP {status}"),
             Self::RangeIgnored => f.write_str("the server does not honour byte ranges"),
             Self::Changed => f.write_str("the representation changed"),
@@ -123,6 +125,7 @@ pub struct Stores {
     pub hsts: Arc<dyn HstsStore>,
     pub alt_svc: Arc<dyn AltSvcStore>,
     pub transport: Option<Arc<dyn Transport>>,
+    pub filter: Arc<dyn RequestFilter>,
 }
 
 impl Stores {
@@ -134,6 +137,7 @@ impl Stores {
             hsts: Arc::new(InMemoryHsts::new()),
             alt_svc: Arc::new(InMemoryAltSvc::new()),
             transport: None,
+            filter: Arc::new(NoFilter),
         }
     }
 
@@ -144,6 +148,7 @@ impl Stores {
         context.cache = self.cache.clone();
         context.hsts = Box::new(self.hsts.clone());
         context.alt_svc = Box::new(self.alt_svc.clone());
+        context.filter = self.filter.clone();
         if let Some(transport) = &self.transport {
             context = context.with_transport(transport.clone());
         }
@@ -223,6 +228,9 @@ impl NetFetch {
                 tokio::time::timeout(timeout, netfetcher::fetch(request, &self.context)).await
             })
             .map_err(|_| FetchError::Unreachable("timed out waiting for a response".into()))?;
+        if let Some(refused) = response.filtered {
+            return Err(FetchError::Refused(refused.into()));
+        }
         if response.is_network_error() {
             return Err(FetchError::Unreachable("network error".into()));
         }

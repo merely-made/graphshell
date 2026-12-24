@@ -67,10 +67,7 @@ where
         hop_admission,
         on_progress,
     );
-    match answer.await? {
-        PageAnswer::Page(page) => Ok(page),
-        PageAnswer::Error { status, .. } => Err(FetchFailure::Failed(format!("HTTP {status}"))),
-    }
+    answer.await?.page().map_err(FetchFailure::Failed)
 }
 
 pub(super) async fn fetch_answer<F>(

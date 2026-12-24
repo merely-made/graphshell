@@ -35,6 +35,37 @@ pub(super) fn run_jobs(
     });
 }
 
+fn page_update(
+    request: FetchRequestId,
+    url: String,
+    answer: Result<PageAnswer, FetchFailure>,
+) -> FetchUpdate {
+    let result = match answer {
+        Ok(PageAnswer::Error { status, page }) => {
+            return FetchUpdate::ErrorPage(ErrorPage {
+                request,
+                url,
+                status,
+                page,
+            });
+        },
+        Ok(PageAnswer::Refused(refused)) => {
+            return FetchUpdate::RefusedPage(RefusedPage {
+                request,
+                url,
+                refused: refused.into(),
+            });
+        },
+        Ok(PageAnswer::Page(page)) => Ok(page),
+        Err(failure) => Err(failure),
+    };
+    FetchUpdate::Page(FetchOutcome {
+        request,
+        url,
+        result,
+    })
+}
+
 pub(super) async fn execute(
     command: FetchCommand,
     stores: Stores,
@@ -89,23 +120,7 @@ pub(super) async fn execute(
                 },
             )
             .await;
-            let result = match answer {
-                Ok(PageAnswer::Error { status, page }) => {
-                    return FetchUpdate::ErrorPage(ErrorPage {
-                        request,
-                        url,
-                        status,
-                        page,
-                    });
-                },
-                Ok(PageAnswer::Page(page)) => Ok(page),
-                Err(failure) => Err(failure),
-            };
-            FetchUpdate::Page(FetchOutcome {
-                request,
-                url,
-                result,
-            })
+            page_update(request, url, answer)
         },
         FetchCommand::Subresource { url, page } => {
             let result = fetch_bytes(&url, &page, &stores, policy, hop_admission).await;

@@ -37,6 +37,47 @@ fn a_server_error_page_is_the_only_answer_to_its_request() {
     ));
 }
 
+struct RefusesHarm;
+
+impl netfetcher::RequestFilter for RefusesHarm {
+    fn judge(&self, asked: &netfetcher::Asked<'_>) -> netfetcher::Verdict {
+        match asked.url.path() {
+            "/harm" => netfetcher::Verdict::Block,
+            _ => netfetcher::Verdict::Pass,
+        }
+    }
+}
+
+#[test]
+fn a_page_that_a_filter_refuses_says_which_address_it_was() {
+    let mut server = mockito::Server::new();
+    let harm = format!("{}/harm", server.url());
+    let start = server
+        .mock("GET", "/start")
+        .with_status(302)
+        .with_header("location", &harm)
+        .create();
+    let never = server.mock("GET", "/harm").expect(0).create();
+    let stores = Stores {
+        filter: std::sync::Arc::new(RefusesHarm),
+        ..Stores::in_memory()
+    };
+    let policy = ClientFetchPolicy::default();
+    let (actor, updates) =
+        spawn_fetcher_with_admission(wake(), stores, policy, bounded(1, 0, WAIT)).unwrap();
+    let url = format!("{}/start", server.url());
+    assert!(actor.command(page(32, url.clone())));
+    match next_update(&updates) {
+        FetchUpdate::RefusedPage(answer) => {
+            assert_eq!((answer.request, answer.url), (32, url));
+            assert_eq!(answer.refused, harm);
+        },
+        _ => panic!("expected the refused address"),
+    }
+    start.assert();
+    never.assert();
+}
+
 #[test]
 fn admission_sheds_overflow_without_contacting_the_second_origin() {
     let server = StalledHttp::start();

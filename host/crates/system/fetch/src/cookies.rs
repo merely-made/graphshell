@@ -57,6 +57,7 @@ pub fn session_stores() -> &'static Stores {
         hsts: Arc::new(netfetcher::InMemoryHsts::new()),
         alt_svc: Arc::new(netfetcher::InMemoryAltSvc::new()),
         transport: None,
+        filter: Arc::new(netfetcher::NoFilter),
     })
 }
 

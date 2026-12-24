@@ -21,6 +21,7 @@ engine-profiles = ["dep:pandect", "dep:serde"]
 https-blobs = ["dep:eidetic", "dep:ureq"]
 iroh-blobs = ["dep:eidetic", "dep:transport"]
 network-watch = ["dep:netwatch", "dep:n0-watcher"]
+filter-lists = ["dep:filter-lists", "dep:serde", "dep:serde_json"]
 fleece-crawl = ["dep:gather", "gather/crawl"]
 kept-page = ["dep:gather", "gather/article", "dep:eidetic"]
 
@@ -35,6 +36,7 @@ futures-util = "0.3"
 genet-host-api = { workspace = true }
 page-load = { workspace = true }
 armillary = { workspace = true, optional = true }
+filter-lists = { workspace = true, optional = true }
 eidetic = { workspace = true, optional = true }
 errand = { workspace = true, optional = true }
 netfetcher = { workspace = true }

@@ -19,6 +19,10 @@ fn a_timed_out_waiter_releases_its_pending_reservation_only_after_task_destructi
                 "request {} for {} returned an error page ({})",
                 answer.request, answer.url, answer.status
             ),
+            Ok(FetchUpdate::RefusedPage(answer)) => format!(
+                "request {} for {} was refused at {}",
+                answer.request, answer.url, answer.refused
+            ),
             Ok(FetchUpdate::PageProgress(progress)) => format!(
                 "request {} emitted progress for {}",
                 progress.request, progress.url

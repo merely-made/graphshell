@@ -230,6 +230,7 @@ pub enum FetchUpdate {
     PageProgress(PageProgress),
     Page(FetchOutcome),
     ErrorPage(ErrorPage),
+    RefusedPage(RefusedPage),
     Subresource(SubresourceOutcome),
     Favicon(FaviconOutcome),
     Submission(SubmissionOutcome),
@@ -241,6 +242,13 @@ pub struct ErrorPage {
     pub url: String,
     pub status: u16,
     pub page: Fetched,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefusedPage {
+    pub request: FetchRequestId,
+    pub url: String,
+    pub refused: String,
 }
 
 pub struct FaviconOutcome {
@@ -301,6 +309,14 @@ mod page_cache;
 #[cfg(not(target_arch = "wasm32"))]
 pub use page_cache::PageCache;
 
+#[cfg(all(feature = "filter-lists", not(target_arch = "wasm32")))]
+mod lists;
+#[cfg(all(feature = "filter-lists", not(target_arch = "wasm32")))]
+pub use lists::{
+    Blocked, FilterLists, Hit, ListFacts, ListFilter, ListState, PageReport, Purpose, Updates,
+    WantedList,
+};
+
 #[cfg(all(feature = "network-watch", not(target_arch = "wasm32")))]
 mod network_watch;
 #[cfg(all(feature = "network-watch", not(target_arch = "wasm32")))]
@@ -332,6 +348,17 @@ pub const CRAWLER_USER_AGENT: &str =
 enum PageAnswer {
     Page(Fetched),
     Error { status: u16, page: Fetched },
+    Refused(url::Url),
+}
+
+impl PageAnswer {
+    fn page(self) -> Result<Fetched, String> {
+        match self {
+            Self::Page(page) => Ok(page),
+            Self::Error { status, .. } => Err(format!("HTTP {status}")),
+            Self::Refused(url) => Err(FetchError::Refused(url.into()).to_string()),
+        }
+    }
 }
 
 async fn do_fetch_ua_with_context_observed<F>(
@@ -353,10 +380,7 @@ where
         false,
         on_complete,
     );
-    match answer.await? {
-        PageAnswer::Page(page) => Ok(page),
-        PageAnswer::Error { status, .. } => Err(format!("HTTP {status}")),
-    }
+    answer.await?.page()
 }
 
 async fn http_answer<F>(
@@ -379,6 +403,9 @@ where
             .push(("user-agent".to_owned(), ua.to_owned()));
     }
     let response = netfetcher::fetch(request, cx).await;
+    if let Some(refused) = response.filtered {
+        return Ok(PageAnswer::Refused(refused));
+    }
     if response.is_network_error() {
         return Err("network error".to_string());
     }
@@ -508,7 +535,7 @@ mod submission;
 #[cfg(all(feature = "smolweb", feature = "actor"))]
 use submission::submit_smolweb;
 
-#[cfg(all(feature = "smolweb", feature = "actor"))]
+#[cfg(all(test, feature = "smolweb", feature = "actor"))]
 use submission::smolweb_submission_answer;
 
 #[path = "page.rs"]
@@ -533,7 +560,7 @@ use page::preflight_read;
 #[cfg(feature = "smolweb")]
 use page::admit_smolweb_read;
 
-#[cfg(feature = "smolweb")]
+#[cfg(all(test, feature = "smolweb"))]
 use page::url_without_query;
 
 pub use page::fetch_page_anonymous_capped;

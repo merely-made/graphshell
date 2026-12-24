@@ -26,6 +26,38 @@ visited gets no cookies and can't set any.
 The cache follows RFC 9111 and is split by the site being visited. The rules are in Genet's
 [page cache plan](https://github.com/merely-made/genet/blob/main/design_docs/2026-12-23_page_cache_plan.md).
 
+## Filter lists
+
+`Stores::filter` is asked before every request and before every redirect. `FilterLists`
+(feature `filter-lists`) is the filter that follows lists such as EasyList. It keeps the lists
+in a folder, downloads new ones, and checks the old ones when they are due.
+
+- `FilterLists::open(folder, stores, changed)` starts a thread that reads and downloads
+  lists. `filter()` gives the filter to put into `Stores::filter`. `changed` is called when
+  `states()` or `is_checking()` has something new.
+- `want(lists, updates)` names the lists to follow. Each one has an address, a name and a
+  purpose. The purpose says what a match stops: `Content` stops the parts of a page,
+  `Badware` also stops whole pages. A list that is left out stops counting at once. Its file
+  is removed the next time the application starts.
+- `Updates::WhenDue` checks a list when it says so, or after 5 days if it doesn't say, but
+  not more than once an hour. `OnlyNew` downloads only lists that were never downloaded.
+  `Never` uses only what is on disk.
+- A failed download is tried again after 10 minutes, and the older text stays in use.
+  `ListState::failed` says what went wrong.
+- A list may include sublists from its own folder or below it. The list and its sublists are
+  downloaded together.
+
+No list comes with this crate. The first time an application starts, pages load unfiltered
+until the lists have arrived. After that, the first requests wait up to 3 seconds for the lists
+to be read from disk.
+
+A page that the filter refuses arrives as `FetchUpdate::RefusedPage`, with the refused
+address. It can differ from the page's own address after a redirect. On a handle, a refused
+request fails with `FetchError::Refused`.
+
+What the rules mean is described in Genet's
+[filter lists crate](https://github.com/merely-made/genet/blob/main/components/filter-lists/README.md).
+
 ## How a page is asked for
 
 `FetchCommand::Page` says what kind of visit it is:
