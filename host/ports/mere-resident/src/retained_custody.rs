@@ -35,7 +35,7 @@ impl RetainedSealing {
         persona: PersonaId,
         profile: ProfileId,
     ) -> Self {
-        Self::in_lane(host, wallet_root, persona, profile, RETAINED_LANE.to_owned(), None)
+        Self::in_lane(host, wallet_root, persona, profile, RETAINED_LANE.to_owned(), None, false)
     }
 
     pub(crate) fn in_lane(
@@ -45,9 +45,11 @@ impl RetainedSealing {
         profile: ProfileId,
         lane: String,
         bound_master: Option<[u8; 32]>,
+        travels: bool,
     ) -> Self {
         let custody = Arc::new(CustodialRetained {
             lane,
+            travels,
             bound_master,
             host,
             wallet_root,
@@ -89,6 +91,7 @@ impl PayloadSealer for Refusing {
 
 pub struct CustodialRetained {
     lane: String,
+    travels: bool,
     bound_master: Option<[u8; 32]>,
     host: Arc<dyn ResidentCustody>,
     wallet_root: PathBuf,
@@ -97,11 +100,20 @@ pub struct CustodialRetained {
 }
 
 impl CustodialRetained {
-    fn call(&self, hash: &Hash, operation: PayloadOperation) -> eidetic::Result<PayloadResult> {
+    fn call(
+        &self,
+        hash: &Hash,
+        operation: PayloadOperation,
+        travels: bool,
+    ) -> eidetic::Result<PayloadResult> {
         self.writable().map_err(eidetic::Error::new)?;
         let master = self.bound_master.unwrap_or_else(|| self.host.master_public_key().to_bytes());
-        let scope = serde_json::to_vec(&(&self.lane, &self.profile.0, &master))
-            .map_err(|error| eidetic::Error::new(error.to_string()))?;
+        let scope = if travels {
+            serde_json::to_vec(&(&self.lane, &master))
+        } else {
+            serde_json::to_vec(&(&self.lane, &self.profile.0, &master))
+        }
+        .map_err(|error| eidetic::Error::new(error.to_string()))?;
         let request = PayloadRequest {
             profile: self.profile.clone(),
             master,
@@ -150,6 +162,7 @@ impl PayloadSealer for CustodialRetained {
             PayloadOperation::Seal {
                 bytes: PayloadBytes(cleartext.to_vec()),
             },
+            self.travels,
         )? {
             PayloadResult::Sealed { bytes, marker } => Ok((bytes.0, marker)),
             PayloadResult::Clear { .. } => Err(eidetic::Error::new("custody did not seal")),
@@ -162,13 +175,18 @@ impl PayloadSealer for CustodialRetained {
         marker: &SealedBlobRef,
         sealed: &[u8],
     ) -> eidetic::Result<Vec<u8>> {
-        match self.call(
-            hash,
-            PayloadOperation::Unseal {
+        let open = |travels| {
+            let operation = PayloadOperation::Unseal {
                 bytes: PayloadBytes(sealed.to_vec()),
                 marker: marker.clone(),
-            },
-        )? {
+            };
+            self.call(hash, operation, travels)
+        };
+        let opened = match open(self.travels) {
+            Err(reason) if self.travels => open(false).map_err(|_| reason),
+            opened => opened,
+        };
+        match opened? {
             PayloadResult::Clear { bytes } if Hash::of(&bytes.0) == *hash => Ok(bytes.0),
             _ => Err(eidetic::Error::new("custody returned invalid retained bytes")),
         }

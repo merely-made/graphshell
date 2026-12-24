@@ -45,7 +45,7 @@ impl PrivateHistory {
             return Err("document history belongs to another device store".into());
         }
         let lane = PrivateLane::open(LANE, root, host, wallet, keys).await?;
-        let wire = (keys.for_lane)(format!("{}/{}/bodies", LANE.context, lane.id));
+        let wire = (keys.for_wire)(format!("{}/{}/bodies", LANE.context, lane.id));
         let protection = DomainProtection {
             record: MereRecord {
                 schema: MERE_RECORD_SCHEMA.into(),

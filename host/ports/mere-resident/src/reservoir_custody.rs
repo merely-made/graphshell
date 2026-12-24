@@ -14,8 +14,11 @@ pub struct ReservoirCustody {
     pub(crate) persona: PersonaId,
     authority: Option<[u8; 32]>,
     vault_id: Option<uuid::Uuid>,
-    pub(crate) for_lane: Arc<dyn Fn(String) -> RetainedSealing + Send + Sync>,
+    pub(crate) for_lane: Lanes,
+    pub(crate) for_wire: Lanes,
 }
+
+type Lanes = Arc<dyn Fn(String) -> RetainedSealing + Send + Sync>;
 
 impl ReservoirCustody {
     pub fn new(host: Arc<dyn ResidentCustody>, wallet_root: PathBuf, persona: PersonaId) -> Self {
@@ -25,11 +28,9 @@ impl ReservoirCustody {
         let mut binding = persona.as_uuid().as_bytes().to_vec();
         binding.extend_from_slice(&master);
         binding.extend_from_slice(profile.0.as_bytes());
-        Self {
-            persona,
-            authority: Some(master),
-            vault_id: Some(uuid::Uuid::new_v5(&namespace, &binding)),
-            for_lane: Arc::new(move |lane| {
+        let lanes = |travels| -> Lanes {
+            let (host, wallet_root, profile) = (host.clone(), wallet_root.clone(), profile.clone());
+            Arc::new(move |lane| {
                 RetainedSealing::in_lane(
                     host.clone(),
                     wallet_root.clone(),
@@ -37,8 +38,16 @@ impl ReservoirCustody {
                     profile.clone(),
                     lane,
                     Some(master),
+                    travels,
                 )
-            }),
+            })
+        };
+        Self {
+            persona,
+            authority: Some(master),
+            vault_id: Some(uuid::Uuid::new_v5(&namespace, &binding)),
+            for_lane: lanes(false),
+            for_wire: lanes(true),
         }
     }
 
@@ -57,16 +66,19 @@ impl ReservoirCustody {
         {
             return Err("a domain vault requires independent custody for this persona".into());
         }
-        let persona = self.for_lane.clone();
-        let domain = vault.for_lane.clone();
+        let both = |persona: &Lanes, domain: &Lanes| -> Lanes {
+            let (persona, domain) = (persona.clone(), domain.clone());
+            Arc::new(move |lane| {
+                let inside = domain(format!("mere.domain-vault/{id}/{lane}"));
+                persona(lane).require_vault(id, inside)
+            })
+        };
         Ok(Self {
             persona: self.persona,
             authority: self.authority,
             vault_id: self.vault_id,
-            for_lane: Arc::new(move |lane| {
-                let inside = domain(format!("mere.domain-vault/{id}/{lane}"));
-                persona(lane).require_vault(id, inside)
-            }),
+            for_lane: both(&self.for_lane, &vault.for_lane),
+            for_wire: both(&self.for_wire, &vault.for_wire),
         })
     }
 
@@ -116,23 +128,25 @@ impl ReservoirCustody {
     #[cfg(any(test, feature = "test-fixtures"))]
     #[doc(hidden)]
     pub fn fixture(persona: PersonaId) -> Self {
+        let lanes: Lanes = Arc::new(move |lane| {
+            RetainedSealing::with(
+                Arc::new(
+                    sporran::WalletEpochSealer::from_epoch(
+                        persona,
+                        sporran::wallet_store::KeyEpochId(uuid::Uuid::nil()),
+                        b"public resident test fixture",
+                    )
+                    .with_scope(lane.into_bytes()),
+                ),
+                Arc::new(catchment::PlainCustody),
+            )
+        });
         Self {
             persona,
             authority: None,
             vault_id: None,
-            for_lane: Arc::new(move |lane| {
-                RetainedSealing::with(
-                    Arc::new(
-                        sporran::WalletEpochSealer::from_epoch(
-                            persona,
-                            sporran::wallet_store::KeyEpochId(uuid::Uuid::nil()),
-                            b"public resident test fixture",
-                        )
-                        .with_scope(lane.into_bytes()),
-                    ),
-                    Arc::new(catchment::PlainCustody),
-                )
-            }),
+            for_lane: lanes.clone(),
+            for_wire: lanes,
         }
     }
 }
@@ -166,5 +180,39 @@ impl RetainedSealing {
 
     pub(crate) fn protect<B>(&self, backend: B) -> Protected<B> {
         Custodied::new(self.values(backend).with_chunking(), self.gate.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sync::personal_sync_host::domain_media::WireCustody;
+    use crate::test_custody::{in_memory, start_wallet};
+
+    #[test]
+    fn what_travels_opens_under_another_profile_name() {
+        const SEED: [u8; 32] = [0x5e; 32];
+        let dir = tempfile::tempdir().unwrap();
+        let persona = start_wallet(dir.path(), SEED, "desk").unwrap();
+        let named = |profile: &str| {
+            let custody = in_memory(profile, "Person", SEED);
+            ReservoirCustody::new(custody, dir.path().into(), persona)
+        };
+        let (desk, laptop) = (named("desk"), named("laptop"));
+        let wire = |lanes: &Lanes| WireCustody(lanes("notes/replication/v1".into()).sealer);
+
+        let sent = wire(&desk.for_wire).seal("operation", b"edit").unwrap();
+        let opened = wire(&laptop.for_wire).unseal("operation", &sent);
+        assert_eq!(opened.unwrap(), b"edit");
+
+        let earlier = wire(&desk.for_lane).seal("operation", b"before").unwrap();
+        let opened = wire(&desk.for_wire).unseal("operation", &earlier);
+        assert_eq!(opened.unwrap(), b"before");
+        let elsewhere = wire(&laptop.for_wire).unseal("operation", &earlier);
+        assert!(elsewhere.is_err());
+
+        let resting = wire(&desk.for_lane).seal("operation", b"own").unwrap();
+        let elsewhere = wire(&laptop.for_lane).unseal("operation", &resting);
+        assert!(elsewhere.is_err());
     }
 }

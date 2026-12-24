@@ -68,14 +68,14 @@ impl MereRoutes {
                 }
                 keys.with_domain_vault(id, &vault)?;
                 Ok(resolved
-                    .get_or_init(|| (vault.for_lane)(lane.clone()))
+                    .get_or_init(|| (vault.for_wire)(lane.clone()))
                     .clone())
             }) as crate::sync::personal_sync_host::domain_media::VaultProvider
         });
         let dir = catchment::mere_dir(&self.inner.shared_root, self.persona(), record.id);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let raw = RedbBackend::open(dir.join("causal.redb")).map_err(|e| e.to_string())?;
-        let persona = (keys.for_lane)(format!("mere.reservoir/{}/replication/v1", record.id));
+        let persona = (keys.for_wire)(format!("mere.reservoir/{}/replication/v1", record.id));
         let protection = DomainProtection {
             record: record.clone(),
             gate: custody.gate.clone(),
