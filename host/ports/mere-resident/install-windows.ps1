@@ -5,20 +5,25 @@ param(
     [string]$DjinnBinary,
     [Parameter(Mandatory = $true)]
     [string]$NativeHostBinary,
-    [Parameter(Mandatory = $true)]
-    [string]$ExpectedFingerprint,
+    [string]$CustodianBinary,
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA "Djinn\bin"),
     [string]$TaskName = "djinn-resident",
     [string]$LegacyTaskName = "graphshell-device-host",
     [string]$PreviousTaskName = "personae-agent",
     [string]$DataRoot,
     [string]$MerePanelBinary,
+    [string[]]$DjinnArguments = @(),
+    [ValidateRange(0, 10)]
+    [int]$Priority = 5,
+    [ValidateRange(1, 86400)]
+    [int]$StartTimeoutSeconds = 300,
     [string]$SshProbeTarget,
     [switch]$RetirePreviousTask,
     [switch]$ConfirmLogonProof
 )
 
 $ErrorActionPreference = "Stop"
+$PSNativeCommandUseErrorActionPreference = $false
 
 if ($RetirePreviousTask -and -not $ConfirmLogonProof) {
     throw "-RetirePreviousTask requires -ConfirmLogonProof after a real sign-out or reboot receipt."
@@ -35,53 +40,70 @@ function Resolve-Binary([string]$Path, [string]$Name) {
     return $resolved
 }
 
-function Stop-InstalledProcess([string]$ExecutablePath) {
-    $expected = [System.IO.Path]::GetFullPath($ExecutablePath)
-    Get-CimInstance Win32_Process |
-        Where-Object {
-            $_.ExecutablePath -and
-            [System.IO.Path]::GetFullPath($_.ExecutablePath).Equals(
-                $expected,
-                [System.StringComparison]::OrdinalIgnoreCase
-            )
-        } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop }
+function Find-Sibling([string]$Path, [string]$Name) {
+    $sibling = Join-Path (Split-Path -Parent $Path) $Name
+    if (Test-Path -LiteralPath $sibling -PathType Leaf) { return $sibling }
 }
 
-function Wait-Agent([string]$Fingerprint, [int]$Attempts = 40) {
-    for ($attempt = 0; $attempt -lt $Attempts; $attempt++) {
-        $listed = (& ssh-add -l 2>&1) -join "`n"
-        if ($LASTEXITCODE -eq 0 -and $listed.Contains($Fingerprint)) {
-            return $listed
+function Get-InstalledProcess([string[]]$ExecutablePaths) {
+    $expected = $ExecutablePaths | ForEach-Object { [System.IO.Path]::GetFullPath($_) }
+    return Get-CimInstance Win32_Process |
+        Where-Object {
+            $_.ExecutablePath -and
+            $expected -contains [System.IO.Path]::GetFullPath($_.ExecutablePath)
+        }
+}
+
+function Stop-InstalledProcess([string[]]$ExecutablePaths) {
+    for ($attempt = 0; $attempt -lt 40; $attempt++) {
+        $running = @(Get-InstalledProcess $ExecutablePaths)
+        if (-not $running) { return }
+        $running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Sleep -Milliseconds 250
+    }
+    throw "could not stop $($running.ExecutablePath -join ', ')"
+}
+
+function Install-File([string]$Source, [string]$Destination) {
+    $name = Split-Path -Leaf $Destination
+    $replaced = "$Destination.replaced-$([guid]::NewGuid().ToString('N'))"
+    if (Test-Path -LiteralPath $Destination) {
+        Move-Item -LiteralPath $Destination -Destination $replaced
+    }
+    Copy-Item -LiteralPath $Source -Destination $Destination
+    Get-ChildItem -LiteralPath (Split-Path -Parent $Destination) -Filter "$name.replaced-*" |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+}
+
+function Wait-Djinn([int]$ExceptPid = 0) {
+    $deadline = (Get-Date).AddSeconds($StartTimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        $answer = & $installedDevice --resident-status 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            $status = $answer -join "`n" | ConvertFrom-Json
+            if ($status.ready -and
+                $status.pid -ne $ExceptPid -and
+                $status.pid -in @(Get-InstalledProcess $installedDevice).ProcessId) {
+                return $status
+            }
         }
         Start-Sleep -Milliseconds 500
     }
-    throw "the standard agent did not disclose $Fingerprint"
-}
-
-function Find-DeviceHost([string]$ExecutablePath, [int]$ExceptPid = 0) {
-    $expected = [System.IO.Path]::GetFullPath($ExecutablePath)
-    return Get-CimInstance Win32_Process |
-        Where-Object {
-            $_.ProcessId -ne $ExceptPid -and
-            $_.ExecutablePath -and
-            [System.IO.Path]::GetFullPath($_.ExecutablePath).Equals(
-                $expected,
-                [System.StringComparison]::OrdinalIgnoreCase
-            )
-        } |
-        Select-Object -First 1
+    throw "Djinn did not answer --resident-status within $StartTimeoutSeconds seconds; see $logFile"
 }
 
 $deviceSource = Resolve-Binary $DjinnBinary "Djinn resident"
-if (-not $MerePanelBinary) {
-    $sibling = Join-Path (Split-Path -Parent $deviceSource) "mere-panel.exe"
-    if (Test-Path -LiteralPath $sibling -PathType Leaf) { $MerePanelBinary = $sibling }
+if (-not $CustodianBinary) { $CustodianBinary = Find-Sibling $deviceSource "djinn-custodian.exe" }
+if (-not $CustodianBinary) {
+    throw "Djinn needs its custodian: put djinn-custodian.exe beside $deviceSource or pass -CustodianBinary."
 }
+$custodianSource = Resolve-Binary $CustodianBinary "custodian"
+if (-not $MerePanelBinary) { $MerePanelBinary = Find-Sibling $deviceSource "mere-panel.exe" }
 if ($MerePanelBinary) { $panelSource = Resolve-Binary $MerePanelBinary "Mere window" }
 $nativeSource = Resolve-Binary $NativeHostBinary "native relay"
 New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
 $installedDevice = Join-Path $InstallRoot "djinn.exe"
+$installedCustodian = Join-Path $InstallRoot "djinn-custodian.exe"
 $installedNative = Join-Path $InstallRoot "graphshell-native-host.exe"
 $launcher = Join-Path $InstallRoot "djinn.vbs"
 $logFile = Join-Path (Split-Path -Parent $InstallRoot) "djinn.log"
@@ -95,18 +117,16 @@ $legacyTask = if ($LegacyTaskName -ne $TaskName) {
 $legacyWasRunning = $legacyTask -and $legacyTask.State -eq "Running"
 $legacyWasEnabled = $legacyTask -and $legacyTask.State -ne "Disabled"
 $newTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-$newTaskWasRunning = $newTask -and $newTask.State -eq "Running"
 if ($newTask) {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 }
-if (Test-Path -LiteralPath $installedDevice) {
-    Stop-InstalledProcess $installedDevice
-}
+Stop-InstalledProcess $installedDevice, $installedCustodian
 
-Copy-Item -LiteralPath $deviceSource -Destination $installedDevice -Force
-Copy-Item -LiteralPath $nativeSource -Destination $installedNative -Force
+Install-File $deviceSource $installedDevice
+Install-File $custodianSource $installedCustodian
+Install-File $nativeSource $installedNative
 if ($MerePanelBinary) {
-    Copy-Item -LiteralPath $panelSource -Destination (Join-Path $InstallRoot "mere-panel.exe") -Force
+    Install-File $panelSource (Join-Path $InstallRoot "mere-panel.exe")
 }
 
 $deviceArguments = "--installed --log-file ""$logFile"""
@@ -114,6 +134,9 @@ $resolvedDataRoot = $null
 if ($DataRoot) {
     $resolvedDataRoot = [System.IO.Path]::GetFullPath($DataRoot)
     $deviceArguments += " --data-root ""$resolvedDataRoot"""
+}
+foreach ($argument in $DjinnArguments) {
+    $deviceArguments += if ($argument -match '\s') { " ""$argument""" } else { " $argument" }
 }
 $deviceCommand = """$installedDevice"" $deviceArguments"
 $escapedDeviceCommand = $deviceCommand.Replace("""", """""")
@@ -142,6 +165,7 @@ $action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "`"$launcher`
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet `
     -ExecutionTimeLimit (New-TimeSpan -Seconds 0) `
+    -Priority $Priority `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries
 $principal = New-ScheduledTaskPrincipal `
@@ -154,7 +178,7 @@ Register-ScheduledTask `
     -Trigger $trigger `
     -Settings $settings `
     -Principal $principal `
-    -Description "Djinn resident Personae authority and OpenSSH agent" `
+    -Description "Djinn desktop resident and identity custody" `
     -Force | Out-Null
 
 try {
@@ -171,25 +195,11 @@ try {
         Stop-InstalledProcess $personaeExecutable
     }
 
+    Write-Host "Starting Djinn. If it asks for the vault passphrase, answer within $StartTimeoutSeconds seconds."
     Start-ScheduledTask -TaskName $TaskName
-    $before = Wait-Agent $ExpectedFingerprint
-    $first = Find-DeviceHost $installedDevice
-    if (-not $first) {
-        throw "the scheduled task did not launch Djinn"
-    }
-
-    Stop-Process -Id $first.ProcessId -Force -ErrorAction Stop
-    $after = Wait-Agent $ExpectedFingerprint
-    $replacement = $null
-    for ($attempt = 0; $attempt -lt 40 -and -not $replacement; $attempt++) {
-        $replacement = Find-DeviceHost $installedDevice $first.ProcessId
-        if (-not $replacement) {
-            Start-Sleep -Milliseconds 500
-        }
-    }
-    if (-not $replacement) {
-        throw "the recovery launcher did not replace Djinn"
-    }
+    $first = Wait-Djinn
+    Stop-Process -Id $first.pid -Force -ErrorAction Stop
+    $replacement = Wait-Djinn $first.pid
 
     if ($SshProbeTarget) {
         & ssh `
@@ -219,13 +229,14 @@ try {
     }
 
     [pscustomobject]@{
-        schema = "mere.djinn.windows-cutover/v1"
+        schema = "mere.djinn.windows-cutover/v2"
         task = $TaskName
-        first_pid = $first.ProcessId
-        replacement_pid = $replacement.ProcessId
-        fingerprint = $ExpectedFingerprint
-        listed_before_restart = $before
-        listed_after_restart = $after
+        priority = $Priority
+        build = $replacement.build
+        first_pid = $first.pid
+        replacement_pid = $replacement.pid
+        custodian = $installedCustodian
+        custodian_pid = (Get-InstalledProcess $installedCustodian | Select-Object -First 1).ProcessId
         ssh_probe = if ($SshProbeTarget) { $SshProbeTarget } else { $null }
         data_root = $resolvedDataRoot
         previous_task_disabled = [bool]($previousTask -and -not $RetirePreviousTask)
@@ -236,15 +247,15 @@ try {
     }
 } catch {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    Stop-InstalledProcess $installedDevice
+    Stop-InstalledProcess $installedDevice, $installedCustodian
     if ($newTask) {
         Disable-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null
     } else {
         Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
     }
-    if ($previousTask -and ($previousWasEnabled -or $newTaskWasRunning)) {
+    if ($previousTask -and $previousWasEnabled) {
         Enable-ScheduledTask -TaskName $PreviousTaskName | Out-Null
-        if ($previousWasRunning -or $newTaskWasRunning) {
+        if ($previousWasRunning) {
             Start-ScheduledTask -TaskName $PreviousTaskName
         }
     }

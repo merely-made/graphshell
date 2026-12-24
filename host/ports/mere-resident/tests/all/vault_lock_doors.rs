@@ -32,7 +32,7 @@ const PASSPHRASE: &[u8] = b"djinn door lock";
 
 type Host = PersonaeHost<SealedProfileStorage>;
 
-fn lockable(dir: &Path) -> Arc<Host> {
+pub(crate) fn lockable(dir: &Path) -> Arc<Host> {
     let storage = SealedProfileStorage::open_with_key(dir.join("vault"), [0x3d; 32]);
     storage.enroll_passphrase(PASSPHRASE).unwrap();
     let profile = Profile::new(
@@ -48,7 +48,7 @@ fn lockable(dir: &Path) -> Arc<Host> {
     ))
 }
 
-fn status_fixture() -> ResidentStatusV1 {
+pub(crate) fn status_fixture() -> ResidentStatusV1 {
     ResidentStatusV1 {
         schema: STATUS_SCHEMA.into(),
         build: None,

@@ -164,6 +164,23 @@ An active resident or another owner's unit is preserved; a stopped unit's
 stale app socket is removed only after checking its type, owner, inode and
 absence of a listener.
 
+On Windows, `install-windows.ps1` takes prebuilt Djinn and native relay
+binaries, with `djinn-custodian.exe` beside Djinn or named by
+`-CustodianBinary`:
+
+```powershell
+pwsh ports/mere-resident/install-windows.ps1 -DjinnBinary C:\path\to\djinn.exe -NativeHostBinary C:\path\to\graphshell_native_host.exe
+```
+
+It stops the installed Djinn and its custodian, puts the new files in place and
+registers the `djinn-resident` logon task at normal priority (`-Priority`; the
+custodian inherits it). It then starts Djinn, waits for `--resident-status` to
+answer, ends Djinn once and waits for the launcher to bring it back. Stopping
+the custodian locks the vault, so answer the passphrase box within
+`-StartTimeoutSeconds` (300 by default). `-DjinnArguments` adds launcher
+arguments such as `--prefer-passphrase`. A native relay or Mere window that is
+open keeps its old file until it closes.
+
 ### Updating an installed resident
 
 `djinn --version` prints the binary's version, the commit it was built from

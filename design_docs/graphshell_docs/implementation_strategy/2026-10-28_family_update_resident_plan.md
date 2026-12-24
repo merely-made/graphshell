@@ -347,9 +347,20 @@ Djinn, so both concern Djinn's launcher (the Windows installer under `host/ports
   `archive_docs/2026-10-28/2026-08-22_djinn_family_resident_services_plan.md:60-64,255-259`.
 - 2026-10-06: the desktop resident is `host/ports/mere-resident` (`src/bin/djinn.rs`, `install-windows.ps1`); Graphshell ships no
   device-host binary. The Windows installer disables the retained Personae task after cutover. Source: `archive_docs/2026-10-28/2026-07-27_graphshell_reference_host_plan.md:81-85,828-833`.
+- 2026-12-24: a custody session whose app left during a lock watch stayed open until the vault's next lock or unlock,
+  because `serve_custody` did not read the pipe while the watch waited. On O-PC, 29 of Turnstone's were still open an hour
+  after it closed. The session now ends with its app (`host/ports/mere-resident/src/door/app_broker.rs`; test
+  `a_lock_watch_ends_with_an_app_that_leaves_and_answers_one_that_stays`).
+- 2026-12-24: the Windows installer now puts the custodian beside Djinn, starts the logon task at normal priority (Task
+  Scheduler's default of 7 is below normal, and the custodian inherits it) and proves a start and a crash recovery by
+  Djinn's own `--resident-status`. It used to wait for the SSH agent to list a key, which Djinn no longer serves (custody
+  D14), and a failed install could turn the retired `personae-agent` task back on. H4's real login check stays as
+  `-SshProbeTarget`. Rehearsed on O-PC with stand-in programs and task names; no real install has used it yet.
 
 ## Progress
 
 - 2026-10-28: cut from the Djinn family resident services plan (entry gate, A to G, release gates), the device resident
   consolidation plan (remaining acceptance receipts and the palette item) and the Graphshell reference host plan's H4
   tail; nothing new landed.
+- 2026-12-24: the Windows installer brought up to date, and a closed app's lock watch no longer holds its session (both in
+  Findings).

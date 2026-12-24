@@ -11,7 +11,7 @@ use armillary::tasks::spawn_tracked_with_handle;
 use chirograph::{CarrierRequestBody, CarrierResponseBody, ResumeRequest};
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use ostiary::app_admission::{APP_IDENTITY_ROUTE, AppAdmissionError, AppHello, AppId, AppRouteId};
-use castellan_client::custody::CUSTODY_ROUTE;
+use castellan_client::custody::{CUSTODY_ROUTE, CustodyCall};
 use ostiary::declaration::AppAuthority;
 use djinn::door::local_endpoint::LocalListener;
 use ostiary::local_endpoint::{LocalStream, connect_local};
@@ -595,19 +595,36 @@ where
         },
     )
     .await?;
-    while let Some(message) = read_cbor_message_async::<_, AppMessage>(reader).await? {
+    let mut next = read_cbor_message_async::<_, AppMessage>(reader).await?;
+    while let Some(message) = next {
+        let mut reading = Box::pin(read_cbor_message_async::<_, AppMessage>(reader));
+        let mut early = None;
         let reply = match message {
-            AppMessage::Call { id, call } => AppHostMessage::Answer {
-                id,
-                answer: Arc::clone(&personae)
-                    .custody(app.clone(), authority.clone(), call)
-                    .await,
+            AppMessage::Call { id, call } => {
+                let watching = matches!(call, CustodyCall::WatchLock { .. });
+                let mut answering =
+                    Arc::clone(&personae).custody(app.clone(), authority.clone(), call);
+                let answer = loop {
+                    tokio::select! {
+                        biased;
+                        answer = &mut answering => break answer,
+                        read = &mut reading, if watching && early.is_none() => match read? {
+                            Some(message) => early = Some(message),
+                            None => return Ok(None),
+                        },
+                    }
+                };
+                AppHostMessage::Answer { id, answer }
             },
             _ => AppHostMessage::Failure {
                 message: "the custody route answers custody calls only".to_string(),
             },
         };
         write_cbor_message_async(writer, &reply).await?;
+        next = match early {
+            Some(message) => Some(message),
+            None => reading.await?,
+        };
     }
     Ok(None)
 }
