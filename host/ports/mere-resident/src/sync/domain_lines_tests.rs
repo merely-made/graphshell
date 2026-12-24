@@ -16,6 +16,9 @@ const CLASS: &str = "mere://lines-vocabulary/Record";
 #[path = "domain_sessions_tests.rs"]
 mod sessions;
 
+#[path = "domain_carry_tests.rs"]
+pub(crate) mod carry;
+
 type Client = DomainClient<ResidentEndpointSession>;
 type Kept = BTreeMap<String, String>;
 
@@ -103,9 +106,10 @@ async fn change(client: &mut Client, pairs: &[(&str, &str)]) {
 
 async fn until(client: &mut Client, what: &str, ready: impl Fn(&[Line]) -> bool) -> Vec<Line> {
     for _ in 0..300 {
-        let lines = client.lines().await.unwrap();
-        if ready(&lines) {
-            return lines;
+        match client.lines().await {
+            Ok(lines) if ready(&lines) => return lines,
+            Err(reason) if reason != MOVED => panic!("{what}: {reason}"),
+            _ => {},
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }

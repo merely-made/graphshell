@@ -528,8 +528,8 @@ impl MereRoutes {
         if let Some(Installed { kept_log: true, owner: Some(owner), .. }) = installed {
             return self.serve_log(mere, keys, owner.clone()).await;
         }
-        if self.uses_causal_store(mere)? {
-            return self.serve_causal(mere, keys).await;
+        if let causal_endpoint::Store::Synced(carried) = self.store_for(mere, keys).await? {
+            return self.serve_causal(mere, keys, carried).await;
         }
         let enrollment = self.domain_vault(&domain, mere.vault)?;
         let mut retained = self.inner.retained.clone();

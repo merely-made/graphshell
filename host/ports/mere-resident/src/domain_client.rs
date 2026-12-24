@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex};
 mod batches;
 mod lines;
 pub use batches::Check;
+pub(crate) use batches::split;
 pub use lines::{Head, Line, Seen, Session, Versions, combine};
 
 pub const ATTEMPTS: usize = 4;

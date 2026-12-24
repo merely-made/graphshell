@@ -6,7 +6,7 @@ pub type Check = Arc<dyn Fn(&Graph) -> Result<(), String> + Send + Sync>;
 const BATCH: usize = 240 * 1024;
 const STEPS_BACK: usize = 64;
 
-pub(super) fn split(
+pub(crate) fn split(
     base: &Graph,
     steps: Vec<CapturedDelta>,
     check: Option<&Check>,

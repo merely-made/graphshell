@@ -39,21 +39,26 @@ impl MereRoutes {
     }
 
     pub(crate) fn uses_causal_store(&self, mere: &MereRecord) -> Result<bool, String> {
-        let file = catchment::mere_dir(&self.inner.shared_root, self.persona(), mere.id)
-            .join("causal.redb");
         Ok(self
             .inner
             .registered
             .get(mere.domain.as_str())
             .is_some_and(|r| r.causal_history)
             || self.inner.causal_domains.contains(mere.domain.as_str())
-            || file.try_exists().map_err(|e| e.to_string())?)
+            || self.has_causal_store(mere)?)
+    }
+
+    pub(super) fn has_causal_store(&self, mere: &MereRecord) -> Result<bool, String> {
+        let dir = catchment::mere_dir(&self.inner.shared_root, self.persona(), mere.id);
+        let file = dir.join("causal.redb");
+        file.try_exists().map_err(|e| e.to_string())
     }
 
     pub(in crate::resident_mere) async fn serve_causal(
         &self,
         record: &MereRecord,
         keys: &ReservoirCustody,
+        carried: Option<Vec<Carried>>,
     ) -> Result<ResidentEndpointRoute, String> {
         let domain = record.domain.as_str();
         let route = ResidentEndpointRoute::new(mere_route_id(domain), MERE_NOTICE_POLL)
@@ -72,10 +77,19 @@ impl MereRoutes {
             .catalog
             .upgrade()
             .ok_or("the application catalog is closed")?;
+        if carried.is_some() {
+            self.begin_carrying(record)?;
+        }
         let graph = Arc::new(
             self.attach_domain(record, keys, sync.clone(), signer.clone())
                 .await?,
         );
+        if let Some(sessions) = carried
+            && let Err(reason) = self.carry(record, &graph, sessions).await
+        {
+            graph.shutdown().await?;
+            return Err(reason);
+        }
         let register =
             |catalog: &mut graphshell_host::endpoint_catalog::ResidentEndpointCatalog| {
                 let graph = graph.clone();

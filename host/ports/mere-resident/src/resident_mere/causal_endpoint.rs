@@ -1,8 +1,10 @@
+mod carry;
 mod history;
 mod media;
 mod serve;
 use super::*;
 use history::{forks, live, shared};
+pub(super) use carry::{Carried, Store};
 pub(super) use history::lines;
 use crate::sync::domain_graph::{DomainView, GraphRecord, GraphReplica};
 use mere_overmap::wire::RESOLVE_HEADS_INTENT;
