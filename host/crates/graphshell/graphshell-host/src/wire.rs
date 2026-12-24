@@ -16,6 +16,13 @@ impl<R: AsyncRead + Unpin> ItemReader<R> {
         }
     }
 
+    pub fn limited(reader: R, most: usize) -> Self {
+        Self {
+            reader,
+            items: ItemAssembler::limited(most),
+        }
+    }
+
     pub async fn next_item(&mut self) -> std::io::Result<Option<Vec<u8>>> {
         graphshell_client::pump::read_item(&mut self.reader, &mut self.items).await
     }
