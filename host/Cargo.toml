@@ -262,7 +262,8 @@ spargebra = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5
 sparopt = { git = "https://github.com/mark-ik/oxigraph", branch = "mark-ik/0.5" }
 # end house patches
 
-
+[profile.dev]
+debug = 0
 
 [profile.dev.package.seiche]
 opt-level = 3

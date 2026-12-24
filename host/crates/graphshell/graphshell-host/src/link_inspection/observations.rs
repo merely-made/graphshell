@@ -1,4 +1,5 @@
 use cambium::{DetailRow, DetailSection};
+use mere::acquire::page_claims::Syntax;
 
 use super::LinkTarget;
 
@@ -20,7 +21,9 @@ pub enum ObservationLocator {
         text: String,
         anchor: Option<OccurrenceText>,
     },
-    JsonLd {
+    /// A statement in the page's own data.
+    Statement {
+        syntax: Syntax,
         order: u64,
         named_graph: Option<String>,
     },
@@ -114,11 +117,15 @@ impl LinkObservation {
                 }
                 format!("HTML link {}", order + 1)
             },
-            ObservationLocator::JsonLd { order, named_graph } => {
+            ObservationLocator::Statement {
+                syntax,
+                order,
+                named_graph,
+            } => {
                 if let Some(graph) = named_graph {
                     rows.push(DetailRow::new("RDF graph", graph));
                 }
-                format!("JSON-LD block at DOM position {order}")
+                format!("{syntax} at DOM position {order}")
             },
         };
         DetailSection::new(title, rows)

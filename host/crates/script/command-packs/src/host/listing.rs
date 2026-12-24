@@ -50,6 +50,7 @@ impl PackHost {
                     id: id.clone(),
                     name: display_name(&pack.manifest.display_name, id),
                     level: installed.level,
+                    paused: installed.paused,
                     digest: pack.content.digest().to_oci(),
                     status: registry
                         .get_status(id)

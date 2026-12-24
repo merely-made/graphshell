@@ -105,6 +105,7 @@ mere-host = [
     "dep:uuid",
 ]
 mere-query = ["native", "dep:mere", "mere/query"]
+page-markup = ["dep:layout_dom_api", "dep:mere"]
 pinned-shacl = [
     "dep:kernel",
     "dep:mere",
@@ -157,6 +158,7 @@ pollster = { version = "1", optional = true }
 pandect = { workspace = true, optional = true }
 incipit-session = { workspace = true, optional = true }
 mere = { workspace = true, optional = true }
+layout_dom_api = { workspace = true, optional = true }
 sporran = { workspace = true, optional = true }
 mere-overmap = { workspace = true, optional = true }
 url = { version = "2", optional = true }
@@ -187,7 +189,9 @@ transport = { workspace = true, features = ["test-identity"] }
 webrtc-carrier = { workspace = true, features = ["native"] }
 tempfile = "3"
 async-trait = "0.1"
+gather.workspace = true
 genet-scripted-dom.workspace = true
+genet-static-dom.workspace = true
 layout_dom_api.workspace = true
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "test-util", "time"] }
 
