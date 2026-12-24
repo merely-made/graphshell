@@ -1,4 +1,7 @@
 #[cfg(feature = "personal-sync")]
+#[path = "djinn/domain_approval.rs"]
+mod domain_approval;
+#[cfg(feature = "personal-sync")]
 #[path = "djinn/owner_window.rs"]
 mod owner_window;
 #[path = "djinn/usage.rs"]
@@ -95,6 +98,8 @@ struct Args {
     #[cfg(feature = "personal-sync")]
     unpair: Option<String>,
     #[cfg(feature = "personal-sync")]
+    domains: Option<domain_approval::DomainRequest>,
+    #[cfg(feature = "personal-sync")]
     pairing_facts: bool,
     #[cfg(feature = "personal-sync")]
     seed_notes: Vec<device_sync::SeedNote>,
@@ -174,7 +179,10 @@ async fn main() {
             (Some(request), None, _) => Some(pair_device(&args, request)),
             (None, Some(node_id), _) => Some(unpair_device(&args, node_id)),
             (None, None, true) => Some(report_pairing_facts(&args)),
-            (None, None, false) => None,
+            (None, None, false) => match &args.domains {
+                Some(request) => Some(request.run(&args).await),
+                None => None,
+            },
         };
         if let Some(result) = management {
             match result {
@@ -508,6 +516,8 @@ fn parse_args() -> Result<Args, String> {
     #[cfg(feature = "personal-sync")]
     let mut unpair_node = None;
     #[cfg(feature = "personal-sync")]
+    let mut domains = domain_approval::DomainRequest::default();
+    #[cfg(feature = "personal-sync")]
     let mut pairing_facts = false;
     #[cfg(feature = "personal-sync")]
     let mut seed_notes = Vec::new();
@@ -675,6 +685,8 @@ fn parse_args() -> Result<Args, String> {
             "--help" | "-h" => {
                 return Err(usage().to_string());
             },
+            #[cfg(feature = "personal-sync")]
+            other if domains.take(other, &mut argv)? => {},
             other => return Err(format!("unknown argument: {other}")),
         }
     }
@@ -728,6 +740,8 @@ fn parse_args() -> Result<Args, String> {
         }),
         #[cfg(feature = "personal-sync")]
         unpair: unpair_node,
+        #[cfg(feature = "personal-sync")]
+        domains: domains.checked()?,
         #[cfg(feature = "personal-sync")]
         pairing_facts,
         #[cfg(feature = "personal-sync")]

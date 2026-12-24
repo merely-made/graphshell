@@ -13,6 +13,9 @@ pub(super) fn usage() -> &'static str {
      [--pair-root <64-hex-master-root>] [--pair-label <name>]\n\
      unpair and exit: --unpair-node <64-hex-node-id>\n\
      what the other device needs: --pairing-facts\n\
+     approve an app's signed validator and exit: --approve-domain <pack> --pack-address <64-hex-hash> \
+     --domain-component <wasm> --domain-owner <app> [--new-domain-author]\n\
+     approved validators: --approved-domains | --revoke-domain <domain>\n\
      seed a node at start: [--seed-node <address> <title>]\n\
      blobs at start: [--stage-blob <file>] [--fetch-blob <64-hex-hash>]\n\
      this binary's version and commit: --version\n\

@@ -549,6 +549,30 @@ release policy) until they declare. Retained-content payload scopes are still
 chosen by label. Declarations, like labels, are statements within the same-user
 transport boundary, not executable authentication.
 
+## Approving an application's validator
+
+An application that keeps records in a domain ships a validator: a wasm
+component, and a pack signed by its author. Djinn checks every write to the
+domain with it, on this device and on arrival from another. Whoever installs
+the application approves it, once per persona and again for each new version:
+
+    djinn --approve-domain music.pack --pack-address <hash> \
+      --domain-component music.wasm --domain-owner woodshed
+
+Then restart Djinn. The first approval binds the domain to that author's key,
+and another author's pack is refused unless `--new-domain-author` is given.
+`--approved-domains` lists what is approved, and `--revoke-domain <domain>`
+withdraws it.
+
+A validator that claims causal history lets its domain sync between paired
+devices. Until personal sync is set up and this device can write to the
+encrypted group, Djinn keeps such a domain on this device only. When sync
+becomes available, Djinn copies those sessions into the synced store the next
+time it opens the domain, and leaves the first store on disk.
+
+The author signs with `cargo run -p mere-resident --example sign_domain_pack`.
+It reads the key from a file and prints the pack's address.
+
 ## Application identity
 
 The door records what the OS says about each connection's peer, and status
