@@ -99,7 +99,7 @@ castellan-client = { workspace = true, features = ["client"] }
 graphshell-host = { workspace = true, features = ["native", "coop", "mere-host", "goal-surface"] }
 mere-overmap.workspace = true
 kernel.workspace = true
-mere.workspace = true
+mere = { workspace = true, features = ["parallel"] }
 light-file-dialog = { package = "cambium-dialog", version = ">=3.21.3", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 site-host = { package = "gemot-site-host", git = "https://github.com/merely-made/gemot.git", branch = "main" }
 mesh.workspace = true

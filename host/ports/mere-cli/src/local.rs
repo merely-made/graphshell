@@ -46,9 +46,10 @@ pub fn dataset(path: &Path) -> Result<IndexedDataset> {
         .and_then(|extension| extension.to_str())
         .and_then(RdfFormat::from_extension)
         .context("expected an RDF file extension such as .trig, .ttl, .nq or .jsonld")?;
-    let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
-    mere::formats::parse::parse(format, &bytes, None, mere::ContextCache::full())
-        .map_err(|error| anyhow::anyhow!("parse {}: {error}", path.display()))
+    let file = std::fs::File::open(path).with_context(|| format!("read {}", path.display()))?;
+    let options = mere::dataset::LoadOptions::default();
+    mere::load(format, file, None, mere::ContextCache::full(), options)
+        .with_context(|| format!("parse {}", path.display()))
 }
 
 /// Without a format, rows are JSON arrays of text and a graph is Turtle.
