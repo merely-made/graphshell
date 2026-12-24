@@ -16,7 +16,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 ### Design (`graphshell_docs/design/`)
 
 - [gloss_navigator_design](graphshell_docs/design/2026-06-07_gloss_navigator_design.md): the Navigator: one summary surface across scope and form factor; the swatch as a portable primitive with a variant library.
-- [graph_roster_and_frame_taxonomy](graphshell_docs/design/2026-06-07_graph_roster_and_frame_taxonomy.md): the graph roster and the surface and frame taxonomy. Section 9 carries what the archived pane UX brief deferred.
+- [graph_roster_and_frame_taxonomy](graphshell_docs/design/2026-06-07_graph_roster_and_frame_taxonomy.md): the graph roster and the surface and frame taxonomy. Section 2.1 describes named collections. Section 9 carries what the archived pane UX brief deferred.
 - [subgraph_derivation_from_selection](graphshell_docs/design/2026-06-13_subgraph_derivation_from_selection.md): select, reveal latent edges, read the shape, crystallize. The shape classifier is unbuilt.
 - [scope_model_reconciliation](graphshell_docs/design/2026-06-27_scope_model_reconciliation.md): decision record reconciling the scope and subgraph model: one Navigator, scoped.
 - [swatch_primitive_design](graphshell_docs/design/2026-06-27_swatch_primitive_design.md): the swatch as the fourth graph primitive: shared truth against per-instance curation, cells as edges, templates.

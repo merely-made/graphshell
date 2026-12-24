@@ -62,6 +62,23 @@ drives **two** things:
 So content type becomes a shared attribute the roster sorts by and the orrery
 shapes by — one source, two surfaces.
 
+### 2.1 Named collections (2026-12-24)
+
+A named collection is an ordinary page of the graph (`incipit::collections`,
+feature `graph`). Its address is `mere://collection/<id>`, its class facet
+(`chartulary.class`) is `graphshell.collection`, and its title is its name. A page
+is in a collection through the relation `containment.collection-member`, which runs
+from the collection to the page. So a page can be in several collections, and it
+stays in the graph when it is taken out of one. Nothing else is stored: a pack makes
+a collection with the same edits to the graph.
+
+A page that contains others through this relation counts as a collection without the
+class too, and is listed under its own title. A collection can hold other collections,
+never itself, not even by way of another.
+
+`CollectionIndex` keeps the list for one graph, sorted by name. After an edit it reads
+again only the pages whose links, title or class changed.
+
 ---
 
 ## 3. The surface / frame taxonomy
