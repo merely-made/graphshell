@@ -99,6 +99,8 @@ pub struct NativeReceipt {
     pub logs: Vec<String>,
 }
 
+const RESOURCE: &[u8] = b"capsule-library-instance";
+
 pub fn run(
     component: &[u8],
     entries: Vec<Entry>,
@@ -114,7 +116,7 @@ pub fn run(
             subject,
             &Cap::Power(name.into()),
             Mode::Write,
-            b"capsule-library-instance".to_vec(),
+            RESOURCE.to_vec(),
             0,
             None,
             0,
@@ -122,7 +124,9 @@ pub fn run(
         );
         let signed = SignedDelegationCertificate::issue(&local_owner, cert)?;
         grants.push(signed.certificate.id());
-        authority.adopt(signed);
+        authority
+            .adopt(signed, RESOURCE)
+            .map_err(|err| format!("local grant refused: {err:?}"))?;
     }
     let sink = Sink {
         authority,
