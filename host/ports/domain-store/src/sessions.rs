@@ -1,5 +1,5 @@
 use kernel::graph::{CapturedDelta, Graph};
-use mere_resident::domain_client::{ATTEMPTS, MOVED, Session, Versions};
+use mere_resident::domain_client::{ATTEMPTS, MOVED, Seen, Session, Versions};
 use pandect::SessionId;
 
 use crate::Attached;
@@ -7,6 +7,7 @@ use crate::Attached;
 pub type Edits = Box<dyn Fn(&Versions<Graph>) -> Result<Vec<CapturedDelta>, String> + Send>;
 
 pub trait SessionDomain: Send + Sync {
+    fn reached(&self) -> Result<Seen, String>;
     fn sessions(&self) -> Result<Vec<Session>, String>;
     fn session(&self, id: SessionId) -> Result<Option<Versions<Graph>>, String>;
     fn begin(&self, edits: Vec<CapturedDelta>) -> Result<(SessionId, Graph), String>;
@@ -20,6 +21,10 @@ fn copied(graph: &Graph) -> Result<Graph, String> {
 }
 
 impl SessionDomain for Attached {
+    fn reached(&self) -> Result<Seen, String> {
+        self.work(|client| Box::pin(client.reached()))
+    }
+
     fn sessions(&self) -> Result<Vec<Session>, String> {
         self.work(|client| Box::pin(client.listed()))
     }

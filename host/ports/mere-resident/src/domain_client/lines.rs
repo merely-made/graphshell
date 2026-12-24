@@ -101,8 +101,12 @@ impl<D: DomainDoor> DomainClient<D> {
     }
 
     pub async fn moved(&mut self, since: Option<Seen>) -> Result<bool, String> {
+        Ok(since != Some(self.reached().await?))
+    }
+
+    pub async fn reached(&mut self) -> Result<Seen, String> {
         let now = self.named(wire::MERE_GRAPH).await?.scene;
-        Ok(since != Some(Seen(now.epoch, now.revision)))
+        Ok(Seen(now.epoch, now.revision))
     }
 
     pub async fn discard(&mut self, lines: &[Line]) -> Result<(), String> {
