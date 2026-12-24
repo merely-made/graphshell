@@ -1,13 +1,11 @@
 //! Two listed devices of one person, paired and keyed, for lane tests.
 use super::listed_device::{ListedDevice, tests::custody_for};
 use super::personal_sync_host::{PersonalSyncHost, PersonalSyncHostConfig};
+use crate::test_custody::enroll_second;
 use crate::{resident_blobs::ResidentBlobCustody, reservoir_custody::ReservoirCustody};
-use castellan::custody::wallet::{load_persona_epoch_bridge, save_persona_epoch_bridge};
 use dramatis_resident::custody_host::ResidentCustody;
 use incipit_session::personal_sync::{SyncRoster, SyncSelection};
-use insigne::document::persona::PersonaDocument;
 use personae::{IdentityProvider, InMemoryProvider, PersonaId};
-use sporran::wallet_store::{load_persona_wallet, save_persona_wallet};
 use std::{net::Ipv4Addr, path::Path, sync::Arc, time::Duration};
 
 pub(crate) const GRAPH: [u8; 32] = [0x59; 32];
@@ -99,46 +97,19 @@ impl Stopped {
     }
 }
 
-/// One persona document, signed by the person, naming the devices of both.
-pub(super) fn list_both(identity: &InMemoryProvider, left: &str, right: &str) -> String {
-    let left = PersonaDocument::parse_signed(left).unwrap();
-    let right = PersonaDocument::parse_signed(right).unwrap();
-    let created = djinn_custodian::wallet::documents::system_clock(Some(
-        left.created().max(right.created()),
-    ))
-    .unwrap();
-    let mut listing = left.into_document();
-    for (tag, key) in right.document().devices() {
-        listing = listing.with_device(tag, *key).unwrap();
-    }
-    let merged = listing
-        .sign(&created, |bytes| {
-            Ok::<_, std::convert::Infallible>(identity.master_keypair().sign(bytes).to_bytes())
-        })
-        .unwrap();
-    serde_json::Value::Object(merged).to_string()
-}
-
 /// Starts both devices under `root/a` and `root/b`, with one persona document naming both.
 pub(crate) async fn pair(identity: &InMemoryProvider, root: &Path) -> (Device, Device) {
     let (a, b) = (root.join("a"), root.join("b"));
     let (left_custody, left_wallet) = custody_for(&a.join("custody"), identity);
     let (right_custody, right_wallet) = custody_for(&b.join("custody"), identity);
-    // Enrollment gives a person's second device the same persona wallet and epoch.
     let persona = PersonaId::for_master(&identity.master_public_key().to_bytes());
-    let epoch = load_persona_epoch_bridge(&left_wallet, persona).unwrap().unwrap();
-    save_persona_epoch_bridge(&right_wallet, &epoch).unwrap();
-    let wallet = load_persona_wallet(&left_wallet, persona).unwrap().unwrap();
-    save_persona_wallet(&right_wallet, &wallet).unwrap();
+    let person = [
+        (&left_custody, left_wallet.as_path()),
+        (&right_custody, right_wallet.as_path()),
+    ];
+    enroll_second(identity.master_keypair(), person, GRAPH).unwrap();
     let left = ListedDevice::open(left_custody.clone(), left_wallet.clone(), GRAPH).unwrap();
     let right = ListedDevice::open(right_custody.clone(), right_wallet.clone(), GRAPH).unwrap();
-    let merged = list_both(
-        identity,
-        &left.documents().unwrap().persona,
-        &right.documents().unwrap().persona,
-    );
-    left_custody.take_persona_document(&left_wallet, &merged).unwrap();
-    right_custody.take_persona_document(&right_wallet, &merged).unwrap();
 
     let left_keys = ReservoirCustody::new(left_custody.clone(), left_wallet, persona);
     let right_keys = ReservoirCustody::new(right_custody.clone(), right_wallet, persona);

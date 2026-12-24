@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -5,8 +6,12 @@ use castellan::authority::PersonaeHost;
 use castellan::custody::{IdentityVault, InMemoryStorage, Profile, os_kek, wallet};
 use dramatis::view::VaultProtectionView;
 use dramatis_resident::custody_host::ResidentCustody;
+use insigne::document::persona::PersonaDocument;
 use personae::carry::PersonaChainRoot;
 use personae::{Ed25519Keypair, PersonaId, ProfileId};
+use sporran::wallet_store::{load_persona_wallet, save_persona_wallet};
+
+use crate::sync::listed_device::ListedDevice;
 
 fn chain_root(seed: [u8; 32]) -> PersonaChainRoot {
     PersonaChainRoot(Ed25519Keypair::from_seed(seed).public_key().to_bytes())
@@ -32,6 +37,56 @@ pub fn in_memory(profile: &str, name: &str, seed: [u8; 32]) -> Arc<dyn ResidentC
         None,
         VaultProtectionView::Ephemeral,
     ))
+}
+
+fn told(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+/// One persona document, signed by the person, naming the devices of both.
+pub fn list_both(master: &Ed25519Keypair, left: &str, right: &str) -> Result<String, String> {
+    let left = PersonaDocument::parse_signed(left).map_err(told)?;
+    let right = PersonaDocument::parse_signed(right).map_err(told)?;
+    let latest = left.created().max(right.created());
+    let created = djinn_custodian::wallet::documents::system_clock(Some(latest));
+    let created = created.ok_or("the clock is behind the documents")?;
+    let mut listing = left.into_document();
+    for (tag, key) in right.document().devices() {
+        listing = listing.with_device(tag, *key).map_err(told)?;
+    }
+    let merged = listing
+        .sign(&created, |bytes| {
+            Ok::<_, Infallible>(master.sign(bytes).to_bytes())
+        })
+        .map_err(told)?;
+    Ok(serde_json::Value::Object(merged).to_string())
+}
+
+/// Gives a person's second device what enrollment does: their wallet, their epoch and one
+/// document naming both devices.
+pub fn enroll_second(
+    master: &Ed25519Keypair,
+    devices: [(&Arc<dyn ResidentCustody>, &Path); 2],
+    graph: [u8; 32],
+) -> Result<(), String> {
+    let persona = PersonaId::for_master(&master.public_key().to_bytes());
+    let [(_, first), (_, second)] = devices;
+    let epoch = wallet::load_persona_epoch_bridge(first, persona).map_err(told)?;
+    let epoch = epoch.ok_or("the first device has no epoch")?;
+    wallet::save_persona_epoch_bridge(second, &epoch).map_err(told)?;
+    let held = load_persona_wallet(first, persona).map_err(told)?;
+    let held = held.ok_or("the first device has no wallet")?;
+    save_persona_wallet(second, &held).map_err(told)?;
+    let listing = |(custody, wallet): (&Arc<dyn ResidentCustody>, &Path)| {
+        let listed = ListedDevice::open(custody.clone(), wallet.into(), graph).map_err(told)?;
+        listed.documents().map(|held| held.persona).map_err(told)
+    };
+    let both = list_both(master, &listing(devices[0])?, &listing(devices[1])?)?;
+    for (custody, wallet) in devices {
+        let taken = custody.take_persona_document(wallet, &both);
+        taken.map_err(told)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

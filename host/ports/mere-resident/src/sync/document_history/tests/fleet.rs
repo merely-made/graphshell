@@ -2,7 +2,8 @@
 use super::*;
 use crate::reservoir_custody::ReservoirCustody;
 use crate::sync::listed_device::{ListedDevice, tests::custody_for};
-use crate::sync::paired_devices::{GRAPH, list_both};
+use crate::sync::paired_devices::GRAPH;
+use crate::test_custody::list_both;
 use castellan::custody::wallet::{load_persona_epoch_bridge, save_persona_epoch_bridge};
 use personae::PersonaId;
 use serde::{Serialize, de::DeserializeOwned};
@@ -50,7 +51,7 @@ async fn connect(owner: bool, person: &InMemoryProvider, root: &Path) -> Device 
     let own = listed.documents().unwrap().persona;
     let listing = if owner {
         let other: String = receive().await;
-        let listing = list_both(person, &own, &other);
+        let listing = list_both(person.master_keypair(), &own, &other).unwrap();
         send("listing", &listing);
         listing
     } else {
