@@ -16,6 +16,8 @@ use super::paired::{leave_with_each, read_from};
 use super::*;
 use crate::sync::paired_devices::pair;
 
+mod browser;
+
 const PATIENCE: Duration = Duration::from_secs(40);
 
 fn clip(bytes: usize) -> (EditionChain, Arc<HeldContent>) {
