@@ -13,12 +13,11 @@ name = "fetch"
 path = "src/lib.rs"
 
 [features]
-default = ["actor", "smolweb", "persona-cookies", "flip", "engine-profiles"]
+default = ["actor", "smolweb", "persona-cookies", "engine-profiles"]
 actor = ["dep:armillary", "armillary/tokio", "tokio/macros"]
 smolweb = ["dep:errand"]
 persona-cookies = ["dep:eidetic", "dep:pandect", "dep:serde", "dep:serde_json", "dep:pollster"]
 engine-profiles = ["dep:pandect", "dep:serde"]
-flip = ["dep:inker"]
 https-blobs = ["dep:eidetic", "dep:ureq"]
 iroh-blobs = ["dep:eidetic", "dep:transport"]
 fleece-crawl = ["dep:gather", "gather/crawl"]
@@ -46,7 +45,6 @@ pandect = { workspace = true, optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "io-util", "sync"] }
 tracing.workspace = true
 url = "2"
-inker = { workspace = true, optional = true }
 zeroize = "1"
 
 [dev-dependencies]

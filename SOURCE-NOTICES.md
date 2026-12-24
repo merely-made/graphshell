@@ -895,7 +895,6 @@ SPDX-License-Identifier: MPL-2.0
 - `host/crates/system/fetch/src/actor_tests/shutdown.rs`
 - `host/crates/system/fetch/src/client_limits_tests.rs`
 - `host/crates/system/fetch/src/cookies.rs`
-- `host/crates/system/fetch/src/cookies_flip.rs`
 - `host/crates/system/fetch/src/cookies_persist.rs`
 - `host/crates/system/fetch/src/crawler.rs`
 - `host/crates/system/fetch/src/engine_profile.rs`

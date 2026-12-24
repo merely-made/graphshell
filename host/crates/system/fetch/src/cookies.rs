@@ -52,9 +52,3 @@ impl netfetcher::AltSvcStore for Forgetful {
 mod persist;
 #[cfg(feature = "persona-cookies")]
 pub use persist::*;
-
-#[cfg(feature = "flip")]
-#[path = "cookies_flip.rs"]
-mod flip;
-#[cfg(feature = "flip")]
-pub use flip::*;
