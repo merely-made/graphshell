@@ -1,4 +1,5 @@
-use std::sync::{Arc, LazyLock};
+use std::net::SocketAddr;
+use std::sync::{Arc, OnceLock};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -48,9 +49,20 @@ impl PageReads {
     }
 }
 
+static READS: OnceLock<PageReads> = OnceLock::new();
+
+/// Says where Micron pages come from. Only a call before the first read counts.
+pub fn use_reticulum(reticulum: Option<SocketAddr>) {
+    READS.get_or_init(|| {
+        PageReads::new(ReadPolicy {
+            reticulum,
+            ..ReadPolicy::default()
+        })
+    });
+}
+
 pub fn on_this_device() -> &'static PageReads {
-    static READS: LazyLock<PageReads> = LazyLock::new(|| PageReads::new(ReadPolicy::default()));
-    &READS
+    READS.get_or_init(|| PageReads::new(ReadPolicy::default()))
 }
 
 pub async fn answer<W: AsyncWrite + Unpin>(

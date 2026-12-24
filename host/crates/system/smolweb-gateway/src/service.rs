@@ -15,7 +15,7 @@ use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
 use crate::admission::{Admission, Limits};
-use crate::read::{ReadPolicy, read_encoded};
+use crate::read::{ReadPolicy, origin, read_encoded};
 
 const MAX_REQUEST_BYTES: usize = MAX_URL_BYTES * 2;
 const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
@@ -98,11 +98,7 @@ impl Gateway {
         let Ok(read_request) = ReadRequest::decode(&body.to_bytes()) else {
             return plain(StatusCode::BAD_REQUEST, "the request is not valid");
         };
-        let origin = url::Url::parse(&read_request.url)
-            .ok()
-            .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
-            .unwrap_or_default();
-        let Some(_permit) = self.admission.read(&origin) else {
+        let Some(_permit) = self.admission.read(&origin(&read_request.url)) else {
             return busy();
         };
         let encoded = read_encoded(

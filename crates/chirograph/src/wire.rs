@@ -9,6 +9,7 @@ pub enum WireError {
     Malformed(String),
     Value(String),
     Truncated(usize),
+    TooLarge(usize),
 }
 
 impl fmt::Display for WireError {
@@ -17,6 +18,7 @@ impl fmt::Display for WireError {
             Self::Malformed(e) => write!(f, "malformed CBOR item: {e}"),
             Self::Value(e) => write!(f, "unexpected CBOR value: {e}"),
             Self::Truncated(n) => write!(f, "the stream ended {n} bytes into an item"),
+            Self::TooLarge(most) => write!(f, "an item is larger than {most} bytes"),
         }
     }
 }
@@ -37,14 +39,30 @@ pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, WireError> {
         .map_err(|error| WireError::Value(error.to_string()))
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ItemAssembler {
     buffer: Vec<u8>,
     scanned: usize,
     owed: u64,
+    most: usize,
+}
+
+impl Default for ItemAssembler {
+    fn default() -> Self {
+        Self::limited(usize::MAX)
+    }
 }
 
 impl ItemAssembler {
+    pub fn limited(most: usize) -> Self {
+        Self {
+            buffer: Vec::new(),
+            scanned: 0,
+            owed: 0,
+            most,
+        }
+    }
+
     pub fn push(&mut self, bytes: &[u8]) {
         self.buffer.extend_from_slice(bytes);
     }
@@ -61,15 +79,28 @@ impl ItemAssembler {
             self.owed = 1;
         }
         while self.owed > 0 {
-            let Some((head, children)) = head(&self.buffer[self.scanned..])? else {
+            let left = self.most.saturating_sub(self.scanned);
+            let Some((head, children)) = head(&self.buffer[self.scanned..], left)
+                .map_err(|error| self.sized(error))?
+            else {
                 return Ok(None);
             };
             self.scanned += head;
-            self.owed = self.owed - 1 + children;
+            self.owed = (self.owed - 1)
+                .checked_add(children)
+                .filter(|owed| *owed <= self.most.saturating_sub(self.scanned) as u64)
+                .ok_or(WireError::TooLarge(self.most))?;
         }
         let item = self.buffer.drain(..self.scanned).collect();
         self.scanned = 0;
         Ok(Some(item))
+    }
+
+    fn sized(&self, error: WireError) -> WireError {
+        match error {
+            WireError::TooLarge(_) => WireError::TooLarge(self.most),
+            other => other,
+        }
     }
 
     pub fn finish(&self) -> Result<(), WireError> {
@@ -80,7 +111,7 @@ impl ItemAssembler {
     }
 }
 
-fn head(bytes: &[u8]) -> Result<Option<(usize, u64)>, WireError> {
+fn head(bytes: &[u8], left: usize) -> Result<Option<(usize, u64)>, WireError> {
     let Some(&first) = bytes.first() else {
         return Ok(None);
     };
@@ -108,13 +139,17 @@ fn head(bytes: &[u8]) -> Result<Option<(usize, u64)>, WireError> {
             .fold(0u64, |value, byte| (value << 8) | u64::from(*byte))
     };
     let head = 1 + width;
+    if head > left {
+        return Err(WireError::TooLarge(left));
+    }
     Ok(match major {
         0 | 1 | 7 => Some((head, 0)),
         2 | 3 => {
             let end = usize::try_from(argument)
                 .ok()
                 .and_then(|length| head.checked_add(length))
-                .ok_or_else(|| WireError::Malformed("a string longer than memory".into()))?;
+                .filter(|end| *end <= left)
+                .ok_or(WireError::TooLarge(left))?;
             (bytes.len() >= end).then_some((end, 0))
         },
         4 => Some((head, argument)),

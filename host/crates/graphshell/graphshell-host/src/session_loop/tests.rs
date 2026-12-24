@@ -315,3 +315,19 @@ async fn expiry_mid_session_stops_the_next_request() {
         SessionEnd::Lapsed(Lapse::Expired { at_ms: EXPIRY_MS })
     );
 }
+
+#[tokio::test]
+async fn a_request_that_declares_too_much_ends_the_session() {
+    let (mut peer, server) = tokio::io::duplex(1024);
+    let declared = LARGEST_REQUEST as u64 + 1;
+    let head = [&[0x5b_u8][..], &declared.to_be_bytes()].concat();
+    peer.write_all(&head).await.unwrap();
+    let mut session = admitted(server);
+    let mut resume = |_: &mut StubEndpoint, _: ResumeRequest| Err("no resume".to_string());
+    let (authority, ledger) = (authority(), RwLock::new(RevocationLedger::default()));
+    let mut endpoint = StubEndpoint;
+    let served =
+        serve_admitted_session(&mut session, &authority, &ledger, &mut endpoint, &mut resume, || NOW_MS);
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(5), served).await;
+    assert!(ended.expect("the session ends at once").is_err());
+}

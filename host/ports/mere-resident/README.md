@@ -688,6 +688,18 @@ waits.
 then never learn this device's address. Stopping or removing the site does not
 withdraw a release that holders already have.
 
+## Reading Micron pages in the browser
+
+With the IP address and port of a Reticulum TCP interface in
+`reticulum_address`, the extension can read NomadNet pages through Djinn, such as
+`<32 hexadecimal characters>:/page/index.mu`. There is no default, and without one
+these pages are refused. Djinn makes a new Reticulum identity for each read. It
+reads the setting when it starts.
+
+```json
+{ "reticulum_address": "127.0.0.1:4242" }
+```
+
 ## Reading Gemini pages for friends
 
 A friend whose browser has no Djinn can read Gemini pages through this one. In
