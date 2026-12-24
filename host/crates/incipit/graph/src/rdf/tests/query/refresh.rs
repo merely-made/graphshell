@@ -4,10 +4,14 @@ use crate::graph::apply::{
     GraphDelta, add_node, apply_graph_delta, assert_semantic_predicate_in_scope,
 };
 use crate::graph::capture::CapturedDelta;
-use crate::graph::{Graph, NodeKey, SemanticStatementSpec};
+use crate::graph::{Graph, NavigationTrigger, NodeKey, SemanticStatementSpec};
 use crate::rdf::touched_sources;
 use crate::types::{GraphScope, NodeProperty};
 use mere::dataset::Refresh;
+use mere::model::{
+    ClassificationScheme, ClassificationStatus, NodeClassification, PersistedResourceRecord,
+    RelationSelector, ResourceNode,
+};
 use mere::query::{IndexedDataset, View, sparql_on};
 
 struct Rng(u64);
@@ -148,6 +152,134 @@ fn edit(graph: &mut Graph, rng: &mut Rng, keys: &mut Vec<NodeKey>, held: &mut Ve
         },
         _ => {},
     }
+}
+
+fn wider_edit(graph: &mut Graph, rng: &mut Rng, keys: &mut Vec<NodeKey>, held: &mut Vec<String>) {
+    let (key, other) = (keys[rng.next(keys.len())], keys[rng.next(keys.len())]);
+    let scheme = ClassificationScheme::Custom("rdf:type".into());
+    let value = format!("https://v.test/Type{}", rng.next(3));
+    let delta = match rng.next(26) {
+        0 => GraphDelta::NavigateNode {
+            key,
+            url: format!("https://went.test/{}", rng.next(40)),
+        },
+        1 => GraphDelta::NodeHistoryBack { key },
+        2 => GraphDelta::NodeHistoryForward { key },
+        3 => GraphDelta::AppendTraversal {
+            from: key,
+            to: other,
+            trigger: NavigationTrigger::LinkClick,
+            timestamp_ms: Some(1_000),
+        },
+        4 => GraphDelta::RetractRelations {
+            from: key,
+            to: other,
+            selector: RelationSelector::Predicate(format!("https://v.test/p{}", rng.next(3))),
+        },
+        5 | 6 => GraphDelta::AddNodeClassification {
+            key,
+            classification: NodeClassification {
+                scheme,
+                value,
+                label: None,
+                confidence: 1.0,
+                provenance: Default::default(),
+                status: ClassificationStatus::Accepted,
+                primary: false,
+            },
+        },
+        7 => GraphDelta::RemoveNodeClassification { key, scheme, value },
+        8 => GraphDelta::SetNodeClassificationStatus {
+            key,
+            scheme,
+            value,
+            status: ClassificationStatus::Rejected,
+        },
+        9 => GraphDelta::BranchHistory {
+            child: key,
+            parent: other,
+        },
+        10 | 11 => {
+            let unseen = [rng.next(4), rng.next(4)].map(|at| {
+                let resource = ResourceNode::for_term(&format!("https://unseen.test/{at}"));
+                let record = PersistedResourceRecord {
+                    canonical_iri: resource.canonical_iri().to_owned(),
+                    facets: Vec::new(),
+                };
+                graph.set_resource_record(resource.id(), Some(record));
+                resource.id()
+            });
+            let spec = SemanticStatementSpec {
+                predicate: format!("https://v.test/p{}", rng.next(3)),
+                ..Default::default()
+            };
+            let _ = graph.try_assert_semantic_statement_by_resource_ids(unseen[0], unseen[1], spec);
+            return;
+        },
+        12 => {
+            let unseen = ResourceNode::for_term(&format!("https://unseen.test/{}", rng.next(4)));
+            graph.set_resource_record(unseen.id(), None);
+            return;
+        },
+        _ => return edit(graph, rng, keys, held),
+    };
+    apply_graph_delta(graph, delta);
+}
+
+#[test]
+fn a_dataset_follows_every_edit_by_what_the_graph_names() {
+    let (mut refreshed, mut pages, mut removed) = (0, 0, 0);
+    for seed in 1..=24_u64 {
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0xA24B_AED5));
+        let mut graph = Graph::new();
+        let mut keys: Vec<NodeKey> = (0..12)
+            .map(|i| {
+                let url = format!("https://n.test/{i}");
+                add_node(&mut graph, None, url, Default::default())
+            })
+            .collect();
+        let mut held = Vec::new();
+        let mut dataset = IndexedDataset::for_graph(&graph);
+        let mut read = graph.statements_key();
+        for step in 0..80 {
+            let before = keys.len();
+            for _ in 0..1 + rng.next(3) {
+                wider_edit(&mut graph, &mut rng, &mut keys, &mut held);
+            }
+            removed += usize::from(keys.len() < before);
+            let touched = graph.sources_since(read).expect("each edit has a name");
+            pages += touched.len();
+            let done = dataset.refresh(&graph, &touched);
+            assert_ne!(done, Refresh::Rebuilt, "seed {seed} step {step}");
+            refreshed += usize::from(done == Refresh::Incremental);
+            read = graph.statements_key();
+            if let Err(difference) = dataset.verify_against_fresh(&graph) {
+                panic!("seed {seed} step {step}: {difference}; touched {touched:?}");
+            }
+        }
+    }
+    println!("{refreshed} refreshes read {pages} pages; {removed} followed a removal");
+    assert!(refreshed > 1_000 && pages < 8 * refreshed && removed > 20);
+}
+
+#[test]
+fn a_page_that_takes_the_place_of_a_removed_one_does_not_hide_it() {
+    let mut graph = Graph::new();
+    let page = |graph: &mut Graph, name: &str| {
+        let url = format!("https://n.test/{name}");
+        add_node(graph, None, url, Default::default())
+    };
+    let first = page(&mut graph, "first");
+    let old = graph.get_node(first).unwrap().id;
+    let mut dataset = IndexedDataset::for_graph(&graph);
+    let read = graph.statements_key();
+    apply_graph_delta(&mut graph, GraphDelta::RemoveNode { key: first });
+    let second = page(&mut graph, "second");
+    assert_eq!(first, second, "the key is used again");
+    let touched = graph.sources_since(read).unwrap();
+    assert!(touched.contains(&mere::ProjectionSource::Node(old)));
+    assert_eq!(dataset.refresh(&graph, &touched), Refresh::Incremental);
+    dataset.verify_against_fresh(&graph).unwrap();
 }
 
 #[test]

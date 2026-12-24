@@ -622,6 +622,7 @@ SPDX-License-Identifier: MPL-2.0
 - `host/crates/incipit/graph/src/rdf/apply.rs`
 - `host/crates/incipit/graph/src/rdf/exact.rs`
 - `host/crates/incipit/graph/src/rdf/refresh.rs`
+- `host/crates/incipit/graph/src/rdf/since.rs`
 - `host/crates/incipit/graph/src/rdf/tests/ingest.rs`
 - `host/crates/incipit/graph/src/rdf/tests/ingest/identity.rs`
 - `host/crates/incipit/graph/src/rdf/tests/ingest/metadata.rs`
