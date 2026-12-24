@@ -1,9 +1,11 @@
 # Wasm components: use what the component model gives us
 
-**Status: in progress, 2026-12-21.** W1 to W5 landed. W6, W7, W9 and W10
-now include a [native WASI command host and retained pane](../../../host/crates/script/wasi-host/README.md).
-Turnstone registration, project and mod integration, HTTP execution,
-browser execution and broader conformance remain open.
+**Status: in progress, 2026-12-23.** W1 to W5 landed. W6, W7, W9 and W10
+now include a [native host and retained pane](../../../host/crates/script/wasi-host/README.md)
+for WASI commands, with network grants and HTTP services, and a
+[driver for the upstream suites](../../../host/crates/script/wasm-tests/README.md).
+Turnstone registration, project and mod integration, HTTP middleware,
+browser execution and the application rows of W10 remain open.
 How a component is named, and how a change is traced to it, is in the
 [script identity plan](2026-12-22_script_identity_plan.md).
 
@@ -460,6 +462,31 @@ not just two ports that share the same bug. Keep captures local.
 
 ## Findings
 
+- 2026-12-23: WASI 0.3.2 has neither maps nor annotated imports in its WIT,
+  so W7 needs no test of them yet. The component model's own tests of both
+  are gated, and Wasmtime 51 keeps those features off.
+- 2026-12-23: `guest-sandbox` put no limit on host handles. A guest with a
+  directory or a network grant could have used up the file descriptors of
+  the whole host process. `Budget::handles`, 256, now caps its resource
+  table, and `wasi-host` allows as many open HTTP requests.
+- 2026-12-23: An HTTP grant is a whole origin. A `document-host` grant names
+  a host and covers every scheme and port on it, which on this machine is
+  every local server. The two are not joined yet.
+- 2026-12-23: Neither generation of `wasi:http` follows a redirect. The
+  guest gets the 3xx answer, so each hop is a request that meets the same
+  check. `wasmtime-wasi-http` trusts the Mozilla roots it bundles instead of
+  the machine's store, and reports `http` as the scheme of every request a
+  service receives.
+- 2026-12-23: One component may export a command and a service. All fourteen
+  upstream cases for the service world do. `Artifact::roles` lists every
+  entry, `as_command` and `as_service` choose one, and the choice is part of
+  a binding.
+- 2026-12-23: Eleven of the upstream socket cases need IPv6 and pass on a
+  machine that has it. The two WASI 0.3 cases that fail here fail on stock
+  Wasmtime 51.0.2 too: one sends a request without a path, the other puts a
+  user name in the address. Four AssemblyScript cases for Preview 1 pass on
+  stock Wasmtime, which runs such modules directly, and fail through its
+  official adapter, which we use.
 - 2026-12-21: The previous output pipe cloned the entire capture on each
   read. `wasi-host/src/output.rs` now copies only the requested bytes per
   stream from a bounded capture. A fast view cannot consume a slow view's
@@ -648,3 +675,24 @@ not just two ports that share the same bug. Keep captures local.
   `tests/controls.rs` drives inspection, saving, last close, reattachment
   and live stdin through the controls. `tests/native_window.rs` exercises
   presentation and readback. This is separate from Turnstone and web delivery.
+- 2026-12-23: W7, network. `wasi-host` links sockets, name lookup and HTTP
+  for 0.2 and 0.3 and refuses each call that no grant covers. Calling out,
+  answering, datagrams and HTTP requests are separate grants, and a host
+  name reaches only the addresses the run's own lookup found. HTTP services
+  answer requests that the host hands them, each from an instance of its
+  own, and nothing listens on a socket. The command line and the pane take
+  and show the grants. Every rule was broken on purpose once, and a test
+  failed each time. Open: middleware with its next handler, one origin check
+  shared with `document-host`, and an offline switch.
+- 2026-12-23: W10, upstream suites. `graphshell-wasm-tests` records each
+  suite's revision and files, the claims and the known results, and runs
+  every case in a process of its own. Passing: all 260 core language files,
+  42 of 81 component files, 53 of 55 WASI 0.3 programs and 68 of 72
+  Preview 1 programs. Of the component files 32 need features Wasmtime 51
+  keeps off, and the 7 failures are the files the suite itself lists as not
+  yet working on Wasmtime. The 2 WASI 0.3 failures are the same on stock
+  Wasmtime 51.0.2. The 4 Preview 1 failures come from the official adapter.
+  Wasmtime's interpreter gives the same results, except that one component
+  file needs shared memories, which it lacks. Open: a service that calls a
+  missing next handler, a reply sent to the wrong mount, and the
+  application rows.

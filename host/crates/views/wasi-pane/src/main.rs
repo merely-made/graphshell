@@ -8,7 +8,7 @@ use graphshell_wasi_pane::{
     Binding, Budget, ClosePolicy, Hash, Workspace,
     desktop::{hooks, init, window},
 };
-use wasi_host::{WATCHDOG_TICK, options};
+use wasi_host::options;
 
 const HELP: &str = "graphshell-wasi-pane [window options] FILE [inputs] [-- arguments...]
 
@@ -20,7 +20,7 @@ The window inspects FILE without starting the guest. Run is explicit.
   --save-to PATH     enable Save binding; writes a new comparison key file
   --launch KEY       explicitly start a saved binding after fresh checks
 
-Inputs after FILE: --stdin FILE|-   --env KEY=VALUE   --ro NAME=DIR   --rw NAME=DIR";
+Inputs:";
 
 fn start() -> Result<(), Box<dyn Error>> {
     let mut args = env::args().skip(1);
@@ -30,13 +30,10 @@ fn start() -> Result<(), Box<dyn Error>> {
     let mut save_to = None;
     let mut budget = Budget::interactive();
     let file = loop {
-        let Some(arg) = args.next() else {
-            println!("{HELP}");
-            return Ok(());
-        };
+        let arg = args.next().unwrap_or_else(|| "--help".into());
         match arg.as_str() {
             "-h" | "--help" => {
-                println!("{HELP}");
+                println!("{HELP}\n{}", options::HELP);
                 return Ok(());
             },
             "--live" => live = true,
@@ -48,21 +45,16 @@ fn start() -> Result<(), Box<dyn Error>> {
                     _ => return Err("expected --last-close ask, stop or keep".into()),
                 };
             },
-            "--timeout-ms" => {
-                let ms = args.next().ok_or("missing milliseconds")?.parse::<u64>()?;
-                let ticks = u128::from(ms).div_ceil(WATCHDOG_TICK.as_millis());
-                if ticks == 0 || ticks > u128::from(u32::MAX) {
-                    return Err("duration outside supported range".into());
-                }
-                budget.epoch_deadline_ticks = u64::try_from(ticks)?;
-            },
+            "--timeout-ms" => options::timeout(args.next().as_deref(), &mut budget)?,
             "--save-to" => save_to = Some(PathBuf::from(args.next().ok_or("missing destination")?)),
             "--launch" => {
                 key = Some(Binding(Hash::parse(
                     &args.next().ok_or("missing key")?,
                 )?));
             },
-            _ if arg.starts_with('-') => return Err(HELP.into()),
+            _ if arg.starts_with('-') => {
+                return Err(format!("{HELP}\n{}", options::HELP).into());
+            },
             _ => break arg,
         }
     };

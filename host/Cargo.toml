@@ -29,6 +29,7 @@ members = [
     "crates/script/mod-targets",
     "crates/script/wasi-artifact",
     "crates/script/wasi-host",
+    "crates/script/wasm-tests",
     "crates/system/djinn-testkit",
     "crates/system/fetch",
     "crates/system/fetch/ipfs",

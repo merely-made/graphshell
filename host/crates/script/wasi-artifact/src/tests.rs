@@ -152,6 +152,32 @@ fn dual_version_commands_are_unambiguous_but_other_combinations_are_not() {
 }
 
 #[test]
+fn an_ambiguous_component_is_entered_only_as_selected() {
+    let exporting = |names: &[&str]| {
+        let exports: String = names
+            .iter()
+            .map(|name| format!(r#"(export "wasi:{name}" (instance $i))"#))
+            .collect();
+        Artifact::inspect(&parse(&format!("(component (instance $i) {exports})"))).unwrap()
+    };
+    let names = ["cli/run@0.2.0", "cli/run@0.3.2", "http/handler@0.3.2"];
+    let artifact = exporting(&names);
+    assert_eq!(artifact.role(), Role::Other);
+    assert_eq!(artifact.roles(), [Role::Command03, Role::Service03]);
+    let (command, service) = (artifact.clone().as_command(), artifact.clone().as_service());
+    assert_eq!(command.role(), Role::Command03);
+    assert_eq!(service.role(), Role::Service03);
+    assert_eq!(command.bytes(), service.bytes());
+    assert_ne!(command.identity(), service.identity());
+    assert_eq!(service.identity_under(HashFn::Blake3).role, Role::Service03);
+
+    let command = exporting(&names[..2]);
+    assert_eq!(command.as_service().role(), Role::Command03);
+    let two = exporting(&["http/incoming-handler@0.2.0", "http/handler@0.3.0"]);
+    assert_eq!(two.as_service().role(), Role::Other);
+}
+
+#[test]
 fn nested_contracts_do_not_become_the_outer_world() {
     let bytes = parse(
         r#"(component

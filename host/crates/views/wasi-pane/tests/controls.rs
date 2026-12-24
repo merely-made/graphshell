@@ -3,9 +3,14 @@
 use cambium_genet_winit_host::Harness;
 use graphshell_wasi_pane::{Budget, Element, Exit, Inputs, Pane, Workspace, desktop};
 use std::cell::Cell;
+use std::io::{Read as _, Write as _};
+use std::net::TcpListener;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use taproot::Selector;
+use wasi_host::{Network, Sockets};
 
 type Window = Harness<Pane, desktop::Logic, Element>;
 
@@ -76,6 +81,77 @@ fn inspecting_saving_and_resizing_use_the_real_controls_without_running() {
     click(&mut h, "New run");
     wait_for(&mut h, |s| !s.busy());
     assert_ne!(h.state().run_id(), Some(id));
+}
+
+fn shows(host: &Window, text: &str) -> bool {
+    host.with_surfaces(|surfaces| taproot::text_present(surfaces, text))
+}
+
+#[test]
+fn a_call_is_made_once_for_each_run_however_often_it_is_viewed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("command.wasm");
+    let built = std::process::Command::new("rustc")
+        .args(["--edition=2021", "--target", "wasm32-wasip2", "-O"])
+        .arg("../../script/wasi-host/tests/guests/command.rs")
+        .arg("-o")
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(built.success(), "install the wasm32-wasip2 rust-std target");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = listener.local_addr().unwrap().to_string();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    std::thread::spawn(move || {
+        for mut caller in listener.incoming().flatten() {
+            caller.read_exact(&mut [0; 4]).unwrap();
+            counted.fetch_add(1, Ordering::SeqCst);
+            caller.write_all(b"pong").unwrap();
+        }
+    });
+
+    let mut budget = Budget::interactive();
+    budget.epoch_deadline_ticks = 6000;
+    let host = Workspace::new(budget, |_, _| true, |_| true);
+    let inputs = Inputs {
+        args: vec!["command".into(), "call".into(), to.clone()],
+        network: Network {
+            tcp: Sockets {
+                remote: vec![to.parse().unwrap()],
+                ..Sockets::default()
+            },
+            ..Network::default()
+        },
+        ..Inputs::default()
+    };
+    let mut h = window(host.open(path, inputs));
+    wait_for(&mut h, |s| !s.busy());
+    assert!(shows(&h, &format!("TCP calls to {to}")));
+    click(&mut h, "Show interfaces");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    click(&mut h, "Run");
+    wait_for(&mut h, |s| s.exit().is_some());
+    assert_eq!(h.state().exit(), Some(&Exit::Code(0)));
+    let id = h.state().run_id().unwrap();
+    let mut twin = window(host.attach(id).unwrap());
+    wait_for(&mut twin, |s| s.exit().is_some());
+    h.layout_at(420., 600.);
+    click(&mut h, "Close view");
+    click(&mut h, "Reattach to run");
+    wait_for(&mut h, |s| s.exit().is_some());
+    for view in [&h, &twin] {
+        assert_eq!(view.state().run_id(), Some(id));
+        assert_eq!(view.state().stdout().0, b"pong");
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    click(&mut h, "New run");
+    wait_for(&mut h, |s| s.exit().is_some() && s.run_id() != Some(id));
+    assert_eq!(h.state().exit(), Some(&Exit::Code(0)));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(twin.state().run_id(), Some(id));
 }
 
 #[test]

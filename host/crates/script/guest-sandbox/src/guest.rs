@@ -25,6 +25,14 @@ impl<T> Guest<T> {
     pub(crate) fn tick_clock(&mut self) -> &mut TickClock {
         &mut self.clock
     }
+
+    pub fn parts(&mut self) -> (&mut T, WasiCtxView<'_>) {
+        let wasi = WasiCtxView {
+            ctx: &mut self.wasi,
+            table: &mut self.table,
+        };
+        (&mut self.data, wasi)
+    }
 }
 
 impl<T: Send> WasiView for Guest<T> {
@@ -85,12 +93,14 @@ impl<T: Send + 'static> GuestStore<T> {
         data: T,
     ) -> wasmtime::Result<Self> {
         let clock = TickClock::default();
+        let mut table = ResourceTable::new();
+        table.set_max_capacity(budget.handles);
         let guest = Guest {
             data,
             logs: Vec::new(),
             granted,
             wasi: context(floor, &clock, SEED),
-            table: ResourceTable::new(),
+            table,
             clock,
             limiter: Limiter::new(budget),
             budget,

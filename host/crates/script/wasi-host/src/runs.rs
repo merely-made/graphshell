@@ -10,6 +10,8 @@ use tokio::io::{AsyncWrite, DuplexStream};
 use tokio::sync::watch;
 
 use crate::output::{Cursor, Pipes};
+use crate::program::Program;
+use crate::requests::Serving;
 use crate::{Binding, Budget, Command, Exit, Identity, Inputs};
 
 // Process-local live identities. Do not serialize these as launch instructions.
@@ -48,19 +50,52 @@ pub struct Snapshot {
     pub at_capacity: bool,
 }
 
-struct Run {
+pub(crate) struct Run {
     identity: Identity,
     views: BTreeMap<ViewId, Cursor>,
     stop: watch::Sender<bool>,
     stdin: Option<DuplexStream>,
     writer: Option<ViewId>,
-    pipes: Pipes,
+    pub pipes: Pipes,
     worker: Option<JoinHandle<Exit>>,
+    pub serving: Option<Serving>,
     exit: Option<Exit>,
 }
 
 impl Run {
+    pub fn new(identity: Identity, pipes: Pipes) -> Self {
+        Self {
+            identity,
+            views: BTreeMap::new(),
+            stop: watch::channel(false).0,
+            stdin: None,
+            writer: None,
+            pipes,
+            worker: None,
+            serving: None,
+            exit: None,
+        }
+    }
+
+    pub fn stopping(&self) -> bool {
+        *self.stop.borrow()
+    }
+
+    fn halt(&self) -> bool {
+        if let Some(serving) = &self.serving {
+            serving.halt();
+        }
+        !self.stop.send_replace(true)
+    }
+
     fn collect(&mut self, block: bool) {
+        let stopping = self.stopping();
+        if let Some(serving) = &mut self.serving {
+            let idle = serving.collect(block && stopping);
+            if stopping && idle {
+                self.exit.get_or_insert(Exit::Cancelled);
+            }
+        }
         if (block || self.worker.as_ref().is_some_and(JoinHandle::is_finished))
             && let Some(worker) = self.worker.take()
         {
@@ -82,13 +117,13 @@ impl Run {
 
     fn input_open(&mut self, view: ViewId) -> bool {
         self.collect(false);
-        self.views.contains_key(&view) && self.stdin.is_some() && !*self.stop.borrow()
+        self.views.contains_key(&view) && self.stdin.is_some() && !self.stopping()
     }
 }
 
 impl Drop for Run {
     fn drop(&mut self) {
-        self.stop.send_replace(true);
+        self.halt();
     }
 }
 
@@ -97,10 +132,35 @@ impl Drop for Run {
 /// to resident jobs.
 #[derive(Default)]
 pub struct RunBook {
-    runs: BTreeMap<RunId, Run>,
+    pub(crate) runs: BTreeMap<RunId, Run>,
 }
 
 impl RunBook {
+    pub(crate) fn admit(
+        program: &Program,
+        binding: Binding,
+        inputs: &Inputs,
+        budget: Budget,
+        authorize: impl FnOnce(&Identity, &Inputs) -> bool,
+    ) -> Result<()> {
+        if !program.is_bound_by(binding, inputs) {
+            wasmtime::bail!("component, adapter or inputs changed; inspect again");
+        }
+        if !authorize(program.identity(), inputs) {
+            wasmtime::bail!("launch denied by the host");
+        }
+        if budget.transfer_bytes == 0 || inputs.stdin.len() > budget.transfer_bytes {
+            wasmtime::bail!("input exceeds the transfer budget");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn insert(&mut self, run: Run) -> RunId {
+        let id = RunId(NEXT.fetch_add(1, Ordering::Relaxed));
+        self.runs.insert(id, run);
+        id
+    }
+
     /// Dispatch the already checked bytes on their own worker. The authority
     /// callback must check the supplied resources against current host grants
     /// (also for a saved binding). Neither an artifact nor its key grants access.
@@ -115,49 +175,25 @@ impl RunBook {
         budget: Budget,
         authorize: impl FnOnce(&Identity, &Inputs) -> bool,
     ) -> Result<RunId> {
-        let identity = command.identity().clone();
-        if !command.is_bound_by(binding, &inputs) {
-            wasmtime::bail!("component, adapter or inputs changed; inspect again");
-        }
-        if !authorize(&identity, &inputs) {
-            wasmtime::bail!("launch denied by the host");
-        }
-        if budget.transfer_bytes == 0 || inputs.stdin.len() > budget.transfer_bytes {
-            wasmtime::bail!("input exceeds the transfer budget");
-        }
+        Self::admit(&command.program, binding, &inputs, budget, authorize)?;
         if inputs.live_stdin && !inputs.stdin.is_empty() {
             wasmtime::bail!("choose live or buffered stdin");
         }
-        let id = RunId(NEXT.fetch_add(1, Ordering::Relaxed));
-        let (stop, signal) = watch::channel(false);
         let limit = budget.transfer_bytes;
-        let pipes = Pipes::new(limit);
-        let io = pipes.clone();
-        let (stdin, reader) = if inputs.live_stdin {
+        let mut run = Run::new(command.identity().clone(), Pipes::new(limit));
+        let signal = run.stop.subscribe();
+        let io = run.pipes.clone();
+        let reader = inputs.live_stdin.then(|| {
             let (write, read) = tokio::io::duplex(limit);
-            (Some(write), Some(read))
-        } else {
-            (None, None)
-        };
-        let worker = Builder::new().name("wasi-command".into()).spawn(move || {
+            run.stdin = Some(write);
+            read
+        });
+        run.worker = Some(Builder::new().name("wasi-command".into()).spawn(move || {
             command
                 .execute(inputs, budget, &io, reader, signal)
                 .unwrap_or_else(|e| Exit::Failed(format!("{e:#}")))
-        })?;
-        self.runs.insert(
-            id,
-            Run {
-                identity,
-                views: BTreeMap::new(),
-                stop,
-                stdin,
-                writer: None,
-                pipes,
-                worker: Some(worker),
-                exit: None,
-            },
-        );
-        Ok(id)
+        })?);
+        Ok(self.insert(run))
     }
 
     /// Runs remain discoverable even with zero attached panes.
@@ -193,11 +229,11 @@ impl RunBook {
         }
         run.collect(false);
         let mut result = Close::Closed;
-        if run.views.len() == 1 && run.exit.is_none() && !*run.stop.borrow() {
+        if run.views.len() == 1 && run.exit.is_none() && !run.stopping() {
             match policy {
                 ClosePolicy::Ask => return Some(Close::Choose),
                 ClosePolicy::Stop => {
-                    run.stop.send_replace(true);
+                    run.halt();
                     result = Close::StopRequested;
                 },
                 ClosePolicy::KeepLocal => {},
@@ -237,7 +273,7 @@ impl RunBook {
         let run = self
             .runs
             .get_mut(&view.run)
-            .filter(|run| run.writer == Some(view) && !*run.stop.borrow())
+            .filter(|run| run.writer == Some(view) && !run.stopping())
             .ok_or(io::ErrorKind::PermissionDenied)?;
         let pipe = run.stdin.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
         match Pin::new(pipe).poll_write(&mut Context::from_waker(Waker::noop()), bytes) {
@@ -291,10 +327,11 @@ impl RunBook {
             return false;
         };
         run.collect(false);
-        run.exit.is_none() && !run.stop.send_replace(true)
+        run.exit.is_none() && run.halt()
     }
 
-    /// Join a workflow command outside the UI thread.
+    /// Join a workflow command outside the UI thread. A service ends only
+    /// once it has been stopped.
     pub fn wait(&mut self, id: RunId) -> Option<Snapshot> {
         self.runs.get_mut(&id).map(|run| run.snapshot(true))
     }
