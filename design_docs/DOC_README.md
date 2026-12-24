@@ -82,6 +82,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [Dynamics grammar brief](graphshell_docs/research/2026-10-02_dynamics_grammar_brief.md): brief, 2026-10-02; the dynamics grammar.
 - [arrangement_and_dynamics_brief](graphshell_docs/research/2026-10-03_arrangement_and_dynamics_brief.md): **forks A1 to A8 wait for Mark**; how arrangements and physics meet.
 - [scene_composition_brief](graphshell_docs/research/2026-11-14_scene_composition_brief.md): **F1 to F12 answered**; the ten projections of linked data and a scene as slots.
+- [Graphshell audited code: keepers and cruft](<Graphshell audited code keepers and cruft.md>): audit, 2026-12-20; which flagged code to wire up, keep, merge or delete. **Its calls wait for Mark.**
 
 ### Technical architecture (`graphshell_docs/technical_architecture/`)
 
