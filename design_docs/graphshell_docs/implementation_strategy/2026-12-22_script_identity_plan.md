@@ -1,7 +1,7 @@
 # Script identity: a checksum names what ran
 
-**Status: in progress, 2026-12-23.** S1, S2 and S3 landed. S4 is being
-built.
+**Status: landed, 2026-12-23.** S1 to S4 landed. What is still open is under
+Findings.
 
 One identity for everything a person lets in that can act: Lua scripts,
 command packs and Wasm components, in Graphshell, Turnstone and Knot. The
@@ -247,6 +247,16 @@ before, after and now, which the app does not have after a restart.
 - 2026-12-23: an update to a script writes its admission record at once and its
   node when the session is saved. A crash between the two leaves the script
   refused until it is installed again.
+- 2026-12-23: a person's tags on a page live on the content the page shows, and
+  not on the page itself. An undo that compared only the page removed one the
+  person had tagged. It now compares those tags too, and leaves a kept page whole.
+- 2026-12-23: a relationship the person adds between two pieces of content, other
+  than a tag, does not keep a page a script added. The page goes to the recycle
+  bin and can be recovered.
+- 2026-12-23: runs saved before S4 carry no undo, so they are listed with
+  their changes and without the button.
+- 2026-12-23: the S4 tests use a script and a pack. A component takes the same
+  path as a script and was not run on its own.
 
 ## Progress
 
@@ -265,3 +275,9 @@ before, after and now, which the app does not have after a restart.
   Eidetic's signed pack file. The pack controls in Turnstone and Knot show the
   author and version, a waiting update and its reason, "Go back", and the
   setting.
+- 2026-12-23: S4 finished. Turnstone's Settings has one list of scripts,
+  components and packs, with Pause, Undo its changes, Go back and Remove. Knot's
+  pack list has Pause and Remove. The saved undo is `KeptUndo` in
+  `incipit-graph`. The page was drawn from the real Settings pane with test
+  scripts. Installing a script in the whole app needs an unlocked identity, so
+  that was not run.
