@@ -53,6 +53,8 @@ pub mod reservoir_custody;
 mod reservoir_migration;
 pub mod session_workers;
 pub mod supervisor;
+#[cfg(feature = "test-fixtures")]
+pub mod test_custody;
 pub mod resident_site;
 #[cfg(feature = "moot-site")]
 pub mod moot_site;
