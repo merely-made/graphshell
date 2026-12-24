@@ -47,6 +47,8 @@ pub mod invitation;
 pub mod lifecycle;
 #[cfg(feature = "link-inspection")]
 pub mod link_inspection;
+#[cfg(feature = "page-markup")]
+pub mod page_markup;
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub mod wire;
 #[cfg(feature = "board")]
