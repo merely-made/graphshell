@@ -36,6 +36,7 @@ members = [
     "crates/system/settings-wit",
     "crates/system/release-gateway",
     "crates/system/smolweb-gateway",
+    "crates/system/friend-reads",
     "ports/mere-cli",
     "ports/mere-resident",
     "ports/mere-panel",

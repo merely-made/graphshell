@@ -14,8 +14,8 @@ use std::sync::Arc;
 pub(crate) struct OwnerIdentity {
     custody: Arc<dyn ResidentCustody>,
     wallet: std::path::PathBuf,
-    scope_id: uuid::Uuid,
-    terms: coop::InvitationTerms,
+    label: &'static str,
+    permitted: CapabilityScope,
     allow_edit: bool,
     master: Ed25519PublicKey,
     epoch: Option<CustodyEpoch>,
@@ -38,11 +38,33 @@ impl OwnerIdentity {
         Self::scoped(custody, wallet, mere, crate::remote_search::TERMS, false)
     }
 
+    /// Signs a friend's permission to read pages through the computer with this key.
+    pub(crate) fn for_reading(
+        custody: Arc<dyn ResidentCustody>,
+        wallet: std::path::PathBuf,
+        computer: &[u8; 32],
+    ) -> Result<Self, String> {
+        let owner = custody.master_public_key().to_bytes();
+        let scope = friend_reads::scope(&owner, computer);
+        Self::permitting(custody, wallet, crate::friend_reading::LABEL, scope, false)
+    }
+
     fn scoped(
         custody: Arc<dyn ResidentCustody>,
         wallet: std::path::PathBuf,
         scope_id: uuid::Uuid,
         terms: coop::InvitationTerms,
+        allow_edit: bool,
+    ) -> Result<Self, String> {
+        let permitted = terms.scope(custody.master_public_key().to_bytes(), scope_id);
+        Self::permitting(custody, wallet, terms.label, permitted, allow_edit)
+    }
+
+    fn permitting(
+        custody: Arc<dyn ResidentCustody>,
+        wallet: std::path::PathBuf,
+        label: &'static str,
+        permitted: CapabilityScope,
         allow_edit: bool,
     ) -> Result<Self, String> {
         let epoch = custody
@@ -52,8 +74,8 @@ impl OwnerIdentity {
         let identity = Self {
             custody,
             wallet,
-            scope_id,
-            terms,
+            label,
+            permitted,
             allow_edit,
             master,
             epoch,
@@ -78,7 +100,7 @@ impl OwnerIdentity {
         scope: &CapabilityScope,
         message: &[u8],
     ) -> Result<(DerivedKeyAttestation, Vec<u8>), String> {
-        let mut permitted = self.terms.scope(self.master.to_bytes(), self.scope_id);
+        let mut permitted = self.permitted.clone();
         if self.allow_edit && scope.actions.contains("edit") {
             permitted.actions.insert("edit".into());
         }
@@ -92,7 +114,7 @@ impl OwnerIdentity {
             .map_err(|error| format!("invitation signing key: {error:?}"))?;
         let (public_key, signature) = self
             .custody
-            .sign_delegation(self.terms.domain, &salt, message)
+            .sign_delegation(&scope.domain, &salt, message)
             .map_err(|error| format!("co-op signature: {error:?}"))?;
         let checked = attestation
             .check(&salt)
@@ -107,7 +129,7 @@ impl OwnerIdentity {
     }
 
     fn party_for(&self, label: &str) -> Result<ResidentParty, String> {
-        if label != self.terms.label {
+        if label != self.label {
             return Err("not this invitation's label".into());
         }
         if !self.current() {

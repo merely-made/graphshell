@@ -1038,6 +1038,8 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     #[cfg(feature = "personal-sync")]
     let coop_relays = owner.coop_relays()?;
     #[cfg(feature = "personal-sync")]
+    let friend_reading = owner.friend_reading;
+    #[cfg(feature = "personal-sync")]
     let retained_persona = owner.content.retained_persona;
     #[cfg(feature = "personal-sync")]
     if let Some(persona) = owner.content.retained_persona {
@@ -1288,7 +1290,11 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                 tracing::warn!(%reason, "remote search did not start");
             }
             let reader = resident.reservoir().reservoir().map(|r| r.weak_reader());
-            let panel = owner_window::opener(routes.clone(), move || (reader.as_ref()?)(), open_full, remote_search);
+            let friends = mere_resident::friend_reading::FriendReading::new(personae.clone(), &data_root, coop_relays.clone(), friend_reading, mere_resident::door::page_reads::on_this_device());
+            if let Err(reason) = friends.resume().await {
+                tracing::warn!(%reason, "reading pages for friends did not start");
+            }
+            let panel = owner_window::opener(routes.clone(), move || (reader.as_ref()?)(), open_full, remote_search, friends);
             let route = catalog
                 .update(|catalog| {
                     ResidentControlEndpoint::register_with_panel(

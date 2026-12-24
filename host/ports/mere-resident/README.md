@@ -647,6 +647,29 @@ waits.
 then never learn this device's address. Stopping or removing the site does not
 withdraw a release that holders already have.
 
+## Reading Gemini pages for friends
+
+A friend whose browser has no Djinn can read Gemini pages through this one. In
+the Mere window, open **Reading for friends**, turn it on, and answer the
+request file the friend sends with a permission file. It is a Dramatis
+certificate for one action, `fetch` on `/gemini`, held by that browser's key and
+good on this computer until its end date. Withdrawing it there stops the next
+read. This computer sees which pages are read, and the sites see its address.
+
+Browsers reach Djinn only through a relay, so at least one is needed in
+`coop_relay_urls`. This lane opens no direct connection. The limits are the
+owner's, and these are the defaults:
+
+```json
+{
+  "coop_relay_urls": ["https://relay.example/"],
+  "friend_reading": { "pages_per_minute": 30, "at_once": 4, "days": 30 }
+}
+```
+
+`pages_per_minute` is for each friend. `at_once` is for all of them together, at
+most 6, which leaves places free for the owner's own reads.
+
 ## App-owned projections
 
 An external application can offer a projection through the existing application

@@ -36,7 +36,7 @@ impl PageReads {
         }
     }
 
-    async fn read(&self, request: &ReadRequest) -> Result<Vec<u8>, String> {
+    pub(crate) async fn read(&self, request: &ReadRequest) -> Result<Vec<u8>, String> {
         let _place = self
             .places
             .try_acquire()

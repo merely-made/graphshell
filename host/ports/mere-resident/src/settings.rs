@@ -99,6 +99,8 @@ pub struct OwnerSettings {
     pub reservoir: ReservoirLaneSettings,
     #[serde(skip_serializing_if = "ResidentContentSettings::is_default")]
     pub content: ResidentContentSettings,
+    #[serde(skip_serializing_if = "crate::friend_reading::FriendReadingSettings::is_default")]
+    pub friend_reading: crate::friend_reading::FriendReadingSettings,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub holder: Option<crate::resident_holder::HolderLaneSettings>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -943,6 +945,7 @@ mod tests {
             distillery: None,
             inference: None,
             reservoir: ReservoirLaneSettings::default(),
+            friend_reading: Default::default(),
             content: ResidentContentSettings::default(),
             holder: Some(crate::resident_holder::HolderLaneSettings::default()),
             releases: Some(crate::resident_releases::ReleaseLaneSettings::default()),

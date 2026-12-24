@@ -131,7 +131,7 @@ impl State {
 pub(super) fn save(name: &str, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let Some(path) =
-        cambium_genet_winit_host::choose_save_path("Save Mere search file", name, &["json"])
+        cambium_genet_winit_host::choose_save_path("Save a file from Mere", name, &["json"])
     else {
         return Ok(());
     };

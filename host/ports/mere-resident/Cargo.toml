@@ -17,7 +17,7 @@ saved-views = ["mere-overmap/saved-views", "dep:mere-ontology"]
 in-process-custody = ["dramatis-resident/in-process-custody", "dep:castellan", "dep:djinn-custodian", "djinn-custodian/fixture"]
 personal-sync = []
 test-fixtures = ["in-process-custody", "castellan/test-support"]
-moot-site = ["site-model/publication", "dep:gemot", "dep:errand", "dep:pollster", "dep:scroll-protocol", "dep:url"]
+moot-site = ["site-model/publication", "dep:gemot", "dep:errand", "dep:pollster", "dep:scroll-protocol"]
 moot-site-nomadnet = ["moot-site", "dep:retinue"]
 knot-site-nomadnet = ["site-host/retinue"]
 passphrase-fd = ["dramatis-resident/passphrase-fd"]
@@ -65,7 +65,7 @@ gemot = { workspace = true, optional = true }
 errand = { workspace = true, optional = true, features = ["serve"] }
 retinue = { workspace = true, optional = true }
 scroll-protocol = { workspace = true, optional = true, features = ["server"] }
-url = { version = "2.5", optional = true }
+url = "2.5"
 pollster = { version = "1", optional = true }
 apparatus-core = { workspace = true, features = ["serde"] }
 registry = { workspace = true, features = ["observations"] }
@@ -88,6 +88,7 @@ mere-checkout.workspace = true
 gaz.workspace = true
 page-load = { workspace = true, features = ["wire"] }
 smolweb-gateway = { path = "../../crates/system/smolweb-gateway" }
+friend-reads = { path = "../../crates/system/friend-reads" }
 incipit = { workspace = true, features = ["view"] }
 distillery = { workspace = true, features = ["inference-wire"] }
 graphshell-endpoint = { workspace = true, features = ["projection"] }

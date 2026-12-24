@@ -45,6 +45,7 @@ pub mod resident_inference;
 pub mod resident_mere;
 mod resident_mere_coop_identity;
 pub mod remote_search;
+pub mod friend_reading;
 pub mod resident_projection;
 pub mod resident_reservoir;
 pub mod retained_custody;

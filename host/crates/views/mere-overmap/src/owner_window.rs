@@ -62,6 +62,7 @@ pub enum Request {
     Search { focus: Focus, query: String },
     RemoteSearch { source: String, query: String },
     RemoteControl(RemoteControl),
+    FriendReading(FriendReadingControl),
     RemoteClear,
     OpenTurnstone(Focus),
     OpenRecord { focus: Focus, record: uuid::Uuid },
@@ -75,6 +76,21 @@ pub enum RemoteControl {
     Invite { focus: Focus, contact: Vec<u8> },
     Import(Vec<u8>),
     Withdraw(String),
+}
+
+/// Reading Gemini pages for friends who hold a permission file.
+#[derive(Debug, Serialize, Deserialize)]
+pub enum FriendReadingControl {
+    Enable(bool),
+    Permit(Vec<u8>),
+    Withdraw(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FriendReadingStatus {
+    pub available: bool,
+    pub enabled: bool,
+    pub issued: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +201,7 @@ pub enum Frame {
         hits: Result<Vec<SearchHit>, String>,
     },
     RemoteStatus(RemoteStatus),
+    FriendReadingStatus(FriendReadingStatus),
     RemoteLoading {source:String,focus:Focus},
     Export {
         name: String,

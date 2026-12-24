@@ -178,6 +178,7 @@ mod tests {
             reservoir: Default::default(),
             content: Default::default(),
             holder: None,
+            friend_reading: Default::default(),
             releases: None,
         }
         .save(&path)
@@ -258,6 +259,7 @@ mod tests {
             reservoir: Default::default(),
             content: Default::default(),
             holder: None,
+            friend_reading: Default::default(),
             releases: None,
         }
         .save(&path)
