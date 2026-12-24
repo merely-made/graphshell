@@ -6,19 +6,21 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
-description = "A bounded HTTPS-fronted gateway that reads public Gemini and Gopher pages for browsers, in the page-load wire format."
+description = "A bounded HTTPS-fronted gateway that reads public Gemini, Gopher and Micron pages for browsers, in the page-load wire format."
 
 [lib]
 name = "smolweb_gateway"
 
 [dependencies]
 bytes = "1"
+getrandom = "0.4"
 gemini-protocol = { workspace = true }
 gopher-protocol = { workspace = true }
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 page-load = { workspace = true, features = ["wire"] }
+retinue = { workspace = true }
 serde = { workspace = true }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 toml = "0.9"

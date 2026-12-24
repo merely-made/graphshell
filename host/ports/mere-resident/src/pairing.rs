@@ -168,6 +168,7 @@ mod tests {
             applications: None,
             refused_applications: Vec::new(),
             coop_relay_urls: Vec::new(),
+            reticulum_address: None,
             sync: Some(SyncSettings {
                 graph: "personal".into(),
                 ..SyncSettings::default()
@@ -248,6 +249,7 @@ mod tests {
             applications: None,
             refused_applications: Vec::new(),
             coop_relay_urls: Vec::new(),
+            reticulum_address: None,
             sync: Some(SyncSettings {
                 graph: "personal".into(),
                 roster_roots: vec![owner_settings::hex32(&[0xc0; 32])],

@@ -1,6 +1,6 @@
 # smolweb-gateway
 
-Reads public Gemini and Gopher pages for browsers, which cannot open those connections themselves. It answers in the `page-load` wire format (`mere-pageload`, feature `wire`).
+Reads public Gemini, Gopher and Micron pages for browsers, which cannot open those connections themselves. It answers in the `page-load` wire format (`mere-pageload`, feature `wire`).
 
 It speaks plain HTTP. For anything but local use, put it behind an HTTPS server on the same machine.
 
@@ -21,11 +21,14 @@ All settings are optional.
 | `reads_per_client_per_minute` | 60 | Requests from one client address, or one IPv6 /64 |
 | `max_body_bytes` | 4194304 | Largest page; the wire format's own limit is 4 MiB |
 | `timeout_seconds` | 20 | Whole read, redirects included |
+| `reticulum` | none | IP address and port of a Reticulum TCP interface. Without it, Micron pages are refused |
 | `certificates` | 50000 | Pinned certificates; past this the oldest is dropped |
 
 The gateway resolves each address itself, refuses private, loopback, link-local and other special addresses, and connects to the address it checked. This happens again on every redirect. It does not log requests, send a client certificate, or follow a redirect to another protocol.
 
 It pins each site's certificate in memory until it restarts. A changed certificate is reported and the page is not read. The browser sees what the gateway saw, which is not proof of what the site sent. Gopher has no encryption or certificates: the gateway reads its menus, text and searches, and refuses its other item types.
+
+A Micron page is asked for by its NomadNet address, `<32 hexadecimal characters>:/page/index.mu`. The gateway makes a new Reticulum identity for each read, so a node cannot tell two reads apart by it. It reads pages only: it sends no form answers and fetches no files. Reticulum encrypts the page between the node and the gateway.
 
 ## Running a public gateway
 

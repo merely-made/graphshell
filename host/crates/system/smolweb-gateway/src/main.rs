@@ -1,3 +1,4 @@
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -22,6 +23,7 @@ struct Settings {
     max_body_bytes: usize,
     timeout_seconds: u64,
     certificates: usize,
+    reticulum: Option<SocketAddr>,
 }
 
 impl Default for Settings {
@@ -38,6 +40,7 @@ impl Default for Settings {
             max_body_bytes: read.max_body_bytes,
             timeout_seconds: read.timeout.as_secs(),
             certificates: 50_000,
+            reticulum: None,
         }
     }
 }
@@ -73,6 +76,7 @@ async fn main() -> Result<(), String> {
                 },
                 max_body_bytes: settings.max_body_bytes,
                 timeout: std::time::Duration::from_secs(settings.timeout_seconds),
+                reticulum: settings.reticulum,
                 ..ReadPolicy::default()
             },
         },

@@ -89,6 +89,9 @@ pub struct OwnerSettings {
     pub refused_applications: Vec<ostiary::app_admission::AppId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub coop_relay_urls: Vec<String>,
+    /// A Reticulum TCP interface through which this device reads Micron pages.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reticulum_address: Option<std::net::SocketAddr>,
     pub sync: Option<SyncSettings>,
     #[serde(default, alias = "knot", skip_serializing_if = "Option::is_none")]
     pub supervised: Option<SupervisedAppSettings>,
@@ -933,6 +936,7 @@ mod tests {
             applications: None,
             refused_applications: Vec::new(),
             coop_relay_urls: Vec::new(),
+            reticulum_address: None,
             sync: Some(SyncSettings {
                 graph: "personal".into(),
                 lanes: LaneSettings {

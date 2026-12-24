@@ -340,14 +340,15 @@ impl FriendReading {
         let issued = self.load(&id)?;
         issued.permission.held_by(&reader, now_ms())?;
         let request = ReadRequest::decode(request).map_err(|error| error.to_string())?;
-        let url = url::Url::parse(&request.url).map_err(|error| error.to_string())?;
+        let only_gemini = || "this permission is for Gemini pages only".to_string();
+        let url = url::Url::parse(&request.url).map_err(|_| only_gemini())?;
         let certificate = issued.permission.certificate();
         if !certificate.covers(
             &format!("/{}", url.scheme()),
             friend_reads::ACTION,
             now_ms(),
         ) {
-            return Err("this permission is for Gemini pages only".into());
+            return Err(only_gemini());
         }
         if !self.admission.client(&id, Instant::now()) {
             return Err("you have reached the number of pages a minute your friend allows".into());

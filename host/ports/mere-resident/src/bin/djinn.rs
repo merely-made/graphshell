@@ -1049,6 +1049,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         .iter()
         .map(owner_settings::ProjectionProviderSettings::permission)
         .collect::<Result<Vec<_>, _>>()?;
+    mere_resident::door::page_reads::use_reticulum(owner.reticulum_address);
     #[cfg(feature = "personal-sync")]
     let coop_relays = owner.coop_relays()?;
     #[cfg(feature = "personal-sync")]

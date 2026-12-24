@@ -344,3 +344,82 @@ async fn requests_that_are_not_reads_are_refused_and_rates_hold() {
     assert_eq!(status, 429);
     assert!(head.contains("retry-after"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_reads_micron_pages_when_the_gateway_has_a_reticulum_connection() {
+    use retinue::endpoint::Endpoint;
+    use retinue::identity::PrivateIdentity;
+    use retinue::nomadnet::StaticNode;
+
+    const PAGE: &[u8] = b">Moss garden\n`[The bins`:/page/bins.mu]\n";
+    let endpoint = Arc::new(Endpoint::new(PrivateIdentity::from_secret_bytes(
+        &[0x75; 64],
+    )));
+    let network = endpoint
+        .listen_tcp(([127, 0, 0, 1], 0).into())
+        .await
+        .unwrap();
+    let mut node = StaticNode::new();
+    node.insert_page(b"/page/index.mu", PAGE.to_vec()).unwrap();
+    node.insert_page(b"/page/big.mu", vec![b'x'; 200_000])
+        .unwrap();
+    node.register(&endpoint);
+    let site = node.destination(endpoint.identity()).to_string();
+    let served = Arc::new(AtomicUsize::new(0));
+    let count = served.clone();
+    tokio::spawn(async move {
+        loop {
+            let mut accepted = endpoint.accept_resource().await.unwrap();
+            let (node, count) = (node.clone(), count.clone());
+            tokio::spawn(async move {
+                if let Ok(asked) = accepted.session.receive_request().await {
+                    count.fetch_add(1, Ordering::SeqCst);
+                    let _ = node.respond_to_request(&mut accepted.session, asked).await;
+                }
+            });
+        }
+    });
+
+    let without = gateway(policy(Reach::PublicInternet), trust()).await;
+    let index = format!("{site}:/page/index.mu");
+    assert_eq!(refusal(&read(without, &index).await), RefusalReason::Scheme);
+
+    let mut config = policy(Reach::PublicInternet);
+    config.read.reticulum = Some(network);
+    config.read.max_body_bytes = 100_000;
+    let open = gateway(config, trust()).await;
+    for path in ["/file/tool.zip", "/page/ask.mu`name=x", "/page/../x\0"] {
+        let answer = read(open, &format!("{site}:{path}")).await;
+        assert_eq!(refusal(&answer), RefusalReason::Address, "{path}");
+    }
+    assert_eq!(served.load(Ordering::SeqCst), 0);
+
+    // A new node answers nobody until it has made its stamp, which can take a while.
+    let mut answer = read(open, &index).await;
+    for _ in 0..12 {
+        if matches!(answer.head.outcome, Outcome::Document { .. }) {
+            break;
+        }
+        answer = read(open, &index).await;
+    }
+    assert_eq!(
+        answer.head.outcome,
+        Outcome::Document {
+            media_type: "text/micron; charset=utf-8".into(),
+            status: None
+        }
+    );
+    assert_eq!(answer.body, PAGE);
+    assert_eq!(answer.head.final_url, index);
+    let big = read(open, &format!("{site}:/page/big.mu")).await;
+    assert!(
+        matches!(big.head.outcome, Outcome::OriginFailed { .. }),
+        "{:?}",
+        big.head.outcome
+    );
+    let nobody = format!("{}:/page/index.mu", "0".repeat(32));
+    assert!(matches!(
+        read(open, &nobody).await.head.outcome,
+        Outcome::OriginFailed { .. }
+    ));
+}

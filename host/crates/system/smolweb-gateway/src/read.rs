@@ -1,3 +1,4 @@
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,6 +12,7 @@ use tokio::time::Instant;
 use url::Url;
 
 use crate::gopher;
+use crate::micron;
 use crate::network::{DialError, Reach, dial};
 
 const LOWEST_OTHER_PORT: u16 = 1024;
@@ -21,6 +23,8 @@ pub struct ReadPolicy {
     pub max_body_bytes: usize,
     pub max_redirects: usize,
     pub timeout: Duration,
+    /// Where to reach a Reticulum network. Without it no Micron page is read.
+    pub reticulum: Option<SocketAddr>,
 }
 
 impl Default for ReadPolicy {
@@ -30,6 +34,7 @@ impl Default for ReadPolicy {
             max_body_bytes: 4 * 1024 * 1024,
             max_redirects: 5,
             timeout: Duration::from_secs(20),
+            reticulum: None,
         }
     }
 }
@@ -77,6 +82,18 @@ fn admit(address: &str) -> Result<Url, Outcome> {
         ));
     }
     Ok(url)
+}
+
+/// The site or node an address names, for counting reads at once.
+#[must_use]
+pub fn origin(address: &str) -> String {
+    if let Some(address) = micron::address(address) {
+        return address.node.to_ascii_lowercase();
+    }
+    Url::parse(address)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+        .unwrap_or_default()
 }
 
 fn target(url: &Url) -> String {
@@ -148,6 +165,9 @@ async fn follow(
         status: None,
     };
     let limit = request.max_bytes.min(policy.max_body_bytes);
+    if let Some(address) = micron::address(&request.url) {
+        return micron::read(&address, policy.reticulum, deadline, limit, body).await;
+    }
     let mut url = admit(&request.url)?;
     loop {
         url.set_fragment(None);
