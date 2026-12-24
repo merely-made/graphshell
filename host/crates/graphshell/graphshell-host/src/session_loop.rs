@@ -15,6 +15,8 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use crate::lifecycle::{Lapse, SessionAuthority};
 use crate::wire::{self, ItemReader};
 
+pub const LARGEST_REQUEST: usize = 16 * 1024 * 1024;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionEnd {
     Closed,
@@ -104,7 +106,7 @@ where
     L: Fn(&E) -> bool,
 {
     let (reader, mut writer) = tokio::io::split(&mut session.stream);
-    let mut items = ItemReader::new(reader);
+    let mut items = ItemReader::limited(reader, LARGEST_REQUEST);
     let mut answered = 0u64;
 
     let end = loop {
