@@ -5260,7 +5260,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn the_route_adapter_takes_the_lifecycle_and_shows_the_route() {
-        let fixture = fixture(23, "notes").await;
+        let fixture = fixture(23, "scratch").await;
         let mut knot = fixture.attach("knot-editor").await;
         let start = graph(&mut knot);
         let edits = vec![
@@ -5283,7 +5283,7 @@ mod tests {
         );
 
         let first = read_route(&mut knot);
-        assert_eq!(first.model.title, "notes");
+        assert_eq!(first.model.title, "scratch");
         assert!(first.model.can_mint);
         let [parent] = first.model.sessions.as_slice() else {
             panic!("{:?}", first.model.sessions)
@@ -5402,7 +5402,7 @@ mod tests {
         struct StoredChange {
             entry: Change,
         }
-        let shared = fixture.routes.inner.served.lock().await["notes"].clone();
+        let shared = fixture.routes.inner.served.lock().await["scratch"].clone();
         let mut stored = Vec::new();
         for manifest in shared.sessions().list().await.unwrap() {
             let prefix = format!("sessions/{}/changes.jsonl/", manifest.session_id.as_uuid());
