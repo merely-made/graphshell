@@ -93,6 +93,8 @@ impl MereRoutes {
                 .as_ref()
                 .map(|build| build(self.inner.profile_lookup.clone())),
         )
+        .await?
+        .judged_by(installed.judge)
         .await
     }
 }

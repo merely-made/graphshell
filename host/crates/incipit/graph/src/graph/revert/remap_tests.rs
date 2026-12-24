@@ -257,6 +257,25 @@ fn cases() -> Vec<(CapturedDelta, Vec<&'static str>)> {
             },
             vec!["/surface_id", "/resource_id"],
         ),
+        (
+            D::ReplaySetNodeTrails {
+                trails: vec![crate::graph::NodeTrail {
+                    node_id: node(1),
+                    opened_by: Some(node(2)),
+                    opened_from: Some(crate::graph::VisitRef {
+                        node_id: node(2),
+                        url: text.clone(),
+                        at_ms: 1,
+                    }),
+                    ..Default::default()
+                }],
+            },
+            vec![
+                "/trails/0/node_id",
+                "/trails/0/opened_by",
+                "/trails/0/opened_from/node_id",
+            ],
+        ),
     ]
 }
 

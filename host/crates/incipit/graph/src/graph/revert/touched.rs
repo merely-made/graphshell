@@ -54,6 +54,9 @@ impl Touched {
             | D::ReplayUpdateNodeHistoryById { node_id, .. }
             | D::ReplayTouchNodeLastVisitedById { node_id, .. }
             | D::ReplaySetNodeContentById { node_id, .. } => self.node(node_id),
+            D::ReplaySetNodeTrails { trails } => {
+                trails.iter().for_each(|trail| self.node(&trail.node_id));
+            },
             D::ReplayBranchHistoryByIds {
                 child_id,
                 parent_id,

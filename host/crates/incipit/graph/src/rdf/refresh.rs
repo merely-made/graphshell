@@ -58,6 +58,11 @@ pub fn touched_sources<'a>(
                 touched.push(node(from_id)?);
                 touched.push(node(to_id)?);
             },
+            D::ReplaySetNodeTrails { trails } => {
+                for trail in trails {
+                    touched.push(node(&trail.node_id)?);
+                }
+            },
             D::ReplaySetShownResourceById {
                 surface_id,
                 resource_id,

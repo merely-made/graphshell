@@ -125,6 +125,13 @@ impl Authority {
         }
     }
 
+    pub(crate) fn judge(&self) -> Option<[u8; 32]> {
+        match self {
+            Self::Guest(guest) => guest.runtime.as_ref().map(|runtime| runtime.hash()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn admission(&self) -> Option<AdmissionBuilder> {
         match self {
             Self::Graph { admission, .. } => admission.clone(),
@@ -318,6 +325,7 @@ pub(crate) struct Installed {
     pub version: &'static str,
     pub kind: &'static str,
     pub validator: crate::GraphValidator,
+    pub judge: Option<[u8; 32]>,
     pub admission: Option<AdmissionBuilder>,
 }
 

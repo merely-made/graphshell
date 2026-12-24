@@ -5,6 +5,14 @@ use hodograph::{
 use rkyv::{Archive, Deserialize, Serialize};
 use uuid::Uuid;
 
+mod trail;
+mod trail_merge;
+#[cfg(test)]
+mod trail_tests;
+
+pub use trail::{MalformedTrail, NodeTrail, TrailVisit, VisitRef};
+pub use trail_merge::merge_trails;
+
 #[derive(
     Debug,
     Clone,
@@ -181,28 +189,35 @@ impl SharedNavigationMemory {
     }
 
     pub fn projection(&self, node: Uuid) -> NodeHistoryProjection {
-        let memory = self.hydrate();
-        let Some(owner) = memory.owner_id_by_identity(&NodeHistoryOwner::of(node)) else {
-            return NodeHistoryProjection {
-                entries: Vec::new(),
-                current_index: 0,
-            };
+        let mut out = NodeHistoryProjection {
+            entries: Vec::new(),
+            current_index: 0,
         };
-        let entries = memory
-            .linear_history_entries_of_owner(owner)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|entry_id| memory.entry(entry_id).map(|entry| entry.payload.clone()))
-            .collect::<Vec<_>>();
-        let current_index = memory
-            .current_index_of_owner(owner)
-            .ok()
-            .flatten()
-            .unwrap_or(0);
-        NodeHistoryProjection {
+        let identity = NodeHistoryOwner::of(node);
+        let Snapshot {
             entries,
-            current_index,
+            visits,
+            owners,
+        } = &self.snapshot;
+        let Some(at) = owners.iter().position(|owner| owner.identity == identity) else {
+            return out;
+        };
+        let mut cursor = owners[at].origin;
+        while let Some(index) = cursor
+            && out.entries.len() < visits.len()
+        {
+            let visit = &visits[index];
+            if owners[at].current == Some(index) {
+                out.current_index = out.entries.len();
+            }
+            out.entries.push(entries[visit.entry].payload.clone());
+            cursor = visit
+                .bindings
+                .iter()
+                .find(|binding| binding.owner == at)
+                .and_then(|binding| binding.forward_child);
         }
+        out
     }
 
     pub fn branch_projection(&self, node: Uuid) -> NodeHistoryBranchProjection {

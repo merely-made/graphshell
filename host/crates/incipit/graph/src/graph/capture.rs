@@ -260,6 +260,9 @@ pub enum CapturedDelta {
         surface_id: String,
         resource_id: Option<String>,
     },
+    ReplaySetNodeTrails {
+        trails: Vec<super::NodeTrail>,
+    },
 }
 
 impl CapturedDelta {
@@ -573,6 +576,9 @@ impl CapturedDelta {
             } => GraphDelta::ReplaySetShownResourceById {
                 surface_id: parse_uuid(surface_id),
                 resource_id: resource_id.as_deref().map(parse_uuid),
+            },
+            Self::ReplaySetNodeTrails { trails } => GraphDelta::ReplaySetNodeTrails {
+                trails: trails.clone(),
             },
             Self::ReplayTouchNodeLastVisitedById {
                 node_id,

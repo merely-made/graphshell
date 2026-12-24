@@ -52,6 +52,9 @@ impl CapturedDelta {
                 swap(node_id);
                 remap_hint(hint, &swap);
             },
+            D::ReplaySetNodeTrails { trails } => {
+                trails.iter_mut().for_each(|trail| trail.remap_ids(&swap));
+            },
             D::ReplayBranchHistoryByIds {
                 child_id,
                 parent_id,

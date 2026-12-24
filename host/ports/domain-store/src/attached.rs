@@ -1,3 +1,4 @@
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -18,6 +19,9 @@ use graphshell_door::projection::AppBrokerClient;
 
 use crate::worker::{Reply, Worker, closed};
 use crate::{Change, RecordDomain, RecordMere, Select, Step, err};
+
+type Work = Box<dyn for<'a> FnOnce(&'a mut Option<Client>) -> Working<'a> + Send>;
+type Working<'a> = Pin<Box<dyn Future<Output = ()> + 'a>>;
 
 const FETCH: Duration = Duration::from_secs(20);
 pub const SESSION: Duration = Duration::from_secs(24 * 60 * 60);
@@ -54,6 +58,7 @@ enum Ask {
     Update(Part, Change, Reply<Records>),
     Moved(Part, Reply<bool>),
     Discard(Part, Reply<()>),
+    Sessions(Work),
 }
 
 enum Body {
@@ -212,6 +217,7 @@ impl Attached {
                                 part.now(None);
                                 let _ = reply.send(discard(&used, &part, &mut client).await);
                             },
+                            Ask::Sessions(work) => work(&mut client).await,
                         }
                     });
                 }
@@ -228,6 +234,30 @@ impl Attached {
                 bodies,
                 _embedded: embedded,
             }),
+        })
+    }
+}
+
+impl Attached {
+    pub(crate) fn work<T: Send + 'static>(
+        &self,
+        work: impl for<'a> FnOnce(&'a mut Client) -> Pin<Box<dyn Future<Output = Result<T, String>> + 'a>>
+        + Send
+        + 'static,
+    ) -> Result<T, String> {
+        self.workers.records.ask(|reply| {
+            Ask::Sessions(Box::new(move |client| {
+                Box::pin(async move {
+                    let done = match client.as_mut() {
+                        Some(held) => work(held).await,
+                        None => Err(closed()),
+                    };
+                    if done.as_ref().is_err_and(|reason| reason != MOVED) {
+                        *client = None;
+                    }
+                    let _ = reply.send(done);
+                })
+            }))
         })
     }
 }
@@ -277,9 +307,9 @@ impl RecordMere for Attached {
     }
 }
 
-type Client = DomainClient<AppBrokerClient>;
+pub(crate) type Client = DomainClient<AppBrokerClient>;
 
-fn bodies<R: Send + 'static>(
+fn bodies<R: Merging + Clone + Send + Sync + 'static>(
     used: DomainUse<R>,
     endpoint: String,
     persona: Persona,
@@ -331,7 +361,7 @@ async fn fetch(client: &mut Option<Client>, reference: Value) -> Result<Vec<u8>,
     Ok(body)
 }
 
-async fn connect<R>(
+async fn connect<R: Merging + Clone + Send + Sync + 'static>(
     used: &DomainUse<R>,
     endpoint: &str,
     persona: &Persona,
@@ -341,7 +371,10 @@ async fn connect<R>(
     if *persona.get_or_init(|| found.clone()) != found {
         return Err("the running resident keeps another persona's data".into());
     }
-    DomainClient::open(endpoint, app, declaration, used.domain).await
+    let (vocabulary, rules) = (used.vocabulary, used.rules.clone());
+    let check = move |graph: &Graph| rules.validate(&vocabulary.read(graph)?);
+    let client = DomainClient::open(endpoint, app, declaration, used.domain).await?;
+    Ok(client.checked_by(Arc::new(check)))
 }
 
 async fn lines<R>(

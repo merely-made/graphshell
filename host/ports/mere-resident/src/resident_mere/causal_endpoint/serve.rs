@@ -107,7 +107,7 @@ impl MereRoutes {
                             resources: Default::default(),
                         };
                         let mut view = endpoint.view()?;
-                        if view.revisions.is_empty()
+                        if view.accepted.is_empty()
                             && view.pending.is_empty()
                             && view.rejected.is_empty()
                         {

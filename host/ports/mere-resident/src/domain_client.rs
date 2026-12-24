@@ -6,7 +6,7 @@ use chirograph::{
 use graphshell_door::blob_door::MAX_PART_BYTES;
 pub use graphshell_door::domain_door::ensure_domain;
 use graphshell_door::projection::AppBrokerClient;
-use kernel::graph::Graph;
+use kernel::graph::{CapturedDelta, Graph};
 use mere_overmap::wire::{self, domain_media};
 use ostiary::app_admission::{AppId, AppRouteId};
 use ostiary::declaration::AppDeclaration;
@@ -15,8 +15,10 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
+mod batches;
 mod lines;
-pub use lines::{Head, Line, Seen, Versions, combine};
+pub use batches::Check;
+pub use lines::{Head, Line, Seen, Session, Versions, combine};
 
 pub const ATTEMPTS: usize = 4;
 pub const MOVED: &str = "the domain changed while it was being edited";
@@ -74,6 +76,7 @@ pub struct DomainClient<D> {
     sessions: Option<ProjectionSnapshot>,
     projection: Option<ProjectionSnapshot>,
     envelope: Option<wire::SessionGraphV1>,
+    check: Option<Check>,
 }
 
 impl DomainClient<AppBrokerClient> {
@@ -105,7 +108,13 @@ impl<D: DomainDoor> DomainClient<D> {
             sessions: None,
             projection: None,
             envelope: None,
+            check: None,
         }
+    }
+
+    pub fn checked_by(mut self, check: Check) -> Self {
+        self.check = Some(check);
+        self
     }
 
     async fn named(&mut self, name: &str) -> Result<ProjectionSnapshot, String> {
@@ -303,8 +312,8 @@ impl<D: DomainDoor> DomainClient<D> {
                 self.domain
             ));
         }
-        let revision = envelope.revision;
         let mut graph = envelope.into_graph()?;
+        let base = graph.clone();
         let edits = Arc::new(Mutex::new(Vec::new()));
         let captured = edits.clone();
         graph.set_recorder(Some(Arc::new(move |delta| {
@@ -316,14 +325,37 @@ impl<D: DomainDoor> DomainClient<D> {
         let value = change(&mut graph)?;
         let steps = std::mem::take(&mut *edits.lock().map_err(err)?);
         if !steps.is_empty() || intent == wire::RESOLVE_HEADS_INTENT {
-            let projection = self.projection.as_ref().ok_or("no graph projection")?;
-            let payload = chirograph::wire::encode(&wire::ApplyEditsV1::checked(revision, steps))
-                .map_err(err)?;
-            let invocation = invocation(projection, intent, payload);
-            accepted(self.door.invoke(invocation).await?)?;
-            self.refresh().await?;
+            self.submit(intent, &base, steps).await?;
         }
         Ok(value)
+    }
+
+    async fn submit(
+        &mut self,
+        intent: &str,
+        base: &Graph,
+        steps: Vec<CapturedDelta>,
+    ) -> Result<(), String> {
+        let mut parts = batches::split(base, steps, self.check.as_ref())?;
+        let last = parts.pop().unwrap_or_default();
+        for part in parts {
+            if intent == wire::RESOLVE_HEADS_INTENT {
+                self.send_beside(part).await?;
+            } else {
+                self.send(intent, part).await?;
+            }
+        }
+        self.send(intent, last).await
+    }
+
+    async fn send(&mut self, intent: &str, steps: Vec<CapturedDelta>) -> Result<(), String> {
+        let revision = self.envelope.as_ref().ok_or("no session is attached")?.revision;
+        let projection = self.projection.as_ref().ok_or("no graph projection")?;
+        let edits = wire::ApplyEditsV1::checked(revision, steps);
+        let payload = chirograph::wire::encode(&edits).map_err(err)?;
+        let invocation = invocation(projection, intent, payload);
+        accepted(self.door.invoke(invocation).await?)?;
+        self.refresh().await
     }
 
     async fn media(&mut self, call: &domain_media::MediaCall) -> Result<(), String> {

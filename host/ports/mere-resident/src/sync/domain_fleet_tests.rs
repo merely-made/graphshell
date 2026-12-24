@@ -163,7 +163,7 @@ async fn paired_domain_peer() {
     let view = tokio::time::timeout(Duration::from_secs(90), async {
         loop {
             let view = replica.view().await.unwrap();
-            if view.revisions.len() == 2 {
+            if view.accepted.len() == 2 {
                 break view;
             }
             tokio::time::sleep(pause).await;
@@ -252,7 +252,7 @@ async fn paired_domain_peer() {
     let resolved = tokio::time::timeout(Duration::from_secs(90), async {
         loop {
             let view = replica.view().await.unwrap();
-            if view.heads[&line].len() == 1 && view.revisions.len() == 5 {
+            if view.heads[&line].len() == 1 && view.accepted.len() == 5 {
                 break *view.heads[&line].first().unwrap();
             }
             tokio::time::sleep(pause).await;

@@ -1,5 +1,8 @@
 use super::*;
 
+mod sessions;
+pub use sessions::Session;
+
 pub struct Head {
     pub session: SessionId,
     pub graph: Graph,
@@ -15,6 +18,12 @@ struct Entry {
     fork: bool,
     trashed: bool,
     shared: Vec<ContentHash>,
+}
+
+impl Entry {
+    fn id(&self) -> SessionId {
+        self.line.unwrap_or(self.session)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,10 +80,14 @@ pub fn combine<R: Clone, E>(
 
 impl<D: DomainDoor> DomainClient<D> {
     pub async fn lines(&mut self) -> Result<Vec<Line>, String> {
+        self.steady_lines(None).await
+    }
+
+    async fn steady_lines(&mut self, only: Option<SessionId>) -> Result<Vec<Line>, String> {
         for _ in 0..ATTEMPTS {
             self.refresh().await?;
             let before = self.revision();
-            let lines = self.read_lines().await?;
+            let lines = self.read_lines(only).await?;
             if self.revision() == before {
                 return Ok(lines);
             }
@@ -103,17 +116,17 @@ impl<D: DomainDoor> DomainClient<D> {
         Ok(())
     }
 
-    async fn read_lines(&mut self) -> Result<Vec<Line>, String> {
+    async fn read_lines(&mut self, only: Option<SessionId>) -> Result<Vec<Line>, String> {
         let attached = self.envelope.as_ref().map(|envelope| envelope.session);
         let mut lines = BTreeMap::<SessionId, Line>::new();
         let mut causal = false;
         let mut live = Vec::new();
         for entry in self.entries().await? {
             causal |= entry.line.is_some();
-            if entry.fork {
+            let id = entry.id();
+            if only.map_or(entry.fork, |only| only != id) {
                 continue;
             }
-            let id = entry.line.unwrap_or(entry.session);
             let fresh = !lines.contains_key(&id);
             let line = lines.entry(id).or_insert_with(|| Line {
                 id,
@@ -197,14 +210,7 @@ impl<D: DomainDoor> DomainClient<D> {
         change: impl FnOnce(&mut Graph) -> Result<T, String>,
     ) -> Result<T, String> {
         let Some((kept, others)) = lines.split_first() else {
-            self.refresh().await?;
-            let before = self.session_ids()?;
-            self.mint(title).await?;
-            let mut now = self.session_ids()?.into_iter().map(|(_, id)| id);
-            let made = now.find(|id| before.iter().all(|(_, held)| held != id));
-            self.attach(made.ok_or("the new session is not listed")?)
-                .await?;
-            return self.apply(wire::APPLY_EDITS_INTENT, change).await;
+            return Ok(self.begin(title, change).await?.1);
         };
         self.stand_on(&kept.heads[0]).await?;
         let intent = match kept.heads.len() {
@@ -249,10 +255,25 @@ impl<D: DomainDoor> DomainClient<D> {
         let Some(entry) = entries.find(|entry| same(entry) && !entry.trashed) else {
             return Ok(());
         };
+        self.act(&entry, wire::TRASH_SESSION_INTENT).await
+    }
+
+    pub(super) async fn send_beside(&mut self, part: Vec<CapturedDelta>) -> Result<(), String> {
+        let before: Vec<_> = self.entries().await?.into_iter().map(|e| e.head).collect();
+        self.send(wire::APPLY_EDITS_INTENT, part).await?;
+        let mut new = self.entries().await?.into_iter();
+        let mut new = new.by_ref().filter(|entry| !before.contains(&entry.head));
+        match (new.next(), new.next()) {
+            (Some(ours), None) => self.attach(ours.session).await,
+            _ => Err(MOVED.into()),
+        }
+    }
+
+    async fn act(&mut self, entry: &Entry, intent: &str) -> Result<(), String> {
         let action = wire::SessionsActionV1::on(entry.session);
         let payload = chirograph::wire::encode(&action).map_err(err)?;
         let sessions = self.sessions.as_ref().ok_or("refresh the domain first")?;
-        let mut intent = invocation(sessions, wire::TRASH_SESSION_INTENT, payload);
+        let mut intent = invocation(sessions, intent, payload);
         intent.target = entry.instance;
         accepted(self.door.invoke(intent).await?)?;
         self.refresh().await

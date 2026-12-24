@@ -13,6 +13,9 @@ const PREFIX: &str = "mere://lines/";
 const VALUE: &str = "mere://lines-vocabulary/value";
 const CLASS: &str = "mere://lines-vocabulary/Record";
 
+#[path = "domain_sessions_tests.rs"]
+mod sessions;
+
 type Client = DomainClient<ResidentEndpointSession>;
 type Kept = BTreeMap<String, String>;
 
@@ -229,6 +232,7 @@ pub(crate) async fn exercise_lines(
         assert!(attempt < 300, "a later edit is noticed");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    let [here, there] = sessions::exercise(here, there).await;
     drop((here, there));
     for (routes, ..) in devices {
         routes.close_domains().await.unwrap();

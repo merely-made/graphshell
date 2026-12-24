@@ -5,7 +5,7 @@ impl Revert {
         self.kept.push(part);
     }
 
-    pub(super) fn resource_parts(
+    pub(in super::super) fn resource_parts(
         &mut self,
         id: Uuid,
         before: &PersistedResourceRecord,
@@ -63,7 +63,7 @@ impl Revert {
         }
     }
 
-    pub(super) fn node_parts(
+    pub(in super::super) fn node_parts(
         &mut self,
         id: Uuid,
         before: &NodeState,

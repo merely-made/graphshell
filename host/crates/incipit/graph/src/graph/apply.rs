@@ -215,6 +215,9 @@ pub enum GraphDelta {
         surface_id: Uuid,
         resource_id: Option<Uuid>,
     },
+    ReplaySetNodeTrails {
+        trails: Vec<super::NodeTrail>,
+    },
     ReplayTouchNodeLastVisitedById {
         node_id: Uuid,
         timestamp_ms: u64,
@@ -1020,6 +1023,14 @@ pub fn apply_graph_delta(graph: &mut Graph, delta: GraphDelta) -> GraphDeltaResu
                 });
             }
             GraphDeltaResult::NodeMetadataUpdated(updated)
+        },
+        GraphDelta::ReplaySetNodeTrails { trails } => {
+            let trails = graph.set_node_trails(trails);
+            if !trails.is_empty() {
+                graph.record_delta(&CapturedDelta::ReplaySetNodeTrails { trails });
+                return GraphDeltaResult::NodeMetadataUpdated(true);
+            }
+            GraphDeltaResult::NodeMetadataUpdated(false)
         },
         GraphDelta::ReplaySetImportRecords { import_records } => {
             let changed = graph.set_import_records(import_records);

@@ -23,6 +23,7 @@ pub mod apply;
 pub mod assertion_handles;
 pub mod capture;
 pub mod cross_graph;
+pub mod difference;
 pub mod journal;
 pub use cross_graph::ComponentCopy;
 mod assertion_write;
@@ -110,7 +111,8 @@ pub(crate) use resource::ResourceNode;
 
 pub use history::{
     NodeHistoryBranchAlternative, NodeHistoryBranchProjection, NodeHistoryBranchVisit,
-    NodeHistoryOwner, NodeHistoryProjection, NodeHistorySemanticSummary, SharedNavigationMemory,
+    MalformedTrail, NodeHistoryOwner, NodeHistoryProjection, NodeHistorySemanticSummary, NodeTrail,
+    SharedNavigationMemory, TrailVisit, VisitRef, merge_trails,
 };
 pub use navigation_check::NavigationIndexError;
 

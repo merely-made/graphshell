@@ -6,7 +6,15 @@ pub fn revert_change(
     after: &Graph,
     live: &Graph,
 ) -> Revert {
-    let touched = Touched::of(change);
+    revert_touched(&Touched::of(change), before, after, live)
+}
+
+pub(in super::super) fn revert_touched(
+    touched: &Touched,
+    before: &Graph,
+    after: &Graph,
+    live: &Graph,
+) -> Revert {
     let mut out = Revert::default();
     let mut resource_coming = BTreeSet::new();
     let mut resource_removals = BTreeSet::new();

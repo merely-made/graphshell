@@ -32,11 +32,11 @@ pub(super) fn shared(view: &DomainView, line: &SessionId) -> BTreeSet<RevisionId
 }
 
 pub(super) fn forks(view: &DomainView) -> BTreeSet<SessionId> {
-    view.revisions
+    view.accepted
         .values()
         .filter(|revision| {
             let mut bases = revision.bases.iter();
-            bases.any(|base| view.revisions[base].line != revision.line)
+            bases.any(|base| view.accepted[base].line != revision.line)
         })
         .map(|revision| revision.line)
         .collect()

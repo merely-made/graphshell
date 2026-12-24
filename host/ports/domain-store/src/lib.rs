@@ -1,6 +1,7 @@
 mod attached;
 mod fetches;
 mod kept;
+mod sessions;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 mod versions;
@@ -16,6 +17,7 @@ use serde_json::Value;
 pub use attached::{Attached, DomainUse, Embedded, Resident, SESSION};
 pub use fetches::Fetches;
 pub use kept::{Kept, Reload};
+pub use sessions::{Edits, SessionDomain};
 pub use versions::{Side, Step};
 pub use watch::Watch;
 

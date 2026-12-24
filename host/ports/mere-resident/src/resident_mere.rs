@@ -88,6 +88,7 @@ fn install(registration: &DomainRegistration) -> Installed {
         version: registration.version,
         kind: registration.authority.kind(),
         validator: registration.authority.validator(&registration.domain),
+        judge: registration.authority.judge(),
         admission: registration.authority.admission(),
     }
 }
@@ -479,6 +480,7 @@ impl MereRoutes {
                     version: "",
                     kind: "graph",
                     validator,
+                    judge: None,
                     admission: None,
                 },
             );

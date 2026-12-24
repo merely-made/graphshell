@@ -425,7 +425,6 @@ impl Graph {
         }
     }
 
-
     pub(crate) fn touch_node_last_visited_now(&mut self, key: NodeKey) -> bool {
         self.set_node_last_visited_at_ms(key, Graph::epoch_ms())
     }
@@ -468,6 +467,20 @@ impl Graph {
             self.node_facet_or_default::<VisitHistoryFacet>(key, VISIT_HISTORY)
                 .last_session_visited,
         )
+    }
+
+    pub(crate) fn set_node_trails(
+        &mut self,
+        mut trails: Vec<super::NodeTrail>,
+    ) -> Vec<super::NodeTrail> {
+        trails.retain(|trail| {
+            uuid::Uuid::parse_str(&trail.node_id)
+                .is_ok_and(|id| self.get_node_key_by_id(id).is_some())
+        });
+        match self.nav.set_trails(&trails) {
+            Ok(true) => trails,
+            Ok(false) | Err(_) => Vec::new(),
+        }
     }
 
     pub(crate) fn set_node_history_state(

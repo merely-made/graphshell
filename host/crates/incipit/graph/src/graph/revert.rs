@@ -105,7 +105,7 @@ fn remap_facet_value(facet: &str, value_json: &str, swap: Swap) -> String {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct NodeState {
     pub(super) title: String,
     pub(super) url: String,
@@ -150,7 +150,7 @@ pub(super) fn edges_between(graph: &Graph, from: Uuid, to: Uuid) -> Vec<Persiste
     }
 }
 
-fn incident_pairs(graph: &Graph, id: Uuid) -> Vec<(Uuid, Uuid)> {
+pub(super) fn incident_pairs(graph: &Graph, id: Uuid) -> Vec<(Uuid, Uuid)> {
     let Some((key, _)) = graph.get_node_by_id(id) else {
         return Vec::new();
     };
@@ -162,13 +162,13 @@ fn incident_pairs(graph: &Graph, id: Uuid) -> Vec<(Uuid, Uuid)> {
         .collect()
 }
 
-fn shown_resource(graph: &Graph, surface: Uuid) -> Option<Uuid> {
+pub(super) fn shown_resource(graph: &Graph, surface: Uuid) -> Option<Uuid> {
     graph
         .get_node_by_id(surface)
         .and_then(|(key, _)| graph.shown_resource_id(key))
 }
 
-fn resource_incident_pairs(graph: &Graph, id: Uuid) -> Vec<(Uuid, Uuid)> {
+pub(super) fn resource_incident_pairs(graph: &Graph, id: Uuid) -> Vec<(Uuid, Uuid)> {
     use petgraph::visit::EdgeRef;
     let Some(key) = graph.resources.key_of(&id) else {
         return Vec::new();
@@ -516,6 +516,7 @@ mod touched;
 mod replay;
 
 pub use replay::revert_change;
+pub(super) use replay::revert_touched;
 
 #[path = "revert/kept_undo.rs"]
 mod kept_undo;

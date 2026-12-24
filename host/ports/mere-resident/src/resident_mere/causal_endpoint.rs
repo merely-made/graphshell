@@ -75,7 +75,7 @@ impl CausalEndpoint {
         self.attached
     }
 
-    fn view(&self) -> Result<DomainView, String> {
+    fn view(&self) -> Result<Arc<DomainView>, String> {
         self.check()?;
         run(self.graph.view())
     }
@@ -112,7 +112,7 @@ impl CausalEndpoint {
         let epoch = u64::from_le_bytes(hash.finalize().as_bytes()[..8].try_into().unwrap());
         (
             SceneEpoch(epoch),
-            Revision((view.revisions.len() + view.pending.len() + view.rejected.len()) as u64),
+            Revision((view.accepted.len() + view.pending.len() + view.rejected.len()) as u64),
         )
     }
 
