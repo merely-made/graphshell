@@ -399,6 +399,14 @@ fn page(request: FetchRequestId, url: String) -> FetchCommand {
         request,
         url,
         identity: None,
+        visit: Visit::Open,
+    }
+}
+
+fn image(url: String, page: &str) -> FetchCommand {
+    FetchCommand::Subresource {
+        url,
+        page: page.into(),
     }
 }
 

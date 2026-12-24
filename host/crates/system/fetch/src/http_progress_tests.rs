@@ -1,4 +1,4 @@
-use super::{PageAnswer, do_fetch_ua_with_context_observed, http_answer};
+use super::{PageAnswer, Visit, do_fetch_ua_with_context_observed, http_answer};
 
 #[tokio::test]
 async fn http_redirect_reports_final_url_and_complete_body_before_return() {
@@ -177,8 +177,10 @@ async fn a_server_error_page_is_returned_only_when_it_is_asked_for() {
         let url = format!("{}{path}", server.url());
         for asked in [false, true] {
             let mut progress = 0;
-            let answer =
-                http_answer(&url, 64, None, &context, asked, |_, _, _| progress += 1).await;
+            let answer = http_answer(&url, Visit::Open, 64, None, &context, asked, |_, _, _| {
+                progress += 1
+            })
+            .await;
             assert_eq!(progress, 0, "{path}");
             match answer {
                 Ok(PageAnswer::Error { status, page }) if asked && readable => {

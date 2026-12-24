@@ -350,7 +350,7 @@ impl Completion {
                 request: *request,
                 url: url.clone(),
             },
-            FetchCommand::Subresource(url) => Key::Subresource(url.clone()),
+            FetchCommand::Subresource { url, .. } => Key::Subresource(url.clone()),
             FetchCommand::Favicon { request, .. } => Key::Favicon(*request),
             FetchCommand::Submit {
                 request,

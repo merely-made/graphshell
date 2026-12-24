@@ -54,10 +54,20 @@ where
     F: FnMut(&url::Url, Option<&str>, &[u8]),
 {
     let policy = ClientFetchPolicy {
+        max_page_bytes: max_bytes,
         error_pages: false,
         ..policy
     };
-    match fetch_answer(url, max_bytes, identity, stores, policy, hop_admission, on_progress).await? {
+    let answer = fetch_answer(
+        url,
+        Visit::Open,
+        identity,
+        stores,
+        policy,
+        hop_admission,
+        on_progress,
+    );
+    match answer.await? {
         PageAnswer::Page(page) => Ok(page),
         PageAnswer::Error { status, .. } => Err(FetchFailure::Failed(format!("HTTP {status}"))),
     }
@@ -65,7 +75,7 @@ where
 
 pub(super) async fn fetch_answer<F>(
     url: &str,
-    max_bytes: usize,
+    visit: Visit,
     identity: Option<&GeminiClientIdentity>,
     stores: &Stores,
     policy: ClientFetchPolicy,
@@ -77,6 +87,7 @@ where
 {
     policy.validate().map_err(FetchFailure::Failed)?;
     preflight_read(url)?;
+    let max_bytes = policy.max_page_bytes;
     let operation = async {
         #[cfg(not(feature = "smolweb"))]
         let _ = (identity, hop_admission, &mut on_progress);
@@ -123,6 +134,7 @@ where
         }
         http_answer(
             url,
+            visit,
             max_bytes,
             None,
             &stores

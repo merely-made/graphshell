@@ -1,8 +1,8 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use netfetcher::{CookieRecord, CookieStore, InMemoryCookieJar, SameSiteContext};
+use netfetcher::{CookieId, CookieRecord, CookieStore, InMemoryCookieJar, SameSiteContext};
 use page::do_fetch_ua_with_context;
 use page_load::HttpDocumentResponse;
 use zeroize::Zeroizing;
@@ -205,12 +205,17 @@ pub enum FetchCommand {
         request: FetchRequestId,
         url: String,
         identity: Option<GeminiClientIdentity>,
+        visit: Visit,
     },
     CancelPage { request: FetchRequestId },
-    Subresource(String),
+    Subresource {
+        url: String,
+        page: String,
+    },
     Favicon {
         request: FetchRequestId,
         url: String,
+        page: String,
     },
     Submit {
         request: u64,
@@ -288,6 +293,19 @@ pub async fn fetch_page_crawler_with_policy(
 mod cookies;
 pub use cookies::*;
 
+mod visit;
+pub use visit::Visit;
+
+#[cfg(not(target_arch = "wasm32"))]
+mod page_cache;
+#[cfg(not(target_arch = "wasm32"))]
+pub use page_cache::PageCache;
+
+#[cfg(all(feature = "network-watch", not(target_arch = "wasm32")))]
+mod network_watch;
+#[cfg(all(feature = "network-watch", not(target_arch = "wasm32")))]
+pub use network_watch::NetworkWatch;
+
 mod handle;
 pub use handle::{
     Body, Facts, Fetch, FetchError, NetFetch, NoFallback, Range, RangeReply, Resources, Stores,
@@ -326,7 +344,16 @@ async fn do_fetch_ua_with_context_observed<F>(
 where
     F: FnMut(&url::Url, Option<&str>, &[u8]),
 {
-    match http_answer(url, max_bytes, user_agent, cx, false, on_complete).await? {
+    let answer = http_answer(
+        url,
+        Visit::Open,
+        max_bytes,
+        user_agent,
+        cx,
+        false,
+        on_complete,
+    );
+    match answer.await? {
         PageAnswer::Page(page) => Ok(page),
         PageAnswer::Error { status, .. } => Err(format!("HTTP {status}")),
     }
@@ -334,6 +361,7 @@ where
 
 async fn http_answer<F>(
     url: &str,
+    visit: Visit,
     max_bytes: usize,
     user_agent: Option<&str>,
     cx: &netfetcher::FetchContext,
@@ -344,7 +372,7 @@ where
     F: FnMut(&url::Url, Option<&str>, &[u8]),
 {
     let parsed = url::Url::parse(url).map_err(|e| format!("bad URL: {e}"))?;
-    let mut request = netfetcher::Request::get(parsed);
+    let mut request = visit::page_request(parsed, visit);
     if let Some(ua) = user_agent {
         request
             .headers
@@ -399,6 +427,7 @@ where
 #[cfg(feature = "actor")]
 async fn fetch_bytes(
     url: &str,
+    page: &str,
     stores: &Stores,
     policy: ClientFetchPolicy,
     hop_admission: Option<&SmolwebHopAdmission>,
@@ -429,13 +458,14 @@ async fn fetch_bytes(
             return Ok(response.body);
         }
 
-        let parsed = url::Url::parse(url).map_err(|error| format!("bad URL: {error}"))?;
+        let request = visit::image_request(url, page).ok_or_else(|| "bad URL".to_string())?;
         let cx = stores
             .context()
             .with_redirect_limit(policy.max_http_redirects);
-        let response = netfetcher::fetch(netfetcher::Request::get(parsed), &cx).await;
-        if response.is_network_error() || !(200..300).contains(&response.status) {
-            return Err(format!("subresource request failed ({})", response.status));
+        let response = netfetcher::fetch(request, &cx).await;
+        let status = response.internal_status();
+        if response.is_network_error() || !(200..300).contains(&status) {
+            return Err(format!("subresource request failed ({status})"));
         }
         read_capped(response.body, policy.max_subresource_bytes).await
     };

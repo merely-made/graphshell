@@ -422,7 +422,7 @@ mod read_effects {
             );
             assert_eq!(fetch_page_crawler(&url).await, Err(message.into()));
             assert_eq!(
-                fetch_bytes(&url, &stores, ClientFetchPolicy::default(), None).await,
+                fetch_bytes(&url, "", &stores, ClientFetchPolicy::default(), None).await,
                 Err(message.into())
             );
             assert_uncontacted(&listener);

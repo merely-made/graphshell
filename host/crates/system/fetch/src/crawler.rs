@@ -104,7 +104,7 @@ pub async fn fetch_crawler_capped_with_transport(
             ("accept-encoding".to_string(), "identity".to_string()),
         ],
         body: None,
-        prefer_h3: false,
+        h3: None,
     };
     let mut response = transport
         .send(request)
@@ -287,7 +287,7 @@ mod tests {
     impl Transport for StreamingTransport {
         fn send(&self, request: WireRequest) -> TransportFuture<'_> {
             self.calls.fetch_add(1, Ordering::Relaxed);
-            assert!(!request.prefer_h3);
+            assert!(request.h3.is_none());
             let chunks = self.chunks.lock().unwrap().take().unwrap();
             let polls = self.polls.clone();
             let status = self.status;

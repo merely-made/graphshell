@@ -16,35 +16,48 @@ impl CookieStore for SharedJar {
     }
     fn set_cookie(&self, url: &url::Url, set_cookie_header: &str) {
         self.0.set_cookie(url, set_cookie_header);
-        COOKIES_DIRTY.store(true, Ordering::Relaxed);
+        mark_cookies_dirty();
+    }
+    fn forget_site(&self, domain: &str) {
+        self.0.forget_site(domain);
+        mark_cookies_dirty();
+    }
+    fn clear(&self) {
+        self.0.clear();
+        mark_cookies_dirty();
     }
 }
 
 pub(crate) static COOKIES_DIRTY: AtomicBool = AtomicBool::new(false);
+static COOKIE_CHANGES: AtomicU64 = AtomicU64::new(0);
 
 pub fn mark_cookies_dirty() {
+    COOKIE_CHANGES.fetch_add(1, Ordering::Relaxed);
     COOKIES_DIRTY.store(true, Ordering::Relaxed);
+}
+
+pub fn cookie_changes() -> u64 {
+    COOKIE_CHANGES.load(Ordering::Relaxed)
+}
+
+pub fn remove_cookie(cookie: &CookieId) -> bool {
+    let removed = session_jar().remove(cookie);
+    if removed {
+        mark_cookies_dirty();
+    }
+    removed
 }
 
 pub fn session_stores() -> &'static Stores {
     static STORES: OnceLock<Stores> = OnceLock::new();
     STORES.get_or_init(|| Stores {
         cookies: Arc::new(SharedJar(session_jar().clone())),
+        third_party_cookies: false,
         cache: Arc::new(netfetcher::NoHttpCache),
         hsts: Arc::new(netfetcher::InMemoryHsts::new()),
-        alt_svc: Arc::new(Forgetful),
+        alt_svc: Arc::new(netfetcher::InMemoryAltSvc::new()),
         transport: None,
     })
-}
-
-struct Forgetful;
-
-impl netfetcher::AltSvcStore for Forgetful {
-    fn h3_port(&self, _host: &str) -> Option<u16> {
-        None
-    }
-    fn record_h3(&self, _host: &str, _port: u16, _max_age_secs: u64) {}
-    fn clear(&self, _host: &str) {}
 }
 
 #[cfg(feature = "persona-cookies")]

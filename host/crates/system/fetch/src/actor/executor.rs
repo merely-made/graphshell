@@ -47,6 +47,7 @@ pub(super) async fn execute(
             request,
             url,
             identity,
+            visit,
         } => {
             #[cfg(feature = "peer-editions")]
             if crate::peer::is_address(&url) {
@@ -70,7 +71,7 @@ pub(super) async fn execute(
             let progress = completion.clone();
             let answer = fetch_answer(
                 &url,
-                policy.max_page_bytes,
+                visit,
                 identity.as_ref(),
                 &stores,
                 policy,
@@ -106,13 +107,13 @@ pub(super) async fn execute(
                 result,
             })
         },
-        FetchCommand::Subresource(url) => {
-            let result = fetch_bytes(&url, &stores, policy, hop_admission).await;
+        FetchCommand::Subresource { url, page } => {
+            let result = fetch_bytes(&url, &page, &stores, policy, hop_admission).await;
             FetchUpdate::Subresource(SubresourceOutcome { url, result })
         },
-        FetchCommand::Favicon { request, url } => FetchUpdate::Favicon(FaviconOutcome {
+        FetchCommand::Favicon { request, url, page } => FetchUpdate::Favicon(FaviconOutcome {
             request,
-            result: fetch_bytes(&url, &stores, policy, hop_admission).await,
+            result: fetch_bytes(&url, &page, &stores, policy, hop_admission).await,
         }),
         FetchCommand::Submit {
             request,

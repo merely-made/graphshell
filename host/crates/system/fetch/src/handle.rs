@@ -3,11 +3,14 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
 
-use genet_host_api::{ResourceFetchResponse, ResourceFetcher, ResourceRequest, ResourceResponse};
+use genet_host_api::{
+    Destination, PageContext, ResourceFetchResponse, ResourceFetcher, ResourceRequest,
+    ResourceResponse,
+};
 use netfetcher::{
-    AltSvcStore, CacheMode, CookieRecord, CookieStore, FetchContext, HstsStore, HttpCache,
+    AltSvcStore, CacheMode, CachePart, CookieStore, FetchContext, HstsStore, HttpCache,
     InMemoryAltSvc, InMemoryCookieJar, InMemoryHsts, InMemoryHttpCache, Request, Response,
-    SameSiteContext, StoredResponse, Transport,
+    Transport,
 };
 use tokio::runtime::Runtime;
 use url::Url;
@@ -83,6 +86,18 @@ pub trait Fetch: Send + Sync {
         ))
     }
 
+    fn read_for_page(
+        &self,
+        _url: &str,
+        _destination: Destination,
+        _page: &PageContext,
+        _limit: u64,
+    ) -> Result<ResourceFetchResponse, FetchError> {
+        Err(FetchError::BadAddress(
+            "page resources unsupported by this handle".into(),
+        ))
+    }
+
     fn read_range(
         &self,
         url: &str,
@@ -103,6 +118,7 @@ pub trait Fetch: Send + Sync {
 #[derive(Clone)]
 pub struct Stores {
     pub cookies: Arc<dyn CookieStore>,
+    pub third_party_cookies: bool,
     pub cache: Arc<dyn HttpCache>,
     pub hsts: Arc<dyn HstsStore>,
     pub alt_svc: Arc<dyn AltSvcStore>,
@@ -113,6 +129,7 @@ impl Stores {
     pub fn in_memory() -> Self {
         Self {
             cookies: Arc::new(InMemoryCookieJar::new()),
+            third_party_cookies: false,
             cache: Arc::new(InMemoryHttpCache::new()),
             hsts: Arc::new(InMemoryHsts::new()),
             alt_svc: Arc::new(InMemoryAltSvc::new()),
@@ -122,61 +139,41 @@ impl Stores {
 
     pub fn context(&self) -> FetchContext {
         let mut context = FetchContext::permissive();
-        context.cookies = Box::new(Shared(self.cookies.clone()));
-        context.cache = Arc::new(Shared(self.cache.clone()));
-        context.hsts = Box::new(Shared(self.hsts.clone()));
-        context.alt_svc = Box::new(Shared(self.alt_svc.clone()));
+        context.cookies = Box::new(self.cookies.clone());
+        context.third_party_cookies = self.third_party_cookies;
+        context.cache = self.cache.clone();
+        context.hsts = Box::new(self.hsts.clone());
+        context.alt_svc = Box::new(self.alt_svc.clone());
         if let Some(transport) = &self.transport {
             context = context.with_transport(transport.clone());
         }
         context
     }
-}
 
-struct Shared<T: ?Sized>(Arc<T>);
+    pub fn without_cookies(&self) -> Self {
+        Self {
+            cookies: Arc::new(InMemoryCookieJar::new()),
+            ..self.clone()
+        }
+    }
 
-impl CookieStore for Shared<dyn CookieStore> {
-    fn cookies_for(&self, url: &Url, ctx: SameSiteContext) -> Vec<String> {
-        self.0.cookies_for(url, ctx)
+    pub fn clear(&self) {
+        self.cookies.clear();
+        self.cache.clear();
+        self.hsts.clear();
+        self.alt_svc.clear();
     }
-    fn records_for(&self, url: &Url, ctx: SameSiteContext) -> Vec<CookieRecord> {
-        self.0.records_for(url, ctx)
-    }
-    fn set_cookie(&self, url: &Url, header: &str) {
-        self.0.set_cookie(url, header);
-    }
-}
 
-impl HttpCache for Shared<dyn HttpCache> {
-    fn enabled(&self) -> bool {
-        self.0.enabled()
+    pub fn forget_site(&self, domain: &str) {
+        self.cookies.forget_site(domain);
+        self.cache.forget(CachePart::site(domain));
+        self.hsts.forget_site(domain);
+        self.alt_svc.forget_site(domain);
     }
-    fn get(&self, key: &str) -> Option<StoredResponse> {
-        self.0.get(key)
-    }
-    fn put(&self, key: &str, entry: StoredResponse) {
-        self.0.put(key, entry);
-    }
-}
 
-impl HstsStore for Shared<dyn HstsStore> {
-    fn is_secure(&self, host: &str) -> bool {
-        self.0.is_secure(host)
-    }
-    fn record(&self, host: &str, max_age_secs: u64, include_subdomains: bool) {
-        self.0.record(host, max_age_secs, include_subdomains);
-    }
-}
-
-impl AltSvcStore for Shared<dyn AltSvcStore> {
-    fn h3_port(&self, host: &str) -> Option<u16> {
-        self.0.h3_port(host)
-    }
-    fn record_h3(&self, host: &str, port: u16, max_age_secs: u64) {
-        self.0.record_h3(host, port, max_age_secs);
-    }
-    fn clear(&self, host: &str) {
-        self.0.clear(host);
+    pub fn network_changed(&self) {
+        self.alt_svc.network_changed();
+        self.context().transport.network_changed();
     }
 }
 
@@ -279,43 +276,20 @@ impl Fetch for NetFetch {
         request: &ResourceRequest,
         limit: u64,
     ) -> Result<ResourceFetchResponse, FetchError> {
-        let deadline = Instant::now()
-            .checked_add(self.patience)
-            .ok_or_else(|| FetchError::Unreachable("request deadline out of range".into()))?;
-        let wire = Request::from_host(request)
-            .ok_or_else(|| FetchError::BadAddress("unsupported host request".into()))?;
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        let response = self.send_with_timeout(wire, remaining)?;
-        let final_url = response
-            .url_list
-            .last()
-            .map_or_else(|| request.url.clone(), ToString::to_string);
-        let content_type = header(&response, "content-type").map(str::to_owned);
-        let status = response.status;
-        let headers = response.headers.clone();
-        let response_type = match response.response_type {
-            netfetcher::ResponseType::Basic => "basic",
-            netfetcher::ResponseType::Cors => "cors",
-            netfetcher::ResponseType::Opaque => "opaque",
-            netfetcher::ResponseType::OpaqueRedirect => "opaqueredirect",
-            netfetcher::ResponseType::Error => "error",
-        }
-        .to_owned();
-        let redirected = response.url_list.len() > 1;
-        let mut bytes = Vec::new();
-        self.drain_until(response, Some(limit), Some(deadline), |chunk| {
-            bytes.extend_from_slice(chunk);
-            Ok(())
-        })?;
-        Ok(ResourceFetchResponse {
-            final_url,
-            content_type,
-            bytes,
-            status,
-            status_text: String::new(),
-            headers,
-            response_type,
-            redirected,
+        self.answer(request, limit, |response| {
+            (response.status, response.headers.as_slice())
+        })
+    }
+
+    fn read_for_page(
+        &self,
+        url: &str,
+        destination: Destination,
+        page: &PageContext,
+        limit: u64,
+    ) -> Result<ResourceFetchResponse, FetchError> {
+        self.answer(&page.request(url, destination), limit, |response| {
+            (response.internal_status(), response.internal_headers())
         })
     }
 
@@ -376,7 +350,7 @@ impl Fetch for NetFetch {
 
     fn read_all(&self, url: &str, accept: Option<&str>, limit: u64) -> Result<Body, FetchError> {
         let requested = parse(url)?;
-        let mut request = Request::get(requested.clone());
+        let mut request = Request::get(requested.clone()).with_visited_page(requested.clone());
         if let Some(accept) = accept {
             request
                 .headers
@@ -484,27 +458,28 @@ impl<F: ResourceFetcher> ResourceFetcher for Resources<F> {
         if parse(url).is_err() {
             return self.fallback.fetch_response(url);
         }
-        let response = self.fetch_request(&ResourceRequest::plain_get(url))?;
-        (200..300).contains(&response.status).then(|| {
-            let mut legacy = response.into_legacy_response();
-            legacy.content_type = legacy
-                .content_type
-                .map(|value| value.split(';').next().unwrap_or(&value).trim().to_owned());
-            legacy
-        })
+        self.fetch_request(&ResourceRequest::plain_get(url))
+            .and_then(found)
+    }
+
+    fn fetch_for_page(
+        &self,
+        url: &str,
+        destination: Destination,
+        page: &PageContext,
+    ) -> Option<ResourceResponse> {
+        if parse(url).is_err() {
+            return self.fallback.fetch_for_page(url, destination, page);
+        }
+        let answer = self.fetch.read_for_page(url, destination, page, self.limit);
+        answered(url, answer).and_then(found)
     }
 
     fn fetch_request(&self, request: &ResourceRequest) -> Option<ResourceFetchResponse> {
         if parse(&request.url).is_err() {
             return self.fallback.fetch_request(request);
         }
-        match self.fetch.read_request(request, self.limit) {
-            Ok(response) => Some(response),
-            Err(error) => {
-                tracing::debug!(url = %request.url, %error, "rich resource fetch failed");
-                None
-            },
-        }
+        answered(&request.url, self.fetch.read_request(request, self.limit))
     }
 }
 
@@ -515,10 +490,4 @@ mod tests;
 #[path = "handle/response.rs"]
 mod response;
 
-use response::parse;
-
-use response::header;
-
-use response::facts;
-
-use response::content_range;
+use response::{answered, content_range, facts, found, header, parse};

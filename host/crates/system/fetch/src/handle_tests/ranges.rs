@@ -145,16 +145,20 @@ fn a_cached_whole_object_never_answers_a_ranged_read() {
     assert_eq!(reply.bytes.len(), CHUNK as usize);
     assert_eq!(server.seen("/episode.mp3").len(), 2);
 
-    let mut request = Request::get(server.url("/episode.mp3"));
+    let mut request = Request::get(server.url("/episode.mp3")).with_visited_page(server.url("/"));
     request
         .headers
         .push(("range".to_owned(), "bytes=65536-131071".to_owned()));
-    let unguarded = fetch.send(request).unwrap();
-    assert_eq!(unguarded.status, 200);
+    let part = fetch.send(request).unwrap();
+    assert_eq!(part.status, 206);
+    assert_eq!(
+        header(&part, "content-range"),
+        Some("bytes 65536-131071/3000000")
+    );
     assert_eq!(
         server.seen("/episode.mp3").len(),
         2,
-        "the unguarded request must not have reached the network"
+        "a kept whole object answers for its parts without the network"
     );
 }
 
@@ -256,6 +260,7 @@ fn a_page_login_through_the_actor_is_carried_by_a_ranged_read() {
         request: 1,
         url: server.url("/page").to_string(),
         identity: None,
+        visit: crate::Visit::Open,
     }));
     wakes
         .recv_timeout(Duration::from_secs(10))
