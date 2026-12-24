@@ -1,16 +1,20 @@
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
 
 use incipit::forme::{SubgraphKind, SubgraphSpec};
 use kernel::graph::Graph;
-use mere::query::{IndexedDataset, sparql_resource_members_on};
+use kernel::rdf::HeldIndex;
+use mere::dataset::Refresh;
+use mere::query::sparql_resource_members_on;
 
 use super::DerivedMembers;
 
+/// The index of a graph, kept between the saved queries that read it.
 #[derive(Default)]
 pub(super) struct HeldDataset {
-    dataset: Mutex<Option<IndexedDataset>>,
-    #[cfg(test)]
-    pub(super) builds: std::sync::atomic::AtomicUsize,
+    index: Mutex<Option<HeldIndex>>,
+    /// How often the whole graph was read.
+    pub(super) builds: AtomicUsize,
 }
 
 impl Clone for HeldDataset {
@@ -38,14 +42,17 @@ impl HeldDataset {
         else {
             return None;
         };
-        let mut held = self.dataset.lock().unwrap_or_else(PoisonError::into_inner);
-        if !held.as_ref().is_some_and(|d| d.is_current(graph)) {
-            #[cfg(test)]
-            self.builds
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            *held = Some(IndexedDataset::for_graph(graph));
-        }
-        let dataset = held.as_ref()?;
+        let mut held = self.index.lock().unwrap_or_else(PoisonError::into_inner);
+        let (index, read) = match held.take() {
+            Some(mut index) => {
+                let read = index.follow(graph);
+                (index, read)
+            },
+            None => (HeldIndex::new(graph), Refresh::Rebuilt),
+        };
+        self.builds
+            .fetch_add(usize::from(read == Refresh::Rebuilt), Relaxed);
+        let dataset = held.insert(index).dataset();
         Some(
             sparql_resource_members_on(dataset, graph, query, member_variable, Default::default())
                 .map(|r| DerivedMembers {

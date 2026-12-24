@@ -308,7 +308,7 @@ fn shape_and_query_freeze_resolve_members_in_their_own_strata_when_uuid_values_o
 }
 
 #[test]
-fn saved_queries_at_one_revision_share_one_dataset_build() {
+fn saved_queries_share_one_dataset_that_follows_the_graph() {
     use std::sync::atomic::Ordering::Relaxed;
     let (mut graph, _, _, claim) = source("shared");
     let mut index = SessionSubgraphs::new();
@@ -319,7 +319,11 @@ fn saved_queries_at_one_revision_share_one_dataset_build() {
     assert_eq!(index.held.builds.load(Relaxed), 1, "still current");
     assert!(graph.retract_assertion(&claim));
     assert!(index.reconcile_all(&graph));
-    assert_eq!(index.held.builds.load(Relaxed), 2, "one rebuild per revision");
+    assert_eq!(index.held.builds.load(Relaxed), 1, "an edit is read in place");
     assert!(index.get(first).unwrap().anchors.is_empty());
     assert!(index.get(second).unwrap().anchors.is_empty());
+    let (other, _, _, _) = source("other");
+    assert!(index.force_reconcile_all(&other));
+    assert_eq!(index.held.builds.load(Relaxed), 2, "another graph is not");
+    assert_eq!(index.get(first).unwrap().anchors.len(), 2);
 }

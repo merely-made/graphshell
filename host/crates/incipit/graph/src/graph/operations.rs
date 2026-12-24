@@ -214,7 +214,7 @@ impl Graph {
                 records.retain(|record| !record.memberships.is_empty());
             }
             let gone = pairs.into_iter().map(|(a, b)| Change::Pair(a, b));
-            self.structure_changed(gone.chain([Change::Page(key)]));
+            self.structure_changed(gone.chain([Change::Page(key), Change::Gone(node_id)]));
             self.bump_content_revision(key);
             true
         } else {

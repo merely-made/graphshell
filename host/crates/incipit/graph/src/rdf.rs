@@ -18,7 +18,9 @@ use crate::types::GraphScope;
 #[cfg(not(target_arch = "wasm32"))]
 mod apply;
 mod refresh;
+mod since;
 pub use refresh::touched_sources;
+pub use since::{HeldIndex, StatementsKey};
 #[cfg(not(target_arch = "wasm32"))]
 pub use apply::{
     ApplyOutcome, apply_contribution, apply_contribution_with_identity, apply_import,

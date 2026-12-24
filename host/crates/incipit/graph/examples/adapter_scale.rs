@@ -1,7 +1,7 @@
 use kernel::graph::fixtures::GraphFixtures;
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
-use kernel::graph::{CapturedDelta, Graph, NodeKey};
-use kernel::rdf::touched_sources;
+use kernel::graph::{Graph, NodeKey};
+use kernel::rdf::HeldIndex;
 use mere::dataset::Refresh;
 use mere::model::NodeProperty;
 use mere::model::SemanticStatementSpec;
@@ -9,7 +9,6 @@ use mere::query::{Answered, IndexedDataset, View, plain_text, sparql, sparql_on}
 use spareval::{QueryEvaluator, QueryResults};
 use spargebra::SparqlParser;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const NEXT: &str = "https://example.test/vocab#next";
@@ -254,34 +253,26 @@ fn edit_scale(n: usize, graph: &mut Graph, keys: &[NodeKey], indexed: &mut Index
         median_row(n, &format!("refresh_total_after_{kind}"), total);
     }
 
-    let sink: Arc<Mutex<Vec<CapturedDelta>>> = Arc::default();
-    let into = sink.clone();
-    graph.set_recorder(Some(Arc::new(move |delta: &CapturedDelta| {
-        into.lock().unwrap().push(delta.clone());
-    })));
-    let refresh = |indexed: &mut IndexedDataset, graph: &Graph| {
-        let deltas = std::mem::take(&mut *sink.lock().unwrap());
-        let touched = touched_sources(&deltas).expect("statement edits refresh in place");
-        let outcome = indexed.refresh(graph, &touched);
-        assert_eq!(outcome, Refresh::Incremental, "an edit refreshes in place");
+    let mut index = HeldIndex::new(graph);
+    let follow = |index: &mut HeldIndex, graph: &Graph| {
+        let read = index.follow(graph);
+        assert_ne!(read, Refresh::Rebuilt, "an edit is read in place");
     };
-    *indexed = IndexedDataset::for_graph(graph);
-    sink.lock().unwrap().clear();
     for kind in ["assert", "withdraw"] {
         let mut samples = vec![];
         for _ in 0..edits {
             let id = edit_assert(graph, keys, "incrementalEdit");
             if kind == "withdraw" {
-                refresh(indexed, graph);
+                follow(&mut index, graph);
                 assert!(graph.withdraw_semantic_assertion(&id, None, None));
             }
             let t = Instant::now();
-            refresh(indexed, graph);
+            follow(&mut index, graph);
             samples.push(t.elapsed());
         }
         median_row(n, &format!("refresh_incremental_after_{kind}"), samples);
     }
-    for kind in ["title", "retag", "url"] {
+    for kind in ["title", "retag", "url", "removal"] {
         let mut samples = vec![];
         for k in 0..edits {
             let key = keys[(k * 131) % keys.len()];
@@ -293,10 +284,19 @@ fn edit_scale(n: usize, graph: &mut Graph, keys: &[NodeKey], indexed: &mut Index
                 "retag" => {
                     let tag = format!("tag {k}");
                     apply_graph_delta(graph, GraphDelta::InsertNodeTag { key, tag });
-                    refresh(indexed, graph);
+                    follow(&mut index, graph);
                     let (tag, new) = (format!("tag {k}"), format!("tag {k} renamed"));
                     apply_graph_delta(graph, GraphDelta::RemoveNodeTag { key, tag });
                     apply_graph_delta(graph, GraphDelta::InsertNodeTag { key, tag: new });
+                },
+                "removal" => {
+                    let url = format!("https://soon.gone/{k}");
+                    let key = graph.add_node(url, Default::default());
+                    let spec = edit_spec("gone", k);
+                    let to = keys[(k * 131) % keys.len()];
+                    graph.assert_semantic_statement(key, to, spec);
+                    follow(&mut index, graph);
+                    apply_graph_delta(graph, GraphDelta::RemoveNode { key });
                 },
                 _ => {
                     let new_url = format!("https://moved.test/{k}");
@@ -304,23 +304,23 @@ fn edit_scale(n: usize, graph: &mut Graph, keys: &[NodeKey], indexed: &mut Index
                 },
             }
             let t = Instant::now();
-            refresh(indexed, graph);
+            follow(&mut index, graph);
             samples.push(t.elapsed());
         }
         median_row(n, &format!("refresh_incremental_after_{kind}"), samples);
     }
-    indexed
+    index
+        .dataset()
         .verify_against_fresh(graph)
         .expect("the refreshed dataset equals a fresh build");
-    graph.set_recorder(None);
-    println!("{n}\trefresh_bytes_after_edits\t{}\t\t\t", indexed.refresh_bytes());
+    println!("{n}\trefresh_bytes_after_edits\t{}\t\t\t", index.dataset().refresh_bytes());
 
     for (name, query, expect) in [("point", POINT, 1usize), ("two_hop", TWO_HOP, 1)] {
         let mut steady = vec![];
         for _ in 0..edits {
             let t = Instant::now();
-            assert!(indexed.is_current(graph));
-            let rows = query_rows(indexed, graph, query);
+            assert_eq!(index.follow(graph), Refresh::Current);
+            let rows = query_rows(index.dataset(), graph, query);
             steady.push(t.elapsed());
             assert_eq!(rows, expect, "held {name} row count");
         }
@@ -329,10 +329,8 @@ fn edit_scale(n: usize, graph: &mut Graph, keys: &[NodeKey], indexed: &mut Index
         for k in 0..rebuilds {
             edit_assert(graph, keys, &format!("frame{name}"));
             let t = Instant::now();
-            if !indexed.is_current(graph) {
-                *indexed = IndexedDataset::for_graph(graph);
-            }
-            let rows = query_rows(indexed, graph, query);
+            follow(&mut index, graph);
+            let rows = query_rows(index.dataset(), graph, query);
             edited.push(t.elapsed());
             assert_eq!(rows, expect, "held {name} row count after edit");
         }

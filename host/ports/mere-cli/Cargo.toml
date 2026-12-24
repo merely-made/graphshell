@@ -30,7 +30,7 @@ chirograph.workspace = true
 clap = { version = "4", features = ["derive"] }
 graphshell-host = { workspace = true, features = ["mere-query", "custody-client"] }
 insigne.workspace = true
-mere = { workspace = true, features = ["query", "bundled-contexts"] }
+mere = { workspace = true, features = ["query", "bundled-contexts", "parallel"] }
 notochord.workspace = true
 ostiary = { workspace = true, features = ["native"] }
 personae.workspace = true

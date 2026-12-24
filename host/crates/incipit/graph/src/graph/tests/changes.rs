@@ -107,7 +107,7 @@ fn an_unnamed_change_and_a_full_log_ask_for_a_whole_read() {
     graph.links_changed(vec![(page[0], page[1]); KEPT + 5]);
     assert!(graph.changes_since(held).is_none());
     assert!(graph.changes_since(last).is_none());
-    assert!(graph.change_logs[0].steps.len() <= KEPT);
+    assert!(graph.change_logs[0].len() <= KEPT);
 }
 
 #[test]

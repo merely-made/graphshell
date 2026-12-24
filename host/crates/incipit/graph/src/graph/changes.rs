@@ -1,38 +1,29 @@
-use std::collections::VecDeque;
-
 use uuid::Uuid;
 
 use super::{Graph, GraphInputKey, NodeKey, RelationKey};
 
-const KEPT: usize = 2048;
+pub(super) type ChangeLog = mere::model::ChangeLog<Change>;
+
+const KEPT: usize = ChangeLog::KEPT;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Change {
     Page(NodeKey),
     Pair(NodeKey, NodeKey),
-    Elsewhere,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Step {
-    before: u64,
-    change: Change,
-}
-
-#[derive(Clone, Debug, Default)]
-pub(super) struct ChangeLog {
-    steps: VecDeque<Step>,
+    /// A page that was removed. Its key may stand for another page by now.
+    Gone(Uuid),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GraphChanges {
     pub pages: Vec<NodeKey>,
     pub pairs: Vec<(NodeKey, NodeKey)>,
+    pub gone: Vec<Uuid>,
 }
 
 impl GraphChanges {
     pub fn is_empty(&self) -> bool {
-        self.pages.is_empty() && self.pairs.is_empty()
+        self.pages.is_empty() && self.pairs.is_empty() && self.gone.is_empty()
     }
 
     pub fn touched(&self) -> Vec<NodeKey> {
@@ -42,52 +33,21 @@ impl GraphChanges {
         pages.dedup();
         pages
     }
-}
 
-impl ChangeLog {
-    pub(super) fn forget(&mut self) {
-        self.steps.clear();
-    }
-
-    pub(super) fn record(&mut self, before: u64, changes: impl IntoIterator<Item = Change>) {
-        let held = self.steps.len();
-        self.steps.extend(
-            changes
-                .into_iter()
-                .take(KEPT + 1)
-                .map(|change| Step { before, change }),
-        );
-        if self.steps.len() == held {
-            self.steps.push_back(Step {
-                before,
-                change: Change::Elsewhere,
-            });
-        }
-        if let Some(spare) = self.steps.len().checked_sub(KEPT + 1) {
-            let cut = self.steps[spare].before;
-            let keep = self.steps.partition_point(|step| step.before <= cut);
-            self.steps.drain(..keep);
-        }
-    }
-
-    fn since(&self, held: u64) -> Option<GraphChanges> {
-        let first = self.steps.partition_point(|step| step.before < held);
-        if self.steps.get(first)?.before != held {
-            return None;
-        }
-        let mut found = GraphChanges::default();
-        for step in self.steps.range(first..) {
-            match step.change {
+    fn of<'a>(changes: impl Iterator<Item = &'a Change>) -> Self {
+        let mut found = Self::default();
+        for change in changes {
+            match *change {
                 Change::Page(page) => found.pages.push(page),
                 Change::Pair(a, b) => found.pairs.push(if a <= b { (a, b) } else { (b, a) }),
-                Change::Elsewhere => {},
+                Change::Gone(page) => found.gone.push(page),
             }
         }
         found.pages.sort_unstable();
         found.pages.dedup();
         found.pairs.sort_unstable();
         found.pairs.dedup();
-        Some(found)
+        found
     }
 }
 
@@ -100,7 +60,8 @@ impl Graph {
         if self.runtime_input_keys[input] == held {
             return Some(GraphChanges::default());
         }
-        self.change_logs[input].since(held.parts().1)
+        let changes = self.change_logs[input].since(held.parts().1)?;
+        Some(GraphChanges::of(changes))
     }
 
     pub(super) fn links_changed(&mut self, pairs: impl IntoIterator<Item = (NodeKey, NodeKey)>) {
