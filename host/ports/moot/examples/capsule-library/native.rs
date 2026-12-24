@@ -8,7 +8,7 @@ use personae::delegation::Issue;
 use personae::{IdentityProvider, InMemoryProvider};
 use insigne::SignedDelegationCertificate;
 use serde::{Deserialize, Serialize};
-use servitor::delegation::root_certificate;
+use servitor::delegation::root_certificates;
 use servitor::{AuthorityProvider, Cap, DelegationTable, Mode, Subject};
 use std::collections::BTreeSet;
 
@@ -111,22 +111,26 @@ pub fn run(
     authority.set_now(now_ms());
     let mut grants = Vec::new();
     for (i, name) in ["capsule-view", "navigate"].into_iter().enumerate() {
-        let cert = root_certificate(
+        let certs = root_certificates(
             authority.root(),
             subject,
             &Cap::Power(name.into()),
             Mode::Write,
-            RESOURCE.to_vec(),
+            RESOURCE,
             0,
             None,
             0,
             [i as u8 + 1; 32],
         );
-        let signed = SignedDelegationCertificate::issue(&local_owner, cert)?;
-        grants.push(signed.certificate.id());
-        authority
-            .adopt(signed, RESOURCE)
-            .map_err(|err| format!("local grant refused: {err:?}"))?;
+        let mut ids = Vec::new();
+        for cert in certs {
+            let signed = SignedDelegationCertificate::issue(&local_owner, cert)?;
+            ids.push(signed.certificate.id());
+            authority
+                .adopt(signed, RESOURCE)
+                .map_err(|err| format!("local grant refused: {err:?}"))?;
+        }
+        grants.push(ids);
     }
     let sink = Sink {
         authority,
@@ -168,7 +172,9 @@ pub fn run(
         "negative controls did not refuse",
     )?;
     let refused_before = guest.sink().refusals.len();
-    guest.sink_mut().authority.revoke(grants[1]);
+    for id in &grants[1] {
+        guest.sink_mut().authority.revoke(*id);
+    }
     guest.on_event_blocking(
         "open",
         &serde_json::json!({"url": entries[0].url}).to_string(),
