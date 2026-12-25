@@ -36,7 +36,7 @@ impl<D: DomainDoor> DomainClient<D> {
         change: impl FnOnce(&mut Graph) -> Result<T, String>,
     ) -> Result<(SessionId, T), String> {
         let made = self.empty(title).await?;
-        let value = self.apply(wire::APPLY_EDITS_INTENT, change).await?;
+        let value = self.apply(Over::Version, change).await?;
         Ok((made, value))
     }
 
@@ -47,7 +47,7 @@ impl<D: DomainDoor> DomainClient<D> {
     ) -> Result<(SessionId, Graph), String> {
         let made = self.empty(title).await?;
         let base = self.graph()?;
-        if let Err(reason) = self.submit(wire::APPLY_EDITS_INTENT, &base, edits).await {
+        if let Err(reason) = self.submit(Over::Version, &base, edits).await {
             let _ = self.trash(made).await;
             return Err(reason);
         }
@@ -57,12 +57,9 @@ impl<D: DomainDoor> DomainClient<D> {
     pub async fn save(&mut self, line: &Line, edits: Vec<CapturedDelta>) -> Result<Graph, String> {
         let head = line.heads.first().ok_or("that session has no version")?;
         self.stand_on(head).await?;
-        let intent = match line.heads.len() {
-            1 => wire::APPLY_EDITS_INTENT,
-            _ => wire::RESOLVE_HEADS_INTENT,
-        };
-        if intent == wire::RESOLVE_HEADS_INTENT || !edits.is_empty() {
-            self.submit(intent, &head.graph, edits).await?;
+        let over = Over::line(line);
+        if matches!(over, Over::Versions(_)) || !edits.is_empty() {
+            self.submit(over, &head.graph, edits).await?;
         }
         self.graph()
     }
@@ -71,8 +68,12 @@ impl<D: DomainDoor> DomainClient<D> {
         self.refresh().await?;
         let before = self.session_ids()?;
         self.mint(title).await?;
-        let mut now = self.session_ids()?.into_iter().map(|(_, id)| id);
-        let made = now
+        // The one just made is attached; another machine's may have arrived beside it.
+        let attached = self.envelope.as_ref().map(|stood| stood.session);
+        let listed = self.session_ids()?.into_iter().map(|(_, id)| id);
+        let made = attached
+            .into_iter()
+            .chain(listed)
             .find(|id| before.iter().all(|(_, held)| held != id))
             .ok_or("the new session is not listed")?;
         self.attach(made).await?;
@@ -89,7 +90,7 @@ impl<D: DomainDoor> DomainClient<D> {
 
     async fn turn(&mut self, id: SessionId, intent: &str, trashed: bool) -> Result<(), String> {
         self.refresh().await?;
-        let mut found = false;
+        let (mut found, mut missed) = (false, 0);
         loop {
             let mut entries = self.entries().await?.into_iter();
             let mut ours = entries.by_ref().filter(|entry| entry.id() == id).peekable();
@@ -97,7 +98,10 @@ impl<D: DomainDoor> DomainClient<D> {
             let Some(entry) = ours.find(|entry| entry.trashed == trashed) else {
                 break;
             };
-            self.act(&entry, intent).await?;
+            missed = if self.act(&entry, intent).await? { 0 } else { missed + 1 };
+            if missed == TRIES {
+                return Err(MOVED.into());
+            }
         }
         if found {
             Ok(())

@@ -12,16 +12,19 @@ use mere_overmap::wire::{self, domain_media};
 use ostiary::app_admission::{AppId, AppRouteId};
 use ostiary::declaration::AppDeclaration;
 use pandect::SessionId;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 mod batches;
 mod held;
 mod lines;
+mod saves;
 pub use batches::Check;
 pub(crate) use batches::split;
 use held::{Held, Stood};
+use lines::Entry;
+use saves::{Over, TRIES};
 pub use lines::{Head, Line, Seen, Session, Versions, combine};
 
 pub const ATTEMPTS: usize = 4;
@@ -82,6 +85,7 @@ pub struct DomainClient<D> {
     envelope: Option<Stood>,
     held: Held,
     check: Option<Check>,
+    read: Option<Seen>,
 }
 
 impl DomainClient<AppBrokerClient> {
@@ -115,6 +119,7 @@ impl<D: DomainDoor> DomainClient<D> {
             envelope: None,
             held: Held::default(),
             check: None,
+            read: None,
         }
     }
 
@@ -168,7 +173,18 @@ impl<D: DomainDoor> DomainClient<D> {
     }
 
     pub async fn refresh(&mut self) -> Result<(), String> {
+        for _ in 0..TRIES {
+            if self.look().await? {
+                return Ok(());
+            }
+        }
+        Err(MOVED.into())
+    }
+
+    /// False when an edit arrived between reading the sessions and reading the attached one.
+    async fn look(&mut self) -> Result<bool, String> {
         (self.envelope, self.projection, self.sessions) = (None, None, None);
+        self.read = None;
         let sessions = self.named(wire::MERE_SESSIONS).await?;
         let projection = self.named(wire::MERE_GRAPH).await?;
         if let Some((instance, session)) = sources(&projection, wire::SESSION_ITEM_SOURCE)
@@ -176,6 +192,10 @@ impl<D: DomainDoor> DomainClient<D> {
             .next()
         {
             let card = self.card(&projection, instance).await?;
+            let named = card.values.iter().any(|value| value.label == wire::HEAD_LABEL);
+            if named && sessions.scene.revision != projection.scene.revision {
+                return Ok(false);
+            }
             let material = *card.media.first().ok_or("missing session material")?;
             let bytes = self.resource(&projection, material).await?;
             let stood = self.held.read(&card, &bytes)?;
@@ -193,7 +213,7 @@ impl<D: DomainDoor> DomainClient<D> {
         }
         self.sessions = Some(sessions);
         self.projection = Some(projection);
-        Ok(())
+        Ok(true)
     }
 
     pub fn graph(&self) -> Result<Graph, String> {
@@ -231,12 +251,13 @@ impl<D: DomainDoor> DomainClient<D> {
     }
 
     pub async fn heads(&mut self) -> Result<BTreeMap<SessionId, Graph>, String> {
-        for _ in 0..ATTEMPTS {
+        for _ in 0..TRIES {
             self.refresh().await?;
             let before = self.revision();
-            let graphs = self.read_heads().await?;
-            if self.revision() == before {
-                return Ok(graphs);
+            match self.read_heads().await {
+                Ok(graphs) if self.revision() == before => return Ok(graphs),
+                Err(reason) if reason != MOVED => return Err(reason),
+                _ => {},
             }
         }
         Err(MOVED.into())
@@ -280,20 +301,23 @@ impl<D: DomainDoor> DomainClient<D> {
     }
 
     async fn attach(&mut self, id: SessionId) -> Result<(), String> {
-        if self.envelope.as_ref().is_some_and(|envelope| envelope.session == id) {
-            return Ok(());
+        for _ in 0..TRIES {
+            if self.envelope.as_ref().is_some_and(|envelope| envelope.session == id) {
+                return Ok(());
+            }
+            let ids = self.session_ids()?;
+            let (target, _) = ids.into_iter().find(|(_, held)| *held == id).ok_or(MOVED)?;
+            let payload = chirograph::wire::encode(&wire::SessionsActionV1::on(id)).map_err(err)?;
+            let sessions = self.sessions.as_ref().ok_or("refresh the domain first")?;
+            let mut intent = invocation(sessions, wire::ATTACH_SESSION_INTENT, payload);
+            intent.target = target;
+            let result = self.door.invoke(intent).await?;
+            if !matches!(result, IntentResult::Stale { .. }) {
+                accepted(result)?;
+            }
+            self.refresh().await?;
         }
-        let (target, _) = self
-            .session_ids()?
-            .into_iter()
-            .find(|(_, held)| *held == id)
-            .ok_or("that session is no longer available")?;
-        let payload = chirograph::wire::encode(&wire::SessionsActionV1::on(id)).map_err(err)?;
-        let sessions = self.sessions.as_ref().ok_or("refresh the domain first")?;
-        let mut intent = invocation(sessions, wire::ATTACH_SESSION_INTENT, payload);
-        intent.target = target;
-        accepted(self.door.invoke(intent).await?)?;
-        self.refresh().await
+        Err(MOVED.into())
     }
 
     pub async fn edit<T>(
@@ -305,28 +329,35 @@ impl<D: DomainDoor> DomainClient<D> {
         if self.envelope.is_none() {
             self.mint(title).await?;
         }
-        self.apply(wire::APPLY_EDITS_INTENT, change).await
+        self.apply(Over::Version, change).await
     }
 
     async fn mint(&mut self, title: &str) -> Result<(), String> {
-        let sessions = self.sessions.as_ref().ok_or("no sessions")?;
-        let mint = wire::SessionsActionV1::mint(Some(title.into()));
-        let payload = chirograph::wire::encode(&mint).map_err(err)?;
-        let intent = invocation(sessions, wire::MINT_SESSION_INTENT, payload);
-        accepted(self.door.invoke(intent).await?)?;
-        self.refresh().await
+        for _ in 0..TRIES {
+            let sessions = self.sessions.as_ref().ok_or("no sessions")?;
+            let mint = wire::SessionsActionV1::mint(Some(title.into()));
+            let payload = chirograph::wire::encode(&mint).map_err(err)?;
+            let intent = invocation(sessions, wire::MINT_SESSION_INTENT, payload);
+            let result = self.door.invoke(intent).await?;
+            self.refresh().await?;
+            if !matches!(result, IntentResult::Stale { .. }) {
+                return accepted(result);
+            }
+        }
+        Err(MOVED.into())
     }
 
     pub async fn resolve<T>(
         &mut self,
         change: impl FnOnce(&mut Graph) -> Result<T, String>,
     ) -> Result<T, String> {
-        self.apply(wire::RESOLVE_HEADS_INTENT, change).await
+        let over = Over::Versions(self.versions().await?);
+        self.apply(over, change).await
     }
 
     async fn apply<T>(
         &mut self,
-        intent: &str,
+        over: Over,
         change: impl FnOnce(&mut Graph) -> Result<T, String>,
     ) -> Result<T, String> {
         let envelope = self.envelope.clone().ok_or("no session is attached")?;
@@ -348,38 +379,10 @@ impl<D: DomainDoor> DomainClient<D> {
         })));
         let value = change(&mut graph)?;
         let steps = std::mem::take(&mut *edits.lock().map_err(err)?);
-        if !steps.is_empty() || intent == wire::RESOLVE_HEADS_INTENT {
-            self.submit(intent, &base, steps).await?;
+        if !steps.is_empty() || matches!(over, Over::Versions(_)) {
+            self.submit(over, &base, steps).await?;
         }
         Ok(value)
-    }
-
-    async fn submit(
-        &mut self,
-        intent: &str,
-        base: &Graph,
-        steps: Vec<CapturedDelta>,
-    ) -> Result<(), String> {
-        let mut parts = batches::split(base, steps, self.check.as_ref())?;
-        let last = parts.pop().unwrap_or_default();
-        for part in parts {
-            if intent == wire::RESOLVE_HEADS_INTENT {
-                self.send_beside(part).await?;
-            } else {
-                self.send(intent, part).await?;
-            }
-        }
-        self.send(intent, last).await
-    }
-
-    async fn send(&mut self, intent: &str, steps: Vec<CapturedDelta>) -> Result<(), String> {
-        let revision = self.envelope.as_ref().ok_or("no session is attached")?.at.1;
-        let projection = self.projection.as_ref().ok_or("no graph projection")?;
-        let edits = wire::ApplyEditsV1::checked(revision, steps);
-        let payload = chirograph::wire::encode(&edits).map_err(err)?;
-        let invocation = invocation(projection, intent, payload);
-        accepted(self.door.invoke(invocation).await?)?;
-        self.refresh().await
     }
 
     async fn media(&mut self, call: &domain_media::MediaCall) -> Result<(), String> {

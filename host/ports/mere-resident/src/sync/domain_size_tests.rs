@@ -28,7 +28,7 @@ fn bytes(dir: &Path) -> BTreeMap<String, u64> {
 }
 
 /// A resident with no paired device.
-async fn alone(dir: &Path) -> (MereRoutes, ResidentReservoir, AppEndpointCatalog) {
+pub(super) async fn alone(dir: &Path) -> (MereRoutes, ResidentReservoir, AppEndpointCatalog) {
     let identity = InMemoryProvider::from_seed([0xd2; 32]);
     let settings = crate::settings::ResidentContentSettings::default();
     let blobs = ResidentBlobCustody::open(&dir.join("content"), &settings)

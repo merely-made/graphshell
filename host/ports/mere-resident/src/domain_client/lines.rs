@@ -6,24 +6,69 @@ pub use sessions::Session;
 pub struct Head {
     pub session: SessionId,
     pub graph: Graph,
-    head: Option<String>,
+    pub(super) head: Option<String>,
     revision: scenotime::Revision,
 }
 
-struct Entry {
+pub(super) struct Entry {
     instance: sceno::InstanceId,
-    session: SessionId,
+    pub(super) session: SessionId,
     line: Option<SessionId>,
-    head: Option<String>,
+    pub(super) head: Option<String>,
     fork: bool,
-    trashed: bool,
+    pub(super) trashed: bool,
     shared: Vec<ContentHash>,
 }
 
 impl Entry {
-    fn id(&self) -> SessionId {
+    pub(super) fn id(&self) -> SessionId {
         self.line.unwrap_or(self.session)
     }
+
+    fn version(&self) -> String {
+        version(self.head.as_ref(), self.session)
+    }
+}
+
+/// The sessions wanted, each with what its versions share and whether part of it was trashed.
+#[derive(Default)]
+struct Listed {
+    lines: BTreeMap<SessionId, (Vec<Graph>, bool)>,
+    live: Vec<(SessionId, Entry)>,
+    causal: bool,
+}
+
+impl Listed {
+    fn lines(self, read: &BTreeMap<String, Stood>) -> Vec<Line> {
+        let mut heads = BTreeMap::<SessionId, Vec<Head>>::new();
+        for (id, entry) in self.live {
+            let stood = &read[&entry.version()];
+            if !stood.read_only {
+                heads.entry(id).or_default().push(Head {
+                    session: entry.session,
+                    head: entry.head,
+                    revision: stood.at.1,
+                    graph: (*stood.graph).clone(),
+                });
+            }
+        }
+        let lines = self.lines.into_iter().filter_map(|(id, (shared, retired))| {
+            Some(Line {
+                id,
+                heads: heads.remove(&id)?,
+                shared,
+                retired,
+                causal: self.causal,
+            })
+        });
+        let mut lines: Vec<_> = lines.collect();
+        lines.sort_by_key(|line| (line.retired, line.id));
+        lines
+    }
+}
+
+fn version(head: Option<&String>, session: SessionId) -> String {
+    head.cloned().unwrap_or_else(|| session.as_uuid().to_string())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,21 +128,53 @@ impl<D: DomainDoor> DomainClient<D> {
         self.steady_lines(None).await
     }
 
+    /// A version never changes, so one that was read stays read while other edits arrive.
     async fn steady_lines(&mut self, only: Option<SessionId>) -> Result<Vec<Line>, String> {
-        for _ in 0..ATTEMPTS {
-            self.refresh().await?;
-            let before = self.revision();
-            let lines = self.read_lines(only).await?;
-            if self.revision() == before {
-                return Ok(lines);
+        self.refresh().await?;
+        let attached = self.envelope.as_ref().map(|stood| stood.session);
+        let mut read = BTreeMap::<String, Stood>::new();
+        for _ in 0..TRIES {
+            let at = self.position();
+            let listed = self.list(only).await?;
+            for (_, entry) in &listed.live {
+                if read.contains_key(&entry.version()) {
+                    continue;
+                }
+                match self.attach(entry.session).await {
+                    Err(reason) if reason == MOVED => break,
+                    done => done?,
+                }
+                let stood = self.envelope.clone().ok_or("no session is attached")?;
+                read.insert(version(stood.head.as_ref(), stood.session), stood);
             }
+            let still = self.position().map(|now| now.1) == at.map(|at| at.1);
+            let mut live = listed.live.iter();
+            if live.all(|(_, entry)| {
+                read.contains_key(&entry.version()) && (still || entry.head.is_some())
+            }) {
+                match attached {
+                    Some(id) => match self.attach(id).await {
+                        Err(reason) if reason == MOVED => {},
+                        done => done?,
+                    },
+                    None => {},
+                }
+                self.read = self.position().zip(at).map(|(now, at)| Seen(now.0, at.1));
+                return Ok(listed.lines(&read));
+            }
+            read.retain(|_, stood| stood.head.is_some());
         }
         Err(MOVED.into())
     }
 
-    pub fn seen(&self) -> Option<Seen> {
+    fn position(&self) -> Option<Seen> {
         let scene = &self.projection.as_ref()?.scene;
         Some(Seen(scene.epoch, scene.revision))
+    }
+
+    /// Where the domain stood when it was last read. What arrived during the reading comes after.
+    pub fn seen(&self) -> Option<Seen> {
+        self.read.or_else(|| self.position())
     }
 
     pub async fn moved(&mut self, since: Option<Seen>) -> Result<bool, String> {
@@ -120,63 +197,31 @@ impl<D: DomainDoor> DomainClient<D> {
         Ok(())
     }
 
-    async fn read_lines(&mut self, only: Option<SessionId>) -> Result<Vec<Line>, String> {
-        let attached = self.envelope.as_ref().map(|envelope| envelope.session);
-        let mut lines = BTreeMap::<SessionId, Line>::new();
-        let mut causal = false;
-        let mut live = Vec::new();
+    async fn list(&mut self, only: Option<SessionId>) -> Result<Listed, String> {
+        let mut listed = Listed::default();
         for entry in self.entries().await? {
-            causal |= entry.line.is_some();
+            listed.causal |= entry.line.is_some();
             let id = entry.id();
             if only.map_or(entry.fork, |only| only != id) {
                 continue;
             }
-            let fresh = !lines.contains_key(&id);
-            let line = lines.entry(id).or_insert_with(|| Line {
-                id,
-                heads: Vec::new(),
-                shared: Vec::new(),
-                retired: false,
-                causal: false,
-            });
-            if fresh {
+            if !listed.lines.contains_key(&id) {
+                let mut shared = Vec::new();
                 for base in &entry.shared {
-                    line.shared.push(self.shared_graph(*base).await?);
+                    shared.push(self.shared_graph(*base).await?);
                 }
+                listed.lines.insert(id, (shared, false));
             }
             if entry.trashed {
-                line.retired = true;
+                listed.lines.entry(id).and_modify(|line| line.1 = true);
             } else {
-                live.push((id, entry));
+                listed.live.push((id, entry));
             }
         }
-        for (line, entry) in live {
-            self.attach(entry.session).await?;
-            let envelope = self.envelope.clone().ok_or("no session is attached")?;
-            if envelope.read_only {
-                continue;
-            }
-            let line = lines.get_mut(&line).ok_or("that session has no line")?;
-            line.heads.push(Head {
-                session: entry.session,
-                head: entry.head,
-                revision: envelope.at.1,
-                graph: (*envelope.graph).clone(),
-            });
-        }
-        if let Some(id) = attached {
-            self.attach(id).await?;
-        }
-        let mut lines: Vec<_> = lines.into_values().collect();
-        lines.retain(|line| !line.heads.is_empty());
-        lines.sort_by_key(|line| (line.retired, line.id));
-        for line in &mut lines {
-            line.causal = causal;
-        }
-        Ok(lines)
+        Ok(listed)
     }
 
-    async fn entries(&mut self) -> Result<Vec<Entry>, String> {
+    pub(super) async fn entries(&mut self) -> Result<Vec<Entry>, String> {
         let sessions = self.sessions.clone().ok_or("refresh the domain first")?;
         let mut entries = Vec::new();
         for (instance, session) in self.session_ids()? {
@@ -217,11 +262,7 @@ impl<D: DomainDoor> DomainClient<D> {
             return Ok(self.begin(title, change).await?.1);
         };
         self.stand_on(&kept.heads[0]).await?;
-        let intent = match kept.heads.len() {
-            1 => wire::APPLY_EDITS_INTENT,
-            _ => wire::RESOLVE_HEADS_INTENT,
-        };
-        let value = self.apply(intent, change).await?;
+        let value = self.apply(Over::line(kept), change).await?;
         for head in others.iter().flat_map(|line| &line.heads) {
             self.retire(head).await?;
         }
@@ -237,12 +278,15 @@ impl<D: DomainDoor> DomainClient<D> {
         change: impl FnOnce(&mut Graph) -> Result<T, String>,
     ) -> Result<T, String> {
         self.stand_on(head).await?;
-        self.apply(wire::APPLY_EDITS_INTENT, change).await
+        self.apply(Over::Version, change).await
     }
 
     async fn stand_on(&mut self, head: &Head) -> Result<(), String> {
         self.refresh().await?;
-        self.attach(head.session).await.map_err(|_| MOVED)?;
+        if let Some(named) = &head.head {
+            return self.stand(named).await;
+        }
+        self.attach(head.session).await?;
         let current = self.envelope.as_ref().map(|envelope| envelope.at.1);
         if current != Some(head.revision) {
             return Err(MOVED.into());
@@ -251,35 +295,34 @@ impl<D: DomainDoor> DomainClient<D> {
     }
 
     async fn retire(&mut self, head: &Head) -> Result<(), String> {
-        let mut entries = self.entries().await?.into_iter();
         let same = |entry: &Entry| match head.head {
             Some(_) => entry.head == head.head,
             None => entry.head.is_none() && entry.session == head.session,
         };
-        let Some(entry) = entries.find(|entry| same(entry) && !entry.trashed) else {
-            return Ok(());
-        };
-        self.act(&entry, wire::TRASH_SESSION_INTENT).await
-    }
-
-    pub(super) async fn send_beside(&mut self, part: Vec<CapturedDelta>) -> Result<(), String> {
-        let before: Vec<_> = self.entries().await?.into_iter().map(|e| e.head).collect();
-        self.send(wire::APPLY_EDITS_INTENT, part).await?;
-        let mut new = self.entries().await?.into_iter();
-        let mut new = new.by_ref().filter(|entry| !before.contains(&entry.head));
-        match (new.next(), new.next()) {
-            (Some(ours), None) => self.attach(ours.session).await,
-            _ => Err(MOVED.into()),
+        for _ in 0..TRIES {
+            let mut entries = self.entries().await?.into_iter();
+            let Some(entry) = entries.find(|entry| same(entry) && !entry.trashed) else {
+                return Ok(());
+            };
+            if self.act(&entry, wire::TRASH_SESSION_INTENT).await? {
+                return Ok(());
+            }
         }
+        Err(MOVED.into())
     }
 
-    async fn act(&mut self, entry: &Entry, intent: &str) -> Result<(), String> {
+    /// False when something arrived first, and nothing was done.
+    async fn act(&mut self, entry: &Entry, intent: &str) -> Result<bool, String> {
         let action = wire::SessionsActionV1::on(entry.session);
         let payload = chirograph::wire::encode(&action).map_err(err)?;
         let sessions = self.sessions.as_ref().ok_or("refresh the domain first")?;
         let mut intent = invocation(sessions, intent, payload);
         intent.target = entry.instance;
-        accepted(self.door.invoke(intent).await?)?;
-        self.refresh().await
+        let result = self.door.invoke(intent).await?;
+        self.refresh().await?;
+        if let IntentResult::Stale { .. } = result {
+            return Ok(false);
+        }
+        accepted(result).map(|()| true)
     }
 }

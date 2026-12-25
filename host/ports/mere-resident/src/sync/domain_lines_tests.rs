@@ -16,6 +16,9 @@ const CLASS: &str = "mere://lines-vocabulary/Record";
 #[path = "domain_sessions_tests.rs"]
 mod sessions;
 
+#[path = "domain_arrivals_tests.rs"]
+mod arrivals;
+
 #[path = "domain_size_tests.rs"]
 mod size;
 
@@ -182,7 +185,7 @@ pub(crate) async fn exercise_lines(
     }
     for client in [&mut here, &mut there] {
         let one = until(client, "one line is left", |lines| {
-            shape(lines) == [(1, 0, false)]
+            shape(lines) == [(1, 0, false)] && together(lines).unwrap().unwrap().len() == 4
         })
         .await;
         let held = read(&one[0].heads[0].graph).unwrap();
@@ -201,7 +204,9 @@ pub(crate) async fn exercise_lines(
         here.settle("Lines", &left, |graph| write(graph, &ours)),
         there.settle("Lines", &right, |graph| write(graph, &theirs)),
     );
-    a.unwrap();
+    if a.is_err() {
+        change(&mut here, &[("left", "2")]).await;
+    }
     if b.is_err() {
         change(&mut there, &[("right", "2")]).await;
     }
