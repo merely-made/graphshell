@@ -40,6 +40,9 @@ use incipit_session::personal_sync::{
 pub mod domain_media;
 
 const MAX_NODE_CARDS: usize = 128;
+/// The largest synced message, both ways. One edit of a shared domain travels in
+/// one message, and an application may save well over the 256 KB of the default.
+const SYNC_FRAME_BYTES: u32 = 4 * 1024 * 1024;
 const PERSONAL_STAGE_LEASE: &str = "graphshell.transfer";
 const PERSONAL_FETCH_LEASE: &str = "graphshell.fetch";
 
@@ -344,7 +347,12 @@ impl PersonalSyncHost {
         let overlay = sync_overlay_topic(config.graph);
         let network = OverlayHost::bind(
             carrier,
-            IrohOverlay::builder().gossip(),
+            IrohOverlay::builder()
+                .gossip()
+                .sync_limits(murm_sync::StreamSyncOverrides {
+                    max_frame_bytes: Some(SYNC_FRAME_BYTES),
+                    ..Default::default()
+                }),
             overlay,
             &HostPolicy {
                 mdns: config.mdns.clone(),
