@@ -1,4 +1,5 @@
 //! One person's sealed record log, shared only between their listed devices.
+use super::held_edits::{HeldEdits, at_once};
 use super::personal_sync_host::PersonalSyncHost;
 use crate::{
     reservoir_custody::{Protected, ReservoirCustody},
@@ -6,7 +7,7 @@ use crate::{
 };
 use catchment::{
     MereId,
-    replica::{DomainHeader, DomainLog, DomainOperation, SignedBy, entry, envelope},
+    replica::{DomainHeader, DomainLog, DomainOperation, Refusal, SignedBy, entry, envelope},
 };
 use muniment::RedbBackend;
 use murm_sync::{JoinedSpace, SyncHooksList};
@@ -34,6 +35,7 @@ pub(crate) struct PrivateLane {
     pub local: Actor,
     pub serial: Mutex<()>,
     pub space: std::sync::Mutex<Option<JoinedSpace<DomainHeader>>>,
+    held: std::sync::Mutex<Option<HeldEdits>>,
 }
 
 impl PrivateLane {
@@ -74,7 +76,9 @@ impl PrivateLane {
             local,
             serial: Mutex::new(()),
             space: std::sync::Mutex::new(None),
+            held: std::sync::Mutex::new(None),
         });
+        let lists = host.seals().lists();
         lane.log.recover(lane.admits(host)).await?;
         let (endpoint, peers) = host
             .space_parts()
@@ -109,6 +113,11 @@ impl PrivateLane {
         .map_err(err)?;
         *lane.space.lock().map_err(err)? = Some(space);
         let weak = Arc::downgrade(&lane);
+        let held = HeldEdits::follow(lists, {
+            let lane = weak.clone();
+            move || Self::judge_held(lane.clone())
+        });
+        *lane.held.lock().map_err(err)? = Some(held);
         let rejudge = move || {
             let Some(lane) = weak.upgrade() else {
                 return false;
@@ -130,7 +139,26 @@ impl PrivateLane {
         Ok(lane)
     }
 
+    /// False once the lane or its host has gone.
+    async fn judge_held(lane: Weak<Self>) -> bool {
+        let Some(lane) = lane.upgrade() else {
+            return false;
+        };
+        let Some(host) = lane.host.upgrade() else {
+            return false;
+        };
+        let _guard = lane.serial.lock().await;
+        if let Err(error) = lane.log.recover(lane.admits(&host)).await {
+            tracing::warn!(%error, "held {} records not judged", lane.purpose.name);
+        }
+        true
+    }
+
     pub async fn close(&self) -> Result<(), String> {
+        let held = self.held.lock().map_err(err)?.take();
+        if let Some(held) = held {
+            held.stop().await;
+        }
         let space = self.space.lock().map_err(err)?.take();
         if let Some(space) = space {
             space.leave_and_wait().await.map_err(err)?;
@@ -157,16 +185,18 @@ impl PrivateLane {
     fn admits(
         &self,
         host: &PersonalSyncHost,
-    ) -> impl Fn(SignedBy, &stickleback::GroupCiphertext) -> Result<(), String> + Send + Sync + 'static
+    ) -> impl Fn(SignedBy, &stickleback::GroupCiphertext) -> Result<(), Refusal> + Send + Sync + 'static
     {
         let (principal, name, seals) = (self.local.principal, self.purpose.name, host.seals());
         let limit = self.purpose.limit + 4096;
         move |signed, sealed| {
-            if seals.root_of(signed) != Some(principal) {
-                return Err(format!("{name} writer is outside the personal lane"));
-            }
             if sealed.ciphertext.len() > limit {
-                return Err(format!("sealed {name} record exceeds its wire budget"));
+                let why = format!("sealed {name} record exceeds its wire budget");
+                return Err(Refusal::Never(why));
+            }
+            if seals.root_of(signed)? != principal {
+                let why = format!("{name} writer is outside the personal lane");
+                return Err(Refusal::Never(why));
             }
             Ok(())
         }
@@ -197,7 +227,9 @@ impl PrivateLane {
         let op = self
             .log
             .sign_as_machine(&self.writer, self.local.device, &history, &sealed)?;
-        if !self.accept(&op).await? {
+        let admits = self.admits(host);
+        let taken = self.log.accept(&op, |by, sealed| admits(by, sealed).map_err(at_once));
+        if !taken.await? {
             return Err(format!("{name} is waiting for causal records"));
         }
         let space = self.space.lock().map_err(err)?;

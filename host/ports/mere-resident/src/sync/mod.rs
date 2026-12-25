@@ -5,6 +5,7 @@ pub(crate) mod document_review;
 pub mod domain_graph;
 pub mod graph_keys;
 pub mod graph_seats;
+mod held_edits;
 pub mod listed_device;
 #[cfg(test)]
 mod machine_signing_tests;

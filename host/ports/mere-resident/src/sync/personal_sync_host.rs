@@ -443,6 +443,7 @@ impl PersonalSyncHost {
                 can_write,
                 revision: 0,
                 writers,
+                lists: Default::default(),
             },
         )));
         let host = Self {
@@ -1145,6 +1146,7 @@ impl PersonalSyncHost {
         state.keys = keyring;
         let can_write = state.keys.is_some() && members.contains(&mine);
         let relisted = !state.writers.device_texts().eq(writers.device_texts());
+        let learnt = relisted || !state.writers.persona_texts().eq(writers.persona_texts());
         if changed
             || relisted
             || state.can_write != can_write
@@ -1157,6 +1159,9 @@ impl PersonalSyncHost {
         state.current_roots = current_roots;
         state.historical_roots = historical_roots;
         state.writers = writers;
+        if learnt {
+            state.lists.send_replace(());
+        }
         Ok(())
     }
 

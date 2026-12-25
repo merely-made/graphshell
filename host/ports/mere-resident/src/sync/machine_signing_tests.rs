@@ -1,5 +1,5 @@
 //! A machine signs edits with its own key, and stops counting once it leaves the list.
-use catchment::replica::{DomainOperation, SignedBy};
+use catchment::replica::{DomainOperation, Refusal, SignedBy};
 use personae::{IdentityProvider, InMemoryProvider};
 
 use super::document_review::PrivateReview;
@@ -36,16 +36,24 @@ async fn a_machine_signs_as_itself_until_it_leaves_the_list() {
     assert!(refused.contains("the vault is locked"), "{refused}");
     vault.unlock_with_passphrase(PASSPHRASE).unwrap();
 
+    left.host.seals().0.write().unwrap().writers = Default::default();
     let first = append(&b, &right.host, b"while listed").await;
     assert!(
         first.header.extensions.writer.is_none(),
         "no main key took part"
     );
     assert_eq!(*first.header.verifying_key.as_bytes(), b.local.signing_key);
-    wait("the edit at the other machine", async || {
+    wait("an edit ahead of its writer's documents", async || {
+        a.log.pending_operations().await.unwrap().len() == 1
+    })
+    .await;
+    assert!(a.log.operations().await.unwrap().is_empty());
+    left.host.key_paired_devices().await.unwrap();
+    wait("the held edit once listed", async || {
         a.log.operations().await.is_ok_and(|held| held.len() == 1)
     })
     .await;
+    assert!(a.log.pending_operations().await.unwrap().is_empty());
 
     let (key, here, there) = (
         b.local.signing_key,
@@ -54,10 +62,10 @@ async fn a_machine_signs_as_itself_until_it_leaves_the_list() {
     );
     let stands_for =
         |host: &PersonalSyncHost, device| host.seals().root_of(SignedBy::Machine { key, device });
-    assert_eq!(stands_for(&left.host, there), Some(master));
-    assert_eq!(
-        stands_for(&left.host, here),
-        None,
+    assert_eq!(stands_for(&left.host, there), Ok(master));
+    let borrowed = stands_for(&left.host, here).unwrap_err();
+    assert!(
+        matches!(borrowed, Refusal::Never(_)),
         "one machine cannot name another"
     );
 
@@ -66,14 +74,16 @@ async fn a_machine_signs_as_itself_until_it_leaves_the_list() {
     drop(a);
     let left = left.stop().await.without(&identity, &dropped);
     let left = left.restart(&identity, &temp.path().join("a")).await;
-    assert_eq!(stands_for(&left.host, there), None);
+    let gone = stands_for(&left.host, there).unwrap_err();
+    assert!(matches!(gone, Refusal::Unlisted(_)));
 
     let a = PrivateReview::open(&a_path, &left.host, &left.keys)
         .await
         .unwrap();
     let late = append(&b, &right.host, b"after the drop").await;
     let refused = a.accept(&late).await.unwrap_err();
-    assert!(refused.contains("outside the personal lane"), "{refused}");
+    assert!(refused.contains("no device list here"), "{refused}");
+    assert!(a.log.pending_operations().await.unwrap().is_empty());
     let held = a.log.operations().await.unwrap();
     assert_eq!(
         held.iter().map(|op| op.hash).collect::<Vec<_>>(),

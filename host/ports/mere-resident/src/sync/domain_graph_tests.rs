@@ -180,7 +180,9 @@ pub(crate) async fn exercise_domains(
     owner_vault
         .unlock_with_passphrase(super::super::listed_device::tests::PASSPHRASE)
         .unwrap();
+    attachment::forget_lists(&b.transport);
     let mint = a.author(create()).await.unwrap();
+    attachment::held_until_listed(&b).await;
     let samples: Vec<u8> = (0..600_000u32).map(|i| i.wrapping_mul(139) as u8).collect();
     let body = samples.as_slice();
     let reference = a.media_from_cache(&first_cache).stage(body).await.unwrap();

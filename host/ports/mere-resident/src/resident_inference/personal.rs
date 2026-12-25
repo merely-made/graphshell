@@ -266,6 +266,7 @@ mod tests {
             can_write: false,
             revision: 0,
             writers,
+            lists: Default::default(),
         };
         let protection = Protection {
             graph: GRAPH,

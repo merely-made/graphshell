@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use catchment::replica::SignedBy;
+use catchment::replica::{Refusal, SignedBy};
 use incipit_session::personal_sync::GraphWriters;
 use stickleback::{DataKeyring, GroupCiphertext};
 
@@ -14,6 +14,8 @@ pub(crate) struct SealingState {
     pub can_write: bool,
     pub revision: u64,
     pub writers: GraphWriters,
+    /// Told whenever `writers` is replaced by newer documents.
+    pub lists: tokio::sync::watch::Sender<()>,
 }
 
 #[cfg(test)]
@@ -32,6 +34,7 @@ mod tests {
             can_write: true,
             revision: 1,
             writers: GraphWriters::default(),
+            lists: Default::default(),
         }));
         let seals = PersonalGraphSeals(state.clone());
         assert!(seals.current_reader(&root));
@@ -74,17 +77,24 @@ impl PersonalGraphSeals {
         self.0.read().unwrap().writers.master_of(author)
     }
 
-    /// The persona an edit stands for, or none if no list ties its key to its device.
-    pub(crate) fn root_of(&self, signed: SignedBy) -> Option<[u8; 32]> {
-        match signed {
-            SignedBy::Master(root) => Some(root),
-            SignedBy::Machine { key, device } => {
-                let state = self.0.read().unwrap();
-                (state.writers.carrier_of(&key) == Some(device))
-                    .then(|| state.writers.master_of(&key))
-                    .flatten()
-            },
+    /// The persona an edit stands for, once a list ties its key to its device.
+    pub(crate) fn root_of(&self, signed: SignedBy) -> Result<[u8; 32], Refusal> {
+        let (key, device) = match signed {
+            SignedBy::Master(root) => return Ok(root),
+            SignedBy::Machine { key, device } => (key, device),
+        };
+        let writers = &self.0.read().unwrap().writers;
+        let root = writers
+            .master_of(&key)
+            .ok_or_else(|| Refusal::Unlisted("no device list here names this machine".into()))?;
+        if writers.carrier_of(&key) != Some(device) {
+            return Err(Refusal::Never("this edit names another machine".into()));
         }
+        Ok(root)
+    }
+
+    pub(crate) fn lists(&self) -> tokio::sync::watch::Receiver<()> {
+        self.0.read().unwrap().lists.subscribe()
     }
 
     pub fn listed_keys(&self, carrier: &[u8; 32], label: &str) -> Option<ListedKeys> {

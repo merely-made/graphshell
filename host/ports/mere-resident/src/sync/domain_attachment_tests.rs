@@ -105,3 +105,25 @@ pub(super) async fn parked<B: muniment::Backend + Clone + Send + Sync + 'static>
     assert!(!drained.rejected.is_empty());
     assert_eq!(drained.accepted.len() + drained.rejected.len(), 3);
 }
+
+/// Leaves a machine as it was before any device's documents reached it.
+pub(super) fn forget_lists(host: &super::PersonalSyncHost) {
+    host.seals().0.write().unwrap().writers = Default::default();
+}
+
+/// Waits for one held edit, brings the documents, and waits for the edit to be taken.
+pub(super) async fn held_until_listed<B>(replica: &super::GraphReplica<B>)
+where
+    B: muniment::Backend + Clone + Send + Sync + 'static,
+{
+    use crate::sync::paired_devices::wait;
+    let standing = async || {
+        let waiting = replica.log.pending_operations().await.unwrap().len();
+        (replica.log.operations().await.unwrap().len(), waiting)
+    };
+    wait("an edit ahead of its writer's documents", async || standing().await == (0, 1)).await;
+    let before = replica.generation().0;
+    replica.transport.key_paired_devices().await.unwrap();
+    wait("the held edit once listed", async || standing().await == (1, 0)).await;
+    assert!(replica.generation().0 > before, "readers are told of it");
+}

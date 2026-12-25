@@ -1,9 +1,10 @@
+use super::held_edits::{HeldEdits, at_once};
 use super::personal_seals::PersonalGraphSeals;
 use super::personal_sync_host::{PersonalSyncHost, domain_media::DomainProtection};
 use castellan_client::custody::KeySource;
 use catchment::SessionId;
 use catchment::replica::{
-    DomainHeader, DomainLog, DomainOperation, DomainSigner, SignedBy, entry, envelope,
+    DomainHeader, DomainLog, DomainOperation, DomainSigner, Refusal, SignedBy, entry, envelope,
 };
 use dramatis_resident::custody_host::ResidentCustody;
 use incipit_session::personal_sync::SyncRoster;
@@ -104,6 +105,7 @@ pub struct GraphReplica<B: Backend> {
     verdicts: Verdicts<B>,
     generation: Arc<AtomicU64>,
     joined: Arc<std::sync::Mutex<Option<JoinedSpace<DomainHeader>>>>,
+    held: Mutex<Option<HeldEdits>>,
 }
 
 impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
@@ -127,10 +129,30 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             .ok_or("domain sync requires gossip")?;
         let overlay = murm_sync::sync_overlay_topic(log.topic);
         let receiver_host = Arc::downgrade(&transport);
-        let seals = transport.seals();
-        let roster = transport.roster().await;
-        log.recover(|signed, sealed| admit(&roster, &seals, signed, sealed))
-            .await?;
+        let lists = transport.seals().lists();
+        judge_held(&transport, &log).await?;
+        let held = HeldEdits::follow(lists, {
+            let (host, log) = (receiver_host.clone(), log.clone());
+            let (queue, received) = (authoring.clone(), generation.clone());
+            move || {
+                let (host, log) = (host.clone(), log.clone());
+                let (queue, received) = (queue.clone(), received.clone());
+                async move {
+                    let Some(host) = host.upgrade() else {
+                        return false;
+                    };
+                    let _guard = queue.lock().await;
+                    match judge_held(&host, &log).await {
+                        Ok(0) => {},
+                        Ok(_) => {
+                            received.fetch_add(1, Ordering::SeqCst);
+                        },
+                        Err(reason) => tracing::warn!(%reason, "held domain edits not judged"),
+                    }
+                    true
+                }
+            }
+        });
         let joined = JoinedSpace::join_gated::<_, u64, _, _, _>(
             &endpoint,
             &gossip,
@@ -193,6 +215,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             folded: Default::default(),
             verdicts,
             joined,
+            held: Mutex::new(Some(held)),
             generation,
         })
     }
@@ -243,6 +266,9 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
     }
 
     pub(crate) async fn shutdown(&self) -> Result<(), String> {
+        if let Some(held) = self.held.lock().await.take() {
+            held.stop().await;
+        }
         let joined = {
             let _guard = self.authoring.lock().await;
             self.joined
@@ -450,7 +476,10 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             .collect::<Vec<_>>();
         let op = self.sign(&self.log, &history, &sealed)?;
         let id = *op.hash.as_bytes();
-        accept(&self.transport, &self.log, &op).await?;
+        let (roster, seals) = (self.transport.roster().await, self.transport.seals());
+        self.log
+            .accept(&op, |by, sealed| admit(&roster, &seals, by, sealed).map_err(at_once))
+            .await?;
         self.verdicts.add([&id]);
         self.generation.fetch_add(1, Ordering::SeqCst);
         let joined = self.joined.lock().map_err(|_| "domain sync unavailable")?;
@@ -527,18 +556,25 @@ async fn accept<B: Backend + Clone + Send + Sync + 'static>(
         .await
 }
 
+async fn judge_held<B: Backend + Clone + Send + Sync + 'static>(
+    host: &PersonalSyncHost,
+    log: &DomainLog<B>,
+) -> Result<usize, String> {
+    let (roster, seals) = (host.roster().await, host.seals());
+    log.recover(|signed, sealed| admit(&roster, &seals, signed, sealed))
+        .await
+}
+
 fn admit(
     roster: &SyncRoster,
     seals: &PersonalGraphSeals,
     signed: SignedBy,
     sealed: &GroupCiphertext,
-) -> Result<(), String> {
-    let root = seals
-        .root_of(signed)
-        .ok_or("no device list here names this edit's machine")?;
+) -> Result<(), Refusal> {
+    let root = seals.root_of(signed)?;
     (roster.admits(&root) && seals.admits(&root, sealed))
         .then_some(())
-        .ok_or_else(|| "domain writer is outside the paired group".into())
+        .ok_or_else(|| Refusal::Never("domain writer is outside the paired group".into()))
 }
 
 #[cfg(test)]
