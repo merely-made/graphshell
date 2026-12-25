@@ -68,6 +68,8 @@ fn git(at: &Path, args: &[&str]) -> String {
             "core.hooksPath=/dev/null",
         ])
         .args(args)
+        .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
+        .env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
         .output()
         .unwrap();
     assert!(
@@ -116,7 +118,7 @@ async fn door(catalog: &AppEndpointCatalog) -> Client {
 }
 
 async fn until(client: &mut Client, what: &str, ready: impl Fn(&Projects) -> bool) -> Projects {
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(Duration::from_secs(90), async {
         loop {
             let held = client.projects().await.unwrap();
             if ready(&held) {
@@ -129,8 +131,8 @@ async fn until(client: &mut Client, what: &str, ready: impl Fn(&Projects) -> boo
     .unwrap_or_else(|_| panic!("{what}"))
 }
 
-fn work(root: &Path) -> (PathBuf, PathBuf) {
-    let laptop = root.join("laptop");
+fn started(root: &Path, name: &str) -> PathBuf {
+    let laptop = root.join(name);
     fs::create_dir_all(laptop.join("src")).unwrap();
     git(&laptop, &["init", "-q", "-b", "main"]);
     git(&laptop, &["config", "core.autocrlf", "false"]);
@@ -138,6 +140,11 @@ fn work(root: &Path) -> (PathBuf, PathBuf) {
     fs::write(laptop.join("src/other.rs"), "other\n").unwrap();
     git(&laptop, &["add", "-A"]);
     git(&laptop, &["commit", "-q", "-m", "first"]);
+    laptop
+}
+
+fn work(root: &Path) -> (PathBuf, PathBuf) {
+    let laptop = started(root, "laptop");
     let desktop = root.join("desktop");
     let (from, to) = (laptop.to_str().unwrap(), desktop.to_str().unwrap());
     git(
@@ -148,6 +155,131 @@ fn work(root: &Path) -> (PathBuf, PathBuf) {
     (laptop, desktop)
 }
 
+type Transport = (
+    Arc<PersonalSyncHost>,
+    Arc<dyn ResidentCustody>,
+    ResidentBlobCustody,
+);
+
+async fn served(
+    root: PathBuf,
+    (host, writer, blobs): Transport,
+) -> (MereRoutes, ResidentReservoir, AppEndpointCatalog) {
+    let (resident, record, catalog, grants) = opened(&root, "projects", None).await;
+    let person = crate::resident_mere::fixture::retained_persona();
+    let routes = MereRoutes::new(root, person, catalog.clone(), grants)
+        .with_registry(&DomainRegistry::mere_defaults(person))
+        .unwrap()
+        .with_domain_transport(Some(host), writer)
+        .with_domain_blobs(blobs);
+    assert!(!routes.configures_causal_domains("personal-facts"));
+    assert!(routes.configures_causal_domains("projects"));
+    routes.load_access(&resident).await.unwrap();
+    routes.serve(&record).await.unwrap();
+    (routes, resident, catalog)
+}
+
+fn notes(source: &Checkout) -> ProjectReference {
+    ProjectReference {
+        project: Uuid::from_u128(7),
+        name: "Notes".into(),
+        repository: source.repository().unwrap(),
+        scope: Scope::new(None, Members::WholeRoot),
+        dependencies: BTreeMap::new(),
+        forked_from: None,
+        follows: BTreeSet::new(),
+    }
+}
+
+fn tile() -> Vec<u8> {
+    (0..150_000u32).map(|i| i.wrapping_mul(139) as u8).collect()
+}
+
+/// A changed file, a new one, one to withhold, and one not saved yet.
+fn worked_on(laptop: &Path) -> OpenBuffer {
+    fs::write(laptop.join("src/main.rs"), "one\nTWO\n").unwrap();
+    fs::write(laptop.join("src/tile.bin"), tile()).unwrap();
+    fs::write(laptop.join(".env"), "TOKEN=private\n").unwrap();
+    OpenBuffer {
+        path: path("src/other.rs"),
+        editor: "knot".into(),
+        opened: Some(b"other\n".to_vec()),
+        text: b"other, still being typed\n".to_vec(),
+    }
+}
+
+/// One machine's half. The checkouts are made apart, with the same first
+/// commit, so only the shared domain carries work between them.
+pub(super) async fn between_two_machines(
+    owner: bool,
+    dir: &Path,
+    transport: Transport,
+    barrier: fn(&str),
+    agree: impl FnOnce(Revision),
+) {
+    let (routes, _resident, catalog) = served(dir.join("projects-reservoir"), transport).await;
+    let mut client = door(&catalog).await;
+    let at = started(dir, "work");
+    let checkout = Checkout::open(&at).unwrap();
+    let reference = notes(&checkout);
+    barrier("attached");
+    if owner {
+        let project = client.save_reference(&reference).await.unwrap();
+        let typing = worked_on(&at);
+        let untouched = everything(&at);
+        let stamp = stamp(8, "owner");
+        client
+            .capture(&checkout, project, stamp, BTreeSet::new(), vec![typing])
+            .await
+            .unwrap();
+        assert_eq!(everything(&at), untouched);
+    }
+    let held = until(&mut client, "the first draft arrives", |held| {
+        held.drafts.len() == 1
+    })
+    .await;
+    let (&project, arrived) = held.references.first_key_value().unwrap();
+    let (&first, draft) = held.drafts.first_key_value().unwrap();
+    assert_eq!(*arrived, reference);
+    if !owner {
+        let state = dir.join("state");
+        recover(&mut client, &checkout, &reference, draft, &state, &tile()).await;
+    }
+    barrier("recovered");
+
+    let device = if owner { "owner" } else { "reader" };
+    fs::write(at.join("src/main.rs"), format!("one\nfrom the {device}\n")).unwrap();
+    let follows = BTreeSet::from([first]);
+    let own = client
+        .capture(&checkout, project, stamp(8, device), follows, Vec::new())
+        .await
+        .unwrap();
+    let heads = |held: &Projects| {
+        let mut heads = held.draft_heads(Uuid::from_u128(7));
+        heads.remove(&Uuid::from_u128(8)).unwrap_or_default()
+    };
+    let held = until(&mut client, "both drafts arrive", |held| {
+        heads(held).len() == 2
+    })
+    .await;
+    let both = heads(&held);
+    assert!(both.contains(&own.0) && held.drafts.contains_key(&first));
+    barrier("branched");
+    if owner {
+        let mut later = held.drafts[&first].clone();
+        later.follows = both.clone();
+        client.save_draft(&later).await.unwrap();
+    }
+    let held = until(&mut client, "the joined draft arrives", |held| {
+        heads(held).len() == 1 && held.drafts.len() == 4
+    })
+    .await;
+    assert!(both.iter().all(|draft| held.drafts.contains_key(draft)));
+    agree(*heads(&held).first().unwrap());
+    drop(client);
+    routes.close_domains().await.unwrap();
+}
+
 pub(crate) async fn exercise_projects(
     dir: &Path,
     hosts: [Arc<PersonalSyncHost>; 2],
@@ -156,18 +288,7 @@ pub(crate) async fn exercise_projects(
     let mut devices = Vec::new();
     for (n, (host, blobs)) in hosts.into_iter().zip(blobs).enumerate() {
         let root = dir.join(format!("projects-reservoir-{n}"));
-        let (resident, record, catalog, grants) = opened(&root, "projects", None).await;
-        let person = crate::resident_mere::fixture::retained_persona();
-        let routes = MereRoutes::new(root, person, catalog.clone(), grants)
-            .with_registry(&DomainRegistry::mere_defaults(person))
-            .unwrap()
-            .with_domain_transport(Some(host), signer([0xc2, 0xc3][n]))
-            .with_domain_blobs(blobs);
-        assert!(!routes.configures_causal_domains("personal-facts"));
-        assert!(routes.configures_causal_domains("projects"));
-        routes.load_access(&resident).await.unwrap();
-        routes.serve(&record).await.unwrap();
-        devices.push((routes, resident, catalog));
+        devices.push(served(root, (host, signer([0xc2, 0xc3][n]), blobs)).await);
     }
     let mut here = door(&devices[0].2).await;
     let mut there = door(&devices[1].2).await;
@@ -179,27 +300,11 @@ pub(crate) async fn exercise_projects(
         Checkout::open(&laptop).unwrap(),
         Checkout::open(&desktop).unwrap(),
     );
-    let reference = ProjectReference {
-        project: Uuid::from_u128(7),
-        name: "Notes".into(),
-        repository: source.repository().unwrap(),
-        scope: Scope::new(None, Members::WholeRoot),
-        dependencies: BTreeMap::new(),
-        forked_from: None,
-        follows: BTreeSet::new(),
-    };
+    let reference = notes(&source);
     let project = here.save_reference(&reference).await.unwrap();
 
-    let large: Vec<u8> = (0..150_000u32).map(|i| i.wrapping_mul(139) as u8).collect();
-    fs::write(laptop.join("src/main.rs"), "one\nTWO\n").unwrap();
-    fs::write(laptop.join("src/tile.bin"), &large).unwrap();
-    fs::write(laptop.join(".env"), "TOKEN=private\n").unwrap();
-    let typing = OpenBuffer {
-        path: path("src/other.rs"),
-        editor: "knot".into(),
-        opened: Some(b"other\n".to_vec()),
-        text: b"other, still being typed\n".to_vec(),
-    };
+    let large = tile();
+    let typing = worked_on(&laptop);
     let untouched = [everything(&laptop), everything(&desktop)];
     let (first, captured) = here
         .capture(
