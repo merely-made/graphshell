@@ -977,9 +977,8 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
     .with_events(events.clone());
     let stop = StopSignal::default();
     let keeper = Arc::new(Keeper::new(Arc::clone(&personae)).with_ui(Arc::new(args.native_identity_ui())));
-    if let Err(error) = mere_resident::door::local_session::DoorIdentity::door_keys(keeper.as_ref())
-    {
-        tracing::warn!(%error, "door keys not captured at start");
+    if let Err(error) = keeper.opened_persona() {
+        tracing::warn!(%error, "the door stays shut until the vault opens");
     }
     let unlocker: resident_status::Unlocker = {
         let personae = Arc::clone(&personae);
@@ -1494,9 +1493,7 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
                             events.emit(event, json!({}));
                             let since = std::time::Instant::now();
                             if now == VaultLockView::Unlocked {
-                                let _ = mere_resident::door::local_session::DoorIdentity::door_keys(
-                                    keeper.as_ref(),
-                                );
+                                let _ = keeper.opened_persona();
                                 mere_resident::ssh_certificate::on_unlock(&status, &personae, owner_settings::default_app_dir());
                             }
                             match now {

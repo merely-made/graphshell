@@ -8,7 +8,7 @@ use castellan::custody::{
 };
 use mere_resident::door::app_broker::{AppEndpointCatalog, serve_app_broker};
 use dramatis_resident::native::{NativeIdentityAction, NativeIdentityFailure, NativeIdentityResult};
-use mere_resident::door::local_session::{DoorIdentity, door_salts};
+use mere_resident::door::local_session::DoorIdentity;
 use dramatis_resident::identity_ui::{NativeIdentityUi, apply_native_identity_action};
 use mere_resident::resident_status::{
     self, ControlUnlock, LockStateV1, NativeUnlocker,
@@ -23,7 +23,6 @@ use graphshell_door::projection::AppBrokerClient;
 use dramatis::view::{VaultLockView, VaultProtectionView};
 use ostiary::route::ResidentEndpointRoute;
 use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
-use notochord::{NetworkId, ProfileRef, ProofBinding, SessionHello, TrafficClass};
 use personae::{Ed25519Keypair, IdentityError, IdentityProvider, ProfileId};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -143,56 +142,23 @@ fn passphrase_unlocker(host: &Arc<Host>) -> Unlocker {
 }
 
 #[test]
-fn the_door_keeps_two_keys_and_every_other_salt_is_locked() {
+fn a_lock_leaves_the_door_open_and_every_persona_key_locked() {
     let dir = tempfile::tempdir().unwrap();
     let host = lockable(dir.path());
-    let subject = host.master_public_key().to_bytes();
-    let kept = dramatis_resident::keeper::Keeper::new(host.clone())
-        .door_keys()
-        .unwrap();
+    let keeper = dramatis_resident::keeper::Keeper::new(host.clone());
+    let persona = keeper.door_persona().unwrap();
+    assert_eq!(persona, host.master_public_key().to_bytes());
     host.lock_vault().unwrap();
-    let again = dramatis_resident::keeper::Keeper::new(host.clone())
-        .door_keys()
-        .expect("the lock leaves the door keys in place");
-    assert!(Arc::ptr_eq(&kept, &again));
-    assert_eq!(again.salts(), door_salts(subject));
-    for salt in door_salts(subject) {
-        assert!(again.sign_derived(&salt, b"m").is_ok());
-        assert!(again.derive_keypair(&salt).is_err());
-    }
+    assert_eq!(keeper.door_persona().unwrap(), persona);
     for salt in [
         &b"mere/network-policy/session-signer/v1"[..],
         b"mere.djinn/castellan/records/v1",
         b"knot",
         b"",
     ] {
-        assert!(matches!(
-            again.derive_keypair(salt),
-            Err(IdentityError::Locked)
-        ));
-        assert!(matches!(
-            again.attest_derived_key(salt),
-            Err(IdentityError::Locked)
-        ));
+        assert!(matches!(host.derive_keypair(salt), Err(IdentityError::Locked)));
+        assert!(matches!(host.attest_derived_key(salt), Err(IdentityError::Locked)));
     }
-    let hello = SessionHello::issue(
-        again.as_ref(),
-        NetworkId([5; 32]),
-        ProfileRef {
-            id: "mere.base".into(),
-            revision: 1,
-        },
-        graphshell_host::admission::connect_action(),
-        TrafficClass::Interactive,
-        [1; 32],
-        &ProofBinding::initiator(b"mere/graphshell/v1", None, None),
-        Vec::new(),
-    );
-    assert!(hello.is_err());
-    assert!(matches!(
-        host.derive_keypair(b"knot"),
-        Err(IdentityError::Locked)
-    ));
 }
 
 #[test]
@@ -201,7 +167,7 @@ fn a_door_never_used_before_the_lock_stays_closed() {
     let host = lockable(dir.path());
     host.lock_vault().unwrap();
     assert!(matches!(
-        dramatis_resident::keeper::Keeper::new(host.clone()).door_keys(),
+        dramatis_resident::keeper::Keeper::new(host.clone()).door_persona(),
         Err(IdentityError::Locked)
     ));
 }
@@ -283,10 +249,9 @@ async fn the_lock_intent_locks_the_vault_and_the_doors_refuse_afterwards() {
     let _ = control.close().await;
     assert!(host.is_locked());
     assert!(matches!(host.derive_keypair(b"knot"), Err(IdentityError::Locked)));
-    let kept = dramatis_resident::keeper::Keeper::new(host.clone())
-        .door_keys()
-        .expect("serving captured the door keys while unlocked");
-    assert!(matches!(kept.derive_keypair(b"knot"), Err(IdentityError::Locked)));
+    let mut status = open(&endpoint, RESIDENT_STATUS_ROUTE).await.expect("the door admits while locked");
+    resident_status::read_status(&mut status).await.unwrap();
+    let _ = status.close().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

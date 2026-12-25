@@ -305,14 +305,6 @@ fn a_custodian_without_a_grant_refuses_every_release() {
 }
 
 #[test]
-fn the_custodians_door_rule_names_exactly_djinns_door_keys() {
-    for master in [[0x11; 32], [0x5c; 32]] {
-        let custodian = djinn_custodian::policy::door_salts(&master).to_vec();
-        assert_eq!(custodian, mere_resident::door::local_session::door_salts(master));
-    }
-}
-
-#[test]
 fn real_custodian_fences_private_payload_to_authoritative_generation() {
     use eidetic::Hash;
     use castellan_client::custody_payload::{PayloadBytes, PayloadOperation, PayloadRequest, PayloadResult};

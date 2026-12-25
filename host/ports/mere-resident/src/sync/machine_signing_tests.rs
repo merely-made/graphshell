@@ -3,6 +3,7 @@ use catchment::replica::{DomainOperation, SignedBy};
 use personae::{IdentityProvider, InMemoryProvider};
 
 use super::document_review::PrivateReview;
+use super::listed_device::tests::{PASSPHRASE, lockable_custody_for};
 use super::paired_devices::{pair, wait};
 use super::personal_sync_host::PersonalSyncHost;
 
@@ -17,6 +18,7 @@ async fn a_machine_signs_as_itself_until_it_leaves_the_list() {
     let temp = tempfile::tempdir().unwrap();
     let identity = InMemoryProvider::from_seed([0x64; 32]);
     let master = identity.master_public_key().to_bytes();
+    let vault = lockable_custody_for(&temp.path().join("b").join("custody"), &identity);
     let (left, right) = pair(&identity, temp.path()).await;
     let (a_path, b_path) = (
         temp.path().join("left-lane"),
@@ -28,6 +30,11 @@ async fn a_machine_signs_as_itself_until_it_leaves_the_list() {
     let b = PrivateReview::open(&b_path, &right.host, &right.keys)
         .await
         .unwrap();
+
+    vault.lock_vault().unwrap();
+    let refused = b.append(&right.host, &[], b"while locked").await.unwrap_err();
+    assert!(refused.contains("the vault is locked"), "{refused}");
+    vault.unlock_with_passphrase(PASSPHRASE).unwrap();
 
     let first = append(&b, &right.host, b"while listed").await;
     assert!(

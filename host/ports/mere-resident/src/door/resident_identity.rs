@@ -49,7 +49,7 @@ pub(crate) mod test_support {
 
     use std::sync::{Arc, Mutex};
 
-    use personae::{IdentityError, InMemoryProvider, RetainedKeys};
+    use personae::{IdentityError, InMemoryProvider};
 
     use super::*;
     use dramatis::view::{
@@ -85,8 +85,8 @@ pub(crate) mod test_support {
     }
 
     impl DoorIdentity for FixedIdentity {
-        fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError> {
-            self.provider.door_keys()
+        fn door_persona(&self) -> Result<[u8; 32], IdentityError> {
+            self.provider.door_persona()
         }
     }
 

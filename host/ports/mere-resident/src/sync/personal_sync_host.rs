@@ -1955,6 +1955,10 @@ mod tests {
         };
         let owner_blobs = open_blobs(directory.path().join("owner-content")).await;
         let sibling_blobs = open_blobs(directory.path().join("sibling-content")).await;
+        let owner_vault = super::super::listed_device::tests::lockable_custody_for(
+            &config("owner").store_path.with_extension("custody"),
+            &owner_identity,
+        );
         let owner = PersonalSyncHost::open_for_with_blob_custody(
             &owner_identity,
             config("owner"),
@@ -2021,6 +2025,7 @@ mod tests {
             sibling.clone(),
             owner_blobs.clone(),
             sibling_blobs.clone(),
+            owner_vault,
         )
         .await;
         super::super::domain_graph::tests::projects::exercise_projects(

@@ -31,9 +31,7 @@ fn custody_over(
     castellan::custody::wallet::ensure_wallet_state(&wallet, chain, "listed test").unwrap();
     let profile = Profile::new(ProfileId("listed".into()), "Listed", master);
     let storage = SealedProfileStorage::open_with_key(root.join("vault"), [0xa4; 32]);
-    storage
-        .enroll_passphrase(b"listed test passphrase")
-        .unwrap();
+    storage.enroll_passphrase(PASSPHRASE).unwrap();
     storage.save_profile(&profile).unwrap();
     let host: Arc<dyn ResidentCustody> = Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(storage, profile),
@@ -50,9 +48,27 @@ pub(crate) fn mint_device(host: &Arc<dyn ResidentCustody>, wallet: &Path) {
         .unwrap();
 }
 
+pub(crate) const PASSPHRASE: &[u8] = b"listed test passphrase";
+
 pub(crate) fn custody_for(
     root: &Path,
     identity: &InMemoryProvider,
+) -> (Arc<dyn ResidentCustody>, PathBuf) {
+    held_custody(root, identity, false)
+}
+
+/// As `custody_for`, with a vault that can lock. Call it before anything else opens `root`.
+pub(crate) fn lockable_custody_for(
+    root: &Path,
+    identity: &InMemoryProvider,
+) -> Arc<dyn ResidentCustody> {
+    held_custody(root, identity, true).0
+}
+
+fn held_custody(
+    root: &Path,
+    identity: &InMemoryProvider,
+    lockable: bool,
 ) -> (Arc<dyn ResidentCustody>, PathBuf) {
     type Held = Mutex<HashMap<PathBuf, (Arc<dyn ResidentCustody>, PathBuf)>>;
     static HELD: OnceLock<Held> = OnceLock::new();
@@ -65,6 +81,9 @@ pub(crate) fn custody_for(
         castellan::custody::wallet::ensure_wallet_state(&wallet, chain, "listed test").unwrap();
         let profile = Profile::new(ProfileId("listed".into()), "Listed", master);
         let storage = SealedProfileStorage::open_with_key(root.join("vault"), [0xa4; 32]);
+        if lockable {
+            storage.enroll_passphrase(PASSPHRASE).unwrap();
+        }
         storage.save_profile(&profile).unwrap();
         let host: Arc<dyn ResidentCustody> = Arc::new(PersonaeHost::new(
             IdentityVault::with_profile(storage, profile),

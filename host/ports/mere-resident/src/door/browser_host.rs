@@ -32,8 +32,8 @@ pub enum BrowserHostError {
     Nonce(#[from] ostiary::wire::NonceError),
     #[error("local browser grant failed: {0}")]
     Delegation(#[from] DelegationError),
-    #[error("the door's kept keys are unavailable: {0}")]
-    DoorKeys(personae::IdentityError),
+    #[error("the door is shut until the vault opens: {0}")]
+    DoorShut(personae::IdentityError),
     #[error(transparent)]
     Session(#[from] SessionLoopError),
     #[error(transparent)]
@@ -175,10 +175,11 @@ where
         client: mut browser,
         mut admitted,
         revocations,
+        persona,
     } = admit_local_client(identity, &link.as_local(), session_duration_ms).await?;
 
     let authority = SessionAuthority::retain_admitted(&admitted);
-    let endpoint_context = authority.endpoint_context();
+    let endpoint_context = authority.endpoint_context().with_subject(persona);
     let session = endpoint_context.session().0.clone();
     let connected = BrowserHostMessage::Connected {
         launcher,

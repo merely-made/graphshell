@@ -17,7 +17,7 @@ use dramatis::view::{
 };
 use ostiary::route::ResidentEndpointRoute;
 use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
-use personae::{IdentityError, InMemoryProvider, RetainedKeys};
+use personae::{IdentityError, InMemoryProvider};
 
 #[cfg(not(windows))]
 pub(super) struct SocketPath(std::path::PathBuf);
@@ -35,8 +35,8 @@ impl Drop for SocketPath {
 pub(super) struct FixtureResident(InMemoryProvider);
 
 impl DoorIdentity for FixtureResident {
-    fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError> {
-        self.0.door_keys()
+    fn door_persona(&self) -> Result<[u8; 32], IdentityError> {
+        self.0.door_persona()
     }
 }
 

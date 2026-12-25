@@ -388,10 +388,14 @@ where
         client: mut carrier,
         mut admitted,
         revocations,
+        persona,
     } = admit_local_client(identity.as_ref(), &link, session_duration_ms).await?;
 
     let authority = SessionAuthority::retain_admitted(&admitted);
-    let endpoint_context = authority.endpoint_context().with_application(app.as_str());
+    let endpoint_context = authority
+        .endpoint_context()
+        .with_subject(persona)
+        .with_application(app.as_str());
     let session = endpoint_context.session().0.clone();
     let mut outer_cancel = None;
     let server = if route.id() == APP_IDENTITY_ROUTE {

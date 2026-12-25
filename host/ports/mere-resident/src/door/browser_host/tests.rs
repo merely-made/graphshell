@@ -6,7 +6,7 @@ use chirograph::{
     EndpointDescriptor, IntentInvocation, IntentResult, PortableCardV1, ProjectionRequest,
     ProjectionSnapshot, ProtocolVersion, ResourceRequest, ResourceResponse, SessionOpen,
 };
-use personae::InMemoryProvider;
+use personae::{IdentityProvider, InMemoryProvider};
 
 use super::*;
 use crate::door::browser_carrier::{BrowserHostMessage, CHROMIUM_EXTENSION_ID};
@@ -297,6 +297,7 @@ async fn browser_route_opens_a_catalog_endpoint_only_after_admission() {
             .try_into()
             .unwrap();
         assert_eq!(context.subject(), subject);
+        assert_eq!(subject, InMemoryProvider::from_seed([0x91; 32]).master_public_key().to_bytes());
 
         write_native_message_async(
             &mut browser_writer,

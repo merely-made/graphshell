@@ -1,19 +1,19 @@
 use std::sync::Arc;
 use dramatis_resident::keeper::Keeper;
 use dramatis_resident::native::{NativeIdentityAction, NativeIdentityResult};
-use personae::{IdentityError, IdentityProvider, RetainedKeys};
+use personae::IdentityError;
 use castellan_client::custody::CustodyCall;
 use ostiary::{app_admission::AppId, declaration::AppAuthority};
 use site_model::clip::ClipPayloadV1;
 use site_model::named::{ContentKey, Lock};
 use super::clip_signing::{self, SignedClip};
 use super::link_unlocks;
-use super::local_session::{DoorIdentity, door_salts};
+use super::local_session::DoorIdentity;
 use super::resident_identity::{CustodyFuture, ResidentIdentity};
 
 impl DoorIdentity for Keeper {
-    fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError> {
-        self.retained_keys(&door_salts(self.master_public_key().to_bytes()))
+    fn door_persona(&self) -> Result<[u8; 32], IdentityError> {
+        self.opened_persona()
     }
 }
 

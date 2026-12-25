@@ -121,6 +121,7 @@ pub(crate) async fn exercise_domains(
     sibling: Arc<PersonalSyncHost>,
     owner_blobs: crate::resident_blobs::ResidentBlobCustody,
     sibling_blobs: crate::resident_blobs::ResidentBlobCustody,
+    owner_vault: Arc<dyn ResidentCustody>,
 ) {
     use catchment::SessionId;
     use kernel::graph::AttributedDelta;
@@ -143,15 +144,6 @@ pub(crate) async fn exercise_domains(
         enrolled(&dir.join("first-reservoir"), Some(&first_vault), 2).await;
     let (second, reservoir_b, record_b, catalog_b) =
         enrolled(&dir.join("second-reservoir"), Some(&second_vault), 1).await;
-    #[cfg(unix)]
-    let custodian = custodian_fixture::TestCustodian::start(
-        "domain writer fixture",
-        &[("local", [0xc2; 32])],
-        djinn_custodian::policy::djinn_grants("none", "none"),
-    );
-    #[cfg(unix)]
-    let writer = custodian.remote();
-    #[cfg(not(unix))]
     let writer = signer(0xc2);
     let first = first
         .with_domain_transport(Some(owner.clone()), writer.clone())
@@ -181,14 +173,13 @@ pub(crate) async fn exercise_domains(
         bases: vec![],
         event: GraphLineEvent::Mint,
     };
-    #[cfg(unix)]
-    {
-        writer.lock_vault().unwrap();
-        let error = a.author(create()).await.unwrap_err();
-        assert!(error.contains("domain writer attestation") && error.contains("Locked"), "{error}");
-        assert!(a.log.operations().await.unwrap().is_empty());
-        writer.unlock_with_passphrase(custodian.passphrase.as_bytes()).unwrap();
-    }
+    owner_vault.lock_vault().unwrap();
+    let error = a.author(create()).await.unwrap_err();
+    assert!(error.contains("the vault is locked"), "{error}");
+    assert!(a.log.operations().await.unwrap().is_empty());
+    owner_vault
+        .unlock_with_passphrase(super::super::listed_device::tests::PASSPHRASE)
+        .unwrap();
     let mint = a.author(create()).await.unwrap();
     let samples: Vec<u8> = (0..600_000u32).map(|i| i.wrapping_mul(139) as u8).collect();
     let body = samples.as_slice();

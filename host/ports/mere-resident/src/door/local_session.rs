@@ -1,5 +1,5 @@
 use personae::delegation::Issue;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use insigne::delegation::{
     CapabilityScope, DelegationCertificate, DelegationParent, SignedDelegationCertificate,
@@ -9,7 +9,7 @@ use notochord::{
     ServiceRule, TrustedRoot,
 };
 use personae::delegation::DelegationError;
-use personae::{IdentityError, IdentityProvider, InMemoryProvider, RetainedKeys};
+use personae::{IdentityError, IdentityProvider, InMemoryProvider};
 use tokio::io::DuplexStream;
 
 use crate::door::browser_carrier::{BrowserSessionClient, admit_local_session};
@@ -29,24 +29,26 @@ pub(crate) struct LocalSession {
     pub client: BrowserSessionClient,
     pub admitted: AdmittedSession<DuplexStream>,
     pub revocations: RevocationLedger,
+    /// The persona this session is for. The session's own keys are the door's.
+    pub persona: [u8; 32],
 }
 
 pub trait DoorIdentity: Send + Sync {
-    fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError>;
+    /// The persona apps are told they are talking to. The door stays shut while this refuses.
+    fn door_persona(&self) -> Result<[u8; 32], IdentityError>;
 }
 
 impl DoorIdentity for InMemoryProvider {
-    fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError> {
-        RetainedKeys::capture(self, &door_salts(self.master_public_key().to_bytes())).map(Arc::new)
+    fn door_persona(&self) -> Result<[u8; 32], IdentityError> {
+        Ok(self.master_public_key().to_bytes())
     }
 }
 
-pub fn door_salts(subject: [u8; 32]) -> Vec<Vec<u8>> {
-    let network = local_network(subject);
-    vec![
-        insigne::delegation::delegation_signing_salt(&local_scope(network)),
-        notochord::network_session_signing_salt(&network),
-    ]
+/// Djinn's own key for sessions whose two ends are both in this process. Made at start, never kept.
+/// It shows only that a session is one this process admitted, so it needs no word from the persona.
+fn door_key() -> &'static InMemoryProvider {
+    static KEY: OnceLock<InMemoryProvider> = OnceLock::new();
+    KEY.get_or_init(InMemoryProvider::random)
 }
 
 pub(crate) async fn admit_local_client<D: DoorIdentity + ?Sized>(
@@ -54,8 +56,8 @@ pub(crate) async fn admit_local_client<D: DoorIdentity + ?Sized>(
     link: &LocalLink,
     session_duration_ms: u64,
 ) -> Result<LocalSession, BrowserHostError> {
-    let keys = door.door_keys().map_err(BrowserHostError::DoorKeys)?;
-    let identity = keys.as_ref();
+    let persona = door.door_persona().map_err(BrowserHostError::DoorShut)?;
+    let identity = door_key();
     let subject = identity.master_public_key().to_bytes();
     let network = local_network(subject);
     let root = local_root(subject);
@@ -102,6 +104,7 @@ pub(crate) async fn admit_local_client<D: DoorIdentity + ?Sized>(
         client,
         admitted,
         revocations,
+        persona,
     })
 }
 
@@ -175,8 +178,43 @@ fn local_grant<P: IdentityProvider>(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::door::browser_carrier::BrowserMessage;
     use ostiary::wire::BrowserChallenge;
+
+    /// Knows whose machine it is and holds none of that persona's keys, as a joined machine does.
+    struct Joined(Option<[u8; 32]>);
+
+    impl DoorIdentity for Joined {
+        fn door_persona(&self) -> Result<[u8; 32], IdentityError> {
+            self.0.ok_or(IdentityError::Locked)
+        }
+    }
+
+    fn link() -> LocalLink {
+        let challenge = BrowserChallenge::fresh().expect("nonce");
+        let connect = BrowserMessage::Connect {
+            schema: "mere.graphshell/browser-connect/v1".to_string(),
+            host_nonce: challenge.host_nonce.clone(),
+            client_nonce: challenge.host_nonce.clone(),
+        };
+        crate::door::browser_carrier::accept_local("turnstone".to_string(), &challenge, connect)
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_machine_without_the_personas_keys_opens_the_door() {
+        let session = admit_local_client(&Joined(Some([7; 32])), &link(), 60_000)
+            .await
+            .expect("no key of the persona's is asked for");
+        assert_eq!(session.persona, [7; 32]);
+        let own = door_key().master_public_key().to_bytes();
+        assert_eq!(session.admitted.principal.subject, own);
+        assert_ne!(own, session.persona);
+
+        let shut = admit_local_client(&Joined(None), &link(), 60_000).await;
+        assert!(matches!(shut, Err(BrowserHostError::DoorShut(IdentityError::Locked))));
+    }
 
     #[test]
     fn two_labels_on_one_challenge_do_not_share_a_link() {

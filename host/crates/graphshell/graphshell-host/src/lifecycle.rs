@@ -64,6 +64,12 @@ impl AdmittedEndpointContext {
         self
     }
 
+    /// Names who is behind the session, where its own keys stand for the host and not for them.
+    pub fn with_subject(mut self, subject: [u8; 32]) -> Self {
+        self.subject = subject;
+        self
+    }
+
     pub fn with_application(mut self, application: impl Into<String>) -> Self {
         self.application = Some(application.into());
         self
