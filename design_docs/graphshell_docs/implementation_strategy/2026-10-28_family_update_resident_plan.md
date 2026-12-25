@@ -355,7 +355,11 @@ Djinn, so both concern Djinn's launcher (the Windows installer under `host/ports
   Scheduler's default of 7 is below normal, and the custodian inherits it) and proves a start and a crash recovery by
   Djinn's own `--resident-status`. It used to wait for the SSH agent to list a key, which Djinn no longer serves (custody
   D14), and a failed install could turn the retired `personae-agent` task back on. H4's real login check stays as
-  `-SshProbeTarget`. Rehearsed on O-PC with stand-in programs and task names; no real install has used it yet.
+  `-SshProbeTarget`. Rehearsed on O-PC with stand-in programs and task names, then used for a real install on 2026-12-25
+  (Progress).
+- 2026-12-25: Djinn writes its SSH certificate only when the vault is unlocked while it runs (`ssh_certificate::on_unlock`,
+  called on a lock change in `src/bin/djinn.rs`). A passphrase given at startup writes none, and one that ran out, 12 hours at
+  most, is not renewed. O-PC's ran out on 2026-12-24 with the vault open. Not fixed.
 
 ## Progress
 
@@ -364,3 +368,7 @@ Djinn, so both concern Djinn's launcher (the Windows installer under `host/ports
   tail; nothing new landed.
 - 2026-12-24: the Windows installer brought up to date, and a closed app's lock watch no longer holds its session (both in
   Findings).
+- 2026-12-25: `install-windows.ps1` put `42fa51cb` on O-PC over the build of `669a663c`, with the custodian already there
+  (Dramatis `3607afa`). One passphrase entry; its forced restart came back unlocked, on the same custodian process, without
+  asking. Both run at normal priority. A Turnstone built on 2026-12-22 opened 2 connections, and none was left about 3 s after
+  it closed. The shared store stays off.
