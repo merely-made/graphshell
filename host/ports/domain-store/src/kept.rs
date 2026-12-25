@@ -10,6 +10,7 @@ pub type Reload<'a> = &'a mut dyn FnMut() -> Result<(), String>;
 struct State {
     shown: Records,
     kept: Records,
+    mark: Option<Vec<u8>>,
     apart: Option<String>,
     replaced: Option<Replaced>,
 }
@@ -30,6 +31,7 @@ impl<M: RecordMere, R: Merging + Clone + Send + Sync + 'static> Kept<M, R> {
             state: Mutex::new(State {
                 shown: now.records.clone(),
                 kept: now.records,
+                mark: None,
                 apart: now.apart,
                 replaced: None,
             }),
@@ -45,7 +47,9 @@ impl<M: RecordMere, R: Merging + Clone + Send + Sync + 'static> Kept<M, R> {
     }
 
     pub fn mark(&self) -> Vec<u8> {
-        mark_of(&self.state().kept)
+        let state = &mut *self.state();
+        let kept = &state.kept;
+        state.mark.get_or_insert_with(|| mark_of(kept)).clone()
     }
 
     pub fn save<T>(
@@ -75,7 +79,7 @@ impl<M: RecordMere, R: Merging + Clone + Send + Sync + 'static> Kept<M, R> {
             state.apart = now.apart;
         }
         state.shown = records;
-        state.kept = written;
+        (state.kept, state.mark) = (written, None);
         Ok(value)
     }
 
@@ -107,7 +111,7 @@ impl<M: RecordMere, R: Merging + Clone + Send + Sync + 'static> Kept<M, R> {
             },
         };
         state.shown = written.clone();
-        state.kept = written;
+        (state.kept, state.mark) = (written, None);
         (state.apart, state.replaced) = (None, None);
         Ok(())
     }
@@ -153,11 +157,12 @@ impl<M: RecordMere, R: Merging + Clone + Send + Sync + 'static> OtherDevices for
             let next = versions::arrange(&self.rules, &lines, |head| *head == state.kept);
             let shown = std::mem::replace(&mut state.shown, next.records.clone());
             let kept = std::mem::replace(&mut state.kept, next.records);
+            state.mark = None;
             (shown, kept, std::mem::replace(&mut state.apart, next.apart))
         };
         self.show(shown, reload).inspect_err(|_| {
             let mut state = self.state();
-            (state.kept, state.apart) = (kept, apart);
+            (state.kept, state.mark, state.apart) = (kept, None, apart);
         })
     }
 

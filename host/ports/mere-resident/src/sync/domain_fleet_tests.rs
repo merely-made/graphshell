@@ -5,6 +5,8 @@ use kernel::graph::AttributedDelta;
 use pandect::Author;
 use personae::{IdentityProvider, InMemoryProvider};
 
+const PAUSE: Duration = Duration::from_millis(150);
+
 fn send(label: &str, value: impl serde::Serialize) {
     use std::io::Write;
     println!(
@@ -25,16 +27,24 @@ fn barrier(label: &str) {
     assert_eq!(receive::<String>(), label);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-#[ignore = "requires two isolated hosts and the domain fleet controller"]
-async fn paired_domain_peer() {
-    let owner = match std::env::var("MERE_FLEET_ROLE").as_deref() {
+fn role() -> bool {
+    match std::env::var("MERE_FLEET_ROLE").as_deref() {
         Ok("owner") => true,
         Ok("reader") => false,
         _ => panic!("use the domain fleet controller"),
-    };
-    let root = tempfile::tempdir().unwrap();
-    let dir = root.path();
+    }
+}
+
+struct Paired {
+    host: Arc<PersonalSyncHost>,
+    blobs: crate::resident_blobs::ResidentBlobCustody,
+    writer: Arc<dyn ResidentCustody>,
+    _custodian: custodian_fixture::TestCustodian,
+}
+
+/// Exchanges public pairing material through the controller, and waits until
+/// both hosts hold the group key.
+async fn paired(owner: bool, dir: &Path) -> Paired {
     let mut seed = [0u8; 32];
     use std::io::Read;
     std::fs::File::open("/dev/urandom")
@@ -85,16 +95,15 @@ async fn paired_domain_peer() {
         host.enable_encryption().await.unwrap();
         host.admit_reader(other, "reader").await.unwrap();
     }
-    let pause = Duration::from_millis(150);
     tokio::time::timeout(Duration::from_secs(90), async {
         if owner {
             while host.key_paired_devices().await.unwrap() == 0 {
-                tokio::time::sleep(pause).await;
+                tokio::time::sleep(PAUSE).await;
             }
         }
         while !host.is_keyed().await {
             host.key_paired_devices().await.unwrap();
-            tokio::time::sleep(pause).await;
+            tokio::time::sleep(PAUSE).await;
         }
     })
     .await
@@ -109,6 +118,47 @@ async fn paired_domain_peer() {
     writer
         .unlock_with_passphrase(custodian.passphrase.as_bytes())
         .unwrap();
+    Paired {
+        host,
+        blobs,
+        writer,
+        _custodian: custodian,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "requires two isolated hosts and the domain fleet controller"]
+async fn paired_projects_peer() {
+    let owner = role();
+    let root = tempfile::tempdir().unwrap();
+    let Paired {
+        host,
+        blobs,
+        writer,
+        ..
+    } = &paired(owner, root.path()).await;
+    let transport = (host.clone(), writer.clone(), blobs.clone());
+    projects::between_two_machines(owner, root.path(), transport, barrier, |joined| {
+        send("resolved", joined);
+        assert_eq!(receive::<mere_projects::Revision>(), joined);
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "requires two isolated hosts and the domain fleet controller"]
+async fn paired_domain_peer() {
+    let owner = role();
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let Paired {
+        host,
+        blobs,
+        writer,
+        ..
+    } = &paired(owner, dir).await;
+    let (host, blobs, writer) = (host.clone(), blobs.clone(), writer.clone());
+    let pause = PAUSE;
     let (routes, reservoir, _, _catalog) = enrolled(&dir.join("reservoir"), None, 2).await;
     let routes = routes
         .with_domain_transport(Some(host.clone()), writer.clone())

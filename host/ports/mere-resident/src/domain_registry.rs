@@ -120,7 +120,7 @@ impl Authority {
             Self::Declared(_) => pending(domain, None),
             Self::KeptLog => {
                 let message = format!("{domain} keeps a history, not a graph");
-                Arc::new(move |_| Err(message.clone()))
+                Arc::new(move |_, _| Err(message.clone()))
             },
         }
     }
@@ -146,7 +146,7 @@ fn pending(domain: &str, reason: Option<&str>) -> crate::GraphValidator {
         Some(reason) => format!("{PENDING} for {domain} ({reason})"),
         None => format!("{PENDING} for {domain}"),
     };
-    Arc::new(move |_| Err(message.clone()))
+    Arc::new(move |_, _| Err(message.clone()))
 }
 
 #[derive(Clone)]
@@ -195,7 +195,7 @@ impl DomainRegistration {
     }
 
     pub fn validate(&self, graph: &kernel::graph::Graph) -> Result<(), String> {
-        (self.authority.validator(&self.domain))(graph)
+        (self.authority.validator(&self.domain))(None, graph)
     }
 }
 
@@ -356,7 +356,7 @@ pub fn personal_facts_registration(persona: PersonaId) -> DomainRegistration {
         AppId::new("mere"),
         "v1",
         Authority::Graph {
-            complete: Arc::new(move |graph| personal_facts::validate_for_persona(graph, &persona)),
+            complete: Arc::new(move |_, graph| personal_facts::validate_for_persona(graph, &persona)),
             admission: Some(admission),
         },
     )
@@ -367,7 +367,7 @@ pub fn projects_registration() -> DomainRegistration {
         mere_projects::DOMAIN,
         AppId::new("mere"),
         "v1",
-        Authority::graph(Arc::new(|graph| mere_projects::validate(graph))),
+        Authority::graph(Arc::new(|_, graph| mere_projects::validate(graph))),
     )
     .with_causal_history()
 }
@@ -383,7 +383,7 @@ mod tests {
             Authority::Guest(GuestAuthority::new([1; 32])),
             Authority::Declared(DeclaredAuthority::new("p")),
         ] {
-            let refusal = authority.validator("fixture")(&graph).unwrap_err();
+            let refusal = authority.validator("fixture")(None, &graph).unwrap_err();
             assert_eq!(refusal, format!("{PENDING} for fixture"));
             assert!(authority.admission().is_none());
         }
@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn a_graph_authority_runs_its_own_check() {
-        let authority = Authority::graph(Arc::new(|_| Err("no".into())));
-        assert_eq!(authority.validator("d")(&kernel::graph::Graph::new()).unwrap_err(), "no");
+        let authority = Authority::graph(Arc::new(|_, _| Err("no".into())));
+        assert_eq!(authority.validator("d")(None, &kernel::graph::Graph::new()).unwrap_err(), "no");
     }
 }

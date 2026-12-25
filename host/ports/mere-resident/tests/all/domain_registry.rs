@@ -24,7 +24,7 @@ fn permissive(domain: &str) -> DomainRegistration {
         domain,
         AppId::new("fixture"),
         "v1",
-        Authority::graph(Arc::new(|_| Ok(()))),
+        Authority::graph(Arc::new(|_, _| Ok(()))),
     )
 }
 

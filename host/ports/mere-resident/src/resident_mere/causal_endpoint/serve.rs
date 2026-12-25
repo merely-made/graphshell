@@ -118,6 +118,7 @@ impl MereRoutes {
                             attached: None,
                             seen: BTreeMap::new(),
                             disclosed: BTreeMap::new(),
+                            held: HeldHeads::new(),
                             resources: Default::default(),
                         };
                         let mut view = endpoint.view()?;

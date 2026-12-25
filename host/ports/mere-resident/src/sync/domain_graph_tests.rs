@@ -95,7 +95,7 @@ async fn enrolled(
         "music",
         AppId::new("woodshed"),
         "v1",
-        Authority::graph(Arc::new(move |graph| {
+        Authority::graph(Arc::new(move |_, graph| {
             if graph.node_count() > max_nodes {
                 Err(format!("test grammar node limit: {max_nodes}"))
             } else {

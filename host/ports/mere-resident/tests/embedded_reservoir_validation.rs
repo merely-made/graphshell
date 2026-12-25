@@ -94,7 +94,7 @@ fn identity() -> Arc<dyn dramatis_resident::custody_host::ResidentCustody> {
     ))
 }
 fn validator(calls: Arc<AtomicUsize>) -> GraphValidator {
-    Arc::new(move |graph| {
+    Arc::new(move |_, graph| {
         calls.fetch_add(1, Ordering::SeqCst);
         if graph.nodes().any(|(_, node)| node.title == "Forbidden") {
             Err("fixture forbids the complete candidate".into())

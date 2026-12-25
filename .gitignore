@@ -3,3 +3,4 @@ target/
 Cargo.lock
 
 /host/crates/script/wit/
+/host/ports/community-list/authority-guest/wit/

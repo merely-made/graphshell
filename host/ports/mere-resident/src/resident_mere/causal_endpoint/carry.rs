@@ -88,7 +88,7 @@ impl MereRoutes {
                     id.as_uuid()
                 ));
             }
-            (self.inner.registered[record.domain.as_str()].validator)(&graph)?;
+            (self.inner.registered[record.domain.as_str()].validator)(None, &graph)?;
             sessions.push(Carried {
                 id,
                 trashed: manifest.trashed.is_some(),

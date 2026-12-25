@@ -93,7 +93,7 @@ pub struct Fixture {
 }
 
 pub(super) fn standin_authority() -> crate::GraphValidator {
-    Arc::new(|graph| {
+    Arc::new(|_, graph| {
         if serde_json::to_string(graph.facets()).is_ok_and(|facets| facets.contains("v999")) {
             Err("unsupported domain facet".into())
         } else {

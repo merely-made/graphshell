@@ -14,6 +14,7 @@ catchment.workspace = true
 dramatis-resident = { version = ">=0.0.1", git = "https://github.com/merely-made/dramatis.git", branch = "main", default-features = false }
 graphshell-door = { workspace = true, features = ["projection-door"] }
 kernel.workspace = true
+mere.workspace = true
 mere-records = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
 mere-resident = { path = "../mere-resident", default-features = false }
 ostiary.workspace = true

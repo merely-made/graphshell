@@ -160,8 +160,8 @@ impl<D: DomainDoor> DomainClient<D> {
             line.heads.push(Head {
                 session: entry.session,
                 head: entry.head,
-                revision: envelope.revision,
-                graph: envelope.into_graph()?,
+                revision: envelope.at.1,
+                graph: (*envelope.graph).clone(),
             });
         }
         if let Some(id) = attached {
@@ -243,7 +243,7 @@ impl<D: DomainDoor> DomainClient<D> {
     async fn stand_on(&mut self, head: &Head) -> Result<(), String> {
         self.refresh().await?;
         self.attach(head.session).await.map_err(|_| MOVED)?;
-        let current = self.envelope.as_ref().map(|envelope| envelope.revision);
+        let current = self.envelope.as_ref().map(|envelope| envelope.at.1);
         if current != Some(head.revision) {
             return Err(MOVED.into());
         }

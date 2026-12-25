@@ -609,7 +609,7 @@ mod tests {
         drop((endpoint, catalog, reservoir, sessions, archive));
         let raw_index = catchment::open_reservoir_backend(&root, persona).unwrap();
         let index = raw_index.get(catchment::RESERVOIR_INDEX_SLOT).await.unwrap().unwrap();
-        assert!(serde_json::from_slice::<serde_json::Value>(&index).unwrap().get("ciphertext").is_some());
+        assert!(catchment::sealed::parts(&index).is_ok());
         drop(raw_index);
         let reopened = ResidentReservoir::open(&root, keys.clone()).await.unwrap();
         assert_eq!(reopened.meres().await.unwrap(), vec![record.clone()]);
@@ -635,7 +635,7 @@ mod tests {
             "music",
             AppId::new("woodshed"),
             "v1",
-            Authority::graph(Arc::new(|_| Ok(()))),
+            Authority::graph(Arc::new(|_, _| Ok(()))),
         )
         .with_vault(id);
         let registry = DomainRegistry::new().register(registration).unwrap();

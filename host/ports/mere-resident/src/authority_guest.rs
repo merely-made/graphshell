@@ -3,9 +3,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use authority_host::{AuthorityComponent, Budget, Verdict};
+use authority_host::{
+    AuthorityComponent, Budget, Changed, Facet, Shown, Statement, Verdict, Wanted,
+};
 use eidetic::pack::{SignedPack, WASM_COMPONENT};
 use kernel::graph::Graph;
+use mere_records::changes::{changes, find};
 use ostiary::app_admission::AppId;
 use personae::PersonaId;
 use serde::{Deserialize, Serialize};
@@ -121,6 +124,26 @@ impl GuestRuntime {
         stats.max_candidate = stats.max_candidate.max(candidate);
     }
 
+    /// Judges a graph made from another that was accepted. A guest that can
+    /// is asked about what differs, unless the graph has more in it than
+    /// resources: a page is in no change that it is shown.
+    pub fn validate_from(&self, from: Option<&Graph>, graph: &Graph) -> Result<(), String> {
+        if !self.component.checks_changes() || !only_resources(graph) {
+            return self.validate(graph);
+        }
+        let started = Instant::now();
+        let changed: Vec<_> = changes(from, graph).into_iter().map(changed_of).collect();
+        let encode = started.elapsed();
+        let find = |asked: &[Wanted]| {
+            let asked: Vec<_> = asked.iter().map(wanted_of).collect();
+            Ok(find(graph, &asked).into_iter().map(shown_of).collect())
+        };
+        let checked = self.component.check_changes(&changed, find);
+        let (verdict, metrics) = checked.expect("a guest that checks changes");
+        self.record(encode, 0, &verdict, metrics);
+        verdict.into_result()
+    }
+
     pub fn validate(&self, graph: &Graph) -> Result<(), String> {
         let started = Instant::now();
         let bytes = encode_candidate(graph)?;
@@ -144,7 +167,7 @@ impl GuestRuntime {
 
     pub(crate) fn validator(self: &Arc<Self>) -> crate::GraphValidator {
         let runtime = self.clone();
-        Arc::new(move |graph| runtime.validate(graph))
+        Arc::new(move |from, graph| runtime.validate_from(from, graph))
     }
 
     pub(crate) fn admission(self: &Arc<Self>) -> Option<AdmissionBuilder> {
@@ -156,6 +179,42 @@ impl GuestRuntime {
             let runtime = runtime.clone();
             Arc::new(move |before, after| runtime.admit(before, after))
         }))
+    }
+}
+
+fn only_resources(graph: &Graph) -> bool {
+    graph.node_count() == 0
+        && graph.fields().next().is_none()
+        && graph.couplings().next().is_none()
+        && graph.import_records().is_empty()
+}
+
+fn shown_of(shown: mere_records::changes::Shown) -> Shown {
+    let facets = shown.record.facets.into_iter();
+    let statements = shown.statements.into_iter();
+    Shown {
+        iri: shown.record.canonical_iri,
+        facets: facets
+            .map(|facet| Facet { name: facet.facet, value_json: facet.value_json })
+            .collect(),
+        statements: statements
+            .map(|one| Statement { id: one.id, predicate: one.predicate, to: one.to })
+            .collect(),
+    }
+}
+
+fn changed_of(changed: mere_records::changes::Changed) -> Changed {
+    Changed {
+        iri: changed.iri,
+        was: changed.was.map(shown_of),
+        is: changed.is.map(shown_of),
+    }
+}
+
+fn wanted_of(wanted: &Wanted) -> mere_records::changes::Wanted {
+    match wanted {
+        Wanted::One(iri) => mere_records::changes::Wanted::One(iri.clone()),
+        Wanted::Under(iri) => mere_records::changes::Wanted::Under(iri.clone()),
     }
 }
 

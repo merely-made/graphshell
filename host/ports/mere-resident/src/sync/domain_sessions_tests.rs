@@ -10,7 +10,7 @@ fn large(names: &str, count: usize, bytes: usize) -> Kept {
     held
 }
 
-fn whole(graph: &Graph) -> Result<(), String> {
+fn whole(_: Option<&Graph>, graph: &Graph) -> Result<(), String> {
     let held = Held::of(graph).resources;
     let empty = held.iter().any(|held| held.properties.is_empty());
     (!empty)
@@ -143,8 +143,20 @@ pub(super) async fn exercise(here: Client, there: Client) -> [Client; 2] {
     wanted.extend(large("part", 16, 100_000));
     wanted.extend(large("single", 1, 512 * 1024));
     edit(&mut here, two, &wanted).await.unwrap();
-    let line = here.line(two).await.unwrap().unwrap();
-    assert_eq!(read(&line.heads[0].graph).unwrap(), wanted);
+    for device in [&mut here, &mut there] {
+        let mut arrived = false;
+        for _ in 0..400 {
+            let line = device.line(two).await.unwrap();
+            arrived = line.is_some_and(|line| {
+                line.heads.iter().any(|head| read(&head.graph).unwrap() == wanted)
+            });
+            if arrived {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(arrived, "a record of 512 KB reaches each device");
+    }
 
     [here, there]
 }

@@ -1,9 +1,12 @@
+use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use catchment::MereBlobRef;
 use kernel::graph::Graph;
+use mere::session::SessionGraph;
 use mere_records::Held;
 use mere_records::keyed::{Merging, Records, Vocabulary};
 use mere_resident::domain_client::{
@@ -50,6 +53,29 @@ impl Part {
 
     fn seen(&self) -> Option<Seen> {
         *self.seen.lock().unwrap_or_else(|held| held.into_inner())
+    }
+}
+
+const READINGS: usize = 8;
+
+/// The versions read last, so that the next one is read by what changed.
+#[derive(Default)]
+struct Readings(RefCell<VecDeque<(Graph, Records)>>);
+
+impl Readings {
+    fn read(&self, vocabulary: &Vocabulary, graph: &Graph) -> Result<Records, String> {
+        let mut held = self.0.borrow_mut();
+        let version = graph.resources().version();
+        let same = |(one, _): &(Graph, _)| one.resources().version() == version;
+        if let Some(at) = held.iter().position(same) {
+            return Ok(held[at].1.clone());
+        }
+        let since = |(one, records): &(Graph, Records)| vocabulary.read_since((one, records), graph);
+        let records = held.iter().find_map(since);
+        let records = records.unwrap_or_else(|| vocabulary.read(graph))?;
+        held.truncate(READINGS - 1);
+        held.push_front((graph.clone(), records.clone()));
+        Ok(records)
     }
 }
 
@@ -189,6 +215,7 @@ impl Attached {
                     },
                     Err(error) => return drop(opened.send(Err(error))),
                 };
+                let readings = Readings::default();
                 while let Ok(ask) = asks.recv() {
                     runtime.block_on(async {
                         if client.is_none() {
@@ -196,14 +223,15 @@ impl Attached {
                         }
                         match ask {
                             Ask::Lines(part, reply) => {
-                                let lines = lines(&used, &part, &mut client).await;
+                                let lines = lines(&used, &part, &mut client, &readings).await;
                                 let seen = client.as_ref().and_then(DomainClient::seen);
                                 part.now(lines.as_ref().ok().and(seen));
                                 let _ = reply.send(lines.map(|(_, versions)| versions));
                             },
                             Ask::Update(part, change, reply) => {
                                 part.now(None);
-                                let saved = update(&used, &part, &mut client, &change).await;
+                                let saved =
+                                    update(&used, &part, &mut client, &change, &readings).await;
                                 let _ = reply.send(saved);
                             },
                             Ask::Moved(part, reply) => {
@@ -215,7 +243,8 @@ impl Attached {
                             },
                             Ask::Discard(part, reply) => {
                                 part.now(None);
-                                let _ = reply.send(discard(&used, &part, &mut client).await);
+                                let gone = discard(&used, &part, &mut client, &readings).await;
+                                let _ = reply.send(gone);
                             },
                             Ask::Sessions(work) => work(&mut client).await,
                         }
@@ -241,7 +270,9 @@ impl Attached {
 impl Attached {
     pub(crate) fn work<T: Send + 'static>(
         &self,
-        work: impl for<'a> FnOnce(&'a mut Client) -> Pin<Box<dyn Future<Output = Result<T, String>> + 'a>>
+        work: impl for<'a> FnOnce(
+            &'a mut Client,
+        ) -> Pin<Box<dyn Future<Output = Result<T, String>> + 'a>>
         + Send
         + 'static,
     ) -> Result<T, String> {
@@ -372,7 +403,8 @@ async fn connect<R: Merging + Clone + Send + Sync + 'static>(
         return Err("the running resident keeps another persona's data".into());
     }
     let (vocabulary, rules) = (used.vocabulary, used.rules.clone());
-    let check = move |graph: &Graph| rules.validate(&vocabulary.read(graph)?);
+    let check =
+        move |from: Option<&Graph>, graph: &Graph| vocabulary.check_from(&rules, from, graph);
     let client = DomainClient::open(endpoint, app, declaration, used.domain).await?;
     Ok(client.checked_by(Arc::new(check)))
 }
@@ -381,6 +413,7 @@ async fn lines<R>(
     used: &DomainUse<R>,
     part: &Part,
     client: &mut Option<Client>,
+    readings: &Readings,
 ) -> Result<(Vec<Line>, Vec<Versions<Records>>), String> {
     let held = client.as_mut().ok_or_else(closed)?;
     let lines = match held.lines().await {
@@ -392,7 +425,7 @@ async fn lines<R>(
     };
     let mut kept = Vec::new();
     for line in lines {
-        let versions = line.versions(|graph| used.vocabulary.read(graph))?;
+        let versions = line.versions(|graph| readings.read(&used.vocabulary, graph))?;
         let holds = |head: &Records| *head != Records::default();
         let ours = versions.heads.iter().any(holds);
         let mut graphs = line.heads.iter().map(|head| &head.graph);
@@ -430,9 +463,10 @@ async fn discard<R>(
     used: &DomainUse<R>,
     part: &Part,
     client: &mut Option<Client>,
+    readings: &Readings,
 ) -> Result<(), String> {
     for _ in 0..ATTEMPTS {
-        let (lines, _) = lines(used, part, client).await?;
+        let (lines, _) = lines(used, part, client, readings).await?;
         let held = client.as_mut().ok_or_else(closed)?;
         match held.discard(&lines).await {
             Err(reason) if reason == MOVED => {},
@@ -451,13 +485,20 @@ async fn update<R: Merging>(
     part: &Part,
     client: &mut Option<Client>,
     change: &Change,
+    readings: &Readings,
 ) -> Result<Records, String> {
     let put = |graph: &mut Graph, records: &Records| {
-        used.rules.validate(records)?;
-        used.vocabulary.write(graph, records)
+        let held = readings.read(&used.vocabulary, graph)?;
+        if used.rules.by_record().is_none() {
+            used.rules.validate(records)?;
+            return used.vocabulary.write_over(graph, &held, records);
+        }
+        let from = graph.clone();
+        used.vocabulary.write_over(graph, &held, records)?;
+        used.vocabulary.check_from(&used.rules, Some(&from), graph)
     };
     for _ in 0..ATTEMPTS {
-        let (lines, versions) = lines(used, part, client).await?;
+        let (lines, versions) = lines(used, part, client, readings).await?;
         let step = change(&versions)?;
         let held = client.as_mut().ok_or_else(closed)?;
         let (saved, records) = match step {

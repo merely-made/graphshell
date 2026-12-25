@@ -238,10 +238,11 @@ pub async fn start<P: IdentityProvider + ?Sized>(
         settings_file.clone(),
     ));
     let directory = DeviceDirectorySource::live(Arc::clone(&host), settings_file.clone());
+    let introduced = introduced(&host, &sync, paired_devices).await;
     spawn_pairing_watch(
         Arc::clone(&host),
         settings_file,
-        paired_devices,
+        introduced,
         identity.persona_public_key().to_bytes(),
     );
     let reader_host = Arc::clone(&host);
@@ -400,6 +401,33 @@ fn paired_nodes_with_roots(
         paired.insert(node, root);
     }
     Ok(paired)
+}
+
+/// Leaves out the devices paired while nothing was running to introduce them:
+/// the graph has never held their prekey, so the watch takes them as arrivals.
+/// One that was introduced and later retired stays retired.
+async fn introduced(
+    host: &PersonalSyncHost,
+    sync: &owner_settings::SyncSettings,
+    mut paired: PairedNodes,
+) -> PairedNodes {
+    for device in &sync.paired_devices {
+        let Ok(node) = owner_settings::parse_hex32(&device.node_id) else {
+            continue;
+        };
+        let prekey = device.prekey.as_deref().map(owner_settings::parse_hex);
+        let Some(Ok(prekey)) = prekey else { continue };
+        match host.holds_prekey(&prekey).await {
+            Ok(true) => {},
+            Ok(false) => drop(paired.remove(&node)),
+            Err(error) => tracing::warn!(
+                %error,
+                node = %device.node_id,
+                "could not tell whether a paired device was introduced to this graph"
+            ),
+        }
+    }
+    paired
 }
 
 fn spawn_pairing_watch(
@@ -1047,6 +1075,33 @@ mod tests {
             crate::sync::receipts::claim_pending(&inbox).unwrap().len(),
             1
         );
+        host.close().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_device_paired_while_nothing_ran_is_introduced_once() {
+        let (directory, host) = receipt_host().await;
+        let theirs = personae::InMemoryProvider::from_seed([0xd7; 32]);
+        let (node, root) = ([0xd6; 32], theirs.master_public_key().to_bytes());
+        let seat = crate::sync::graph_keys::GraphKeyGroup::open(
+            &theirs,
+            [0x84; 32],
+            &directory.path().join("theirs"),
+        );
+        let prekey = seat.unwrap().publish.unwrap().to_bytes().unwrap();
+        let mut sync = owner_settings::SyncSettings::default();
+        assert!(sync.pair(node, Some(root), "sibling", 1));
+        sync.paired_devices[0].prekey = Some(prekey.iter().map(|byte| format!("{byte:02x}")).collect());
+        let paired = paired_nodes_with_roots(&sync).unwrap();
+
+        let mut applied = introduced(&host, &sync, paired.clone()).await;
+        assert!(applied.is_empty());
+        apply_arrivals(&host, &sync, &paired, &mut applied).await;
+        assert_eq!(applied, paired);
+        assert!(host.holds_prekey(&prekey).await.unwrap());
+
+        host.retire_reader(root).await.unwrap();
+        assert_eq!(introduced(&host, &sync, paired.clone()).await, paired);
         host.close().await.unwrap();
     }
 
