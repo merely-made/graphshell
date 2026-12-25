@@ -3,6 +3,7 @@ use std::{
     sync::{Arc, RwLock},
 };
 
+use catchment::replica::SignedBy;
 use incipit_session::personal_sync::GraphWriters;
 use stickleback::{DataKeyring, GroupCiphertext};
 
@@ -71,6 +72,19 @@ impl PersonalGraphSeals {
     }
     pub fn listed_root(&self, author: &[u8; 32]) -> Option<[u8; 32]> {
         self.0.read().unwrap().writers.master_of(author)
+    }
+
+    /// The persona an edit stands for, or none if no list ties its key to its device.
+    pub(crate) fn root_of(&self, signed: SignedBy) -> Option<[u8; 32]> {
+        match signed {
+            SignedBy::Master(root) => Some(root),
+            SignedBy::Machine { key, device } => {
+                let state = self.0.read().unwrap();
+                (state.writers.carrier_of(&key) == Some(device))
+                    .then(|| state.writers.master_of(&key))
+                    .flatten()
+            },
+        }
     }
 
     pub fn listed_keys(&self, carrier: &[u8; 32], label: &str) -> Option<ListedKeys> {

@@ -1,10 +1,11 @@
 //! Two listed devices of one person, paired and keyed, for lane tests.
 use super::listed_device::{ListedDevice, tests::custody_for};
 use super::personal_sync_host::{PersonalSyncHost, PersonalSyncHostConfig};
-use crate::test_custody::enroll_second;
+use crate::test_custody::{enroll_second, list_without};
 use crate::{resident_blobs::ResidentBlobCustody, reservoir_custody::ReservoirCustody};
 use dramatis_resident::custody_host::ResidentCustody;
 use incipit_session::personal_sync::{SyncRoster, SyncSelection};
+use insigne::document::{device::DeviceDocument, persona::PersonaDocument};
 use personae::{IdentityProvider, InMemoryProvider, PersonaId};
 use std::{net::Ipv4Addr, path::Path, sync::Arc, time::Duration};
 
@@ -74,6 +75,14 @@ impl Device {
         }
     }
 
+    /// The name this device's document goes by in its person's.
+    pub fn tag(&self) -> String {
+        let held = self.listed.documents().unwrap();
+        let person = PersonaDocument::parse_signed(&held.persona).unwrap();
+        let device = DeviceDocument::parse_signed(person.document(), &held.device).unwrap();
+        device.document().tag().to_owned()
+    }
+
     pub async fn stop(self) -> Stopped {
         Arc::try_unwrap(self.host).ok().unwrap().close().await.unwrap();
         self.blobs.shutdown().await.unwrap();
@@ -92,6 +101,16 @@ pub(crate) struct Stopped {
 }
 
 impl Stopped {
+    /// Takes the person's newer document, which leaves `tag` out.
+    pub fn without(self, identity: &InMemoryProvider, tag: &str) -> Self {
+        let held = self.listed.documents().unwrap().persona;
+        let newer = list_without(identity.master_keypair(), &held, tag).unwrap();
+        self.custody
+            .take_persona_document(self.listed.wallet(), &newer)
+            .unwrap();
+        self
+    }
+
     pub async fn restart(self, identity: &InMemoryProvider, root: &Path) -> Device {
         Device::start(identity, root, self.custody, self.keys, self.listed, vec![], None).await
     }

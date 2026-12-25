@@ -1,8 +1,12 @@
+use super::personal_seals::PersonalGraphSeals;
 use super::personal_sync_host::{PersonalSyncHost, domain_media::DomainProtection};
 use castellan_client::custody::KeySource;
 use catchment::SessionId;
-use catchment::replica::{DomainHeader, DomainLog, DomainOperation, DomainSigner, entry, envelope};
+use catchment::replica::{
+    DomainHeader, DomainLog, DomainOperation, DomainSigner, SignedBy, entry, envelope,
+};
 use dramatis_resident::custody_host::ResidentCustody;
+use incipit_session::personal_sync::SyncRoster;
 use kernel::graph::{CapturedDelta, Graph};
 use muniment::Backend;
 use murm_sync::{JoinedSpace, SyncHooksList};
@@ -13,6 +17,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
 };
+use stickleback::GroupCiphertext;
 use stickleback::domain::{DomainGrammar, DomainProjection, LineEdit, RevisionId};
 use tokio::sync::Mutex;
 
@@ -123,14 +128,8 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         let receiver_host = Arc::downgrade(&transport);
         let seals = transport.seals();
         let roster = transport.roster().await;
-        log.recover(|root, sealed| {
-            if roster.admits(&root) && seals.admits(&root, sealed) {
-                Ok(())
-            } else {
-                Err("domain writer is outside the paired group".into())
-            }
-        })
-        .await?;
+        log.recover(|signed, sealed| admit(&roster, &seals, signed, sealed))
+            .await?;
         let joined = JoinedSpace::join_gated::<_, u64, _, _, _>(
             &endpoint,
             &gossip,
@@ -445,12 +444,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             .filter(|entry| !pending.contains(&entry.operation))
             .cloned()
             .collect::<Vec<_>>();
-        let op = self.log.sign(
-            self.writer.as_ref(),
-            self.transport.node_id(),
-            &history,
-            &sealed,
-        )?;
+        let op = self.sign(&self.log, &history, &sealed)?;
         let id = *op.hash.as_bytes();
         accept(&self.transport, &self.log, &op).await?;
         self.verdicts.add([&id]);
@@ -460,6 +454,20 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             tracing::warn!(%error, "domain revision queued for reconciliation")
         }
         Ok(id)
+    }
+
+    /// Signs with this machine's listed key. Only a test host lacks one.
+    fn sign<L: Backend + Clone + Send + Sync + 'static>(
+        &self,
+        log: &DomainLog<L>,
+        history: &[stickleback::CausalEntry<u64>],
+        sealed: &GroupCiphertext,
+    ) -> Result<DomainOperation, String> {
+        let device = self.transport.node_id();
+        match self.transport.listed_writer() {
+            Some(machine) => log.sign_as_machine(machine, device, history, sealed),
+            None => log.sign(self.writer.as_ref(), device, history, sealed),
+        }
     }
 }
 
@@ -511,14 +519,22 @@ async fn accept<B: Backend + Clone + Send + Sync + 'static>(
 ) -> Result<bool, String> {
     let roster = host.roster().await;
     let seals = host.seals();
-    log.accept(op, |root, sealed| {
-        if roster.admits(&root) && seals.admits(&root, sealed) {
-            Ok(())
-        } else {
-            Err("domain writer is outside the paired group".into())
-        }
-    })
-    .await
+    log.accept(op, |signed, sealed| admit(&roster, &seals, signed, sealed))
+        .await
+}
+
+fn admit(
+    roster: &SyncRoster,
+    seals: &PersonalGraphSeals,
+    signed: SignedBy,
+    sealed: &GroupCiphertext,
+) -> Result<(), String> {
+    let root = seals
+        .root_of(signed)
+        .ok_or("no device list here names this edit's machine")?;
+    (roster.admits(&root) && seals.admits(&root, sealed))
+        .then_some(())
+        .ok_or_else(|| "domain writer is outside the paired group".into())
 }
 
 #[cfg(test)]

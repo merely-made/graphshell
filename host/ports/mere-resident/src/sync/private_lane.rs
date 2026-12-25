@@ -1,5 +1,4 @@
 //! One person's sealed record log, shared only between their listed devices.
-use super::domain_graph::CustodyWriter;
 use super::personal_sync_host::PersonalSyncHost;
 use crate::{
     reservoir_custody::{Protected, ReservoirCustody},
@@ -7,9 +6,8 @@ use crate::{
 };
 use catchment::{
     MereId,
-    replica::{DomainHeader, DomainLog, DomainOperation, entry, envelope},
+    replica::{DomainHeader, DomainLog, DomainOperation, SignedBy, entry, envelope},
 };
-use dramatis_resident::custody_host::ResidentCustody;
 use muniment::RedbBackend;
 use murm_sync::{JoinedSpace, SyncHooksList};
 use pandect::document::review::signed::Actor;
@@ -32,7 +30,7 @@ pub(crate) struct PrivateLane {
     host: Weak<PersonalSyncHost>,
     pub log: DomainLog<Protected<RedbBackend>>,
     pub custody: RetainedSealing,
-    writer: CustodyWriter,
+    writer: stickleback::Writer,
     pub local: Actor,
     pub serial: Mutex<()>,
     pub space: std::sync::Mutex<Option<JoinedSpace<DomainHeader>>>,
@@ -43,7 +41,6 @@ impl PrivateLane {
         purpose: Purpose,
         root: &Path,
         host: &Arc<PersonalSyncHost>,
-        wallet: Arc<dyn ResidentCustody>,
         keys: &ReservoirCustody,
     ) -> Result<Arc<Self>, String> {
         let name = purpose.name;
@@ -73,12 +70,12 @@ impl PrivateLane {
             host: Arc::downgrade(host),
             log: DomainLog::new(MereId(id), custody.protect(backend)),
             custody,
-            writer: CustodyWriter(wallet),
+            writer: author.clone(),
             local,
             serial: Mutex::new(()),
             space: std::sync::Mutex::new(None),
         });
-        lane.log.recover(lane.admits()).await?;
+        lane.log.recover(lane.admits(host)).await?;
         let (endpoint, peers) = host
             .space_parts()
             .ok_or_else(|| format!("{name} needs paired sync"))?;
@@ -159,12 +156,13 @@ impl PrivateLane {
 
     fn admits(
         &self,
-    ) -> impl Fn([u8; 32], &stickleback::GroupCiphertext) -> Result<(), String> + Send + Sync + 'static
+        host: &PersonalSyncHost,
+    ) -> impl Fn(SignedBy, &stickleback::GroupCiphertext) -> Result<(), String> + Send + Sync + 'static
     {
-        let (principal, name) = (self.local.principal, self.purpose.name);
+        let (principal, name, seals) = (self.local.principal, self.purpose.name, host.seals());
         let limit = self.purpose.limit + 4096;
-        move |root, sealed| {
-            if root != principal {
+        move |signed, sealed| {
+            if seals.root_of(signed) != Some(principal) {
                 return Err(format!("{name} writer is outside the personal lane"));
             }
             if sealed.ciphertext.len() > limit {
@@ -174,8 +172,12 @@ impl PrivateLane {
         }
     }
 
-    async fn accept(&self, op: &DomainOperation) -> Result<bool, String> {
-        self.log.accept(op, self.admits()).await
+    pub(super) async fn accept(&self, op: &DomainOperation) -> Result<bool, String> {
+        let host = self
+            .host
+            .upgrade()
+            .ok_or("the personal sync owner has closed")?;
+        self.log.accept(op, self.admits(&host)).await
     }
 
     pub fn unseal(&self, host: &PersonalSyncHost, op: &DomainOperation) -> Result<Vec<u8>, String> {
@@ -194,7 +196,7 @@ impl PrivateLane {
         let history: Vec<_> = ops.iter().map(entry).collect();
         let op = self
             .log
-            .sign(&self.writer, self.local.device, &history, &sealed)?;
+            .sign_as_machine(&self.writer, self.local.device, &history, &sealed)?;
         if !self.accept(&op).await? {
             return Err(format!("{name} is waiting for causal records"));
         }

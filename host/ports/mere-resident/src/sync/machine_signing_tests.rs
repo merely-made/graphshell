@@ -1,0 +1,75 @@
+//! A machine signs edits with its own key, and stops counting once it leaves the list.
+use catchment::replica::{DomainOperation, SignedBy};
+use personae::{IdentityProvider, InMemoryProvider};
+
+use super::document_review::PrivateReview;
+use super::paired_devices::{pair, wait};
+use super::personal_sync_host::PersonalSyncHost;
+
+async fn append(lane: &PrivateReview, host: &PersonalSyncHost, record: &[u8]) -> DomainOperation {
+    let _alone = lane.serial.lock().await;
+    let held = lane.log.operations().await.unwrap();
+    lane.append(host, &held, record).await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_machine_signs_as_itself_until_it_leaves_the_list() {
+    let temp = tempfile::tempdir().unwrap();
+    let identity = InMemoryProvider::from_seed([0x64; 32]);
+    let master = identity.master_public_key().to_bytes();
+    let (left, right) = pair(&identity, temp.path()).await;
+    let (a_path, b_path) = (
+        temp.path().join("left-lane"),
+        temp.path().join("right-lane"),
+    );
+    let a = PrivateReview::open(&a_path, &left.host, &left.keys)
+        .await
+        .unwrap();
+    let b = PrivateReview::open(&b_path, &right.host, &right.keys)
+        .await
+        .unwrap();
+
+    let first = append(&b, &right.host, b"while listed").await;
+    assert!(
+        first.header.extensions.writer.is_none(),
+        "no main key took part"
+    );
+    assert_eq!(*first.header.verifying_key.as_bytes(), b.local.signing_key);
+    wait("the edit at the other machine", async || {
+        a.log.operations().await.is_ok_and(|held| held.len() == 1)
+    })
+    .await;
+
+    let (key, here, there) = (
+        b.local.signing_key,
+        left.host.node_id(),
+        right.host.node_id(),
+    );
+    let stands_for =
+        |host: &PersonalSyncHost, device| host.seals().root_of(SignedBy::Machine { key, device });
+    assert_eq!(stands_for(&left.host, there), Some(master));
+    assert_eq!(
+        stands_for(&left.host, here),
+        None,
+        "one machine cannot name another"
+    );
+
+    let dropped = right.tag();
+    a.close().await.unwrap();
+    drop(a);
+    let left = left.stop().await.without(&identity, &dropped);
+    let left = left.restart(&identity, &temp.path().join("a")).await;
+    assert_eq!(stands_for(&left.host, there), None);
+
+    let a = PrivateReview::open(&a_path, &left.host, &left.keys)
+        .await
+        .unwrap();
+    let late = append(&b, &right.host, b"after the drop").await;
+    let refused = a.accept(&late).await.unwrap_err();
+    assert!(refused.contains("outside the personal lane"), "{refused}");
+    let held = a.log.operations().await.unwrap();
+    assert_eq!(
+        held.iter().map(|op| op.hash).collect::<Vec<_>>(),
+        [first.hash]
+    );
+}

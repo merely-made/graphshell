@@ -6,7 +6,6 @@ use crate::{resident_blobs::ResidentBlobCustody, reservoir_custody::ReservoirCus
 use catchment::{
     MereBlobRef, MereRecord, DomainId, MERE_RECORD_SCHEMA, replica::DomainOperation,
 };
-use dramatis_resident::custody_host::ResidentCustody;
 use muniment::Backend;
 use pandect::document::history::{self, Command, Ledger, Listed, Piece, Record};
 use std::{path::Path, sync::Arc, time::Duration};
@@ -37,14 +36,13 @@ impl PrivateHistory {
     pub(crate) async fn open(
         root: &Path,
         host: &Arc<PersonalSyncHost>,
-        wallet: Arc<dyn ResidentCustody>,
         keys: &ReservoirCustody,
         blobs: ResidentBlobCustody,
     ) -> Result<Arc<Self>, String> {
         if !std::ptr::eq(host.blobs(), blobs.blobs().as_ref()) {
             return Err("document history belongs to another device store".into());
         }
-        let lane = PrivateLane::open(LANE, root, host, wallet, keys).await?;
+        let lane = PrivateLane::open(LANE, root, host, keys).await?;
         let wire = (keys.for_wire)(format!("{}/{}/bodies", LANE.context, lane.id));
         let protection = DomainProtection {
             record: MereRecord {

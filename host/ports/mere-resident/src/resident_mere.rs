@@ -345,7 +345,7 @@ impl MereRoutes {
         }
         self.inner.keys.get_or_init(|| reservoir.custody().clone());
         drop(access);
-        if let Some((host, wallet)) = &self.inner.domain_transport {
+        if let Some((host, _)) = &self.inner.domain_transport {
             let start = self
                 .inner
                 .review
@@ -354,7 +354,6 @@ impl MereRoutes {
                     let review = crate::sync::document_review::PrivateReview::open(
                         &self.inner.shared_root,
                         host,
-                        wallet.clone(),
                         reservoir.custody(),
                     )
                     .await?;
@@ -365,7 +364,7 @@ impl MereRoutes {
             if let Err(reason) = start {
                 tracing::warn!(%reason, "private document review is unavailable");
             }
-            if let Err(reason) = self.serve_history(host, wallet, reservoir).await {
+            if let Err(reason) = self.serve_history(host, reservoir).await {
                 tracing::warn!(%reason, "document history sync is unavailable");
             }
         }
@@ -375,7 +374,6 @@ impl MereRoutes {
     async fn serve_history(
         &self,
         host: &Arc<crate::sync::personal_sync_host::PersonalSyncHost>,
-        wallet: &Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
         reservoir: &ResidentReservoir,
     ) -> Result<(), String> {
         self.inner
@@ -386,7 +384,6 @@ impl MereRoutes {
                 let history = crate::sync::document_history::PrivateHistory::open(
                     &self.inner.shared_root,
                     host,
-                    wallet.clone(),
                     reservoir.custody(),
                     blobs,
                 )

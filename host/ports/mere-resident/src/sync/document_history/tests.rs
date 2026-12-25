@@ -136,7 +136,6 @@ async fn open(device: &Device, root: &Path) -> Arc<PrivateHistory> {
     PrivateHistory::open(
         root,
         &device.host,
-        device.custody.clone(),
         &device.keys,
         device.blobs.clone(),
     )

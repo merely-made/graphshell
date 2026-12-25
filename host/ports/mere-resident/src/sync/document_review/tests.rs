@@ -21,10 +21,10 @@ async fn paired_review_crosses_listed_devices_and_reopens_without_the_origin() {
     let (left, right) = pair(&identity, temp.path()).await;
     let a_path = temp.path().join("owner-store");
     let b_path = temp.path().join("reader-store");
-    let a = PrivateReview::open(&a_path, &left.host, left.custody.clone(), &left.keys)
+    let a = PrivateReview::open(&a_path, &left.host, &left.keys)
         .await
         .unwrap();
-    let b = PrivateReview::open(&b_path, &right.host, right.custody.clone(), &right.keys)
+    let b = PrivateReview::open(&b_path, &right.host, &right.keys)
         .await
         .unwrap();
     let petitioner = InMemoryProvider::from_seed([0x61; 32]);
@@ -159,14 +159,9 @@ async fn paired_review_crosses_listed_devices_and_reopens_without_the_origin() {
     left.stop().await;
     let restarted = right.stop().await;
     let restarted = restarted.restart(&identity, &temp.path().join("b")).await;
-    let reopened = PrivateReview::open(
-        &b_path,
-        &restarted.host,
-        restarted.custody.clone(),
-        &restarted.keys,
-    )
-    .await
-    .unwrap();
+    let reopened = PrivateReview::open(&b_path, &restarted.host, &restarted.keys)
+        .await
+        .unwrap();
     assert_eq!(
         reopened.read().await.unwrap().reviews[0].receipts().next(),
         Some(&receipt)

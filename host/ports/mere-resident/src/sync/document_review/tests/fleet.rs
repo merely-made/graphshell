@@ -17,7 +17,7 @@ use chirograph::{
 };
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use dramatis::view::VaultProtectionView;
-use dramatis_resident::keeper::Keeper;
+use dramatis_resident::{custody_host::ResidentCustody, keeper::Keeper};
 use graphshell_door::projection::AppBrokerClient;
 use incipit_session::personal_sync::{SyncRoster, SyncSelection};
 use insigne::document::persona::PersonaDocument;
@@ -503,7 +503,7 @@ async fn paired_review_physical_peer() {
         send("keyed", direct);
     }
     let keys = ReservoirCustody::new(custody.clone(), wallet, PersonaId::for_master(&principal));
-    let review = PrivateReview::open(&root.join("reservoir"), &host, custody.clone(), &keys)
+    let review = PrivateReview::open(&root.join("reservoir"), &host, &keys)
         .await
         .unwrap();
     let mut door = Door::open(&review, custody).await;

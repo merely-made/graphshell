@@ -47,13 +47,36 @@ fn told(error: impl std::fmt::Display) -> String {
 pub fn list_both(master: &Ed25519Keypair, left: &str, right: &str) -> Result<String, String> {
     let left = PersonaDocument::parse_signed(left).map_err(told)?;
     let right = PersonaDocument::parse_signed(right).map_err(told)?;
-    let latest = left.created().max(right.created());
-    let created = djinn_custodian::wallet::documents::system_clock(Some(latest));
-    let created = created.ok_or("the clock is behind the documents")?;
+    let latest = left.created().max(right.created()).to_owned();
     let mut listing = left.into_document();
     for (tag, key) in right.document().devices() {
         listing = listing.with_device(tag, *key).map_err(told)?;
     }
+    signed(master, &listing, &latest)
+}
+
+/// The same person's newer document, without one device.
+pub fn list_without(master: &Ed25519Keypair, held: &str, dropped: &str) -> Result<String, String> {
+    let held = PersonaDocument::parse_signed(held).map_err(told)?;
+    let mut listing = PersonaDocument::new(*held.document().controller());
+    for (tag, key) in held
+        .document()
+        .devices()
+        .iter()
+        .filter(|(tag, _)| *tag != dropped)
+    {
+        listing = listing.with_device(tag, *key).map_err(told)?;
+    }
+    signed(master, &listing, held.created())
+}
+
+fn signed(
+    master: &Ed25519Keypair,
+    listing: &PersonaDocument,
+    latest: &str,
+) -> Result<String, String> {
+    let created = djinn_custodian::wallet::documents::system_clock(Some(latest));
+    let created = created.ok_or("the clock is behind the documents")?;
     let merged = listing
         .sign(&created, |bytes| {
             Ok::<_, Infallible>(master.sign(bytes).to_bytes())

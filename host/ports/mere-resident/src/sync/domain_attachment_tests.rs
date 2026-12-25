@@ -88,13 +88,8 @@ pub(super) async fn parked<B: muniment::Backend + Clone + Send + Sync + 'static>
     let ops = live.log.operations().await.unwrap();
     let first = ops.iter().find(|op| op.hash.as_bytes() == &mint).unwrap();
     let second = ops.iter().find(|op| op.hash.as_bytes() == &head).unwrap();
-    let alternate = log
-        .sign(
-            live.writer.as_ref(),
-            live.transport.node_id(),
-            &[entry(first)],
-            &envelope(first).unwrap(),
-        )
+    let alternate = live
+        .sign(&log, &[entry(first)], &envelope(first).unwrap())
         .unwrap();
     for later in [second, &alternate] {
         assert!(!super::accept(&live.transport, &log, later).await.unwrap());

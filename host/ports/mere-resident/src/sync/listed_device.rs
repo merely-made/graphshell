@@ -71,6 +71,11 @@ impl ListedDevice {
         self.master
     }
 
+    #[cfg(test)]
+    pub(crate) fn wallet(&self) -> &std::path::Path {
+        self.keys.wallet()
+    }
+
     pub fn label(&self) -> &str {
         &self.label
     }

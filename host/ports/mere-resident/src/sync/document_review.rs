@@ -2,7 +2,6 @@ use super::personal_sync_host::PersonalSyncHost;
 use super::private_lane::{PrivateLane, Purpose};
 use crate::reservoir_custody::ReservoirCustody;
 use catchment::replica::DomainOperation;
-use dramatis_resident::custody_host::ResidentCustody;
 use incipit_session::personal_sync::personal_graph_device_label;
 use muniment::Backend;
 use pandect::document::review::{
@@ -39,11 +38,10 @@ impl PrivateReview {
     pub(crate) async fn open(
         root: &Path,
         host: &Arc<PersonalSyncHost>,
-        wallet: Arc<dyn ResidentCustody>,
         keys: &ReservoirCustody,
     ) -> Result<Arc<Self>, String> {
         Ok(Arc::new(Self {
-            lane: PrivateLane::open(LANE, root, host, wallet, keys).await?,
+            lane: PrivateLane::open(LANE, root, host, keys).await?,
             audience: Audience(host.graph()),
         }))
     }
