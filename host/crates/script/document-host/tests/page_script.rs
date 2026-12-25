@@ -1,8 +1,6 @@
 use std::path::PathBuf;
 
-use document_host::{
-    Grant, PageScript, PageSurface, Quota, TurnOutcome, page_mutation_count,
-};
+use document_host::{Grant, PageScript, PageSurface, Quota, TurnOutcome};
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use inker::session_engine::{
     HostMutation, HostMutationOp, HostMutationReport, HostNewNode, HostTarget,
@@ -120,14 +118,14 @@ fn a_turn_replays_into_the_page_by_identity() {
     let mut page = Page::new(HTML);
     let mut script = attach(&page);
     let text = page.first_text();
-    let before = page_mutation_count(&page.dom);
+    let before = page.dom.page_changes();
 
     let out = script.deliver_event(&mut page, "set", "Edited by a mod").unwrap();
     assert_eq!(out, TurnOutcome::Applied(1));
     assert_eq!(page.dom.text(text), Some("Edited by a mod"));
     assert_eq!(page.applied.len(), 1);
     assert!(matches!(page.applied[0].target, HostTarget::Node(_)));
-    assert!(page_mutation_count(&page.dom) > before);
+    assert!(page.dom.page_changes() > before);
     assert_eq!(script.dom().inner_html(script.dom().document()), page.dom.inner_html(page.dom.document()));
 }
 
@@ -158,6 +156,18 @@ fn a_turn_against_a_page_that_changed_underneath_is_refused() {
     assert_eq!(page.dom.text(text), Some("The page's own script"), "the page keeps its own change");
     assert!(page.applied.is_empty(), "nothing reached the page");
     assert_eq!(script.revision(), 0, "nothing reached the copy");
+}
+
+#[test]
+fn what_a_person_types_into_a_field_does_not_move_the_page() {
+    let mut page = Page::new("<html><body><p>Hello</p><input></body></html>");
+    let mut script = attach(&page);
+    let field = page.find("input");
+
+    page.dom.set_form_control_value(field, "Ada").unwrap();
+    assert!(!script.page_moved(&page.dom));
+    let out = script.deliver_event(&mut page, "set", "mod text").unwrap();
+    assert_eq!(out, TurnOutcome::Applied(1));
 }
 
 #[test]

@@ -17,12 +17,6 @@ pub trait PageSurface {
     fn apply(&mut self, mutations: &[HostMutation]) -> Result<HostMutationReport, String>;
 }
 
-#[must_use]
-pub fn page_mutation_count(dom: &ScriptedDom) -> u64 {
-    let (base, pending) = dom.pending_mutations();
-    base + pending.len() as u64
-}
-
 fn label(dom: &ScriptedDom, node: NodeId) -> String {
     match dom.kind(node) {
         NodeKind::Element => dom
@@ -43,7 +37,7 @@ impl PageLink {
         let copy = ScriptedDom::from_serialized_document(&html);
         let mut link = Self {
             map: HashMap::new(),
-            page_count: page_mutation_count(page),
+            page_count: page.page_changes(),
         };
         link.resync(&copy, page)?;
         Ok((copy, link))
@@ -62,7 +56,7 @@ impl PageLink {
 
     #[must_use]
     pub fn moved(&self, page: &ScriptedDom) -> bool {
-        page_mutation_count(page) != self.page_count
+        page.page_changes() != self.page_count
     }
 }
 
@@ -247,7 +241,7 @@ impl PageScript {
                 return TurnOutcome::Refused(format!("the page refused the turn: {why}"));
             },
         }
-        self.link.page_count = page_mutation_count(page.dom());
+        self.link.page_count = page.dom().page_changes();
         let landed = match self.script.commit_batch(batch) {
             TurnOutcome::Applied(rev) => rev,
             other => return other,
