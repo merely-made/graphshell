@@ -313,6 +313,12 @@ pub struct GroundTile { pub at: [i32; 3], pub resource: ContentHash, pub bytes: 
 Illustrative. The view consumes a replaceable spatial renderer. The host
 binds its concrete renderer to the view.
 
+The trait is built in `scenery`, with a CPU height field as its test
+renderer, by the shared view plan
+(`scenograph/design_docs/scenograph_docs/implementation_strategy/2026-12-25_shared_view_plan.md`,
+scenograph:shared-view D3). Isometer's cards, lines, tiles and the host
+adapter stay in this plan.
+
 ```rust
 pub trait SpatialRenderer {
     fn abilities(&self) -> Abilities;   // shadows, transparency, perspective...
@@ -530,3 +536,5 @@ alternative looks on this scene.
 - 2026-12-16: D5 and D6. The second-consumer question and the three-way picture
   comparison are removed, Bevy with them. The renderer section is rewritten
   from kiss3d's code, and a review of rendering and physics is under way.
+- 2026-12-25: the `SpatialRenderer` interface and its test renderer moved to the
+  shared view plan (scenograph:shared-view D3).
