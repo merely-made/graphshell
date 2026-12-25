@@ -2748,7 +2748,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
- "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -2939,7 +2938,7 @@ version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2950,7 +2949,7 @@ checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3057,7 +3056,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot 0.12.5",
  "percent-encoding",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
  "x11rb 0.13.2",
 ]
 
@@ -3858,7 +3857,7 @@ dependencies = [
  "cexpr",
  "clang-sys",
  "log",
- "prettyplease 0.2.37",
+ "prettyplease 0.3.0",
  "proc-macro2",
  "quote",
  "regex",
@@ -5001,9 +5000,10 @@ dependencies = [
 [[package]]
 name = "catchment"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "dirs 7.0.0",
  "eidetic",
  "insigne",
@@ -5011,6 +5011,7 @@ dependencies = [
  "p2mere-core",
  "p2mere-store",
  "personae",
+ "postcard",
  "serde",
  "serde_json",
  "sporran",
@@ -5365,7 +5366,7 @@ version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "faf9468729b8cbcea668e36183cb69d317348c2e08e994829fb56ebfdfbaac34"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5561,6 +5562,12 @@ name = "constant_time_eq"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
+
+[[package]]
+name = "constant_time_eq"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a1ec0cfec728a79a5109075543131387f911cb4d07716436d7ae20533657a96"
 
 [[package]]
 name = "constant_time_eq"
@@ -7174,13 +7181,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "17933e749f2502cfcd1c27519292fbbea22e8fc64ce680e863f855e8cd8cce23"
 dependencies = [
  "heck",
- "indexmap 1.9.3",
+ "indexmap 2.15.0",
  "itertools 0.15.0",
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "sha3 0.11.0",
- "strum 0.26.3",
+ "sha3 0.12.0",
+ "strum 0.28.0",
  "syn 3.0.10",
  "unicode-ident",
  "void",
@@ -7406,7 +7413,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8200,7 +8207,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -11152,7 +11159,7 @@ dependencies = [
  "bytes",
  "cfg_aliases",
  "chrono",
- "constant_time_eq 0.4.2",
+ "constant_time_eq 0.5.0",
  "data-encoding",
  "derive_more",
  "genawaiter",
@@ -12420,7 +12427,7 @@ dependencies = [
 [[package]]
 name = "mere"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "eidetic",
  "foldhash 0.2.0",
@@ -12500,7 +12507,7 @@ dependencies = [
 [[package]]
 name = "mere-checkout"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "blake3",
  "catchment",
@@ -12554,7 +12561,7 @@ dependencies = [
 [[package]]
 name = "mere-facts"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "blake3",
  "dramatis",
@@ -12670,7 +12677,7 @@ dependencies = [
 [[package]]
 name = "mere-jsonld"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "getrandom 0.4.4",
  "oxiri",
@@ -12761,7 +12768,7 @@ dependencies = [
 [[package]]
 name = "mere-ontology"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "eidetic",
  "mere",
@@ -12826,7 +12833,7 @@ dependencies = [
 [[package]]
 name = "mere-projects"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "blake3",
  "catchment",
@@ -12851,7 +12858,7 @@ dependencies = [
 [[package]]
 name = "mere-rdfc"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "getrandom 0.4.4",
  "oxrdf",
@@ -12861,11 +12868,13 @@ dependencies = [
 [[package]]
 name = "mere-records"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "mere",
+ "petgraph 0.8.3",
  "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -12982,7 +12991,7 @@ dependencies = [
 [[package]]
 name = "mere-shacl"
 version = "0.1.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "eidetic",
  "mere",
@@ -14267,7 +14276,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -15257,7 +15266,7 @@ dependencies = [
 [[package]]
 name = "pandect"
 version = "0.2.0"
-source = "git+https://github.com/merely-made/mere.git?branch=main#65a7bbeebdd68abd436c8bfdb19df817e5c870cb"
+source = "git+https://github.com/merely-made/mere.git?branch=main#03d24b29734022e7b9b8585fb16304e26bdabe07"
 dependencies = [
  "async-trait",
  "blake3",
@@ -16513,7 +16522,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -16992,7 +17001,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6c08dd4eaffac03792a173e1d61c501614e08e8026dd8559d45a5526bc61b50"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -17607,7 +17616,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -17710,7 +17719,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -19538,10 +19547,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.7",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -21514,7 +21523,7 @@ version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 dependencies = [
- "rand 0.9.5",
+ "rand 0.10.5",
 ]
 
 [[package]]
@@ -23070,7 +23079,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -24979,62 +24988,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "community-records"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "catchment"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "mere"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-checkout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-facts"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-jsonld"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-ontology"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-projects"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-rdfc"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-records"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-shacl"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-test-suites"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "mere-test-surface"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "pandect"
-version = "0.2.0"
 # ---- host/crates/script/app-host/guest-relay/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
@@ -25589,62 +25542,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "community-records"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "catchment"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "mere"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-checkout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-facts"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-jsonld"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-ontology"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-projects"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-rdfc"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-records"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-shacl"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-test-suites"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "mere-test-surface"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "pandect"
-version = "0.2.0"
 # ---- host/crates/script/app-host/guest-settings/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
@@ -26014,62 +25911,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "community-records"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "catchment"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "mere"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-checkout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-facts"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-jsonld"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-ontology"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-projects"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-rdfc"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-records"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-shacl"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-test-suites"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "mere-test-surface"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "pandect"
-version = "0.2.0"
 # ---- host/crates/script/app-host/guest/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
@@ -26397,62 +26238,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "community-records"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "catchment"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "mere"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-checkout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-facts"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-jsonld"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-ontology"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-projects"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-rdfc"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-records"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-shacl"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-test-suites"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "mere-test-surface"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "pandect"
-version = "0.2.0"
 # ---- host/crates/script/authority-host/guest/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
@@ -26780,62 +26565,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "community-records"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "catchment"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "mere"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-checkout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-facts"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-jsonld"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-ontology"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-projects"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-rdfc"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-records"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-shacl"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-test-suites"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "mere-test-surface"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "pandect"
-version = "0.2.0"
 # ---- host/crates/script/block-host/guest/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
@@ -27391,62 +27120,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "community-records"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "catchment"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "mere"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-checkout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-facts"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-jsonld"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-ontology"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-projects"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-rdfc"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-records"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-shacl"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-test-suites"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "mere-test-surface"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "pandect"
-version = "0.2.0"
 # ---- host/crates/script/document-host/guest-bomb/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
@@ -27774,62 +27447,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "community-records"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "catchment"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "mere"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-checkout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-facts"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-jsonld"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-ontology"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-projects"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-rdfc"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-records"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-shacl"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-test-suites"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "mere-test-surface"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "pandect"
-version = "0.2.0"
 # ---- host/crates/script/document-host/guest/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
@@ -28246,62 +27863,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "community-records"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "catchment"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "mere"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-checkout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-facts"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-jsonld"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-ontology"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-projects"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-rdfc"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-records"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-shacl"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-test-suites"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "mere-test-surface"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "pandect"
-version = "0.2.0"
 # ---- host/crates/script/mod-host/guest-parser/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
@@ -28641,62 +28202,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "community-records"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "catchment"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "mere"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-checkout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-facts"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-jsonld"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-ontology"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-projects"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-rdfc"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-records"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-shacl"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-test-suites"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "mere-test-surface"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "pandect"
-version = "0.2.0"
 # ---- host/crates/script/mod-host/guest-viewer/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
@@ -29253,62 +28758,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "community-records"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "catchment"
-version = "0.2.0"
-
-[[patch.unused]]
-name = "mere"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-checkout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-facts"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-jsonld"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-ontology"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-projects"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-rdfc"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-records"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-shacl"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "mere-test-suites"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "mere-test-surface"
-version = "0.0.1"
-
-[[patch.unused]]
-name = "pandect"
-version = "0.2.0"
 # ---- host/crates/script/wasi-host/tests/guests/service/Cargo.lock
 # This file is automatically @generated by Cargo.
 # It is not intended for manual editing.
