@@ -36,7 +36,13 @@ impl Replaced {
 }
 
 impl Arranged {
+    /// `prefer` and `merge` would only give `ours` back when nothing arrived.
     pub fn saving(&self, rules: &impl Merging, base: &Records, ours: &Records) -> Step {
+        if self.apart.is_none() && self.records == *base {
+            let mut records = ours.clone();
+            rules.complete(&mut records);
+            return Step::Together(records);
+        }
         let records = rules.prefer(std::slice::from_ref(base), ours, &self.records);
         match self.apart {
             None => Step::Together(records),
@@ -54,6 +60,9 @@ impl Arranged {
         base: &Records,
         ours: &Records,
     ) -> Option<Replaced> {
+        if self.records == *base {
+            return None;
+        }
         let shared = std::slice::from_ref(base);
         let conflict = rules.merge(shared, ours, &self.records).err()?;
         Some(Replaced {

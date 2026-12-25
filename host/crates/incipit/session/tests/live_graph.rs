@@ -860,7 +860,7 @@ fn placement_readonly_and_validator_refusals_do_not_leak_capture() {
     ));
     let mut session = sessions
         .begin_recorded(Author::user(), Some(baseline))
-        .with_validator(Arc::new(move |graph| {
+        .with_validator(Arc::new(move |_, graph| {
             let key = graph.get_node_key_by_id(a).unwrap();
             if graph.node_is_pinned(key) == Some(true) {
                 Err("pin rejected".into())

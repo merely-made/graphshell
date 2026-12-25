@@ -1,7 +1,7 @@
 use super::*;
 use kernel::graph::{CapturedDelta, replay_captured_deltas_onto};
 
-pub type Check = Arc<dyn Fn(&Graph) -> Result<(), String> + Send + Sync>;
+pub type Check = pandect::GraphValidator<Graph>;
 
 const BATCH: usize = 240 * 1024;
 const STEPS_BACK: usize = 64;
@@ -33,7 +33,7 @@ pub(crate) fn split(
         for end in back.chain(fits + 1..=rest.len().min(fits + STEPS_BACK)) {
             let mut next = from.clone();
             replay_captured_deltas_onto(&mut next, rest[..end].to_vec());
-            if check.is_none_or(|check| check(&next).is_ok()) {
+            if check.is_none_or(|check| check(Some(from), &next).is_ok()) {
                 cut = Some((end, next));
                 break;
             }
@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn a_large_change_is_cut_only_where_the_graph_is_whole() {
-        let whole: Check = Arc::new(|graph| {
+        let whole: Check = Arc::new(|_, graph| {
             let filled = graph.facets().iter().count();
             (graph.nodes().count() == filled)
                 .then_some(())
@@ -90,7 +90,7 @@ mod tests {
             for part in parts {
                 assert!(chirograph::wire::encode(&part).unwrap().len() < BATCH + 1024);
                 replay_captured_deltas_onto(&mut graph, part);
-                whole(&graph).unwrap();
+                whole(None, &graph).unwrap();
             }
         }
     }
@@ -103,7 +103,7 @@ mod tests {
             split(&Graph::new(), Vec::new(), None).unwrap(),
             [Vec::new()]
         );
-        let never: Check = Arc::new(|_| Err("never".into()));
+        let never: Check = Arc::new(|_, _| Err("never".into()));
         assert!(split(&Graph::new(), steps(200, 9_000), Some(&never)).is_err());
     }
 }

@@ -1,13 +1,19 @@
+mod cards;
 mod carry;
 mod history;
 mod media;
 mod serve;
 use super::*;
+use cards::card;
 use history::{forks, live, shared};
 pub(super) use carry::{Carried, Store};
 pub(super) use history::lines;
 use crate::sync::domain_graph::{DomainView, GraphRecord, GraphReplica};
 use mere_overmap::wire::RESOLVE_HEADS_INTENT;
+use mere_overmap::wire::graph_change::{
+    FROM_LABEL, HELD, HOLD_INTENT, HOLD_SCHEMA, HeldHeads, HoldV1, SESSION_GRAPH_CHANGE_SCHEMA,
+    SessionGraphChangeV1,
+};
 use pandect::domain_graph::{GraphLine, GraphLineEvent};
 use session_item::domain_media::{MEDIA_INTENT, MERE_MEDIA};
 use stickleback::domain::RevisionId;
@@ -24,6 +30,7 @@ pub(super) struct CausalEndpoint {
     seen: BTreeMap<String, (SceneEpoch, Revision)>,
     polled: Option<(u64, u64, u64, Option<SessionId>)>,
     disclosed: BTreeMap<SessionId, (SessionId, RevisionId)>,
+    held: HeldHeads,
     resources: BTreeMap<String, BTreeMap<ContentHash, Vec<u8>>>,
 }
 
@@ -57,6 +64,7 @@ impl CausalEndpoint {
             attached: None,
             seen: BTreeMap::new(),
             disclosed: BTreeMap::new(),
+            held: HeldHeads::new(),
             resources: Default::default(),
         };
         let view = endpoint.view()?;
@@ -140,156 +148,31 @@ impl CausalEndpoint {
         .map_err(|e| e.to_string())
     }
 
-    fn cards(&self, scope: &str, view: &DomainView) -> Result<Vec<SessionsCard>, String> {
-        if scope == MERE_MEDIA {
-            return Ok(vec![self.media.card()?]);
-        }
-        let current = lines(view);
-        let mut cards = Vec::new();
-        if scope == MERE_SESSIONS {
-            let mut root = card(
-                self.mere.domain.to_string(),
-                self.mere.domain.to_string(),
-                Vec::new(),
-                Vec::new(),
-                vec![lifecycle_action(
-                    MINT_SESSION_INTENT,
-                    "Mint a session",
-                    "Begin an empty session.",
-                )],
-            )?;
-            let mut body: PortableCardV1 =
-                serde_json::from_slice(&root.bytes).map_err(|e| e.to_string())?;
-            body.values.push(CardValueV1 {
-                label: session_item::MERE_ID_LABEL.into(),
-                value: self.mere.id.to_string(),
-            });
-            root.bytes = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
-            cards.push(root);
-            let forks = forks(view);
-            let position = self.position(scope, view);
-            for (&id, &(line, head)) in &current {
-                let state = &view.revisions[&head].state;
-                let mut badges = Vec::new();
-                if view.heads[&line].len() > 1 {
-                    badges.push("Concurrent edit".into());
-                }
-                if self.attached == Some(id) {
-                    badges.push("Attached".into());
-                }
-                if state.trashed {
-                    badges.push(session_item::TRASHED_BADGE.into());
-                }
-                if forks.contains(&line) {
-                    badges.push(session_item::FORK_BADGE.into());
-                }
-                let mut actions = vec![lifecycle_action(
-                    ATTACH_SESSION_INTENT,
-                    "Attach",
-                    "Open this session.",
-                )];
-                if state.trashed {
-                    actions.push(lifecycle_action(
-                        RESTORE_SESSION_INTENT,
-                        "Restore",
-                        "Restore this session.",
-                    ));
-                } else {
-                    actions.push(lifecycle_action(
-                        FORK_SESSION_INTENT,
-                        "Fork",
-                        "Start a session from this revision.",
-                    ));
-                    actions.push(lifecycle_action(
-                        TRASH_SESSION_INTENT,
-                        "Trash",
-                        "Move this session to trash.",
-                    ));
-                }
-                let graphs = shared(view, &line)
-                    .iter()
-                    .map(|base| self.disclose(id, &view.revisions[base].state, true, position))
-                    .collect::<Result<_, _>>()?;
-                let mut held = card(
-                    id.as_uuid().to_string(),
-                    "Session".into(),
-                    badges,
-                    graphs,
-                    actions,
-                )?;
-                let mut body: PortableCardV1 =
-                    serde_json::from_slice(&held.bytes).map_err(|e| e.to_string())?;
-                body.values.push(CardValueV1 {
-                    label: session_item::LINE_LABEL.into(),
-                    value: line.as_uuid().to_string(),
-                });
-                body.values.push(CardValueV1 {
-                    label: session_item::HEAD_LABEL.into(),
-                    value: blake3::Hash::from_bytes(head).to_string(),
-                });
-                held.bytes = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
-                cards.push(held);
-            }
-            for (id, reason) in &view.rejected {
-                let hash = blake3::Hash::from_bytes(*id).to_string();
-                cards.push(card(
-                    hash,
-                    reason.clone(),
-                    vec!["Rejected edit".into()],
-                    Vec::new(),
-                    Vec::new(),
-                )?);
-            }
-            for item in &view.pending {
-                let hash = blake3::Hash::from_bytes(item.operation).to_string();
-                cards.push(card(
-                    hash,
-                    "Waiting for causal history".into(),
-                    vec![format!("{} missing", item.missing.len())],
-                    Vec::new(),
-                    Vec::new(),
-                )?);
-            }
-        } else if scope == MERE_GRAPH {
-            if current.is_empty() {
-                return Ok(cards);
-            }
-            let (alias, line, head) = self.selected(&current)?;
-            let state = &view.revisions[&head].state;
-            let (epoch, revision) = self.position(scope, view);
-            let graph = self.disclose(alias, state, state.trashed, (epoch, revision))?;
-            let mut actions = Vec::new();
-            let mut offer = |intent, label, detail| {
-                actions.push(AdvertisedAction {
-                    payload_schema: session_item::APPLY_EDITS_SCHEMA.into(),
-                    ..lifecycle_action(intent, label, detail)
-                });
-            };
-            if !state.trashed {
-                offer(
-                    session_item::APPLY_EDITS_INTENT,
-                    "Apply edits",
-                    "Edit this revision.",
-                );
-                if live(view, &line).len() > 1 {
-                    offer(
-                        RESOLVE_HEADS_INTENT,
-                        "Resolve concurrent edits",
-                        "Continue from this revision, with these edits, in place of every concurrent one.",
-                    );
-                }
-            }
-            cards.push(card(
-                alias.as_uuid().to_string(),
-                "Session".into(),
-                Vec::new(),
-                vec![graph],
-                actions,
-            )?);
-        } else {
-            return Err("unknown causal mere projection".into());
-        }
-        Ok(cards)
+    /// The attached graph for a door that holds an earlier head of it.
+    fn change(
+        &self,
+        session: SessionId,
+        view: &DomainView,
+        head: RevisionId,
+        (epoch, revision): (SceneEpoch, Revision),
+    ) -> Result<Option<SessionGraphChangeV1>, String> {
+        let Some(from) = self.held.get(&session) else {
+            return Ok(None);
+        };
+        let base = *blake3::Hash::from_hex(from)
+            .map_err(|e| e.to_string())?
+            .as_bytes();
+        let edits = run(self.graph.edits_between(view, base, head))?;
+        Ok(edits.map(|edits| SessionGraphChangeV1 {
+            schema: SESSION_GRAPH_CHANGE_SCHEMA.into(),
+            application: self.request.app.as_str().into(),
+            session,
+            read_only: view.revisions[&head].state.trashed,
+            epoch,
+            revision,
+            from: from.clone(),
+            edits,
+        }))
     }
 
     fn invoke_checked(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
@@ -302,6 +185,19 @@ impl CausalEndpoint {
         }
         if scope == MERE_MEDIA && intent.target == InstanceId(0) && intent.intent == MEDIA_INTENT {
             self.media.invoke(&self.graph, &intent.payload)?;
+            return Ok(IntentResult::Accepted);
+        }
+        if scope == MERE_GRAPH && intent.target == InstanceId(0) && intent.intent == HOLD_INTENT {
+            let held: HoldV1 =
+                chirograph::wire::decode(&intent.payload).map_err(|e| e.to_string())?;
+            let named = |head: &String| blake3::Hash::from_hex(head).is_ok();
+            if held.schema != HOLD_SCHEMA || held.heads.len() > HELD {
+                return Err("unknown or too many held sessions".into());
+            }
+            if !held.heads.values().all(named) {
+                return Err("a held head is not a revision".into());
+            }
+            self.held = held.heads;
             return Ok(IntentResult::Accepted);
         }
         let record = if scope == MERE_GRAPH
@@ -406,30 +302,6 @@ impl CausalEndpoint {
         self.attached = Some(line);
         Ok(IntentResult::Accepted)
     }
-}
-
-fn card(
-    source: String,
-    title: String,
-    badges: Vec<String>,
-    media: Vec<Vec<u8>>,
-    actions: Vec<AdvertisedAction>,
-) -> Result<SessionsCard, String> {
-    let bytes = serde_json::to_vec(&PortableCardV1 {
-        title: title.clone(),
-        badges,
-        values: Vec::new(),
-        media: media.iter().map(|b| ContentHash::of(b)).collect(),
-    })
-    .map_err(|e| e.to_string())?;
-    Ok(SessionsCard {
-        source,
-        label: title,
-        bytes,
-        actions,
-        kind: None,
-        media,
-    })
 }
 
 impl ProjectionCatalog for CausalEndpoint {

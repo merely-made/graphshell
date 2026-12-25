@@ -401,11 +401,9 @@ async fn values_are_sealed_at_rest_and_another_lane_cannot_open_them() {
     let raw = pandect::open_mere_retained_backend(&shared_root, persona, mere.id).unwrap();
     use muniment::Backend;
     let key = raw.list("blob/").await.unwrap().remove(0);
-    let envelope: serde_json::Value =
-        serde_json::from_slice(&raw.get(&key).await.unwrap().unwrap()).unwrap();
-    let hash: eidetic::Hash = serde_json::from_value(envelope["hash"].clone()).unwrap();
-    let marker: eidetic::SealedBlobRef = serde_json::from_value(envelope["seal"].clone()).unwrap();
-    let ciphertext: Vec<u8> = serde_json::from_value(envelope["ciphertext"].clone()).unwrap();
+    let stored = raw.get(&key).await.unwrap().unwrap();
+    let catchment::sealed::Part { hash, seal: marker, ciphertext } =
+        catchment::sealed::parts(&stored).unwrap().remove(0);
     let wallet = crate::resident_mere::fixture::retained_persona();
     let master = host.master_public_key().to_bytes();
     let ask = |lane: &str| {

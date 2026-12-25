@@ -124,13 +124,30 @@ fn an_approved_guest_is_registered_as_a_guest_authority_and_decides_candidates()
         runtime.validate(&graph_titled("Forbidden")).unwrap_err(),
         "fixture forbids the complete candidate"
     );
+    let holding = |iris: &[&str]| {
+        let mut graph = kernel::graph::Graph::new();
+        for iri in iris {
+            mere_records::put_bare(&mut graph, iri).unwrap();
+        }
+        graph
+    };
+    let (none, one) = (holding(&[]), holding(&["item/a"]));
+    let (both, lone) = (holding(&["item/a", "item/b?a"]), holding(&["item/b?a"]));
+    assert_eq!(runtime.validate_from(None, &both), Ok(()));
+    assert_eq!(runtime.validate_from(Some(&one), &both), Ok(()));
+    let refused = Err("item/b?a needs item/a".to_owned());
+    assert_eq!(runtime.validate_from(None, &lone), refused);
+    assert_eq!(runtime.validate_from(Some(&none), &lone), refused);
+    let page = graph_titled("Forbidden");
+    let whole = Err("fixture forbids the complete candidate".to_owned());
+    assert_eq!(runtime.validate_from(None, &page), whole, "a page is judged whole");
     assert!(runtime.admit(&graph_titled("a"), &graph_titled("b")).is_ok());
     assert_eq!(
         runtime.admit(&graph_titled("a"), &graph_titled("Forbidden")).unwrap_err(),
         "fixture forbids the transition"
     );
     let stats = runtime.stats();
-    assert_eq!((stats.calls, stats.refused, stats.trapped), (4, 2, 0));
+    assert_eq!((stats.calls, stats.refused, stats.trapped), (9, 5, 0));
     assert!(stats.max_fuel > 0 && stats.encode > std::time::Duration::ZERO);
     let registry = DomainRegistry::resident_defaults(persona(), &store).unwrap();
     assert_eq!(registry.domains(), ["fixture", "notes", "personal-facts", "projects"]);

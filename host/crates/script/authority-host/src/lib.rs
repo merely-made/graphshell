@@ -1,3 +1,5 @@
+mod changes;
+
 use std::time::{Duration, Instant};
 
 pub use guest_sandbox::{MAX_COMPONENT_BYTES, engine_config, wasmtime};
@@ -13,6 +15,8 @@ wasmtime::component::bindgen!({
 });
 
 use exports::mere::script::domain_authority::Claim as WitClaim;
+
+pub use changes::{Answer, CALL_BYTES, Changed, Facet, Found, MOST_ROUNDS, Shown, Statement, Wanted};
 
 pub const GRAPH_SNAPSHOT_AND_FACETS: &str = "mere.graph-snapshot-and-facets/json";
 
@@ -139,6 +143,7 @@ pub struct Metrics {
 pub struct AuthorityComponent {
     engine: Engine,
     pre: AuthorityGuestPre<Guest<()>>,
+    changes: Option<changes::Check>,
     claim: Claim,
     budget: Budget,
     component_bytes: usize,
@@ -160,10 +165,13 @@ impl AuthorityComponent {
         let mut linker = Linker::new(engine);
         guest_sandbox::link_wasi(&mut linker, Floor::Pure).map_err(invalid)?;
         guest_sandbox::link_log(&mut linker).map_err(invalid)?;
-        let pre = AuthorityGuestPre::new(linker.instantiate_pre(&component).map_err(invalid)?).map_err(invalid)?;
+        let linked = linker.instantiate_pre(&component).map_err(invalid)?;
+        let changes = changes::Check::of(&component, &linked).map_err(invalid)?;
+        let pre = AuthorityGuestPre::new(linked).map_err(invalid)?;
         let mut loaded = Self {
             engine: engine.clone(),
             pre,
+            changes,
             claim: Claim {
                 domain: String::new(),
                 version: String::new(),

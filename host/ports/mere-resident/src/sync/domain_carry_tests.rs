@@ -14,7 +14,7 @@ type Synced = (Arc<PersonalSyncHost>, ResidentBlobCustody, u8);
 async fn owner(root: &Path, synced: Option<Synced>) -> Owner {
     let (resident, record, catalog, grants) = opened(root, CARRIED, None).await;
     let person = crate::resident_mere::fixture::retained_persona();
-    let checked = Authority::graph(Arc::new(|graph| read(graph).map(drop)));
+    let checked = Authority::graph(Arc::new(|_, graph| read(graph).map(drop)));
     let owned = DomainRegistration::new(CARRIED, AppId::new("woodshed"), "v1", checked)
         .with_causal_history();
     let mut routes = MereRoutes::new(root.to_path_buf(), person, catalog.clone(), grants)

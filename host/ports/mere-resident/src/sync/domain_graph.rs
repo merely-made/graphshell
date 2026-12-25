@@ -21,6 +21,7 @@ use stickleback::GroupCiphertext;
 use stickleback::domain::{DomainGrammar, DomainProjection, LineEdit, RevisionId};
 use tokio::sync::Mutex;
 
+mod edits;
 mod history;
 mod verdicts;
 use history::History;
@@ -185,7 +186,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             writer,
             grammar: TimedGrammar {
                 judging: GraphGrammar::new(validate),
-                judged: GraphGrammar::new(Arc::new(|_| Ok(()))),
+                judged: GraphGrammar::new(Arc::new(|_, _| Ok(()))),
             },
             author_admission,
             authoring,
@@ -275,6 +276,17 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    fn opened(&self, op: &DomainOperation) -> Result<TimedRecord, String> {
+        let opaque = self.transport.seals().open(&envelope(op)?)?;
+        let clear = self.protection.apply("operation", &opaque, false)?;
+        decode_cbor_strict::<TimedRecord, _>(clear.as_slice())
+            .or_else(|_| {
+                decode_cbor_strict::<GraphRecord, _>(clear.as_slice())
+                    .map(|record| TimedRecord { at_ms: 0, record })
+            })
+            .map_err(|e| e.to_string())
+    }
+
     fn extend(
         &self,
         view: &mut DomainView,
@@ -285,15 +297,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         view.extend(&self.grammar, entries, |i| {
             let id = &entries[i].operation;
             let op = read.get(id).ok_or("an earlier operation is needed")?;
-            let group = envelope(op)?;
-            let opaque = self.transport.seals().open(&group)?;
-            let clear = self.protection.apply("operation", &opaque, false)?;
-            let timed = decode_cbor_strict::<TimedRecord, _>(clear.as_slice())
-                .or_else(|_| {
-                    decode_cbor_strict::<GraphRecord, _>(clear.as_slice())
-                        .map(|record| TimedRecord { at_ms: 0, record })
-                })
-                .map_err(|e| e.to_string())?;
+            let timed = self.opened(op)?;
             Ok(LineEdit {
                 line: timed.record.line,
                 bases: timed.record.bases,

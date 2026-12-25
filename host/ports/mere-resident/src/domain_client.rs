@@ -7,6 +7,7 @@ use graphshell_door::blob_door::MAX_PART_BYTES;
 pub use graphshell_door::domain_door::ensure_domain;
 use graphshell_door::projection::AppBrokerClient;
 use kernel::graph::{CapturedDelta, Graph};
+use mere_overmap::wire::graph_change::HOLD_INTENT;
 use mere_overmap::wire::{self, domain_media};
 use ostiary::app_admission::{AppId, AppRouteId};
 use ostiary::declaration::AppDeclaration;
@@ -16,9 +17,11 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 mod batches;
+mod held;
 mod lines;
 pub use batches::Check;
 pub(crate) use batches::split;
+use held::{Held, Stood};
 pub use lines::{Head, Line, Seen, Session, Versions, combine};
 
 pub const ATTEMPTS: usize = 4;
@@ -76,7 +79,8 @@ pub struct DomainClient<D> {
     application: String,
     sessions: Option<ProjectionSnapshot>,
     projection: Option<ProjectionSnapshot>,
-    envelope: Option<wire::SessionGraphV1>,
+    envelope: Option<Stood>,
+    held: Held,
     check: Option<Check>,
 }
 
@@ -109,6 +113,7 @@ impl<D: DomainDoor> DomainClient<D> {
             sessions: None,
             projection: None,
             envelope: None,
+            held: Held::default(),
             check: None,
         }
     }
@@ -173,19 +178,18 @@ impl<D: DomainDoor> DomainClient<D> {
             let card = self.card(&projection, instance).await?;
             let material = *card.media.first().ok_or("missing session material")?;
             let bytes = self.resource(&projection, material).await?;
-            let envelope: wire::SessionGraphV1 = serde_json::from_slice(&bytes).map_err(err)?;
-            if envelope.schema != wire::SESSION_GRAPH_SCHEMA
-                || envelope.epoch != projection.scene.epoch
-                || envelope.revision != projection.scene.revision
-                || envelope.application != self.application
-                || envelope.session.as_uuid().to_string() != session
+            let stood = self.held.read(&card, &bytes)?;
+            if stood.at != (projection.scene.epoch, projection.scene.revision)
+                || stood.application != self.application
+                || stood.session.as_uuid().to_string() != session
             {
                 return Err(format!(
                     "{} graph belongs to another application/session/revision",
                     self.domain
                 ));
             }
-            self.envelope = Some(envelope);
+            self.hold(&projection, &stood).await?;
+            self.envelope = Some(stood);
         }
         self.sessions = Some(sessions);
         self.projection = Some(projection);
@@ -193,10 +197,29 @@ impl<D: DomainDoor> DomainClient<D> {
     }
 
     pub fn graph(&self) -> Result<Graph, String> {
-        match self.envelope.clone() {
-            Some(envelope) => envelope.into_graph(),
-            None => Ok(Graph::default()),
+        let stood = self.envelope.as_ref();
+        Ok(stood.map_or_else(Graph::default, |stood| (*stood.graph).clone()))
+    }
+
+    async fn hold(
+        &mut self,
+        projection: &ProjectionSnapshot,
+        stood: &Stood,
+    ) -> Result<(), String> {
+        let offers = projection.presentation.offers.values().flatten();
+        let mut actions = offers.flat_map(|offer| &offer.semantics.actions);
+        if !actions.any(|action| action.intent.0 == HOLD_INTENT) {
+            return Ok(());
         }
+        let Some((next, hold)) = self.held.with(stood) else {
+            return Ok(());
+        };
+        let payload = chirograph::wire::encode(&hold).map_err(err)?;
+        let intent = invocation(projection, HOLD_INTENT, payload);
+        if self.door.invoke(intent).await? == IntentResult::Accepted {
+            self.held = next;
+        }
+        Ok(())
     }
 
     pub fn concurrent(&self) -> bool {
@@ -313,8 +336,8 @@ impl<D: DomainDoor> DomainClient<D> {
                 self.domain
             ));
         }
-        let mut graph = envelope.into_graph()?;
-        let base = graph.clone();
+        let base = envelope.graph;
+        let mut graph = (*base).clone();
         let edits = Arc::new(Mutex::new(Vec::new()));
         let captured = edits.clone();
         graph.set_recorder(Some(Arc::new(move |delta| {
@@ -350,7 +373,7 @@ impl<D: DomainDoor> DomainClient<D> {
     }
 
     async fn send(&mut self, intent: &str, steps: Vec<CapturedDelta>) -> Result<(), String> {
-        let revision = self.envelope.as_ref().ok_or("no session is attached")?.revision;
+        let revision = self.envelope.as_ref().ok_or("no session is attached")?.at.1;
         let projection = self.projection.as_ref().ok_or("no graph projection")?;
         let edits = wire::ApplyEditsV1::checked(revision, steps);
         let payload = chirograph::wire::encode(&edits).map_err(err)?;

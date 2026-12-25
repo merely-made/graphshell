@@ -932,7 +932,7 @@ impl MereShared {
 
     fn validate(&self, graph: &crate::GraphCandidate) -> Result<(), String> {
         if let Some(validator) = &self.validator {
-            validator(graph)?;
+            validator(None, graph)?;
         }
         Ok(())
     }
@@ -3144,7 +3144,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn any_validated_domain_refuses_node_targeted_writes_and_actions() {
-        let validator: crate::GraphValidator = Arc::new(|_| Ok(()));
+        let validator: crate::GraphValidator = Arc::new(|_, _| Ok(()));
         let fixture = fixture_with_validator(44, "music", Some(validator)).await;
         let mut app = fixture.attach("turnstone").await;
         let start = graph(&mut app);
@@ -4557,7 +4557,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn domain_authority_checks_route_batches_archive_compose_and_first_edit_forks() {
-        let validator: crate::GraphValidator = Arc::new(|graph| {
+        let validator: crate::GraphValidator = Arc::new(|_, graph| {
             if graph.nodes().count() > 1 || graph.nodes().any(|(_, n)| n.title == "Forbidden") {
                 Err("domain forbids this complete candidate".into())
             } else {

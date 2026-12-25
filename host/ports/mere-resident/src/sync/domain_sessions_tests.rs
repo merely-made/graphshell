@@ -10,7 +10,7 @@ fn large(names: &str, count: usize, bytes: usize) -> Kept {
     held
 }
 
-fn whole(graph: &Graph) -> Result<(), String> {
+fn whole(_: Option<&Graph>, graph: &Graph) -> Result<(), String> {
     let held = Held::of(graph).resources;
     let empty = held.iter().any(|held| held.properties.is_empty());
     (!empty)

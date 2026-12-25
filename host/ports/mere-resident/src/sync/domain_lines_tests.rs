@@ -16,20 +16,24 @@ const CLASS: &str = "mere://lines-vocabulary/Record";
 #[path = "domain_sessions_tests.rs"]
 mod sessions;
 
+#[path = "domain_size_tests.rs"]
+mod size;
+
 #[path = "domain_carry_tests.rs"]
 pub(crate) mod carry;
 
 type Client = DomainClient<ResidentEndpointSession>;
 type Kept = BTreeMap<String, String>;
 
-async fn door(catalog: &AppEndpointCatalog) -> Client {
+async fn session(catalog: &AppEndpointCatalog) -> ResidentEndpointSession {
     let context = crate::resident_mere::fixture::context("woodshed");
     let route = format!("mere/{DOMAIN}");
-    let session = catalog
-        .update(|catalog| catalog.open(&route, &context))
-        .await
-        .unwrap();
-    DomainClient::over(session, DOMAIN, "woodshed".into())
+    let opened = catalog.update(|catalog| catalog.open(&route, &context));
+    opened.await.unwrap()
+}
+
+async fn door(catalog: &AppEndpointCatalog) -> Client {
+    DomainClient::over(session(catalog).await, DOMAIN, "woodshed".into())
 }
 
 fn kept(pairs: &[(&str, &str)]) -> Kept {
@@ -123,6 +127,31 @@ fn shape(lines: &[Line]) -> Vec<(usize, usize, bool)> {
         .collect()
 }
 
+async fn served(
+    root: &Path,
+    host: Arc<PersonalSyncHost>,
+    seed: u8,
+    blobs: ResidentBlobCustody,
+) -> (MereRoutes, ResidentReservoir, AppEndpointCatalog) {
+    let (resident, record, catalog, grants) = opened(root, DOMAIN, None).await;
+    let person = crate::resident_mere::fixture::retained_persona();
+    let owned = DomainRegistration::new(
+        DOMAIN,
+        AppId::new("woodshed"),
+        "v1",
+        Authority::graph(Arc::new(|_, _| Ok(()))),
+    );
+    let routes = MereRoutes::new(root.to_path_buf(), person, catalog.clone(), grants)
+        .with_registry(&DomainRegistry::new().register(owned).unwrap())
+        .unwrap()
+        .with_causal_domains([DOMAIN.to_string()].into())
+        .with_domain_transport(Some(host), signer(seed))
+        .with_domain_blobs(blobs);
+    routes.load_access(&resident).await.unwrap();
+    routes.serve(&record).await.unwrap();
+    (routes, resident, catalog)
+}
+
 pub(crate) async fn exercise_lines(
     dir: &Path,
     hosts: [Arc<PersonalSyncHost>; 2],
@@ -131,23 +160,7 @@ pub(crate) async fn exercise_lines(
     let mut devices = Vec::new();
     for (n, (host, blobs)) in hosts.into_iter().zip(blobs).enumerate() {
         let root = dir.join(format!("lines-reservoir-{n}"));
-        let (resident, record, catalog, grants) = opened(&root, DOMAIN, None).await;
-        let person = crate::resident_mere::fixture::retained_persona();
-        let owned = DomainRegistration::new(
-            DOMAIN,
-            AppId::new("woodshed"),
-            "v1",
-            Authority::graph(Arc::new(|_| Ok(()))),
-        );
-        let routes = MereRoutes::new(root, person, catalog.clone(), grants)
-            .with_registry(&DomainRegistry::new().register(owned).unwrap())
-            .unwrap()
-            .with_causal_domains([DOMAIN.to_string()].into())
-            .with_domain_transport(Some(host), signer([0xc2, 0xc3][n]))
-            .with_domain_blobs(blobs);
-        routes.load_access(&resident).await.unwrap();
-        routes.serve(&record).await.unwrap();
-        devices.push((routes, resident, catalog));
+        devices.push(served(&root, host, [0xc2, 0xc3][n], blobs).await);
     }
     let mut here = door(&devices[0].2).await;
     let mut there = door(&devices[1].2).await;

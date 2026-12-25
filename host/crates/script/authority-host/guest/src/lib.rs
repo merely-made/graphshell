@@ -1,9 +1,11 @@
 wit_bindgen::generate!({
     path: "../../wit",
-    world: "causal-authority-guest",
+    world: "checking-authority-guest",
 });
 
 use exports::mere::script::domain_authority::{Claim, Guest as Authority};
+
+use exports::mere::script::domain_changes::{Answer, Changed, Found, Guest as Changes, Wanted};
 
 struct Fixture;
 
@@ -55,6 +57,41 @@ impl Authority for Fixture {
         } else {
             Ok(())
         }
+    }
+}
+
+/// An item named after another needs it: `item/b?a` needs `item/a`.
+impl Changes for Fixture {
+    fn check(changed: Vec<Changed>, found: Found) -> Result<Answer, String> {
+        let mut more = Vec::new();
+        for one in &changed {
+            if one.iri.contains("PANIC") {
+                panic!("fixture panics on request");
+            }
+            if one.iri.contains("Forbidden") {
+                return Err("fixture forbids the change".into());
+            }
+            if one.iri.contains("GREEDY") {
+                more.push(Wanted::One(format!("round/{}", found.asked.len())));
+            }
+            if one.iri.contains("AGAIN") {
+                more.push(Wanted::One("the same".into()));
+            }
+            if one.iri.contains("EVERYTHING") && found.asked.is_empty() {
+                more.push(Wanted::Under(String::new()));
+            }
+            let Some((_, needed)) = one.iri.split_once('?') else {
+                continue;
+            };
+            let needed = format!("item/{needed}");
+            let asked = |wanted: &Wanted| matches!(wanted, Wanted::One(iri) if *iri == needed);
+            if !found.asked.iter().any(asked) {
+                more.push(Wanted::One(needed));
+            } else if !found.shown.iter().any(|shown| shown.iri == needed) {
+                return Err(format!("{} needs {needed}", one.iri));
+            }
+        }
+        Ok(if more.is_empty() { Answer::Accepted } else { Answer::More(more) })
     }
 }
 
