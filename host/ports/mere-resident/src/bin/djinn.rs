@@ -1227,7 +1227,12 @@ async fn run(args: Args, events: EventLog) -> Result<(), Box<dyn std::error::Err
         }
         #[cfg(feature = "inference")]
         {
-            resident.start_inference(personae.as_ref(), personal_sync_host.clone()).await?;
+            let own = dramatis_resident::custody_host::ResidentDeviceKeys::new(
+                Arc::clone(&personae),
+                personae.wallet_dir().unwrap_or_else(|| data_root.clone()),
+                personae.device_label(),
+            );
+            resident.start_inference(personae.as_ref(), Some(&own), personal_sync_host.clone()).await?;
             if let Some(holder) = resident.inference_lock_holder() {
                 personae.register_lock_holder(holder);
             }

@@ -468,10 +468,10 @@ async fn keyed_personal_graph_devices_continue_a_seeded_ask() {
     drop(custody_a);
     drop(custody_b);
     assert_ne!(host_a.node_id(), host_b.node_id());
-    a.start_inference(identity_a.as_ref(), Some(host_a.clone()))
+    a.start_inference(identity_a.as_ref(), None, Some(host_a.clone()))
         .await
         .unwrap();
-    b.start_inference(identity_b.as_ref(), Some(host_b.clone()))
+    b.start_inference(identity_b.as_ref(), None, Some(host_b.clone()))
         .await
         .unwrap();
     host_a.pair_node(host_b.node_id()).await.unwrap();

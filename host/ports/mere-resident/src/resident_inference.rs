@@ -13,6 +13,11 @@ pub(crate) mod mesh_discovery;
 #[cfg(feature = "inference")]
 pub const INFERENCE_DATA_SALT: &[u8] = b"mere.djinn/inference/data/v1";
 
+#[cfg(feature = "inference")]
+mod journal_key;
+#[cfg(feature = "inference")]
+pub use journal_key::journal_identity;
+
 pub fn validate(owner: &OwnerSettings) -> Result<(), String> {
     if owner.inference.is_none() {
         return Ok(());
@@ -552,6 +557,7 @@ mod tests {
                 lanes: Default::default(),
                 encrypted: false,
                 relay_urls: vec![],
+                permission_days: None,
             });
             assert!(validate(&owner).is_ok());
             if let InferenceModelSettings::Automatic { stages, .. } =

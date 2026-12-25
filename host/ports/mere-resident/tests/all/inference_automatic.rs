@@ -162,6 +162,7 @@ async fn exercise_inner(native: bool) {
                 lanes: Default::default(),
                 encrypted: false,
                 relay_urls: vec![],
+                permission_days: None,
             }),
             inference: Some(InferenceLaneSettings {
                 embedding: None,
@@ -313,7 +314,7 @@ async fn exercise_inner(native: bool) {
             hosts[0].pair_node(host.node_id()).await.unwrap();
         }
         resident
-            .start_inference(identity, Some(host.clone()))
+            .start_inference(identity, None, Some(host.clone()))
             .await
             .unwrap();
         hosts.push(host);

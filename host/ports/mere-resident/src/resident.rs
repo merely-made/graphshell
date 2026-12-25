@@ -108,7 +108,7 @@ impl DjinnResident {
         #[cfg(feature = "inference")]
         let mut resident = resident;
         #[cfg(feature = "inference")]
-        if let Err(error) = resident.start_inference(identity, None).await {
+        if let Err(error) = resident.start_inference(identity, None, None).await {
             let cleanup = resident.shutdown().await.err();
             return Err(format!(
                 "open resident inference: {error}; cleanup: {cleanup:?}"
@@ -217,6 +217,7 @@ impl DjinnResident {
     pub async fn start_inference<P: IdentityProvider + ?Sized>(
         &mut self,
         identity: &P,
+        own: Option<&dyn personae::DeviceKeyProvider>,
         personal: Option<Arc<crate::sync::personal_sync_host::PersonalSyncHost>>,
     ) -> Result<(), String> {
         let Some(settings) = self.inference_pending.as_ref() else {
@@ -232,11 +233,8 @@ impl DjinnResident {
             None
         };
         let journal = if library.is_some() {
-            let key = *identity
-                .derive_secret(resident_inference::INFERENCE_DATA_SALT)
-                .map_err(|error| error.to_string())?;
-            let local =
-                works.inference_journal(identity.master_public_key().to_bytes(), key)?;
+            let (persona, key) = resident_inference::journal_identity(identity, own)?;
+            let local = works.inference_journal(persona, key)?;
             Some(match personal.as_ref() {
                 Some(host) => resident_inference::personal::open(
                     works.inference_root(),
