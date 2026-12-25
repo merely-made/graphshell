@@ -450,6 +450,9 @@ pub struct SyncSettings {
     #[serde(default)]
     pub encrypted: bool,
     pub relay_urls: Vec<String>,
+    /// How many days a joined machine may go on without meeting the main one. 30 if unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_days: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

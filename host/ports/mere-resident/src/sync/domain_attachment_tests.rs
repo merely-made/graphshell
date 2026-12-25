@@ -92,13 +92,13 @@ pub(super) async fn parked<B: muniment::Backend + Clone + Send + Sync + 'static>
         .sign(&log, &[entry(first)], &envelope(first).unwrap())
         .unwrap();
     for later in [second, &alternate] {
-        assert!(!super::accept(&live.transport, &log, later).await.unwrap());
+        assert!(!super::accept(&live.transport, &log, &live.place, later).await.unwrap());
     }
     let (parked, _) = live.fold(&log, Default::default()).await.unwrap();
     assert!(parked.accepted.is_empty());
     assert_eq!(parked.pending.len(), 2);
     assert!(parked.pending.iter().all(|p| p.missing == vec![mint]));
-    assert!(super::accept(&live.transport, &log, first).await.unwrap());
+    assert!(super::accept(&live.transport, &log, &live.place, first).await.unwrap());
     let (drained, _) = live.fold(&log, Default::default()).await.unwrap();
     assert!(drained.pending.is_empty());
     assert!(drained.accepted.contains_key(&mint));

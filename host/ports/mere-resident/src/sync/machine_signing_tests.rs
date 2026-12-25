@@ -61,7 +61,12 @@ async fn a_machine_signs_as_itself_until_it_leaves_the_list() {
         right.host.node_id(),
     );
     let stands_for =
-        |host: &PersonalSyncHost, device| host.seals().root_of(SignedBy::Machine { key, device });
+        |host: &PersonalSyncHost, device| {
+            let at_ms = Some(super::shared_data::now_ms());
+            let place = notochord::permits::Place::everything();
+            let signed = SignedBy::Machine { key, device, at_ms };
+            host.seals().root_of(signed, &place)
+        };
     assert_eq!(stands_for(&left.host, there), Ok(master));
     let borrowed = stands_for(&left.host, here).unwrap_err();
     assert!(

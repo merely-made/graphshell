@@ -8,6 +8,7 @@ use insigne::document::Role;
 use insigne::document::device::DeviceDocument;
 use insigne::document::persona::PersonaDocument;
 use murm_sync::Presented;
+use notochord::permits::{Access, Permit};
 use personae::{DeviceAgreement, DeviceKeyProvider, DeviceKeypair, IdentityError, PersonaId};
 use stickleback::Writer;
 
@@ -39,6 +40,8 @@ pub struct ListedDevice {
     persona: PersonaId,
     master: [u8; 32],
     label: String,
+    #[cfg(test)]
+    joined: bool,
 }
 
 impl ListedDevice {
@@ -62,6 +65,8 @@ impl ListedDevice {
             persona: PersonaId::for_master(&master),
             master,
             label,
+            #[cfg(test)]
+            joined: false,
         };
         device.documents()?;
         Ok(device)
@@ -74,6 +79,13 @@ impl ListedDevice {
     #[cfg(test)]
     pub(crate) fn wallet(&self) -> &std::path::Path {
         self.keys.wallet()
+    }
+
+    /// Answers as a second machine's custody does, though the test's holds the main key.
+    #[cfg(test)]
+    pub(crate) fn without_the_main_key(mut self) -> Self {
+        self.joined = true;
+        self
     }
 
     pub fn label(&self) -> &str {
@@ -139,6 +151,23 @@ impl ListedDevice {
             .keys
             .author_sign(self.persona, self.label.as_bytes(), bytes)?
             .to_bytes())
+    }
+
+    /// This machine's permission over all of the persona's shared data. Refused where
+    /// custody does not hold the main key.
+    pub fn shared_data_permit(&self, access: Access) -> Result<Permit, CustodyRefusal> {
+        #[cfg(test)]
+        if self.joined {
+            return Err(CustodyRefusal::Refused { reason: "no-master".into() });
+        }
+        let (host, label) = (self.keys.host(), self.keys.device_label());
+        host.shared_data_permit(
+            self.keys.wallet(),
+            self.persona,
+            label,
+            self.label.as_bytes(),
+            access,
+        )
     }
 
     fn listing(

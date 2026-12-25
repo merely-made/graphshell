@@ -82,11 +82,15 @@ impl MereRoutes {
             persona: crate::sync::personal_sync_host::domain_media::WireCustody(persona.sealer),
             vault,
         };
+        let owner = installed.owner.as_ref().ok_or("no app here owns this domain")?;
+        let place = notochord::permits::Place::new(&[owner.as_str(), domain]);
+        let place = place.map_err(|fault| fault.to_string())?;
         GraphReplica::attach(
             custody.protect(raw),
             sync,
             Arc::new(CustodyWriter(identity)),
             protection,
+            place,
             installed.validator.clone(),
             installed
                 .admission

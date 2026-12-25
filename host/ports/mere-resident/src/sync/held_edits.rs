@@ -40,6 +40,6 @@ impl Drop for HeldEdits {
 /// This machine's own edit is taken or refused at once, never held.
 pub(crate) fn at_once(refusal: Refusal) -> String {
     match refusal {
-        Refusal::Unlisted(why) | Refusal::NotBegun(why) | Refusal::Never(why) => why,
+        Refusal::Unlisted(why) | Refusal::Later(why) | Refusal::Never(why) => why,
     }
 }

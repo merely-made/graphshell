@@ -10,6 +10,7 @@ use catchment::{
     replica::{DomainHeader, DomainLog, DomainOperation, Refusal, SignedBy, entry, envelope},
 };
 use muniment::RedbBackend;
+use notochord::permits::Place;
 use murm_sync::{JoinedSpace, SyncHooksList};
 use pandect::document::review::signed::Actor;
 use std::{
@@ -28,6 +29,7 @@ pub(crate) struct Purpose {
 pub(crate) struct PrivateLane {
     pub id: MereId,
     purpose: Purpose,
+    place: Place,
     host: Weak<PersonalSyncHost>,
     pub log: DomainLog<Protected<RedbBackend>>,
     pub custody: RetainedSealing,
@@ -66,9 +68,11 @@ impl PrivateLane {
         let path = root.join(purpose.directory);
         std::fs::create_dir_all(&path).map_err(err)?;
         let backend = RedbBackend::open(path.join(format!("{id}.redb"))).map_err(err)?;
+        let place = Place::new(&["mere", purpose.directory]).map_err(err)?;
         let lane = Arc::new(Self {
             id: MereId(id),
             purpose,
+            place,
             host: Arc::downgrade(host),
             log: DomainLog::new(MereId(id), custody.protect(backend)),
             custody,
@@ -188,13 +192,13 @@ impl PrivateLane {
     ) -> impl Fn(SignedBy, &stickleback::GroupCiphertext) -> Result<(), Refusal> + Send + Sync + 'static
     {
         let (principal, name, seals) = (self.local.principal, self.purpose.name, host.seals());
-        let limit = self.purpose.limit + 4096;
+        let (limit, place) = (self.purpose.limit + 4096, self.place.clone());
         move |signed, sealed| {
             if sealed.ciphertext.len() > limit {
                 let why = format!("sealed {name} record exceeds its wire budget");
                 return Err(Refusal::Never(why));
             }
-            if seals.root_of(signed)? != principal {
+            if seals.root_of(signed, &place)? != principal {
                 let why = format!("{name} writer is outside the personal lane");
                 return Err(Refusal::Never(why));
             }

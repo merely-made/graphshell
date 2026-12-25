@@ -5,7 +5,10 @@ use std::{
 
 use catchment::replica::{Refusal, SignedBy};
 use incipit_session::personal_sync::GraphWriters;
+use notochord::permits::Place;
 use stickleback::{DataKeyring, GroupCiphertext};
+
+use super::shared_data;
 
 pub(crate) struct SealingState {
     pub keys: Option<Arc<DataKeyring>>,
@@ -14,7 +17,7 @@ pub(crate) struct SealingState {
     pub can_write: bool,
     pub revision: u64,
     pub writers: GraphWriters,
-    /// Told whenever `writers` is replaced by newer documents.
+    /// Told whenever `writers` is replaced by newer documents or permissions.
     pub lists: tokio::sync::watch::Sender<()>,
 }
 
@@ -77,20 +80,10 @@ impl PersonalGraphSeals {
         self.0.read().unwrap().writers.master_of(author)
     }
 
-    /// The persona an edit stands for, once a list ties its key to its device.
-    pub(crate) fn root_of(&self, signed: SignedBy) -> Result<[u8; 32], Refusal> {
-        let (key, device) = match signed {
-            SignedBy::Master(root) => return Ok(root),
-            SignedBy::Machine { key, device } => (key, device),
-        };
+    /// The persona an edit stands for, once a list and a permission here allow it.
+    pub(crate) fn root_of(&self, signed: SignedBy, place: &Place) -> Result<[u8; 32], Refusal> {
         let writers = &self.0.read().unwrap().writers;
-        let root = writers
-            .master_of(&key)
-            .ok_or_else(|| Refusal::Unlisted("no device list here names this machine".into()))?;
-        if writers.carrier_of(&key) != Some(device) {
-            return Err(Refusal::Never("this edit names another machine".into()));
-        }
-        Ok(root)
+        shared_data::admit(writers, signed, place, shared_data::now_ms())
     }
 
     pub(crate) fn lists(&self) -> tokio::sync::watch::Receiver<()> {

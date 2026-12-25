@@ -132,6 +132,7 @@ pub struct PersonalSyncHost {
     seals: super::personal_seals::PersonalGraphSeals,
     sibling_topics: Mutex<Vec<[u8; 32]>>,
     door: super::personal_door::PersonalGraphDoor,
+    listed: Option<ListedDevice>,
     listed_writer: Option<stickleback::Writer>,
     retiring: Mutex<Option<GraphKeyGroup>>,
     #[cfg(test)]
@@ -230,6 +231,11 @@ impl PersonalSyncHost {
         blob_authority: BlobReadAuthorizer,
         lan_only: Option<std::net::IpAddr>,
     ) -> Result<Self, PersonalSyncHostError> {
+        let listed = match seat {
+            Seat::Listed(device) => Some(device.clone()),
+            #[cfg(test)]
+            Seat::Attested(_) => None,
+        };
         let parent = config
             .store_path
             .parent()
@@ -462,6 +468,7 @@ impl PersonalSyncHost {
             seals,
             sibling_topics: Mutex::new(Vec::new()),
             door,
+            listed,
             listed_writer: writer,
             retiring: Mutex::new(retiring),
             #[cfg(test)]
@@ -484,6 +491,9 @@ impl PersonalSyncHost {
                 },
                 Err(error) => tracing::warn!(%error, "group pre-key would not encode"),
             }
+        }
+        if let Err(reason) = host.take_first_permit().await {
+            tracing::debug!(%reason, "no first permission here yet");
         }
         Ok(host)
     }
@@ -858,6 +868,10 @@ impl PersonalSyncHost {
         self.listed_writer.is_some()
     }
 
+    pub(super) fn listed(&self) -> Option<&ListedDevice> {
+        self.listed.as_ref()
+    }
+
     pub fn listed_writer(&self) -> Option<&stickleback::Writer> {
         self.listed_writer.as_ref()
     }
@@ -1119,7 +1133,7 @@ impl PersonalSyncHost {
         Ok(value)
     }
 
-    async fn refresh_keyring(&self) -> Result<(), PersonalSyncHostError> {
+    pub(super) async fn refresh_keyring(&self) -> Result<(), PersonalSyncHostError> {
         let (keyring, members, mine) = {
             let group = self.key_group.lock().await;
             (
@@ -1146,7 +1160,9 @@ impl PersonalSyncHost {
         state.keys = keyring;
         let can_write = state.keys.is_some() && members.contains(&mine);
         let relisted = !state.writers.device_texts().eq(writers.device_texts());
-        let learnt = relisted || !state.writers.persona_texts().eq(writers.persona_texts());
+        let learnt = relisted
+            || !state.writers.persona_texts().eq(writers.persona_texts())
+            || state.writers.permits() != writers.permits();
         if changed
             || relisted
             || state.can_write != can_write

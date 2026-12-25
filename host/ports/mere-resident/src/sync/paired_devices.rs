@@ -116,8 +116,35 @@ impl Stopped {
     }
 }
 
-/// Starts both devices under `root/a` and `root/b`, with one persona document naming both.
+/// Has `main` give `joined` its permissions, and waits until each knows of both.
+pub(crate) async fn permit(main: &PersonalSyncHost, joined: &PersonalSyncHost) {
+    let both = [main, joined].map(|host| host.listed_writer().unwrap().public_key());
+    wait("permissions at both machines", async || {
+        main.key_paired_devices().await.unwrap();
+        main.give_permits(30).await.unwrap();
+        joined.key_paired_devices().await.unwrap();
+        [main, joined].iter().all(|host| {
+            let seals = host.seals();
+            let state = seals.0.read().unwrap();
+            let held = |key| state.writers.permits().held_by(key).len();
+            both.iter().all(|key| held(key) >= 2)
+        })
+    })
+    .await;
+}
+
 pub(crate) async fn pair(identity: &InMemoryProvider, root: &Path) -> (Device, Device) {
+    let (main, joined) = pair_unpermitted(identity, root).await;
+    permit(&main.host, &joined.host).await;
+    (main, joined)
+}
+
+/// Starts both devices under `root/a` and `root/b`, with one persona document naming both.
+/// Only the first can give permissions.
+pub(crate) async fn pair_unpermitted(
+    identity: &InMemoryProvider,
+    root: &Path,
+) -> (Device, Device) {
     let (a, b) = (root.join("a"), root.join("b"));
     let (left_custody, left_wallet) = custody_for(&a.join("custody"), identity);
     let (right_custody, right_wallet) = custody_for(&b.join("custody"), identity);
@@ -129,6 +156,7 @@ pub(crate) async fn pair(identity: &InMemoryProvider, root: &Path) -> (Device, D
     enroll_second(identity.master_keypair(), person, GRAPH).unwrap();
     let left = ListedDevice::open(left_custody.clone(), left_wallet.clone(), GRAPH).unwrap();
     let right = ListedDevice::open(right_custody.clone(), right_wallet.clone(), GRAPH).unwrap();
+    let right = right.without_the_main_key();
 
     let left_keys = ReservoirCustody::new(left_custody.clone(), left_wallet, persona);
     let right_keys = ReservoirCustody::new(right_custody.clone(), right_wallet, persona);

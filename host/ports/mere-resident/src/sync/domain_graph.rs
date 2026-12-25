@@ -9,6 +9,7 @@ use catchment::replica::{
 use dramatis_resident::custody_host::ResidentCustody;
 use incipit_session::personal_sync::SyncRoster;
 use kernel::graph::{CapturedDelta, Graph};
+use notochord::permits::Place;
 use muniment::Backend;
 use murm_sync::{JoinedSpace, SyncHooksList};
 use p2panda_core::cbor::{decode_cbor_strict, encode_cbor};
@@ -97,6 +98,7 @@ pub struct GraphReplica<B: Backend> {
     log: DomainLog<B>,
     transport: Arc<PersonalSyncHost>,
     protection: DomainProtection,
+    place: Arc<Place>,
     writer: Arc<dyn DomainSigner + Send + Sync>,
     grammar: TimedGrammar,
     author_admission: Option<crate::GraphAdmissionValidator>,
@@ -114,9 +116,11 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         transport: Arc<PersonalSyncHost>,
         writer: Arc<dyn DomainSigner + Send + Sync>,
         protection: DomainProtection,
+        place: Place,
         validate: crate::GraphValidator,
         author_admission: Option<crate::GraphAdmissionValidator>,
     ) -> Result<Self, String> {
+        let place = Arc::new(place);
         let verdicts = Verdicts::new(backend.clone());
         let log = DomainLog::new(protection.record.id, backend);
         let authoring = Arc::new(Mutex::new(()));
@@ -130,19 +134,21 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         let overlay = murm_sync::sync_overlay_topic(log.topic);
         let receiver_host = Arc::downgrade(&transport);
         let lists = transport.seals().lists();
-        judge_held(&transport, &log).await?;
+        judge_held(&transport, &log, &place).await?;
         let held = HeldEdits::follow(lists, {
             let (host, log) = (receiver_host.clone(), log.clone());
             let (queue, received) = (authoring.clone(), generation.clone());
+            let place = place.clone();
             move || {
                 let (host, log) = (host.clone(), log.clone());
                 let (queue, received) = (queue.clone(), received.clone());
+                let place = place.clone();
                 async move {
                     let Some(host) = host.upgrade() else {
                         return false;
                     };
                     let _guard = queue.lock().await;
-                    match judge_held(&host, &log).await {
+                    match judge_held(&host, &log, &place).await {
                         Ok(0) => {},
                         Ok(_) => {
                             received.fetch_add(1, Ordering::SeqCst);
@@ -153,6 +159,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
                 }
             }
         });
+        let arrives_at = place.clone();
         let joined = JoinedSpace::join_gated::<_, u64, _, _, _>(
             &endpoint,
             &gossip,
@@ -160,7 +167,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             log.store.clone(),
             log.topic,
             move |op| {
-                let received = received.clone();
+                let (received, place) = (received.clone(), arrives_at.clone());
                 let host = receiver_host.clone();
                 let log = receiver.clone();
                 let queue = incoming.clone();
@@ -169,7 +176,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
                         return false;
                     };
                     let _guard = queue.lock().await;
-                    match accept(&host, &log, &op).await {
+                    match accept(&host, &log, &place, &op).await {
                         Ok(inserted) => {
                             received.fetch_add(1, Ordering::SeqCst);
                             inserted
@@ -205,6 +212,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             log,
             transport,
             protection,
+            place,
             writer,
             grammar: TimedGrammar {
                 judging: GraphGrammar::new(validate),
@@ -478,7 +486,9 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         let id = *op.hash.as_bytes();
         let (roster, seals) = (self.transport.roster().await, self.transport.seals());
         self.log
-            .accept(&op, |by, sealed| admit(&roster, &seals, by, sealed).map_err(at_once))
+            .accept(&op, |by, sealed| {
+                admit(&roster, &seals, &self.place, by, sealed).map_err(at_once)
+            })
             .await?;
         self.verdicts.add([&id]);
         self.generation.fetch_add(1, Ordering::SeqCst);
@@ -548,30 +558,33 @@ fn parked_dependencies(
 async fn accept<B: Backend + Clone + Send + Sync + 'static>(
     host: &PersonalSyncHost,
     log: &DomainLog<B>,
+    place: &Place,
     op: &DomainOperation,
 ) -> Result<bool, String> {
     let roster = host.roster().await;
     let seals = host.seals();
-    log.accept(op, |signed, sealed| admit(&roster, &seals, signed, sealed))
+    log.accept(op, |signed, sealed| admit(&roster, &seals, place, signed, sealed))
         .await
 }
 
 async fn judge_held<B: Backend + Clone + Send + Sync + 'static>(
     host: &PersonalSyncHost,
     log: &DomainLog<B>,
+    place: &Place,
 ) -> Result<usize, String> {
     let (roster, seals) = (host.roster().await, host.seals());
-    log.recover(|signed, sealed| admit(&roster, &seals, signed, sealed))
+    log.recover(|signed, sealed| admit(&roster, &seals, place, signed, sealed))
         .await
 }
 
 fn admit(
     roster: &SyncRoster,
     seals: &PersonalGraphSeals,
+    place: &Place,
     signed: SignedBy,
     sealed: &GroupCiphertext,
 ) -> Result<(), Refusal> {
-    let root = seals.root_of(signed)?;
+    let root = seals.root_of(signed, place)?;
     (roster.admits(&root) && seals.admits(&root, sealed))
         .then_some(())
         .ok_or_else(|| Refusal::Never("domain writer is outside the paired group".into()))

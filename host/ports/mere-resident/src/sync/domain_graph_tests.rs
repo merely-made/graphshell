@@ -128,6 +128,7 @@ pub(crate) async fn exercise_domains(
     use pandect::Author;
     use pandect::domain_graph::GraphLineEvent;
 
+    crate::sync::paired_devices::permit(&owner, &sibling).await;
     let credentials = dir.join("independent-vault");
     let (first_host, _) = crate::resident_mere::fixture::retained_custody(&credentials);
     let (second_host, _) = crate::resident_mere::fixture::retained_custody(&credentials);

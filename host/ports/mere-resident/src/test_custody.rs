@@ -67,6 +67,9 @@ pub fn list_without(master: &Ed25519Keypair, held: &str, dropped: &str) -> Resul
     {
         listing = listing.with_device(tag, *key).map_err(told)?;
     }
+    for (name, key) in held.document().purpose_keys() {
+        listing = listing.with_purpose_key(name, *key).map_err(told)?;
+    }
     signed(master, &listing, held.created())
 }
 

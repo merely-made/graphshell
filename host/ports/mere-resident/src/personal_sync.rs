@@ -463,6 +463,7 @@ fn spawn_pairing_watch(
             apply_departures(&host, &desired, &mut applied).await;
             ensure_encryption(&host, &sync).await;
             key_paired_devices(&host).await;
+            give_permits(&host, &sync).await;
             refresh_peer_directory(&host, &settings_file, &sync, &mut reported).await;
         }
     });
@@ -666,6 +667,13 @@ async fn key_paired_devices(host: &PersonalSyncHost) {
         Ok(0) => {},
         Ok(keyed) => tracing::info!(keyed, "keyed newly paired devices"),
         Err(error) => tracing::warn!(%error, "could not key paired devices this pass"),
+    }
+}
+
+async fn give_permits(host: &PersonalSyncHost, sync: &owner_settings::SyncSettings) {
+    let days = sync.permission_days.unwrap_or(crate::sync::shared_data::DEFAULT_DAYS);
+    if let Err(reason) = host.give_permits(days).await {
+        tracing::debug!(%reason, "no permissions given this pass");
     }
 }
 
