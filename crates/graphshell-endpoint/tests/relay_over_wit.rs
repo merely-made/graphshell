@@ -1,25 +1,15 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A relay on real carriers: the fixture guest behind `WitServer` over OS
-//! pipes, one guest channel per host session, and the relay itself behind a
-//! second `WitServer` that its hosts reach through `WitCarrier`.
 #![cfg(all(feature = "wit-testkit", feature = "relay", any(unix, windows)))]
 
 use chirograph::{
     CapabilityProfile, Carrier, CarrierError, CarrierRequestBody, CarrierResponseBody, ContentHash,
-    IntentInvocation, IntentResult, Keyframe, PresentationCapability, ProjectionRequest,
-    ProjectionSession, ProtocolVersion, ResourceRequest, Revision, SceneEpoch, SessionOpen,
+    IntentInvocation, IntentResult, PresentationCapability, ProjectionRequest, ProjectionSession,
+    ProjectionSnapshot, ProtocolVersion, ResourceRequest, Revision, SceneEpoch, SessionOpen,
     SessionStatus,
 };
 use graphshell_endpoint::relay::{GatedRelay, HostSession, Relay, SharedRelay};
-use graphshell_endpoint::wit::testkit::{CARD, CountdownGate, FixtureEndpoint};
-use graphshell_endpoint::wit::{
-    Calls, MAX_FRAME, ProjectionAsk, SessionCalls, WitCarrier, WitServer, payload, serve,
-};
+use graphshell_endpoint::values::{Convert, projections};
+use graphshell_endpoint::wit::testkit::{Bell, CARD, CountdownGate, FixtureEndpoint};
+use graphshell_endpoint::wit::{Calls, MAX_FRAME, SessionCalls, WitCarrier, WitServer, serve};
 use sceno::{Arrangement, InstanceId, Score, Spiral};
 use script_wire::Serve;
 
@@ -27,9 +17,6 @@ fn score() -> Score {
     Score::new(Arrangement::Spiral(Spiral::default()))
 }
 
-/// Serve the relay on one channel, its guest allowing `guest_calls` session
-/// calls before it revokes. Returns the relay's open sessions once the
-/// channel ends.
 fn relay_on(
     end: impl Serve + Send + 'static,
     guest_calls: usize,
@@ -37,14 +24,13 @@ fn relay_on(
     gated_relay_on(end, guest_calls, usize::MAX)
 }
 
-/// [`relay_on`], with the relay's own door allowing `door_calls` rechecks.
 fn gated_relay_on(
     end: impl Serve + Send + 'static,
     guest_calls: usize,
     door_calls: usize,
 ) -> std::thread::JoinHandle<usize> {
     std::thread::spawn(move || {
-        let connect = move |_: Option<&HostSession>| {
+        let connect = move |_: Option<&str>, _: Option<&HostSession>| {
             let (client, end) = script_wire::pipe::pair(MAX_FRAME)
                 .map_err(|error| CarrierError::Disconnected(error.to_string()))?;
             std::thread::spawn(move || {
@@ -61,7 +47,7 @@ fn gated_relay_on(
         };
         let mut server = WitServer::new(shared.clone(), gate);
         serve(&mut server, end).expect("the channel ends cleanly");
-        shared.relay().borrow().open_sessions()
+        shared.relay().open_sessions()
     })
 }
 
@@ -152,21 +138,21 @@ fn two_hosts_on_one_relay_channel_keep_their_own_sessions() {
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
     let relay = relay_on(end, 100);
     let mut calls = Calls::new(client);
-    let open = payload::encode(&SessionOpen {
+    let open: projections::SessionOpen = SessionOpen {
         version: ProtocolVersion::V1,
         capabilities: CapabilityProfile::new([PresentationCapability::Image]),
-    })
+    }
+    .convert()
     .unwrap();
-    let (a, _) = calls.open(open.clone()).unwrap();
-    let (b, _) = calls.open(open).unwrap();
-    let ask = payload::encode(&ProjectionAsk {
-        version: ProtocolVersion::V1,
-        score: score(),
-    })
-    .unwrap();
+    let (a, _) = calls.open(None, open.clone()).unwrap();
+    let (b, _) = calls.open(None, open).unwrap();
+    let ask = projections::ProjectionAsk {
+        version: ProtocolVersion::V1.convert().unwrap(),
+        score: score().convert().unwrap(),
+    };
     let session = |calls: &mut Calls<_>, handle| {
-        let bytes = calls.snapshot(handle, ask.clone()).unwrap();
-        let Keyframe(snapshot) = payload::decode(&bytes).unwrap();
+        let sealed = calls.snapshot(handle, ask.clone()).unwrap();
+        let snapshot: ProjectionSnapshot = chirograph::envelope::open(&sealed).unwrap();
         snapshot.session
     };
     let (sa, sb) = (session(&mut calls, &a), session(&mut calls, &b));
@@ -180,7 +166,6 @@ fn two_hosts_on_one_relay_channel_keep_their_own_sessions() {
 #[test]
 fn a_guest_revocation_reaches_the_host_as_a_lapse() {
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
-    // Open and one snapshot use the guest's allowance; the next call lapses.
     let relay = relay_on(end, 1);
     let mut host = WitCarrier::new(Calls::new(client));
     let session = session_of(
@@ -188,7 +173,6 @@ fn a_guest_revocation_reaches_the_host_as_a_lapse() {
             .unwrap(),
     );
     assert!(host.request(snapshot(&session)).is_ok());
-    // The guest revokes on this call, and the lapse crosses on it (P2).
     let lapsed = host.request(snapshot(&session)).unwrap_err();
     assert_eq!(lapsed.lapse(), Some(SessionStatus::Revoked), "{lapsed:?}");
     let again = host.request(snapshot(&session)).unwrap_err();
@@ -200,7 +184,6 @@ fn a_guest_revocation_reaches_the_host_as_a_lapse() {
 #[test]
 fn the_relays_own_door_admits_and_revokes() {
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
-    // The guest would serve for ever; the relay's door allows open and one call.
     let relay = gated_relay_on(end, usize::MAX, 1);
     let mut host = WitCarrier::new(Calls::new(client));
     let refused = host.request(open(&[])).unwrap_err();
@@ -229,22 +212,18 @@ fn the_relays_own_door_admits_and_revokes() {
 
 #[test]
 fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
-    use std::sync::{Arc, Mutex, mpsc};
+    use std::sync::mpsc;
 
-    let (signal, signals) = mpsc::channel();
-    let signals = Arc::new(Mutex::new(Some(signals)));
+    let bell = Bell::default();
+    let rung = bell.clone();
     let (polls_out, polls) = mpsc::channel::<u64>();
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
     let relay = std::thread::spawn(move || {
-        let connect = move |host: Option<&HostSession>| {
+        let connect = move |_: Option<&str>, host: Option<&HostSession>| {
             let (client, end) = script_wire::pipe::pair(MAX_FRAME)
                 .map_err(|error| CarrierError::Disconnected(error.to_string()))?;
-            // Discovery gets a plain fixture; the one host session gets the
-            // fixture that blocks for a signal.
             let endpoint = match host {
-                Some(_) => FixtureEndpoint::signalled(
-                    signals.lock().unwrap().take().expect("one host session"),
-                ),
+                Some(_) => FixtureEndpoint::belled(rung.clone()),
                 None => FixtureEndpoint::default(),
             };
             let polls = polls_out.clone();
@@ -271,7 +250,7 @@ fn an_inner_notice_wakes_the_outer_wait_with_no_polling() {
     );
     let waker = std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(50));
-        signal.send((5, 9)).unwrap();
+        bell.ring(5, 9);
     });
     let notice = host.wait_for_notice().unwrap();
     assert_eq!(notice.session, session);

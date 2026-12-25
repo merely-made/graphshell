@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Synthetic private-workshop receiving harness. The custodian service runs in
-//! a separate child process; this process owns only a RemoteHost and the app
-//! broker. Consumers run in their own processes. This is a development fixture,
-//! never an installed or signed custody host, and it opens no existing store.
-//!
-//! Usage: private_workshop_fixture <new-directory>
-//! stdout emits redacted JSON readiness/control receipts. stdin accepts `lock`,
-//! `unlock`, `status`, `lose-custodian`, and `quit`; EOF also stops the fixture.
-
 #[cfg(any(unix, windows))]
 mod fixture {
     use std::{
@@ -43,7 +28,6 @@ mod fixture {
     const SEED: [u8; 32] = [0x91; 32];
     const READY_TIMEOUT: Duration = Duration::from_secs(20);
 
-    /// The fixture profile's master: the persona is computed from it.
     fn owner() -> personae::carry::PersonaChainRoot {
         personae::carry::PersonaChainRoot(personae::Ed25519Keypair::from_seed(SEED).public_key().to_bytes())
     }
@@ -60,8 +44,6 @@ mod fixture {
         if !root.is_absolute() {
             return Err("fixture requires an absolute new-directory path".into());
         }
-        // Refuse even an empty existing directory: selecting a real user's
-        // store by mistake must not turn a fixture into a migration tool.
         std::fs::create_dir(root).map_err(|e| format!("fixture requires a new directory: {e}"))?;
         #[cfg(unix)]
         std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700))
@@ -86,7 +68,6 @@ mod fixture {
                 mechanism: None,
             },
         )?;
-        // Only this process opens the wallet, so an in-memory store serves it.
         castellan::custody::os_kek::install_memory_os_kek(&custodian.wallet);
         castellan::custody::wallet::ensure_wallet_state(
             &custodian.wallet,
@@ -197,8 +178,6 @@ mod fixture {
         )?;
         let grants = AppRouteGrants::new(AllowedAppRoutes::none());
         mere_resident::custody::grant(&grants).map_err(|e| e.to_string())?;
-        // Act as the synthetic owner. Turnstone must still declare these
-        // operations when it connects to retain and reopen private sources.
         let mut turnstone = AppGrant::new(AppId::new("turnstone"));
         turnstone.routes = vec![NamePattern::exact(castellan_client::custody::CUSTODY_ROUTE)];
         turnstone.custody.operations = [

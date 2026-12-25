@@ -1,122 +1,30 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
+use crate::sync::paired_devices::{GRAPH, pair, wait};
 use crate::door::app_broker::AppEndpointCatalog;
 use chirograph::{IntentInvocation, IntentResult, ProjectionSession, ResourceRequest};
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use graphshell_endpoint::{IntentSink, PresentationSource, ProjectionSource};
 use graphshell_host::lifecycle::AdmittedEndpointContext;
-use incipit_session::personal_sync::{SyncRoster, SyncSelection};
 use ostiary::{
     app_admission::{AppId, AppRouteId},
     declaration::{AppGrant, NamePattern},
 };
 use pandect::document::{Source, profile::schema, review::paired::DraftEdit};
-use personae::{IdentityProvider, InMemoryProvider, PersonaId};
-use std::time::Duration;
+use personae::{IdentityProvider, InMemoryProvider};
 
 mod fleet;
-
-const GRAPH: [u8; 32] = [0x59; 32];
-
-async fn wait(stage: &str, mut ready: impl AsyncFnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(35), async {
-        while !ready().await {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("paired review did not converge: {stage}"));
-}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn paired_review_crosses_listed_devices_and_reopens_without_the_origin() {
     let temp = tempfile::tempdir().unwrap();
-    let first = temp.path().join("origin.redb");
-    let second = temp.path().join("sibling.redb");
     let identity = InMemoryProvider::from_seed([0x60; 32]);
-    let principal = identity.master_public_key().to_bytes();
-    let config = |store: &Path, tickets| super::super::personal_sync_host::PersonalSyncHostConfig {
-        graph: GRAPH,
-        store_path: store.into(),
-        roster: SyncRoster::new([principal]),
-        selection: SyncSelection::default(),
-        peer_tickets: tickets,
-        peer_hints: Vec::new(),
-        paired_nodes: Vec::new(),
-        relay_urls: Vec::new(),
-        bind: transport::BindIps::LOOPBACK,
-        mdns: None,
-    };
-    use super::super::listed_device::{ListedDevice, tests::custody_for};
-    let (left_custody, left_wallet) = custody_for(&first.with_extension("custody"), &identity);
-    let (right_custody, right_wallet) = custody_for(&second.with_extension("custody"), &identity);
-    let left_device = ListedDevice::open(left_custody.clone(), left_wallet.clone(), GRAPH).unwrap();
-    let right_device =
-        ListedDevice::open(right_custody.clone(), right_wallet.clone(), GRAPH).unwrap();
-    // As in device enrollment, both signed device documents stand under
-    // one later persona document listing both devices. Independently
-    // created single-device persona documents would be competing lists.
-    use insigne::document::persona::PersonaDocument;
-    let left_document =
-        PersonaDocument::parse_signed(&left_device.documents().unwrap().persona).unwrap();
-    let right_document =
-        PersonaDocument::parse_signed(&right_device.documents().unwrap().persona).unwrap();
-    let created = djinn_custodian::wallet::documents::system_clock(Some(
-        left_document.created().max(right_document.created()),
-    ))
-    .unwrap();
-    let mut listing = left_document.into_document();
-    for (tag, key) in right_document.document().devices() {
-        listing = listing.with_device(tag, *key).unwrap();
-    }
-    let merged = listing
-        .sign(&created, |bytes| {
-            Ok::<_, std::convert::Infallible>(identity.master_keypair().sign(bytes).to_bytes())
-        })
-        .unwrap();
-    let merged = serde_json::Value::Object(merged).to_string();
-    left_custody
-        .take_persona_document(&left_wallet, &merged)
-        .unwrap();
-    right_custody
-        .take_persona_document(&right_wallet, &merged)
-        .unwrap();
-    let left = Arc::new(
-        PersonalSyncHost::open_listed(left_custody.as_ref(), &left_device, config(&first, vec![]))
-            .await
-            .unwrap(),
-    );
-    let right = Arc::new(
-        PersonalSyncHost::open_listed(
-            right_custody.as_ref(),
-            &right_device,
-            config(&second, vec![left.ticket().await.unwrap()]),
-        )
-        .await
-        .unwrap(),
-    );
-    assert_ne!(left.node_id(), right.node_id());
-    left.pair_node(right.node_id()).await.unwrap();
-    right.pair_node(left.node_id()).await.unwrap();
-    left.enable_encryption().await.unwrap();
-    wait("device key agreement", async || {
-        left.key_paired_devices().await.unwrap();
-        right.key_paired_devices().await.unwrap();
-        left.is_keyed().await && right.is_keyed().await
-    })
-    .await;
-
-    let persona = PersonaId::for_master(&principal);
-    let left_keys = ReservoirCustody::new(left_custody.clone(), left_wallet, persona);
-    let right_keys = ReservoirCustody::new(right_custody.clone(), right_wallet, persona);
+    let (left, right) = pair(&identity, temp.path()).await;
     let a_path = temp.path().join("owner-store");
     let b_path = temp.path().join("reader-store");
-    let a = PrivateReview::open(&a_path, &left, left_custody.clone(), &left_keys)
+    let a = PrivateReview::open(&a_path, &left.host, &left.keys)
         .await
         .unwrap();
-    let b = PrivateReview::open(&b_path, &right, right_custody.clone(), &right_keys)
+    let b = PrivateReview::open(&b_path, &right.host, &right.keys)
         .await
         .unwrap();
     let petitioner = InMemoryProvider::from_seed([0x61; 32]);
@@ -248,18 +156,10 @@ async fn paired_review_crosses_listed_devices_and_reopens_without_the_origin() {
     b.close().await.unwrap();
     drop(a);
     drop(b);
-    Arc::try_unwrap(left).ok().unwrap().close().await.unwrap();
-    Arc::try_unwrap(right).ok().unwrap().close().await.unwrap();
-    let restarted = Arc::new(
-        PersonalSyncHost::open_listed(
-            right_custody.as_ref(),
-            &right_device,
-            config(&second, vec![]),
-        )
-        .await
-        .unwrap(),
-    );
-    let reopened = PrivateReview::open(&b_path, &restarted, right_custody, &right_keys)
+    left.stop().await;
+    let restarted = right.stop().await;
+    let restarted = restarted.restart(&identity, &temp.path().join("b")).await;
+    let reopened = PrivateReview::open(&b_path, &restarted.host, &restarted.keys)
         .await
         .unwrap();
     assert_eq!(
@@ -268,10 +168,5 @@ async fn paired_review_crosses_listed_devices_and_reopens_without_the_origin() {
     );
     reopened.close().await.unwrap();
     drop(reopened);
-    Arc::try_unwrap(restarted)
-        .ok()
-        .unwrap()
-        .close()
-        .await
-        .unwrap();
+    restarted.stop().await;
 }

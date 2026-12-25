@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Resource-owned query definitions and read-only projections of held strata.
 use incipit::forme::{SubgraphKind, SubgraphSpec};
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
 use kernel::graph::Graph;
@@ -25,7 +18,6 @@ mod tests;
 
 pub const QUERY_VIEW_FACET: &str = "graph.query-view/v1";
 
-/// Non-color stroke cues belong to the authored view, independently of theme.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StrokeCue {
@@ -63,8 +55,6 @@ impl Default for RelationStyles {
     }
 }
 
-/// A view uses every held access to each selected Resource; no access is minted
-/// or selected on behalf of the source. Undrawn members remain explicit rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AppearancePolicy {
@@ -81,8 +71,6 @@ pub struct QueryViewSpec {
     pub appearances: AppearancePolicy,
     pub styles: RelationStyles,
     pub include_tag_concepts: bool,
-    /// Explicit presentation budget. Exceeding it is a refusal, never an empty
-    /// or silently truncated membership. It is not an evaluator time limit.
     pub max_members: usize,
     pub max_appearances: usize,
     pub max_relations: usize,
@@ -194,8 +182,6 @@ pub fn read_spec(graph: &Graph, owner: Uuid) -> Result<QueryViewSpec, String> {
     Ok(spec)
 }
 
-/// Explicit authoring writes only the view Resource. Existing graph facts,
-/// Surface identities and placements remain with their original owners.
 pub fn save_spec(
     graph: &mut Graph,
     owner: Option<Uuid>,

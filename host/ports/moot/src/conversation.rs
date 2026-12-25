@@ -1,23 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A Moot's conversation view over retained Commons chat and the consumer's
-//! coop report. Each pane owns attention and drafts; Gemot and Commons retain
-//! authority and history. No live presence, transport, or durable state here.
-//!
-//! With `commons-chat`, `snapshot` reads a real encrypted replica through
-//! `projection_with_authority`. Its channel messages keep Commons' causal order,
-//! stable Personae authors and original operation identities. Withheld records
-//! contribute counts only. The default port can render a snapshot on Wasm.
-
 use comms::{CommsPane, Conversation, ConversationId, Draft, Inbox, Message, MessageId};
 
 use crate::coop::LifecycleReport;
 
-/// Original identities and immutable mutation facts accompanying a message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MessageContext {
     pub id: MessageId,
@@ -26,7 +10,6 @@ pub struct MessageContext {
     pub edited_at_ms: Option<u64>,
 }
 
-/// One channel in a read of the currently authorized Commons projection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Thread {
     pub channel: String,
@@ -35,7 +18,6 @@ pub struct Thread {
     pub context: Vec<MessageContext>,
 }
 
-/// Counts of retained facts omitted from presentation, never their content.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Withheld {
     pub causal: usize,
@@ -44,8 +26,6 @@ pub struct Withheld {
     pub retracted: usize,
 }
 
-/// A consumer's current read. This value is never an authorization token or a
-/// wire protocol; the consumer supplies its own consistent lifecycle report.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
     pub space: [u8; 32],
@@ -78,8 +58,6 @@ impl Snapshot {
     }
 }
 
-/// Independent attention and editing state for one Moot conversation pane.
-/// Construct another pane for another reading; neither edits the shared graph.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pane {
     pub comms: CommsPane,
@@ -101,8 +79,6 @@ impl Pane {
         &self.snapshot
     }
 
-    /// Replace the owner's read, keeping this pane's edits and attention where
-    /// its channel still exists. A different space requires a separate pane.
     pub fn refresh(&mut self, snapshot: Snapshot) -> Result<(), String> {
         snapshot.check()?;
         if snapshot.space != self.snapshot.space {
@@ -154,9 +130,6 @@ impl Pane {
         }
     }
 
-    /// Prepare an addressed intention, preserving the draft. The owning
-    /// application MUST recheck current membership, authority and keys before
-    /// authoring. A prior lifecycle report cannot grant a later send.
     pub fn prepare_send(&self) -> Result<SendIntent, String> {
         let draft = &self.comms.draft;
         let id = draft
@@ -186,9 +159,6 @@ impl Pane {
     }
 }
 
-/// Addressed content to hand back to the existing application owner. It owns
-/// no membership, write permission or success claim. Keep it on send failure;
-/// after confirmed success use `CommsPane::acknowledge_sent` with `submitted`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SendIntent {
     pub space: [u8; 32],
@@ -207,8 +177,6 @@ fn hex_id(id: [u8; 32]) -> String {
     id.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Project a real Commons replica under the current authority supplied by its
-/// owner. Never uses the unguarded compatibility projection.
 #[cfg(feature = "commons-chat")]
 pub async fn snapshot<B: muniment::Backend + Clone, A: commons_spine::CommonsAuthority>(
     replica: &commons_spine::chat::ChatReplica<B>,
@@ -234,7 +202,6 @@ pub async fn snapshot<B: muniment::Backend + Clone, A: commons_spine::CommonsAut
         conversation: Conversation {
             id: conversation_id(space, &channel),
             title,
-            // Message authors are not the membership roster or live presence.
             participants: Vec::new(),
             last_activity_ms: None,
             unread: 0,
@@ -248,8 +215,6 @@ pub async fn snapshot<B: muniment::Backend + Clone, A: commons_spine::CommonsAut
     }
     for authored in projection.messages {
         let channel = &authored.message.channel;
-        // An authorized message remains visible if a channel-title operation
-        // was withheld. Its exact channel address supplies the fallback label.
         let thread = threads
             .entry(channel.clone())
             .or_insert_with(|| make_thread(channel.clone(), channel.clone()));

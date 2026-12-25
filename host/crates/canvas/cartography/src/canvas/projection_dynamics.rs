@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An occurrence-scoped dynamics preview (Scenograph SE89). The private
-//! controller is disposable. Its body identities and bare input graph never
-//! replace the dataset's source references or become source facts.
-
 use euclid::default::Point2D;
 use kernel::graph::apply::add_node;
 use kernel::graph::{Graph, NodeKey};
@@ -42,9 +32,6 @@ fn refuse(place: &str, reason: &str) -> BindError {
 }
 
 impl ProjectionDynamics {
-    /// Bind the recipe over its exact compiled occurrences. This first host
-    /// supports one flat, relation-free scene and the catalog's bare inputs.
-    /// Named channels and group roles need a disclosed-input adapter.
     pub fn new(
         definition: &ProjectionDefinition,
         compiled: &CompiledProjection,
@@ -53,11 +40,6 @@ impl ProjectionDynamics {
         Self::build(definition, compiled, slot, &BTreeMap::new(), None)
     }
 
-    /// Bind disclosed relationships and occurrence-scoped role overrides to
-    /// the same disposable fixed-step controller. Positions and measured
-    /// footprints come from `compiled`; the host may seed its authored pose
-    /// there before binding. Source facts and original graph-item role
-    /// addressing remain unchanged. Named channels and groups stay refused.
     pub fn new_relationship(
         definition: &ProjectionDefinition,
         compiled: &CompiledRelationshipProjection,
@@ -200,7 +182,6 @@ impl ProjectionDynamics {
                     "non-finite arrangement position",
                 ));
             }
-            // Empty addresses disclose no site partition or browsing history.
             let key = add_node(&mut graph, Some(id), String::new(), at);
             keys.push(key);
             ids.push(id);
@@ -367,13 +348,10 @@ impl ProjectionDynamics {
         self.ticks
     }
 
-    /// Disclosure identities in the same order as `scene().relations`.
     pub fn relationship_ids(&self) -> &[String] {
         &self.relationship_ids
     }
 
-    /// Refresh presentation without resetting the bodies or their trajectory.
-    /// The caller must first establish that placement was reused.
     pub fn refresh_display(&mut self, slot: &DynamicsSlot, scene: &sceno::Scene) -> bool {
         if slot != &self.slot
             || scene.sources != self.scene.sources
@@ -421,8 +399,6 @@ impl ProjectionDynamics {
         }
     }
 
-    /// Declare direct translation encodings before the run starts. A named
-    /// recipe's rank/order is not enough to infer a physical axis constraint.
     pub fn set_encoded_axes(&mut self, axes: seiche::Axes) -> Result<(), BindError> {
         if self.started {
             return Err(refuse(
@@ -436,8 +412,6 @@ impl ProjectionDynamics {
         Ok(())
     }
 
-    /// Continue the focused cell by one fixed tick. No other cell needs a
-    /// controller. A capped snapshot can continue from precisely that state.
     pub fn tick(&mut self) -> Result<bool, BindError> {
         if !self.started {
             self.progress.start(&mut self.canvas, &self.spec)?;
@@ -453,8 +427,6 @@ impl ProjectionDynamics {
         Ok(self.finished.is_none())
     }
 
-    /// One bounded frame for the non-focused grid cells. The same controller
-    /// supplies the live trajectory; reaching the bound does not halt it.
     pub fn snapshot(&mut self, bound: u32) -> Result<SettleReport, SettleError<BindError>> {
         let spec = self.spec.clone();
         let report = seiche::settle(&spec, self, bound)?;
@@ -496,8 +468,6 @@ fn reads_partition(node: &super::dynamics_spec::Node) -> bool {
 #[path = "projection_dynamics_tests.rs"]
 mod tests;
 
-/// F200: classify what placement means, rather than locking every Field.
-/// Grid cells, ring indices, layers, buckets and order are layout slots.
 fn encoded_axes(definition: &ProjectionDefinition) -> Result<seiche::Axes, BindError> {
     use scenograph::Channel;
     use scenomise::catalog::Family;

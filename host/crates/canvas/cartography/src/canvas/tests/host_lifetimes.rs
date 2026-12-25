@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 use crate::canvas::physics_controls::{ArrangementTransition, advance_arrangement};
 
@@ -190,16 +185,14 @@ fn memo_and_physics_keys_distinguish_equal_counter_candidates() {
     let mut canvas = Canvas::with_graph(first);
     let stamp = canvas.strategy_graph_stamp();
     let physics_key = canvas.physics_view_key();
-    canvas.refresh_weighted_edges();
-    let weights = canvas.weighted_edges_cache.clone();
+    let weights = canvas.weighted_edges();
     canvas.ingest_graph(|graph| {
         *graph = second;
         true
     });
     assert_ne!(canvas.strategy_graph_stamp(), stamp);
     assert_ne!(canvas.physics_view_key(), physics_key);
-    canvas.refresh_weighted_edges();
-    assert_ne!(canvas.weighted_edges_cache, weights);
+    assert_ne!(canvas.weighted_edges(), weights);
 }
 
 #[test]

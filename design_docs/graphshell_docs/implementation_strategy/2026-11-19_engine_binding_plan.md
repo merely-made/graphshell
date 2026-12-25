@@ -211,6 +211,18 @@ separate `--collection` case sends only the reviewed public test archive
 from Mere's browser run through a dedicated Murm test protocol and reopens
 the recipient after shutdown. Neither case uses normal user profiles.
 
+Kept versions travel the same way. The resident serves
+`mere/document-checkpoints/history` to the admitted application and carries
+signed versions, their bodies and releases between listed devices of one
+person. On 2026-12-22 two Linux machines (Fedora and Ubuntu) exchanged two
+versions over a direct private address. The receiver rebuilt each exact root
+from the fetched bodies, saw the owner release one, and reopened the other
+after the owner's process had exited. These are test documents and disposable
+identities, not an application window. Build once with
+`cargo test -p mere-resident --lib --features test-fixtures --no-run`, copy the
+test binary to both machines and run `ports/mere-resident/tests/history_fleet.py`
+(see `--help`).
+
 P6 passed on the same physical pair. The Windows sender carried the
 browser-returned collection over the direct connection, and Fedora
 verified the complete selection before acknowledging. A new Fedora process
@@ -352,8 +364,8 @@ once and a subsequently opened showing never receives its stale result.
   `PresentationManifest::apply_changes` applies a diff's changes in one pass, to the same result
   (`resume_tests.rs` checks it against one-by-one application): 1.4 to 2.3 s and 2.9 s.
 - 2026-11-24, D3: two quadratic patterns remain in `scenomise::solve`, both scaling with how many holds a score
-  carries. `Score::hold_for` finds a hold by linear search (`crates/sceno/src/score.rs:162`) and is called per item
-  (`host/crates/cambium/scenes/scenomise/src/solve.rs:114`, and `report_holds`'s honored holds at :215), items times
+  carries. `Score::hold_for` finds a hold by linear search (`scenograph/crates/sceno/src/score.rs:162`) and is called per item
+  (`scenograph/crates/scenomise/src/solve.rs:114`, and `report_holds`'s honored holds at :215), items times
   holds; and `report_holds` finds each unmet hold by searching the scene's sources (:227), holds times sources. The
   served spiral carries no holds, so neither shows in the keyframe numbers. Numbers, probe and digests:
   `Code/testing/engine-split/kf_perf/numbers.tsv`.

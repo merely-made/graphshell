@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Destructive-action gate probe — every destructive `ActionDispatched`
-//! must be preceded by a `ConfirmDialog` Confirmed dismissal.
-
 use std::sync::Mutex;
 
 use hest::menu::CommandSet;
@@ -15,19 +6,8 @@ use crate::ux_observability::{DismissReason, SurfaceId, UxEvent};
 
 use super::{ProbeFailure, UxProbe};
 
-/// Asserts that every [`UxEvent::ActionDispatched`] for a destructive
-/// `ActionId` is preceded (as the most recent ConfirmDialog event) by
-/// a `ConfirmDialog` Confirmed dismissal. Covers the §4.10 guarantee
-/// that destructive actions (Delete node, Retract relation, ...) always carry
-/// a confirmation step.
-///
-/// The offered command set supplies the destructive declaration. The host
-/// still owns the confirmation gesture and action dispatch.
 pub struct DestructiveActionGateProbe {
     commands: CommandSet,
-    /// True if the most recent ConfirmDialog event was a Confirmed
-    /// dismissal. Cleared by Cancelled / Superseded dismissals or by
-    /// any subsequent ActionDispatched (the grant is consumed).
     confirm_grant: Mutex<bool>,
     failures: Mutex<Vec<ProbeFailure>>,
 }
@@ -75,8 +55,6 @@ impl UxProbe for DestructiveActionGateProbe {
                         triggering_event: event.clone(),
                     });
                 }
-                // Either way, consume the grant. A lingering grant must
-                // not authorise a later, unrelated destructive dispatch.
                 *grant = false;
             },
             _ => {},

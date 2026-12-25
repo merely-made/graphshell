@@ -1,11 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! Checks the control stylesheets against the control-token rule and writes
-//! their expanded form, where each `var(--mere-view-<name>)` carries its legacy
-//! aliases and theme default from the sheet's token table.
-
 use std::{env, path::PathBuf};
 
 use control_tokens::{ControlSheet, control_tokens};

@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Mere graph truth adapted to Graphshell's portable endpoint vocabulary.
-
 use incipit_session::IncipitSessions;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, SystemTime};
@@ -24,7 +16,6 @@ use chirograph::{
     ProjectionSnapshot, ProtocolVersion, ResourceRequest, ResourceResponse, SemanticRole,
 };
 use graphshell_endpoint::{IntentSink, PresentationSource, ProjectionCatalog, ProjectionSource};
-/// The view types a host writes through [`MereHost::set_view_now`].
 pub use incipit::view::ViewIntent as SessionViewIntent;
 use incipit::view::{VIEW_INTENT_SCHEMA, ViewIntent};
 use kernel::graph::apply::{GraphDelta, apply_graph_delta};
@@ -52,25 +43,14 @@ use incipit_session::access::{
 };
 use mere_overmap::wire;
 
-/// The session item's instance in resident mode (§7 item 31).
 const SESSION_ITEM_INSTANCE: InstanceId = InstanceId(0);
 
-/// The footprint every served item is measured at, in scene units.
 const SERVED_FOOTPRINT: (f32, f32) = (240.0, 112.0);
-/// The viewport the served arrangement is solved for.
 const SERVED_VIEWPORT: (u32, u32) = (1280, 720);
-/// The zoom the representation ladder is evaluated at. A served scene has no
-/// viewer camera to read, so the rung is selected at this declared zoom and a
-/// viewer scales it; see the projection grammar adoption plan, A3.
 const SERVED_ZOOM: f32 = 1.0;
 
-/// The one document Graphshell stored before sessions. It is read once into
-/// the first session's baseline and never deleted (reservoir plan §7 item 25).
 pub const HOST_SLOT: &str = "graphshell/mere-host/v1";
-/// The projection epoch, advanced at every open so that an intent observed
-/// before a restart reads as stale.
 pub const EPOCH_SLOT: &str = "graphshell/projection-epoch/v1";
-/// The channel Graphshell's own edits come through, in their author.
 pub const GRAPHSHELL: &str = "graphshell";
 pub const LOCAL_SESSION: &str = "local:mere";
 
@@ -91,10 +71,6 @@ pub const LINK_REST_B1_ADDRESS: &str = "https://link-rest.fixture/b/first";
 pub const LINK_REST_B2_ADDRESS: &str = "https://link-rest.fixture/b/alias";
 pub const UNKNOWN_FIXTURE_FACET: &str = "future.graphshell.transport-route/v7";
 
-/// Public identity selection injected by the host.
-///
-/// It deliberately carries references only. Vault handles, private keys, and
-/// signing authority remain in Personae on the native side.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectedPersonaRef {
     pub persona: String,
@@ -110,15 +86,10 @@ pub enum MereHostError {
     InvalidSnapshot(String),
     WrongSession,
     MissingResource,
-    /// A resident edit reached a host its composition root has not proven it
-    /// owns. Only the one shared host of a session may publish.
     OwnershipUnproven,
     Live(incipit_session::live_graph::LiveEditError),
     Settings(crate::resident_host::ResidentSettingsError),
-    /// The live graph is shown; a Resource digest is a pin's (engine binding D2).
     NotPinned,
-    /// The pin's Resource stratum holds a blank node, which the digest refuses
-    /// (mere:engine-split D190).
     ResourceDigest(mere::formats::canon::SortedNQuadsError),
 }
 
@@ -190,7 +161,6 @@ impl From<FacetError> for MereHostError {
     }
 }
 
-/// What [`HOST_SLOT`] held, as far as reading it once needs.
 #[derive(Clone, Serialize, Deserialize)]
 struct PersistedMereHost {
     graph: GraphSnapshot,
@@ -200,15 +170,10 @@ struct PersistedMereHost {
     placement: Option<PlacementProfile>,
 }
 
-/// The H1 local host: Mere owns truth, Muniment owns bytes, and Graphshell
-/// projects scenes and typed intents over both. Truth is a pandect
-/// [`GraphSession`]: every edit is journaled under the selected persona, via
-/// the channel it came through (reservoir plan §7 item 23).
 pub struct MereHost<B> {
     sessions: MereSessions<B>,
     slots: JsonSlots<B>,
     graph_session: GraphSession<B>,
-    /// Sessions switched away from, kept until their last changes are stored.
     retired: Vec<GraphSession<B>>,
     via: String,
     selected_persona: SelectedPersonaRef,
@@ -218,42 +183,20 @@ pub struct MereHost<B> {
     epoch_stored: u64,
     pub(crate) projection_revision: u64,
     resources: BTreeMap<ContentHash, Vec<u8>>,
-    /// Each node slot's node, `None` for a slot whose node left.
     instance_targets: Vec<Option<NodeKey>>,
-    /// The slot each node keeps within the epoch (engine binding D6).
     instance_slots: slots::InstanceSlots,
     reopened: bool,
-    /// Another view of this store holds its one writer: this host reads the
-    /// committed session and stores nothing.
     observing: bool,
-    /// The launch number navigations stamp on their nodes; `0` until the
-    /// boot owner installs one. A replacement session takes it too.
     launch: u64,
-    /// The browsing idle gap traversals use (mere:engine-split D202); the
-    /// graph's 30-minute default until the boot owner installs the persona's.
-    /// A replacement session takes it too.
     browsing_idle_gap_ms: Option<u64>,
     projection_session: ProjectionSession,
-    /// Whether the graph projection shows the session item (§7 item 31).
     session_item: bool,
-    /// Whether accepted edits also publish the addressable graph in the same
-    /// atomic write (resident host plan, Task 3). Off unless the composition
-    /// root that proved it owns this session's host turns it on.
     resident_publication: bool,
-    /// The generation the last accepted resident write published.
     resident_generation: Option<String>,
-    /// Settings, pane roots and the installed partial reader.
     resident_view: crate::resident_host::ResidentView<B>,
-    /// The channel registry the served layout reads its facts from, held
-    /// across calls for the current session's graph and reset when the
-    /// session changes: a host without a canvas holds one (dynamics grammar
-    /// plan, F87).
     served_registry: std::sync::Mutex<cartography::canvas::ChannelRegistry>,
-    /// This device's attention for the graph's views, by `app/view` (D133).
     attention: BTreeMap<String, incipit::view::AttentionState>,
-    /// The pinned view scenes are built from while it is shown (D187).
     pin: Option<crate::PinnedView>,
-    /// The engine revision the last scene was stamped with (D188).
     scene_engine: Option<pin::SceneEngine>,
 }
 
@@ -271,15 +214,12 @@ mod resident_transaction;
 #[path = "mere_host_slots.rs"]
 mod slots;
 
-/// Changes not yet stored, taken as one batch by [`MereHost::prepare_store`]
-/// for its caller to write. Mark it stored once it commits.
 pub struct Staged {
     current: Pending,
     retired: Vec<Pending>,
 }
 
 impl Staged {
-    /// Whether there is nothing to write.
     pub fn is_empty(&self) -> bool {
         self.retired
             .iter()
@@ -287,9 +227,6 @@ impl Staged {
             .all(Pending::is_empty)
     }
 
-    /// Write the batch through `backend`, which must be the host's store or a
-    /// clone of it. Needs no access to the host, so a host that cannot hold
-    /// itself across an await writes here (SE22 of the Scenograph editor plan).
     pub async fn write<T: Backend>(&self, backend: &T) -> Result<(), MereHostError> {
         for pending in self.retired.iter().chain([&self.current]) {
             if !pending.is_empty() {
@@ -300,21 +237,22 @@ impl Staged {
     }
 }
 
-/// A detached copy of the host's session with edits made on it, not yet
-/// committed.
-/// A detached candidate session [`MereHost::edit_candidate`] hands back for
-/// [`MereHost::commit_candidate`].
 pub struct Candidate<B> {
     session: GraphSession<B>,
     projection_revision: u64,
+}
+
+impl<B> Candidate<B> {
+    fn exchange(&mut self, host: &mut MereHost<B>) {
+        std::mem::swap(&mut self.session, &mut host.graph_session);
+        std::mem::swap(&mut self.projection_revision, &mut host.projection_revision);
+    }
 }
 
 fn saved_at(saved_at_secs: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(saved_at_secs)
 }
 
-/// A view intent as the session stores it: an opaque state under incipit's
-/// schema (engine split D44, D78).
 fn encode_view(state: &ViewIntent) -> ViewState {
     ViewState::encode(VIEW_INTENT_SCHEMA, state).expect("a view intent encodes as JSON")
 }
@@ -324,9 +262,6 @@ fn author_of(persona: &SelectedPersonaRef, via: &str) -> Author {
 }
 
 impl<B: Backend + Clone> MereHost<B> {
-    /// Replace the live session with a fresh recorded one by this host's
-    /// author, without retiring the old one (the alembic workshop, engine
-    /// split D94).
     pub fn begin_recorded_session(&mut self) {
         self.graph_session = self.sessions.begin_recorded(self.author(), None);
     }
@@ -373,8 +308,6 @@ impl<B: Backend + Clone> MereHost<B> {
         }
     }
 
-    /// Advance the store's projection epoch from what it holds, or from
-    /// `fallback` when it holds none.
     async fn advance_epoch(slots: &JsonSlots<B>, fallback: u64) -> Result<u64, MereHostError> {
         let stored: Option<u64> = slots.load(EPOCH_SLOT).await?;
         let epoch = stored.unwrap_or(fallback).wrapping_add(1);
@@ -382,7 +315,6 @@ impl<B: Backend + Clone> MereHost<B> {
         Ok(epoch)
     }
 
-    /// A host on a new, empty session, stored at its first persist.
     pub fn empty(
         backend: B,
         selected_persona: SelectedPersonaRef,
@@ -402,10 +334,6 @@ impl<B: Backend + Clone> MereHost<B> {
         )
     }
 
-    /// Reopen the live session changed last (§7 item 24). A store from before
-    /// sessions has its old slot read once into a new session's baseline and
-    /// left where it is (§7 item 25). A store with no live session begins an
-    /// empty one; the old slot is read only while no session exists at all.
     pub async fn open(
         backend: B,
         selected_persona: SelectedPersonaRef,
@@ -420,8 +348,6 @@ impl<B: Backend + Clone> MereHost<B> {
             None if !sessions.list().await?.is_empty() => (sessions.begin(author, None), 0, false),
             None => match slots.load::<PersistedMereHost>(HOST_SLOT).await? {
                 Some(saved) => {
-                    // The old host's own load, so the first baseline is the
-                    // graph it would have opened.
                     let mut graph =
                         materialize_snapshot_with::<Graph>(&saved.graph, saved.placement).map_err(
                             |error| MereHostError::InvalidSnapshot(format!("{HOST_SLOT}: {error}")),
@@ -435,7 +361,6 @@ impl<B: Backend + Clone> MereHost<B> {
                         },
                         _ => sessions.begin(author, Some(graph)),
                     };
-                    // A session nobody else holds has nothing to recheck.
                     let pending = migrated.pending(wall_clock_now())?;
                     backend.apply(pending.ops()).await?;
                     migrated.stored(pending);
@@ -458,9 +383,6 @@ impl<B: Backend + Clone> MereHost<B> {
         Ok(host)
     }
 
-    /// Observe the live session changed last, writing nothing: no epoch is
-    /// advanced and no old slot migrated. Another view holds the writer. A
-    /// store with no live session yet shows an empty one, never stored here.
     pub async fn observe(
         backend: B,
         selected_persona: SelectedPersonaRef,
@@ -491,8 +413,6 @@ impl<B: Backend + Clone> MereHost<B> {
         Ok(host)
     }
 
-    /// Open session `id` of this store, as a resident does to serve one
-    /// session to every application attached to it.
     pub async fn open_session(
         backend: B,
         id: SessionId,
@@ -511,7 +431,6 @@ impl<B: Backend + Clone> MereHost<B> {
         .await
     }
 
-    /// Open with product authority, checking before advancing durable projection state.
     pub async fn open_session_checked(
         backend: B,
         id: SessionId,
@@ -538,14 +457,12 @@ impl<B: Backend + Clone> MereHost<B> {
         Ok(host)
     }
 
-    /// Switch to a new session begun from `graph`, keeping the one it replaces
-    /// until its last changes are stored. A new session is a new epoch.
+    #[cfg(test)]
     pub(crate) fn begin_session(&mut self, graph: Graph) {
         self.begin_profiled_session(graph, None)
             .expect("unqualified supplied graph has no legacy activation");
     }
 
-    /// Begin from caller-qualified placement; missing metadata stays unqualified.
     pub fn begin_profiled_session(
         &mut self,
         graph: Graph,
@@ -571,7 +488,6 @@ impl<B: Backend + Clone> MereHost<B> {
         }
         self.retired
             .push(std::mem::replace(&mut self.graph_session, next));
-        // One registry serves one graph.
         *self
             .served_registry
             .get_mut()
@@ -582,16 +498,13 @@ impl<B: Backend + Clone> MereHost<B> {
         self.resources.clear();
         self.instance_targets.clear();
         self.scene_engine = None;
-        // Attention is a graph's; this one is new.
         self.attention.clear();
         Ok(())
     }
 }
 
 impl<B: Backend> MereHost<B> {
-    /// A qualified live session's current snapshot records both owning stores.
     pub fn snapshot_placement(&self) -> Option<PlacementProfile> {
-        // GraphSession admits a Legacy profile only with a validated translation receipt.
         self.graph_session
             .placement()
             .map(|_| PlacementProfile::RecordedStrataV1)
@@ -599,13 +512,8 @@ impl<B: Backend> MereHost<B> {
 }
 
 impl<B: LegacyTransactionBackend> MereHost<B> {
-    /// Store every change not yet stored. Each session commits in one
-    /// transaction that a competing writer to it refuses.
-    ///
-    /// The clock is injected so tests and importing hosts stamp stable times.
     pub async fn persist(&mut self, saved_at_secs: u64) -> Result<(), MereHostError> {
         if self.observing {
-            // Nothing to store is not a failure; anything to store is refused.
             return if self.has_unstored() {
                 self.ensure_storing()
             } else {
@@ -624,39 +532,43 @@ impl<B: LegacyTransactionBackend> MereHost<B> {
         }
         Ok(())
     }
+
+    pub async fn checkpoint_ahead(&mut self, rest: impl AsyncFn()) -> Result<bool, MereHostError> {
+        if self.observing {
+            return Ok(false);
+        }
+        Ok(self.graph_session.checkpoint_ahead(rest).await?)
+    }
 }
 
 impl<B: LegacyTransactionBackend + Clone> MereHost<B> {
-    /// Run `change` on this host with its session swapped for a detached
-    /// candidate, so every edit it makes (the host's own, through
-    /// `edit_now`) lands on the candidate and nothing live moves. Hand the
-    /// candidate to [`commit_candidate`](Self::commit_candidate); dropping it
-    /// discards the edits.
     pub fn edit_candidate<R, E>(
         &mut self,
         change: impl FnOnce(&mut Self) -> Result<R, E>,
     ) -> Result<(Candidate<B>, R), E> {
-        let cut = self.graph_session.detached_candidate();
-        let live = std::mem::replace(&mut self.graph_session, cut);
-        let revision = self.projection_revision;
-        let result = change(self);
-        let session = std::mem::replace(&mut self.graph_session, live);
-        let projection_revision = std::mem::replace(&mut self.projection_revision, revision);
-        result.map(|value| {
-            (
-                Candidate {
-                    session,
-                    projection_revision,
-                },
-                value,
-            )
-        })
+        let mut candidate = self.candidate();
+        self.within_candidate(&mut candidate, change)
+            .map(|value| (candidate, value))
     }
 
-    /// Commit `candidate` with `extra`, the caller's own writes and the keys
-    /// they depend on, in one transaction, and install it. Sessions switched
-    /// away from are stored first. A refusal leaves the live session, with
-    /// whatever it had pending, as it was.
+    pub fn candidate(&self) -> Candidate<B> {
+        Candidate {
+            session: self.graph_session.detached_candidate(),
+            projection_revision: self.projection_revision,
+        }
+    }
+
+    pub fn within_candidate<R>(
+        &mut self,
+        candidate: &mut Candidate<B>,
+        change: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        candidate.exchange(self);
+        let result = change(self);
+        candidate.exchange(self);
+        result
+    }
+
     pub async fn commit_candidate(
         &mut self,
         candidate: Candidate<B>,
@@ -691,10 +603,6 @@ impl<B: Backend> MereHost<B> {
 }
 
 impl<B: Backend> MereHost<B> {
-    /// Take every change not yet stored as one batch, without writing it. The
-    /// caller writes it ([`Staged::write`]) through [`store`](Self::store),
-    /// then hands it to [`staged`](Self::staged). Changes made in between stay
-    /// pending for the next batch.
     pub fn prepare_store(&self, saved_at_secs: u64) -> Result<Staged, MereHostError> {
         self.ensure_storing()?;
         let at = saved_at(saved_at_secs);
@@ -707,12 +615,10 @@ impl<B: Backend> MereHost<B> {
         Ok(Staged { current, retired })
     }
 
-    /// Whether any change waits for the next store.
     pub fn has_unstored(&self) -> bool {
         !self.retired.is_empty() || self.graph_session.has_unstored()
     }
 
-    /// The host's store, to write a [`Staged`] batch through.
     pub fn store(&self) -> B
     where
         B: Clone,
@@ -720,7 +626,6 @@ impl<B: Backend> MereHost<B> {
         self.slots.backend().clone()
     }
 
-    /// Mark a batch stored once it has committed.
     pub fn staged(&mut self, staged: Staged) {
         let count = staged.retired.len();
         for (session, pending) in self.retired.iter_mut().zip(staged.retired) {
@@ -734,13 +639,10 @@ impl<B: Backend> MereHost<B> {
         self.graph_session.graph()
     }
 
-    /// Whether this host opened stored truth, a session or the old slot,
-    /// rather than beginning empty or from the reference fixture.
     pub fn was_reopened(&self) -> bool {
         self.reopened
     }
 
-    /// Compose the product's whole-graph authority into every session write path.
     pub fn with_graph_validator(
         mut self,
         validator: crate::GraphValidator,
@@ -749,7 +651,6 @@ impl<B: Backend> MereHost<B> {
         Ok(self)
     }
 
-    /// Add owner admission policy without rechecking historical references.
     pub fn with_graph_admission_validator(
         mut self,
         validator: crate::GraphAdmissionValidator,
@@ -758,15 +659,10 @@ impl<B: Backend> MereHost<B> {
         self
     }
 
-    /// The session truth lives in: its journal, changes and authors.
     pub fn graph_session(&self) -> &GraphSession<B> {
         &self.graph_session
     }
 
-    /// Identity of this local host's current graph session. `mere` is only
-    /// this MereHost's source namespace; it does not imply registry identity,
-    /// authentication, or write authority. The live graph has no qualified
-    /// immutable public revision, so its revision remains explicitly absent.
     pub fn link_source(&self) -> LinkSource {
         let manifest = self.graph_session.manifest();
         LinkSource::Available {
@@ -793,77 +689,53 @@ impl<B: Backend> MereHost<B> {
         self.projection_session.clone()
     }
 
-    /// This host, serving its graph under `session` rather than
-    /// [`LOCAL_SESSION`]: a resident names the projections it serves.
     pub fn with_projection_session(mut self, session: ProjectionSession) -> Self {
         self.projection_session = session;
         self
     }
 
-    /// This host, stamping `launch` on every node navigated from now on: the
-    /// number the persona's boot owner recorded for this process
-    /// (`mere_resident::persona_settings_store::record_launch`). Sessions this host begins later take it
-    /// too.
     pub fn with_launch(mut self, launch: u64) -> Self {
         self.launch = launch;
         self.graph_session.set_current_session(launch);
         self
     }
 
-    /// This host, ending a browsing session after `idle_gap_ms` without a
-    /// recorded traversal: the persona's setting, read with its launch count
-    /// (`mere_resident::persona_settings_store::record_launch_settings`).
-    /// Sessions this host begins later take it too.
     pub fn with_browsing_idle_gap_ms(mut self, idle_gap_ms: u64) -> Self {
         self.browsing_idle_gap_ms = Some(idle_gap_ms);
         self.graph_session.set_browsing_idle_gap_ms(idle_gap_ms);
         self
     }
 
-    /// This host, showing the session item in its graph projection: the
-    /// resident mode an attached application edits through (§7 item 31).
-    /// Publish the addressable graph with every accepted edit and undo. Only the
-    /// owner of the session's one shared host may call this: a second host on the
-    /// same session would race the publication.
     pub fn with_resident_publication(mut self) -> Self {
         self.resident_publication = true;
         self
     }
 
-    /// Whether accepted edits publish the addressable graph with them.
     pub fn resident_publication(&self) -> bool {
         self.resident_publication
     }
 
-    /// The generation the last accepted resident write published.
     pub fn resident_generation(&self) -> Option<&str> {
         self.resident_generation.as_deref()
     }
 
-    /// Install the generation an owner's own published write produced, and
-    /// move the projection (the alembic workshop, engine split D94).
     pub fn install_published_generation(&mut self, generation: String) {
         self.resident_generation = Some(generation);
         self.projection_revision = self.projection_revision.wrapping_add(1);
     }
 
-    /// Whether this host reopened a stored session rather than seeding one.
     pub fn is_reopened(&self) -> bool {
         self.reopened
     }
 
-    /// The store's session index.
     pub fn sessions(&self) -> &MereSessions<B> {
         &self.sessions
     }
 
-    /// Whether sessions switched away from are still waiting to be stored.
     pub fn has_retired(&self) -> bool {
         !self.retired.is_empty()
     }
 
-    /// The live session, for an owner's own transactions over it (the alembic
-    /// workshop, engine split D94).
     pub fn graph_session_mut(&mut self) -> &mut GraphSession<B> {
         &mut self.graph_session
     }
@@ -873,12 +745,10 @@ impl<B: Backend> MereHost<B> {
         self
     }
 
-    /// The session item's instance, when shown: always the first.
     pub fn session_instance(&self) -> Option<InstanceId> {
         self.session_item.then_some(SESSION_ITEM_INSTANCE)
     }
 
-    /// Where node instances start: after the session item, when shown.
     fn node_offset(&self) -> u32 {
         u32::from(self.session_item)
     }
@@ -932,13 +802,6 @@ impl<B: Backend> MereHost<B> {
             .unwrap_or_else(|| Score::new(Arrangement::Spiral(Default::default())))
     }
 
-    /// The one layout every served projection is built from.
-    ///
-    /// Every node is measured at the served card footprint and the ladder is
-    /// evaluated at a declared zoom of 1.0, so the representation each item
-    /// carries is the registry's selection rather than an assertion. The
-    /// offer's score and the snapshot come from this same call, which is what
-    /// keeps them from disagreeing about a rung.
     fn served_layout(&self) -> cartography::canvas::CanvasStrategyProjection {
         let extents: HashMap<NodeKey, (f32, f32)> = self
             .scene_graph()
@@ -968,15 +831,11 @@ impl<B: Backend> MereHost<B> {
         author_of(&self.selected_persona, &self.via)
     }
 
-    /// Run `edit` on the graph as one journaled change by the selected
-    /// persona, via the current channel.
     fn edit_graph<R>(&mut self, edit: impl FnOnce(&mut Graph) -> R) -> Result<R, MereHostError> {
         let author = self.author();
         Ok(self.graph_session.edit_now(author, edit)?.0)
     }
 
-    /// Run `work` with its edits coming through `via`, such as a browser
-    /// extension's captures, rather than through Graphshell (§7 item 23).
     pub fn through<R>(&mut self, via: String, work: impl FnOnce(&mut Self) -> R) -> R {
         let outer = std::mem::replace(&mut self.via, via);
         let result = work(self);
@@ -984,8 +843,6 @@ impl<B: Backend> MereHost<B> {
         result
     }
 
-    /// Set one facet on `key` as an edit of the live session; the projection
-    /// moves only when the value changed.
     pub fn set_facet(
         &mut self,
         key: NodeKey,
@@ -1012,7 +869,6 @@ impl<B: Backend> MereHost<B> {
         Ok(())
     }
 
-    /// Apply `mutate` to the live graph as one edit and move the projection.
     pub fn mutate_product_graph<R>(
         &mut self,
         mutate: impl FnOnce(&mut Graph) -> R,
@@ -1022,8 +878,6 @@ impl<B: Backend> MereHost<B> {
         Ok(result)
     }
 
-    /// Apply edits in stable-id form as one change, such as an import's or an
-    /// attached application's.
     pub fn apply_edits(&mut self, edits: Vec<CapturedDelta>) -> Result<(), MereHostError> {
         let author = self.author();
         self.graph_session.apply_now(author, edits)?;
@@ -1031,8 +885,6 @@ impl<B: Backend> MereHost<B> {
         Ok(())
     }
 
-    /// Undo `via`'s own latest change still in effect, and store the undo
-    /// (reservoir plan §7 items 17 and 18).
     pub async fn undo(&mut self, via: &str) -> Result<Option<Reverted>, MereHostError> {
         let author = author_of(&self.selected_persona, via);
         let reverted = self.graph_session.undo(author).await?;
@@ -1040,7 +892,6 @@ impl<B: Backend> MereHost<B> {
         Ok(reverted)
     }
 
-    /// Redo `via`'s most recent undo, and store it.
     pub async fn redo(&mut self, via: &str) -> Result<Option<Reverted>, MereHostError> {
         let author = author_of(&self.selected_persona, via);
         let reverted = self.graph_session.redo(author).await?;
@@ -1048,7 +899,6 @@ impl<B: Backend> MereHost<B> {
         Ok(reverted)
     }
 
-    /// [`undo`](Self::undo), journaled but not stored until the next batch.
     pub fn undo_now(&mut self, via: &str) -> Result<Option<Reverted>, MereHostError> {
         let author = author_of(&self.selected_persona, via);
         let reverted = self.graph_session.undo_now(author)?;
@@ -1056,7 +906,6 @@ impl<B: Backend> MereHost<B> {
         Ok(reverted)
     }
 
-    /// [`redo`](Self::redo), journaled but not stored until the next batch.
     pub fn redo_now(&mut self, via: &str) -> Result<Option<Reverted>, MereHostError> {
         let author = author_of(&self.selected_persona, via);
         let reverted = self.graph_session.redo_now(author)?;
@@ -1064,7 +913,6 @@ impl<B: Backend> MereHost<B> {
         Ok(reverted)
     }
 
-    /// Change one of `via`'s views, and store it.
     pub async fn set_view(
         &mut self,
         via: &str,
@@ -1079,13 +927,11 @@ impl<B: Backend> MereHost<B> {
         Ok(())
     }
 
-    /// `via`'s view named `view`, if it has one.
     pub fn view(&self, via: &str, view: &str) -> Option<ViewIntent> {
         let key = ViewKey::new(via, view).ok()?;
         decode_view(self.graph_session.view(&key)?)
     }
 
-    /// [`set_view`](Self::set_view), not stored until the next batch.
     pub fn set_view_now(
         &mut self,
         via: &str,
@@ -1099,7 +945,6 @@ impl<B: Backend> MereHost<B> {
         Ok(())
     }
 
-    /// Record the codicil returned by the reservoir's owner under the admitted app.
     pub async fn archive_receipt(&mut self, via: &str, id: String) -> Result<(), MereHostError> {
         let id = incipit_session::graph_codicil::parse_codicil_id(&id)
             .map_err(pandect::SessionError::Corrupt)?;
@@ -1109,22 +954,18 @@ impl<B: Backend> MereHost<B> {
         Ok(())
     }
 
-    /// Put this session in the trash for `via`, and store it.
     pub async fn trash(&mut self, via: &str) -> Result<(), MereHostError> {
         let author = author_of(&self.selected_persona, via);
         self.graph_session.trash(author, wall_clock_now()).await?;
         Ok(())
     }
 
-    /// Take this session back out of the trash for `via`, and store it.
     pub async fn restore(&mut self, via: &str) -> Result<(), MereHostError> {
         let author = author_of(&self.selected_persona, via);
         self.graph_session.restore(author, wall_clock_now()).await?;
         Ok(())
     }
 
-    /// Plan merging `source`, a branch or picked-off part, into this
-    /// session (session merge-in note). Nothing is written.
     pub async fn plan_merge(
         &self,
         sessions: &crate::MereSessions<B>,
@@ -1138,8 +979,6 @@ impl<B: Backend> MereHost<B> {
             .await?)
     }
 
-    /// Write a planned merge into this session for `via`, with a choice for
-    /// each conflict, and mark `source` merged. Both projections move.
     pub async fn apply_merge(
         &mut self,
         sessions: &crate::MereSessions<B>,
@@ -1166,8 +1005,6 @@ impl<B: Backend> MereHost<B> {
         Ok(())
     }
 
-    /// Read this session's merged mark again: a target's undo of the merge
-    /// frees it, a redo marks it again.
     pub async fn reload_merged_mark(&mut self) -> Result<(), MereHostError> {
         self.graph_session.reload_merged_mark().await?;
         self.bump_if(true);
@@ -1187,8 +1024,6 @@ impl<B: Backend> MereHost<B> {
         let engine = self.stamp_scene()?;
         let epoch = epoch.unwrap_or_else(|| self.projection_epoch());
         let layout = self.served_layout();
-        // The ladder's fallback is Glyph; an item the score does not name gets
-        // the same answer the ladder would have given it.
         let rungs: HashMap<&str, &Representation> = layout
             .score
             .iter()
@@ -1208,12 +1043,8 @@ impl<B: Backend> MereHost<B> {
         let mut max_x = f32::NEG_INFINITY;
         let mut max_y = f32::NEG_INFINITY;
 
-        // In resident mode the session item comes first, so it keeps instance
-        // 0 however the graph grows, and an edit made from an older snapshot
-        // still names it (§7 items 31 and 32).
         let offset = self.node_offset();
         if self.session_item {
-            // Above the graph, or at the origin when the graph is empty.
             let (left, top) = layout
                 .positions
                 .iter()
@@ -1292,9 +1123,6 @@ impl<B: Backend> MereHost<B> {
             resources.insert(resource, bytes);
         }
 
-        // Each node keeps its slot within the epoch whatever the layout's
-        // order (engine binding D6); a slot whose node left stays, tombstoned
-        // below, and its source is interned again so later ones keep theirs.
         let ids: Vec<(uuid::Uuid, SourceRef)> = layout
             .positions
             .iter()
@@ -1516,8 +1344,6 @@ impl<B: Backend> MereHost<B> {
     }
 }
 
-/// A two-node graph with a held semantic link, for placement tests here and
-/// in products (`test-support`).
 #[cfg(any(test, feature = "test-support"))]
 pub fn placement_test_graph() -> Graph {
     use mere::model::{PersistedEdge, PersistedSemanticStatement};
@@ -1625,7 +1451,6 @@ impl<B: Backend> IntentSink for MereHost<B> {
         {
             return self.stale_reply();
         }
-        // The engine moved under the scene the intent was made in (D188).
         if self.engine_moved()? {
             return self.stale_reply();
         }
@@ -1690,9 +1515,6 @@ fn address_kind_label(kind: kernel::address::AddressKind) -> &'static str {
     }
 }
 
-/// Resolve a portable link identity from the owning relation handle, never
-/// from its display kind (custom declarations can place kinds in either
-/// graph stratum).
 fn routed_link_key(
     graph: &Graph,
     relation: RelationKey,
@@ -1717,12 +1539,6 @@ fn routed_link_key(
     }
 }
 
-/// A relation's family name, as served scenes give it.
-fn relation_kind_label(kind: &kernel::graph::RelationTerm) -> &'static str {
-    kernel::workspace::family_name(kind.family())
-}
-
-/// The H1 fixture's two explicit handler choices.
 pub fn fixture_handlers() -> HandlerRegistry {
     use kernel::address::AddressKind;
     HandlerRegistry::new(vec![
@@ -1756,7 +1572,6 @@ mod tests {
         }
     }
 
-    /// The rung a served item carries, looked up by the node's address.
     fn served_rung(snapshot: &ProjectionSnapshot, graph: &Graph, address: &str) -> Representation {
         let id = graph
             .get_node_by_url(address)
@@ -1778,11 +1593,6 @@ mod tests {
             .expect("the address is served")
     }
 
-    /// A3 stage one, applied to the product endpoint: the served snapshot
-    /// carries the rung the registry selected at the declared zoom, and the
-    /// offer's score says the same thing about every item. The fixture spreads
-    /// last-visited times from 10 ms to 110 ms, so the default ladder has a
-    /// recency split to make; that spread is asserted first, as the control.
     #[test]
     fn served_snapshot_selects_rungs_from_the_ladder_at_declared_zoom() {
         let mut host =
@@ -1799,7 +1609,6 @@ mod tests {
             "the fixture must spread visit times or the ladder has nothing to select on"
         );
 
-        // D30: a node that is not a document has no Card rung, however recent.
         let request = host.local_request();
         let snapshot = host.snapshot(request).expect("snapshot");
         assert_eq!(
@@ -1808,7 +1617,6 @@ mod tests {
             "a recent node that is not a document draws as a glyph"
         );
 
-        // Both ends are documents, so recency alone splits them.
         host.mutate_product_graph(|graph| {
             for key in [oldest, newest] {
                 apply_graph_delta(
@@ -1835,8 +1643,6 @@ mod tests {
             "a recent document measured at the served footprint earns a card at zoom 1.0"
         );
 
-        // The offer's score and the snapshot come from one layout, so they
-        // agree about every item, not only the two named above.
         let score = host.score();
         let mut compared = 0;
         for (_, item) in snapshot.scene.active_items_in_order() {
@@ -1876,7 +1682,7 @@ mod tests {
                 mere::model::NodeProperty::new("urn:test:predicate".into(), "exact".into())
                     .with_metadata(Some("urn:test:source".into()), Some(42));
             resource_property.statement_id = "resource-literal-handle".into();
-            assert!(original.append_node_properties(key, vec![resource_property.clone()]));
+            assert!(original.append_shown_properties(key, vec![resource_property.clone()]));
             for placement in [None, Some(PlacementProfile::RecordedStrataV1)] {
                 for collision in [false, true] {
                     let backend = MemoryBackend::new();
@@ -2101,8 +1907,6 @@ mod tests {
                 },
             )
         });
-        // The app's `edit_node` and `assert_product_relation` (engine split
-        // D93), each one product edit.
         let alias_key = host.graph().get_node_key_by_id(alias).unwrap();
         host.mutate_product_graph(|graph| {
             apply_graph_delta(
@@ -2224,7 +2028,6 @@ mod tests {
                 access_context(),
             )
             .with_launch(5);
-            // The app's `create_address` (engine split D93): one product edit.
             let create_address =
                 |host: &mut MereHost<MemoryBackend>, address: &str, title: &str| {
                     let id = uuid::Uuid::new_v4();
@@ -2250,14 +2053,12 @@ mod tests {
             navigate(&mut host, first, "https://launch.test/a/next");
             assert_eq!(stamp(&host, first), Some(5));
 
-            // A session begun later takes the launch from the host.
             host.begin_session(Graph::new());
             let second = create_address(&mut host, "https://launch.test/b", "b").unwrap();
             navigate(&mut host, second, "https://launch.test/b/next");
             assert_eq!(stamp(&host, second), Some(5));
             host.persist(1_800_000_000).await.unwrap();
 
-            // The stamp is stored with the journal; the next launch stamps its own.
             let mut next = MereHost::open_session(
                 backend.clone(),
                 host.graph_session().id(),
@@ -2339,7 +2140,6 @@ mod tests {
         });
     }
 
-    /// A graph's snapshot, undated, and its facets, encoded.
     fn encoded(graph: &Graph) -> (Vec<u8>, Vec<u8>) {
         let mut snapshot = graph.to_snapshot();
         snapshot.timestamp_secs = 0;
@@ -2387,8 +2187,6 @@ mod tests {
                 "the old slot stays where it is"
             );
 
-            // Once a session exists the slot is never read again: rewriting it
-            // changes nothing the next open sees.
             let mut rewritten = document.clone();
             rewritten.graph = Graph::new().to_snapshot();
             rewritten.facets = NodeFacetStore::new();
@@ -2401,7 +2199,6 @@ mod tests {
             assert_eq!(sessions.list().await.unwrap().len(), 1);
             assert_eq!(reopened.projection_epoch, 9, "every open is a new epoch");
 
-            // Nor with every session in the trash: the next open begins empty.
             let at = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
             reopened
                 .graph_session

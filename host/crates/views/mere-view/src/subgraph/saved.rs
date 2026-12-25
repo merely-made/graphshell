@@ -1,14 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Checked saved-query creation, sharing, coverage and freeze.
 use super::*;
 
 impl SessionSubgraphs {
-    /// Checked creation. Invalid queries/unsupported capabilities allocate no id.
     pub fn try_record_linked(
         &mut self,
         graph: &Graph,
@@ -48,13 +40,10 @@ impl SessionSubgraphs {
         id
     }
 
-    /// Last derivation refusal. Legacy infallible entry points retain diagnostics
-    /// here and never cache a refusal as a successful empty roster.
     pub fn derivation_error(&self, id: SubgraphId) -> Option<&str> {
         self.observations.get(&id)?.error.as_deref()
     }
 
-    /// Refresh coverage from host observations without rerunning a roster walk.
     pub fn coverage(&self, graph: &Graph, id: SubgraphId) -> Option<CoverageNote> {
         self.get(id)?;
         Some(
@@ -67,7 +56,6 @@ impl SessionSubgraphs {
         )
     }
 
-    /// The portable sharing payload: its definition, without a local id or roster.
     pub fn shared_spec(&self, id: SubgraphId) -> Option<SubgraphSpec> {
         match &self.get(id)?.binding {
             SubgraphBinding::Linked { spec } => Some(spec.clone()),
@@ -75,7 +63,6 @@ impl SessionSubgraphs {
         }
     }
 
-    /// Edit a Linked definition, invalidating its revision gate.
     pub fn set_linked_spec(&mut self, id: SubgraphId, spec: SubgraphSpec) -> bool {
         let Some(g) = self.subgraphs.iter_mut().find(|g| g.id == id) else {
             return false;
@@ -94,7 +81,6 @@ impl SessionSubgraphs {
         true
     }
 
-    /// Freeze a fresh evaluation, rather than a possibly stale local roster.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn freeze_linked(
         &self,
@@ -104,7 +90,6 @@ impl SessionSubgraphs {
         self.freeze_linked_with_nonce(graph, id, uuid::Uuid::new_v4())
     }
 
-    /// Portable freeze with a fresh host-supplied nonce.
     pub fn freeze_linked_with_nonce(
         &self,
         graph: &mut Graph,
@@ -112,8 +97,6 @@ impl SessionSubgraphs {
         nonce: uuid::Uuid,
     ) -> Result<GraphMemberId, String> {
         let spec = self.shared_spec(id).ok_or("subgraph is not Linked")?;
-        // Shape walks use Surface seeds. An unavailable explicit seed is a
-        // refusal, even when the walk's compatibility API returns an empty set.
         if !matches!(spec.kind, SubgraphKind::Sparql { .. }) {
             if let Some(seed) = &spec.primary_anchor {
                 let id = seed

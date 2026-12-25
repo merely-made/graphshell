@@ -1,27 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! F50 (dynamics grammar plan, G2): Louvain's resolution tuned against the
-//! arXiv fixture and F34's bar (F ≥ 0.9), on MiniLM; then the other models
-//! already on disk under the same partition grid; then the lexical fallback
-//! re-swept with the resolution (F51). Records, asserts nothing about the
-//! bar: the tuning is Mark's to adopt. Each sentence model is embedded once
-//! on the host's GPU (greedy boot, F31), and every tuning replays those
-//! vectors through the canvas's own Meaning path.
-//!
-//! None of the three other models' directories records its pooling or a
-//! prompt prefix (no `1_Pooling`, no model card), so each is measured with
-//! mean and with CLS pooling, and the e5 models also with the `query: `
-//! prefix their family is known for. MiniLM's own pooling config (mean) is on
-//! disk, and it alone is measured that way.
-//!
-//! `ESP_MODELS_DIR=<repo>/models cargo test --release -p pictograph
-//! --features meaning-gpu --test meaning_partition -- --ignored --nocapture
-//! --test-threads=1`
-
 #![cfg(feature = "meaning-gpu")]
 
 mod meaning_common;
@@ -42,8 +18,6 @@ use cartography::canvas::{
 const TOP_K: [usize; 4] = [4, 8, 16, 32];
 const RESOLUTIONS: [f32; 11] = [0.25, 0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0, 3.0, 4.0];
 const FLOOR: f32 = 0.15;
-/// A tuning reads as meeting the bar only at its edge when it clears 0.9 by
-/// less than this (about nine titles of 900; *Reading*, the lane's line).
 const EDGE: f64 = 0.01;
 
 struct Variant {
@@ -70,7 +44,6 @@ impl Variant {
     }
 }
 
-/// One cell of a sweep.
 struct Cell {
     params: MeaningParams,
     f: f64,
@@ -292,7 +265,6 @@ fn the_partitions_resolution_and_the_local_models_on_the_arxiv_bar() {
         );
     }
 
-    // The best variant on the CPU, at its best tuning: the same partition?
     let (name, params, f, _, gpu, index) = &summary[0];
     let variant = &variants[*index];
     let started = Instant::now();
@@ -322,7 +294,6 @@ fn the_partitions_resolution_and_the_local_models_on_the_arxiv_bar() {
     );
 }
 
-/// F51: the lexical fallback re-swept with the resolution, on the CPU.
 #[test]
 #[ignore = "a release receipt"]
 fn the_lexical_fallback_re_swept_with_the_resolution() {
@@ -359,8 +330,6 @@ fn the_lexical_fallback_re_swept_with_the_resolution() {
     println!("lexical re-sweep best: F {f:.3} at {params:?}, shuffled {control:.3}");
 }
 
-/// What each leading model costs on the host's device: its weights' bytes on
-/// the host's client, and the 900 titles embedded twice (the second warm).
 #[test]
 #[ignore = "requires the local models (ESP_MODELS_DIR) and a wgpu adapter; a release receipt"]
 fn the_leading_models_cost_on_the_host_device() {

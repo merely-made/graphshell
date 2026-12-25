@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One isolated djinn resident: its own roots and endpoints under the run,
-//! spawned through the guard into the run's job, ready by its pipes and its
-//! status route, and stopped by a kill or by the owner-only stop intent.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -24,20 +14,14 @@ use crate::status::{self, ResidentEvent, ResidentStatus};
 use crate::sys;
 use crate::walls::endpoint_exists;
 
-/// How long a one-shot command may run before it is killed.
 const COMMAND_PATIENCE: Duration = Duration::from_secs(60);
-/// The log filter a resident gets unless the test names one.
 pub const DEFAULT_LOG_FILTER: &str = "info";
 
-/// How the resident's vault opens. djinn never reads a passphrase from the
-/// environment (vault lock ruling 7); the harness hands it over on standard
-/// input with `--passphrase-fd 0` (ruling 65).
 #[derive(Clone, Debug)]
 pub enum Unlock {
     Passphrase(String),
 }
 
-/// The doors a resident serves.
 pub const DOORS: [&str; 2] = ["browser", "app"];
 
 struct Live {
@@ -90,14 +74,11 @@ impl Resident {
         self
     }
 
-    /// One more variable for every child of this resident; still guarded.
     pub fn env(mut self, name: &str, value: &str) -> Self {
         self.extra_env.insert(name.into(), value.into());
         self
     }
 
-    /// Leave `name` out of every child's environment. A redirect left out
-    /// is refused by the guard, which is what refusal tests rely on.
     pub fn without(mut self, name: &str) -> Self {
         self.left_out.insert(name.into());
         self
@@ -108,15 +89,11 @@ impl Resident {
         self
     }
 
-    /// Use `value` for one door instead of the run's own endpoint. The guard
-    /// still checks it, which is what refusal tests rely on.
     pub fn endpoint_override(mut self, door: &str, value: &str) -> Self {
         self.endpoint_overrides.insert(door.into(), value.into());
         self
     }
 
-    /// Control switch (C4): point `name` at `value` and exempt it from the
-    /// root check, so a canary has something to catch. Recorded as a step.
     #[doc(hidden)]
     pub fn unguarded_root(mut self, name: &str, value: &str) -> Self {
         self.shared.step(
@@ -140,12 +117,10 @@ impl Resident {
         self.root.join("vault")
     }
 
-    /// What `LOCALAPPDATA` / `XDG_DATA_HOME` names for this resident.
     pub fn local(&self) -> PathBuf {
         self.root.join("local")
     }
 
-    /// djinn's application directory under [`Self::local`].
     pub fn app_dir(&self) -> PathBuf {
         self.local().join(if cfg!(windows) {
             "Graphshell"
@@ -154,7 +129,6 @@ impl Resident {
         })
     }
 
-    /// This resident's endpoint for `door`, unique to the run.
     pub fn endpoint(&self, door: &str) -> String {
         if let Some(value) = self.endpoint_overrides.get(door) {
             return value.clone();
@@ -181,12 +155,10 @@ impl Resident {
         self.root.join(format!("stderr-{}.txt", self.starts))
     }
 
-    /// The running process's id, when one is running.
     pub fn pid(&self) -> Option<u32> {
         self.live.as_ref().map(|live| live.pid)
     }
 
-    /// When the current process was spawned.
     pub fn spawned_at(&self) -> Option<Instant> {
         self.live.as_ref().map(|live| live.spawned_at)
     }
@@ -229,8 +201,6 @@ impl Resident {
             .envs(&env)
             .args(args)
             .stdin(Stdio::null());
-        // djinn reads a passphrase vault's passphrase from standard input,
-        // never the environment (vault lock rulings 7, 65).
         if self.passphrase_for(program).is_some() {
             command
                 .arg("--passphrase-fd")
@@ -242,8 +212,6 @@ impl Resident {
         Ok(command)
     }
 
-    /// The passphrase a run of `program` is handed: djinn's, with a
-    /// passphrase vault.
     fn passphrase_for(&self, program: &Path) -> Option<&str> {
         match &self.unlock {
             Some(Unlock::Passphrase(passphrase)) if program == self.shared.binary => {
@@ -253,8 +221,6 @@ impl Resident {
         }
     }
 
-    /// Write the passphrase to a spawned djinn and close its input. A
-    /// command that never reads it (status, stop) leaves it in the pipe.
     fn hand_over(&self, program: &Path, child: &mut Child) {
         if let (Some(passphrase), Some(mut stdin)) =
             (self.passphrase_for(program), child.stdin.take())
@@ -275,7 +241,6 @@ impl Resident {
         Ok((pid, started))
     }
 
-    /// Spawn a guarded process into the run's job and leave it running.
     pub fn spawn(&self, program: &Path, args: &[String]) -> Result<Child, HarnessError> {
         let mut child = self
             .command(program, args)?
@@ -292,8 +257,6 @@ impl Resident {
         Ok(child)
     }
 
-    /// A djinn management command (`--pairing-facts`, `--pair-node`, ...)
-    /// against this resident's vault; panics with its stderr on failure.
     pub fn djinn(&self, args: &[&str]) -> String {
         let output = self
             .output(&self.shared.binary.clone(), &self.management_args(args))
@@ -308,7 +271,6 @@ impl Resident {
         stdout
     }
 
-    /// The arguments a start uses, before the test's own.
     fn resident_args(&self, extra: &[&str]) -> Vec<String> {
         let mut args = self.management_args(&[]);
         for door in DOORS {
@@ -326,12 +288,8 @@ impl Resident {
         args
     }
 
-    /// Spawn the resident (it must not be running). Refused by the guard
-    /// before spawning when the start would cross a wall.
     pub fn start(&mut self, extra: &[&str]) -> Result<Instant, HarnessError> {
         assert!(self.live.is_none(), "{} is already running", self.name);
-        // A test resident reads the real session's input and lock, so its
-        // lock triggers stay off unless the test wrote its own lock.toml.
         let lock_settings = self.app_dir().join("lock.toml");
         if !lock_settings.exists() {
             std::fs::create_dir_all(self.app_dir())?;
@@ -370,7 +328,6 @@ impl Resident {
         Ok(spawned_at)
     }
 
-    /// The resident's status route, read through `djinn --resident-status`.
     pub fn status(&self) -> Option<ResidentStatus> {
         let output = self
             .output(&self.shared.binary.clone(), &["--resident-status".into()])
@@ -381,9 +338,6 @@ impl Resident {
         serde_json::from_slice(&output.stdout).ok()
     }
 
-    /// Ready: every door's endpoint exists (enumerated, not opened) and the
-    /// status route, reached on the app door, says ready for this process.
-    /// No log is read. Panics, recorded, when the process exits first.
     pub fn wait_ready(&mut self, patience: Duration) -> ResidentStatus {
         let pid = self.pid().expect("start the resident first");
         let label = format!("{} ready (start {})", self.name, self.starts);
@@ -426,7 +380,6 @@ impl Resident {
         self.live.as_mut()?.child.try_wait().ok().flatten()
     }
 
-    /// The crash case: terminate the process outright.
     pub fn kill(&mut self) {
         if let Some(mut live) = self.live.take() {
             let _ = live.child.kill();
@@ -438,16 +391,12 @@ impl Resident {
         }
     }
 
-    /// The graceful stop: the owner-only stop intent on the app door, then
-    /// the wait for the process to leave. Records whether it left in time;
-    /// a resident that does not is killed and the stop recorded as failed.
     fn stop_with(&mut self, patience: Duration, judge_exit: bool) -> Option<ExitStatus> {
         let live = self.live.as_ref()?;
         let pid = live.pid;
         let asked = Instant::now();
         let output = self.output(&self.shared.binary.clone(), &["--stop-resident".into()]);
         let accepted = output.as_ref().is_ok_and(|output| output.status.success());
-        // What the stop command said, so a refusal is legible (ruling 85).
         let said = match &output {
             Ok(output) => json!({
                 "exit": output.status.code(),
@@ -476,8 +425,6 @@ impl Resident {
                 None
             },
         };
-        // Two facts, kept apart: the stop reached the resident and it left,
-        // and the resident's own shutdown reported success.
         self.shared.assertion(
             &format!(
                 "{} left on the stop intent (start {})",
@@ -509,25 +456,20 @@ impl Resident {
         status
     }
 
-    /// The graceful stop, judged: the resident must also exit 0.
     pub fn stop(&mut self, patience: Duration) -> Option<ExitStatus> {
         self.stop_with(patience, true)
     }
 
-    /// The graceful stop without judging the exit, for a control that must
-    /// exit badly; the caller records what it expected.
     pub fn stop_unjudged(&mut self, patience: Duration) -> Option<ExitStatus> {
         self.stop_with(patience, false)
     }
 
-    /// The last start's `stopped` event, when it wrote one.
     pub fn stopped_event(&self) -> Option<ResidentEvent> {
         self.events()
             .into_iter()
             .rfind(|event| event.event == "stopped")
     }
 
-    /// The lifecycle events of the current (or last) start.
     pub fn events(&self) -> Vec<ResidentEvent> {
         std::fs::read_to_string(self.events_path())
             .map(|text| status::parse_events(&text))
@@ -541,7 +483,6 @@ impl Drop for Resident {
     }
 }
 
-/// The last 400 characters of a command's output, for a receipt.
 fn tail(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     let text = text.trim();

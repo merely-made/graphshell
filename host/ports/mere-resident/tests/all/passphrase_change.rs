@@ -1,8 +1,3 @@
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Real local custody routes over public synthetic vaults. Never opens a personal vault.
 use castellan::custody::vault::{CredentialLineage, ProtocolKey, UnlockTier};
 use castellan::{
     authority::PersonaeHost,
@@ -34,7 +29,6 @@ use zeroize::Zeroizing;
 #[path = "../fixture_declarations/mod.rs"]
 mod fixture_declarations;
 const OLD: &str = "Old local fixture";
-// Deliberately exercise exact Linux helper output, including two spaces and a glob.
 const NEW: &str = "New  local fixture * ' café";
 struct Ui(
     Mutex<VecDeque<Option<String>>>,
@@ -238,7 +232,6 @@ async fn resident_requires_dramatis_and_fresh_credentials_and_honors_cancellatio
         assert!(ui.0.lock().unwrap().is_empty());
         assert!(open(dir.path(), portable, OLD).is_err());
         check_profiles(&*open(dir.path(), portable, NEW).unwrap());
-        // No secret field can cross the public request or result.
         assert_eq!(
             serde_json::to_value(CustodyCall::ChangePassphraseNative(Default::default())).unwrap(),
             serde_json::json!({"call":"change_passphrase_native"})
@@ -281,7 +274,6 @@ async fn locking_while_the_confirmation_is_open_refuses_the_change() {
     let _ = server.await;
 }
 
-/// A separate headless process proves refusal before any native/console input.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 #[ignore = "run with DISPLAY and WAYLAND_DISPLAY absent in a fresh process"]
@@ -318,7 +310,6 @@ async fn absent_graphical_password_provider_refuses_without_changing_the_vault()
     let _ = server.await;
 }
 
-/// Separate-process native host, selected only by an explicit ignored-test invocation.
 #[tokio::test]
 #[ignore = "owned synthetic headed fixture; never use with a personal vault"]
 async fn headed_authentication_host() {

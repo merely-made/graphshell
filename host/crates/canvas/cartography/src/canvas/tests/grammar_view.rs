@@ -1,13 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The graph grammar's node and link presentation through a frame.
-
 use super::*;
-use crate::canvas::grammar_view::{LINK_QUIET, link_tone};
+use crate::canvas::grammar_view::LINK_QUIET;
 use paint_list_api::{PaintCmd, PaintList};
 use scenograph::attention::Attention;
 
@@ -24,8 +16,6 @@ fn class_of(canvas: &Canvas, key: NodeKey) -> String {
         .to_owned()
 }
 
-/// A hub linked to two pages on its site, a lone page on the same site, and
-/// a page on another site; spread and paused.
 fn grammar_canvas() -> (Canvas, [NodeKey; 5]) {
     let mut graph = Graph::new();
     let urls = [
@@ -40,6 +30,7 @@ fn grammar_canvas() -> (Canvas, [NodeKey; 5]) {
     graph.assert_relation(keys[0], keys[2], hyperlink());
     let mut canvas = Canvas::with_graph(graph);
     canvas.resize(800, 600);
+    canvas.recenter();
     let spread = [
         (0.0, 0.0),
         (-120.0, 60.0),
@@ -51,10 +42,7 @@ fn grammar_canvas() -> (Canvas, [NodeKey; 5]) {
         canvas.view.set_position(*key, PortablePoint::new(x, y));
     }
     canvas.set_physics_paused(true);
-    // These tests read the grammar's own labelling rule, which holds with
-    // more nodes in view than the label budget (tests/label_density.rs covers
-    // the rest).
-    canvas.set_label_budget(0);
+    canvas.set_labels_all_when_few(false);
     canvas.cursor_moved(-10_000.0, -10_000.0);
     (canvas, keys)
 }
@@ -136,7 +124,7 @@ fn retained_and_suggested_nodes_carry_their_marks() {
         )
         .unwrap()
         .to_owned();
-    assert!(style.contains("width: 16.19"), "the smallest mark: {style}");
+    assert!(style.contains("width: 16.2px"), "the smallest mark: {style}");
 }
 
 #[test]
@@ -182,18 +170,19 @@ fn captions_take_the_themes_ink() {
 #[test]
 fn links_are_quiet_until_they_touch_the_foreground() {
     let (mut canvas, keys) = grammar_canvas();
+    canvas.refresh_looks();
     assert_eq!(
-        link_tone(None, keys[0], keys[1]),
+        canvas.link_tone(keys[0], keys[1]),
         1.0,
         "no grammar, no quieting"
     );
     canvas.set_graph_grammar(true);
-    let frame = canvas.grammar_frame().unwrap();
-    assert_eq!(link_tone(Some(&frame), keys[0], keys[1]), LINK_QUIET);
+    canvas.refresh_looks();
+    assert_eq!(canvas.link_tone(keys[0], keys[1]), LINK_QUIET);
     canvas.select_member(id(&canvas, keys[0]));
-    let frame = canvas.grammar_frame().unwrap();
-    assert_eq!(link_tone(Some(&frame), keys[0], keys[1]), 1.0);
-    assert_eq!(link_tone(Some(&frame), keys[3], keys[4]), LINK_QUIET);
+    canvas.refresh_looks();
+    assert_eq!(canvas.link_tone(keys[0], keys[1]), 1.0);
+    assert_eq!(canvas.link_tone(keys[3], keys[4]), LINK_QUIET);
 }
 
 #[test]
@@ -330,4 +319,23 @@ fn sites_and_territory_take_the_themes_category_colours() {
         8,
         "empty restores the canvas's own"
     );
+}
+
+#[test]
+fn a_pinned_page_keeps_its_own_colour_until_it_is_selected() {
+    let (mut canvas, keys) = grammar_canvas();
+    canvas.set_graph_grammar(true);
+    let hub = id(&canvas, keys[0]);
+    canvas.set_member_foreground_pin(hub, true);
+    canvas.select_member(id(&canvas, keys[4]));
+    canvas.frame(800, 600);
+    let pinned = class_of(&canvas, keys[0]);
+    assert!(
+        pinned.starts_with("gnode-site gnode-cat-") && pinned.contains("gnode-kept"),
+        "{pinned}"
+    );
+    assert!(!pinned.contains("gnode-quiet"), "still named: {pinned}");
+    canvas.select_member(hub);
+    canvas.frame(800, 600);
+    assert!(class_of(&canvas, keys[0]).starts_with("gnode-body"));
 }

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The harness's own controls, without a resident: each must fail where it
-//! should (harness plan C1, C3, C4, C5). The spawned process is this test
-//! binary re-run in a role, so nothing here needs djinn.
-
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -64,7 +54,6 @@ fn remove_temp_receipts(root: &std::path::Path) {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// The re-run roles: a sleeper, and a driver that spawns one and waits.
 fn role() -> Option<String> {
     std::env::var(ROLE).ok()
 }
@@ -101,8 +90,6 @@ fn role_entry() {
     }
 }
 
-/// C5: a tampered evidence file fails verification; the untouched record
-/// verifies.
 #[test]
 fn a_tampered_evidence_file_fails_verification() {
     if role().is_some() {
@@ -233,7 +220,6 @@ fn summary_path_collision_is_recorded_in_durable_receipt() {
     remove_temp_receipts(&root);
 }
 
-/// C1: a guard fed a changed installed identity fails the receipt.
 #[test]
 fn a_changed_installed_identity_fails_the_receipt() {
     if role().is_some() {
@@ -258,8 +244,6 @@ fn a_changed_installed_identity_fails_the_receipt() {
     );
 }
 
-/// C4's instrument: a canary under a decoy root catches a write, and an
-/// untouched decoy reads unchanged.
 #[test]
 fn a_canary_catches_a_write_under_its_root() {
     if role().is_some() {
@@ -288,11 +272,6 @@ fn a_canary_catches_a_write_under_its_root() {
     std::fs::remove_dir_all(&decoy).unwrap();
 }
 
-/// C3: killing the process that holds the run leaves nothing it spawned.
-///
-/// Linux's parent-death signal and Windows' job object provide this; other
-/// platforms read no process start times and have no such mechanism until the
-/// remote runner (H5), so the control does not apply there.
 #[test]
 #[cfg_attr(
     not(any(target_os = "linux", windows)),
@@ -315,7 +294,6 @@ fn killing_the_test_process_leaves_no_spawned_process() {
             .next()
             .expect("the driver reports its sleeper")
             .unwrap();
-        // libtest may print the test's name on the same line first.
         if let Some(rest) = line.split_once("SLEEPER ").map(|(_, rest)| rest) {
             let mut parts = rest.split_whitespace();
             break (

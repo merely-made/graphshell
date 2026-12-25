@@ -1,126 +1,75 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
+use std::sync::Arc;
 
-//! Canonical link appearance geometry for canvas display and picking.
-
-use std::collections::HashSet;
-
-use euclid::default::{Box2D, Point2D};
+use euclid::default::{Box2D, Point2D, Vector2D};
 use kernel::graph::RelationTerm;
 use kernel::graph::{Graph, NodeKey};
 use kernel::workspace::ids as ws;
 use mere::model::RelationSelector;
 use mere::profile::core::ids as core;
 use mere::profile::intern::TermId;
-use paint_list_api::{ColorF, PaintCmd};
+use paint_list_api::ColorF;
 use scenograph::link::{
-    LinkAssertion, LinkKey, LinkLegacyMember, LinkPairReading, LinkSource, LinkStratum,
+    LinkAssertion, LinkLegacyMember, LinkPairReading, LinkSource, LinkStratum,
 };
 use seiche::LayoutView;
 
 use crate::canvas::{EdgeCell, LinkAppearance};
 
+use super::hides::Hides;
 use super::node_billboard::NodeBillboard;
 use super::scene_paint::Camera;
 
+#[path = "edge_cells/held.rs"]
+mod held;
+pub(crate) use held::{HeldLink, HeldLinks, LinkMemo};
+
 #[path = "edge_cells/paint.rs"]
 mod paint;
-pub(crate) use paint::link_overlay_from_segments;
+#[cfg(feature = "gpu-nodes")]
+pub(crate) use paint::{ARROW_FROM_PX, ARROW_LENGTH};
+pub(crate) use paint::{link_halos, link_overlay_from_segments, link_width, stratum_color};
 
-/// Build one geometry item per canonical link appearance. A Resource link may
-/// be routed over more than one displayed surface pair; those appearances
-/// share `key` and therefore share selection/open/hide identity.
-pub(crate) fn visible_link_appearances(
-    graph: &Graph,
-    view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    node_size: impl Fn(NodeKey) -> f32,
-) -> Vec<LinkAppearanceSegment> {
-    visible_link_appearances_with_assertion_hides(
-        graph,
-        view,
-        hidden_links,
-        hidden_legacy_cells,
-        &HashSet::new(),
-        node_size,
-    )
+fn hold_links(appearances: Vec<LinkAppearance>) -> Vec<HeldLink> {
+    let mut links: Vec<HeldLink> = appearances
+        .into_iter()
+        .map(|appearance| HeldLink {
+            from: appearance.display_from,
+            to: appearance.display_to,
+            paired: false,
+            forward: usize::from(appearance.marks.forward),
+            reverse: usize::from(appearance.marks.reverse),
+            appearance: Arc::new(appearance),
+        })
+        .collect();
+    for pair in links.chunk_by_mut(|a, b| (a.from, a.to) == (b.from, b.to)) {
+        let paired = pair.len() > 1;
+        pair.iter_mut().for_each(|link| link.paired = paired);
+    }
+    links
 }
 
-pub(crate) fn visible_link_appearances_with_assertion_hides(
+pub(crate) fn visible_link_geometry(
     graph: &Graph,
     view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    hidden_assertions: &HashSet<String>,
-    node_size: impl Fn(NodeKey) -> f32,
-) -> Vec<LinkAppearanceSegment> {
-    visible_link_segments_with_assertion_hides(
-        graph,
-        view,
-        hidden_links,
-        hidden_legacy_cells,
-        hidden_assertions,
-        node_size,
-    )
-}
-
-/// Build resting appearance geometry without retaining source readings. This
-/// is the ordinary paint/pick path while responsive paths are disabled.
-pub(crate) fn visible_link_segments_with_assertion_hides(
-    graph: &Graph,
-    view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    hidden_assertions: &HashSet<String>,
-    node_size: impl Fn(NodeKey) -> f32,
-) -> Vec<LinkAppearanceSegment> {
-    visible_link_geometry_inner(
-        graph,
-        view,
-        hidden_links,
-        hidden_legacy_cells,
-        hidden_assertions,
-        node_size,
-        false,
-    )
-    .0
-}
-
-/// Canonical visible source readings and their resting geometry. Responsive
-/// paths are evaluated from these exact hide-filtered readings, then replace
-/// only the returned segment points for this frame/pick operation.
-pub(crate) fn visible_link_geometry_with_assertion_hides(
-    graph: &Graph,
-    view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    hidden_assertions: &HashSet<String>,
+    hides: Hides<'_>,
     node_size: impl Fn(NodeKey) -> f32,
 ) -> (Vec<LinkAppearanceSegment>, Vec<LinkPairReading>) {
-    visible_link_geometry_inner(
-        graph,
-        view,
-        hidden_links,
-        hidden_legacy_cells,
-        hidden_assertions,
-        node_size,
-        true,
+    let (appearances, readings) = visible_appearances(graph, hides);
+    (
+        place_links(
+            &hold_links(appearances),
+            |key| view.position_of(key),
+            None,
+            node_size,
+        ),
+        readings,
     )
 }
 
-fn visible_link_geometry_inner(
+fn visible_appearances(
     graph: &Graph,
-    view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    hidden_assertions: &HashSet<String>,
-    node_size: impl Fn(NodeKey) -> f32,
-    retain_readings: bool,
-) -> (Vec<LinkAppearanceSegment>, Vec<LinkPairReading>) {
+    hides: Hides<'_>,
+) -> (Vec<LinkAppearance>, Vec<LinkPairReading>) {
     let source = LinkSource::Unavailable {
         reason:
             "Pictograph receives a graph without its owning source authority or public revision"
@@ -130,7 +79,7 @@ fn visible_link_geometry_inner(
         .projected_relations()
         .map(|(_, row)| endpoint_pair(row.from, row.to))
         .collect();
-    let mut appearances = std::collections::BTreeMap::new();
+    let mut appearances = Vec::new();
     let mut visible_readings = Vec::new();
     for (a, b) in pairs {
         let (Some(a_node), Some(b_node)) = (graph.get_node(a), graph.get_node(b)) else {
@@ -146,7 +95,7 @@ fn visible_link_geometry_inner(
             coverage: pair.coverage,
         };
         for mut reading in pair.links {
-            if hidden_links.contains(&reading.key) {
+            if hides.links.contains(&reading.key) {
                 continue;
             }
             reading.buckets.retain_mut(|bucket| {
@@ -163,13 +112,13 @@ fn visible_link_geometry_inner(
                     return false;
                 };
                 bucket.assertions.retain(|assertion| {
-                    if hidden_assertions.contains(&assertion.id) {
+                    if hides.assertions.contains(&assertion.id) {
                         return false;
                     }
                     let Some(selector) = selector_for_link_assertion(assertion) else {
                         return true;
                     };
-                    !hidden_legacy_cells.contains(&EdgeCell {
+                    !hides.cells.contains(&EdgeCell {
                         from: display_from,
                         to: display_to,
                         selector,
@@ -179,7 +128,7 @@ fn visible_link_geometry_inner(
                     let Some(selector) = selector_for_legacy_member(member) else {
                         return true;
                     };
-                    !hidden_legacy_cells.contains(&EdgeCell {
+                    !hides.cells.contains(&EdgeCell {
                         from: display_from,
                         to: display_to,
                         selector,
@@ -190,118 +139,95 @@ fn visible_link_geometry_inner(
             if reading.buckets.is_empty() {
                 continue;
             }
-            for bucket in &reading.buckets {
-                let (Ok(from_id), Ok(to_id)) = (
-                    bucket.displayed_from.parse::<uuid::Uuid>(),
-                    bucket.displayed_to.parse::<uuid::Uuid>(),
-                ) else {
-                    continue;
-                };
-                let (Some(bucket_from), Some(bucket_to)) = (
-                    graph.get_node_key_by_id(from_id),
-                    graph.get_node_key_by_id(to_id),
-                ) else {
-                    continue;
-                };
-                let (display_from, display_to) = if bucket_from <= bucket_to {
-                    (bucket_from, bucket_to)
-                } else {
-                    (bucket_to, bucket_from)
-                };
-                let from_id = graph
-                    .get_node(display_from)
-                    .expect("resolved display endpoint")
-                    .id;
-                let to_id = graph
-                    .get_node(display_to)
-                    .expect("resolved display endpoint")
-                    .id;
-                let summary = reading.rest_summary(&from_id.to_string(), &to_id.to_string());
-                let appearance = LinkAppearance {
-                    key: reading.key.clone(),
-                    display_from,
-                    display_to,
-                    marks: summary.marks,
-                    strength: summary.strength,
-                };
-                appearances.insert(
-                    (appearance.key.clone(), display_from, display_to),
-                    appearance,
-                );
-            }
-            if retain_readings {
-                visible_pair.links.push(reading);
-            }
+            let summary = reading.rest_summary(&a_node.id.to_string(), &b_node.id.to_string());
+            appearances.push(LinkAppearance {
+                key: reading.key.clone(),
+                display_from: a,
+                display_to: b,
+                marks: summary.marks,
+                strength: summary.strength,
+            });
+            visible_pair.links.push(reading);
         }
-        if retain_readings && !visible_pair.links.is_empty() {
+        if !visible_pair.links.is_empty() {
             visible_readings.push(visible_pair);
         }
     }
-    let mut strata_by_pair = std::collections::BTreeMap::<
-        (NodeKey, NodeKey),
-        std::collections::BTreeSet<LinkStratum>,
-    >::new();
-    for appearance in appearances.values() {
-        strata_by_pair
-            .entry(endpoint_pair(
-                appearance.display_from,
-                appearance.display_to,
-            ))
-            .or_default()
-            .insert(appearance.key.stratum);
-    }
+    (appearances, visible_readings)
+}
+
+const PAIR_OFFSET: f32 = 3.0;
+const LINK_REACH: f32 = 1.0;
+const SELF_LINK_REACH: f32 = 16.0;
+
+pub(crate) fn pair_offset(
+    from: Point2D<f32>,
+    to: Point2D<f32>,
+    stratum: LinkStratum,
+) -> Vector2D<f32> {
+    let along = to - from;
+    let length = along.length().max(f32::EPSILON);
+    let offset = match stratum {
+        LinkStratum::Surface => -PAIR_OFFSET,
+        LinkStratum::Resource => PAIR_OFFSET,
+    };
+    Vector2D::new(-along.y, along.x) * (offset / length)
+}
+
+pub(crate) fn place_links<'a>(
+    links: impl IntoIterator<Item = &'a HeldLink>,
+    position: impl Fn(NodeKey) -> Option<Point2D<f32>>,
+    region: Option<Box2D<f32>>,
+    node_size: impl Fn(NodeKey) -> f32,
+) -> Vec<LinkAppearanceSegment> {
+    let misses = |from: Point2D<f32>, to: Point2D<f32>, reach: f32| {
+        region.is_some_and(|region| {
+            from.x.max(to.x) + reach < region.min.x
+                || from.x.min(to.x) - reach > region.max.x
+                || from.y.max(to.y) + reach < region.min.y
+                || from.y.min(to.y) - reach > region.max.y
+        })
+    };
     let mut segments = Vec::new();
-    for appearance in appearances.into_values() {
-        let (Some(mut from), Some(mut to)) = (
-            view.position_of(appearance.display_from),
-            view.position_of(appearance.display_to),
-        ) else {
+    for link in links {
+        let (Some(mut from), Some(mut to)) = (position(link.from), position(link.to)) else {
             continue;
         };
-        let points = if appearance.display_from == appearance.display_to {
-            self_link_points(
-                from,
-                node_size(appearance.display_from),
-                appearance.key.stratum,
-            )
+        let points = if link.from == link.to {
+            let size = node_size(link.from);
+            if misses(from, to, size + SELF_LINK_REACH) {
+                continue;
+            }
+            self_link_points(from, size, link.appearance.key.stratum)
         } else {
-            if strata_by_pair
-                .get(&endpoint_pair(
-                    appearance.display_from,
-                    appearance.display_to,
-                ))
-                .is_some_and(|strata| strata.len() > 1)
-            {
-                let dx = to.x - from.x;
-                let dy = to.y - from.y;
-                let len = (dx * dx + dy * dy).sqrt().max(f32::EPSILON);
-                let sign = if appearance.key.stratum == LinkStratum::Surface {
-                    -1.0
-                } else {
-                    1.0
-                };
-                let offset = sign * 3.0;
-                let nx = -dy / len * offset;
-                let ny = dx / len * offset;
-                from = Point2D::new(from.x + nx, from.y + ny);
-                to = Point2D::new(to.x + nx, to.y + ny);
+            if link.paired {
+                let offset = pair_offset(from, to, link.appearance.key.stratum);
+                from += offset;
+                to += offset;
+            }
+            if misses(from, to, LINK_REACH) {
+                continue;
             }
             vec![from, to]
         };
         segments.push(LinkAppearanceSegment {
-            appearance,
+            appearance: Arc::clone(&link.appearance),
             from,
             to,
             points,
             responsive: false,
         });
     }
-    (segments, visible_readings)
+    segments
 }
 
 #[cfg(test)]
 #[path = "edge_cells/self_link_tests.rs"]
 mod self_link_tests;
+
+#[cfg(test)]
+#[path = "edge_cells/memo_tests.rs"]
+mod memo_tests;
 
 fn selector_for_link_assertion(assertion: &LinkAssertion) -> Option<RelationSelector> {
     Some(RelationTerm::predicate(&assertion.predicate).selector())
@@ -313,16 +239,15 @@ fn selector_for_legacy_member(member: &LinkLegacyMember) -> Option<RelationSelec
 
 #[derive(Clone, Debug)]
 pub(crate) struct LinkAppearanceSegment {
-    pub appearance: LinkAppearance,
+    pub appearance: Arc<LinkAppearance>,
     pub from: Point2D<f32>,
     pub to: Point2D<f32>,
     pub points: Vec<Point2D<f32>>,
-    /// Whether this same-frame geometry came from the bounded response evaluator.
     pub responsive: bool,
 }
 
 impl LinkAppearanceSegment {
-    fn is_self_link(&self) -> bool {
+    pub(crate) fn is_self_link(&self) -> bool {
         self.appearance.display_from == self.appearance.display_to
     }
 }
@@ -348,54 +273,6 @@ fn polyline_intersects_box(
         .any(|pair| segment_intersects_box(project(pair[0]), project(pair[1]), region))
 }
 
-pub(crate) fn link_overlay(
-    graph: &Graph,
-    view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    selected_links: &HashSet<LinkKey>,
-    node_visible: impl Fn(NodeKey) -> bool,
-    node_size: impl Fn(NodeKey) -> f32,
-) -> Vec<PaintCmd> {
-    link_overlay_with_assertion_hides(
-        graph,
-        view,
-        hidden_links,
-        hidden_legacy_cells,
-        &HashSet::new(),
-        selected_links,
-        node_visible,
-        node_size,
-        |_, _| 1.0,
-    )
-}
-
-pub(crate) fn link_overlay_with_assertion_hides(
-    graph: &Graph,
-    view: &LayoutView,
-    hidden_links: &HashSet<LinkKey>,
-    hidden_legacy_cells: &HashSet<EdgeCell>,
-    hidden_assertions: &HashSet<String>,
-    selected_links: &HashSet<LinkKey>,
-    node_visible: impl Fn(NodeKey) -> bool,
-    node_size: impl Fn(NodeKey) -> f32,
-    tone: impl Fn(NodeKey, NodeKey) -> f32,
-) -> Vec<PaintCmd> {
-    link_overlay_from_segments(
-        visible_link_appearances_with_assertion_hides(
-            graph,
-            view,
-            hidden_links,
-            hidden_legacy_cells,
-            hidden_assertions,
-            node_size,
-        ),
-        selected_links,
-        node_visible,
-        tone,
-    )
-}
-
 pub(crate) use super::relationship_topology::selector_for_relation_kind;
 
 pub(crate) fn edge_cell_for_relation(from: NodeKey, to: NodeKey, kind: &RelationTerm) -> EdgeCell {
@@ -410,7 +287,6 @@ fn endpoint_pair(a: NodeKey, b: NodeKey) -> (NodeKey, NodeKey) {
     if a <= b { (a, b) } else { (b, a) }
 }
 
-/// A family's stroke color; a family no table here holds draws as semantic.
 pub(crate) fn relation_family_color(family: TermId) -> ColorF {
     match family {
         ws::FAMILY_TRAVERSAL => ColorF::new(0.55, 0.72, 0.92, 0.62),
@@ -470,11 +346,15 @@ fn segment_intersects_box(a: Point2D<f32>, b: Point2D<f32>, r: Box2D<f32>) -> bo
 #[path = "edge_cells/hit_test.rs"]
 mod hit_test;
 
-pub(crate) use hit_test::{
-    link_hit_test, link_hit_test_segments, link_hit_test_segments_mapped,
-    link_hit_test_with_assertion_hides, links_in_rect, links_in_rect_segments,
-    links_in_rect_segments_mapped, links_in_rect_with_assertion_hides, self_link_hit_test,
-    self_link_hit_test_with_assertion_hides,
+pub(crate) use hit_test::{link_hit_test_segments_mapped, links_in_rect_segments_mapped};
+
+#[cfg(test)]
+#[path = "edge_cells/test_support.rs"]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::{
+    link_hit_test, link_hit_test_segments, visible_link_appearances,
+    visible_link_segments_with_assertion_hides,
 };
 
 #[path = "edge_cells/self_link.rs"]

@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit local resident endpoint. One JSON command per stdin line; responses
-//! contain status or refusal, never identity keys. EOF joins resident work while
-//! retaining the configured restart intent. `stop` durably disables that intent.
-
 use mere_resident::{
     moot_site::{MootSiteOwnersV1, MootSiteTransport, NomadNetListenerPolicyV1, open_owned},
     resident_site::GeminiListenerPolicyV1,

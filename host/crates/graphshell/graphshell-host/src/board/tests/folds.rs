@@ -1,16 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Relations become edges and folds hide their members (stack-lift D2).
-
 use super::*;
 use graphshell_endpoint::{ProjectionCatalog, ProjectionSource};
 use sceno::{Fold, RoutedRelation, Scene};
 
-/// A mounted live scene of `cards` cards.
 fn mounted(cards: usize) -> MountedScene {
     let mut endpoint = LiveEndpoint::new();
     for _ in 1..cards {
@@ -69,10 +60,8 @@ fn a_fold_hides_its_members_and_its_stand_in_carries_the_count() {
     assert_eq!(ids(&board), vec!["0", "3", "4"], "hidden members are left out");
     assert_eq!(board.cards[0].folded, 2);
     assert!(board.cards[0].labelled().ends_with(" +2"));
-    // A hidden end is lifted to its stand-in; an edge inside the fold is not drawn.
     assert_eq!(board.relations.len(), 1);
     assert_eq!((board.relations[0].from.as_str(), board.relations[0].to.as_str()), ("0", "3"));
-    // Control: the same scene unfolded draws every card and both edges.
     scene.scene.tables.folds.clear();
     let unfolded = board_scene(&scene);
     assert_eq!(unfolded.cards.len(), 5);

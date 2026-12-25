@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One granted SPARQL query over a mere dataset, served to an invited guest
-//! (graphshell:mere-cli Q2; D4, D6, D7, D8).
-//!
-//! The invitation's scope names the query by its digest
-//! ([`Invitation::issue_query`](crate::invitation::Invitation::issue_query)).
-//! Admission decides who may ask; [`QueryEndpoint`] checks that they asked for
-//! exactly what was granted; the session loop re-reads the revocation ledger
-//! and the grant's expiry before every request, so a withdrawn or lapsed grant
-//! stops answering mid-session.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,6 +8,7 @@ use chirograph::{
 };
 use insigne::delegation::SignedDelegationCertificate;
 use mere::dataset::{IndexedDataset, View};
+use mere::query::{Answer, plain_text};
 use notochord::{
     AdmittedPrincipal, LocalNetworkPolicy, NetworkId, ProfileRef, ServiceAccess, ServiceRule,
     TrustedRoot,
@@ -36,13 +21,13 @@ use crate::invitation::{InvitationTerms, QUERY_ACTION};
 use crate::lifecycle::AdmittedEndpointContext;
 use crate::projection_host::{ResidentProjectionHost, SelectedRoute};
 
-/// The catalog route a query session is served from.
 pub const QUERY_ROUTE: &str = "mere-query";
 
 const ONLY_QUERIES: &str = "this endpoint answers its one granted query";
 
-/// The owner's policy for a query host: the owner is the only trusted root,
-/// and the one action offered is [`QUERY_ACTION`] in `terms`' domain.
+const UNTYPED: &str =
+    "an answer to a peer has no types, so it cannot be the graph of a CONSTRUCT or a DESCRIBE";
+
 pub fn query_policy(
     terms: &InvitationTerms,
     network: NetworkId,
@@ -69,10 +54,6 @@ pub fn query_policy(
     policy
 }
 
-/// A host serving `dataset` to guests `admits` accepts, each held to the one
-/// query its grant names. `admits` is the owner's check of the principal and
-/// its chain against the invitations it issued
-/// ([`Invitation::admits`](crate::invitation::Invitation::admits)).
 pub fn query_host(
     policy: LocalNetworkPolicy,
     terms: InvitationTerms,
@@ -105,16 +86,13 @@ pub fn query_host(
     Ok(ResidentProjectionHost::selecting(policy, catalog, selector))
 }
 
-/// One admitted session's endpoint: the granted query over a fixed dataset.
 pub struct QueryEndpoint {
     granted: ContentHash,
     dataset: Arc<IndexedDataset>,
-    /// The granted query's result, computed once: the dataset does not move.
     result: Option<PreparedQueryResult>,
 }
 
 impl QueryEndpoint {
-    /// Bind to the query this session's admitted action names.
     pub fn bind(
         dataset: Arc<IndexedDataset>,
         terms: &InvitationTerms,
@@ -164,9 +142,14 @@ impl ResidentEndpoint for QueryEndpoint {
             return Err("query is not enabled by this invitation".into());
         }
         if self.result.is_none() {
-            let rows =
-                mere::query::sparql_on(&self.dataset, &request.query, View::Live, Default::default())?;
-            self.result = Some(PreparedQueryResult::new(rows.variables, rows.rows));
+            let answered =
+                mere::query::sparql_on(&self.dataset, &request.query, View::Live, Default::default())
+                    .map_err(String::from)?;
+            if matches!(answered.answer, Answer::Graph(_)) {
+                return Err(UNTYPED.into());
+            }
+            let (columns, rows) = answered.table(plain_text);
+            self.result = Some(PreparedQueryResult::new(columns, rows));
         }
         self.result
             .as_ref()

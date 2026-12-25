@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 #![cfg(not(target_arch = "wasm32"))]
 
 #[path = "common/graph_file.rs"]
@@ -156,7 +151,7 @@ fn read(directory: &Path) {
     let id = expected["claim"].as_str().unwrap();
     assert_eq!(
         graph
-            .find_assertion(id)
+            .find_semantic_statement(id)
             .unwrap()
             .1
             .withdrawn
@@ -165,7 +160,7 @@ fn read(directory: &Path) {
             .at_ms,
         Some(20)
     );
-    assert!(graph.find_held_assertion(id).is_none());
+    assert!(graph.find_held_semantic_statement(id).is_none());
     assert_eq!(
         graph.resource_properties(owner)[0].value,
         "A frozen review comment"

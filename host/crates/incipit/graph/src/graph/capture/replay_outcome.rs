@@ -1,30 +1,16 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What a captured record replays as. [`CapturedDelta::replay`](super::CapturedDelta::replay)
-//! decides once; replay loops and writers only act on the answer.
-
 use super::{
     GraphDelta, GraphDeltaResult, OnRefusal, ReplayRefused, apply_graph_delta, replay_quietly,
 };
 use crate::graph::Graph;
 use crate::graph::resource_content::ContentError;
 
-/// A captured record, turned into what a replay does with it.
 #[derive(Debug, Clone)]
 pub enum Replay {
-    /// A delta to apply.
     Apply(GraphDelta),
-    /// Obsolete by design (pre-phase-2 inline imagery): never a refusal.
     Skip,
-    /// Corrupt: checked replay stops here, tolerant replay drops it.
     Malformed(Malformed),
 }
 
-/// A captured facet record whose value is not valid JSON.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Malformed {
     pub node_id: String,
@@ -41,7 +27,6 @@ impl Malformed {
         }
     }
 
-    /// The refusal a checked replay reports for this record at `position`.
     pub(crate) fn refused_at(self, position: usize) -> ReplayRefused {
         ReplayRefused {
             position,
@@ -60,8 +45,6 @@ impl std::fmt::Display for Malformed {
     }
 }
 
-/// Why a live write cannot carry out a captured record. Replay may skip or
-/// drop one; a write refuses it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unwritable {
     Skipped,
@@ -80,7 +63,6 @@ impl std::fmt::Display for Unwritable {
 impl std::error::Error for Unwritable {}
 
 impl Replay {
-    /// The delta a live write carries out; a skipped or malformed record is refused.
     pub fn into_write(self) -> Result<GraphDelta, Unwritable> {
         match self {
             Self::Apply(delta) => Ok(delta),
@@ -90,10 +72,6 @@ impl Replay {
     }
 }
 
-/// Replay a stream of outcomes quietly. `position` counts every outcome,
-/// skipped ones included. Under [`OnRefusal::Stop`] a malformed record or a
-/// refused delta ends the replay; under `Drop` either is passed over. A skip
-/// is passed over under both.
 pub(crate) fn replay_outcomes_onto<I>(
     graph: &mut Graph,
     outcomes: I,

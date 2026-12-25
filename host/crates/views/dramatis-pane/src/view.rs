@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Retained, accessible controls for the pane's cards. Every control is an
-//! action the surface advertised, and every press becomes an intent.
 use cambium::{AnyView, GenetCtx, GenetElement, button, el, text};
 use cambium_genet_winit_host::{HostHooks, ScrollAlign};
 use cambium_rootstock::meristem_bounds::RootView;
@@ -14,7 +6,6 @@ use dramatis_surface::Custody;
 use crate::pane::{Pane, PaneCard};
 
 pub type Child<S> = Box<dyn AnyView<S, (), GenetCtx, GenetElement>>;
-/// How the pane is reached inside a host's state.
 pub type Access<S, C> = fn(&mut S) -> &mut Pane<C>;
 
 fn line<S: 'static>(s: impl Into<String>) -> Child<S> {
@@ -116,8 +107,6 @@ fn card_view<S: 'static, C: Custody + 'static>(
     let status = card.card.badges.iter().any(|b| b == "status");
     let mut contents: Vec<Child<S>> = vec![Box::new(el("h3", text(card.card.title.clone())))];
     for value in &card.card.values {
-        // The status card's notice is the live region: it exists for every
-        // reading, empty or not, so announcements do not move the controls.
         if status && value.label == "Notice" {
             contents.push(Box::new(
                 el("p", text(value.value.clone()))
@@ -156,8 +145,6 @@ fn card_view<S: 'static, C: Custody + 'static>(
     Box::new(el("section", contents).attr("class", "card"))
 }
 
-/// The pane as a section of the host's page. `access` names where the pane
-/// lives in the host's state, so a press can reach it.
 pub fn view<S: 'static, C: Custody + 'static>(pane: &Pane<C>, access: Access<S, C>) -> Child<S> {
     let mut body: Vec<Child<S>> = vec![
         Box::new(el("h2", text("Dramatis")).attr("class", "dramatis-heading")),
@@ -181,7 +168,6 @@ pub fn view<S: 'static, C: Custody + 'static>(pane: &Pane<C>, access: Access<S, 
     )
 }
 
-/// Reveal a newly focused control without undoing deliberate wheel scrolling.
 pub fn follow_focus_hooks<State: 'static, Logic, V>() -> HostHooks<State, Logic, V>
 where
     Logic: FnMut(&State) -> V + 'static,
@@ -201,6 +187,4 @@ where
     hooks
 }
 
-/// The pane's stylesheet. Hosts append it to their own. Its colours and sizes
-/// are control tokens, `--dramatis-pane-<control>-<part>`.
 pub const SHEET: &str = include_str!(concat!(env!("OUT_DIR"), "/dramatis_pane.css"));

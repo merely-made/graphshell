@@ -1,17 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Attached application writes install only after storage acknowledgement.
 use incipit_session::IncipitSession;
 use super::*;
 
 impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> MereHost<B> {
-    /// Co-op's admitted endpoint supplies the author from its carrier binding.
-    /// Keep the existing host as the sole writer and publish the ordinary
-    /// projection only after the graph transaction acknowledges storage.
     #[cfg(feature = "coop")]
     pub async fn transact_coop(
         &mut self,
@@ -68,10 +58,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> MereHost<B> {
         Ok(())
     }
 
-    /// Apply observed stable-ID commands from a partial display, with their
-    /// publication, in one atomic write. The author is this host's persona over
-    /// `via`; nothing in the commands names one. Refused unless this is the
-    /// admitted shared host of its session.
     pub async fn apply_observed_commands(
         &mut self,
         via: &str,
@@ -233,8 +219,6 @@ mod tests {
             assert_eq!(host.graph_session().journal().live_cursor(), cursor);
             assert_eq!(host.projection_revision(), revision);
             assert_eq!(bytes(&store.inner).await, before);
-            // A second viewer reading the same resident host still receives
-            // the acknowledged graph and revision, without optimistic edits.
             let shown = host.snapshot(host.local_request()).unwrap();
             assert_eq!(shown.scene.revision, revision);
             assert_eq!(shown.scene.active_items_in_order().len(), 1);
@@ -309,8 +293,6 @@ mod tests {
             assert_eq!(host.projection_revision(), view_revision);
             assert_eq!(bytes(&store.inner).await, before);
             store.refuse.store(false, Ordering::SeqCst);
-            // A durable head that changed outside this retained host is also
-            // refused; its candidate never replaces acknowledged source.
             let mut competing = MereSessions::new(store.clone())
                 .open(host.graph_session().id())
                 .await
@@ -406,7 +388,6 @@ mod tests {
             let view = reader().await;
             assert_eq!(view.generation(), first);
             assert_eq!(view.graph().node_count(), 1);
-            // A refused write publishes nothing and leaves the last generation.
             let before = bytes(&store.inner).await;
             store.refuse.store(true, Ordering::SeqCst);
             assert!(
@@ -447,7 +428,6 @@ mod tests {
                     checks: vec![LiveCheck::Absent(GraphAddress::Surface(id))],
                 }]
             };
-            // Not the admitted host: refused, nothing written.
             let mut other = resident_host(&store, false);
             other.persist(1).await.unwrap();
             let before = bytes(&store.inner).await;
@@ -456,7 +436,6 @@ mod tests {
                 Err(MereHostError::OwnershipUnproven)
             ));
             assert_eq!(bytes(&store.inner).await, before);
-            // The admitted host applies under its own persona and `via`.
             let mut host = resident_host(&store, true);
             host.persist(1).await.unwrap();
             let revision = host.projection_revision();
@@ -475,7 +454,6 @@ mod tests {
                 .unwrap();
             assert_eq!(Some(view.generation()), host.resident_generation());
             assert_eq!(view.graph().node_count(), 1);
-            // A refused observation leaves the host as it was.
             let stale = vec![ObservedCommand {
                 command: LiveCommand::SetPinned {
                     surface: id,

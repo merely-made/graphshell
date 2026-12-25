@@ -632,11 +632,11 @@ face.
 ## Findings
 
 - 2026-11-14 (at `b957d819`): `RelationForm` is defined at
-  `host/crates/cambium/scenes/scenograph/src/presentation.rs:188` and no other file in the
+  `scenograph/crates/scenograph/src/presentation.rs:188` and no other file in the
   repository names it.
 - 2026-11-14: `Mosaic`, `Partition` and `Setscape` are `Arrangement` variants
-  (`crates/sceno/src/score/arrangements.rs:21`) whose structs carry their own frame:
-  `Partition.bounds`, `Setscape.bounds`, `Mosaic.origin` (`crates/sceno/src/subdivision.rs`).
+  (`scenograph/crates/sceno/src/score/arrangements.rs:21`) whose structs carry their own frame:
+  `Partition.bounds`, `Setscape.bounds`, `Mosaic.origin` (`scenograph/crates/sceno/src/subdivision.rs`).
 - 2026-11-14: the recipe (`ProjectionDefinition`, `scenograph/src/lib.rs:354`) has no field
   for a node's look; `Encoding` carries x, y, color and label only.
 - 2026-11-14: the body and face setters live in cartography: `set_node_face`,

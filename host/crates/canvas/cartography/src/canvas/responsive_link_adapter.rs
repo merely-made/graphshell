@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bounded adapter from P1 source readings to Numen's temporary path evaluator.
-//!
-//! Evaluator handles are batch-local ordinals, never source identities. Every
-//! handle reverses through `ResponsivePathBatch` to the borrowed LinkPairReading,
-//! its full LinkKey, displayed endpoint IDs, and all directed source buckets.
-//! Compatibility is supplied explicitly by the caller; this module does not
-//! infer it from predicates or create persistent pair records.
-
 use std::collections::BTreeMap;
 
 use numen::{ResponsiveLink, evaluate_responsive_paths};
@@ -24,15 +10,10 @@ pub use numen::{
     eval_vector,
 };
 
-/// Bound the number of source appearances accepted by one view-local step.
 pub const MAX_RESPONSIVE_APPEARANCES: usize = numen::MAX_LINKS;
-/// Bound provenance traversal and caller-side copying per evaluation.
 pub const MAX_SOURCE_BUCKETS: usize = 1024;
-/// Reject unusually large portable identities before repeated comparison.
 pub const MAX_SOURCE_ID_BYTES: usize = 4096;
 
-/// An explicit compatibility assignment for one appearance in the input
-/// cohort. Endpoint strings are unordered and must match the displayed pair.
 #[derive(Clone, Copy, Debug)]
 pub struct AppearanceCompatibility<'a> {
     pub reading_index: usize,
@@ -42,7 +23,6 @@ pub struct AppearanceCompatibility<'a> {
     pub compatibility: &'a str,
 }
 
-/// Reversible reference to one directed source bucket in the caller's input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SourceBucketRef {
     pub reading_index: usize,
@@ -50,27 +30,20 @@ pub struct SourceBucketRef {
     pub bucket_index: usize,
 }
 
-/// One visible appearance, distinct even when another reading has the same
-/// resource LinkKey and displayed endpoint pair.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResponsiveAppearance<'a> {
-    /// Opaque ordinal passed to Numen; meaningful only in this returned batch.
     pub evaluator_id: u64,
-    /// Numen's endpoint handles reverse through `ResponsivePathBatch.endpoints`.
     pub start_endpoint_handle: u64,
     pub end_endpoint_handle: u64,
     pub reading_index: usize,
     pub link_index: usize,
     pub link_key: &'a LinkKey,
-    /// Canonically ordered displayed surface identities; source direction is
-    /// retained in the referenced buckets.
     pub displayed_start: &'a str,
     pub displayed_end: &'a str,
     pub compatibility: Option<String>,
     pub buckets: Vec<SourceBucketRef>,
 }
 
-/// An evaluator endpoint handle and its exact displayed source identity.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EndpointHandle<'a> {
     pub evaluator_id: u64,
@@ -78,16 +51,12 @@ pub struct EndpointHandle<'a> {
     pub position: (f32, f32),
 }
 
-/// Geometry and its source correspondence for one evaluation. Source readings
-/// remain borrowed and unchanged, preserving source bindings, revisions,
-/// assertion IDs, bucket directions, and coverage without duplicating them.
 #[derive(Clone, Debug)]
 pub struct ResponsivePathBatch<'a> {
     pub paths: Vec<ResponsivePath>,
     pub appearances: Vec<ResponsiveAppearance<'a>>,
     pub endpoints: Vec<EndpointHandle<'a>>,
     pub readings: &'a [LinkPairReading],
-    /// The exact declared controls used to generate `paths`.
     pub settings: ResponsivePathConfig,
 }
 
@@ -107,13 +76,6 @@ pub enum ResponsiveLinkAdapterError {
     Evaluator(ResponsivePathError),
 }
 
-/// Adapt and evaluate a deterministic cohort of real P1 readings.
-///
-/// One `LinkReading` becomes one path appearance. Separate input readings are
-/// never merged, even if their resource LinkKeys and displayed endpoints are
-/// equal. `position_of` resolves displayed endpoint IDs only; source endpoint
-/// IDs remain available through each bucket reference. Input and field order
-/// are passed through to Numen unchanged.
 pub fn evaluate_link_appearances<'source, 'compat>(
     readings: &'source [LinkPairReading],
     compatibility: &[AppearanceCompatibility<'compat>],

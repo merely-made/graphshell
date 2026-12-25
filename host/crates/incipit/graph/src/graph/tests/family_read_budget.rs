@@ -1,15 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::graph::{Graph, SemanticStatementSpec};
 use crate::types::{AssertionBasis, AssertionWithdrawal};
 use std::time::{Duration, Instant};
 
-/// A debug-build interaction budget, not a device frame-rate claim. Large
-/// history must neither re-enter held reads nor make a pair query unbounded.
 #[test]
 fn family_read_budget_keeps_fifty_thousand_withdrawals_out_of_held_rows() {
     let mut seed = Graph::new();
@@ -45,8 +37,6 @@ fn family_read_budget_keeps_fifty_thousand_withdrawals_out_of_held_rows() {
         });
         records.push(dead);
     }
-    // Declared wire-memory budget for this substantial-history fixture.
-    // Runtime peak memory is measured separately against the test binary.
     let encoded_bytes = serde_json::to_vec(&snapshot).unwrap().len();
     assert!(
         encoded_bytes < 64 * 1024 * 1024,

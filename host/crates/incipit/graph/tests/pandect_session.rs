@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect holds this crate's `Graph` through its generic session path
-//! (engine split D211, D241, D244). pandect's default graph is mere-kernel's;
-//! naming this package's type proves incipit-graph implements
-//! `mere::session::SessionGraph` itself: edits record, flush and reopen with
-//! one journal, one cursor and the same pin digest.
-
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::path::{Path, PathBuf};
@@ -76,8 +64,6 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// Copy the session directory and rewrite the first journal line holding
-/// `from` in the copy.
 fn tamper(dir: &Path, from: &str, to: &str) -> tempfile::TempDir {
     let copy = tempfile::tempdir().unwrap();
     copy_dir(dir, copy.path());
@@ -151,8 +137,6 @@ fn pandect_reopens_an_incipit_graph_session_at_the_same_pin() {
         assert_eq!(title_of(reopened.graph(), a), "probe-title");
         drop(reopened);
 
-        // Positive control: the same reopen over a tampered journal line
-        // names a different digest.
         let forged = tamper(dir.path(), "probe-title", "forged-title");
         let forged = reopen(forged.path(), id).await;
         let forged_digest = live_digest(&forged);

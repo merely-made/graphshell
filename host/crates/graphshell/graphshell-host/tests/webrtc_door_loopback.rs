@@ -1,32 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The C2 receipt: a real WebRTC channel carries a real browser join.
-//!
-//! The module tests in `graphshell_host::webrtc_door` fabricate their DTLS
-//! fingerprints, because a pure test has no handshake to read one off. This
-//! one does not. Two str0m peers over a loopback UDP pair run a real ICE and
-//! DTLS handshake and open a real SCTP data channel; the link challenge binds
-//! [`Carrier::fingerprints`] — the certificates actually presented, not the
-//! SDP's claims — and every step after that crosses the channel as a frame:
-//! the two nonces, the host's signature over the transcript, the redemption
-//! proof, the minted delegation, the `SessionHello`, and the `SessionReply`.
-//!
-//! The offerer plays the browser. It is str0m rather than Chrome for the
-//! reason `webrtc-carrier`'s own loopback suite gives — this is as close as a
-//! test gets to "a headed browser opened it" without a browser — and it calls
-//! exactly the client-side functions a wasm build would: [`verify_host_challenge`],
-//! [`build_redemption_proof`], [`open_webrtc_session`]. Nothing here is a
-//! host-side shortcut wearing a client's name.
-//!
-//! What the test asserts, beyond "it connected": both ends derive the same
-//! shared link from their own view of the handshake, the admitted principal is
-//! the subject the browser generated locally, and the action is exactly
-//! `connect`.
-
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
@@ -60,8 +31,6 @@ const DELEGATION_NONCE: [u8; 32] = [4; 32];
 const SERVER_NONCE: [u8; 32] = [0x22; 32];
 const CLIENT_NONCE: [u8; 32] = [0x11; 32];
 
-/// Long enough that a slow machine is not the thing being measured, short
-/// enough that a genuinely stuck handshake fails rather than hangs.
 const HANDSHAKE_BUDGET: Duration = Duration::from_secs(20);
 const FRAME_BUDGET: Duration = Duration::from_secs(10);
 
@@ -96,10 +65,6 @@ fn carrier_config() -> CarrierConfig {
     }
 }
 
-/// A str0m offerer: bound socket, declared candidate, one data channel.
-///
-/// The browser's role, played by str0m through the crate's own re-export so
-/// the engine is the exact version the adapter compiled against.
 struct Offerer {
     rtc: Rtc,
     socket: UdpSocket,
@@ -149,7 +114,6 @@ impl Offerer {
     }
 }
 
-/// Runs one full handshake and returns both live carriers, `(host, browser)`.
 async fn connect(config: CarrierConfig) -> (Carrier, Carrier) {
     let mut offerer = Offerer::create(&config.channel_label).await;
 
@@ -201,8 +165,6 @@ async fn a_real_webrtc_channel_admits_an_invited_browser() {
     let host_provider = host_identity();
     let host_key = host_provider.master_public_key().to_bytes();
 
-    // The host mints one single-use invitation. What leaves is the fragment
-    // plus the descriptor's signature; what stays is the redemption state.
     let issue = issue_invite(
         &host_provider,
         &InviteTerms::projection(
@@ -218,9 +180,6 @@ async fn a_real_webrtc_channel_admits_an_invited_browser() {
     )
     .expect("issue the invitation");
 
-    // The URL the browser was handed, out of band. Round-tripped through the
-    // fragment text on purpose: this is the path a real join takes, so a
-    // change to the invite encoding fails this receipt too.
     let fragment = issue.descriptor.invite.to_fragment();
     let descriptor_signature = issue.descriptor.signature().to_vec();
     let descriptor_signer = issue.descriptor.signer.clone();
@@ -244,14 +203,12 @@ async fn a_real_webrtc_channel_admits_an_invited_browser() {
 
     let host_label = channel_label.clone();
     let host_side = async move {
-        // 1. nonces.
         host_carrier
             .send_frame(&SERVER_NONCE)
             .await
             .expect("the host writes its nonce");
         let client_nonce = as_32(&next_frame(&mut host_carrier).await);
 
-        // 2. the transcript, from the certificates this handshake presented.
         let challenge = LinkChallenge::new(
             PROJECTION_PROTOCOL,
             host_label.as_str(),
@@ -263,15 +220,12 @@ async fn a_real_webrtc_channel_admits_an_invited_browser() {
         )
         .expect("the host's link challenge");
 
-        // 3. the host authenticates itself, and only then does the browser
-        //    have any reason to send a secret over this channel.
         let signed = sign_challenge(&host_provider, &challenge).expect("the host signs");
         host_carrier
             .send_frame(&serde_json::to_vec(&signed).expect("encode the host signature"))
             .await
             .expect("the host writes its signature");
 
-        // 4. redemption: subject then proof, in one frame.
         let redemption_frame = next_frame(&mut host_carrier).await;
         assert_eq!(redemption_frame.len(), 96);
         let subject = as_32(&redemption_frame[..32]);
@@ -300,8 +254,6 @@ async fn a_real_webrtc_channel_admits_an_invited_browser() {
             .await
             .expect("the host writes the delegation");
 
-        // 5. the hello arrives as one frame, and admission is sans-I/O over
-        //    those bytes: the reply is written whichever way it goes.
         let hello = next_frame(&mut host_carrier).await;
         let (reply, outcome) = admit_webrtc_session(
             &policy(),
@@ -321,8 +273,6 @@ async fn a_real_webrtc_channel_admits_an_invited_browser() {
 
     let browser_label = channel_label.clone();
     let browser_side = async move {
-        // The browser reads its invitation out of the fragment and puts the
-        // signed descriptor back together.
         let invite = InviteV1::parse_fragment(&fragment).expect("the fragment parses");
         let descriptor =
             SignedInviteDescriptor::from_parts(invite, descriptor_signer, descriptor_signature);
@@ -331,12 +281,9 @@ async fn a_real_webrtc_channel_admits_an_invited_browser() {
             "the descriptor must verify against the key the invitation names"
         );
 
-        // The subject is generated here and stays here. `random()` in a real
-        // browser; a seed so a failure is reproducible.
         let ephemeral = InMemoryProvider::from_seed([2; 32]);
         let subject = ephemeral.master_public_key().to_bytes();
 
-        // 1. nonces.
         let server_nonce = as_32(&next_frame(&mut browser_carrier).await);
         browser_carrier
             .send_frame(&CLIENT_NONCE)
@@ -354,7 +301,6 @@ async fn a_real_webrtc_channel_admits_an_invited_browser() {
         )
         .expect("the browser's link challenge");
 
-        // 2. verify the host before trusting the channel with the secret.
         let signed = serde_json::from_slice(&next_frame(&mut browser_carrier).await)
             .expect("decode the host signature");
         assert!(
@@ -362,7 +308,6 @@ async fn a_real_webrtc_channel_admits_an_invited_browser() {
             "the browser must refuse a channel it cannot attribute to its host"
         );
 
-        // 3. prove the seed, bound to this transcript and this subject.
         let proof =
             build_redemption_proof(descriptor.invite.redemption_seed(), &challenge, &subject);
         let mut redemption_frame = Vec::with_capacity(96);
@@ -373,8 +318,6 @@ async fn a_real_webrtc_channel_admits_an_invited_browser() {
             .await
             .expect("the browser writes its redemption");
 
-        // 4. the delegation comes back, and the browser opens a session with
-        //    it over the link both ends derived.
         let minted: SignedDelegationCertificate =
             serde_json::from_slice(&next_frame(&mut browser_carrier).await)
                 .expect("decode the delegation");

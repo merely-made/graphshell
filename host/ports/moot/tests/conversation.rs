@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! CPU-only port receipt over two encrypted stores and actual Gemot authority.
-//! Operations cross the existing accept boundary; no transport is qualified.
 #![cfg(feature = "commons-chat")]
 
 use commons_spine::chat::{Channel, ChatEvent, ChatReplica, Message, chat_write_capability};
@@ -282,7 +274,6 @@ async fn current_revocation_and_expiry_withhold_content_without_erasing_stores_o
         .unwrap();
     assert_eq!(expired.withheld.authority, 2);
     assert_eq!(b.sync_store().operation_count().await.unwrap(), retained);
-    // A prepared intention or stale joined report cannot authorize a write.
     let submitted = pane.prepare_send().unwrap();
     assert_eq!(submitted.space, SPACE);
     assert_eq!(

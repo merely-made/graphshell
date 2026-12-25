@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The paired-device directory: where each paired device is now, read from the
-//! running resident over the owner-only application door (pairing plan D1,
-//! ruling 11).
-//!
-//! Read-only. The profile's settings file names the paired devices; the live
-//! transport says whether each is connected and on which path; the saved dial
-//! hint arrives decoded, so no reader parses an iroh ticket. Unpaired peers that
-//! discovery happens to see are not listed.
-
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -44,56 +29,36 @@ use transport::{PeerAddr, PeerPath};
 
 use crate::settings::{self as owner_settings, OwnerSettings, PairedDevice};
 
-/// The resident route the directory is served on.
 pub const DEVICE_DIRECTORY_ROUTE: &str = "device-directory-v1";
-/// The first-party label the directory's caller connects as. A label, not a
-/// credential: the door's owner-only endpoint is the boundary, and this route
-/// is granted to this label alone.
 pub const DEVICE_DIRECTORY_APP: &str = "djinn";
-/// What the card and `djinn-devices` say when, on the overlay, gossip has
-/// dropped a device that iroh still lists an active path to (rulings 39, 50).
 pub const NOT_CONNECTED_NO_NEIGHBOUR: &str =
     "not connected (no gossip neighbour; a path is still active)";
-/// The same off the overlay, where no connection to the device is open
-/// (ruling 50).
 pub const NOT_CONNECTED_NO_CONNECTION: &str =
     "not connected (no open connection; a path is still active)";
 const SESSION: &str = "djinn.device-directory/v1";
 const RESOURCE_LABEL: &str = "djinn.device-directory/v1";
 
-/// Every paired device of this profile, and where each is now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeviceDirectoryV1 {
     pub version: u8,
-    /// This device's own personal-graph node id.
     pub local_node: String,
     pub devices: Vec<PairedDeviceV1>,
 }
 
-/// One paired device, identified by its personal-graph node id (ruling 2).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PairedDeviceV1 {
     pub node_id: String,
     pub label: String,
-    /// The device's Personae root; `None` is a receive-only pairing.
     pub root: Option<String>,
     pub pairing_id: Option<String>,
     pub added_ms: u64,
-    /// This device is talking to it now: while on the graph's overlay, it is
-    /// a gossip neighbour there; otherwise a connection to it is open. `path`
-    /// is iroh's own view, so it can show none active, or one, either way.
     pub connected: bool,
-    /// Whether this device is on the graph's gossip overlay, so `connected`
-    /// is gossip's answer. Absent from older directories, which read false.
     #[serde(default)]
     pub on_overlay: bool,
-    /// The transport holds an address for it. Not a live link.
     pub reachable: bool,
-    /// Every address the transport holds for it, the live ones marked active.
     pub path: Vec<PathAddrV1>,
-    /// The last saved dial hint, decoded. `None` when none was saved.
     pub hint: Option<SavedHintV1>,
 }
 
@@ -105,7 +70,6 @@ pub enum AddrKindV1 {
     Other,
 }
 
-/// One address on a device's current path.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PathAddrV1 {
@@ -114,7 +78,6 @@ pub struct PathAddrV1 {
     pub active: bool,
 }
 
-/// One address a saved hint carries.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HintAddrV1 {
@@ -122,26 +85,21 @@ pub struct HintAddrV1 {
     pub addr: String,
 }
 
-/// A saved dial hint, decoded into its addresses and relay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SavedHintV1 {
     pub addrs: Vec<HintAddrV1>,
-    /// Why the stored hint could not be read; `addrs` is empty then.
     pub unreadable: Option<String>,
 }
 
 type DirectoryFuture = Pin<Box<dyn Future<Output = Result<DeviceDirectoryV1, String>> + Send>>;
 
-/// Where the directory's facts come from, read once per snapshot.
 #[derive(Clone)]
 pub struct DeviceDirectorySource {
     read: Arc<dyn Fn() -> DirectoryFuture + Send + Sync>,
 }
 
 impl DeviceDirectorySource {
-    /// The live resident: the settings file names the paired devices, the host
-    /// says where they are.
     pub fn live(host: Arc<PersonalSyncHost>, settings_file: PathBuf) -> Self {
         Self::from_fn(move || {
             let host = Arc::clone(&host);
@@ -150,7 +108,6 @@ impl DeviceDirectorySource {
         })
     }
 
-    /// A profile with personal sync off has no directory, and says so.
     pub fn sync_off() -> Self {
         Self::from_fn(|| {
             Box::pin(async {
@@ -162,7 +119,6 @@ impl DeviceDirectorySource {
         })
     }
 
-    /// Any reader, for receipts and other composers.
     pub fn from_fn(read: impl Fn() -> DirectoryFuture + Send + Sync + 'static) -> Self {
         Self {
             read: Arc::new(read),
@@ -205,8 +161,6 @@ async fn read_live(
     })
 }
 
-/// One device's entry from its pairing record, the transport's view of it
-/// (absent when the overlay does not list it), and its current paths.
 pub fn directory_entry(
     device: &PairedDevice,
     live: Option<&KnownPeer>,
@@ -275,14 +229,10 @@ fn addr_parts(addr: &PeerAddr) -> (AddrKindV1, String) {
     }
 }
 
-/// Serve the directory route to the applications whose grant names it: the
-/// resident's own command line. The resident and its refusal receipt both
-/// serve through here, so they cannot disagree.
 pub fn grant(grants: &AppRouteGrants, route: ResidentEndpointRoute) {
     grants.update(|routes| routes.serve(route));
 }
 
-/// Read the directory through an open route: snapshot, card, typed resource.
 pub async fn read_directory(
     client: &mut AppBrokerClient,
 ) -> Result<DeviceDirectoryV1, AppClientError> {
@@ -315,8 +265,6 @@ pub async fn read_directory(
     )?)
 }
 
-/// The route's endpoint. A snapshot reads the directory once and keeps its
-/// bytes, so the resources it names stay servable while paths move.
 pub struct DeviceDirectoryEndpoint {
     source: DeviceDirectorySource,
     current: Option<(Vec<u8>, Vec<u8>)>,
@@ -355,7 +303,6 @@ impl DeviceDirectoryEndpoint {
         }
     }
 
-    /// Read now, and keep the directory and card bytes for resource requests.
     fn refresh(&mut self) -> Result<Vec<u8>, String> {
         let source = self.source.clone();
         let directory = tokio::task::block_in_place(|| {
@@ -382,8 +329,6 @@ impl DeviceDirectoryEndpoint {
     }
 }
 
-/// Which rule let a device go while iroh still lists a path to it, in the
-/// words the card and `djinn-devices` both use (ruling 50).
 pub fn not_connected_path_active(device: &PairedDeviceV1) -> &'static str {
     if device.on_overlay {
         NOT_CONNECTED_NO_NEIGHBOUR
@@ -405,14 +350,9 @@ fn card_value(device: &PairedDeviceV1) -> CardValueV1 {
         } else {
             device.label.clone()
         },
-        // A paired device is listed before discovery finds it, so say which
-        // not-connected state this is, as `djinn-devices` does. iroh's path
-        // can disagree with gossip either way, so say that too.
         value: match (device.connected, device.reachable) {
             (true, _) if live.is_empty() => "connected, no active path right now".into(),
             (true, _) => format!("connected via {}", live.join(", ")),
-            // Not connected while iroh still lists a path, as for a minute or
-            // more after a peer dies.
             (false, _) if !live.is_empty() => not_connected_path_active(device).into(),
             (false, true) => "not connected (an address is known)".into(),
             (false, false) => "not connected (no address known)".into(),

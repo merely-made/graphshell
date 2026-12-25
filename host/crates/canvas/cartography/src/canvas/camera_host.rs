@@ -1,42 +1,16 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
+use super::{CameraView, Canvas, MAX_ZOOM, WHEEL_PAN_SCALE, ZOOM_STEP};
 
-//! The small surfaces a host implements to use the canvas's camera, command
-//! and face-alignment helpers without being a [`Canvas`].
-//!
-//! [`Canvas`] implements all three, so existing callers only change their call
-//! sites to nothing. Another host (a graph view that keeps its own camera)
-//! implements them over its own state, usually through a newtype, since a
-//! trait defined here cannot be implemented for a foreign camera type directly.
-//! The traits are portable: they use plain numbers and no runtime.
-
-use super::{CameraView, Canvas, MAX_ZOOM, MIN_ZOOM, WHEEL_PAN_SCALE, ZOOM_STEP};
-
-/// A face rectangle or a body rectangle in screen px: left, top, right, bottom.
 pub type ScreenRect = (f32, f32, f32, f32);
 
-/// A top-down camera a host owns: `screen = world * zoom + offset`.
 pub trait CameraHost {
-    /// The current camera.
     fn camera(&self) -> CameraView;
 
-    /// Place the camera. The host clamps the zoom to its own range.
     fn set_camera(&mut self, view: CameraView);
 
-    /// The smallest and largest zoom the host allows.
     fn zoom_range(&self) -> (f32, f32);
 
-    /// Stop (`false`) or resume (`true`) following a layout. A host that does
-    /// not follow one ignores it.
     fn set_view_follow(&mut self, _follow: bool) {}
 
-    /// Zoom about the screen point `at` by a wheel's signed distance in px:
-    /// positive enlarges. The canvas's per-notch factor applies, so a host
-    /// that takes this default zooms as the canvas does, and keeps the world
-    /// point under `at` where it was.
     fn wheel_zoom_px(&mut self, at: (f32, f32), delta_px: f32) {
         let factor = ZOOM_STEP.powf(delta_px / WHEEL_PAN_SCALE);
         let before = self.camera();
@@ -53,9 +27,6 @@ pub trait CameraHost {
         self.set_view_follow(false);
     }
 
-    /// Pan by one control or key step. The default moves the camera at once,
-    /// by the distance the canvas's glide would cover; the canvas itself
-    /// glides.
     fn pan_step(&mut self, dx: f32, dy: f32)
     where
         Self: Sized,
@@ -64,8 +35,6 @@ pub trait CameraHost {
     }
 }
 
-/// The framing and physics verbs [`super::controls::CanvasCommand`] can ask
-/// for. Each defaults to doing nothing, so a host offers the ones it has.
 pub trait FitHost: CameraHost {
     fn fit_to_content(&mut self) {}
     fn fit_visible(&mut self) {}
@@ -75,7 +44,6 @@ pub trait FitHost: CameraHost {
         false
     }
     fn set_physics_paused(&mut self, _paused: bool) {}
-    /// The graph grammar's seed and attention verbs (`attention.rs`).
     fn reset_to_seed(&mut self) {}
     fn set_seed(&mut self) {}
     fn restore_recipe_seed(&mut self) {}
@@ -86,13 +54,9 @@ pub trait FitHost: CameraHost {
     fn toggle_suggestions(&mut self) {}
 }
 
-/// What [`super::face_alignment::FaceAlignment`] measures: each node's face
-/// rectangle with its body rectangle when the body was found.
 pub trait FaceGeometry {
-    /// The camera zoom the rectangles are drawn at.
     fn zoom(&self) -> f32;
 
-    /// Every node that has a face: `(face, body)`.
     fn faces(&self) -> Vec<(ScreenRect, Option<ScreenRect>)>;
 }
 
@@ -106,15 +70,13 @@ impl CameraHost for Canvas {
     }
 
     fn zoom_range(&self) -> (f32, f32) {
-        (MIN_ZOOM, MAX_ZOOM)
+        (self.min_zoom(), MAX_ZOOM)
     }
 
     fn set_view_follow(&mut self, follow: bool) {
         Canvas::set_view_follow(self, follow);
     }
 
-    // The canvas zooms through its own wheel path (projection-aware), so its
-    // behavior does not depend on the default's arithmetic.
     fn wheel_zoom_px(&mut self, at: (f32, f32), delta_px: f32) {
         self.cursor_moved(at.0, at.1);
         self.set_ctrl(true);
@@ -122,7 +84,6 @@ impl CameraHost for Canvas {
         self.set_ctrl(false);
     }
 
-    // A pan impulse into the canvas's inertia.
     fn pan_step(&mut self, dx: f32, dy: f32) {
         self.wheel(dx, dy);
     }
@@ -208,12 +169,11 @@ impl FaceGeometry for Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::canvas::MIN_ZOOM;
     use crate::canvas::controls::CanvasCommand;
     use crate::canvas::face_alignment::FaceAlignment;
     use crate::canvas::gestures::{PAN_GLIDE, two_finger, wheel_zoom};
 
-    /// A host that is not a canvas: its own camera and a log of the verbs it
-    /// was asked for.
     #[derive(Default)]
     struct Plain {
         view: Option<CameraView>,

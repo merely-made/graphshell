@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Framing must change the camera alone, including scoped and folded views.
 use super::*;
 
 fn placed(points: &[(f32, f32)]) -> (Canvas, Vec<NodeKey>) {
@@ -279,4 +272,18 @@ fn small_graph_fit_magnifies_with_padding_and_preserves_source_geometry() {
     assert_eq!(positions,keys.iter().map(|key|canvas.view.position_of(*key)).collect::<Vec<_>>());
     assert!(canvas.fit_selection()==false);assert!(canvas.fit_visible());
     assert!(canvas.camera.zoom>1.0);
+}
+
+#[test]
+fn a_wide_map_fits_whole_and_the_wheel_stops_there() {
+    let (mut canvas, keys) = placed(&[(-50_000.0, 0.0), (50_000.0, 0.0)]);
+    assert!(canvas.fit_visible());
+    keys.iter().for_each(|key| inside(&canvas, *key));
+    let fitted = canvas.camera.zoom;
+    assert!(fitted < MIN_ZOOM);
+    canvas.zoom_at((400.0, 300.0), 0.5);
+    assert!((canvas.camera.zoom - fitted).abs() < 1e-6);
+    let (mut small, _) = placed(&[(-30.0, 0.0), (30.0, 0.0)]);
+    small.zoom_at((400.0, 300.0), 1e-6);
+    assert_eq!(small.camera.zoom, MIN_ZOOM);
 }

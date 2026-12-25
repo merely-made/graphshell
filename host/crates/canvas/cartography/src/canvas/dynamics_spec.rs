@@ -1,50 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The dynamics spec over the canvas: its catalog of presets (G4a) and the
-//! binding that makes a spec the canvas's record (G4b1).
-//!
-//! seiche holds the spec ([`seiche::spec`]); this module is its catalog of
-//! presets: a law preset is a [`PhysicsLaw`] id, an overlay preset a
-//! [`PhysicsOverlay`] id, the strings a saved scene already stores. A preset
-//! is built over two nodes on two sites joined by an edge, which is enough
-//! to read every law's declarations, Kinds' asymmetric matrix included
-//! (over one site its matrix is 1 × 1 and reads as symmetric). Density's
-//! word on overlays (F73) is the catalog's [`PhysicsLaw::admits`].
-//!
-//! **The binding** (G4b1; F146, F149, F156, F157). [`bind`] reads a spec
-//! into what the canvas runs: derive first, then each channel slot resolved
-//! host-side through [`Channel::parse`], family-checked, an id that does not
-//! parse or that its slot cannot read refused by slot and id. The slots are
-//! [`SLOTS`]: `kind` (Kinds' kinds), `groups` (Group pull's groups), `mass`
-//! (Orbit's and Density's masses, the hub overlays' weights) and `depth`
-//! (the Depth overlay). A grouping's partition and the target's role groups
-//! read a `groups.*` channel the canvas resolves to a kind source, so
-//! `groups.bridges` is refused there. The root runs as a law with overlays,
-//! a mix or a grouping with overlays, or a schedule of those (the shapes
-//! derive admits today).
-//!
-//! **Raw terms' inputs** (G2c; F155, F181). A raw term names its
-//! graph-derived inputs by slot ([`RawTerm::inputs`]); [`raw_input_channel`]
-//! checks each against what its slot may read, as the preset slots are
-//! checked, and [`Canvas::resolve_raw_input`] reads it from the registry.
-//! Running a raw term stays refused: [`bind`] still refuses a raw node.
-//!
-//! The canvas holds the spec as its record (`dynamics_record`,
-//! [`Canvas::dynamics_spec`]): the
-//! root and the channels are what it runs, a schedule as authored (F157, "the
-//! spec is a recipe"), with the seed, bars, realization and the target's
-//! arrangement carried from the spec it was given, and the target's roles
-//! read live. A spec opened and not edited since reads back as it was
-//! opened, so a re-save keeps it byte for byte.
-
 use std::collections::{BTreeMap, HashMap};
 
 use kernel::graph::NodeKey;
-/// The signatures a spec's bars name.
 pub use seiche::Observable;
 pub use seiche::spec::*;
 use seiche::{Admission, Force, Role};
@@ -58,11 +14,9 @@ use super::physics_catalog::{
 };
 use super::schedule::{PhysicsStage, StageStop};
 
-/// The canvas's catalog: its laws and overlays as presets.
 pub struct CanvasCatalog;
 
 impl CanvasCatalog {
-    /// Two nodes on two sites, one edge between them.
     fn nominal() -> LawInputs<'static> {
         let (a, b) = (NodeKey::new(0), NodeKey::new(1));
         let sites = HashMap::from([(a, "a.test".to_string()), (b, "b.test".to_string())]);
@@ -89,24 +43,16 @@ impl SpecCatalog for CanvasCatalog {
     }
 }
 
-/// `spec`'s derived fields over the canvas's catalog, or why it is refused.
 pub fn derive(spec: &DynamicsSpec) -> Result<Derived, SpecError> {
     spec.derive(&CanvasCatalog)
 }
 
-/// The slot Kinds reads its kinds through.
 pub const SLOT_KIND: &str = "kind";
-/// The slot Group pull reads its groups through.
 pub const SLOT_GROUPS: &str = "groups";
-/// The slot masses and hub weights read through.
 pub const SLOT_MASS: &str = "mass";
-/// The slot the Depth overlay reads depths through.
 pub const SLOT_DEPTH: &str = "depth";
-/// Every channel slot a preset reads.
 pub const SLOTS: [&str; 4] = [SLOT_KIND, SLOT_GROUPS, SLOT_MASS, SLOT_DEPTH];
 
-/// Why a spec does not bind: derive refused it, or a channel, a partition or
-/// a role group names what the canvas cannot read, or an item id is not one.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BindError {
     Refused(SpecError),
@@ -131,9 +77,6 @@ fn unbound(place: impl Into<String>, reason: impl Into<String>) -> BindError {
     }
 }
 
-/// Admit a value to an `f32` runtime field while leaving its authored `f64`
-/// in the spec record. A finite nonzero input that rounds all the way to zero
-/// is refused; representable subnormals and an explicit zero are accepted.
 fn runtime_f32(value: f64, place: &str) -> Result<f32, BindError> {
     let runtime = value as f32;
     if !value.is_finite() || !runtime.is_finite() || (value != 0.0 && runtime == 0.0) {
@@ -145,9 +88,6 @@ fn runtime_f32(value: f64, place: &str) -> Result<f32, BindError> {
     Ok(runtime)
 }
 
-/// Check the `f64` fields this canvas actually narrows. Run this before
-/// Seiche derive so even its non-finite refusals retain the authored field
-/// path, and from `bind_shape` for callers that already have a derived spec.
 fn validate_runtime_fields(spec: &DynamicsSpec) -> Result<(), BindError> {
     fn flat_node(node: &Node, place: &str) -> Result<(), BindError> {
         match node {
@@ -163,8 +103,6 @@ fn validate_runtime_fields(spec: &DynamicsSpec) -> Result<(), BindError> {
                     runtime_f32(*weight, &format!("{place}.outer.weight"))?;
                 }
             },
-            // Derive owns nested-schedule depth and shape admission. The
-            // numeric preflight deliberately does not recurse into them.
             Node::Schedule { .. } | Node::Preset { .. } | Node::Raw { .. } => {},
         }
         Ok(())
@@ -188,7 +126,6 @@ fn validate_runtime_fields(spec: &DynamicsSpec) -> Result<(), BindError> {
     Ok(())
 }
 
-/// The four sources a spec's slots resolve to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BoundSources {
     pub kind: PhysicsKindSource,
@@ -209,7 +146,6 @@ impl Default for BoundSources {
 }
 
 impl BoundSources {
-    /// Every slot written, so the channels say what each slot reads.
     pub fn channels(&self) -> BTreeMap<String, String> {
         [
             (SLOT_KIND, Channel::Kind(self.kind)),
@@ -223,8 +159,6 @@ impl BoundSources {
     }
 }
 
-/// Resolve a spec's channel slots (F149): a slot it leaves out reads the
-/// catalog's default.
 pub fn resolve_channels(channels: &BTreeMap<String, String>) -> Result<BoundSources, BindError> {
     let mut sources = BoundSources::default();
     for (slot, id) in channels {
@@ -248,14 +182,12 @@ pub fn resolve_channels(channels: &BTreeMap<String, String>) -> Result<BoundSour
     Ok(sources)
 }
 
-/// Raw terms' input slots (seiche's [`RawTerm::inputs`]).
 pub const RAW_SLOT_PAIRS: &str = "pairs";
 pub const RAW_SLOT_MASSES: &str = "masses";
 pub const RAW_SLOT_KINDS: &str = "kinds";
 pub const RAW_SLOT_GROUPS: &str = "groups";
 pub const RAW_SLOT_DEPTHS: &str = "depths";
 pub const RAW_SLOT_RADII: &str = "radii";
-/// Every slot a raw term's inputs name.
 pub const RAW_SLOTS: [&str; 6] = [
     RAW_SLOT_PAIRS,
     RAW_SLOT_MASSES,
@@ -265,13 +197,6 @@ pub const RAW_SLOTS: [&str; 6] = [
     RAW_SLOT_RADII,
 ];
 
-/// The channel a raw term's input slot names, checked against what the slot
-/// may read (F181, "Match the preset slots"): masses read `mass.*`, kinds
-/// `kind.*`, groups `groups.*` but not `groups.bridges`, depths `depth.*`,
-/// and pairs `distances.*` and `edges.*`, Stress's two inputs; no family
-/// carries radii. `None` for an optional slot left empty. A required slot
-/// left empty, an unknown id, or one the slot cannot read is refused at
-/// `{place}.{slot}`, naming the id.
 pub fn raw_input_channel(place: &str, input: &InputSlot<'_>) -> Result<Option<Channel>, BindError> {
     let here = format!("{place}.{}", input.slot);
     if !RAW_SLOTS.contains(&input.slot) {
@@ -309,10 +234,6 @@ pub fn raw_input_channel(place: &str, input: &InputSlot<'_>) -> Result<Option<Ch
 }
 
 impl Canvas {
-    /// A raw term's input slot resolved against the registry (G2c, F181):
-    /// the values of the channel it names, `None` for an optional slot left
-    /// empty, or the refusal [`raw_input_channel`] gives. Resolving only:
-    /// running a raw term stays refused (F155).
     pub fn resolve_raw_input(
         &mut self,
         place: &str,
@@ -322,8 +243,6 @@ impl Canvas {
     }
 }
 
-/// A `groups.*` channel the canvas resolves to a kind source: a grouping's
-/// partition or the target's role groups.
 fn groups_source(id: &str, place: &str) -> Result<PhysicsKindSource, BindError> {
     match Channel::parse(id) {
         Some(Channel::Groups(source)) => Ok(source),
@@ -335,26 +254,20 @@ fn groups_source(id: &str, place: &str) -> Result<PhysicsKindSource, BindError> 
     }
 }
 
-/// What the root runs.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BoundRoot {
-    /// A law with its overlays.
     Law {
         law: PhysicsLaw,
         overlays: Vec<PhysicsOverlay>,
     },
-    /// A mix or a grouping in the law slot, with overlays; `law` is the
-    /// first law it runs, what a law picker shows (F157).
     Composed {
         law: PhysicsLaw,
         composition: PhysicsComposition,
         overlays: Vec<PhysicsOverlay>,
     },
-    /// A schedule, run from its first stage.
     Schedule(Vec<PhysicsStage>),
 }
 
-/// The target as the canvas takes it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoundTarget {
     pub arrangement: String,
@@ -365,7 +278,6 @@ pub struct BoundTarget {
     pub items: Vec<(uuid::Uuid, Role)>,
 }
 
-/// A spec read into what the canvas runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bound {
     pub sources: BoundSources,
@@ -384,8 +296,6 @@ fn preset_law(node: &Node, place: &str) -> Result<(PhysicsLaw, f64), BindError> 
     }
 }
 
-/// A node's overlays as the canvas runs them, duplicates collapsed as
-/// [`Canvas::set_physics_overlays`] collapses them.
 fn bound_overlays(node: &Node, place: &str) -> Result<Vec<PhysicsOverlay>, BindError> {
     let mut out: Vec<PhysicsOverlay> = Vec::new();
     for (i, overlay) in node.overlays().iter().enumerate() {
@@ -402,7 +312,6 @@ fn bound_overlays(node: &Node, place: &str) -> Result<Vec<PhysicsOverlay>, BindE
     Ok(out)
 }
 
-/// A law and its overlays as a node.
 fn law_node(law: PhysicsLaw, overlays: &[PhysicsOverlay]) -> Node {
     let mut node = Node::preset(law.id());
     node.overlays_mut()
@@ -410,9 +319,6 @@ fn law_node(law: PhysicsLaw, overlays: &[PhysicsOverlay]) -> Node {
     node
 }
 
-/// What a canvas runs as a node: a law, or a composition, with overlays. A
-/// grouping on a partition the host handed in has no channel id, so it has
-/// no node (F157).
 pub fn running_node(
     law: PhysicsLaw,
     composition: Option<&PhysicsComposition>,
@@ -460,7 +366,6 @@ pub fn running_node(
     Ok(node)
 }
 
-/// A schedule as a node.
 pub fn schedule_node(stages: &[PhysicsStage]) -> Result<Node, String> {
     Ok(Node::Schedule {
         stages: stages

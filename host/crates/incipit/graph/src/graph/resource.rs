@@ -1,11 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Resource identity beneath browsing surfaces.
-
+use super::changes::Change;
 use super::{Graph, NodeKey};
 use crate::persistence::{PersistedEdge, PersistedResourceRecord};
 use mere::model::ResourceDelta;
@@ -15,36 +8,30 @@ pub use super::resource_pair_bounds::ResourceEdgesBoundError;
 pub(crate) use mere::model::resource::{ResourceNode, TAGGED_WITH_IRI};
 
 impl Graph {
-    /// Read a resource by its stable identity.
     pub fn resource(&self, id: Uuid) -> Option<&ResourceNode> {
         self.resources.resource(id)
     }
 
-    /// The resources currently held in this graph.
     pub fn resource_nodes(&self) -> impl Iterator<Item = &ResourceNode> {
         self.resources.resource_nodes()
     }
 
-    /// Resource edges with their resource endpoints. Surface indices never cross this seam.
     pub fn resource_edges(
         &self,
     ) -> impl Iterator<Item = (&ResourceNode, &ResourceNode, &super::EdgePayload)> {
         self.resources.resource_edges()
     }
 
-    /// Resource metadata, separate from surface metadata.
     pub fn resource_facets(&self) -> &periplus::FacetStore<Uuid> {
         self.resources.facets()
     }
 
-    /// The resource explicitly shown by a surface, when recorded.
     pub fn shown_resource_id(&self, surface: NodeKey) -> Option<Uuid> {
         self.shown_resources
             .get(&self.get_node(surface)?.id)
             .copied()
     }
 
-    /// Surface identities showing a resource, in stable order.
     pub fn surface_ids_showing_resource(&self, resource_id: Uuid) -> Vec<Uuid> {
         self.resource_surfaces
             .get(&resource_id)
@@ -64,15 +51,12 @@ impl Graph {
         self.write_resource_record(id, record).is_some()
     }
 
-    /// Write or remove a resource record through the engine store, returning
-    /// the delta it made for the caller to record (engine split D250).
     pub(crate) fn write_resource_record(
         &mut self,
         id: Uuid,
         record: Option<PersistedResourceRecord>,
     ) -> Option<ResourceDelta> {
         let Some(record) = record else {
-            // A binding still showing the resource is the join's to refuse.
             if self
                 .shown_resources
                 .values()
@@ -81,29 +65,29 @@ impl Graph {
                 return None;
             }
             let delta = self.resources.remove_record(id)?;
-            self.bump_revision();
+            self.structure_changed([]);
             return Some(delta);
         };
         let delta = self.resources.put_record(id, record)?;
-        self.bump_revision();
+        let shown = self.pages_showing(id).into_iter().map(Change::Page);
+        self.structure_changed(shown.collect::<Vec<_>>());
         Some(delta)
     }
 
-    /// Runtime receipt for completed new shown-Resource associations.
-    /// This advances on admission, including navigation to an already held Resource.
     pub fn appearance_admission_revision(&self) -> u64 {
         self.appearance_admission_revision
     }
 
     pub(crate) fn set_shown_resource(&mut self, surface: Uuid, resource: Option<Uuid>) -> bool {
-        if self.inner.key_of(&surface).is_none()
-            || resource.is_some_and(|id| self.resource(id).is_none())
+        let Some(page) = self.inner.key_of(&surface) else {
+            return false;
+        };
+        if resource.is_some_and(|id| self.resource(id).is_none())
+            || self.shown_resources.get(&surface).copied() == resource
         {
             return false;
         }
-        if self.shown_resources.get(&surface).copied() == resource {
-            return false;
-        }
+        let mut pairs = self.pairs_of(page);
         let previous = if let Some(resource) = resource {
             if !self.resource_surfaces.contains_key(&resource) {
                 let surfaces = std::collections::BTreeSet::from([surface]);
@@ -119,12 +103,13 @@ impl Graph {
         if let Some(previous) = previous {
             self.unlink_shown_surface(previous, surface);
         }
-        self.bump_revision();
+        pairs.extend(self.pairs_of(page));
+        let links = pairs.into_iter().map(|(a, b)| Change::Pair(a, b));
+        self.structure_changed(links.chain([Change::Page(page)]));
         true
     }
 
     pub(crate) fn unlink_shown_surface(&mut self, resource: Uuid, surface: Uuid) {
-        // Reads first: a persistent map copies its path on any write.
         let Some(surfaces) = self.resource_surfaces.get(&resource) else {
             return;
         };
@@ -155,8 +140,6 @@ impl Graph {
         self.write_resource_edges(from, to, edges).is_some()
     }
 
-    /// Replace a resource pair's edges through the engine store, returning the
-    /// delta it made for the caller to record (engine split D250).
     pub(crate) fn write_resource_edges(
         &mut self,
         from: Uuid,
@@ -190,7 +173,7 @@ impl Graph {
             .map(super::snapshot::payload_from_persisted)
             .collect();
         let delta = self.resources.replace_edges(from, to, payloads)?;
-        self.bump_revision();
+        self.links_changed(self.pairs_showing(from, to));
         Some(delta)
     }
 }

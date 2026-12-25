@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use std::future::Future;
 use std::pin::Pin;
@@ -11,7 +5,6 @@ use std::task::{Context, Poll};
 use tokio::io::{DuplexStream, WriteHalf};
 use tokio::time::{Duration, Instant, Sleep};
 
-// QUIC can deliver the refusal before the final send is acknowledged.
 struct DelayedFinish<'a> {
     inner: WriteHalf<DuplexStream>,
     ack: Pin<Box<Sleep>>,

@@ -1,22 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The projection guest's host (guest runtime plan, P7): the bindings and the
-//! `Host` impl over the fixture server that `app-host`'s test uses, with the
-//! WASI the guest's standard library reaches for supplied by `stubs`. It needs
-//! no `wasmtime-wasi`, so the same file builds natively and for
-//! `wasm32-unknown-unknown`; each crate includes it by path.
-
 use graphshell_endpoint::wit::bindings::{Handler, Session};
 use graphshell_endpoint::wit::testkit::{CALLS_BEFORE_REVOCATION, CountdownGate, FixtureEndpoint};
 use graphshell_endpoint::wit::{self, WitServer};
 use wasmtime::component::{Component, HasSelf, Linker, Resource, ResourceTable};
 use wasmtime::{Engine, Store};
 
-/// The host's record of one opened session: the server's handle.
 pub struct SessionRep(Session);
 
 wasmtime::component::bindgen!({
@@ -32,7 +19,6 @@ use mere::script::projection_session as ps;
 
 pub type Server = WitServer<FixtureEndpoint, CountdownGate>;
 
-/// The fixture server the native test serves the guest from.
 pub fn server() -> Server {
     WitServer::new(
         FixtureEndpoint::default(),
@@ -57,7 +43,6 @@ fn notice(n: wit::Notice) -> ps::Notice {
     }
 }
 
-/// The store data: the fixture server and the table of session handles.
 pub struct Host {
     pub table: ResourceTable,
     pub server: Server,
@@ -137,26 +122,20 @@ impl ps::HostSession for Host {
     }
 }
 
-/// What a projection run produced.
 pub struct Projection {
     pub transcript: Vec<(String, String)>,
-    /// Sessions the guest closed, and sessions left open, as the server counted them.
     pub closed_sessions: usize,
     pub open_sessions: usize,
-    /// What the guest wrote to its standard error (a panic message, say).
     pub stderr: String,
-    /// Each WASI function the guest called, with its count.
     pub wasi_calls: std::collections::BTreeMap<&'static str, u32>,
 }
 
-/// A guest linked and instantiated, not yet run: timing splits the two.
 pub struct Started {
     store: Store<Host>,
     guest: ProjectionConsumer,
     output: crate::stubs::StubOutput,
 }
 
-/// Links the guest to the fixture server and the WASI stubs and instantiates it.
 pub fn start(engine: &Engine, component: &Component) -> wasmtime::Result<Started> {
     let mut linker = Linker::new(engine);
     let output = crate::stubs::add_wasi_stubs(&mut linker)?;
@@ -177,7 +156,6 @@ pub fn start(engine: &Engine, component: &Component) -> wasmtime::Result<Started
 }
 
 impl Started {
-    /// Runs the guest's script once.
     pub fn run(mut self) -> wasmtime::Result<Projection> {
         let transcript = self.guest.call_run(&mut self.store)?;
         let host = self.store.data();

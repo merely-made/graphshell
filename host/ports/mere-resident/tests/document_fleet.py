@@ -1,7 +1,3 @@
-# Copyright 2026 Mark Alan Boykin
-# SPDX-License-Identifier: MPL-2.0
-"""Operate the two-machine Graphshell review fixture without sharing review records."""
-
 import argparse
 import json
 import os
@@ -14,6 +10,8 @@ import shutil
 import subprocess
 import threading
 from uuid import uuid4
+
+CLI_DESCRIPTION = """Operate the two-machine Graphshell review fixture without sharing review records."""
 
 TEST = "sync::document_review::tests::fleet::paired_review_physical_peer"
 PREFIX = "REVIEW-FLEET "
@@ -159,7 +157,6 @@ def run(args):
                        check=True, timeout=15)
 
 def collection(args):
-    """Send the browser's returned public rows, never through the SSH controller."""
     test = "sync::document_review::tests::fleet::collection::portable_collection_peer"
     flags = [test, "--ignored", "--exact", "--nocapture"]
     path = str(args.remote_scratch / ("public-" + uuid4().hex))
@@ -210,7 +207,7 @@ def collection(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("--host", required=True, help="known Linux SSH host")
     parser.add_argument("--scratch", type=Path, required=True, help="existing local test directory")
     parser.add_argument("--remote-scratch", type=PurePosixPath, required=True)

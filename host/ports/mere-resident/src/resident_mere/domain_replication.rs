@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::sync::{
     domain_graph::{CustodyWriter, GraphReplica},
@@ -11,8 +5,6 @@ use crate::sync::{
 };
 
 impl MereRoutes {
-    // Direct lower-level fixture for inspecting ciphertext arrival and racing writers.
-    // Production joins the store once through the admitted route's owner.
     #[cfg(test)]
     pub(crate) async fn replicate_domain(
         &self,
@@ -55,8 +47,6 @@ impl MereRoutes {
         if installed.vault.is_some() && installed.vault != record.vault {
             return Err("replication vault differs from the enrolled domain".into());
         }
-        // The network stores signed ciphertext under persona custody. It can
-        // catch up at cold start even before the independent custodian is available.
         let vault = record.vault.map(|id| {
             let routes = Arc::downgrade(&self.inner);
             let keys = keys.clone();
@@ -78,31 +68,37 @@ impl MereRoutes {
                 }
                 keys.with_domain_vault(id, &vault)?;
                 Ok(resolved
-                    .get_or_init(|| (vault.for_lane)(lane.clone()))
+                    .get_or_init(|| (vault.for_wire)(lane.clone()))
                     .clone())
             }) as crate::sync::personal_sync_host::domain_media::VaultProvider
         });
         let dir = catchment::mere_dir(&self.inner.shared_root, self.persona(), record.id);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let raw = RedbBackend::open(dir.join("causal.redb")).map_err(|e| e.to_string())?;
-        let persona = (keys.for_lane)(format!("mere.reservoir/{}/replication/v1", record.id));
+        let persona = (keys.for_wire)(format!("mere.reservoir/{}/replication/v1", record.id));
         let protection = DomainProtection {
             record: record.clone(),
             gate: custody.gate.clone(),
             persona: crate::sync::personal_sync_host::domain_media::WireCustody(persona.sealer),
             vault,
         };
+        let owner = installed.owner.as_ref().ok_or("no app here owns this domain")?;
+        let place = notochord::permits::Place::new(&[owner.as_str(), domain]);
+        let place = place.map_err(|fault| fault.to_string())?;
         GraphReplica::attach(
             custody.protect(raw),
             sync,
             Arc::new(CustodyWriter(identity)),
             protection,
+            place,
             installed.validator.clone(),
             installed
                 .admission
                 .as_ref()
                 .map(|build| build(self.inner.profile_lookup.clone())),
         )
+        .await?
+        .judged_by(installed.judge)
         .await
     }
 }

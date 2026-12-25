@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One receipt run: the machine lock, the walls before and after, the job
-//! that owns every spawned process, the record, and the receipt it writes.
-
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -27,11 +18,8 @@ use crate::resident::Resident;
 use crate::sys;
 use crate::walls::{self, WallSpec, Walls};
 
-/// Where raw records go: `<root>/<plan>/<run>/`. Outside the tree.
 pub const RECEIPTS_ROOT_ENV: &str = "DJINN_RECEIPTS_ROOT";
-/// Opt-in quiet-machine mode: wait up to this many seconds for no other build.
 pub const QUIET_ENV: &str = "DJINN_TESTKIT_QUIET";
-/// The machine-wide lock that serializes live receipts.
 pub const MACHINE_LOCK: &str = "djinn-testkit-live-receipts.lock";
 
 #[derive(Debug, thiserror::Error)]
@@ -48,14 +36,11 @@ pub enum HarnessError {
     Failed(String),
 }
 
-/// Compiled-in control switches: each makes the harness catch something.
 #[derive(Clone, Debug, Default)]
 pub struct Controls {
-    /// C1: feed the closing wall check a changed installed identity.
     pub perturb_installed_identity: bool,
 }
 
-/// What a run is and where it records.
 #[derive(Clone, Debug)]
 pub struct RunConfig {
     pub plan: String,
@@ -95,7 +80,6 @@ pub(crate) struct Record {
     failures: Vec<String>,
 }
 
-/// One spawned process: id, creation time, label.
 #[derive(Clone, Debug)]
 pub(crate) struct Spawned {
     pub pid: u32,
@@ -103,7 +87,6 @@ pub(crate) struct Spawned {
     pub label: String,
 }
 
-/// What a run shares with its residents.
 pub(crate) struct Shared {
     pub dir: PathBuf,
     pub token: String,
@@ -163,8 +146,6 @@ impl Shared {
     }
 }
 
-/// A live receipt run. Finish it to write the record; dropped unfinished (a
-/// panic), it still writes one, failed.
 pub struct Run {
     shared: Arc<Shared>,
     config: RunConfig,
@@ -181,8 +162,6 @@ pub struct Run {
 }
 
 impl Run {
-    /// Take the machine lock, sample load, capture the walls, open the run
-    /// directory and the job.
     pub fn begin(config: RunConfig) -> Result<Self, HarnessError> {
         if let Some(top) = git(&["rev-parse", "--show-toplevel"]) {
             let top = PathBuf::from(top);
@@ -263,7 +242,6 @@ impl Run {
         &self.shared.dir
     }
 
-    /// Short and unique to the run; every endpoint name carries it.
     pub fn token(&self) -> &str {
         &self.shared.token
     }
@@ -272,12 +250,10 @@ impl Run {
         &self.walls_before
     }
 
-    /// A resident under `<run>/<name>`, not yet started.
     pub fn resident(&self, name: &str) -> Resident {
         Resident::new(Arc::clone(&self.shared), name)
     }
 
-    /// Milliseconds since the run began.
     pub fn t_ms(&self) -> u64 {
         self.shared.t_ms()
     }
@@ -286,7 +262,6 @@ impl Run {
         self.shared.step(label, detail);
     }
 
-    /// Record an assertion; returns whether it passed.
     pub fn assertion(
         &self,
         name: &str,
@@ -304,7 +279,6 @@ impl Run {
         )
     }
 
-    /// Record an assertion and panic when it failed; the record survives.
     pub fn require(
         &self,
         name: &str,
@@ -319,7 +293,6 @@ impl Run {
         }
     }
 
-    /// Record a control: something that had to fail, and whether it did.
     pub fn control(&self, name: &str, expected_failure: &str, observed: &str, failed: bool) {
         let mut record = self.shared.record.lock().unwrap();
         if !failed {
@@ -335,12 +308,10 @@ impl Run {
         });
     }
 
-    /// Hash this file into the record at finish.
     pub fn evidence(&self, path: impl Into<PathBuf>) {
         self.shared.evidence(path.into());
     }
 
-    /// Write `value` as `<run>/evidence/<name>.json` and record it.
     pub fn write_evidence(&self, name: &str, value: &impl Serialize) -> PathBuf {
         let path = self.dir().join("evidence").join(format!("{name}.json"));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -349,8 +320,6 @@ impl Run {
         path
     }
 
-    /// Poll `probe` until it answers, recording the wait as a step; past
-    /// `patience` the failure is recorded and the test panics.
     pub fn wait_for<T>(
         &self,
         what: &str,
@@ -360,13 +329,11 @@ impl Run {
         wait_for(&self.shared, what, patience, probe)
     }
 
-    /// Write the record and return it; does not panic on failure.
     pub fn finish_record(mut self) -> Receipt {
         self.finished = true;
         self.write(None)
     }
 
-    /// Write the record, and panic when the run failed.
     pub fn finish(self) -> Receipt {
         let receipt = self.finish_record();
         assert!(
@@ -491,8 +458,6 @@ impl Run {
                 dir.join(RECEIPT_FILE).display()
             ));
             receipt.outcome.passed = false;
-            // Best effort: the receipt location may be unavailable, but a
-            // failed summary can still make the publication error visible.
             let _ = publish_summary(dir, &receipt);
         }
         println!(
@@ -518,8 +483,6 @@ impl Drop for Run {
             } else {
                 "the run was dropped without finish"
             };
-            // Drop can run while unwinding from a test panic. Finalization is
-            // best-effort here and must never trigger a second panic.
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 self.write(Some(why.into()));
             }))
@@ -578,7 +541,6 @@ mod tests {
     #[test]
     fn utc_stamps_are_civil_dates() {
         assert_eq!(super::utc_stamp(0), "19700101T000000Z");
-        // 2026-10-05 15:14:00 UTC
         assert_eq!(super::utc_stamp(1_791_213_240), "20261005T151400Z");
     }
 }

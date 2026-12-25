@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The blob door route: an admitted application's scoped leases on the
-//! resident's one blob store (cycle breaks P2a).
-//!
-//! The server side of `graphshell_door::blob_door`. The design, the grant and
-//! the revocation are in the domain contract's "The blob door route" section.
-//! In short: the application is named by the door's hello and bound by its
-//! owner grant for the route; a scope belongs to the first application that
-//! binds it (`ResidentBlobCustody::claim_scope`); every call behaves as the
-//! in-process call of the same name does, with one narrowing, that the door
-//! never retains a hash for serving unless the scope holds a lease on it.
-//!
-//! Revocation ([`BlobDoor::revoke`]) cuts live sessions and withdraws serving
-//! authority; leases and ownership stay, since custody data is never deleted.
-
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -53,7 +33,6 @@ use crate::resident_blobs::{LegacyBlobMigration, ResidentBlobCustody};
 const SESSION: &str = "mere.blob-custody/v1";
 const RESOURCE_LABEL: &str = "mere.blob-custody/v1";
 
-/// The route's door: the custody it lends and the applications it has cut off.
 #[derive(Clone)]
 pub struct BlobDoor {
     custody: ResidentBlobCustody,
@@ -68,8 +47,6 @@ impl BlobDoor {
         }
     }
 
-    /// Register the route in the app catalog. It is served to the declared
-    /// applications whose owner grant names `blob-custody-v1`.
     pub fn register(
         &self,
         catalog: &mut ResidentEndpointCatalog,
@@ -89,9 +66,6 @@ impl BlobDoor {
             .expect("the blob custody route is valid"))
     }
 
-    /// Cut `app` off: its live sessions refuse every call, and its serving
-    /// authority is withdrawn. Leases and scope ownership stay. Returns the
-    /// hashes unretained.
     pub async fn revoke(&self, app: &str) -> Result<usize, String> {
         self.revoked
             .lock()
@@ -100,8 +74,6 @@ impl BlobDoor {
         self.custody.withdraw_serving(app).await
     }
 
-    /// Let `app` open the route again. It re-binds its scopes, which rebuilds
-    /// serving custody from the durable leases.
     pub fn restore(&self, app: &str) {
         if let Ok(mut revoked) = self.revoked.lock() {
             revoked.remove(app);
@@ -124,8 +96,6 @@ struct Upload {
     bytes: Vec<u8>,
 }
 
-/// One open verified read: the store's `export_bao` for one request, read in
-/// order. Authorization is re-asked at every chunk.
 struct BaoCursor {
     scope: BlobScope,
     peer: [u8; 32],
@@ -143,8 +113,6 @@ struct BlobEndpoint {
     upload: Option<Upload>,
     streams: BTreeMap<[u8; 32], BaoCursor>,
     bao_serial: u64,
-    /// The card and ledger bytes of the last snapshot, so the resources it
-    /// names stay servable while calls move the ledger.
     current: Option<(Vec<u8>, Vec<u8>)>,
 }
 
@@ -205,7 +173,6 @@ impl BlobEndpoint {
         Ok(())
     }
 
-    /// The scope, if this application holds it.
     fn owned(&self, value: &str) -> Result<BlobScope, String> {
         let scope = scope_of(value)?;
         match self.door.custody.scope_owner(scope) {
@@ -286,8 +253,6 @@ impl BlobEndpoint {
                 if blake3::hash(&upload.bytes).as_bytes() != upload.hash.as_bytes() {
                     return Err("the staged bytes do not match the declared hash".into());
                 }
-                // Ownership is re-checked: the scope may have been reserved
-                // by the resident while the upload was staged.
                 if custody.scope_owner(upload.scope).as_deref() != Some(self.app.as_str()) {
                     return Err("the scope is no longer held by this application".into());
                 }
@@ -341,9 +306,6 @@ impl BlobEndpoint {
             BlobOp::Retain { scope, hash } => {
                 let scope = self.owned(&scope)?;
                 let hash = hash_of(&hash)?;
-                // The door never authorizes serving of a hash the scope holds
-                // no lease on: otherwise one application could ask to serve
-                // another's bytes by naming their hash.
                 let leased = run(blobs.leased_hashes(scope)).map_err(|error| error.to_string())?;
                 if !leased.contains(&hash) {
                     return Err("the scope holds no lease on that hash".into());
@@ -400,8 +362,6 @@ impl BlobEndpoint {
                         "at most {MAX_BAO_CURSORS} verified reads may be open: bao-close one first"
                     ));
                 }
-                // Leased in the scope, and retained for this reader: the
-                // two rules that decide serving.
                 let leased = run(blobs.leased_hashes(scope)).map_err(|error| error.to_string())?;
                 if !leased.contains(&hash) {
                     return Err("the scope holds no lease on that hash".into());
@@ -413,8 +373,6 @@ impl BlobEndpoint {
                     ranges.iter().map(|range| (range.start, range.end)).collect();
                 let chunks = intervals_to_chunk_ranges(&intervals)?;
                 let source = StoreBlobSource::new(&blobs, readers.clone());
-                // One counting pass fixes the stream's length, so the carrier's
-                // chunk assembly can run over it.
                 let total = run(async {
                     let mut counted = source.export_bao(scope, &peer, hash, chunks.clone()).await?;
                     let mut total = 0u64;
@@ -530,10 +488,6 @@ impl BlobEndpoint {
         })
     }
 
-    /// The next piece of an open verified read. The application must still be
-    /// live and the authorizer must still allow `(scope, peer, hash)`, so
-    /// revocation, an unretained hash and a removed reader all stop a stream
-    /// at its next chunk.
     fn bao_chunk(&mut self, request: ResourceChunkRequest) -> Result<ResourceChunkResponse, String> {
         let key = *request.resource.as_bytes();
         let readers = self.door.custody.authorizer();

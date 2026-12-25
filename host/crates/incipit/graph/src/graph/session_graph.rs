@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The kernel graph as the graph a session holds (engine split D241, D249,
-//! D251). Each method is the kernel call pandect made before the split, so a
-//! session over the kernel graph does exactly what it did.
-
 use mere::model::{Attributed, CoverageNote, ResourceStore};
 use mere::session::{OnRefusal, Recorder, ReplayRefused, SessionGraph};
 use periplus::FacetStore;
@@ -32,6 +22,12 @@ impl SessionGraph for Graph {
 
     fn to_snapshot(&self) -> GraphSnapshot {
         Graph::to_snapshot(self)
+    }
+
+    async fn snapshot_json(&self, rest: impl AsyncFn()) -> Result<Vec<u8>, String> {
+        self.snapshot_json_at(crate::time::unix_epoch_seconds(), &rest)
+            .await
+            .map_err(|error| error.to_string())
     }
 
     fn from_snapshot(snapshot: &GraphSnapshot, recorded: bool) -> Result<Self, String> {

@@ -1,22 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fleece's crawl seam over this crate's single-hop crawler transport.
-//!
-//! Fleece owns the generic gathering runtime; the transport is the host's. This
-//! adapter (moved from `mere-fleece`, now `mere-gather`, under the engine split plan, P1) lowers
-//! [`crate::crawler`] results onto Fleece's [`CrawlFetchError`] receipts.
-
 use gather::crawl::{CrawlFetchError, CrawlRequest};
 
 use crate::Fetched;
 
-/// Mere's concrete single-hop HTTP adapter for the supplied request seam. It
-/// reads within the response cap without ambient browser cookies, redirects or
-/// retries. Hosts with their own transports can supply their own adapter.
 pub async fn fetch_crawler_request(request: CrawlRequest) -> Result<Fetched, CrawlFetchError> {
     let result = crate::crawler::fetch_crawler_capped(&request.url, request.max_bytes).await;
     lower_crawler_result(result)

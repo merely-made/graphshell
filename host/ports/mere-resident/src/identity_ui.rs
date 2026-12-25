@@ -1,42 +1,21 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Platform dialogs implementing Dramatis's native identity callback.
-
-use std::path::PathBuf;
 use zeroize::Zeroizing;
 #[cfg(feature = "in-process-custody")]
 use castellan::custody::OsPresence;
-#[cfg(not(target_os = "linux"))]
-use light_file_dialog::dialog::InputBox;
-use light_file_dialog::dialog::{Dialog, DialogBackend};
+use light_file_dialog::dialog::{Dialog, DialogBackend, InputBox};
 use light_file_dialog::{MessageBoxButton, MessageBoxType};
 use dramatis_resident::native::NativeIdentityFailure;
 use dramatis_resident::identity_ui::NativeIdentityUi;
 
-const PICKER_START_ENV: &str = "GRAPHSHELL_NATIVE_PICKER_START";
-
 #[cfg(all(windows, feature = "in-process-custody"))]
 mod windows_presence;
+mod recovery_words;
 
-/// The longest confirmation a dialog shows whole; a longer one is refused,
-/// since its end, with the question, would be off the screen. 2,500 of the widest
-/// letters after 19 short lines just fit a 1280 by 800 desktop.
 const MAX_CONFIRMATION_CHARS: usize = 2000;
 const MAX_CONFIRMATION_LINES: usize = 20;
 
-/// `text` from outside Djinn as a confirmation shows it: on one line, with
-/// every character a dialog could drop, reorder or interpret named by its code.
-/// Quotes and backslashes are among them: dialog backends replace text holding
-/// one, or read it as an escape.
 pub(crate) fn shown(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        // `escape_debug` leaves exactly the printable characters as they are.
-        // These five look like a space, and U+2800 counts as printable.
         let blank = matches!(c, '\u{115f}' | '\u{1160}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}');
         if blank || matches!(c, '\'' | '"' | '`' | '\\' | '[') || c.escape_debug().len() != 1 {
             out.push_str(&format!("[U+{:04X}]", u32::from(c)));
@@ -47,9 +26,6 @@ pub(crate) fn shown(text: &str) -> String {
     out
 }
 
-/// [`shown`] for one name in a list: the characters Djinn's own wording sets
-/// names apart with are named too, and so is punctuation outside ASCII, which
-/// can look like them: a name cannot read as two, or as a note.
 pub(crate) fn shown_name(text: &str) -> String {
     let separates =
         |c: char| matches!(c, ' ' | ',' | '(' | ')') || !(c.is_ascii() || c.is_alphanumeric());
@@ -64,14 +40,10 @@ pub(crate) fn shown_name(text: &str) -> String {
     out
 }
 
-/// [`shown`] for a Windows path, with forward slashes: a Windows file name
-/// cannot hold one, so nothing is lost. Elsewhere a backslash is part of a name
-/// and [`shown`] codes it.
 pub(crate) fn shown_windows_path(path: &str) -> String {
     shown(&path.replace('\\', "/"))
 }
 
-/// The question put to the owner about a new application.
 pub(crate) fn application_message(app: &str, grant: &str) -> String {
     format!(
         "An application asks for access.\n\nName: {}\n\n{grant}\n\nAllow it? Djinn remembers the answer.",
@@ -79,45 +51,17 @@ pub(crate) fn application_message(app: &str, grant: &str) -> String {
     )
 }
 
-/// Whether a dialog shows `message` whole.
 pub(crate) fn fits(message: &str) -> bool {
     message.chars().count() <= MAX_CONFIRMATION_CHARS
         && message.lines().count() <= MAX_CONFIRMATION_LINES
 }
 
-/// [`shown`] for a field of unbounded length; a cut is said.
-fn shown_field(text: &str) -> String {
-    const LONGEST: usize = 256;
-    let cut: String = text.chars().take(LONGEST).collect();
-    match text.chars().count().saturating_sub(LONGEST) {
-        0 => shown(&cut),
-        more => format!("{} [cut: {more} more characters]", shown(&cut)),
-    }
-}
-
-/// Cross-platform system-dialog implementation used by the installed host.
-///
-/// `light-file-dialog` uses Win32 dialogs on Windows, AppleScript on macOS,
-/// and an available graphical dialog provider on Linux. Graphshell refuses
-/// its console fallback because stdout belongs exclusively to native
-/// messaging.
 #[derive(Clone, Debug, Default)]
 pub struct SystemNativeIdentityUi {
-    picker_start: Option<PathBuf>,
     prefer_passphrase: bool,
 }
 
 impl SystemNativeIdentityUi {
-    /// Override the initial picker location for an embedding host or receipt.
-    pub fn with_picker_start(path: PathBuf) -> Self {
-        Self {
-            picker_start: Some(path),
-            ..Self::default()
-        }
-    }
-
-    /// Choose the enrolled passphrase directly for native vault unlocks.
-    /// This changes prompt selection only; the storage still verifies the credential.
     pub fn with_passphrase_preference(mut self, prefer: bool) -> Self {
         self.prefer_passphrase = prefer;
         self
@@ -177,10 +121,6 @@ impl SystemNativeIdentityUi {
     }
 }
 
-// light-file-dialog 3.21.3's Unix input query delegates to its message-box
-// query, which can report dialog/whiptail as graphical. Its xmessage input
-// fallback also ignores password mode. Only admit providers with an actual
-// masked input implementation; an unknown provider must not collect a secret.
 fn masked_input_backend(backend: &DialogBackend) -> bool {
     backend.graphic
         && matches!(
@@ -189,9 +129,6 @@ fn masked_input_backend(backend: &DialogBackend) -> bool {
         )
 }
 
-// The library's Unix helpers return `echo 1$szAnswer` through a shell. That
-// changes spaces and expands globs in the secret. Invoke the selected masked
-// helper with separate arguments and read its exact output instead.
 #[cfg(target_os = "linux")]
 fn linux_password_input(
     backend: &str,
@@ -236,7 +173,6 @@ fn linux_password_answer(
         Some(1) => return Ok(None),
         _ => return Err(NativeIdentityFailure::UiUnavailable),
     }
-    // These single-line input helpers append one LF. Preserve every other byte.
     if bytes.last() == Some(&b'\n') {
         bytes.pop();
     }
@@ -248,7 +184,6 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
     fn confirm_application(&self, app: &str, grant: &str) -> Result<bool, NativeIdentityFailure> {
         self.confirmation("Djinn · New application", &application_message(app, grant))
     }
-    /// Windows Hello through personae's gate, which alone mints the proof.
     #[cfg(feature = "in-process-custody")]
     fn verify_presence(&self) -> Result<Option<OsPresence>, NativeIdentityFailure> {
         if self.prefer_passphrase {
@@ -273,6 +208,31 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
         }
     }
 
+    fn ask_persona_name(&self, message: &str) -> Result<Option<String>, NativeIdentityFailure> {
+        self.require_graphical_backend()?;
+        Ok(InputBox::new("Djinn · Persona", message).show())
+    }
+
+    fn show_recovery_words(&self, words: &[&str]) -> Result<bool, NativeIdentityFailure> {
+        let message = recovery_words::message(words);
+        #[cfg(windows)]
+        {
+            self.confirmation(recovery_words::TITLE, &message)
+        }
+        #[cfg(not(windows))]
+        {
+            self.require_graphical_backend()?;
+            recovery_words::show(&Self::dialog_backend().name, &message)
+        }
+    }
+
+    fn ask_recovery_words(
+        &self,
+        message: &str,
+    ) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
+        self.password_input(recovery_words::TITLE, message)
+    }
+
     fn prompt_vault_passphrase(&self) -> Result<Option<Zeroizing<String>>, NativeIdentityFailure> {
         self.ask_vault_passphrase("Enter the vault passphrase.")
     }
@@ -287,14 +247,13 @@ impl NativeIdentityUi for SystemNativeIdentityUi {
 
 #[cfg(test)]
 mod shown_tests {
-    use super::{shown, shown_field, shown_name, shown_windows_path};
+    use super::{shown, shown_name, shown_windows_path};
 
     #[test]
     fn printable_text_is_kept_and_everything_else_is_named() {
         assert_eq!(shown("mere/notes custody-v1 café …"), "mere/notes custody-v1 café …");
         assert_eq!(shown("'\"`\\["), "[U+0027][U+0022][U+0060][U+005C][U+005B]");
         assert_eq!(shown("a\n\r\t\0b"), "a[U+000A][U+000D][U+0009][U+0000]b");
-        // Right-to-left override, zero-width space, line separator, no-break space.
         assert_eq!(shown("\u{202e}\u{200b}\u{2028}\u{a0}"), "[U+202E][U+200B][U+2028][U+00A0]");
     }
 
@@ -317,15 +276,8 @@ mod shown_tests {
         );
         assert_eq!(shown("/opt/a\\b"), "/opt/a[U+005C]b");
     }
-
-    #[test]
-    fn a_cut_field_says_so() {
-        assert_eq!(shown_field(&"x".repeat(256)), "x".repeat(256));
-        assert!(shown_field(&"x".repeat(300)).ends_with("x [cut: 44 more characters]"));
-    }
 }
 
-/// Refusal implementation for hosts that deliberately expose no desktop UI.
 #[cfg(all(test, feature = "in-process-custody"))]
 mod tests {
     use super::*;

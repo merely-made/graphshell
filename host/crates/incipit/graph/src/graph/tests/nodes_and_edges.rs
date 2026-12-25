@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Node + edge CRUD, lifecycle, and iterator tests.
-
 use super::super::*;
 
 fn hyperlink() -> crate::graph::RelationClaim {
@@ -53,9 +45,6 @@ fn test_add_node() {
 
 #[test]
 fn node_namespace_id_is_deterministic_v5() {
-    // The deriver the ingest layer uses for cross-host identity: a URL maps to a
-    // stable name-based UUIDv5, and distinct URLs map to distinct ids. (Raw
-    // add_node keeps random ids; see test_duplicate_url_nodes_have_distinct_ids.)
     let a = Graph::node_namespace_id("https://example.com/x");
     let b = Graph::node_namespace_id("https://example.com/x");
     assert_eq!(a, b, "same URL yields the same id on any host");
@@ -113,11 +102,6 @@ fn test_get_node_mut() {
     assert_eq!(graph.node_is_pinned(key), Some(true));
 }
 
-// `test_projected_position_is_the_single_node_position` left with `Node.position`
-// (S2): position is no longer graph truth (not a node field, not in the
-// snapshot). The live position is seiche's; the durable one the cartography
-// sidecar's.
-
 #[test]
 fn test_assert_relation() {
     let mut graph = Graph::new();
@@ -126,7 +110,6 @@ fn test_assert_relation() {
 
     graph.assert_relation(node1, node2, hyperlink()).unwrap();
 
-    // Check adjacency via graph methods
     assert_eq!(graph.projected_relations_between(node1, node2).count(), 1);
     assert!(
         !graph.has_edge_between(node1, node2),
@@ -169,10 +152,8 @@ fn test_assert_multiple_relations() {
 
     assert_eq!(graph.resource_relations().count(), 3);
 
-    // Check node1 has 2 outgoing neighbors
     assert_eq!(graph.projected_outgoing_relations(node1).count(), 2);
 
-    // Check node3 has 2 incoming neighbors
     assert_eq!(graph.projected_incoming_relations(node3).count(), 2);
 }
 
@@ -321,7 +302,7 @@ fn test_remove_node() {
 
     assert!(graph.remove_node(n1));
     assert_eq!(graph.node_count(), 1);
-    assert_eq!(graph.edge_count(), 0); // edge auto-removed
+    assert_eq!(graph.edge_count(), 0);
     assert!(graph.get_node(n1).is_none());
     assert!(graph.get_node_by_url("https://a.com").is_none());
 
@@ -334,7 +315,6 @@ fn test_remove_node() {
         "removing a Surface leaves Resource content held"
     );
     assert_eq!(graph.resource_relations().count(), 1);
-    // n2 still exists
     assert!(graph.get_node(n2).is_some());
 }
 

@@ -1,15 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
 fn closed_link_hides_preserve_controller_rows_in_the_other_stratum() {
-    use crate::canvas::seiche_bridge::{
-        visible_relation_edges_with_link_hides, visible_relation_topology_with_link_hides,
+    use crate::canvas::hides::{
+        HideSets, link_key, stratum_of, visible_relation_pairs, visible_relations,
     };
     use scenograph::link::{LinkKey, LinkStratum};
     let (graph, [a, alias_a, b, alias_b, _]) = shown_content_graph();
@@ -18,35 +12,40 @@ fn closed_link_hides_preserve_controller_rows_in_the_other_stratum() {
         graph.get_node(a).unwrap().id.to_string(),
         graph.get_node(b).unwrap().id.to_string(),
     );
-    let all = visible_relation_edges_with_link_hides(&graph, &HashSet::new(), &HashSet::new());
+    let without = |links: &[LinkKey]| {
+        let hidden = HideSets {
+            links: links.iter().cloned().collect(),
+            ..Default::default()
+        };
+        visible_relation_pairs(&graph, hidden.hides())
+    };
+    let all = without(&[]);
     assert_eq!(all.len(), 13);
-    let topology =
-        visible_relation_topology_with_link_hides(&graph, &HashSet::new(), &HashSet::new());
-    assert_eq!(topology.len(), 13);
+    let rows = visible_relations(
+        &graph,
+        HideSets::default().hides(),
+        |key, (from, to), _| (link_key(&graph, stratum_of(key), from, to).unwrap(), from, to),
+    );
     assert_eq!(
-        topology.edge_topology().iter().copied().collect::<Vec<_>>(),
-        topology
-            .rows
+        all.iter()
+            .copied()
+            .collect::<seiche::EdgeTopology>()
             .iter()
-            .map(|row| (row.displayed_from, row.displayed_to))
+            .copied()
             .collect::<Vec<_>>(),
+        rows.iter().map(|row| (row.1, row.2)).collect::<Vec<_>>(),
         "counted controller input expands in the source reader's exact row order"
     );
-    let surface_rows: Vec<_> = topology
-        .rows
-        .iter()
-        .filter(|row| row.key == surface_key)
-        .collect();
+    let surface_rows: Vec<_> = rows.iter().filter(|row| row.0 == surface_key).collect();
     assert_eq!(surface_rows.len(), 1);
     assert_eq!(
-        (surface_rows[0].displayed_from, surface_rows[0].displayed_to),
+        (surface_rows[0].1, surface_rows[0].2),
         (a, b),
         "source identity and displayed alias endpoints remain distinct"
     );
 
-    let hidden_surface = HashSet::from([surface_key.clone()]);
     assert_eq!(
-        visible_relation_edges_with_link_hides(&graph, &HashSet::new(), &hidden_surface).len(),
+        without(&[surface_key]).len(),
         12,
         "hiding the Surface link removes its single surface source row"
     );
@@ -58,30 +57,25 @@ fn closed_link_hides_preserve_controller_rows_in_the_other_stratum() {
         resource_a.canonical_iri(),
         resource_b.canonical_iri(),
     );
-    let resource_rows: Vec<_> = topology
-        .rows
-        .iter()
-        .filter(|row| row.key == resource_key)
-        .collect();
+    let resource_rows: Vec<_> = rows.iter().filter(|row| row.0 == resource_key).collect();
     assert_eq!(resource_rows.len(), 12);
     assert!(
         resource_rows
             .iter()
-            .any(|row| { row.displayed_from == alias_a || row.displayed_to == alias_a })
+            .any(|row| row.1 == alias_a || row.2 == alias_a)
     );
     assert!(
         resource_rows
             .iter()
-            .any(|row| { row.displayed_from == alias_b || row.displayed_to == alias_b })
+            .any(|row| row.1 == alias_b || row.2 == alias_b)
     );
     assert!(
         resource_rows
             .iter()
-            .all(|row| row.key.stratum == LinkStratum::Resource)
+            .all(|row| row.0.stratum == LinkStratum::Resource)
     );
-    let hidden_resource = HashSet::from([resource_key]);
     assert_eq!(
-        visible_relation_edges_with_link_hides(&graph, &HashSet::new(), &hidden_resource).len(),
+        without(&[resource_key]).len(),
         1,
         "hiding the Resource link removes all aliases' resource rows but keeps Surface truth"
     );
@@ -102,7 +96,7 @@ fn link_appearances_keep_resource_identity_across_aliases_and_separate_two_strat
             (alias_b, Point2D::new(1000.0, 300.0)),
             (unbound, Point2D::new(500.0, 900.0)),
         ],
-        dedup_edges(&graph),
+        [],
         1.0,
     );
     let appearances =
@@ -191,7 +185,7 @@ fn content_projection_drives_all_shown_pairs_through_topology_draw_and_hit() {
         "unshown truth remains stored"
     );
     let rows: Vec<_> = graph.projected_relations().collect();
-    assert_eq!(rows.len(), 13); // 3 claims * 4 shown pairs + one surface claim
+    assert_eq!(rows.len(), 13);
     assert_eq!(
         rows.iter()
             .filter(|(key, _)| matches!(key, RelationKey::Resource(_)))
@@ -206,7 +200,7 @@ fn content_projection_drives_all_shown_pairs_through_topology_draw_and_hit() {
         rows.iter()
             .all(|(_, row)| row.from != unbound && row.to != unbound)
     );
-    let pairs = dedup_edges(&graph);
+    let pairs = joined(&graph);
     assert_eq!(pairs.len(), 4);
     for source in [a, alias_a] {
         for target in [b, alias_b] {

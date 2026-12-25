@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A mere's own route inside Djinn (reservoir plan V2, step 5).
-//!
-//! Each mere the reservoir holds is served on `mere/<domain>` (§7 items 20 and
-//! 30): registered when the lane opens and whenever a mere is ensured, and
-//! available by default to every application the owner admits. Recorded
-//! per-mere denials override this default, and `ambient/mere/<domain>` is a
-//! separate read-only route requiring per-application opt-in. An admitted
-//! session attaches to one of the mere's sessions, the live one changed last
-//! unless it asks for another (§7 item 24), and sees two projections: the
-//! mere's sessions, with the lifecycle as intents that name their session by
-//! id (§7 item 33) in `mere_overmap::wire`'s vocabulary (§7 item 37),
-//! and the attached session's graph, served through `MereHost` with its
-//! session item (§7 items 21, 22 and 31). Every application attached to one
-//! session shares one host, so each sees the others' edits, told by a
-//! revision bell. The application an edit comes through is the one the door
-//! admitted, never the client's claim.
-
 use incipit_session::IncipitSessions;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -75,29 +52,22 @@ use tokio::sync::{Mutex, OnceCell};
 #[path = "resident_mere_retained.rs"]
 mod retained;
 
-/// The test fixture: a live mere over a reservoir and one shared app door.
-/// Public behind `test-fixtures` for consumers that drive the route (cycle
-/// breaks P2 remainder, ruling 3).
 #[cfg(any(test, feature = "test-fixtures"))]
 #[path = "resident_mere_fixture.rs"]
 pub mod fixture;
 
-/// How often a granted client polls a mere's route for bells.
 pub const MERE_NOTICE_POLL: Duration = Duration::from_millis(50);
 
 const SESSIONS_EPOCH: SceneEpoch = SceneEpoch(1);
 
-/// The route a mere is served on (§7 item 30).
 pub fn mere_route_id(domain: &str) -> String {
     format!("mere/{domain}")
 }
 
-/// A separately opted-in, read-only ambient crossing of a mere.
 pub fn ambient_mere_route_id(domain: &str) -> String {
     format!("ambient/mere/{domain}")
 }
 
-/// Run `operation` to completion from the synchronous endpoint traits.
 fn run<T>(operation: impl std::future::Future<Output = T>) -> T {
     tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(operation))
 }
@@ -112,17 +82,17 @@ fn now_secs() -> u64 {
 fn install(registration: &DomainRegistration) -> Installed {
     Installed {
         causal_history: registration.causal_history(),
+        kept_log: matches!(registration.authority, crate::domain_registry::Authority::KeptLog),
         vault: registration.vault(),
         owner: Some(registration.owner.clone()),
         version: registration.version,
         kind: registration.authority.kind(),
         validator: registration.authority.validator(&registration.domain),
+        judge: registration.authority.judge(),
         admission: registration.authority.admission(),
     }
 }
 
-/// Serves each mere on its own route: shared by the lane, which serves the
-/// meres already there, and the reservoir route, which serves each new one.
 #[derive(Clone)]
 pub struct MereRoutes {
     inner: Arc<Routes>,
@@ -133,7 +103,6 @@ use crate::domain_registry::{
     RegisteredDomain, RegistryError, Unregistered,
 };
 
-/// What the boot owner reads from the persona's settings once per process.
 #[derive(Clone, Copy)]
 struct PersonaLaunch {
     launch: u64,
@@ -143,6 +112,7 @@ struct PersonaLaunch {
 mod causal_endpoint;
 mod domain_replication;
 mod domain_vaults;
+mod kept_log;
 
 struct Routes {
     domain_blobs: Option<crate::resident_blobs::ResidentBlobCustody>,
@@ -153,41 +123,32 @@ struct Routes {
     )>,
     causal_served: Mutex<BTreeMap<String, Arc<crate::sync::domain_graph::GraphReplica<Protected<RedbBackend>>>>>,
     review: OnceCell<Arc<crate::sync::document_review::PrivateReview>>,
+    history: OnceCell<Arc<crate::sync::document_history::PrivateHistory>>,
     configured_vaults: domain_vaults::ConfiguredVaults,
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
-    /// The wallet co-op's device keys live in (D94).
     coop_wallet: PathBuf,
     coop_relays: Vec<transport::RelayUrl>,
     shared_root: PathBuf,
     persona: PersonaId,
-    /// This process's launch of `persona` and its browsing idle gap, read
-    /// when the first mere is served and installed on every host the routes
-    /// open.
     launch: OnceCell<PersonaLaunch>,
     catalog: WeakAppEndpointCatalog,
     grants: AppRouteGrants,
-    /// The installed registrations: authority by domain (cycle breaks P1b).
     registered: BTreeMap<String, Installed>,
-    /// Domains refused unless registered, even when others are served generically.
     reserved: BTreeSet<String>,
     unregistered: Unregistered,
     handlers: HandlerRegistry,
     turnstone_view_handoff: bool,
     profile_lookup: Option<ProfileLookup>,
-    /// The dialable projection host's catalog, when one serves these routes
-    /// to remote peers (remote mere route admission note, §6).
     remote: Option<graphshell_host::projection_host::SharedCatalog>,
     served: Mutex<BTreeMap<String, Arc<MereShared>>>,
+    logs: Mutex<BTreeMap<String, Arc<kept_log::KeptLog>>>,
     access: Mutex<BTreeMap<(MereId, AppId), MereApplicationAccess>>,
     keys: std::sync::OnceLock<ReservoirCustody>,
     vaults: BTreeMap<uuid::Uuid, ReservoirCustody>,
-    /// How each mere's retained page text is sealed, and whether it may be
-    /// written now. Unconfigured by default: nothing is written in plaintext.
     retained: crate::retained_custody::RetainedSealing,
 }
 
 impl MereRoutes {
-    /// Select fresh causal stores for registered products. Their former journals stay on disk.
     pub fn with_causal_domains(mut self, domains: BTreeSet<String>) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("configure domains before serving")
@@ -213,9 +174,6 @@ impl MereRoutes {
         self
     }
 
-    /// Seal retained page text through `sealing` (the custodian's retained
-    /// payload lane) and pause keeping while it is locked or unavailable.
-    /// Composed before any route is served.
     pub fn with_retained_sealing(
         mut self,
         sealing: crate::retained_custody::RetainedSealing,
@@ -226,8 +184,6 @@ impl MereRoutes {
         self
     }
 
-    /// Supply the independent custody handle for a registered domain vault.
-    /// Opening a route still requires its persona and its catalog binding.
     pub fn with_domain_vault(
         mut self,
         id: uuid::Uuid,
@@ -244,11 +200,6 @@ impl MereRoutes {
         Ok(self)
     }
 
-    /// Install a domain registry before serving routes: each registration's
-    /// authority, the reserved domains and the policy for unregistered ones.
-    /// The same call serves the daemon and the embedded resident. A domain
-    /// already installed (by an earlier registry or `with_domain_validator`)
-    /// is refused as a duplicate.
     pub fn with_registry(mut self, registry: &DomainRegistry) -> Result<Self, RegistryError> {
         let inner = Arc::get_mut(&mut self.inner)
             .expect("set the registry before cloning or serving routes");
@@ -265,22 +216,16 @@ impl MereRoutes {
         Ok(self)
     }
 
-    /// Install Mere's own domains and every authority guest the owner approved for this
-    /// persona: [`DomainRegistry::resident_defaults`] over the guest store under this
-    /// routes' shared root. An application that brings its own domain brings its guest
-    /// through the owner's review (`authority_guest`); nothing here names an application.
     pub fn with_resident_defaults(self) -> Result<Self, RegistryError> {
         let store = crate::authority_guest::GuestStore::at(&self.inner.shared_root, self.persona());
         let registry = DomainRegistry::resident_defaults(self.persona(), &store)?;
         self.with_registry(&registry)
     }
 
-    /// The persona these routes serve.
     pub fn persona(&self) -> PersonaId {
         self.inner.persona
     }
 
-    /// The registered domains, as status shows them.
     pub fn registered_domains(&self) -> Vec<RegisteredDomain> {
         self.inner
             .registered
@@ -297,8 +242,6 @@ impl MereRoutes {
             .collect()
     }
 
-    /// Resolve newly introduced profile subjects through the actual owner vault.
-    /// Existing admitted references continue to replay after profile deletion.
     pub fn with_profile_subject_authority(
         mut self,
         host: Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
@@ -311,8 +254,6 @@ impl MereRoutes {
         self
     }
 
-    /// Routes for `persona`'s meres, registered in `catalog` and served as
-    /// each opens, to the applications whose owner grant names them.
     pub fn new(
         shared_root: PathBuf,
         persona: PersonaId,
@@ -326,6 +267,7 @@ impl MereRoutes {
                 domain_transport: None,
                 causal_served: Default::default(),
                 review: OnceCell::new(),
+                history: OnceCell::new(),
                 coop_custody: None,
                 coop_wallet: PathBuf::new(),
                 coop_relays: Vec::new(),
@@ -335,7 +277,6 @@ impl MereRoutes {
                 catalog: catalog.downgrade(),
                 grants,
                 registered: BTreeMap::new(),
-                // Product domains are refused until registered, with or without a registry.
                 reserved: BTreeSet::from([
                     "divination".to_string(),
                     personal_facts::DOMAIN.to_string(),
@@ -346,6 +287,7 @@ impl MereRoutes {
                 profile_lookup: None,
                 remote: None,
                 served: Mutex::new(BTreeMap::new()),
+                logs: Mutex::new(BTreeMap::new()),
                 access: Mutex::new(BTreeMap::new()),
                 keys: std::sync::OnceLock::new(),
                 vaults: BTreeMap::new(),
@@ -355,9 +297,6 @@ impl MereRoutes {
         }
     }
 
-    /// Install the owner's ordered address offers before serving routes.
-    /// Offers use the existing open-address contract; native dispatch belongs
-    /// to the application host and is not an executable command in the graph.
     pub fn with_handlers(mut self, handlers: HandlerRegistry) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("configure handlers before serving routes")
@@ -365,7 +304,6 @@ impl MereRoutes {
         self
     }
 
-    /// Enable the owner's local Graphshell-to-Turnstone view handoff.
     pub fn with_turnstone_view_handoff(mut self, enabled: bool) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("configure view handoff before serving routes")
@@ -373,9 +311,6 @@ impl MereRoutes {
         self
     }
 
-    /// Compose the resident's custodian for admitted local co-op commands.
-    /// An embedded mere without this authority serves no owner controls.
-    /// `data_root` is the wallet when the custody names none of its own.
     pub fn with_coop_custody(
         mut self,
         custody: Arc<dyn dramatis_resident::custody_host::ResidentCustody>,
@@ -387,7 +322,6 @@ impl MereRoutes {
         self
     }
 
-    /// Owner-selected reachability for co-op, composed before any routes open.
     pub fn with_coop_relays(mut self, relays: Vec<transport::RelayUrl>) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("compose co-op relays before serving")
@@ -395,8 +329,6 @@ impl MereRoutes {
         self
     }
 
-    /// Load the durable decisions before serving routes. This is mandatory
-    /// at resident composition, including an embedded resident.
     pub async fn load_access(&self, reservoir: &ResidentReservoir) -> Result<(), String> {
         if reservoir.persona() != self.inner.persona {
             return Err("mere routes and reservoir belong to different personas".into());
@@ -413,7 +345,7 @@ impl MereRoutes {
         }
         self.inner.keys.get_or_init(|| reservoir.custody().clone());
         drop(access);
-        if let Some((host, wallet)) = &self.inner.domain_transport {
+        if let Some((host, _)) = &self.inner.domain_transport {
             let start = self
                 .inner
                 .review
@@ -422,7 +354,6 @@ impl MereRoutes {
                     let review = crate::sync::document_review::PrivateReview::open(
                         &self.inner.shared_root,
                         host,
-                        wallet.clone(),
                         reservoir.custody(),
                     )
                     .await?;
@@ -433,16 +364,37 @@ impl MereRoutes {
             if let Err(reason) = start {
                 tracing::warn!(%reason, "private document review is unavailable");
             }
+            if let Err(reason) = self.serve_history(host, reservoir).await {
+                tracing::warn!(%reason, "document history sync is unavailable");
+            }
         }
         Ok(())
     }
 
-    /// Owner-side permission management for trusted resident configuration.
-    /// Ordinary admitted product endpoints never expose this capability. The
-    /// `via` label records provenance; it is not evidence of owner approval.
-    /// Commit first, then publish an atomic door update. A failed storage
-    /// write changes no grant; a restarted resident replays the committed
-    /// decisions before it opens any routes.
+    async fn serve_history(
+        &self,
+        host: &Arc<crate::sync::personal_sync_host::PersonalSyncHost>,
+        reservoir: &ResidentReservoir,
+    ) -> Result<(), String> {
+        self.inner
+            .history
+            .get_or_try_init(|| async {
+                let catalog = self.inner.catalog.upgrade().ok_or("resident catalog has closed")?;
+                let blobs = self.inner.domain_blobs.clone().ok_or("no private blob store")?;
+                let history = crate::sync::document_history::PrivateHistory::open(
+                    &self.inner.shared_root,
+                    host,
+                    reservoir.custody(),
+                    blobs,
+                )
+                .await?;
+                history.register(&catalog, self.inner.grants.clone()).await?;
+                Ok(history)
+            })
+            .await
+            .map(|_| ())
+    }
+
     pub async fn set_access(
         &self,
         reservoir: &ResidentReservoir,
@@ -497,11 +449,6 @@ impl MereRoutes {
         });
     }
 
-    /// Also register each mere's two routes in `catalog`, the dialable
-    /// projection host's (`crate::resident_projection`), as each is served.
-    /// The routes there are the same endpoints under the same owner
-    /// decisions; what a remote session may open is that host's admission.
-    /// Set before cloning or serving routes.
     pub fn with_remote_catalog(
         mut self,
         catalog: graphshell_host::projection_host::SharedCatalog,
@@ -512,8 +459,6 @@ impl MereRoutes {
         self
     }
 
-    /// Register product authority before serving routes. The callback is reused
-    /// for edits, archive save/open/compose and loaded sessions.
     pub fn with_domain_validator(
         mut self,
         domain: impl Into<String>,
@@ -526,20 +471,19 @@ impl MereRoutes {
                 domain.into(),
                 Installed {
                     causal_history: false,
+                    kept_log: false,
                 vault: None,
                     owner: None,
                     version: "",
                     kind: "graph",
                     validator,
+                    judge: None,
                     admission: None,
                 },
             );
         self
     }
 
-    /// The persona's launch number for this process and its browsing idle
-    /// gap: counted and read in the persona's settings once, on first use, and
-    /// held for every mere served.
     async fn launch(&self) -> Result<PersonaLaunch, String> {
         let launch = self.inner.launch.get_or_try_init(|| async {
             let root = DirectoryBackend::open(&self.inner.shared_root)
@@ -558,8 +502,6 @@ impl MereRoutes {
         launch.await.copied()
     }
 
-    /// Serve `mere` on `mere/<domain>`: open its store, register its route and
-    /// grant it, unless it is served already.
     pub async fn serve(&self, mere: &MereRecord) -> Result<ResidentEndpointRoute, String> {
         let keys = self.inner.keys.get()
             .ok_or("load reservoir access decisions before serving mere routes")?;
@@ -569,10 +511,6 @@ impl MereRoutes {
             return Err("mere does not belong to this reservoir persona/domain".into());
         }
         let domain = mere.domain.to_string();
-        // Product records must never be writable under generic graph authority:
-        // a reserved domain, or any domain under strict M2, is refused unless a
-        // registration installed its authority. Daemon and embedded
-        // composition read the same registry.
         let installed = self.inner.registered.get(&domain);
         if installed.is_none()
             && (self.inner.reserved.contains(&domain)
@@ -584,8 +522,11 @@ impl MereRoutes {
             }
             .to_string());
         }
-        if self.uses_causal_store(mere)? {
-            return self.serve_causal(mere, keys).await;
+        if let Some(Installed { kept_log: true, owner: Some(owner), .. }) = installed {
+            return self.serve_log(mere, keys, owner.clone()).await;
+        }
+        if let causal_endpoint::Store::Synced(carried) = self.store_for(mere, keys).await? {
+            return self.serve_causal(mere, keys, carried).await;
         }
         let enrollment = self.domain_vault(&domain, mere.vault)?;
         let mut retained = self.inner.retained.clone();
@@ -688,8 +629,6 @@ impl MereRoutes {
     }
 }
 
-/// Register `shared`'s explicit and ambient routes in `catalog`, each opening
-/// an [`AccessEndpoint`] that rechecks `grants`.
 fn register_mere_routes(
     catalog: &mut graphshell_host::endpoint_catalog::ResidentEndpointCatalog,
     route: &ResidentEndpointRoute,
@@ -732,9 +671,6 @@ fn register_mere_routes(
     )
 }
 
-/// Recheck live owner policy before factory construction and on every read
-/// or write. Existing sessions cannot keep reading after a denial or ambient
-/// opt-out. Ambient routes offer graph reads only and accept no intents.
 struct AccessEndpoint {
     endpoint: MereEndpoint,
     grants: AppRouteGrants,
@@ -742,9 +678,6 @@ struct AccessEndpoint {
     ambient: bool,
     ambient_resources: BTreeMap<ContentHash, Vec<u8>>,
     ambient_disclosed: BTreeSet<ContentHash>,
-    /// Whether this connection may read and keep retained page text: an
-    /// explicit local application route only. Ambient crossings and the
-    /// dialable remote catalog never see it.
     retained_ok: bool,
 }
 
@@ -764,8 +697,6 @@ impl AccessEndpoint {
             AppId::new(app),
             AppRouteId::new(route).map_err(|error| error.to_string())?,
         );
-        // The door admitted the connection, declaration included; this
-        // rechecks only live owner policy.
         grants
             .current()
             .permits(&request.app, &request.route)
@@ -844,8 +775,6 @@ impl ProjectionSource for AccessEndpoint {
                     if let Ok(mut card) = serde_json::from_slice::<PortableCardV1>(&response.bytes)
                     {
                         if session_key.as_ref() == Some(key) {
-                            // An ambient graph card is not authority to read the
-                            // complete facet-bearing domain graph.
                             card.media.clear();
                             let bytes = serde_json::to_vec(&card).map_err(|e| e.to_string())?;
                             offer.resource = ContentHash::of(&bytes);
@@ -950,8 +879,6 @@ impl ResumableProjectionSource for AccessEndpoint {
             .find(|offer| offer.request.session == request.session)
             .ok_or("resume names a projection not disclosed by this admitted route")?
             .request;
-        // Current only for the acknowledged engine revision too; every gap
-        // is a fresh keyframe, nothing retained (engine split D206).
         Ok(chirograph::keyframe_reply(
             &request,
             self.snapshot(projection)?,
@@ -970,14 +897,11 @@ mod notes;
 
 type SharedHost = Arc<Mutex<MereHost<Protected<DirectoryBackend>>>>;
 
-/// One mere's store, and the host of each of its sessions an application has
-/// attached to.
 struct MereShared {
     coop_custody: Option<Arc<dyn dramatis_resident::custody_host::ResidentCustody>>,
     coop_wallet: PathBuf,
     handlers: HandlerRegistry,
     turnstone_view_handoff: bool,
-    /// Device attention is stored by root graph, which sessions may share.
     attention_write: Mutex<()>,
     coop_relays: Vec<transport::RelayUrl>,
     domain: String,
@@ -987,40 +911,28 @@ struct MereShared {
     archive: Protected<RedbBackend>,
     custody: Arc<dyn catchment::StoreCustody>,
     persona: PersonaId,
-    /// The launch every host of this mere stamps on the nodes it navigates.
     launch: u64,
-    /// The persona's browsing idle gap every host of this mere installs.
     browsing_idle_gap_ms: u64,
     hosts: Mutex<HashMap<SessionId, SharedHost>>,
     coop: coop::Activities,
-    /// The sessions projection's revision: it moves with every lifecycle step.
     lifecycle: AtomicU64,
-    /// The sessions each codicil was saved from, by codicil id. A codicil
-    /// is immutable, so each is read once.
     codicil_sessions: Mutex<HashMap<String, Vec<SessionId>>>,
-    /// Merges waiting for a choice on each conflict, by source session.
     pending_merges: Mutex<BTreeMap<uuid::Uuid, HeldMerge>>,
     shared_root: PathBuf,
     mere: MereId,
-    /// The reservoir-owned retained page-text store, opened on first use so a
-    /// mere that never keeps page text never creates one.
     retained: OnceCell<Result<pandect::RetainedText<pandect::SealedValues<RedbBackend>>, String>>,
     retained_write: Mutex<()>,
     retained_sealing: crate::retained_custody::RetainedSealing,
 }
 
 impl MereShared {
-    /// Whether this mere is under product authority: a registered domain, or
-    /// one given a validator directly. Its writes must be complete journaled
-    /// candidates, so node-targeted actions, presentation actions and notes
-    /// are refused (domain adoption plan M2).
     fn domain_bound(&self) -> bool {
         self.validator.is_some()
     }
 
     fn validate(&self, graph: &crate::GraphCandidate) -> Result<(), String> {
         if let Some(validator) = &self.validator {
-            validator(graph)?;
+            validator(None, graph)?;
         }
         Ok(())
     }
@@ -1041,8 +953,6 @@ impl MereShared {
         self.lifecycle.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// The sessions the codicil `id` was saved from, read once. A codicil
-    /// this resident cannot read names none.
     async fn codicil_sessions(&self, store: &mut Protected<RedbBackend>, id: &str) -> Vec<SessionId> {
         if let Some(sessions) = self.codicil_sessions.lock().await.get(id) {
             return sessions.clone();
@@ -1069,8 +979,6 @@ impl MereShared {
         sessions
     }
 
-    /// The one host of session `id`, opened once and shared by every
-    /// application attached to it.
     async fn host(&self, id: SessionId) -> Result<SharedHost, String> {
         let mut hosts = self.hosts.lock().await;
         if let Some(host) = hosts.get(&id) {
@@ -1107,7 +1015,6 @@ impl MereShared {
         Ok(host)
     }
 
-    /// The live session changed last, minting one when there is none.
     async fn latest(&self, app: &str) -> Result<SessionId, String> {
         let sessions = self.sessions();
         if let Some(latest) = sessions
@@ -1126,8 +1033,6 @@ impl MereShared {
     }
 }
 
-/// A merge waiting for a choice on each conflict, with what an earlier plan
-/// of it left: the choices carried over and those dropped, and why.
 #[derive(Clone)]
 struct HeldMerge {
     plan: crate::PendingMerge,
@@ -1145,22 +1050,16 @@ impl HeldMerge {
     }
 }
 
-/// A card of the sessions projection and what it is served as.
 #[derive(Clone)]
 struct SessionsCard {
     source: String,
     label: String,
     bytes: Vec<u8>,
     actions: Vec<AdvertisedAction>,
-    /// The scene source kind, when not the projection's own.
     kind: Option<&'static str>,
-    /// Media the card names, served beside it.
     media: Vec<Vec<u8>>,
 }
 
-/// The session a branch or picked-off part merges into: a branch's parent,
-/// or the session its parent was merged into; a part's source. `None` for a
-/// fork, a minted session or one already merged.
 fn merge_target(
     manifests: &[GraphSessionManifest],
     manifest: &GraphSessionManifest,
@@ -1204,7 +1103,6 @@ fn lifecycle_action(intent: &str, label: &str, explanation: &str) -> AdvertisedA
     }
 }
 
-/// A projection of one card per item, in order, at `epoch` and `revision`.
 fn card_projection(
     cards: &[SessionsCard],
     session: ProjectionSession,
@@ -1267,7 +1165,6 @@ fn card_projection(
 #[path = "resident_mere_history.rs"]
 mod history;
 
-/// One admitted application's view of one mere.
 struct MereEndpoint {
     shared: Arc<MereShared>,
     app: String,
@@ -1276,17 +1173,11 @@ struct MereEndpoint {
     handoff: bool,
     handoff_checked: Option<SessionId>,
     history: history::GraphHistory,
-    /// The graph epoch and revision this connection last saw or was told of.
     seen_graph: (SceneEpoch, Revision),
-    /// The sessions revision this connection last saw or was told of.
     seen_sessions: u64,
     seen_archive: u64,
-    /// The notes projection's epoch and revision this connection last saw.
     seen_notes: (SceneEpoch, Revision),
-    /// The text this connection's notes projection is filtered by.
     notes_query: String,
-    /// How many searches this connection has set; the notes revision moves
-    /// with each.
     notes_searches: u64,
 }
 
@@ -1352,7 +1243,6 @@ impl MereEndpoint {
         Revision(self.shared.lifecycle.load(Ordering::SeqCst))
     }
 
-    /// The mere's card first, then one card per session, oldest first.
     fn session_cards(&self) -> Result<Vec<SessionsCard>, String> {
         let manifests: Vec<GraphSessionManifest> =
             run(self.shared.sessions().list()).map_err(|error| error.to_string())?;
@@ -1420,7 +1310,6 @@ impl MereEndpoint {
                 media: Vec::new(),
             });
         }
-        // Each pending merge, its conflicts disclosed as the card's media.
         let name = |id: SessionId| {
             manifests
                 .iter()
@@ -1484,10 +1373,6 @@ impl MereEndpoint {
         Ok(cards)
     }
 
-    /// The steps a session's card offers as the session stands now: attach
-    /// unless this connection holds it, fork, branch, merge into its source
-    /// for a branch or picked-off part with no merge pending, and trash or
-    /// restore.
     fn session_actions(
         &self,
         manifests: &[GraphSessionManifest],
@@ -1591,8 +1476,6 @@ impl MereEndpoint {
             }];
             for manifest in manifests {
                 let id = manifest.id.to_string();
-                // Each session the codicil was saved from, so a view can put
-                // the codicil on its session.
                 let saved_from = shared
                     .codicil_sessions(&mut store, &id)
                     .await
@@ -1735,8 +1618,6 @@ impl MereEndpoint {
     }
 
     fn invoke_sessions(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
-        // A step names its session by id, so it is taken at any revision of
-        // the list (§7 item 33), though not across an epoch.
         if intent.observed_epoch != SESSIONS_EPOCH {
             return Ok(IntentResult::stale(
                 SESSIONS_EPOCH,
@@ -1776,8 +1657,6 @@ impl MereEndpoint {
                 reason: format!("unknown sessions schema {:?}", payload.schema),
             });
         }
-        // The named session must be the mere's, and its card must offer the
-        // step as the session stands now, whatever the list showed.
         let mut merge_into = None;
         let target = if names_session {
             let Some(id) = payload.session else {
@@ -1901,8 +1780,6 @@ impl MereEndpoint {
             Ok(Some((id, host))) => {
                 self.attached = id;
                 self.host = host;
-                // The attached session's graph is new to this connection; the
-                // others' views of the sessions did not move.
                 self.seen_graph = (SceneEpoch(0), Revision(0));
                 Ok(IntentResult::Accepted)
             },
@@ -1911,7 +1788,6 @@ impl MereEndpoint {
         }
     }
 
-    /// Apply or cancel a pending merge, named by its source session.
     fn invoke_merge(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
         let payload: MergeResolutionV1 = match chirograph::wire::decode(&intent.payload) {
             Ok(payload) => payload,
@@ -1966,7 +1842,6 @@ impl MereEndpoint {
                 return Ok(());
             };
             shared.moved();
-            // A missing choice leaves the merge pending as it was.
             if matches!(
                 error,
                 MereHostError::Session(pandect::SessionError::Unresolved(_))
@@ -1978,9 +1853,6 @@ impl MereEndpoint {
                     .insert(*plan.source().as_uuid(), held);
                 return Err(error.to_string());
             }
-            // Anything else (a session moved, a value given by hand that does
-            // not fit): plan the merge again and carry over the choices that
-            // still apply, naming the ones dropped.
             let again = target
                 .plan_merge(&sessions, &source)
                 .await
@@ -2014,9 +1886,6 @@ impl MereEndpoint {
         })
     }
 
-    /// Keep this device's attention for one of the application's views. It
-    /// writes no journal or view entry, so a read-only archive takes it
-    /// without forking (engine split D133, contract C7).
     fn invoke_attention(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
         let host = Arc::clone(&self.host);
         let app = self.app.clone();
@@ -2065,8 +1934,6 @@ impl MereEndpoint {
                 reason: "domain writes require a complete journaled session candidate".into(),
             });
         }
-        // Stage the first edit and its fork together. A refused candidate leaves
-        // the thaw, session set and store byte-for-byte unchanged.
         let read_only = run(async {
             self.host
                 .lock()
@@ -2193,7 +2060,6 @@ impl MereEndpoint {
                 );
             }
             let (epoch, revision) = (host.projection_epoch(), host.projection_revision());
-            // By id at any revision (§7 item 32), but not across an epoch.
             if intent.observed_epoch != epoch {
                 let stale = IntentResult::stale(epoch, revision);
                 return (Ok(stale), None);
@@ -2223,8 +2089,6 @@ impl MereEndpoint {
                             let step = host
                                 .transact_history(&app, intent.intent == session_item::REDO_INTENT)
                                 .await;
-                            // Undoing a merge frees its source; redoing marks
-                            // it again. A host holding it reads the mark anew.
                             if step.as_ref().is_ok_and(Option::is_some)
                                 && let Some(source) = host.graph_session().merge_stepped()
                             {
@@ -2264,7 +2128,6 @@ impl MereEndpoint {
             };
             (result, seen)
         });
-        // An application is not rung for its own change, in either projection.
         if let Some(seen) = seen {
             self.seen_graph = seen;
             self.seen_notes = self.notes_position(seen);
@@ -2502,7 +2365,6 @@ mod tests {
     use super::fixture::*;
     use super::*;
 
-    /// A request from `app` for `route`, carrying a mere client's declaration.
     fn declared(app: &str, route: &str) -> AppRequest {
         let mut request = AppRequest::new(AppId::new(app), AppRouteId::new(route).unwrap());
         request.declaration = Some(mere_client());
@@ -2775,7 +2637,6 @@ mod tests {
         assert_eq!(material.graph.edges.len(), 1);
         assert_eq!(graph(&mut live).scene, second.scene);
 
-        // A second connection continues to write to the same owner while pinned.
         assert_eq!(
             live.invoke(apply(
                 &second,
@@ -2878,11 +2739,6 @@ mod tests {
         );
     }
 
-    /// A reviewed guest decides a route's edits exactly as a linked validator does: the
-    /// whole candidate is encoded, the guest refuses it, and nothing changes.
-    /// A route payload is canonical CBOR only (engine split D230, D231): the
-    /// same edit as JSON, or with a non-canonical map head, is refused, and
-    /// the canonical one, sent last, lands.
     #[tokio::test(flavor = "multi_thread")]
     async fn a_route_payload_is_read_only_as_canonical_cbor() {
         let fixture = fixture(0x6331, "cbor-only").await;
@@ -2912,8 +2768,8 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../crates/script/authority-host/guest/target/wasm32-wasip2/release/authority_fixture_guest.wasm"
         );
-        let bytes =
-            std::fs::read(path).expect("the fixture guest is built by authority-host's build.rs");
+        let bytes = std::fs::read(path)
+            .expect("authority-host's build.rs builds the fixture guest with test-support");
         let runtime = Arc::new(
             crate::authority_guest::GuestRuntime::load(
                 "fixture",
@@ -3030,7 +2886,6 @@ mod tests {
         assert_eq!(history.records.len(), 1);
         assert_eq!(history.records[0].handler, handler.id);
         assert!(history.records[0].at_ms > 0);
-        // Reopen the durable session with a new host, not just another view.
         drop(app);
         let shared = fixture
             .routes
@@ -3084,8 +2939,6 @@ mod tests {
         );
         assert_eq!(nodes(&first), 0);
 
-        // Turnstone edits; Knot is rung and sees it, and Turnstone is not rung
-        // for its own change.
         assert_eq!(
             turnstone.invoke(apply(&first, vec![node(1)])).unwrap(),
             IntentResult::Accepted
@@ -3095,7 +2948,6 @@ mod tests {
         assert_eq!(bell.session, ProjectionSession(MERE_GRAPH.into()));
         assert_eq!(nodes(&graph(&mut knot)), 1);
 
-        // Knot edits from the revision it saw first: accepted by id (§7 item 32).
         assert_eq!(
             knot.invoke(apply(&seen, vec![retitle(1, "Knot's title")]))
                 .unwrap(),
@@ -3106,8 +2958,6 @@ mod tests {
             "turnstone is rung"
         );
 
-        // Undo is each application's own: Knot's takes back Knot's retitle and
-        // leaves Turnstone's node.
         let now = graph(&mut knot);
         assert_eq!(knot.invoke(undo(&now)).unwrap(), IntentResult::Accepted);
         assert_eq!(nodes(&graph(&mut turnstone)), 1);
@@ -3120,7 +2970,6 @@ mod tests {
             "knot has nothing more of its own to undo"
         );
 
-        // The stored changes name each application, supplied by the door.
         let stores = fixture.routes.inner.served.lock().await;
         let backend = &stores["divination"].backend;
         let mut changes = String::new();
@@ -3134,7 +2983,6 @@ mod tests {
         assert!(changes.contains("\"via\":\"knot-editor\""), "{changes}");
     }
 
-    /// The sessions a list shows, oldest first.
     fn session_ids(snapshot: &ProjectionSnapshot) -> Vec<SessionId> {
         snapshot
             .scene
@@ -3150,8 +2998,6 @@ mod tests {
             .collect()
     }
 
-    /// A lifecycle step taken from `snapshot`. The payload names the session,
-    /// so the target is only a placeholder.
     fn sessions_step(
         snapshot: &ProjectionSnapshot,
         intent: &str,
@@ -3298,9 +3144,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn any_validated_domain_refuses_node_targeted_writes_and_actions() {
-        // Not one of the names the resident used to hard-code: authority, not
-        // the domain's name, binds its writes to complete candidates.
-        let validator: crate::GraphValidator = Arc::new(|_| Ok(()));
+        let validator: crate::GraphValidator = Arc::new(|_, _| Ok(()));
         let fixture = fixture_with_validator(44, "music", Some(validator)).await;
         let mut app = fixture.attach("turnstone").await;
         let start = graph(&mut app);
@@ -3364,7 +3208,6 @@ mod tests {
         assert!(material.read_only);
         let thaw_session = material.session;
         assert_eq!(material.into_graph().unwrap().node_count(), 1);
-        // Attention is the device's: the thaw takes it without forking.
         let looked = incipit::view::AttentionState {
             focus: Some("https://thaw.test/1".into()),
             ..Default::default()
@@ -3477,14 +3320,10 @@ mod tests {
         );
     }
 
-    /// A device of the persona, holding a grant for one route as one
-    /// application, dials the resident's dialable host.
     struct RemoteDialler {
         owner: personae::InMemoryProvider,
         device: personae::InMemoryProvider,
         network: notochord::NetworkId,
-        /// The host ends of each dial, kept for the test's life: a transport
-        /// must outlive the sessions it carries (`graphshell_host::carrier`).
         hosts: std::sync::Mutex<Vec<transport::memory::MemoryTransport>>,
     }
 
@@ -3522,7 +3361,6 @@ mod tests {
             )
         }
 
-        /// The persona's device grant: `path_prefix` under `action`.
         fn grant(
             &self,
             path_prefix: &str,
@@ -3556,9 +3394,6 @@ mod tests {
             .expect("issue the device grant")
         }
 
-        /// Dial `host` over a fresh memory pair, asking for `request` under
-        /// `grant`, and serve the host's side of the one session. `Ok` is the
-        /// admitted stream; `Err` is a handshake refusal.
         async fn dial(
             &self,
             host: &mut crate::resident_projection::ResidentDialHost,
@@ -3598,18 +3433,12 @@ mod tests {
                     &client, host_peer, &hello, &limits,
                 )
             );
-            // The host's side: a refusal or a served session; either way
-            // the transport stays up while the dialler reads.
             let _ = accepted;
             self.hosts.lock().unwrap().push(server);
             dialled.expect("the dial reaches a decision")
         }
     }
 
-    /// T4, T5 and T7 together: a same-persona device whose grant names
-    /// `turnstone` for `mere/divination` reads the mere's sessions and graph
-    /// through the dialable host, as `turnstone`, with the shared route panel
-    /// over the native line pump.
     #[tokio::test(flavor = "multi_thread")]
     async fn a_device_reads_a_mere_through_the_dialable_host_as_its_granted_application() {
         use graphshell_client::pump::ItemPump;
@@ -3654,10 +3483,6 @@ mod tests {
         assert_eq!(panel.view_name(), "turnstone.mere");
     }
 
-    /// What the dialable host refuses: a grant naming another application,
-    /// an explicit grant used for ambient, and ambient for an application the
-    /// owner has not opted in; and that ambient, once opted in, reads the
-    /// graph alone.
     #[tokio::test(flavor = "multi_thread")]
     async fn the_dialable_host_serves_only_what_the_grant_and_the_owner_name() {
         use graphshell_client::pump::ItemPump;
@@ -3665,7 +3490,6 @@ mod tests {
         let dialler = RemoteDialler::new();
         let mut host = dialler.host();
         let fixture = fixture_serving(43, "divination", None, Some(host.catalog())).await;
-        // A live session, so the ambient route has material to read.
         let mut writer = fixture.attach("turnstone").await;
         let start = graph(&mut writer);
         assert_eq!(
@@ -3675,9 +3499,6 @@ mod tests {
         let profile =
             chirograph::CapabilityProfile::new([chirograph::PresentationCapability::PortableCard]);
 
-        // The grant names knot-editor; the hello asks as turnstone. The chain
-        // covers the path no more than it covers the application: refused at
-        // the handshake.
         let asked = RemoteMereRequest::explicit("divination", "turnstone");
         let named = RemoteMereRequest::explicit("divination", "knot-editor");
         let grant = dialler.grant(&named.path(), named.action());
@@ -3686,9 +3507,6 @@ mod tests {
             "a grant for another application does not admit this one"
         );
 
-        // A broad grant (every mere) admits nothing here: the leaf must name
-        // the application. The host's route check is part of admission, so
-        // the refusal is in the handshake reply (Q056).
         let grant = dialler.grant(mere_overmap::wire::REMOTE_MERE_SERVICE, "connect");
         assert_eq!(
             dialler.dial(&mut host, &asked, grant).await.err(),
@@ -3696,7 +3514,6 @@ mod tests {
             "a grant that names no application is refused at the handshake"
         );
 
-        // An explicit grant does not reach the ambient route.
         let ambient = RemoteMereRequest::ambient("divination", "turnstone");
         let grant = dialler.grant(&asked.path(), asked.action());
         assert!(
@@ -3704,8 +3521,6 @@ mod tests {
             "an explicit grant does not confer ambient"
         );
 
-        // An ambient grant for an application the owner has not opted in:
-        // admitted, but the route will not open for it.
         let grant = dialler.grant(&ambient.path(), ambient.action());
         let stream = dialler
             .dial(&mut host, &ambient, grant)
@@ -3716,7 +3531,6 @@ mod tests {
             "ambient needs the owner's opt-in"
         );
 
-        // Opted in, the ambient route offers the graph alone.
         let mere = fixture
             .reservoir
             .meres()
@@ -3850,8 +3664,6 @@ mod tests {
                 length: 16,
             })
             .unwrap();
-        // The wire payload is padded base64 (24 characters for 16 raw
-        // bytes). decode() verifies the independent chunk hash as well.
         let decoded = chunk
             .decode()
             .expect("chunk must decode and match its own address");
@@ -3903,8 +3715,6 @@ mod tests {
             proxy.resume(exact.clone()).unwrap(),
             ResumeReply::Current(_)
         ));
-        // The current counter under another engine revision has diverged:
-        // a fresh keyframe, not current.
         let mut diverged = exact.clone();
         diverged.engine_revision = initial.scene.engine_revision.clone();
         assert!(matches!(
@@ -3924,8 +3734,6 @@ mod tests {
             )
             .await
             .unwrap();
-        // Revocation must also terminate idle intake. Do not send a
-        // snapshot/resume command merely to make the broker read its stream.
         let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
         loop {
             if proxy.poll_notice().is_err() {
@@ -3996,8 +3804,6 @@ mod tests {
                                 .unwrap();
                             offer.resource = bytes.resource;
                             offer.byte_size = bytes.bytes.len() as u64;
-                            // The hash is genuine, but a complete graph envelope
-                            // cannot stand in for a portable-card representation.
                         }
                     }
                 }
@@ -4157,8 +3963,6 @@ mod tests {
         assert!(panel.model().sessions.is_empty());
     }
 
-    /// Read only the fixture's durable session tree. Comparing all bytes also
-    /// catches implicit forks, view appends and manifest rewrites.
     fn session_tree_bytes(path: &std::path::Path) -> BTreeMap<std::path::PathBuf, Vec<u8>> {
         fn visit(
             root: &std::path::Path,
@@ -4224,8 +4028,6 @@ mod tests {
             saved
         );
 
-        // A new admitted reader reconstructs the acknowledged view from the
-        // owner's material rather than this controller's transient fields.
         drop(panel);
         drop(endpoint);
         let mut endpoint = fixture.attach("graphshell").await;
@@ -4352,8 +4154,6 @@ mod tests {
             MereRouteSession::from_descriptor(endpoint.describe(), profile(), "graphshell")
                 .unwrap();
         drive_common_panel(&mut reopened, &mut endpoint, false);
-        // A fresh route chooses latest_live, which can already be this
-        // thaw. Switch only if its actual card advertises attachment.
         let selected = reopened
             .model()
             .sessions
@@ -4406,9 +4206,6 @@ mod tests {
         Address,
     }
 
-    /// Corrupt only the in-flight transport, retaining the actual admitted
-    /// fixture as authority. Envelope faults rebind both content addresses so
-    /// they test role/binding checks after successful hash verification.
     fn drive_common_panel_media_fault(
         panel: &mut mere_overmap::route_session::MereRouteSession,
         endpoint: &mut ResidentEndpointSession,
@@ -4440,7 +4237,6 @@ mod tests {
                                 resource.session = ProjectionSession(MERE_ARCHIVE.into())
                             },
                             MediaFault::RequestedHash => {
-                                // A valid address belonging to a different resource.
                                 resource = ResourceResponse::new(resource.session, b"{}".to_vec());
                             },
                             MediaFault::Address => resource.bytes.push(b' '),
@@ -4559,8 +4355,6 @@ mod tests {
             );
             assert!(panel.request(MereViewRequest::Mint).is_err(), "{fault:?}");
         }
-        // Refusals leave the owner intact; an explicitly constructed fresh
-        // admitted session can join the same graph again.
         let mut endpoint = fixture.attach("graphshell").await;
         let mut panel = MereRouteSession::from_descriptor(
             endpoint.describe(),
@@ -4619,9 +4413,6 @@ mod tests {
         let mut changed = facts;
         changed.date.day = 2;
         let altered = serde_json::to_string(&changed).unwrap();
-        // A forged birth facet on the node a record once placed: records place
-        // no surface node now (D246, D247), so it replays as a no-op and
-        // leaves the records as they were.
         let id = kernel::graph::Graph::node_namespace_id(&expected.resource.id);
         assert_eq!(
             second
@@ -4642,10 +4433,6 @@ mod tests {
             personal_facts::births(&data).unwrap(),
             vec![expected.clone()]
         );
-        // The record itself forged: the birth resource stating another date,
-        // which no longer matches the revision its address names, so `validate`
-        // refuses it (D248, declared-lens D25); the old facet form of the same
-        // forgery is refused too (D26). The shared graph is unchanged.
         let before = serde_json::to_value(disclosed_graph(&mut second, &shared)).unwrap();
         let resource = mere::model::resource::ResourceNode::for_term(&expected.resource.id);
         let mut statements = data
@@ -4770,7 +4557,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn domain_authority_checks_route_batches_archive_compose_and_first_edit_forks() {
-        let validator: crate::GraphValidator = Arc::new(|graph| {
+        let validator: crate::GraphValidator = Arc::new(|_, graph| {
             if graph.nodes().count() > 1 || graph.nodes().any(|(_, n)| n.title == "Forbidden") {
                 Err("domain forbids this complete candidate".into())
             } else {
@@ -5011,19 +4798,15 @@ mod tests {
             IntentResult::Accepted
         );
 
-        // The mere's card and one session card, the one both attached to.
         let listed = projection(&mut turnstone, 0);
         assert_eq!(listed.presentation.bindings.len(), 2);
         let parent = session_ids(&listed)[0];
 
-        // Turnstone forks it, and Knot sees the fork.
         let fork = sessions_step(&listed, FORK_SESSION_INTENT, SessionsActionV1::on(parent));
         assert_eq!(turnstone.invoke(fork).unwrap(), IntentResult::Accepted);
         let knot_list = projection(&mut knot, 0);
         let fork = session_ids(&knot_list)[1];
 
-        // Turnstone mints another from its first list, older than the fork: a
-        // step is taken at any revision of the list (§7 item 33). Knot is rung.
         let mint = sessions_step(&listed, MINT_SESSION_INTENT, SessionsActionV1::mint(None));
         assert_eq!(turnstone.invoke(mint).unwrap(), IntentResult::Accepted);
         let three = projection(&mut turnstone, 0);
@@ -5034,9 +4817,6 @@ mod tests {
         );
         assert!(knot.poll_notice().unwrap().is_some(), "knot is rung");
 
-        // Knot attaches to the fork from its list, which the mint has moved
-        // past: it holds the parent's node, and an edit there leaves the
-        // parent alone.
         let step = |intent: &str, id: SessionId| {
             sessions_step(&knot_list, intent, SessionsActionV1::on(id))
         };
@@ -5053,8 +4833,6 @@ mod tests {
         assert_eq!(nodes(&graph(&mut knot)), 2);
         assert_eq!(nodes(&graph(&mut turnstone)), 1, "the parent is unchanged");
 
-        // Trash the fork and restore it. A step the session's card does not
-        // offer now, or one naming no session of this mere, is refused.
         assert_eq!(
             knot.invoke(step(TRASH_SESSION_INTENT, fork)).unwrap(),
             IntentResult::Accepted
@@ -5084,7 +4862,6 @@ mod tests {
             IntentResult::Accepted
         );
 
-        // Across an epoch a step is stale.
         let mut across = step(TRASH_SESSION_INTENT, fork);
         across.observed_epoch = SceneEpoch(0);
         assert!(matches!(
@@ -5093,8 +4870,6 @@ mod tests {
         ));
     }
 
-    /// The pending merge the sessions list discloses, read through its
-    /// card's media, with the card's instance.
     fn pending_merge(
         session: &mut ResidentEndpointSession,
         listed: &ProjectionSnapshot,
@@ -5172,14 +4947,12 @@ mod tests {
             "a session with no source has nothing to merge into"
         );
 
-        // Turnstone branches; the branch offers Merge into source.
         let branch = sessions_step(&listed, BRANCH_SESSION_INTENT, SessionsActionV1::on(parent));
         assert_eq!(turnstone.invoke(branch).unwrap(), IntentResult::Accepted);
         let listed = projection(&mut knot, 0);
         let branch = session_ids(&listed)[1];
         assert!(offers(&listed, branch).contains(&MERGE_SESSION_INTENT.to_string()));
 
-        // Knot retitles in the branch while Turnstone retitles the parent.
         let step = |listed: &ProjectionSnapshot, intent: &str, id: SessionId| {
             sessions_step(listed, intent, SessionsActionV1::on(id))
         };
@@ -5202,7 +4975,6 @@ mod tests {
             IntentResult::Accepted
         );
 
-        // The merge has a conflict, so it waits as a card with its material.
         assert_eq!(
             knot.invoke(step(&listed, MERGE_SESSION_INTENT, branch))
                 .unwrap(),
@@ -5221,7 +4993,6 @@ mod tests {
             "one merge pending at a time"
         );
 
-        // Through the route adapter: the view's card, a choice, then Apply.
         let mut read = read_route(&mut turnstone);
         let chosen = BTreeMap::from([(
             mere_route::conflict_key(&material.conflicts[0].part),
@@ -5270,7 +5041,6 @@ mod tests {
             !offers(&listed, branch).contains(&MERGE_SESSION_INTENT.to_string()),
             "a merged branch is marked"
         );
-        // The merged branch is read-only now.
         let in_branch = graph(&mut knot);
         assert!(matches!(
             knot.invoke(apply(&in_branch, vec![retitle(2, "Late")]))
@@ -5278,7 +5048,6 @@ mod tests {
             IntentResult::Rejected { .. }
         ));
 
-        // Turnstone undoes the merge, which frees the branch to merge again.
         let in_parent = graph(&mut turnstone);
         assert_eq!(
             turnstone.invoke(undo(&in_parent)).unwrap(),
@@ -5296,7 +5065,6 @@ mod tests {
             "the freed branch is editable"
         );
 
-        // Merging again and cancelling writes nothing.
         let listed = projection(&mut knot, 0);
         assert_eq!(
             knot.invoke(step(&listed, MERGE_SESSION_INTENT, branch))
@@ -5382,7 +5150,6 @@ mod tests {
         )
         .unwrap();
 
-        // The parent moves before Apply lands: it now agrees on node 2.
         let in_parent = graph(&mut turnstone);
         turnstone
             .invoke(apply(&in_parent, vec![retitle(2, "Branch two")]))
@@ -5396,8 +5163,6 @@ mod tests {
             other => panic!("{other:?}"),
         }
 
-        // The new plan waits, carrying the choice that still applies and
-        // naming the one dropped; the panel shows both.
         let listed = projection(&mut knot, 0);
         let (_, material) = pending_merge(&mut knot, &listed).expect("planned again");
         assert_eq!(material.conflicts.len(), 1);
@@ -5449,8 +5214,6 @@ mod tests {
         kernel::graph::RelationClaim::of(sub_kind)
     }
 
-    /// The route as the adapter reads it: both projections, the cards they
-    /// name, and the model they fill.
     struct RouteRead {
         sessions: ProjectionSnapshot,
         model: MereViewModel,
@@ -5470,7 +5233,6 @@ mod tests {
         RouteRead { sessions, model }
     }
 
-    /// Take `request` through the adapter, from what `read` saw.
     fn take(
         session: &mut ResidentEndpointSession,
         read: &RouteRead,
@@ -5480,7 +5242,6 @@ mod tests {
         session.invoke(intent).unwrap()
     }
 
-    /// The one session `now` lists that `before` did not.
     fn new_session(before: &RouteRead, now: &RouteRead) -> SessionId {
         let known: Vec<SessionId> = before.model.sessions.iter().map(|entry| entry.id).collect();
         let fresh: Vec<SessionId> = now
@@ -5496,7 +5257,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn the_route_adapter_takes_the_lifecycle_and_shows_the_route() {
-        let fixture = fixture(23, "notes").await;
+        let fixture = fixture(23, "scratch").await;
         let mut knot = fixture.attach("knot-editor").await;
         let start = graph(&mut knot);
         let edits = vec![
@@ -5518,11 +5279,8 @@ mod tests {
             IntentResult::Accepted
         );
 
-        // The model shows the route: the mere, its one session attached, and
-        // that session's graph. The shared link grammar paints one pair while
-        // its admitted graph retains the three distinct source assertions.
         let first = read_route(&mut knot);
-        assert_eq!(first.model.title, "notes");
+        assert_eq!(first.model.title, "scratch");
         assert!(first.model.can_mint);
         let [parent] = first.model.sessions.as_slice() else {
             panic!("{:?}", first.model.sessions)
@@ -5581,8 +5339,6 @@ mod tests {
         assert_eq!(keys.len(), 1, "the canonical pair keeps one link key");
         assert!(!keys[0].is_empty());
 
-        // Mint, then fork the attached session from the first list, which the
-        // mint has moved past (§7 item 33).
         assert_eq!(
             take(&mut knot, &first, MereViewRequest::Mint),
             IntentResult::Accepted
@@ -5594,8 +5350,6 @@ mod tests {
         let forked = read_route(&mut knot);
         let fork = new_session(&minted, &forked);
 
-        // Switch to the fork: the model shows it attached, over the graph it
-        // took from its parent.
         let switch = MereViewRequest::Session(fork, SessionStep::Switch);
         assert_eq!(take(&mut knot, &forked, switch), IntentResult::Accepted);
         let switched = read_route(&mut knot);
@@ -5613,8 +5367,6 @@ mod tests {
         let fork_graph = disclosed_graph(&mut knot, &projected).into_graph().unwrap();
         assert_eq!(fork_graph.relations().count(), 3);
 
-        // Trash the minted session and restore it. A step its card does not
-        // offer now is declined with the route's reason.
         let trash = MereViewRequest::Session(fresh, SessionStep::Trash);
         assert_eq!(
             take(&mut knot, &switched, trash.clone()),
@@ -5635,7 +5387,6 @@ mod tests {
         assert_eq!(take(&mut knot, &trashed, restore), IntentResult::Accepted);
         let restored = read_route(&mut knot);
 
-        // Opening a node, a host action and a layout are the host's own.
         for own in [
             MereViewRequest::Activate(one.clone()),
             MereViewRequest::Host("new".into()),
@@ -5644,12 +5395,11 @@ mod tests {
             assert!(mere_route::intent(&own, &restored.sessions).is_none());
         }
 
-        // Compare the projection with the authenticated session records.
         #[derive(serde::Deserialize)]
         struct StoredChange {
             entry: Change,
         }
-        let shared = fixture.routes.inner.served.lock().await["notes"].clone();
+        let shared = fixture.routes.inner.served.lock().await["scratch"].clone();
         let mut stored = Vec::new();
         for manifest in shared.sessions().list().await.unwrap() {
             let prefix = format!("sessions/{}/changes.jsonl/", manifest.session_id.as_uuid());
@@ -5680,8 +5430,6 @@ mod tests {
             .collect();
         assert_eq!(shown, listed);
 
-        // Mint, fork, trash and restore are recorded with the admitted
-        // application; the switch changed nothing stored (§7 item 41).
         let via = |id: SessionId| -> Vec<(ChangeKind, Option<String>)> {
             let (_, changes) = stored
                 .iter()
@@ -5711,7 +5459,6 @@ mod tests {
     async fn access_is_default_for_admitted_apps_and_ambient_is_independent() {
         let fixture = fixture(24, "divination").await;
         let mere = fixture.reservoir.meres().await.unwrap().remove(0);
-        // Admission can precede or follow serving; no per-mere grant needed.
         fixture.grants.grant(
             AppId::new("cleromancy"),
             ResidentEndpointRoute::new("identity", MERE_NOTICE_POLL).unwrap(),
@@ -5841,7 +5588,6 @@ mod tests {
                 IntentResult::Rejected { .. }
             ));
         }
-        // No opt-in on another domain and no access through the sessions path.
         assert!(
             fixture
                 .grants
@@ -5896,7 +5642,6 @@ mod tests {
                 .await
                 .is_err()
         );
-        // A denied application cannot enumerate or ensure the hidden mere.
         let mut reservoir = fixture
             .catalog
             .update(|catalog| catalog.open(RESIDENT_RESERVOIR_ROUTE, &context("cleromancy")))
@@ -5917,7 +5662,6 @@ mod tests {
             IntentResult::Rejected { .. }
         ));
 
-        // Removing the denial retains the separately recorded ambient opt-in.
         fixture
             .routes
             .set_access(
@@ -5981,8 +5725,6 @@ mod tests {
             .await
             .unwrap();
         let before = fixture.reservoir.access_decisions().await.unwrap();
-        // Both the denied client and another admitted product may inspect
-        // the reservoir, but neither receives permission-management authority.
         for actor in ["knot-editor", "turnstone"] {
             fixture
                 .grants

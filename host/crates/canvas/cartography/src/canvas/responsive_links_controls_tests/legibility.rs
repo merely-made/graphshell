@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::geometry::alias_graph;
 use super::*;
 use uuid::Uuid;
@@ -160,8 +154,6 @@ fn grouped_alias_bundle_stays_bounded_painted_pickable_and_source_identified() {
         let to_key = canvas.graph.get_node_key_by_id(path.displayed_to).unwrap();
         let from_center = canvas.view.position_of(from_key).unwrap();
         let to_center = canvas.view.position_of(to_key).unwrap();
-        // The terminal tangents leave/approach the actual attachment face.
-        // A strongly bent path need not be monotone along its unbent chord.
         for (key, center, tip, neighbor, outgoing) in [
             (from_key, from_center, path.points[0], path.points[1], true),
             (
@@ -187,8 +179,6 @@ fn grouped_alias_bundle_stays_bounded_painted_pickable_and_source_identified() {
             );
         }
 
-        // The evaluator's samples are clipped to the node square faces, and
-        // no later sample may re-enter either endpoint face.
         for (key, center) in [(from_key, from_center), (to_key, to_center)] {
             let half = canvas.node_size(key) * 0.5;
             let outside = |(x, y): &(f32, f32)| {
@@ -203,7 +193,6 @@ fn grouped_alias_bundle_stays_bounded_painted_pickable_and_source_identified() {
             }
         }
 
-        // The report and paint/pick adapter must use the same presented curve.
         let segments = canvas.rendered_link_segments();
         let segment = segments
             .iter()

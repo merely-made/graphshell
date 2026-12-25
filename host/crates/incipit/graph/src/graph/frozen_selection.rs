@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Immutable selections owned by Resources, independent of local appearances.
-// Legacy edge DTOs deliberately remain permissive. This v1 carrier checks
-// every nested key against what their typed serialization retains instead.
-
 use super::Graph;
 pub(crate) use mere::model::frozen::{FROZEN_SELECTION, FrozenSelection};
 pub(crate) use mere::model::frozen_rules::OpenedFrozenSelection;
@@ -14,9 +5,6 @@ pub(crate) use mere::model::frozen_rules::selection_from_record;
 use uuid::Uuid;
 
 impl Graph {
-    /// Mint a Resource that bears a revision-frozen nested graph of references and
-    /// exact relation copies. Member payloads stay in their owning resources.
-    /// The spec is opaque to the kernel; the facade supplies its portable value.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn freeze_resource_selection(
         &mut self,
@@ -26,8 +14,6 @@ impl Graph {
         self.freeze_resource_selection_with_nonce(spec, members, Uuid::new_v4())
     }
 
-    /// Portable freeze entry point: the host supplies a fresh UUID nonce, as it
-    /// does for new Surfaces on wasm. A reused address is refused before writing.
     pub fn freeze_resource_selection_with_nonce(
         &mut self,
         spec: serde_json::Value,
@@ -48,7 +34,6 @@ impl Graph {
             })
             .collect();
         let selection = FrozenSelection::v1(spec, self.revision(), members, statements);
-        // A fresh address gives this record its own deterministic Resource identity.
         if nonce.is_nil() {
             return Err("frozen Resource nonce must be fresh".into());
         }
@@ -74,7 +59,6 @@ impl Graph {
         Ok(resource.id())
     }
 
-    /// Open the immutable graph without loading or inventing its referenced members.
     pub fn open_frozen_selection(&self, owner: Uuid) -> Result<OpenedFrozenSelection<'_>, String> {
         let selection = self
             .resource(owner)

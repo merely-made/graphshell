@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The suite's physics edits and reads, made as a host makes them: through
-//! the canvas's spec and its flat view (dynamics grammar plan, F162). A pick
-//! reads the record, rewrites its root or slots through [`PhysicsChoice`],
-//! and sets it back; a read is the live view.
-
 use crate::canvas::composition::{CompositionRefusal, GroupSource, PhysicsComposition};
 use crate::canvas::dynamics_spec::{DynamicsSpec, running_node, schedule_node};
 use crate::canvas::physics_catalog::{
@@ -19,12 +8,8 @@ use crate::canvas::schedule::PhysicsStage;
 use crate::canvas::{Canvas, PhysicsChoice};
 
 pub(crate) trait ThroughView {
-    /// What the canvas runs now, as the flat view.
     fn view(&self) -> PhysicsChoice;
-    /// The record to edit.
     fn record(&self) -> DynamicsSpec;
-    /// Apply `choice` as a picker does: the overlays the law refuses dropped
-    /// and returned with the law's reason, the rest set through the spec.
     fn pick(&mut self, choice: &PhysicsChoice) -> Result<(), OverlayRefusal>;
     fn pick_law(&mut self, law: PhysicsLaw) -> Result<(), OverlayRefusal> {
         let choice = PhysicsChoice { law, ..self.view() };
@@ -37,7 +22,6 @@ pub(crate) trait ThroughView {
         };
         self.pick(&choice)
     }
-    /// Toggle one overlay; whether it is now on (off for one the law refuses).
     fn toggle_overlay(&mut self, overlay: PhysicsOverlay) -> bool {
         let mut overlays = self.view().overlays;
         let on = match overlays.iter().position(|o| *o == overlay) {
@@ -80,17 +64,11 @@ pub(crate) trait ThroughView {
         };
         let _ = self.pick(&choice);
     }
-    /// A profile's law and overlays, the sources kept; `false` for an
-    /// unknown id.
     fn pick_profile(&mut self, id: &str) -> bool;
-    /// A composition in the law slot (`None` returns to the law). A grouping
-    /// on a partition the host hands in has no spec (F157) and goes in
-    /// directly.
     fn pick_composition(
         &mut self,
         composition: Option<PhysicsComposition>,
     ) -> Result<(), CompositionRefusal>;
-    /// A schedule, run from its first stage.
     fn pick_schedule(&mut self, stages: Vec<PhysicsStage>);
 }
 
@@ -100,8 +78,6 @@ impl ThroughView for Canvas {
     }
 
     fn record(&self) -> DynamicsSpec {
-        // A grouping on a partition handed in has no spec (F157): a pick
-        // after one starts from the stage as a law.
         self.dynamics_spec()
             .unwrap_or_else(|_| PhysicsChoice::live(self).into_spec())
     }

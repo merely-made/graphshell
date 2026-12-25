@@ -1,6 +1,3 @@
-# Knot requirement 2: activation is the host's. Activating a node hands the
-# host an id; mint, switch, fork and trash are requests the host may decline,
-# and a refusal is shown as the host worded it.
 log requirement 2: the host acts, and a refusal is shown truthfully
 settle 2
 click .graph-canvas-swatch-node @data-key=garden

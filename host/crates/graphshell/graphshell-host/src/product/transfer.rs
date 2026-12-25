@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A codicil's transfer over a graph: the members an export names, the
-//! snapshot and facets cut down to them, and the edits an import replays.
-
 use std::collections::{BTreeMap, HashSet};
 
 use incipit_session::access::ACCESS_HISTORY_FACET;
@@ -26,11 +17,8 @@ use super::{
     ExportRequest, LOCAL_FILE_FACET, ProductError, materialize_snapshot, profiled_codicil_graph,
 };
 
-/// The old form an asserter-less claim is refused as (graphshell long-runs D85).
 const NO_ASSERTER: &str = "an assertion with no asserter";
 
-/// The edits that import a codicil into `live`, proved on a detached graph
-/// before any is returned.
 pub fn product_import_edits(
     live: &Graph,
     snapshot: GraphSnapshot,
@@ -38,7 +26,6 @@ pub fn product_import_edits(
     placement: Option<PlacementProfile>,
 ) -> Result<Vec<CapturedDelta>, ProductError> {
     let current = live.to_snapshot();
-    // An assertion with no asserter is an old form: refused, never stamped.
     if snapshot
         .edges
         .iter()
@@ -49,7 +36,6 @@ pub fn product_import_edits(
     {
         return Err(ProductError::OldForm(NO_ASSERTER));
     }
-    // Validate raw handles before legacy surface materialization can coalesce them.
     incipit_session::snapshot_merge::try_merge_snapshots(&current, &snapshot)
         .map_err(|error| ProductError::InvalidCodicil(error.to_string()))?;
     let incoming = profiled_codicil_graph(snapshot, facets, placement)?;
@@ -61,7 +47,6 @@ pub fn product_import_edits(
         .map_err(|error| ProductError::InvalidCodicil(error.to_string()))?
         .to_snapshot();
 
-    // Keep the existing surface-field and incoming-facet import rules.
     let mut surface_snapshot = incoming_snapshot;
     surface_snapshot.resources.clear();
     surface_snapshot.resource_edges.clear();
@@ -106,7 +91,6 @@ pub fn product_import_edits(
         }
     }
 
-    // Prove the whole import on a detached graph before changing the live session.
     let mut scratch = live.clone();
     if edits
         .iter()
@@ -121,7 +105,6 @@ pub fn product_import_edits(
     scratch
         .validate_active_resource_assertion_handles()
         .map_err(|error| ProductError::InvalidCodicil(error.to_string()))?;
-    // Confirm the entire requested overlay survived replay before admitting the batch.
     for (node_id, incoming_facets) in surfaces.facets().iter() {
         for (facet, expected) in incoming_facets.iter() {
             if scratch.facets().get(node_id, facet) != Some(expected) {
@@ -179,7 +162,6 @@ pub fn product_import_edits(
     Ok(edits)
 }
 
-/// The members an export request names in `graph`.
 pub fn transfer_members(
     graph: &Graph,
     request: &ExportRequest,
@@ -231,7 +213,6 @@ pub fn transfer_members(
     Ok(members)
 }
 
-/// `graph`'s snapshot cut down to `members` and what they need to read.
 pub fn filtered_snapshot(
     graph: &Graph,
     members: &HashSet<Uuid>,
@@ -343,7 +324,6 @@ pub fn filtered_snapshot(
     snapshot
 }
 
-/// `source`'s facets for `members`, with local file locations withheld unless asked for.
 pub fn filtered_facets(
     source: &NodeFacetStore,
     members: &HashSet<Uuid>,

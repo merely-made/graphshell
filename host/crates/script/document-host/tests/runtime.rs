@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! P2.4 verification: the `document_host::mod_loader` `WasmModRuntime` bridge.
-//!
-//! A manifest-described wasm mod flows through the trait into the document-host:
-//! `activate` instantiates under a capability grant and runs the `activate` export
-//! and retains the instance; `deactivate` runs the teardown export and drops it.
-//! The host-policy capability check refuses an over-asking mod *before* any
-//! instantiation (proven by pointing a refused mod at a path that does not exist —
-//! the error is the policy refusal, not a file-not-found).
-
 use std::path::PathBuf;
 
 use document_host::mod_loader::{
@@ -33,8 +18,6 @@ fn doc_wasm() -> PathBuf {
 }
 
 fn source_for(wasm: PathBuf) -> WasmModSource {
-    // The manifest path is unused by the bridge (the loader has already parsed it);
-    // point it next to the module for shape.
     WasmModSource {
         module_path: wasm,
         manifest_path: PathBuf::from("mod.toml"),
@@ -54,8 +37,6 @@ fn manifest(mod_id: &str, capabilities: Vec<ModCapability>) -> ModManifest {
 
 #[test]
 fn activate_then_deactivate_runs_the_full_lifecycle() {
-    // The fixture guest imports `net`, so the mod declares Network and the surface
-    // grants it (MP0: no ambient authority).
     let rt = DocumentScriptRuntime::new(vec![ModCapability::Network]);
     let m = manifest("doc.basic", vec![ModCapability::Network]);
     let src = source_for(doc_wasm());
@@ -78,9 +59,6 @@ fn activate_then_deactivate_runs_the_full_lifecycle() {
 
 #[test]
 fn denied_capability_is_refused_before_instantiation() {
-    // Grants nothing; the mod asks for Network. The source path does not exist, so
-    // *if* the bridge tried to instantiate, it would fail with a load error. Instead
-    // it must fail with the policy refusal — proving the check precedes any load.
     let rt = DocumentScriptRuntime::new(vec![]);
     let m = manifest("doc.netty", vec![ModCapability::Network]);
     let src = source_for(PathBuf::from("does/not/exist.wasm"));
@@ -100,9 +78,6 @@ fn denied_capability_is_refused_before_instantiation() {
 
 #[test]
 fn within_policy_capability_is_admitted() {
-    // The mod asks for Network and the surface grants it; the policy check passes
-    // and the mod activates (the world has no `fetch` import yet, so Network does
-    // not yet gate a live import — but the host-policy gate is exercised).
     let rt = DocumentScriptRuntime::new(vec![ModCapability::Network]);
     let m = manifest("doc.allowed", vec![ModCapability::Network]);
     rt.activate(&m, &source_for(doc_wasm()))
@@ -112,8 +87,6 @@ fn within_policy_capability_is_admitted() {
 
 #[test]
 fn undeclared_network_leaves_the_net_import_unlinked() {
-    // The surface would grant Network, but the manifest declares nothing: `net` is
-    // not linked, so the guest (which imports it) fails to instantiate, naming it.
     let rt = DocumentScriptRuntime::permissive();
     let m = manifest("doc.quiet", vec![]);
     let err = rt
@@ -126,8 +99,6 @@ fn undeclared_network_leaves_the_net_import_unlinked() {
 
 #[test]
 fn declared_but_ungranted_network_is_refused_naming_the_import() {
-    // Declared, not granted by the surface: refused, and the refusal names the
-    // `net` import that stays unlinked. (The policy check runs before any load.)
     let rt = DocumentScriptRuntime::new(vec![]);
     let m = manifest("doc.wants-net", vec![ModCapability::Network]);
     let err = rt
@@ -148,7 +119,6 @@ fn double_activate_is_refused() {
         .activate(&m, &src)
         .expect_err("second activate must be refused");
     assert!(err.contains("already active"), "got: {err}");
-    // Still active (the duplicate did not disturb the live instance).
     assert!(rt.is_active("doc.dup"));
 }
 

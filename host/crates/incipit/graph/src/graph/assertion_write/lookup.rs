@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Graph {
@@ -52,8 +46,6 @@ impl Graph {
         Ok(matches.into_values().next())
     }
 
-    /// Resource relations from `from` to `to`, in `resource_relations` order
-    /// (by edge index), without walking the others.
     pub(super) fn resource_relations_on_pair(
         &self,
         from: Uuid,
@@ -74,8 +66,6 @@ impl Graph {
         edges
     }
 
-    /// Surface edges whose endpoints show `from` and `to`, by edge index, read
-    /// through the surfaces showing each Resource instead of every edge.
     pub(super) fn surface_edges_showing_pair(
         &self,
         from: Uuid,

@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The attached resident owns the co-op authority. The custodian retains its signing keys.
-
 use castellan_client::custody::{CustodyEpoch, KeySource};
 use dramatis_resident::custody_host::ResidentCustody;
 use graphshell_host::coop;
@@ -19,8 +14,8 @@ use std::sync::Arc;
 pub(crate) struct OwnerIdentity {
     custody: Arc<dyn ResidentCustody>,
     wallet: std::path::PathBuf,
-    scope_id: uuid::Uuid,
-    terms: coop::InvitationTerms,
+    label: &'static str,
+    permitted: CapabilityScope,
     allow_edit: bool,
     master: Ed25519PublicKey,
     epoch: Option<CustodyEpoch>,
@@ -43,11 +38,33 @@ impl OwnerIdentity {
         Self::scoped(custody, wallet, mere, crate::remote_search::TERMS, false)
     }
 
+    /// Signs a friend's permission to read pages through the computer with this key.
+    pub(crate) fn for_reading(
+        custody: Arc<dyn ResidentCustody>,
+        wallet: std::path::PathBuf,
+        computer: &[u8; 32],
+    ) -> Result<Self, String> {
+        let owner = custody.master_public_key().to_bytes();
+        let scope = friend_reads::scope(&owner, computer);
+        Self::permitting(custody, wallet, crate::friend_reading::LABEL, scope, false)
+    }
+
     fn scoped(
         custody: Arc<dyn ResidentCustody>,
         wallet: std::path::PathBuf,
         scope_id: uuid::Uuid,
         terms: coop::InvitationTerms,
+        allow_edit: bool,
+    ) -> Result<Self, String> {
+        let permitted = terms.scope(custody.master_public_key().to_bytes(), scope_id);
+        Self::permitting(custody, wallet, terms.label, permitted, allow_edit)
+    }
+
+    fn permitting(
+        custody: Arc<dyn ResidentCustody>,
+        wallet: std::path::PathBuf,
+        label: &'static str,
+        permitted: CapabilityScope,
         allow_edit: bool,
     ) -> Result<Self, String> {
         let epoch = custody
@@ -57,8 +74,8 @@ impl OwnerIdentity {
         let identity = Self {
             custody,
             wallet,
-            scope_id,
-            terms,
+            label,
+            permitted,
             allow_edit,
             master,
             epoch,
@@ -83,7 +100,7 @@ impl OwnerIdentity {
         scope: &CapabilityScope,
         message: &[u8],
     ) -> Result<(DerivedKeyAttestation, Vec<u8>), String> {
-        let mut permitted = self.terms.scope(self.master.to_bytes(), self.scope_id);
+        let mut permitted = self.permitted.clone();
         if self.allow_edit && scope.actions.contains("edit") {
             permitted.actions.insert("edit".into());
         }
@@ -97,7 +114,7 @@ impl OwnerIdentity {
             .map_err(|error| format!("invitation signing key: {error:?}"))?;
         let (public_key, signature) = self
             .custody
-            .sign_delegation(self.terms.domain, &salt, message)
+            .sign_delegation(&scope.domain, &salt, message)
             .map_err(|error| format!("co-op signature: {error:?}"))?;
         let checked = attestation
             .check(&salt)
@@ -111,9 +128,8 @@ impl OwnerIdentity {
         Ok((attestation, signature))
     }
 
-    /// This device as a party, for this invitation's label only.
     fn party_for(&self, label: &str) -> Result<ResidentParty, String> {
-        if label != self.terms.label {
+        if label != self.label {
             return Err("not this invitation's label".into());
         }
         if !self.current() {
@@ -123,8 +139,6 @@ impl OwnerIdentity {
     }
 }
 
-/// The wallet a resident's device keys live in: the custody's own, or the
-/// data root beside it (persona document D24). A custodian reads no path.
 pub(crate) fn wallet_root(
     custody: &dyn ResidentCustody,
     data_root: &std::path::Path,
@@ -132,9 +146,6 @@ pub(crate) fn wallet_root(
     custody.wallet_dir().unwrap_or_else(|| data_root.to_path_buf())
 }
 
-/// This device as an invitation party over the resident's custody: the
-/// carrier under a label from its device keys, and its documents listing it
-/// (persona document D94).
 pub(crate) struct ResidentParty {
     custody: Arc<dyn ResidentCustody>,
     wallet: std::path::PathBuf,
@@ -150,7 +161,7 @@ impl ResidentParty {
     }
 
     fn persona(&self) -> personae::PersonaId {
-        personae::PersonaId::for_master(&self.custody.master_public_key().to_bytes())
+        personae::PersonaId::for_master(&self.custody.persona_public_key().to_bytes())
     }
 }
 
@@ -186,7 +197,6 @@ impl IdentityProvider for OwnerIdentity {
         self.master
     }
 
-    /// The owner releases no key: its carrier comes from this device's keys.
     fn derive_keypair(&self, _salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
         Err(IdentityError::DerivationFailed(
             "an invitation owner releases no key (persona document D92)".into(),
@@ -200,7 +210,6 @@ impl IdentityProvider for OwnerIdentity {
     }
 }
 
-/// The owner presents this device, its carrier under the terms' label.
 impl coop::InvitationParty for OwnerIdentity {
     fn documents(&self, label: &str) -> Result<(String, String), String> {
         self.party_for(label)?.documents(label)

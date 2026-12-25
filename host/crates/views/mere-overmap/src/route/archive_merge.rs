@@ -1,12 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-/// The optional immutable archive reading, through the same admitted route.
 pub fn archive_request(descriptor: &EndpointDescriptor) -> Option<ProjectionRequest> {
     descriptor
         .projections
@@ -15,8 +8,6 @@ pub fn archive_request(descriptor: &EndpointDescriptor) -> Option<ProjectionRequ
         .map(|offer| offer.request.clone())
 }
 
-/// Populate archive controls only from actions the owner advertised. Reading
-/// these cards grants no additional authority and owns no persistence.
 pub fn fill_archive(
     model: &mut MereViewModel,
     sessions: &ProjectionSnapshot,
@@ -56,8 +47,6 @@ pub fn fill_archive(
     model.archive = Some(result);
 }
 
-/// The one session a codicil card says it was saved from. A card naming
-/// none, or more than one (a composition), names no single session.
 pub fn archive_session(card: &PortableCardV1) -> Option<SessionId> {
     let mut sessions = card
         .values
@@ -70,8 +59,6 @@ pub fn archive_session(card: &PortableCardV1) -> Option<SessionId> {
         .then_some(SessionId(first))
 }
 
-/// Translate an archive request against the exact advertised projection.
-/// Stable ids, rather than list indices, survive refreshed and reordered rows.
 pub fn archive_intent(
     request: &MereViewRequest,
     sessions: &ProjectionSnapshot,
@@ -136,17 +123,12 @@ pub fn archive_intent(
     })
 }
 
-/// The pending merge's card in the sessions projection, and the material
-/// request its first media names. The card is read with the others
-/// ([`card_requests`]); this names what it discloses.
 pub fn merge_cards(sessions: &ProjectionSnapshot) -> Vec<InstanceId> {
     items(sessions, MERGE_SOURCE)
         .map(|(instance, _)| instance)
         .collect()
 }
 
-/// Admit zero or one pending merge card; multiple cards make the owner's
-/// current merge ambiguous.
 pub(crate) fn unique_merge_card(
     sessions: &ProjectionSnapshot,
 ) -> Result<Option<InstanceId>, String> {
@@ -158,7 +140,6 @@ pub(crate) fn unique_merge_card(
     Ok(first)
 }
 
-/// The pending merge material is the first resource advertised by its card.
 pub(crate) fn pending_merge_media(
     card: &chirograph::PortableCardV1,
 ) -> Result<ContentHash, String> {
@@ -168,7 +149,6 @@ pub(crate) fn pending_merge_media(
         .ok_or_else(|| "The material card must advertise a media resource.".into())
 }
 
-/// Decode the owner's pending merge representation and enforce its version.
 pub(crate) fn decode_pending_merge(bytes: &[u8]) -> Result<PendingMergeV1, String> {
     let pending: PendingMergeV1 = serde_json::from_slice(bytes)
         .map_err(|error| format!("Invalid pending merge material: {error}"))?;
@@ -178,8 +158,6 @@ pub(crate) fn decode_pending_merge(bytes: &[u8]) -> Result<PendingMergeV1, Strin
     Ok(pending)
 }
 
-/// The request for a pending merge's material: its card's first media, from
-/// the cards [`card_requests`] read.
 pub fn merge_material_request(
     sessions: &ProjectionSnapshot,
     cards: &HashMap<ContentHash, Vec<u8>>,
@@ -193,8 +171,6 @@ pub fn merge_material_request(
     })
 }
 
-/// The pending merge as the view shows it, with the choices made so far by
-/// conflict key. `None` clears it.
 pub fn fill_merge(
     model: &mut MereViewModel,
     pending: Option<&PendingMergeV1>,
@@ -235,10 +211,6 @@ pub fn fill_merge(
     });
 }
 
-/// The resolve or cancel intent for a merge request on `pending`'s card. A
-/// hand value reads as text where the conflict's values are text, and as
-/// JSON otherwise (text when it does not parse); empty is absent. `None` for
-/// a choice (the host keeps those) or an unresolved Apply.
 pub fn merge_intent(
     request: &MereViewRequest,
     sessions: &ProjectionSnapshot,

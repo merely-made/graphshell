@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A mere's route as the mere view (reservoir plan V2b step 3, §7 items 35
-//! and 37). The route serves two projections, the mere's sessions and the
-//! attached session's graph. This fills a [`MereViewModel`] from them and
-//! turns the view's requests into the route's intents.
-//!
-//! It holds no connection. The host reads the route through the client it
-//! has, djinn's door in process or `AppBrokerClient`, and hands the snapshots
-//! and the session cards' bytes here. A relation shows its kernel family as
-//! its kind (§7 item 43).
-
 use std::collections::{BTreeMap, HashMap};
 
 use cartography::MERE_GRAPH_ADAPTER;
@@ -42,7 +26,6 @@ use crate::wire::{
     SESSIONS_SOURCE, SessionsActionV1, TRASH_SESSION_INTENT,
 };
 
-/// Each step a session's card can offer, and the intent that takes it.
 const STEPS: [(&str, SessionStep); 6] = [
     (ATTACH_SESSION_INTENT, SessionStep::Switch),
     (FORK_SESSION_INTENT, SessionStep::Fork),
@@ -52,7 +35,6 @@ const STEPS: [(&str, SessionStep); 6] = [
     (RESTORE_SESSION_INTENT, SessionStep::Restore),
 ];
 
-/// The route's two projections from its descriptor: sessions, then graph.
 pub fn requests(descriptor: &EndpointDescriptor) -> Option<(ProjectionRequest, ProjectionRequest)> {
     let find = |name: &str| {
         descriptor
@@ -74,7 +56,6 @@ fn advertises(snapshot: &ProjectionSnapshot, instance: InstanceId, intent: &str)
     })
 }
 
-/// The cards to read before [`fill`]: the mere's and each session's.
 pub fn card_requests(sessions: &ProjectionSnapshot) -> Vec<ResourceRequest> {
     sessions
         .presentation
@@ -88,8 +69,6 @@ pub fn card_requests(sessions: &ProjectionSnapshot) -> Vec<ResourceRequest> {
         .collect()
 }
 
-/// Readable cards keyed by domain node identity. The synthetic session item
-/// is deliberately excluded from both the graph and selected-record reader.
 pub fn node_cards(
     graph: &ProjectionSnapshot,
     cards: &HashMap<ContentHash, Vec<u8>>,
@@ -104,8 +83,6 @@ pub fn node_cards(
         .collect()
 }
 
-/// The complete explicit session reading, named by its owner-advertised card.
-/// This does not synthesize an address or make ambient readings more capable.
 pub fn session_graph_request(
     graph: &ProjectionSnapshot,
     cards: &HashMap<ContentHash, Vec<u8>>,
@@ -119,16 +96,12 @@ pub fn session_graph_request(
     })
 }
 
-/// Fill `model` from the route's projections and the cards
-/// [`card_requests`] named, by content hash. The host's own parts stay: its
-/// status, layout, actions and notice.
 pub fn fill(
     model: &mut MereViewModel,
     sessions: &ProjectionSnapshot,
     graph: &ProjectionSnapshot,
     cards: &HashMap<ContentHash, Vec<u8>>,
 ) {
-    // The session this connection is attached to is the one its graph shows.
     let attached = items(graph, SESSION_ITEM_SOURCE)
         .next()
         .and_then(|(_, source)| Uuid::parse_str(&source.id).ok())
@@ -157,8 +130,6 @@ pub fn fill(
         let catalog_id = card.as_ref().and_then(|c| {
             c.values.iter().find(|v| v.label == crate::wire::MERE_ID_LABEL)
         });
-        // Causal catalogs may use their domain as a key, even a UUID-shaped
-        // domain. The catalog card identifies the mere, not a graph session.
         let session = Uuid::parse_str(&source.id).ok().map(SessionId);
         let Some(id) = session.filter(|_| catalog_id.is_none()) else {
             model.mere_id = catalog_id.and_then(|v| Uuid::parse_str(&v.value).ok());
@@ -182,9 +153,6 @@ pub fn fill(
     model.graph = graph_model(graph);
 }
 
-/// The attached session's nodes and relations. Each relation stays apart,
-/// keyed by its endpoints, its kind and its place among relations that share
-/// both.
 fn graph_model(graph: &ProjectionSnapshot) -> GraphModel {
     let mut keys = HashMap::new();
     let mut nodes = Vec::new();
@@ -224,9 +192,6 @@ fn graph_model(graph: &ProjectionSnapshot) -> GraphModel {
     GraphModel { nodes, relations }
 }
 
-/// The route's intent for a request, or `None` for one that is the host's
-/// own: opening a node, a host action or a layout. A step names its session
-/// by id, so it holds however the list has moved (§7 item 33).
 pub fn intent(
     request: &MereViewRequest,
     sessions: &ProjectionSnapshot,
@@ -244,8 +209,6 @@ pub fn intent(
                 .map_or_else(|| mere_card(sessions), |(instance, _)| instance);
             (intent, SessionsActionV1::on(*id), card)
         },
-        // Archives, merges, nodes, host actions and layouts take other
-        // paths; a request this route does not know names no intent.
         _ => return None,
     };
     Some(IntentInvocation {
@@ -258,12 +221,10 @@ pub fn intent(
     })
 }
 
-/// A conflict's stable key: its part, as the wire spells it.
 pub fn conflict_key(part: &Part) -> String {
     serde_json::to_string(part).expect("a part encodes")
 }
 
-/// A part in words, naming a node by its label in `graph` when shown.
 fn part_words(part: &Part, graph: &GraphModel) -> String {
     let name = |id: &uuid::Uuid| {
         let key = id.to_string();
@@ -302,8 +263,6 @@ fn part_words(part: &Part, graph: &GraphModel) -> String {
     }
 }
 
-/// A part's value in words: text as it is, a node by its title, anything
-/// else as compact JSON; empty for absent.
 fn value_words(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => String::new(),
@@ -315,7 +274,6 @@ fn value_words(value: Option<&Value>) -> String {
     }
 }
 
-/// A choice in words, for a dropped choice's line.
 fn choice_words(choice: &MergeChoice) -> String {
     match choice {
         MergeChoice::Source => "Source".to_string(),
@@ -325,7 +283,6 @@ fn choice_words(choice: &MergeChoice) -> String {
     }
 }
 
-/// A wire choice as the view holds it: a value given by hand as its text.
 pub fn merge_option(choice: &MergeChoice) -> MergeOption {
     match choice {
         MergeChoice::Source => MergeOption::Source,
@@ -335,8 +292,6 @@ pub fn merge_option(choice: &MergeChoice) -> MergeOption {
     }
 }
 
-/// Take what the resident says of a re-planned merge into the choices a
-/// panel holds: each carried choice, and no choice for one it dropped.
 pub fn adopt_merge(chosen: &mut BTreeMap<String, MergeOption>, pending: &PendingMergeV1) {
     for dropped in &pending.dropped {
         chosen.remove(&conflict_key(&dropped.part));
@@ -346,7 +301,6 @@ pub fn adopt_merge(chosen: &mut BTreeMap<String, MergeOption>, pending: &Pending
     }
 }
 
-/// What the view shows when the route declines a step: its reason.
 pub fn declined(result: &IntentResult) -> Option<String> {
     match result {
         IntentResult::Accepted => None,
@@ -355,7 +309,6 @@ pub fn declined(result: &IntentResult) -> Option<String> {
     }
 }
 
-/// The items whose source is `adapter`'s, in order.
 pub(crate) fn items<'a>(
     snapshot: &'a ProjectionSnapshot,
     adapter: &'a str,
@@ -370,8 +323,6 @@ pub(crate) fn items<'a>(
         })
 }
 
-/// Active instances whose cards are required by this route projection.
-/// Graph cards are selected only when the caller requests Complete material.
 pub(crate) fn required_card_instances(
     snapshot: &ProjectionSnapshot,
     include_graph: bool,
@@ -401,8 +352,6 @@ pub(crate) fn required_card_instances(
         .collect()
 }
 
-/// The required card's unique binding and first PortableCard offer.
-/// Keep the historical materialization diagnostics and first-offer rule.
 pub(crate) fn card_hash(
     snapshot: &ProjectionSnapshot,
     instance: InstanceId,
@@ -432,7 +381,6 @@ pub(crate) fn card_hash(
     Ok(offer.resource)
 }
 
-/// Check required card offer completeness without fetching resources.
 pub(crate) fn validate_required_cards(
     snapshot: &ProjectionSnapshot,
     include_graph: bool,
@@ -452,15 +400,12 @@ fn offer(snapshot: &ProjectionSnapshot, instance: InstanceId) -> Option<&Present
     snapshot.presentation.offers.get(&binding.key)?.first()
 }
 
-/// The mere's own card, which offers minting.
 fn mere_card(sessions: &ProjectionSnapshot) -> InstanceId {
     items(sessions, SESSIONS_SOURCE)
         .find(|(_, source)| Uuid::parse_str(&source.id).is_err())
         .map_or(InstanceId(0), |(instance, _)| instance)
 }
 
-/// A generic readable record over owner-disclosed facets. It preserves unknown
-/// fields as text without interpreting or rewriting a domain's sealed values.
 pub fn add_node_facets(
     cards: &mut HashMap<String, PortableCardV1>,
     facets: &kernel::graph::NodeFacetStore,

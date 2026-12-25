@@ -1,13 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Typed, recorded content on shared resources. Unknown facets remain untouched.
-
 use super::{CapturedDelta, Graph, NodeKey};
 use crate::persistence::{PersistedResourceFacet, PersistedResourceRecord};
-use crate::types::{ClassificationScheme, ClassificationStatus, NodeClassification, NodeProperty};
+use crate::types::NodeProperty;
 pub(crate) use mere::model::resource_content::{
     RESOURCE_CLASSIFICATIONS, RESOURCE_PROPERTIES, TAG_CONCEPT,
 };
@@ -17,27 +10,10 @@ use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
-/// Where a legacy surface's content came from, kept on the resource it moved
-/// to. No build writes it now; merges still carry it (`merge_rules`).
-pub const LEGACY_CONTENT_ORIGINS: &str = "semantic.legacy-content-origins/v1";
-
-/// One legacy surface record's origin, as the retired content migration kept it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct LegacyContentOrigin {
-    pub kind: String,
-    pub record_id: String,
-    pub surface_id: Uuid,
-    pub original_url: String,
-    pub author: Option<super::Author>,
-    pub uncertainty: Option<String>,
-    pub original: serde_json::Value,
-}
-
 #[derive(Clone, PartialEq, Eq)]
 enum ResourceHandlePayload {
     Semantic(super::SemanticStatement),
     Literal(crate::types::NodeProperty),
-    /// A row of the write under check, whose statements are not yet stored.
     Pending,
 }
 #[derive(Clone, PartialEq, Eq)]
@@ -46,23 +22,16 @@ enum ResourceHandleOwner {
     Literal(Uuid),
 }
 
-/// Literals about to replace what one owner holds, checked before they are stored.
 #[derive(Clone, Copy)]
 pub(crate) enum LiteralWrite<'a> {
     Resource(Uuid, &'a [NodeProperty]),
-    /// Retained Surface literals, by Surface node id.
     Surface(Uuid, &'a [NodeProperty]),
 }
 
-/// A write checked against the handle rule before it is stored.
 #[derive(Clone, Copy)]
 pub(crate) enum PendingWrite<'a> {
     Literals(LiteralWrite<'a>),
-    /// The handles of the rows that replace every Resource edge from one
-    /// Resource to another. Each handle may sit on one row only.
     ResourceEdges(Uuid, Uuid, &'a [String]),
-    /// The handles of the rows that replace every Surface edge from one node to
-    /// another, by node id.
     SurfaceEdges(Uuid, Uuid, &'a [String]),
 }
 
@@ -73,71 +42,22 @@ impl Graph {
     pub(crate) fn remove_node_tag(&mut self, key: NodeKey, tag: &str) -> bool {
         self.remove_shown_tag(key, tag)
     }
+    #[cfg(test)]
     pub(crate) fn append_node_property(&mut self, key: NodeKey, property: NodeProperty) -> bool {
         self.append_shown_properties(key, vec![property])
     }
+    #[cfg(test)]
     pub(crate) fn add_node_classification(
         &mut self,
         key: NodeKey,
-        classification: NodeClassification,
+        classification: crate::types::NodeClassification,
     ) -> bool {
         self.add_shown_classifications(key, vec![classification])
     }
-    pub(crate) fn remove_node_classification(
-        &mut self,
-        key: NodeKey,
-        scheme: &ClassificationScheme,
-        value: &str,
-    ) -> bool {
-        self.unique_shown_classification(key, scheme, value)
-            .ok()
-            .flatten()
-            .is_some_and(|(id, variant)| {
-                self.remove_resource_classification(id, &variant)
-                    .unwrap_or(false)
-            })
-    }
-    pub(crate) fn set_node_classification_status(
-        &mut self,
-        key: NodeKey,
-        scheme: &ClassificationScheme,
-        value: &str,
-        status: ClassificationStatus,
-    ) -> bool {
-        self.unique_shown_classification(key, scheme, value)
-            .ok()
-            .flatten()
-            .is_some_and(|(id, variant)| {
-                self.edit_resource_classification(id, &variant, Some(status), None)
-                    .unwrap_or(false)
-            })
-    }
-    pub(crate) fn set_node_primary_classification(
-        &mut self,
-        key: NodeKey,
-        scheme: &ClassificationScheme,
-        value: &str,
-    ) -> bool {
-        self.unique_shown_classification(key, scheme, value)
-            .ok()
-            .flatten()
-            .is_some_and(|(id, variant)| {
-                self.edit_resource_classification(id, &variant, None, Some(true))
-                    .unwrap_or(false)
-            })
-    }
-
-    /// Check Resource handle ownership after a host overlays retained Surface facets.
-    /// Held Surface-only duplicates keep their historical grammar. Checked open and
-    /// replayed writes share this one rule; a replayed edge set also keeps each
-    /// handle to one row.
     pub fn validate_active_resource_assertion_handles(&self) -> Result<(), ContentError> {
         self.validate_handles_after(None)
     }
 
-    /// Whether storing `write` leaves the graph passing checked open. A write that
-    /// claims no literal its owner does not already hold cannot collide, so it skips
-    /// the scan.
     pub(crate) fn admit_literals(&self, write: LiteralWrite<'_>) -> Result<(), ContentError> {
         let (held, incoming) = match write {
             LiteralWrite::Resource(id, incoming) => (self.resource_properties(id), incoming),
@@ -196,7 +116,6 @@ impl Graph {
             String,
             (ResourceHandleOwner, ResourceHandlePayload),
         >::new();
-        // A strict claim is refused whenever any other row holds the handle.
         let mut insert = |id: String,
                           owner: ResourceHandleOwner,
                           payload: ResourceHandlePayload,
@@ -283,8 +202,6 @@ impl Graph {
             }
         }
         if let Some(PendingWrite::SurfaceEdges(_, _, rows)) = write {
-            // Held Surface-only duplicates keep their historical grammar; a
-            // replayed set may not put a handle on a second row.
             let mut claimed = std::collections::BTreeSet::new();
             for id in rows {
                 if handles.contains_key(id)

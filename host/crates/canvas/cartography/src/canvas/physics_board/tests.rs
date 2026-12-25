@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::canvas::physics_catalog::PhysicsLaw;
 
@@ -21,11 +15,6 @@ fn settle(board: &mut PhysicsBoard) {
     }
 }
 
-/// Anchored at the canvas's stiffness, items sit at their slots; a later
-/// item spawns at its slot and the earlier ones are not re-seeded. Anchored
-/// at the board's gentle stiffness the boundary force bends the shape a
-/// little (a body 300 units out drifts about thirty toward the origin), and
-/// seeded, the default, it bends further (the control).
 #[test]
 fn items_hold_their_slots_and_a_new_one_joins_without_reseeding() {
     let pair = || vec![item("a", 0.0, 0.0), item("b", 300.0, 0.0)];
@@ -60,8 +49,6 @@ fn items_hold_their_slots_and_a_new_one_joins_without_reseeding() {
         a.0.abs() < 20.0 && (b.0 - 300.0).abs() < 20.0,
         "at the slots: {a:?} {b:?}"
     );
-    // Nudge a off its slot by moving its slot, then add c: a keeps its
-    // simulated position (not teleported to the new slot), c spawns at its own.
     assert_eq!(
         board.sync(vec![
             item("a", 60.0, 0.0),
@@ -81,7 +68,6 @@ fn items_hold_their_slots_and_a_new_one_joins_without_reseeding() {
         "c at its slot: {c:?}"
     );
     assert_eq!(board.len(), 3);
-    // A departed item drops.
     board.sync(vec![item("b", 300.0, 0.0)]);
     assert!(board.position("a").is_none());
     assert_eq!(board.len(), 1);
@@ -134,10 +120,6 @@ fn halt_cancels_drag_and_sync_removal_clears_it() {
     assert!(!board.drag_end());
 }
 
-/// Under Charge, two seeded items whose slots overlap settle apart; two
-/// anchored ones are pushed apart while moving and, at rest, glide back
-/// to their slots, overlapping as their arrangement does (F45). Under
-/// Orbit the board keeps moving.
 #[test]
 fn charge_separates_overlapping_slots_and_orbit_never_rests() {
     let pair = || vec![item("a", 0.0, 0.0), item("b", 4.0, 2.0)];
@@ -191,10 +173,6 @@ fn charge_separates_overlapping_slots_and_orbit_never_rests() {
     );
 }
 
-/// F150: the board takes the canvas's live stage, a composition
-/// included (a mix runs graph-free, Charge's repulsion between the site
-/// groups), and refuses a schedule, whose stages the canvas drives; a
-/// refused stage leaves the board as it was.
 #[test]
 fn the_board_takes_a_stage_and_refuses_a_schedule() {
     use crate::canvas::composition::{GroupSource, PhysicsGrouping};
@@ -247,7 +225,6 @@ fn card_links() -> Vec<(String, String)> {
         .collect()
 }
 
-/// The bits of every card's position, in item order.
 fn card_bits(board: &PhysicsBoard) -> Vec<(u32, u32)> {
     card_items()
         .iter()
@@ -258,9 +235,6 @@ fn card_bits(board: &PhysicsBoard) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// A board of 14 cards in three sites, linked, under `law`, run for `ticks`
-/// ticks: in process, or on the far side of a transport (a Worker in
-/// process, moving the bytes `postMessage` would).
 fn board_run(law: PhysicsLaw, remote: bool, ticks: u64) -> Vec<(u32, u32)> {
     let hub = super::super::tests::loopback::Loopback::new();
     let mut board = if remote {
@@ -297,10 +271,6 @@ fn board_run(law: PhysicsLaw, remote: bool, ticks: u64) -> Vec<(u32, u32)> {
     card_bits(&board)
 }
 
-/// The board's physics on the far side of a transport settles to the bits the
-/// in-process board reaches, over every law in the catalog: the board sends
-/// the bodies, the topology, the force set (as data) and the settle as
-/// commands, and the far side builds the same forces.
 #[test]
 fn a_remote_board_settles_where_the_inline_one_does() {
     let slots: Vec<(u32, u32)> = card_items()
@@ -313,13 +283,9 @@ fn a_remote_board_settles_where_the_inline_one_does() {
         assert_eq!(board_run(law, true, 40), inline, "{}", law.id());
         moved += usize::from(inline != slots);
     }
-    // Not a vacuous comparison: most laws move the cards in 40 ticks.
     assert!(moved >= PhysicsLaw::ALL.len() / 2, "{moved} laws moved the cards");
 }
 
-/// Before the far side has answered, a card is drawn at its slot, where the
-/// inline backend would have put it; a drag pins and moves it through the same
-/// commands, and the far side then holds it there.
 #[test]
 fn a_remote_board_draws_at_the_slots_and_drags_through_commands() {
     let hub = super::super::tests::loopback::Loopback::new();
@@ -346,8 +312,6 @@ fn a_remote_board_draws_at_the_slots_and_drags_through_commands() {
     assert!(board.position("card3").is_none());
 }
 
-/// A board built without an engine and with no Worker holds its cards at their
-/// slots and never moves them: the transport that fails closed.
 #[test]
 fn a_board_with_an_unavailable_transport_keeps_the_slots() {
     let mut board = PhysicsBoard::with_transport(Box::new(

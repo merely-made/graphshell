@@ -1,29 +1,11 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Load-modify-commit for the owner settings file.
-//!
-//! Pair, unpair and the resident's dial hint all edit one file from separate
-//! processes. A plain [`OwnerSettings::save`] replaces the file atomically but
-//! protects no earlier read, so a writer that loaded before another committed
-//! would silently undo that commit. [`LoadedSettings::commit`] writes only if the
-//! file still holds the bytes that were loaded; [`OwnerSettings::update`] reloads
-//! and reapplies the edit when it does not.
-
 use std::path::Path;
 
 use muniment::atomic_file::{Replacement, replace_bytes_if_unchanged};
 
 use super::{OwnerSettings, OwnerSettingsError};
 
-/// Commits one [`OwnerSettings::update`] tries before reporting the conflict.
 const COMMIT_ATTEMPTS: usize = 3;
 
-/// Settings with the bytes they were parsed from (`None` when the file did not
-/// exist), so a commit can tell whether anyone has written since.
 #[derive(Clone, Debug)]
 pub struct LoadedSettings {
     pub settings: OwnerSettings,
@@ -31,10 +13,6 @@ pub struct LoadedSettings {
 }
 
 impl LoadedSettings {
-    /// Write the settings, serialized as [`OwnerSettings::save`] does, if the
-    /// file still holds what was loaded. Otherwise refuse with
-    /// [`OwnerSettingsError::Conflict`] and leave the file alone; the caller
-    /// reloads and reapplies its change.
     pub fn commit(self, path: &Path) -> Result<(), OwnerSettingsError> {
         let document = self.settings.document(path)?;
         match replace_bytes_if_unchanged(path, self.baseline.as_deref(), &document) {
@@ -51,8 +29,6 @@ impl LoadedSettings {
 }
 
 impl OwnerSettings {
-    /// [`load`](Self::load), keeping the file's bytes for a later
-    /// [`commit`](LoadedSettings::commit).
     pub fn load_for_commit(path: &Path) -> Result<LoadedSettings, OwnerSettingsError> {
         let fail = |message: String| OwnerSettingsError::File {
             path: path.display().to_string(),
@@ -72,10 +48,6 @@ impl OwnerSettings {
         Ok(LoadedSettings { settings, baseline })
     }
 
-    /// Load, apply `edit`, and commit it if it changed anything. On a conflict
-    /// the file is reloaded and `edit` runs again on the fresh settings, up to
-    /// three attempts, so `edit` must be safe to repeat. An edit that errors or
-    /// changes nothing writes nothing.
     pub fn update<T, E>(
         path: &Path,
         mut edit: impl FnMut(&mut OwnerSettings) -> Result<T, E>,
@@ -119,7 +91,6 @@ mod tests {
         OwnerSettings::load(path).unwrap().coop_relay_urls
     }
 
-    /// A rival writer that commits one relay between a load and its commit.
     fn rival_adds(path: &Path, relay: &str) {
         let mut rival = OwnerSettings::load_for_commit(path).unwrap();
         rival.settings.coop_relay_urls.push(relay.into());

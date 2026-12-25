@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! P2.1: the genet-coupled adapter. Projects a live `ScriptedDom` into
-//! document-core view-nodes (`inspect`) and applies id-targeted mutations back via
-//! `LayoutDomMut` (`apply`) — the §11.3 wiring.
-//!
-//! The document-core view **is** the HTML DOM tree: each element becomes a
-//! view-node named by its tag, each text node a `#text` view-node carrying the
-//! text. Node identity is genet's `NodeId` round-tripped through the WIT
-//! `node-id` (`u64`) via `opaque_id`/`from_raw`; `is_live` validates an id before
-//! any mutation (the unknown-node guard), so no host id-map is needed. The
-//! revision is host-side (genet's DOM tracks none).
-
 use genet_scripted_dom::{NodeId, ScriptedDom};
 use layout_dom_api::{LayoutDom, LayoutDomMut, LocalName, Namespace, NodeKind, QualName};
 
@@ -24,15 +7,12 @@ use crate::mere::script::document::{
 };
 use crate::{ApplyBatch, TurnError};
 
-/// Project the whole live document into a copied view stamped with `revision`.
 pub fn snapshot(dom: &ScriptedDom, revision: u64) -> DocumentView {
     let mut nodes = Vec::new();
     walk(dom, dom.document(), &mut nodes);
     DocumentView { revision, nodes }
 }
 
-/// Project only the subtree rooted at `root_id` (the `subtree` query). An empty
-/// view if the id is not live.
 pub fn snapshot_subtree(dom: &ScriptedDom, revision: u64, root_id: u64) -> DocumentView {
     let mut nodes = Vec::new();
     let root = NodeId::from_raw(root_id as u64);
@@ -61,7 +41,6 @@ fn view_node(dom: &ScriptedDom, id: NodeId) -> ViewNode {
     }
 }
 
-/// Elements are named by tag; text nodes are `#text`; anything else by its kind.
 fn kind_label(dom: &ScriptedDom, id: NodeId) -> String {
     match dom.kind(id) {
         NodeKind::Element => dom
@@ -73,10 +52,6 @@ fn kind_label(dom: &ScriptedDom, id: NodeId) -> String {
     }
 }
 
-/// Apply a batch atomically against the host-side `revision`. Every referenced id
-/// is checked live before mutating (unknown-node, nothing applied); an empty batch
-/// is a no-op that does not advance the revision. Returns the new (or unchanged)
-/// revision.
 pub fn apply(
     dom: &mut ScriptedDom,
     revision: &mut u64,
@@ -131,8 +106,6 @@ fn apply_one(dom: &mut ScriptedDom, m: Mutation) {
     }
 }
 
-/// A block becomes one DOM node: `#text` → a text node; otherwise an element named
-/// by `kind` (element text content is a separate `#text` block).
 fn create_block(dom: &mut ScriptedDom, block: Block) -> NodeId {
     if block.kind == "#text" {
         dom.create_text(&block.text)
@@ -149,7 +122,6 @@ fn qual(local: &str) -> QualName {
 mod tests {
     use super::*;
 
-    /// Build `<body><p>Intro</p><p>Second</p></body>`; return (dom, body, first text node).
     fn seed() -> (ScriptedDom, NodeId, NodeId) {
         let mut dom = ScriptedDom::new();
         let root = dom.document();
@@ -171,7 +143,6 @@ mod tests {
         let (dom, _body, t1) = seed();
         let view = snapshot(&dom, 7);
         assert_eq!(view.revision, 7);
-        // document root + body + p + #text + p + #text = 6 nodes.
         assert_eq!(view.nodes.len(), 6);
         let kinds: Vec<&str> = view.nodes.iter().map(|n| n.kind.as_str()).collect();
         assert!(kinds.contains(&"body"));
@@ -192,7 +163,6 @@ mod tests {
         let (dom, body, _t1) = seed();
         let body_id = dom.opaque_id(body);
         let view = snapshot_subtree(&dom, 0, body_id);
-        // body + p + #text + p + #text = 5 (excludes the document root).
         assert_eq!(view.nodes.len(), 5);
         assert!(view.nodes.iter().all(|n| n.kind != "#document"));
     }
@@ -204,7 +174,6 @@ mod tests {
         let t1_id = dom.opaque_id(t1);
         let body_id = dom.opaque_id(body);
 
-        // set-text on the first text node.
         let r = apply(
             &mut dom,
             &mut rev,
@@ -219,7 +188,6 @@ mod tests {
         assert!(matches!(r, Ok(1)), "set-text should apply: {r:?}");
         assert_eq!(dom.text(NodeId::from_raw(t1_id as u64)), Some("Edited"));
 
-        // append a <p> under body.
         let r = apply(
             &mut dom,
             &mut rev,
@@ -237,7 +205,6 @@ mod tests {
         assert!(matches!(r, Ok(2)), "append should apply: {r:?}");
         assert_eq!(dom.dom_children(body).count(), 3);
 
-        // stale revision → conflict carrying the current revision.
         let r = apply(
             &mut dom,
             &mut rev,
@@ -251,7 +218,6 @@ mod tests {
             "stale should conflict: {r:?}"
         );
 
-        // unknown id → unknown-node, nothing applied, revision unchanged.
         let r = apply(
             &mut dom,
             &mut rev,

@@ -5,14 +5,7 @@ version = "0.0.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The versioned vector sheet a guest block returns for its host to paint: compound fills, strokes, theme-role paint and text runs."
-
-[dependencies]
-serde = { workspace = true }
-cbor-core = { workspace = true }
-
-[dev-dependencies]
-serde_json = { workspace = true }
+description = "The vector sheet a guest block returns for its host to paint: compound fills, strokes, theme-role paint and text runs."
 
 [lints]
 workspace = true

@@ -30,17 +30,9 @@ default = []
 presentation = ["dep:cambium"]
 resource-owners = ["dep:gemot", "dep:servitor", "dep:eidetic"]
 resource-handlers = ["resource-owners", "dep:personae", "dep:muniment", "dep:mien", "dep:serde_json"]
-# Opt-in owner bridge. The ordinary portable view never imports governance or
-# storage. Private content needs its own access/key adapter; this first bridge
-# opens only locally held PublicPortable blobs.
 resource-owner = ["dep:gemot", "dep:eidetic", "dep:muniment", "dep:personae", "dep:servitor", "dep:mien"]
-# Host-neutral Cambium controls; no renderer, window or transport dependency.
 resource-view = ["dep:cambium"]
-# A native read bridge over Commons' existing encrypted chat replica. The
-# conversation view itself stays available without transport or store crates.
 commons-chat = ["dep:commons-spine", "dep:muniment"]
-# An opt-in derived view over authorized Fleece page captures. The ordinary
-# Moot port stays mountable by murmur without pulling the capture/search lanes.
 captured-web = [
     "dep:gemot",
     "dep:servitor",
@@ -61,7 +53,6 @@ gemot = { workspace = true, optional = true }
 servitor = { workspace = true, optional = true }
 gather = { workspace = true, optional = true, features = ["eidetic-bridge"] }
 eidetic-search = { workspace = true, optional = true }
-# The coop lifecycle contract is data plus a harness: serde only, never gated.
 serde = { workspace = true }
 
 [dev-dependencies]
@@ -73,8 +64,6 @@ genet-static-dom = { workspace = true }
 genet-scripted-dom.workspace = true
 layout_dom_api.workspace = true
 
-# The Commons + Moot coop proof is a port consumer; shared Commons must not
-# depend back on a port, even to build this example.
 commons-spine.workspace = true
 periplus.workspace = true
 gemot.workspace = true

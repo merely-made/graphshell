@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Signed Gemot owners and real Eidetic/Cambium paths, with unsealed in-memory
-//! storage and two independent semantic DOM readings. No renderer or network.
-
 use cambium::{DomHandle, GenetAppRunner, PointerClick};
 use eidetic::manifest::save_manifest;
 use eidetic::{
@@ -681,7 +672,6 @@ async fn coop_controls_keep_the_exact_application_owner_separate_from_resource_a
         owner: "knot".into(),
         activity: "notebook-review".into(),
     };
-    // This is disclosed fixture activity data, not a live application session.
     read.activities.push(ActivityRead {
         reference: activity.clone(),
         title: "Notebook review".into(),

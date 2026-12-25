@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The graph's door takes the roster as it stands (persona document D57,
-//! D64): a persona the roster does not admit gets no session, and one
-//! admitted while the host runs gets in without a restart.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -71,12 +61,10 @@ async fn a_persona_admitted_while_running_gets_past_the_door() {
         .await
         .unwrap();
 
-    // Refused at the door, so nothing arrives, though the guest dials.
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert!(!holds(&first, node).await);
     assert!(first.sync_status().refused_at_door > 0, "the guest reached the door and was refused");
 
-    // Admitted while running: the next session carries the node.
     let told = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&told);
     first.follow(move || {

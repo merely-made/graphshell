@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Exchange compute endpoints over the existing personal graph link.
-//! Endpoint hints follow proof of current graph authority in both directions.
-//!
-//! Version 2 (persona document D98): a packet carries no attestation. The
-//! receiver finds the dialling carrier's device among the graph's listed
-//! devices and checks the signature under that device's `mesh` author, and
-//! the endpoint against its `mesh` carrier.
-
 use crate::sync::personal_seals::ListedKeys;
 use crate::sync::personal_sync_host::PersonalSyncHost;
 use murm_sync::IrohOverlay;
@@ -197,8 +183,6 @@ async fn write(stream: &mut transport::IrohStream, packet: &Packet) -> Result<()
         .map_err(|e| e.to_string())
 }
 
-/// Owned by the works; shutdown unregisters this sibling before releasing its
-/// graph/compute carriers. A fallback drop aborts both bounded loops.
 pub(crate) struct StageNetwork {
     host: Arc<PersonalSyncHost>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
@@ -262,8 +246,6 @@ impl StageNetwork {
             tasks: vec![accept, discover],
         })
     }
-    /// Infallible, so closing the resident Distillery always reaches the
-    /// works' own shutdown after this.
     pub(crate) async fn close(mut self) {
         for task in &self.tasks {
             task.abort();

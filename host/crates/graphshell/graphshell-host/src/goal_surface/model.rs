@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The view model of one goal run: plain data the surface renders and tests
-//! assert on. Built from a traversal report and the retained snapshot it ran
-//! over; it holds citations and explanations, never a graph change.
-
 use crate::goal_surface::RetainedPages;
 use eidetic::models::recall::{PassageSelector, RecallSourceId};
 use eidetic_search::goal::{GoalAssessment, GoalVerdict, SelectionChoice, SelectionRule};
@@ -17,92 +7,69 @@ use gather::retained_traversal::{
     RetainedFailure, RetainedStop, RetainedTraversalReport, recall_source,
 };
 
-/// Characters of retained text shown either side of a cited passage.
 pub const CONTEXT_CHARS: usize = 48;
-/// Cited passages rendered per source; the rest are counted.
 pub const MAX_SNIPPETS: usize = 4;
 
-/// A run of a passage's text; `hit` marks a goal-term match.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Segment {
     pub text: String,
     pub hit: bool,
 }
 
-/// One cited passage: the retained text of an Eidetic passage selector, split
-/// into plain and matched runs so every goal term inside it is highlighted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Passage {
     pub segments: Vec<Segment>,
-    /// The passage, in Unicode scalar offsets of the retained text.
     pub start: usize,
     pub end: usize,
 }
 
 impl Passage {
-    /// The passage text with its highlights unmarked.
     pub fn text(&self) -> String {
         self.segments.iter().map(|s| s.text.as_str()).collect()
     }
 
-    /// The highlighted runs, in order.
     pub fn hits(&self) -> impl Iterator<Item = &str> {
         self.segments.iter().filter(|s| s.hit).map(|s| s.text.as_str())
     }
 }
 
-/// A cited passage: the retained text split around one selector's match.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snippet {
     pub before: String,
     pub hit: String,
     pub after: String,
-    /// The selector, in Unicode scalar offsets of the retained text.
     pub start: usize,
     pub end: usize,
 }
 
-/// What the model said about one source beside the lexical answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelVisit {
     pub s1_verdict: GoalVerdict,
     pub s1_coverage_permille: u16,
-    /// Best chunk's cosine to the goal, in thousandths; `None` when the model
-    /// could not answer this step.
     pub similarity_milli: Option<i16>,
     pub threshold_milli: i16,
-    /// Which rule decided the verdict, in a plain sentence.
     pub decided_by: String,
-    /// Why the model was unavailable for this step, when it was.
     pub unavailable: Option<String>,
 }
 
-/// How a selection was made when a model ranked beside the lexical rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelPick {
     pub winner: SelectionWinner,
-    /// The model's cosine for the candidate taken, in thousandths.
     pub score_milli: Option<i16>,
-    /// What the lexical rule would have taken, and what the model would have.
     pub lexical_pick: String,
     pub model_pick: Option<String>,
     pub unavailable: Option<String>,
 }
 
-/// The model's part of a run, shown with the run's own limits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelRun {
     pub rule: ModelAssessRule,
     pub threshold_milli: i16,
-    /// Where the threshold came from, or why it is only a placeholder.
     pub threshold_note: String,
-    /// Sources the lexical rule alone would have matched.
     pub lexical_matched: usize,
-    /// Steps where the model could not answer (selections and assessments).
     pub unavailable_steps: usize,
 }
 
-/// A source that was read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VisitView {
     pub model: Option<ModelVisit>,
@@ -121,20 +88,16 @@ pub struct VisitView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Visited(VisitView),
-    /// The lookup found nothing it could read, with the plain reason.
     Failed(String),
-    /// The traversal ended before this selection's lookup was recorded.
     Unrecorded,
 }
 
-/// One selection and what came of it, in traversal order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StepView {
     pub number: usize,
     pub address: String,
     pub title: Option<String>,
     pub source: RecallSourceId,
-    /// Why this candidate was chosen over the other pending ones.
     pub reason: String,
     pub pending: usize,
     pub model: Option<ModelPick>,
@@ -165,9 +128,7 @@ pub struct GoalRunView {
     pub bytes: usize,
     pub budgets: Budgets,
     pub steps: Vec<StepView>,
-    /// Candidates the policy left out, by cause: (depth, fan-out, pending, repeat).
     pub omissions: [usize; 4],
-    /// Present when the model drove the run.
     pub model: Option<ModelRun>,
 }
 
@@ -222,19 +183,15 @@ pub fn selection_reason(choice: &SelectionChoice) -> String {
     }
 }
 
-/// First twelve characters of a hex version or hash.
 pub fn short(hex: &str) -> String {
     hex.chars().take(12).collect()
 }
 
-/// Byte offsets for a half-open range of Unicode scalar positions; `None` when
-/// the range is reversed or reaches past the text.
 fn byte_range(text: &str, start: usize, end: usize) -> Option<(usize, usize)> {
     let range = PassageSelector { start, end }.to_byte_range(text).ok()?;
     Some((range.start, range.end))
 }
 
-/// Split `text` around the scalar range, with up to `context` scalars each side.
 pub fn snippet(text: &str, start: usize, end: usize, context: usize) -> Option<Snippet> {
     let (from, to) = byte_range(text, start, end)?;
     let (lead, _) = byte_range(text, start.saturating_sub(context), start)?;
@@ -250,8 +207,6 @@ pub fn snippet(text: &str, start: usize, end: usize, context: usize) -> Option<S
     })
 }
 
-/// One passage of `text`, with each of `matches` that lies inside it marked.
-/// `None` when the passage selector does not fit the text.
 pub fn passage(text: &str, selector: &PassageSelector, matches: &[PassageSelector]) -> Option<Passage> {
     let (from, to) = byte_range(text, selector.start, selector.end)?;
     let mut spans: Vec<(usize, usize)> = matches
@@ -291,9 +246,6 @@ fn visit_view(
 ) -> VisitView {
     let text = pages.text_of(source, version).unwrap_or_default();
     let matches = assessment.map(|a| a.matches.as_slice()).unwrap_or_default();
-    // One cited snippet per passage (merged hits plus context), with every
-    // goal-term match inside it highlighted. Records without passages fall
-    // back to a padded window around each match.
     let windows: Vec<PassageSelector> = match assessment {
         Some(a) if !a.passages.is_empty() => a.passages.clone(),
         _ => {
@@ -334,9 +286,6 @@ fn visit_view(
 }
 
 impl GoalRunView {
-    /// Interleave selections with what each lookup produced. The report keeps
-    /// visits and failures apart; the goal record's selections are in lookup
-    /// order, so each selection takes the next unused outcome for its source.
     pub fn build(
         report: &RetainedTraversalReport,
         pages: &RetainedPages,
@@ -440,14 +389,12 @@ impl GoalRunView {
         }
     }
 
-    /// Steps that matched the goal, in traversal order: the answer.
     pub fn matches(&self) -> impl Iterator<Item = &StepView> {
         self.steps.iter().filter(|s| {
             matches!(&s.outcome, Outcome::Visited(v) if v.verdict != GoalVerdict::Continue)
         })
     }
 
-    /// One plain sentence on what was left out, or `None` when nothing was.
     pub fn omission_summary(&self) -> Option<String> {
         let [depth, fanout, pending, repeats] = self.omissions;
         let parts: Vec<String> = [

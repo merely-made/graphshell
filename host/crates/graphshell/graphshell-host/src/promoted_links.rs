@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Promoted link Resources: the read-only half. The frozen capture's types,
-//! endpoint resolution, live comparison and the withdraw rule over
-//! `kernel::graph::Graph` (synthesis plan P0). The journaled writes stay with
-//! the host that owns the journal.
 #[cfg(feature = "mere-host")]
 use crate::mere_host::SelectedPersonaRef;
 use kernel::graph::Graph;
@@ -24,7 +14,6 @@ use uuid::Uuid;
 
 pub const REVIEW_COMMENT: &str = "https://mere.computer/ns/rel#reviewComment";
 
-/// Correlates one accepted promoted-link write with its source and retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WriteCorrelation {
     pub scope: (Uuid, String),
@@ -33,14 +22,12 @@ pub struct WriteCorrelation {
 }
 
 impl WriteCorrelation {
-    /// Whether a completion belongs to this precise attempt.
     pub fn same_attempt(&self, other: &Self) -> bool {
         self.scope == other.scope
             && self.operation == other.operation
             && self.attempt == other.attempt
     }
 
-    /// Advance the attempt without changing its source or operation identity.
     pub fn next_attempt(&self) -> Option<Self> {
         Some(Self {
             scope: self.scope.clone(),
@@ -82,14 +69,11 @@ pub struct PromotedLinkInspection {
     pub comments: Vec<NodeProperty>,
 }
 
-/// The frozen form of a link source, as a capture records it.
 pub fn source(source: &LinkSource) -> Result<FrozenLinkSource, String> {
     serde_json::from_value(serde_json::to_value(source).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())
 }
 
-/// The stratum and endpoint ids `key` names in `graph`, refusing a key that
-/// is not canonical or an endpoint the graph does not hold.
 pub fn resolve(graph: &Graph, key: &LinkKey) -> Result<(GraphStratum, Uuid, Uuid), String> {
     if *key != LinkKey::new(key.stratum, key.first.clone(), key.second.clone()) {
         return Err("Reopen the canonical source link before freezing".into());
@@ -207,7 +191,6 @@ fn same_owner(left: &FrozenLinkSource, right: &FrozenLinkSource) -> bool {
     }
 }
 
-/// What changed between a frozen capture and the current reading of its link.
 pub fn compare(frozen: &FrozenLink, current: &FrozenLink) -> LinkDrift {
     let (before, after) = match (copies(frozen), copies(current)) {
         (Ok(before), Ok(after)) => (before, after),
@@ -258,18 +241,12 @@ pub fn compare(frozen: &FrozenLink, current: &FrozenLink) -> LinkDrift {
     drift
 }
 
-/// The statement half of the withdraw rule, shared with the canvas's pair
-/// gesture: a statement the persona `actor` asserted itself, in its own scope
-/// (the unnamed graph a canvas gesture writes into, or `User`), inferred by no
-/// method. Imported, agent and method-backed statements stay.
 pub fn own_statement(actor: &str, claim: &SemanticStatement) -> bool {
     claim.provenance_iri.as_deref() == Some(actor)
         && matches!(claim.graph_scope, GraphScope::Default | GraphScope::User)
         && claim.basis.method.is_none()
 }
 
-/// The pair gesture's withdraw rule for `persona`: it withdraws only what
-/// [`own_statement`] allows at the statement and reports what it left.
 #[cfg(feature = "mere-host")]
 pub fn withdraw_policy(persona: &SelectedPersonaRef) -> cartography::canvas::WithdrawPolicy {
     let actor = Author::person(persona.persona.clone()).asserter_iri();

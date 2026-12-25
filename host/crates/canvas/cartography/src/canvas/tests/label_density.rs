@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Captions under the graph grammar, through a frame: the class each gnode
-//! carries (`frame/labels.rs`).
-
 use super::*;
 
 fn class_of(canvas: &Canvas, key: NodeKey) -> String {
@@ -18,7 +9,6 @@ fn class_of(canvas: &Canvas, key: NodeKey) -> String {
         .to_owned()
 }
 
-/// `count` pages on a grid `spacing` px apart (8 a row), paused, grammar on.
 fn row(count: usize, spacing: f32) -> (Canvas, Vec<NodeKey>) {
     let mut graph = Graph::new();
     let keys: Vec<NodeKey> = (0..count)
@@ -53,7 +43,6 @@ fn few_nodes_in_view_are_all_labelled_whatever_the_grammar_labels() {
 #[test]
 fn the_default_budget_is_forty_and_the_host_can_change_it() {
     let (mut canvas, _) = row(1, 200.0);
-    assert_eq!(canvas.label_budget(), Canvas::DEFAULT_LABEL_BUDGET);
     assert_eq!(canvas.label_budget(), 40);
     canvas.set_label_budget(7);
     assert_eq!(canvas.label_budget(), 7);
@@ -121,7 +110,6 @@ fn budget_zero_shows_no_caption() {
 
 #[test]
 fn on_a_collision_the_selected_node_keeps_its_caption() {
-    // 10px apart: the captions meet, and the selected node outranks its neighbour.
     let (mut canvas, keys) = row(2, 10.0);
     let selected = canvas.graph().get_node(keys[1]).unwrap().id;
     canvas.select_member(selected);

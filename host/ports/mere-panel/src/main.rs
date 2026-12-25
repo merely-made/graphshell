@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use cambium::{TitleBarSlot, button, el};
 use cambium_genet_winit_host::{
     HostHooks, HostOptions, Init, WindowCommands, desktop_window, inert_hooks,
@@ -11,6 +8,7 @@ use std::io::{BufRead, Write};
 use std::sync::mpsc;
 mod graph;
 mod navigation;
+mod friends;
 mod remote;
 mod route;
 
@@ -21,6 +19,7 @@ struct State {
     graph: Option<graph::Browser>,
     nav: navigation::Navigation,
     remote: remote::Sources,
+    friends: friends::Friends,
     route: Option<route::Route>,
 }
 
@@ -119,6 +118,7 @@ fn view(state: &State) -> View {
                     }
                 }
                 items.extend(state.remote_actions(None));
+                items.extend(state.friend_actions());
                 Box::new(el("section", items).attr("class", "owner-catalog"))
             },
             Some(Frame::RemoteLoading { source, focus }) => {
@@ -155,6 +155,7 @@ fn main() {
                     s.frame = Some(Frame::RemoteLoading { source, focus });
                 },
                 Some(Frame::RemoteStatus(status)) => s.update_remote_status(status),
+                Some(Frame::FriendReadingStatus(status)) => s.friends.status = status,
                 Some(Frame::Export { name, bytes }) => s.notice = remote::save(&name, &bytes).err(),
                 Some(Frame::RemoteMatches {
                     source,
@@ -295,6 +296,7 @@ fn main() {
                     graph: None,
                     nav: Default::default(),
                     remote: Default::default(),
+                    friends: Default::default(),
                     route: None,
                 },
                 logic: view as Logic,

@@ -1,19 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use mere_overmap::owner_window::{Focus, SavedGraph, SearchHit, graph_records};
 
-/// One of a mere's sessions read under its owner's custody: the live
-/// sessions, the one selected, and its graph.
 pub struct OwnerReading {
     pub sessions: Vec<(SessionId, String)>,
     pub selected: Option<SessionId>,
     pub graph: Option<kernel::graph::Graph>,
 }
 
-/// Read barriers for the owner window's transient search results. A missing
-/// source or closed custody never reuses a previous generation.
 #[derive(Clone, PartialEq, Eq)]
 enum SearchGeneration {
     Local {
@@ -30,7 +23,6 @@ pub struct OwnerSearch {
 }
 
 impl MereRoutes {
-    /// Search only data disclosed to the owner window; cache matches, not full records.
     pub async fn search_owner_records(
         &self,
         records: Vec<MereRecord>,
@@ -97,8 +89,6 @@ impl MereRoutes {
                 );
             }
             if let Some(end) = self.owner_search_generation(&record).await {
-                // Opening a previously cold session can itself add a host. Only
-                // cache a stable pass; a changed source is reread on the next tick.
                 if end == generation {
                     hits.extend(rows.iter().cloned());
                     cache.rows.insert(record.id, (end, rows));
@@ -151,7 +141,6 @@ impl MereRoutes {
         Some(SearchGeneration::Replica(data, seals))
     }
 
-    /// Check the direct application grant before constructing an owner handoff.
     pub async fn turnstone_destination(
         &self,
         record: &MereRecord,
@@ -174,7 +163,6 @@ impl MereRoutes {
         } else if node.is_some() {
             return Err("The selected record has no session.".into());
         }
-        // Check the grant after all awaited graph reads, immediately before handoff.
         let permitted = self.owner_panel_apps(record).await?;
         if !permitted
             .iter()
@@ -185,7 +173,6 @@ impl MereRoutes {
         Ok(address)
     }
 
-    /// The saved-graph reading an invited peer is sent.
     pub async fn owner_saved_graph(
         &self,
         mere: &MereRecord,
@@ -203,8 +190,6 @@ impl MereRoutes {
         Ok(saved)
     }
 
-    /// Read an existing session under its owner's custody. Never ensure a mere,
-    /// mint a session, attach an application, or publish an application grant.
     pub async fn owner_graph(
         &self,
         mere: &MereRecord,
@@ -219,6 +204,9 @@ impl MereRoutes {
             selected: None,
             graph: None,
         };
+        if let Some(log) = self.inner.logs.lock().await.get(domain) {
+            return Err(format!("Open {} to read this mere.", log.owner()));
+        }
         let shared = self.inner.served.lock().await.get(domain).cloned();
         if let Some(shared) = shared {
             if shared.mere != mere.id || shared.persona != mere.persona {

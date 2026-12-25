@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The handle against a real local server, called the way a decoder calls it.
-//! Moved in from the R3-A probe
-//! (`Code/testing/mere/design_docs/mere_docs/testing/receipts/2026-09-20_resource_resolution_probes`).
-
 use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
@@ -30,8 +20,6 @@ const CHUNK: u64 = 64 * 1024;
 fn object() -> Vec<u8> {
     (0..OBJECT_BYTES).map(|index| (index % 251) as u8).collect()
 }
-
-// --- the server ----------------------------------------------------------------
 
 #[derive(Clone, Debug)]
 struct Seen {
@@ -184,7 +172,6 @@ fn serve(
                 .and_then(|value| value.strip_prefix("bytes="))
                 .and_then(|value| value.split_once('-'))
                 .map(|(start, end)| {
-                    // An open end (`bytes=N-`) reads to the end of the object.
                     (
                         start.parse::<usize>().unwrap(),
                         end.parse::<usize>().unwrap_or(usize::MAX),
@@ -216,8 +203,6 @@ fn serve(
     }
 }
 
-// --- the manifest ----------------------------------------------------------------
-
 fn handle(stores: &Stores) -> NetFetch {
     NetFetch::new(stores)
         .unwrap()
@@ -236,7 +221,6 @@ const FIRST_BYTE: Range = Range {
     end: Some(0),
 };
 
-/// A sink that reports when it is first written to.
 struct Watched {
     written: usize,
     first: Option<usize>,
@@ -258,7 +242,6 @@ impl Write for Watched {
     }
 }
 
-/// A wire that answers every request itself and remembers what it was asked.
 struct Recorded {
     asked: Mutex<Vec<WireRequest>>,
 }
@@ -304,7 +287,6 @@ fn a_supplied_transport_is_the_wire_the_handle_sends_through() {
     stores.transport = Some(wire.clone());
     let fetch = handle(&stores);
 
-    // No server is listening here: only the supplied wire can answer.
     let reply = fetch
         .read_range("http://127.0.0.1:9/episode.mp3", span(65_536), None)
         .unwrap();
@@ -322,7 +304,6 @@ fn a_supplied_transport_is_the_wire_the_handle_sends_through() {
             .any(|(name, value)| name == "range" && value == "bytes=65536-131071")
     );
 
-    // Control: a wire with no network behind it, and the same address fails.
     let mut cut = Stores::in_memory();
     cut.transport = Some(Arc::new(netfetcher::NoTransport));
     let direct = handle(&cut).read_range("http://127.0.0.1:9/episode.mp3", span(0), None);
@@ -332,7 +313,49 @@ fn a_supplied_transport_is_the_wire_the_handle_sends_through() {
     );
 }
 
-/// A fallback that records what reached it and answers with a fixed body.
+struct AsksForHttps(Mutex<Vec<String>>);
+
+impl Transport for AsksForHttps {
+    fn send(&self, request: WireRequest) -> TransportFuture<'_> {
+        self.0.lock().unwrap().push(request.url.to_string());
+        Box::pin(async {
+            Some(RawResponse::once(
+                200,
+                vec![(
+                    "strict-transport-security".to_owned(),
+                    "max-age=3600".to_owned(),
+                )],
+                bytes::Bytes::from_static(b"ok"),
+            ))
+        })
+    }
+}
+
+#[test]
+fn the_process_session_remembers_a_host_that_asked_for_https() {
+    let wire = Arc::new(AsksForHttps(Mutex::new(Vec::new())));
+    let read = |url: &str| {
+        let mut stores = crate::session_stores().clone();
+        stores.transport = Some(wire.clone());
+        handle(&stores).read_all(url, None, 16).unwrap();
+    };
+    read("http://hsts-memory.fetch.test/before");
+    read("https://hsts-memory.fetch.test/asks");
+    read("http://hsts-memory.fetch.test/after");
+    assert_eq!(
+        *wire.0.lock().unwrap(),
+        [
+            "http://hsts-memory.fetch.test/before",
+            "https://hsts-memory.fetch.test/asks",
+            "https://hsts-memory.fetch.test/after",
+        ]
+    );
+
+    let later = crate::session_stores().context();
+    assert!(later.hsts.is_secure("hsts-memory.fetch.test"));
+    assert!(!later.hsts.is_secure("never-asked.fetch.test"));
+}
+
 #[derive(Clone)]
 struct Recording(Arc<Mutex<Vec<String>>>);
 
@@ -355,7 +378,6 @@ fn the_handle_serves_a_documents_resources_and_hands_other_schemes_on() {
     let stores = Stores::in_memory();
     let shared: Arc<dyn Fetch> = Arc::new(handle(&stores));
 
-    // Without a fallback: http(s) served, the rest refused.
     let alone = Resources::new(shared.clone());
     let feed = alone
         .fetch_response(server.url("/feed.xml").as_str())
@@ -376,10 +398,8 @@ fn the_handle_serves_a_documents_resources_and_hands_other_schemes_on() {
         name.eq_ignore_ascii_case("content-type") && value == "application/rss+xml; charset=utf-8"
     }));
     assert!(alone.fetch("gemini://example.test/").is_none());
-    // A redirect reports where the bytes really came from.
     let moved = alone.fetch_response(server.url("/moved").as_str()).unwrap();
     assert_eq!(moved.final_url, server.url("/episode.mp3").to_string());
-    // The cap is the document engine's, applied before any body is read.
     assert!(
         Resources::new(shared.clone())
             .with_limit(1_000_000)
@@ -387,7 +407,6 @@ fn the_handle_serves_a_documents_resources_and_hands_other_schemes_on() {
             .is_none()
     );
 
-    // With a fallback: the same http(s) path, and other schemes handed on.
     let seen = Recording(Arc::new(Mutex::new(Vec::new())));
     let chained = Resources::new(shared).with_fallback(seen.clone());
     assert_eq!(
@@ -403,7 +422,6 @@ fn the_handle_serves_a_documents_resources_and_hands_other_schemes_on() {
         vec!["gemini://example.test/".to_owned()]
     );
 
-    // And it shares the scope: a cookie set by the actor's page reaches an image.
     let page = handle(&stores);
     page.read_all(server.url("/page").as_str(), None, 1024)
         .unwrap();

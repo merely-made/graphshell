@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Validate explicit resource columns and navigation indices before
-//! materializing a graph.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use uuid::Uuid;
@@ -84,7 +75,6 @@ pub enum ResourceSnapshotError {
         first_index: usize,
         index: usize,
     },
-    /// Installing facets would leave the graph failing checked open.
     InvalidFacets(ContentError),
 }
 
@@ -198,7 +188,6 @@ fn parse_id(
     })
 }
 
-/// Everything a checked load verifies before any column is materialized.
 fn validate_snapshot(snapshot: &GraphSnapshot) -> Result<(), ResourceSnapshotError> {
     snapshot
         .navigation
@@ -208,9 +197,6 @@ fn validate_snapshot(snapshot: &GraphSnapshot) -> Result<(), ResourceSnapshotErr
     validate_resource_columns(snapshot, &surfaces)
 }
 
-/// The Surface ids of `snapshot.nodes`. A node whose id is unparseable or
-/// repeats an earlier node's is refused, as a malformed facet is, so the
-/// materializer never silently drops or merges one.
 fn validate_surface_ids(snapshot: &GraphSnapshot) -> Result<BTreeSet<Uuid>, ResourceSnapshotError> {
     let mut first_indices = BTreeMap::new();
     for (index, node) in snapshot.nodes.iter().enumerate() {
@@ -240,7 +226,6 @@ fn validate_resource_columns(
             schema: snapshot.assertion_schema,
         });
     }
-    // Each row: whether it holds records, and whether it holds a legacy sidecar.
     let surface = snapshot
         .edges
         .iter()
@@ -348,8 +333,6 @@ fn validate_resource_columns(
                 .map_err(repeated)?;
         }
     } else {
-        // Schema 0 preserves the permissive legacy Surface loader: malformed
-        // or orphaned edge endpoints are skipped by materialization.
         for edge in snapshot.edges.iter().filter(|edge| {
             [&edge.from_node_id, &edge.to_node_id]
                 .into_iter()
@@ -488,17 +471,11 @@ fn validate_resource_columns(
 }
 
 impl Graph {
-    /// Check all explicit resource columns and navigation indices before loading
-    /// either graph stratum. Legacy surface conversion retains its existing
-    /// compatibility behavior.
     pub fn try_from_snapshot(snapshot: &GraphSnapshot) -> Result<Self, ResourceSnapshotError> {
         validate_snapshot(snapshot)?;
         Ok(Self::from_snapshot_unchecked(snapshot))
     }
 
-    /// Load caller-qualified recorded truth without deriving relations from current URLs.
-    /// Explicit resource columns and navigation receive the same validation as
-    /// legacy loads.
     pub fn try_from_recorded_snapshot(
         snapshot: &GraphSnapshot,
     ) -> Result<Self, ResourceSnapshotError> {

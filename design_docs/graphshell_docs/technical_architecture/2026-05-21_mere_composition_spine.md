@@ -328,16 +328,16 @@ The forks are settled (three review passes). The build follows these.
 | Store | Lives in | Keyed by | Holds |
 |---|---|---|---|
 | `FormeDocument` types | `forme` | `FormeId` | id, graph_id, label, arrangement (semantic, geometry-free) |
-| `FormeStore` (disk I/O, lifecycle) | `forme` (`store` feature) | `FormeId` | per-session formes under `<session_dir>/formes/`; create/load/delete |
+| Saved arrangement | the host session save | session | the pane workspace, including its reading views; the separate `forme::store` was removed 2026-12-22 |
 | projection geometry | `session-runtime` (store) / `platen` (types) | `(FormeRef, ProjectionKind)` | semantic geometry (ratios, world positions) |
 | pane view-intent | `session-runtime` | `frame_id + pane_id` | camera, focus, selection, local relation-hide |
 
 `forme` owns `FormeId` / `FormeRef` / `FormeDocument` / arrangement schema +
-pure mutation **and** the native on-disk store (`forme::store`, gated by the
-`store` feature so portable consumers stay `std::fs`-free). The *host* supplies
-persistence policy — which session directory, and *when* to save (the clean
-`meerkat` host enables `forme/store`, picks `<cwd>/mere-sessions/default`, and
-re-saves the workbench forme on every edit).
+pure mutation. The *host* owns persistence: which session directory, and *when*
+to save. Turnstone writes the arrangement with the rest of its workspace
+(`src/panes/store.rs`, `src/panes/named/`), so `incipit` stays `std::fs`-free.
+The native on-disk store `forme::store` had no callers and was removed
+2026-12-22 (synthesis plan D62).
 
 > **Moved 2026-05-22.** The store originally landed in `session-runtime`
 > (mirroring `session_graph_store`). It was relocated into `forme` so the clean

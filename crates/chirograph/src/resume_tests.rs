@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::{
     PresentationBinding, PresentationKey, PresentationManifest, ProtocolVersion, SceneSnapshot,
@@ -24,13 +18,10 @@ fn session() -> ProjectionSession {
     ProjectionSession("fixture:e3".into())
 }
 
-/// A dense build of `count` items, each bound to a key, the first moved by
-/// `shift`: each build differs from the last by a small delta.
 fn built(revision: u64, count: usize, shift: f32) -> ProjectionSnapshot {
     build(revision, count, shift, false)
 }
 
-/// A dense build with every item moved by `shift`: a relayout.
 fn relaid(revision: u64, count: usize, shift: f32) -> ProjectionSnapshot {
     build(revision, count, shift, true)
 }
@@ -81,14 +72,11 @@ fn the_held_scene_advances_by_the_retained_delta() {
     assert_eq!(retention.advance(built(1, 3, 0.0)), Advance::Unchanged);
     assert_eq!(retention.advance(built(2, 4, 1.0)), Advance::Retained);
     assert_eq!(retention.keyframe(), Some(&built(2, 4, 1.0)));
-    // A shorter build leaves tombstones in the held scene, and the unbound
-    // instance is unbound there.
     assert_eq!(retention.advance(built(3, 2, 1.0)), Advance::Retained);
     let held = retention.keyframe().unwrap();
     assert_eq!(held.scene.tables.items.len(), 4);
     assert_eq!(held.scene.active_item_count(), 2);
     assert_eq!(held.presentation.bindings.len(), 2);
-    // Filling a tombstone again is no delta: restart from the build.
     assert_eq!(retention.advance(built(4, 4, 1.0)), Advance::Restarted);
     assert!(retention.is_empty());
 }
@@ -111,7 +99,6 @@ fn a_resume_gets_the_verified_suffix_current_or_a_keyframe() {
         retention.resume(&request(4, Some(engine(4)))),
         Some(ResumeReply::Current(_))
     ));
-    // The same counter under another engine revision is a divergent base.
     for divergent in [request(2, Some(engine(9))), request(2, None), request(4, None)] {
         assert!(matches!(
             retention.resume(&divergent),
@@ -153,8 +140,6 @@ fn a_conflicting_build_preserves_the_acknowledged_keyframe_and_suffix() {
     }
     assert_eq!(retention.advance(held), Advance::Unchanged);
 
-    // The producer retries the policy change at a fresh projection position.
-    // A client at the old notice gets the new keyframe, then converges.
     policy.scene.revision = Revision(3);
     assert_eq!(retention.advance(policy.clone()), Advance::Restarted);
     assert_eq!(retention.resume(&at_head), Some(ResumeReply::Snapshot(Box::new(policy.clone()))));
@@ -167,7 +152,6 @@ fn a_conflicting_build_preserves_the_acknowledged_keyframe_and_suffix() {
 
 #[test]
 fn the_count_bound_keeps_the_last_deltas() {
-    // Counted by number alone, so only the count bound applies.
     let mut retention = DeltaRetention::new(
         RETAINED_DELTAS,
         WireSize {
@@ -193,7 +177,6 @@ fn the_count_bound_keeps_the_last_deltas() {
 
 #[test]
 fn the_byte_cap_evicts_before_the_count_bound() {
-    // Every build moves every item, so each delta is most of a keyframe.
     let mut retention = DeltaRetention::default();
     retention.advance(relaid(1, 40, 0.0));
     retention.advance(relaid(2, 40, 1.0));
@@ -206,7 +189,6 @@ fn the_byte_cap_evicts_before_the_count_bound() {
         assert!(bytes <= keyframe, "never more than a keyframe retained");
     }
     assert!(retention.len() < 7, "evicted early: {} retained", retention.len());
-    // The same builds' small deltas are all retained.
     let mut small = DeltaRetention::default();
     for revision in 1..=8 {
         small.advance(built(revision, 40, revision as f32));
@@ -216,7 +198,6 @@ fn the_byte_cap_evicts_before_the_count_bound() {
         retention.resume(&request(2, Some(engine(2)))),
         Some(ResumeReply::Snapshot(_))
     ));
-    // A delta larger than the keyframe is not retained at all.
     let mut tiny = DeltaRetention::new(
         RETAINED_DELTAS,
         WireSize {
@@ -241,7 +222,6 @@ fn a_request_names_its_engine_revision_only_when_set() {
 
 #[test]
 fn a_batch_of_presentation_changes_lands_as_one_by_one_would() {
-    // The reference: each change applied alone, as clients did before.
     fn one_by_one(manifest: &mut PresentationManifest, change: &crate::PresentationChange) {
         use crate::PresentationChange::*;
         match change {

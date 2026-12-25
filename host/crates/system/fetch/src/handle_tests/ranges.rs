@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -13,7 +7,6 @@ fn a_blocking_thread_reads_exact_ranges_with_identity_encoding() {
     let data = object();
     let url = server.url("/episode.mp3").to_string();
 
-    // The decoder's shape: its own thread, one blocking call per range.
     let fetched = thread::spawn({
         let (fetch, url) = (fetch.clone(), url.clone());
         move || {
@@ -36,7 +29,6 @@ fn a_blocking_thread_reads_exact_ranges_with_identity_encoding() {
                 );
                 total += reply.bytes.len() as u64;
             }
-            // An open-ended range reads to the end of the object.
             let tail = Range {
                 start: OBJECT_BYTES as u64 - 10,
                 end: None,
@@ -73,7 +65,6 @@ fn a_changed_representation_and_an_ignored_range_are_told_apart() {
         Some("\"v1\"")
     );
 
-    // A server that answers a plain ranged request with the whole object.
     server.release.send(()).unwrap();
     let ignored = fetch.read_range(server.url("/slow").as_str(), span(0), None);
     assert!(
@@ -113,7 +104,6 @@ fn a_ranged_read_carries_its_own_scopes_cookie_and_no_other() {
     stores_b.cookies = jar_b.clone();
     let url = server.url("/episode.mp3").to_string();
 
-    // Scope A logs in on a page through one handle, which is then discarded.
     let page = handle(&stores_a);
     let body = page
         .read_all(server.url("/page").as_str(), None, 1024)
@@ -122,7 +112,6 @@ fn a_ranged_read_carries_its_own_scopes_cookie_and_no_other() {
     drop(page);
     assert_eq!(jar_a.len(), 1);
 
-    // A later handle over the same stores, as a media reader would build.
     handle(&stores_a)
         .read_range(&url, FIRST_BYTE, None)
         .unwrap();
@@ -142,7 +131,6 @@ fn a_cached_whole_object_never_answers_a_ranged_read() {
     let fetch = handle(&Stores::in_memory());
     let url = server.url("/episode.mp3").to_string();
 
-    // Positive control: the whole object caches, and a second read is a hit.
     for _ in 0..2 {
         let whole = fetch.read_all(&url, None, 4_000_000).unwrap();
         assert_eq!(whole.bytes.len(), OBJECT_BYTES);
@@ -153,24 +141,24 @@ fn a_cached_whole_object_never_answers_a_ranged_read() {
         "the second whole read must be a cache hit"
     );
 
-    // The handle's ranged read goes to the network and gets its range.
     let reply = fetch.read_range(&url, span(65_536), None).unwrap();
     assert_eq!(reply.bytes.len(), CHUNK as usize);
     assert_eq!(server.seen("/episode.mp3").len(), 2);
 
-    // Pinned negative, the reason `read_range` is no-store: netfetcher in its
-    // default cache mode answers the same ranged request from the stored whole
-    // object, 200 with every byte, without touching the network.
-    let mut request = Request::get(server.url("/episode.mp3"));
+    let mut request = Request::get(server.url("/episode.mp3")).with_visited_page(server.url("/"));
     request
         .headers
         .push(("range".to_owned(), "bytes=65536-131071".to_owned()));
-    let unguarded = fetch.send(request).unwrap();
-    assert_eq!(unguarded.status, 200);
+    let part = fetch.send(request).unwrap();
+    assert_eq!(part.status, 206);
+    assert_eq!(
+        header(&part, "content-range"),
+        Some("bytes 65536-131071/3000000")
+    );
     assert_eq!(
         server.seen("/episode.mp3").len(),
         2,
-        "the unguarded request must not have reached the network"
+        "a kept whole object answers for its parts without the network"
     );
 }
 
@@ -196,7 +184,6 @@ fn a_feed_is_read_whole_and_an_oversize_body_is_refused() {
         Some("application/rss+xml")
     );
 
-    // Refused on the declared length, before any body is read.
     let oversize = fetch.read_all(server.url("/episode.mp3").as_str(), None, 1_000_000);
     assert!(
         matches!(oversize, Err(FetchError::TooLarge { limit: 1_000_000 })),
@@ -220,8 +207,6 @@ fn a_download_streams_into_its_sink_before_the_server_finishes() {
         started,
     };
 
-    // The server holds the second half until the sink has seen bytes, so this
-    // only completes if the body is streamed rather than collected.
     let release = server.release.clone();
     let waiter = thread::spawn(move || {
         first_write
@@ -266,7 +251,6 @@ fn a_page_login_through_the_actor_is_carried_by_a_ranged_read() {
     let mut stores = Stores::in_memory();
     stores.cookies = jar.clone();
 
-    // The page actor and the handle are built from one store set.
     let (woken, wakes) = mpsc::channel();
     let wake: armillary::Wake = Arc::new(move || {
         let _ = woken.send(());
@@ -276,6 +260,7 @@ fn a_page_login_through_the_actor_is_carried_by_a_ranged_read() {
         request: 1,
         url: server.url("/page").to_string(),
         identity: None,
+        visit: crate::Visit::Open,
     }));
     wakes
         .recv_timeout(Duration::from_secs(10))
@@ -305,6 +290,5 @@ fn a_page_login_through_the_actor_is_carried_by_a_ranged_read() {
         server.seen("/episode.mp3")[0].header("cookie"),
         Some("session=persona-a")
     );
-    // Control: the process session, which this actor was not given, saw nothing.
     assert!(crate::session_jar().is_empty());
 }

@@ -1,9 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
+use crate::canvas::hides::{HideSets, visible_relation_pairs};
 use kernel::graph::apply::{GraphDelta, add_node, apply_graph_delta};
 use mere::model::GraphScope;
 use mere::model::{SemanticStatement, SemanticStatementSpec};
@@ -99,10 +95,13 @@ fn closed_surface_link_hide_filters_all_rows_without_merging_their_controller_we
     let ak = graph.get_node_key_by_id(a).unwrap();
     let bk = graph.get_node_key_by_id(b).unwrap();
     assert_eq!(
-        crate::canvas::seiche_bridge::visible_relation_edges_with_link_hides(
+        visible_relation_pairs(
             &graph,
-            &std::collections::HashSet::new(),
-            &hidden.iter().cloned().collect(),
+            HideSets {
+                links: hidden.iter().cloned().collect(),
+                ..Default::default()
+            }
+            .hides(),
         )
         .into_iter()
         .filter(|(from, to)| (*from == ak && *to == bk) || (*from == bk && *to == ak))
@@ -344,7 +343,6 @@ fn absent_access_refuses_instead_of_retargeting_equal_address() {
 #[test]
 fn shared_bucket_keeps_every_kind_and_repeated_access_direction() {
     let (mut graph, [a, _, c, _]) = fixture();
-    // a and c show the same Resource. Its self-link lifts to a->c and c->a.
     let cites: BTreeSet<_> = (0..32)
         .map(|i| {
             assertion(

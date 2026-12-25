@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! G2b's goldens (dynamics grammar plan, G2b, step 1): every arrangement's
-//! output hashed on two fixed fixtures before cartography's disclosures move
-//! into the registry, so the move can show it changed no placement. A hash is
-//! FNV-1a over the positions as `f32` bits in key order, and over the score's
-//! serialized bytes where the arrangement returns one. The fixtures fix every
-//! node id and visit time, so nothing depends on the clock or a random id.
-
 use std::collections::HashMap;
 
 use kernel::geometry::PortablePoint;
@@ -66,8 +53,6 @@ fn visit(graph: &mut Graph, key: NodeKey, timestamp_ms: u64) {
     );
 }
 
-// The historical goldens used bare Surface nodes and Surface assertions.
-// Live Resource fixtures remain the default for current producer tests.
 fn fixture_node(
     graph: &mut Graph,
     legacy_surface: bool,
@@ -101,8 +86,6 @@ fn fixture_link(graph: &mut Graph, legacy_surface: bool, from: NodeKey, to: Node
     }
 }
 
-/// The topic fixture's 32 titles, sites and links, with fixed ids and visit
-/// times (pairs of nodes share a visit, so the recency order meets ties).
 pub(crate) fn topic_fixture() -> (Graph, Vec<NodeKey>) {
     topic_fixture_in_store(false)
 }
@@ -150,9 +133,6 @@ fn topic_fixture_in_store(legacy_surface: bool) -> (Graph, Vec<NodeKey>) {
     (graph, keys)
 }
 
-/// The generated graph: a seeded tree plus `n / 2` chords over nine sites,
-/// with fixed ids and visit times drawn from a fixed sequence (ties
-/// included).
 pub(crate) fn generated_fixture(n: usize) -> (Graph, Vec<NodeKey>) {
     generated_fixture_in_store(n, false)
 }
@@ -195,7 +175,6 @@ fn generated_fixture_in_store(n: usize, legacy_surface: bool) -> (Graph, Vec<Nod
     (graph, keys)
 }
 
-/// Measured faces, fixed: five sizes by index.
 fn extents(keys: &[NodeKey]) -> HashMap<NodeKey, (f32, f32)> {
     keys.iter()
         .enumerate()
@@ -206,7 +185,6 @@ fn extents(keys: &[NodeKey]) -> HashMap<NodeKey, (f32, f32)> {
         .collect()
 }
 
-/// Every arrangement's `(name, positions hash, score hash)` on `graph`.
 pub(crate) fn arrangement_hashes(graph: &Graph, keys: &[NodeKey]) -> Vec<(String, u64, u64)> {
     arrangement_projections(graph, keys)
         .into_iter()
@@ -222,7 +200,6 @@ fn arrangement_projections(
     keys: &[NodeKey],
 ) -> Vec<(String, crate::canvas::CanvasStrategyProjection)> {
     let extents = extents(keys);
-    // One registry for the one graph, as a host holds it across calls (F87).
     let mut registry = crate::signals::ChannelRegistry::new();
     let mut out = Vec::new();
     let mut record = |name: String, projection: crate::canvas::CanvasStrategyProjection| {
@@ -269,10 +246,6 @@ fn arrangement_projections(
             None,
         ),
     );
-    // Radial's weighted policy is the one reader of the degree weights, and
-    // no canvas strategy picks it, so it is projected through cartography,
-    // handed the order, the rings and the weights from the registry as a host
-    // does (G2b moved the producers out of cartography; F84 and F86 key them).
     {
         use crate::LayoutStrategy;
         let signals = registry.disclose(
@@ -313,19 +286,7 @@ fn arrangement_projections(
     out
 }
 
-/// The goldens. G2b step 1 took the first set on `7ea4b77f`, before anything
-/// moved; they held one machine's maths library, not the arrangements alone.
-/// The Spiral's and Radial's angles went through the platform's `sinf` and
-/// `cosf`, which macOS, glibc and the capturing machine round differently in
-/// the last bits: the same commit gave three tables, and `768a2a94f` kept a
-/// Linux one beside the historical set, which aarch64 macOS never matched.
-/// The solvers now route their transcendentals through `libm` (scenomise's
-/// `math`), so one table holds on every target. Retaken here: against the
-/// platform maths it replaced, 71 of the 500 Spiral positions and 8 of the
-/// 500 Radial ones move, by at most two ulps (0.0002 px).
 #[rustfmt::skip]
-// M4 changes only the four score-byte hashes for writer version 6.
-// Every position hash remains the preceding golden.
 const GOLDENS: &[(&str, &str, u64, u64)] = &[
     ("topic", "phyllotaxis.default recent_first true", 0x11d4ed56b1ecd0da, 0xd6430bc1774e60d8),
     ("topic", "phyllotaxis.default recent_first false", 0xb8309ba62e9f1b4a, 0x561d2a1c2a75bd2a),
@@ -371,7 +332,6 @@ fn every_arrangement_matches_its_golden_on_both_fixtures() {
             taken.push((fixture, name, positions, score));
         }
     }
-    // The fixtures are fixed: the same hashes twice in one run.
     let (graph, keys) = topic_fixture_in_store(true);
     let again = arrangement_hashes(&graph, &keys);
     for (index, (name, positions, score)) in again.iter().enumerate() {
@@ -381,7 +341,6 @@ fn every_arrangement_matches_its_golden_on_both_fixtures() {
             "the topic fixture hashes the same twice"
         );
     }
-    // A moved position changes a hash: the instrument can tell.
     let mut moved = vec![(keys[0], PortablePoint::new(1.0, 2.0))];
     let before = positions_hash(&moved);
     moved[0].1.x = f32::from_bits(1.0f32.to_bits() + 1);
@@ -429,8 +388,6 @@ fn resource_and_surface_topologies_have_identical_arrangements() {
                 positions_hash(&after.positions),
                 "{name} geometry"
             );
-            // Revisions count mutations to different stores. Every other score
-            // field must be byte-for-byte identical, not merely visually close.
             if let Some(score) = &mut before.score {
                 score.generation = 0;
             }

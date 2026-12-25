@@ -58,7 +58,7 @@ dependencies, and roughly seventeen published crates whose manifests drifted sin
 ## Phases
 
 ### P0. Rename `mesquite` to `mandrake` (D2, D3)
-`host/crates/cambium/mandrake`, package and lib `mandrake`. The receipt schema id
+`cambium/crates/cambium/mandrake`, package and lib `mandrake`. The receipt schema id
 `mesquite.commands/v1` is a wire name and stays.
 - Done when: every Mere consumer checks on all targets (native and wasm32), `mandrake`'s tests
   pass, and Woodshed (root and its `host/ports` workspaces), Knot, Cleromancy, Isocosm, Turnstone and
@@ -90,8 +90,11 @@ as a ladder, each repository after the one below it has really published (Findin
 
 **Repository handoff, 2026-12-14.** The [split](../../archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md)
 moved the toolkit into `cambium.git`. Its `mere-surface-api` package
-still forwards to `surface-api`. Retire the old name in Cambium only
-when both the last import and the last downstream patch have gone.
+still forwards to `surface-api`. Mark, 2026-12-14: retain it until the
+Turnstone and Graphshell synthesis branches absorb the migration from main.
+Retire it only after the last import and downstream patch have gone and
+fresh resolution confirms the change. See
+`cambium/design_docs/cambium_docs/implementation_strategy/2026-12-14_split_closeout_plan.md`.
 
 Found while finishing P1 and publishing, 2026-11-20 and 2026-11-21. The first five are closed by
 D12 to D15 and kept for their facts; the rest are open.
@@ -447,7 +450,7 @@ D12 to D15 and kept for their facts; the rest are open.
 - 2026-11-20: survey taken and D8, D9 ruled. P1's remainder started: the embeddings move (D6)
   first, on Graphshell.
 - 2026-11-20: D6 done (Graphshell `9163ad09`). The embedding module is the probe crate
-  `cambium-embed` at `host/testing/cambium-embed`, a member of the `host` workspace; rootstock
+  `cambium-embed` at `cambium/testing/cambium-embed`, a member of the Cambium workspace; rootstock
   has no egui or iced dependency and no `embedding` features, and `cambium_rootstock::embedding`
   is gone. Nothing else used it; no `caller-owned-toolkit-bench` exists in any manifest. The API
   review the publish waits on will include its tier 2 (`cambium-composition D17`).

@@ -1,21 +1,17 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! `IndexedDataset::refresh` from captured edits against a fresh `for_graph`.
-
 use std::sync::{Arc, Mutex};
 
 use crate::graph::apply::{
     GraphDelta, add_node, apply_graph_delta, assert_semantic_predicate_in_scope,
 };
 use crate::graph::capture::CapturedDelta;
-use crate::graph::{Graph, NodeKey, SemanticStatementSpec};
+use crate::graph::{Graph, NavigationTrigger, NodeKey, SemanticStatementSpec};
 use crate::rdf::touched_sources;
 use crate::types::{GraphScope, NodeProperty};
 use mere::dataset::Refresh;
+use mere::model::{
+    ClassificationScheme, ClassificationStatus, NodeClassification, PersistedResourceRecord,
+    RelationSelector, ResourceNode,
+};
 use mere::query::{IndexedDataset, View, sparql_on};
 
 struct Rng(u64);
@@ -50,13 +46,12 @@ const QUERIES: &[&str] = &[
 fn rows(dataset: &IndexedDataset, query: &str, view: View) -> Vec<Vec<Option<String>>> {
     let mut rows = sparql_on(dataset, query, view, Default::default())
         .unwrap()
-        .rows;
+        .table(mere::query::plain_text)
+        .1;
     rows.sort();
     rows
 }
 
-/// A containment relation, which stays in the surface graph and projects
-/// from `from`'s source with `to`'s IRI (semantic relations go to resources).
 fn surface_link(graph: &mut Graph, from: NodeKey, to: NodeKey) {
     let relation =
         crate::graph::RelationClaim::of(mere::profile::core::ids::REL_CONTAINMENT_USER_FOLDER);
@@ -72,11 +67,9 @@ fn surface_link(graph: &mut Graph, from: NodeKey, to: NodeKey) {
     );
 }
 
-/// One random edit; an asserted statement's id joins `held`.
 fn edit(graph: &mut Graph, rng: &mut Rng, keys: &mut Vec<NodeKey>, held: &mut Vec<String>) {
     let pick = |rng: &mut Rng, keys: &[NodeKey]| keys[rng.next(keys.len())];
     match rng.next(22) {
-        // Replace the resource a surface shows with another, or clear it.
         20 | 21 => {
             let surface_id = graph.get_node(pick(rng, keys)).unwrap().id;
             let resources: Vec<_> = graph.resources.resource_nodes().map(|r| r.id()).collect();
@@ -161,8 +154,134 @@ fn edit(graph: &mut Graph, rng: &mut Rng, keys: &mut Vec<NodeKey>, held: &mut Ve
     }
 }
 
-/// Random edit sequences, each batch refreshed from its captured edits, equal
-/// a fresh `for_graph` in both views and answer the same queries.
+fn wider_edit(graph: &mut Graph, rng: &mut Rng, keys: &mut Vec<NodeKey>, held: &mut Vec<String>) {
+    let (key, other) = (keys[rng.next(keys.len())], keys[rng.next(keys.len())]);
+    let scheme = ClassificationScheme::Custom("rdf:type".into());
+    let value = format!("https://v.test/Type{}", rng.next(3));
+    let delta = match rng.next(26) {
+        0 => GraphDelta::NavigateNode {
+            key,
+            url: format!("https://went.test/{}", rng.next(40)),
+        },
+        1 => GraphDelta::NodeHistoryBack { key },
+        2 => GraphDelta::NodeHistoryForward { key },
+        3 => GraphDelta::AppendTraversal {
+            from: key,
+            to: other,
+            trigger: NavigationTrigger::LinkClick,
+            timestamp_ms: Some(1_000),
+        },
+        4 => GraphDelta::RetractRelations {
+            from: key,
+            to: other,
+            selector: RelationSelector::Predicate(format!("https://v.test/p{}", rng.next(3))),
+        },
+        5 | 6 => GraphDelta::AddNodeClassification {
+            key,
+            classification: NodeClassification {
+                scheme,
+                value,
+                label: None,
+                confidence: 1.0,
+                provenance: Default::default(),
+                status: ClassificationStatus::Accepted,
+                primary: false,
+            },
+        },
+        7 => GraphDelta::RemoveNodeClassification { key, scheme, value },
+        8 => GraphDelta::SetNodeClassificationStatus {
+            key,
+            scheme,
+            value,
+            status: ClassificationStatus::Rejected,
+        },
+        9 => GraphDelta::BranchHistory {
+            child: key,
+            parent: other,
+        },
+        10 | 11 => {
+            let unseen = [rng.next(4), rng.next(4)].map(|at| {
+                let resource = ResourceNode::for_term(&format!("https://unseen.test/{at}"));
+                let record = PersistedResourceRecord {
+                    canonical_iri: resource.canonical_iri().to_owned(),
+                    facets: Vec::new(),
+                };
+                graph.set_resource_record(resource.id(), Some(record));
+                resource.id()
+            });
+            let spec = SemanticStatementSpec {
+                predicate: format!("https://v.test/p{}", rng.next(3)),
+                ..Default::default()
+            };
+            let _ = graph.try_assert_semantic_statement_by_resource_ids(unseen[0], unseen[1], spec);
+            return;
+        },
+        12 => {
+            let unseen = ResourceNode::for_term(&format!("https://unseen.test/{}", rng.next(4)));
+            graph.set_resource_record(unseen.id(), None);
+            return;
+        },
+        _ => return edit(graph, rng, keys, held),
+    };
+    apply_graph_delta(graph, delta);
+}
+
+#[test]
+fn a_dataset_follows_every_edit_by_what_the_graph_names() {
+    let (mut refreshed, mut pages, mut removed) = (0, 0, 0);
+    for seed in 1..=24_u64 {
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0xA24B_AED5));
+        let mut graph = Graph::new();
+        let mut keys: Vec<NodeKey> = (0..12)
+            .map(|i| {
+                let url = format!("https://n.test/{i}");
+                add_node(&mut graph, None, url, Default::default())
+            })
+            .collect();
+        let mut held = Vec::new();
+        let mut dataset = IndexedDataset::for_graph(&graph);
+        let mut read = graph.statements_key();
+        for step in 0..80 {
+            let before = keys.len();
+            for _ in 0..1 + rng.next(3) {
+                wider_edit(&mut graph, &mut rng, &mut keys, &mut held);
+            }
+            removed += usize::from(keys.len() < before);
+            let touched = graph.sources_since(read).expect("each edit has a name");
+            pages += touched.len();
+            let done = dataset.refresh(&graph, &touched);
+            assert_ne!(done, Refresh::Rebuilt, "seed {seed} step {step}");
+            refreshed += usize::from(done == Refresh::Incremental);
+            read = graph.statements_key();
+            if let Err(difference) = dataset.verify_against_fresh(&graph) {
+                panic!("seed {seed} step {step}: {difference}; touched {touched:?}");
+            }
+        }
+    }
+    println!("{refreshed} refreshes read {pages} pages; {removed} followed a removal");
+    assert!(refreshed > 1_000 && pages < 8 * refreshed && removed > 20);
+}
+
+#[test]
+fn a_page_that_takes_the_place_of_a_removed_one_does_not_hide_it() {
+    let mut graph = Graph::new();
+    let page = |graph: &mut Graph, name: &str| {
+        let url = format!("https://n.test/{name}");
+        add_node(graph, None, url, Default::default())
+    };
+    let first = page(&mut graph, "first");
+    let old = graph.get_node(first).unwrap().id;
+    let mut dataset = IndexedDataset::for_graph(&graph);
+    let read = graph.statements_key();
+    apply_graph_delta(&mut graph, GraphDelta::RemoveNode { key: first });
+    let second = page(&mut graph, "second");
+    assert_eq!(first, second, "the key is used again");
+    let touched = graph.sources_since(read).unwrap();
+    assert!(touched.contains(&mere::ProjectionSource::Node(old)));
+    assert_eq!(dataset.refresh(&graph, &touched), Refresh::Incremental);
+    dataset.verify_against_fresh(&graph).unwrap();
+}
+
 #[test]
 fn refreshed_datasets_match_a_fresh_build() {
     let (mut incremental, mut rebuilt, mut fallbacks) = (0, 0, 0);
@@ -243,8 +362,6 @@ fn refreshed_datasets_match_a_fresh_build() {
     assert!(fallbacks > 0, "node removals fell back: {fallbacks}");
 }
 
-/// A node's new URL renames it in its in-neighbours' containment edges and
-/// their reifiers; the refresh re-projects them instead of rebuilding.
 #[test]
 fn an_iri_change_reprojects_the_in_neighbours() {
     let mut graph = Graph::new();
@@ -261,7 +378,6 @@ fn an_iri_change_reprojects_the_in_neighbours() {
         graph_scope: GraphScope::User,
         ..Default::default()
     };
-    // A Surface edge, whose quads live in `a`'s source and name `c`'s IRI.
     surface_link(&mut graph, a, c);
     graph
         .assert_semantic_statement(a, c, spec("https://v.test/held"))
@@ -280,8 +396,6 @@ fn an_iri_change_reprojects_the_in_neighbours() {
     dataset.verify_against_fresh(&graph).unwrap();
 }
 
-/// The source split is the whole projection: indexing by source equals
-/// indexing the held and withdrawn walks.
 #[test]
 fn indexing_by_source_equals_the_whole_walk() {
     let mut rng = Rng(0x2545_F491_4F6C_DD1D);
@@ -320,8 +434,6 @@ fn indexing_by_source_equals_the_whole_walk() {
     assert_eq!(by_source.len(), whole.len());
 }
 
-/// A refresh not told of a node edit leaves the dataset wrong, which the
-/// check catches: the instrument can see a missed source.
 #[test]
 fn a_missed_source_is_caught_by_the_check() {
     let mut graph = Graph::new();
@@ -343,8 +455,6 @@ fn a_missed_source_is_caught_by_the_check() {
     assert!(dataset.verify_against_fresh(&graph).is_err());
 }
 
-/// Two nodes at one URL with one title emit the same row; retitling one must
-/// keep the row the other still emits.
 #[test]
 fn a_row_two_sources_emit_stays_until_both_drop_it() {
     let mut graph = Graph::new();

@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The bounded, executable half of Graphshell projection authoring.
-//!
-//! This module deliberately accepts a resolved dataset rather than a product
-//! handle. A product adapter reads its own authority and supplies the source
-//! binding, revision, typed fields, and source references here. The compiler
-//! then checks the saved definition against that disclosure, emits a genuine
-//! [`sceno::Score`], and asks `scenomise` to make a scene. It does not infer
-//! fields, source meaning, or missing coordinates.
-
 use std::collections::BTreeMap;
 
 use scenograph::{
@@ -29,11 +14,8 @@ use scenomise::projection::{ItemSizes, ProjectionCompiler, ProjectionDataset};
 
 use sceno::Size2;
 
-/// Graphshell's card, in scene units. Paint scales the whole scene to fit the
-/// window, so this is the one size the compiler lays out.
 pub const PRACTICE_CARD: Size2 = Size2 { w: 164.0, h: 68.0 };
 
-/// Graphshell's one projection compiler: its card, and no custom solvers yet.
 pub fn practice_compiler() -> &'static ProjectionCompiler {
     static COMPILER: std::sync::OnceLock<ProjectionCompiler> = std::sync::OnceLock::new();
     COMPILER.get_or_init(|| {
@@ -43,8 +25,6 @@ pub fn practice_compiler() -> &'static ProjectionCompiler {
     })
 }
 
-/// A bounded starting definition for the disclosed practice dataset. These
-/// field names are a host recipe, not an inferred product schema.
 pub fn default_definition(dataset: &ProjectionDataset) -> ProjectionDefinition {
     ProjectionDefinition {
         dynamics: None,
@@ -91,10 +71,6 @@ pub fn default_definition(dataset: &ProjectionDataset) -> ProjectionDefinition {
     }
 }
 
-/// What a row of Graphshell's arrangement panel shows when its option is left
-/// out: the value, "auto", "none", or a measured default as its number and its
-/// words when the items are known. The words are Graphshell's; another host
-/// words the same [`scenomise::arrangement::OptionFallback`] its own way.
 pub fn option_placeholder(
     spec: &scenograph::options::OptionSpec,
     resolved: Option<&str>,
@@ -115,8 +91,6 @@ pub fn option_placeholder(
     }
 }
 
-/// The Graphshell reference host's starting draft for the projection editor:
-/// a host recipe, not part of the editor.
 pub fn initial_projection_draft() -> ProjectionDraft {
     ProjectionDraft {
         dynamics: None,
@@ -363,8 +337,6 @@ mod tests {
             domain: "set".into(),
             resource: "set:practice".into(),
         };
-        // The same source repeats on purpose: occurrences are selected and
-        // coordinated across views.
         ProjectionDataset {
             source,
             revision: "woodshed-fixture-v1".into(),
@@ -455,7 +427,6 @@ mod tests {
             compiled.scene.items[0].transform.translate,
             Vec2::new(0.0, 84.0)
         );
-        // Pitch is the measured card plus spacing (stack seams S16).
         assert_eq!(
             compiled.scene.items[1].transform.translate,
             Vec2::new(180.0, 0.0)

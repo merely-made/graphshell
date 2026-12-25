@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 use muniment::MemoryBackend;
 #[path = "../../examples/moot_resource_handlers/support.rs"]
@@ -53,7 +48,6 @@ async fn actual_handlers_retain_sign_refresh_and_serve_after_source_disappears()
         owner.dispatch(&copy, 10).await.0,
         Outcome::Accepted { .. }
     ));
-    // The old read is unchanged; only a fresh actual store read reports custody.
     assert_eq!(initial.resources[0].retention, RetentionRead::Unknown);
     let after = owner.read(11).await.unwrap();
     assert!(matches!(

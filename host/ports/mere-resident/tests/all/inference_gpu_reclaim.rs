@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native resident receipt: a real GPU trainer yields its live lease to an
-//! inference ask. Both arms use the composed library, device gate and host.
 #![cfg(all(feature = "inference-gpu", feature = "trainer-gpu"))]
 
 #[path = "../common/mod.rs"]
@@ -137,7 +129,6 @@ async fn reclaim(autodiff: bool, checkpoint: mesh::CheckpointClass) {
     } else {
         finite_difference_settings()
     };
-    // Far beyond this test's failure bound; completion cannot masquerade as reclaim.
     match &mut trainer_settings {
         TrainerSettings::FiniteDifference(settings) => settings.steps = 100_000,
         TrainerSettings::Autodiff(settings) => settings.steps = 100_000,
@@ -197,8 +188,6 @@ async fn reclaim(autodiff: bool, checkpoint: mesh::CheckpointClass) {
             .iter()
             .any(|step| matches!(step, Step::Started { lease: Some(_), .. }))
     );
-    // Let real tensor work begin, then ask while the supervisor is stopped so
-    // the waiting ownership and withdrawn HostFacts can be inspected directly.
     tokio::time::sleep(Duration::from_millis(100)).await;
     inference
         .ask(AskRequestV1 {

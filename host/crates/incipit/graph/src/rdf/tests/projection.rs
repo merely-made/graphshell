@@ -1,9 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
+#[cfg(feature = "query")]
+use super::answers::rows;
 use super::node_direct_quads;
 #[cfg(feature = "query")]
 use super::node_quads;
@@ -50,7 +46,7 @@ fn type_export_uses_affirmative_statuses_and_retains_review_records() {
             status,
             primary: true,
         };
-        assert!(graph.add_node_classifications(key, vec![record.clone()]));
+        assert!(graph.add_shown_classifications(key, vec![record.clone()]));
         let types: Vec<_> = mere::dataset_quads(&graph)
             .into_iter()
             .filter(|quad| quad.predicate.as_str() == mere::RDF_TYPE)
@@ -70,22 +66,19 @@ fn type_export_uses_affirmative_statuses_and_retains_review_records() {
         assert_eq!(node.types.contains(&record.value), exported, "{record:?}");
         #[cfg(feature = "query")]
         {
-            let rows = mere::query::sparql(
+            let rows = rows(mere::query::sparql(
                 &graph,
                 "SELECT ?type WHERE { <https://classification.test> a ?type }",
-            )
-            .expect("classification query");
-            assert_eq!(rows.rows.len(), usize::from(exported), "{record:?}");
+            ));
+            assert_eq!(rows.len(), usize::from(exported), "{record:?}");
             if exported {
-                assert_eq!(rows.rows[0], vec![Some(record.value.clone())]);
+                assert_eq!(rows[0], [Some(record.value.clone())]);
             }
         }
         assert_eq!(graph.node_classifications(key).unwrap(), vec![record]);
     }
 }
 
-/// A graph with one recognized edge (A cites B, canonical IRI), one raw
-/// open-predicate edge (A → C, `schema:citation`), and curated literals on A.
 fn seed() -> Graph {
     let mut graph = Graph::new();
     let a = graph.add_node("https://a.test".to_string(), Default::default());

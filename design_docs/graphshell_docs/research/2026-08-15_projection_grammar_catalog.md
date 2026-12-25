@@ -243,7 +243,7 @@ An arrangement computes geometry under constraints. A reading may support severa
 | Tiling and packing | Mosaic, bin pack, Voronoi, Penrose | Penrose is portable in Score v4; generic tiling remains recipe-level |
 | Generative | L-system, procedural field, semantic embedding | L-system and Embedded are portable in Score v4; procedural field semantics remain product-owned |
 | Nested and faceted | Small multiples, compound nodes, nested canvases | Nested spaces are portable; facet composition needs a forcing proof |
-| Three-dimensional | Spatial volume, layered depth, immersive graph | Deferred until a real second consumer forces portable depth semantics |
+| Three-dimensional | Spatial volume, layered depth, immersive graph | Planned: [scene-depth D5](../implementation_strategy/2026-12-16_scene_depth_plan.md) |
 
 **2026-10-03, forces leave this table.** Until this date the table had a row "Force and constraint", with variants "Spring, collision, gravity, clusters" and position "Landed in Seiche; portable score promotion requires a forcing consumer". By ruling F29 of the dynamics grammar plan (`mere/design_docs/archive_docs/2026-10-28/2026-10-02_dynamics_grammar_plan.md`), that row moved out, because arrangements are positions, not motion. Forces now belong to the dynamics grammar, which acts on an arrangement through the three roles of [the projection stack](#the-projection-stack). One part of that row comes back as positions: a law's latest settle, which F30 makes an arrangement source, Settled, in the row above.
 - Each settle replaces Settled, and the three roles apply to it as to any arrangement.
@@ -330,7 +330,7 @@ These families are capability tests. They are not mutually exclusive chart types
 | Faceted small multiples | Comparison across groups or readings | Repeated subscenes with shared or independent scales | Contract gap | One score carries nested spaces and stable shared scales |
 | Semantic embedding | Similarity and neighborhoods | Vector reading; positions or contours | Landed locally | Second dataset proves the arrangement is not domain-bound |
 | Provenance or trail | Origin, derivation, confidence, freshness | Temporal/provenance reading; paths, layers, annotations | Expressible | Derived scene objects expose their sources and transformations |
-| Three-dimensional or immersive | Occlusion, volume, spatial depth | 3D transform, depth, spatial interaction | Defer | A real non-demo consumer and accessible alternate realization |
+| Three-dimensional or immersive | Occlusion, volume, spatial depth | 3D transform, depth, spatial interaction | Planned, [scene-depth D5](../implementation_strategy/2026-12-16_scene_depth_plan.md) | Accessible alternate realization |
 
 ## Prior named scenes, reclassified
 
@@ -385,7 +385,13 @@ The open items are research findings, not an instruction to enlarge Scenograph i
 
 ## Promotion rules
 
-A capability enters a portable contract only when a named consumer forces it.
+**Amended 2026-12-16 ([scene-depth D5](../implementation_strategy/2026-12-16_scene_depth_plan.md), Mark):** "I don't accept gates like these. I am
+the consumer." Nothing below makes work wait for a forcing proof, a first
+consumer or a second one. The list of what to record still applies, without its
+two consumer lines as conditions.
+
+Before that ruling: a capability entered a portable contract only when a named
+consumer forced it.
 
 The promotion suite is a shared evidence harness, not a forcing consumer. It
 begins when a named product consumer opens one proof. The other projections in
@@ -503,7 +509,7 @@ and open item 4; the Scenograph editor plan's track S1, rulings SE53 to SE83.
 
 #### The fold fact (promoted 2026-10-08)
 
-`sceno::Fold` (`graphshell/crates/sceno/src/fold.rs`), landed by the mer3ly
+`sceno::Fold` (`scenograph/crates/sceno/src/fold.rs`), landed by the mer3ly
 site session as its S5 at `64974ccb`; the site's Rulings 149 to 153, and the
 promotion and duplicate rulings in the projection grammar adoption plan (the
 fold fact's promotion, 2026-10-08).
@@ -655,7 +661,7 @@ knot lane brief (`mere/design_docs/mere_docs/research/2026-08-19_knot_lane_brief
 - `2026-08-15_projection_grammar_adoption_plan.md` (`mere/design_docs/archive_docs/2026-10-28/2026-08-15_projection_grammar_adoption_plan.md`): gated targets carrying the projection grammar report's transfers into mere, genet, and cambium.
 - `2026-10-02_dynamics_grammar_plan.md` (`mere/design_docs/archive_docs/2026-10-28/2026-10-02_dynamics_grammar_plan.md`): the sibling grammar for motion. Its rulings F18–F30 set the arrangement roles and the recipe slots recorded above.
 - [`2026-10-03_arrangement_and_dynamics_brief.md`](2026-10-03_arrangement_and_dynamics_brief.md): the evidence behind those rulings, with the points where arrangement and physics meet.
-- [`design_docs/scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md`](../../scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md): scene ownership contract.
+- `scenograph/design_docs/scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md`: scene ownership contract.
 - `2026-07-24_scenograph_0_0_3_release_plan.md` (`mere/design_docs/archive_docs/2026-10-06_completed_plans/2026-07-24_scenograph_0_0_3_release_plan.md`): historical 0.0.3 release boundary.
 
 ## Closing thesis

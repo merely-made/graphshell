@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Route boundary cells through the complete fold set, once per source cell.
-
 use std::collections::{BTreeMap, HashMap};
 
 use kernel::geometry::PortablePoint;
@@ -20,14 +12,12 @@ use super::Canvas;
 use super::edge_cells::{edge_cell_for_relation, relation_family_color};
 use super::fold_projection::{FOLD_SUMMARY_RADIUS, FoldProjection};
 
-/// A source node or a stand-in indexed in the current fold projection set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FoldEndpoint {
     Node(NodeKey),
     Fold(usize),
 }
 
-/// One family bundle between visible fold stand-ins or ordinary nodes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FoldRoute {
     pub from: FoldEndpoint,
@@ -37,9 +27,6 @@ pub struct FoldRoute {
 }
 
 impl Canvas {
-    /// Boundary cells routed through the complete active fold set. Fold indices
-    /// refer to `fold_projections()` in the same state. Hidden and out-of-scope
-    /// source cells are excluded; each directed source cell contributes once.
     pub fn fold_routes(&self) -> Vec<FoldRoute> {
         let folds = self.fold_projections();
         if folds.is_empty() {
@@ -55,7 +42,7 @@ impl Canvas {
                 .get(&key)
                 .map_or(FoldEndpoint::Node(key), |&index| FoldEndpoint::Fold(index))
         };
-        let in_scope = |key| self.scope.as_ref().is_none_or(|scope| scope.contains(&key));
+        let in_scope = |key| self.scope_holds(key);
         let mut bundles = BTreeMap::new();
         for (_, relation) in self.graph.projected_relations() {
             if !membership.contains_key(&relation.from) && !membership.contains_key(&relation.to) {
@@ -92,12 +79,11 @@ impl Canvas {
     pub(super) fn fold_overlay(
         &self,
         folds: &[FoldProjection],
-        positions: &HashMap<NodeKey, PortablePoint>,
+        position: impl Fn(NodeKey) -> Option<PortablePoint> + Copy,
     ) -> Vec<PaintCmd> {
         if folds.is_empty() {
             return Vec::new();
         }
-        let position = |key| positions.get(&key).copied();
         let geometry = |endpoint| match endpoint {
             FoldEndpoint::Node(key) => position(key).map(|p| (p, self.node_size(key) / 2.0)),
             FoldEndpoint::Fold(index) => {
@@ -218,13 +204,10 @@ mod tests {
     }
 
     fn strokes(canvas: &Canvas) -> Vec<StrokeItem> {
-        let positions = canvas
-            .view
-            .positions()
-            .map(|(k, p)| (k, PortablePoint::new(p.x, p.y)))
-            .collect();
         canvas
-            .fold_overlay(&canvas.fold_projections(), &positions)
+            .fold_overlay(&canvas.fold_projections(), |key| {
+                canvas.world_position_of(key)
+            })
             .into_iter()
             .filter_map(|cmd| match cmd {
                 PaintCmd::DrawStroke(stroke) => Some(stroke),

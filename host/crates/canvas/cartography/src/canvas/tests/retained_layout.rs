@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A stationary canvas must leave retained DOM layout reusable, while actual
-//! camera, size and selection changes still update the rendered document.
-
 use super::*;
 
 fn paused_canvas() -> (Canvas, NodeKey) {
@@ -70,8 +61,6 @@ fn real_camera_size_and_class_changes_invalidate_retained_paint() {
     let mut paint = canvas.node_document.generation();
     let retained_layout = canvas.node_document.layout_generation();
 
-    // The pinned Genet motion path must also admit the real canvas DOM,
-    // including its caption and numeric stacking level.
     for camera in [
         CameraView {
             offset: (425.0, 310.0),
@@ -114,4 +103,50 @@ fn real_camera_size_and_class_changes_invalidate_retained_paint() {
         canvas.node_document.generation() > paint,
         "selection must repaint even when node geometry is unchanged"
     );
+}
+
+fn rows(canvas: &Canvas) -> std::collections::BTreeMap<String, String> {
+    let dom = canvas.node_document.dom();
+    canvas
+        .gnode_of
+        .iter()
+        .map(|(key, gnode)| {
+            let caption = dom.dom_children(*gnode).next().unwrap();
+            let label = dom.dom_children(caption).next().unwrap();
+            let name = canvas.graph.node_display_label(*key);
+            (name, dom.text(label).unwrap_or_default().to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn an_unchanged_graph_keeps_its_node_layout_and_a_changed_one_matches_a_rebuild() {
+    let (mut canvas, first) = paused_canvas();
+    let _ = canvas.frame(800, 600);
+    let layout = canvas.node_document.layout_generation();
+    let kept = canvas.gnode_of[&first];
+    canvas.reconcile_derived();
+    let _ = canvas.frame(800, 600);
+    assert_eq!(canvas.node_document.layout_generation(), layout);
+    assert_eq!(canvas.gnode_of[&first], kept);
+
+    let add = |canvas: &mut Canvas, url: &str| {
+        let at = PortablePoint::new(40.0, 0.0);
+        canvas.graph.add_node(url.to_string(), at)
+    };
+    let second = add(&mut canvas, "https://second.example/");
+    add(&mut canvas, "https://third.example/");
+    canvas.reconcile_derived();
+    let _ = canvas.frame(800, 600);
+    canvas.graph.remove_node(second);
+    add(&mut canvas, "https://fourth.example/");
+    canvas.reconcile_derived();
+    let _ = canvas.frame(800, 600);
+    let synced = rows(&canvas);
+    assert_eq!(canvas.gnode_of[&first], kept);
+    assert_eq!(synced.len(), 3);
+
+    canvas.rebuild_node_document();
+    let _ = canvas.frame(800, 600);
+    assert_eq!(synced, rows(&canvas));
 }

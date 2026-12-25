@@ -1,4 +1,3 @@
-# A second LaunchServices process, loaded from the first process's saved folds.
 assert snap fresh_process == true
 assert snap folds == 2
 assert snap swatch_nodes == 3

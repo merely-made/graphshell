@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::super::personal_sync_host::domain_media::DomainMediaCache;
 use super::*;
 use crate::{
@@ -19,6 +16,12 @@ use uuid::Uuid;
 
 #[path = "domain_attachment_tests.rs"]
 mod attachment;
+
+#[path = "project_recovery_tests.rs"]
+pub(crate) mod projects;
+
+#[path = "domain_lines_tests.rs"]
+pub(crate) mod lines;
 
 #[cfg(unix)]
 #[path = "../../tests/custodian_fixture/mod.rs"]
@@ -40,25 +43,24 @@ fn signer(seed: u8) -> Arc<dyn ResidentCustody> {
     ))
 }
 
-async fn enrolled(
+async fn opened(
     dir: &Path,
-    vault: Option<&ReservoirCustody>,
-    max_nodes: usize,
+    domain: &str,
+    vault: Option<Uuid>,
 ) -> (
-    MereRoutes,
     ResidentReservoir,
     MereRecord,
     AppEndpointCatalog,
+    AppRouteGrants,
 ) {
     let person = crate::resident_mere::fixture::retained_persona();
     let keys = ReservoirCustody::fixture(person);
-    let vault_id = vault.and_then(ReservoirCustody::vault_id);
     let mut index =
         ReservoirStore::<_, serde_json::Value>::open(keys.open_index(dir).await.unwrap(), person)
             .await
             .unwrap();
     let (record, _) = index
-        .ensure_with_vault(DomainId::new("music").unwrap(), 0, vault_id)
+        .ensure_with_vault(DomainId::new(domain).unwrap(), 0, vault)
         .await
         .unwrap();
     drop(index);
@@ -73,11 +75,27 @@ async fn enrolled(
             None,
         )],
     );
+    (resident, record, catalog, grants)
+}
+
+async fn enrolled(
+    dir: &Path,
+    vault: Option<&ReservoirCustody>,
+    max_nodes: usize,
+) -> (
+    MereRoutes,
+    ResidentReservoir,
+    MereRecord,
+    AppEndpointCatalog,
+) {
+    let person = crate::resident_mere::fixture::retained_persona();
+    let vault_id = vault.and_then(ReservoirCustody::vault_id);
+    let (resident, record, catalog, grants) = opened(dir, "music", vault_id).await;
     let mut reg = DomainRegistration::new(
         "music",
         AppId::new("woodshed"),
         "v1",
-        Authority::graph(Arc::new(move |graph| {
+        Authority::graph(Arc::new(move |_, graph| {
             if graph.node_count() > max_nodes {
                 Err(format!("test grammar node limit: {max_nodes}"))
             } else {
@@ -103,14 +121,14 @@ pub(crate) async fn exercise_domains(
     sibling: Arc<PersonalSyncHost>,
     owner_blobs: crate::resident_blobs::ResidentBlobCustody,
     sibling_blobs: crate::resident_blobs::ResidentBlobCustody,
+    owner_vault: Arc<dyn ResidentCustody>,
 ) {
     use catchment::SessionId;
     use kernel::graph::AttributedDelta;
     use pandect::Author;
     use pandect::domain_graph::GraphLineEvent;
 
-    // Each host holds its own lock state. This synthetic copy of an enrolled
-    // vault uses the same wallet material independently on the two hosts.
+    crate::sync::paired_devices::permit(&owner, &sibling).await;
     let credentials = dir.join("independent-vault");
     let (first_host, _) = crate::resident_mere::fixture::retained_custody(&credentials);
     let (second_host, _) = crate::resident_mere::fixture::retained_custody(&credentials);
@@ -127,18 +145,6 @@ pub(crate) async fn exercise_domains(
         enrolled(&dir.join("first-reservoir"), Some(&first_vault), 2).await;
     let (second, reservoir_b, record_b, catalog_b) =
         enrolled(&dir.join("second-reservoir"), Some(&second_vault), 1).await;
-    // The writing resident goes through the real Djinn socket policy on
-    // Unix. Only the fixture's consent prompts are unattended. The writer
-    // key stays in the custodian, independently of the domain vault.
-    #[cfg(unix)]
-    let custodian = custodian_fixture::TestCustodian::start(
-        "domain writer fixture",
-        &[("local", [0xc2; 32])],
-        djinn_custodian::policy::djinn_grants("none", "none"),
-    );
-    #[cfg(unix)]
-    let writer = custodian.remote();
-    #[cfg(not(unix))]
     let writer = signer(0xc2);
     let first = first
         .with_domain_transport(Some(owner.clone()), writer.clone())
@@ -168,16 +174,16 @@ pub(crate) async fn exercise_domains(
         bases: vec![],
         event: GraphLineEvent::Mint,
     };
-    #[cfg(unix)]
-    {
-        writer.lock_vault().unwrap();
-        let error = a.author(create()).await.unwrap_err();
-        assert!(error.contains("domain writer attestation") && error.contains("Locked"), "{error}");
-        assert!(a.log.operations().await.unwrap().is_empty());
-        writer.unlock_with_passphrase(custodian.passphrase.as_bytes()).unwrap();
-    }
+    owner_vault.lock_vault().unwrap();
+    let error = a.author(create()).await.unwrap_err();
+    assert!(error.contains("the vault is locked"), "{error}");
+    assert!(a.log.operations().await.unwrap().is_empty());
+    owner_vault
+        .unlock_with_passphrase(super::super::listed_device::tests::PASSPHRASE)
+        .unwrap();
+    attachment::forget_lists(&b.transport);
     let mint = a.author(create()).await.unwrap();
-    // A synthetic PCM take crosses multiple custody request frames.
+    attachment::held_until_listed(&b).await;
     let samples: Vec<u8> = (0..600_000u32).map(|i| i.wrapping_mul(139) as u8).collect();
     let body = samples.as_slice();
     let reference = a.media_from_cache(&first_cache).stage(body).await.unwrap();
@@ -279,8 +285,6 @@ pub(crate) async fn exercise_domains(
         b.media_from_cache(&cache).read(&received).await.unwrap(),
         body
     );
-    // Both writers have seen the same head. Queue their edits before either
-    // receiver can admit its sibling's new operation.
     let left_gate = a.authoring.lock().await;
     let right_gate = b.authoring.lock().await;
     let edit = |title: &str| GraphRecord {
@@ -329,9 +333,6 @@ pub(crate) async fn exercise_domains(
     .await
     .expect("both devices see the explicit branch resolution");
 
-    // Reachability and a valid group key are not admission. Withdraw the
-    // sibling while the *domain* lane is live, without unpairing its node.
-    // Count that lane's own closure and refusal, not the personal graph's.
     let status = a.joined.lock().unwrap().as_ref().unwrap().status_handle();
     let previous = status.lock().unwrap().clone();
     let roster = a.transport.roster().await;
@@ -356,8 +357,6 @@ pub(crate) async fn exercise_domains(
     a.transport.set_roster(roster).await;
     a.close().await.unwrap();
     b.close().await.unwrap();
-    // Reopen the same history through the public application door. The
-    // durable causal file keeps the legacy journal out of both routes.
     first.serve(&record_a).await.unwrap();
     second.serve(&record_b).await.unwrap();
     let context = crate::resident_mere::fixture::context("woodshed");
@@ -486,7 +485,6 @@ pub(crate) async fn exercise_domains(
         resource: chirograph::ContentHash(received.content),
     };
     assert_eq!(right.resource(resource).unwrap().bytes, second_take);
-    // Different installed limits exercise the same edit before signing and on receipt.
     let add_node = || CapturedDelta::ReplayAddNodeWithIdIfMissing {
         id: Uuid::from_u128(422).to_string(),
         url: "mere:second-node".into(),

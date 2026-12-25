@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The owner's half: issue an invitation to one contact for one query
-//! (graphshell:mere-cli D7, D8), serve it, and fold any revocation written
-//! beside it (D17).
-
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -27,41 +17,37 @@ use crate::identity::{Identity, TERMS};
 
 #[derive(clap::Args)]
 pub struct ServeArgs {
-    /// The RDF dataset to serve.
+    #[arg(help = "The RDF dataset to serve")]
     #[arg(long)]
     graph: PathBuf,
-    /// The one query the invitation permits. A reader's query must match it
-    /// byte for byte.
+    #[arg(help = "The one query the invitation permits. A reader's query must match it byte for byte")]
     #[arg(long)]
     allow_query: PathBuf,
-    /// The reader's contact (`mere contact`). Not for `--via webrtc`, whose
-    /// invite is a bearer link for a browser.
+    #[arg(help = "The reader's contact (`mere contact`). Not for `--via webrtc`, whose invite is a bearer link for a browser")]
     #[arg(long)]
     contact: Option<PathBuf>,
-    /// Where to write the new invitation for the reader.
+    #[arg(help = "Where to write the new invitation for the reader")]
     #[arg(long)]
     invite: PathBuf,
     #[arg(long, value_enum)]
     via: Serving,
-    /// How long the invitation lasts: `30m`, `12h`, `7d`; at most `30d`.
+    #[arg(help = "How long the invitation lasts: `30m`, `12h`, `7d`; at most `30d`")]
     #[arg(long, default_value = "7d")]
     expires: String,
-    /// Reticulum's reachable local IP and port, or WebRTC's signaling and
-    /// UDP address (the address the browser reaches).
+    #[arg(help = "Reticulum's reachable local IP and port, or WebRTC's signaling and UDP address (the address the browser reaches)")]
     #[arg(long)]
     listen: Option<SocketAddr>,
-    /// How many browser sessions a WebRTC invite admits.
+    #[arg(help = "How many browser sessions a WebRTC invite admits")]
     #[arg(long, default_value_t = 8)]
     uses: u32,
-    /// The loopback I2P SAM bridge (default 127.0.0.1:7656).
+    #[arg(help = "The loopback I2P SAM bridge (default 127.0.0.1:7656)")]
     #[arg(long)]
     sam: Option<SocketAddr>,
-    /// The directory to watch for revocations (default: `<invite>.revocations`).
+    #[arg(help = "The directory to watch for revocations (default: `<invite>.revocations`)")]
     #[arg(long)]
     revocations: Option<PathBuf>,
 }
 
-/// The carriers `serve` offers: the native ones, and a browser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum Serving {
     Iroh,
@@ -70,7 +56,6 @@ pub enum Serving {
     Webrtc,
 }
 
-/// `30m`, `12h` or `7d` in milliseconds.
 pub fn lifetime_ms(text: &str) -> Result<u64> {
     let (count, unit) = text.split_at(text.len().saturating_sub(1));
     let count: u64 = count.parse().with_context(|| format!("{text:?} is not like 12h or 7d"))?;
@@ -164,7 +149,6 @@ pub async fn serve(args: ServeArgs, identity: Identity) -> Result<()> {
     .await
 }
 
-/// A browser invite through the door: a bearer link with a use count (D11).
 #[cfg(feature = "webrtc")]
 #[allow(clippy::too_many_arguments)]
 async fn serve_browser(
@@ -187,7 +171,6 @@ async fn serve_browser(
         vec![profile()],
         Some(8),
     );
-    // The door minted the one delegation a browser presents, on this owner's key.
     let host = query_host(policy, TERMS, dataset, move |_, chain| match chain {
         [grant] if grant.certificate.issuer == root => Ok(()),
         _ => Err("not a grant this owner's door minted".into()),
@@ -223,9 +206,6 @@ async fn serve_browser(
     bail!("this build has no Webrtc carrier: rebuild with `--features webrtc`")
 }
 
-/// Fold each signed revocation that appears in `dir`. A file that does not
-/// check is reported and skipped; the ledger only honours a revocation from
-/// the issuer of the grant it names.
 async fn watch_revocations(dir: PathBuf, ledger: Arc<RwLock<RevocationLedger>>) {
     let mut seen = BTreeSet::new();
     loop {

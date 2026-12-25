@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use euclid::default::{Box2D, Point2D};
 use kernel::geometry::PortablePoint;
 use kernel::graph::{Graph, NodeKey, apply};
@@ -11,17 +5,8 @@ use kernel::graph::{Graph, NodeKey, apply};
 use super::*;
 use layout_dom_api::LayoutDom;
 
-fn key(i: u32) -> NodeKey {
-    NodeKey::new(i as usize)
-}
-
-fn candidate(i: u32, x: f32, priority: bool, dist2: f32) -> LabelCandidate {
-    LabelCandidate {
-        key: key(i),
-        rect: Box2D::new(Point2D::new(x, 0.0), Point2D::new(x + 100.0, 18.0)),
-        priority,
-        dist2,
-    }
+fn caption_at(x: f32) -> Box2D<f32> {
+    Box2D::new(Point2D::new(x, 0.0), Point2D::new(x + 100.0, 18.0))
 }
 
 #[test]
@@ -35,30 +20,13 @@ fn a_caption_is_cut_to_one_short_line() {
 
 #[test]
 fn overlap_drops_the_worse_caption_and_the_budget_caps_the_rest() {
-    // 0 and 1 overlap; 1 is nearer the centre but 0 is selected.
-    let mut candidates = vec![
-        candidate(0, 0.0, true, 900.0),
-        candidate(1, 50.0, false, 10.0),
-        candidate(2, 200.0, false, 20.0),
-        candidate(3, 400.0, false, 30.0),
-    ];
-    let labelled = choose_labels(&mut candidates, 40);
-    assert_eq!(
-        labelled,
-        [key(0), key(2), key(3)]
-            .into_iter()
-            .collect::<std::collections::HashSet<_>>()
-    );
-    let labelled = choose_labels(&mut candidates, 2);
-    assert_eq!(
-        labelled,
-        [key(0), key(2)]
-            .into_iter()
-            .collect::<std::collections::HashSet<_>>()
-    );
+    let captions = [0.0, 50.0, 200.0, 400.0].map(caption_at);
+    let choose = |budget| choose_labels(captions.iter().copied().enumerate(), budget);
+    assert_eq!(choose(40), vec![0, 2, 3]);
+    assert_eq!(choose(2), vec![0, 2]);
+    assert!(choose(0).is_empty());
 }
 
-/// Nodes on a grid `spacing` world units apart, the bounded tier forced on.
 fn grid(count: usize, spacing: f32) -> (Canvas, Vec<NodeKey>) {
     let mut graph = Graph::new();
     let at = |i: usize| PortablePoint::new((i % 6) as f32 * spacing, (i / 6) as f32 * spacing);
@@ -212,6 +180,7 @@ fn zoomed_out_captions_counter_scale_to_a_readable_size() {
     canvas.fit_visible();
     let offset = canvas.camera().offset;
     canvas.set_camera(crate::canvas::CameraView { offset, zoom: 0.3 });
+    canvas.select_only(keys[0]);
     canvas.frame(1000, 800);
     let gnode = canvas.gnode_of[&keys[0]];
     let caption = canvas
@@ -233,4 +202,62 @@ fn zoomed_out_captions_counter_scale_to_a_readable_size() {
         style.as_deref(),
         Some("transform: scale(2.85); transform-origin: 50% 0;")
     );
+}
+
+#[test]
+fn hiding_a_label_that_now_overlaps_keeps_the_layout() {
+    for forced in [true, false] {
+        let (mut canvas, keys) = grid(12, 220.0);
+        canvas.node_tier.forced = forced;
+        canvas.fit_visible();
+        canvas.frame(1000, 800);
+        canvas.frame(1000, 800);
+        let layout = canvas.node_document.layout_generation();
+        let visible = |canvas: &Canvas| {
+            let dom = canvas.node_document.dom();
+            let captions = keys.iter().map(|key| {
+                let gnode = match canvas.node_tier.assigner.slot(*key) {
+                    Some(slot) if forced => canvas.node_tier.dom[slot].gnode,
+                    _ => canvas.gnode_of[key],
+                };
+                dom.dom_children(gnode).next().unwrap()
+            });
+            captions
+                .filter(|caption| canvas.node_document.rendered_visible(*caption))
+                .count()
+        };
+        let before = visible(&canvas);
+        canvas.land_paused_positions(&[(keys[1], PortablePoint::new(4.0, 0.0))]);
+        canvas.frame(1000, 800);
+        assert!(visible(&canvas) < before, "forced {forced}");
+        assert_eq!(
+            canvas.node_document.layout_generation(),
+            layout,
+            "forced {forced}"
+        );
+    }
+}
+
+#[test]
+fn captions_counter_scale_through_a_zoom_without_laying_out_again() {
+    for forced in [true, false] {
+        let (mut canvas, _) = grid(12, 220.0);
+        canvas.node_tier.forced = forced;
+        canvas.set_caption_min_px(Some(12.0));
+        canvas.fit_visible();
+        canvas.frame(1000, 800);
+        canvas.frame(1000, 800);
+        let layout = canvas.node_document.layout_generation();
+        let offset = canvas.camera().offset;
+        for zoom in [0.9, 0.8, 0.6, 0.45, 0.6, 1.0] {
+            canvas.set_camera(crate::canvas::CameraView { offset, zoom });
+            canvas.frame(1000, 800);
+            assert_eq!(
+                canvas.node_document.layout_generation(),
+                layout,
+                "forced {forced} zoom {zoom}"
+            );
+        }
+        assert_eq!(canvas.caption_scale, 1.0);
+    }
 }

@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-/// Severity tier for diagnostic channel prioritization in the diagnostics pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChannelSeverity {
     #[default]
@@ -139,16 +132,15 @@ impl RuntimeChannelDescriptor {
         owner: DiagnosticsChannelOwner,
         description: Option<String>,
     ) -> Self {
-        let channel_id = channel_id.into();
         Self::new(
-            channel_id.clone(),
+            channel_id,
             schema_version,
             owner,
             description,
             ChannelSeverity::Info,
-            super::channel_payload_schema(&channel_id),
-            super::channel_retention_policy(&channel_id),
-            super::channel_sampling_policy(&channel_id),
+            DiagnosticPayloadSchema::FreeText,
+            RetentionPolicy::Session,
+            SamplingPolicy::All,
         )
     }
 
@@ -158,16 +150,15 @@ impl RuntimeChannelDescriptor {
         owner: DiagnosticsChannelOwner,
         description: Option<String>,
     ) -> Self {
-        let channel_id = channel_id.into();
         Self::new(
-            channel_id.clone(),
+            channel_id,
             schema_version,
             owner,
             description,
             ChannelSeverity::Warn,
-            super::channel_payload_schema(&channel_id),
-            super::channel_retention_policy(&channel_id),
-            super::channel_sampling_policy(&channel_id),
+            DiagnosticPayloadSchema::FreeText,
+            RetentionPolicy::Session,
+            SamplingPolicy::All,
         )
     }
 
@@ -177,16 +168,15 @@ impl RuntimeChannelDescriptor {
         owner: DiagnosticsChannelOwner,
         description: Option<String>,
     ) -> Self {
-        let channel_id = channel_id.into();
         Self::new(
-            channel_id.clone(),
+            channel_id,
             schema_version,
             owner,
             description,
             ChannelSeverity::Error,
-            super::channel_payload_schema(&channel_id),
-            super::channel_retention_policy(&channel_id),
-            super::channel_sampling_policy(&channel_id),
+            DiagnosticPayloadSchema::FreeText,
+            RetentionPolicy::Session,
+            SamplingPolicy::All,
         )
     }
 
@@ -197,9 +187,9 @@ impl RuntimeChannelDescriptor {
             DiagnosticsChannelOwner::core(),
             None,
             descriptor.severity,
-            super::channel_payload_schema(descriptor.channel_id),
-            super::channel_retention_policy(descriptor.channel_id),
-            super::channel_sampling_policy(descriptor.channel_id),
+            DiagnosticPayloadSchema::FreeText,
+            RetentionPolicy::Session,
+            SamplingPolicy::All,
         )
     }
 }

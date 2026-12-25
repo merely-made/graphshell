@@ -155,19 +155,14 @@ default, and a relay cannot widen an inner grant.
   its server reports the end; `WitServer` does (D19), the stdio and local
   carriers have no session plane to report it.
 - `Relay::suspend` forwards `Suspend`; `WitServer` does not call it yet.
-- `SharedRelay` is `Rc<RefCell>` and `serve` blocks on one channel, so a
-  relay serves one channel at a time, and a slow guest stalls every host on
-  it. Two hosts today means two sessions on one channel. P4 needs a relay
-  that serves channels on their own threads.
-- The notice wait has no deadline (P4 promised one). A host whose grant is
-  revoked mid-wait stays parked until the guest speaks or the channel drops,
-  and in wasm a blocked import freezes the component for every session on
-  it. Needs a deadline on `wait_notice` and on the WIT verb, or a wait the
-  door can interrupt.
-- `projection-relay` imports one `projection-session` interface, so a wasm
-  relay mounts one guest, fixed when the component is linked. R1 names
-  guests by route at run time. P5 and P6 need an import that opens a
-  session by route, or the relay stays on the native side.
+- `SharedRelay` can cross threads since 2026-12-17 (wasm components plan, W5),
+  but it runs one call at a time, so a slow guest stalls every host on it.
+- Closed 2026-12-17: the notice wait had no deadline, a revocation did not end
+  it, and in wasm it froze the component. It is now a WIT async function that a
+  lapse or `suspend` ends (wasm components plan, W4).
+- Closed 2026-12-17: a wasm relay mounted one guest, fixed when the component
+  was linked. `mounts`, `discover` and `open` now name guests by route at run
+  time (wasm components plan, W5), which P5 and P6 need.
 - A failure's `beyond` flag survives the wire but not `into_error`:
   `CarrierError` has no place for it, so each relay re-derives it. Correct
   today, since a relay marks every inner failure as from beyond; lost if a

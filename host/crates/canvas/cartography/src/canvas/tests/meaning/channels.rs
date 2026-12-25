@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -49,7 +43,6 @@ fn every_channel_id_round_trips_and_resolves_over_every_node() {
                 )
             },
             ChannelValues::Order(order) => assert!(covered(&order), "{id}"),
-            // No focus on the fixture: nothing to ring around.
             ChannelValues::Rings(rings) => assert!(rings.is_empty(), "{id}"),
             ChannelValues::Coords(coords) => assert!(
                 covered(&coords.iter().map(|(k, _)| *k).collect::<Vec<_>>()),
@@ -60,7 +53,6 @@ fn every_channel_id_round_trips_and_resolves_over_every_node() {
             },
             ChannelValues::Edges(edges) => {
                 assert_eq!(channel.family(), ChannelFamily::Edges, "{id}");
-                // A spanning forest: some edges, fewer than the nodes.
                 assert!(!edges.is_empty() && edges.len() < keys.len(), "{id}");
                 assert!(
                     edges
@@ -77,7 +69,6 @@ fn every_channel_id_round_trips_and_resolves_over_every_node() {
                     ),
                     "{id}"
                 );
-                // Content pairs exist only once Meaning or a host feeds them.
                 if *channel != Channel::Pairs(crate::canvas::AffinityBlend::ContentOnly) {
                     assert!(!values.is_empty(), "{id} has pairs on the fixture");
                 }
@@ -90,12 +81,9 @@ fn every_channel_id_round_trips_and_resolves_over_every_node() {
         "kind.planet",
         "colour.site",
         "distances.miles",
-        // F85: the bridges are one channel, `groups.bridges`, the metric
-        // not part of the id; and a kind cannot be read as the bridge set.
         "bridges.betweenness",
         "bridges.articulation",
         "kind.bridges",
-        // F174: the skeleton is `edges.spanning`, nothing else.
         "edges.skeleton",
         "edges.dominator",
         "tree.spanning",
@@ -105,7 +93,6 @@ fn every_channel_id_round_trips_and_resolves_over_every_node() {
         assert_eq!(Channel::parse(bad), None, "{bad:?} is no channel");
     }
     assert_eq!(Channel::parse("groups.bridges"), Some(Channel::Bridges));
-    // A kind folds to at most eight; the groups channel keeps every group.
     let ChannelValues::Groups(kinds) =
         canvas.channel_values(Channel::Kind(PhysicsKindSource::Coloring))
     else {
@@ -117,8 +104,6 @@ fn every_channel_id_round_trips_and_resolves_over_every_node() {
 #[test]
 fn group_pull_by_cluster_is_the_columns_by_cluster_twin() {
     let (mut canvas, keys, _) = topic_canvas();
-    // The partition Columns (by cluster) lays out is the canvas's Louvain
-    // cache; Group pull by cluster reads the same one.
     canvas.refresh_community_cache("kanban.community");
     let columns: Vec<(NodeKey, u32)> = canvas
         .community()
@@ -146,10 +131,6 @@ fn group_pull_by_cluster_is_the_columns_by_cluster_twin() {
         "site is another partition"
     );
 
-    // With and without, from one scattered start: Springs alone, then with
-    // Group pull by cluster, then by site. Each run is read for how far each
-    // partition's members gather (neighbour agreement) and how far apart the
-    // groups sit (separation).
     let site = canvas.channel_groups(PhysicsKindSource::Site);
     let run = |overlays: Vec<PhysicsOverlay>, groups: PhysicsKindSource| {
         let (mut canvas, _, _) = topic_canvas();
@@ -186,21 +167,15 @@ fn group_pull_by_cluster_is_the_columns_by_cluster_twin() {
             r.compact_cluster, r.compact_site, r.agree_cluster, r.agree_site, r.separation, r.stats
         );
     }
-    // Every run is read at rest.
     for r in [&without, &with, &by_site] {
         assert!(r.stats.energy < 10.0, "at rest: {:?}", r.stats);
     }
-    // With: the overlay gathers the cluster partition beyond what the law's
-    // own edges do. The partition is drawn from those edges, so the margin is
-    // small; the overlay's own channel shows in what it does to the others.
     assert!(
         with.agree_cluster > without.agree_cluster + 0.05,
         "{:.3} against {:.3}",
         with.agree_cluster,
         without.agree_cluster
     );
-    // It reads exactly its channel: by cluster gathers clusters more than by
-    // site does, and by site tightens sites more than by cluster does.
     assert!(with.agree_cluster > by_site.agree_cluster + 0.1);
     assert!(by_site.compact_site < with.compact_site * 0.8);
 }
@@ -231,8 +206,6 @@ fn columns_by_cluster_and_kinds_by_cluster_read_one_computation() {
         "one partition for Columns (by cluster), Kinds and Group pull"
     );
     assert_eq!(canvas.community_runs(), 1);
-    // The columns lay out the registry's groups: members of one cluster share
-    // a column, members of two never do.
     let x_of: HashMap<NodeKey, i32> = columns
         .positions
         .iter()
@@ -261,9 +234,6 @@ fn columns_by_cluster_and_kinds_by_cluster_read_one_computation() {
         "Kinds read the same partition"
     );
 
-    // Positive control: the graph-only path with a registry other than the
-    // canvas's, as hosts took before the canvas became the binding, runs a
-    // Louvain of its own.
     let before = louvain_runs_on_this_thread();
     let _ = crate::canvas::project_canvas_strategy(
         &mut crate::signals::ChannelRegistry::new(),
@@ -282,7 +252,6 @@ fn columns_by_cluster_and_kinds_by_cluster_read_one_computation() {
         "the instrument sees a second run"
     );
 
-    // A structural change earns exactly one more, shared again.
     let before = louvain_runs_on_this_thread();
     canvas.ingest_graph(|g| {
         g.assert_semantic_predicate(keys[0], keys[31], "links".to_string());
@@ -306,13 +275,11 @@ fn one_meaning_snapshot_feeds_kinds_group_pull_affinity_and_groups() {
     let (mut canvas, keys, _) = topic_canvas();
     assert_eq!(canvas.meaning_backend(), MeaningBackend::Lexical);
     assert_eq!(canvas.meaning_runs(), 0);
-    // No consumer, no run: frames alone embed nothing.
     for _ in 0..3 {
         canvas.frame(800, 600);
     }
     assert_eq!(canvas.meaning_runs(), 0, "nothing reads the channel yet");
 
-    // All four consumers at once.
     canvas.set_affinity_blend(crate::canvas::AffinityBlend::ContentOnly);
     canvas.set_cluster_by_affinity(true);
     canvas.set_meaning_affinity(true);
@@ -337,12 +304,10 @@ fn one_meaning_snapshot_feeds_kinds_group_pull_affinity_and_groups() {
         Some(1),
         "the law build read run 1"
     );
-    // Group pull and G3's groups read the snapshot's clusters.
     assert_eq!(
         canvas.channel_groups(PhysicsKindSource::Meaning),
         snapshot.groups
     );
-    // Kinds read them folded to at most eight.
     let ChannelValues::Groups(kinds) =
         canvas.channel_values(Channel::Kind(PhysicsKindSource::Meaning))
     else {
@@ -355,12 +320,9 @@ fn one_meaning_snapshot_feeds_kinds_group_pull_affinity_and_groups() {
             .zip(&snapshot.groups)
             .all(|((ka, k), (ga, g))| ka == ga && *k == g % count)
     );
-    // The affinity force holds exactly the snapshot's pairs.
     assert!(!snapshot.pairs.is_empty(), "the fixture's titles pair up");
     assert_eq!(canvas.affinity_pair_count(), snapshot.pairs.len());
 
-    // Structure moves, content does not: no run, and the rebuild (Kinds is
-    // graph-bound) reads the same snapshot.
     canvas.ingest_graph(|g| {
         g.assert_semantic_predicate(keys[0], keys[31], "links".to_string());
         true
@@ -371,7 +333,6 @@ fn one_meaning_snapshot_feeds_kinds_group_pull_affinity_and_groups() {
     assert_eq!(canvas.meaning_runs(), 1, "an edge is not content");
     assert_eq!(canvas.meaning.built_from, Some(1));
 
-    // A title rewritten to itself is not content either.
     let same = canvas.graph().get_node(keys[3]).unwrap().title.clone();
     canvas.ingest_graph(|g| {
         g.set_node_title(keys[3], same);
@@ -386,7 +347,6 @@ fn one_meaning_snapshot_feeds_kinds_group_pull_affinity_and_groups() {
         "the same text is the same content"
     );
 
-    // A real title edit is content: exactly one more run, read by everyone.
     canvas.ingest_graph(|g| g.set_node_title(keys[3], "Baking rye bread at home".to_string()));
     for _ in 0..5 {
         canvas.frame(800, 600);
@@ -397,7 +357,6 @@ fn one_meaning_snapshot_feeds_kinds_group_pull_affinity_and_groups() {
     assert_eq!(canvas.meaning.built_from, Some(2));
     assert_eq!(canvas.affinity_pair_count(), second.pairs.len());
 
-    // Off: the content signal clears, and nothing reads Meaning but the law.
     canvas.set_meaning_affinity(false);
     canvas.frame(800, 600);
     assert!(!canvas.has_content_affinity());

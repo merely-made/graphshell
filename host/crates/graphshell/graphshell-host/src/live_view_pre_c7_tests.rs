@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A `mere.live-view/v1` record written before C7 (engine split D133, F5) still
-//! loads: its view decodes as the arrangement and its camera, focus and mirror
-//! keys are ignored. The fixture was written by the code of that day, a record
-//! whose view held all three.
-
 use super::*;
 use muniment::{Backend, MemoryBackend};
 
@@ -35,7 +24,6 @@ fn a_record_written_before_c7_loads_with_its_attention_ignored() {
             store.put(key, &bytes).await.unwrap();
         }
         let payload = payload.expect("the record's payload blob");
-        // Positive control: the stored record does carry attention.
         for word in ["camera", "focus", "mirror_tiles"] {
             assert!(
                 payload.windows(word.len()).any(|w| w == word.as_bytes()),

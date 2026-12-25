@@ -1,48 +1,26 @@
 package mere:script@0.1.0;
 
-/// One granted capability. The guest can log and nothing else unless other
-/// interfaces are imported into its world. Unimported means unreachable,
-/// enforced at instantiation (§10.4).
 interface log {
     log: func(message: string);
 }
 
-/// Capability discovery (§11.4). Always linked, regardless of grant — it names no
-/// capability of its own, it only *reports* which application-capability interfaces
-/// the host granted this instance (the `Grant::granted_names` seam). With it a
-/// script can adapt to a partial grant (skip an ungranted feature) rather than
-/// trap on calling an unlinked import. The host's grant is authoritative; this is
-/// the script's read-only window onto it.
 interface caps {
     granted: func() -> list<string>;
 }
 
-/// Network capability (§11.7-7, fiber-async). A **sync-signature** `fetch` the host
-/// implements as an `async fn`: the guest calls it like a blocking call, but the host
-/// suspends the turn's fiber during the real I/O (turns run via `call_async`) — so a
-/// script reads a response straight-line, non-blocking, with no async colouring.
-/// Powerful (network egress): granted only with the `net` capability, which defaults
-/// to denied, so a script that imports `net` fails to instantiate unless granted.
 interface net {
     record request {
         url: string,
     }
     record response {
         status: u32,
-        /// The response media type (e.g. `text/html`, `application/json`), if the
-        /// transport reported one, so a script can branch on what it got back.
         content-type: option<string>,
         body: string,
     }
-    fetch: func(req: request) -> result<response, string>;
+    fetch: async func(req: request) -> result<response, string>;
 }
 
-/// The document vocabulary the script and host exchange. Values are copied across
-/// the boundary; no language-native object graph crosses it (§2.2).
 interface document {
-    /// Opaque, host-assigned, stable node identity (§10.3): survives content edits
-    /// and moves, unambiguous, capability-scoped (the host mints ids), and a match
-    /// for genet's `NodeId` (`ReflectorData = u64`).
     type node-id = u64;
 
     record block {
@@ -50,26 +28,19 @@ interface document {
         text: string,
     }
 
-    /// One node in a flat document-view (the tree is reconstructed from `parent`;
-    /// WIT value types are not recursive).
     record view-node {
         id: node-id,
         parent: option<node-id>,
         kind: string,
         text: string,
-        /// Change-detection token, not an address: a mirror compares it to skip
-        /// unchanged nodes. Shallow hash, not a Merkle subtree hash.
         content-hash: u64,
     }
 
-    /// A copied snapshot at a revision (§10.3).
     record document-view {
         revision: u64,
         nodes: list<view-node>,
     }
 
-    /// What slice of the document a script pulls; `subtree` copies less than the
-    /// whole document (§7.2).
     variant document-query {
         whole-document,
         subtree(node-id),
@@ -93,8 +64,6 @@ interface document {
         new: block,
     }
 
-    /// Id-targeted mutations (§10.3); positional ops use id-relative anchors, not
-    /// index paths.
     variant mutation {
         set-text(set-text-args),
         remove(node-id),
@@ -102,137 +71,764 @@ interface document {
         append-child(append-args),
     }
 
-    /// A batch applied atomically against `expected-revision` (optimistic
-    /// concurrency).
     record apply-batch {
         expected-revision: u64,
         changes: list<mutation>,
     }
 
     variant turn-error {
-        /// expected-revision != current; carries the current revision to rebase.
         revision-conflict(u64),
-        /// A mutation referenced an unknown / out-of-scope id; reported before any
-        /// change applies (atomicity).
         unknown-node(node-id),
-        /// The script declined or could not handle the event.
         refused(string),
     }
 }
 
-/// The host capability the script calls back into mid-turn: pull a (scoped) copied
-/// snapshot on demand (the §5 inspect seam). The returned view is a value copy.
 interface document-host {
     use document.{document-view, document-query};
     inspect: func(query: document-query) -> document-view;
 }
 
-/// The app action ENVELOPE (the app-core world's emission face; ruled with
-/// Mark 2026-07-23). One stable record carries the host app's whole action
-/// surface: `name` is the kebab-case action name, `payload` its JSON
-/// arguments (`""` for unit actions). The host classifies each emission by
-/// RING — a capability-path family (`app/navigate`, `app/panes`,
-/// `app/dispatch`, `app/session`) — and checks the emitting participant's grant
-/// at that moment, exactly where the piccolo lane already denies. Gate
-/// management (install / confirm / cancel / run) classifies HOST-ONLY: no
-/// grantable path exists, so a component confirming its own install review
-/// is structurally impossible under any authority.
-///
-/// The surface is total and the interface never changes shape when actions
-/// are added (the classifier host-side is the exhaustive thing): an older
-/// component's names keep working; an unknown name is a loud `unknown`, a
-/// bad payload a loud `malformed`, an uncovered ring a `denied` naming the
-/// ring — never a silent drop, never a trap.
 interface actions {
     record action-envelope {
-        /// The action name, kebab-case (e.g. `open-address`).
         name: string,
-        /// JSON arguments for the action; empty for unit actions.
         payload: string,
     }
     variant emit-error {
-        /// The action's ring is not covered by this participant's grant (or is
-        /// host-only); carries the ring-naming reason.
         denied(string),
-        /// No action by this name in the host build.
         unknown(string),
-        /// The name is known but the payload did not parse.
         malformed(string),
     }
     emit: func(action: action-envelope) -> result<_, emit-error>;
 }
 
-/// The projection session's control surface (capability door C0; D13, D15).
-///
-/// One `session` resource per Open. It holds the session id the provider
-/// derived at admission, so no argument names a session. Payloads are
-/// chirograph serde values as versioned CBOR (D6), at most 1 MiB each (D13).
-/// Dropping the resource is Close, and when the channel carrying it ends the
-/// provider closes every session opened on it (D19). Native code binds it
-/// with script-witgen; an N1 channel carries these calls for every provider,
-/// native or component (D19).
-interface projection-session {
-    /// One chirograph value: a version byte, then canonical CBOR.
-    type payload = list<u8>;
+interface scenes {
+    record vec2 {
+        x: f32,
+        y: f32,
+    }
+    record size2 {
+        w: f32,
+        h: f32,
+    }
+    record rect {
+        origin: vec2,
+        size: size2,
+    }
+    record transform2 {
+        translate: vec2,
+        scale: f32,
+        rotate: f32,
+    }
+
+    record footprint-path {
+        points: list<vec2>,
+        width: f32,
+    }
+    variant footprint {
+        point,
+        circle(f32),
+        rect(size2),
+        polygon(list<vec2>),
+        path(footprint-path),
+    }
+
+    record source-ref {
+        adapter: string,
+        id: string,
+    }
+    variant representation {
+        glyph,
+        card,
+        snapshot,
+        live-pane,
+        open(string),
+    }
+
+    enum hold {
+        seeded,
+        anchored,
+        pinned,
+    }
+    record held-placement {
+        source: source-ref,
+        at: vec2,
+        hold: hold,
+    }
+    record honored-hold {
+        instance: u32,
+        placement: held-placement,
+    }
+
+    record nested-frame {
+        bounds: rect,
+        transform: transform2,
+    }
+    record flow-frame {
+        origin: vec2,
+        width: f32,
+    }
+    variant frame {
+        unbounded(vec2),
+        bounded(rect),
+        nested(nested-frame),
+        flow(flow-frame),
+    }
+    record scene-frame {
+        spec: frame,
+        space: u32,
+    }
+
+    record space {
+        parent: option<u32>,
+        transform: transform2,
+        name: option<string>,
+    }
+    record backdrop {
+        source: u32,
+        space: u32,
+        transform: transform2,
+        footprint: footprint,
+        kind: string,
+        visible: bool,
+        collidable: bool,
+    }
+    record projected-item {
+        source: u32,
+        space: u32,
+        transform: transform2,
+        footprint: footprint,
+        representation: representation,
+        layer: s16,
+        visible: bool,
+        hit: option<footprint>,
+        channels: list<tuple<string, f32>>,
+    }
+
+    enum relation-form {
+        stroke,
+        containment,
+        adjacency,
+        matrix-cell,
+        order,
+    }
+    enum link-stratum {
+        %resource,
+        surface,
+    }
+    record link-key {
+        stratum: link-stratum,
+        first: string,
+        second: string,
+    }
+    record link-marks {
+        forward: bool,
+        reverse: bool,
+        opposed: bool,
+    }
+    record routed-relation {
+        form: relation-form,
+        %from: u32,
+        to: u32,
+        space: u32,
+        points: list<vec2>,
+        kind: option<string>,
+        weight: option<f32>,
+        link-key: option<link-key>,
+        marks: link-marks,
+        strength: option<f32>,
+    }
+    record relation-constraint {
+        id: string,
+        %from: u32,
+        to: u32,
+        form: relation-form,
+    }
+    record relation-constraint-report {
+        constraint: relation-constraint,
+        honored: bool,
+        reason: string,
+    }
+
+    record region {
+        members: list<u32>,
+        space: u32,
+        contour: option<footprint>,
+        label: option<string>,
+        confidence: f32,
+    }
+
+    enum fold-direction {
+        outgoing,
+        incoming,
+    }
+    variant stand-in {
+        member(u32),
+        summary(option<string>),
+    }
+    record fold-descendants {
+        root: u32,
+        family: string,
+        direction: fold-direction,
+    }
+    variant fold-rule {
+        selection,
+        descendants(fold-descendants),
+    }
+    record boundary-bundle {
+        outside: u32,
+        direction: fold-direction,
+        family: option<string>,
+        count: u32,
+    }
+    record fold-boundary {
+        internal-relations: u32,
+        bundles: list<boundary-bundle>,
+    }
+    record fold {
+        members: list<u32>,
+        stand-in: stand-in,
+        rule: option<fold-rule>,
+        boundary: option<fold-boundary>,
+        label: option<string>,
+    }
+
+    record scene {
+        frame: option<scene-frame>,
+        sources: list<source-ref>,
+        spaces: list<space>,
+        backdrops: list<backdrop>,
+        items: list<projected-item>,
+        relations: list<routed-relation>,
+        relation-constraints: list<relation-constraint-report>,
+        arrangement-order: list<u32>,
+        regions: list<region>,
+        folds: list<fold>,
+        bounds: rect,
+        generation: u64,
+        unmet-holds: list<held-placement>,
+        honored-holds: list<honored-hold>,
+    }
+}
+
+interface scores {
+    use scenes.{vec2, size2, rect, footprint, source-ref, representation, held-placement, frame};
+
+    enum spiral-curve {
+        square-root,
+        linear,
+        quadratic,
+        logarithmic,
+    }
+    record spiral {
+        center: vec2,
+        spacing: f32,
+        angle-radians: f32,
+        curve: spiral-curve,
+    }
+    record grid {
+        origin: vec2,
+        cell: vec2,
+        columns: u32,
+        gap: f32,
+    }
+    record geographic {
+        origin: vec2,
+        units-per-coordinate: f32,
+        invert-y: bool,
+    }
+    record hulls {
+        origin: vec2,
+        units-per-coordinate: f32,
+        invert-y: bool,
+        bounds: rect,
+    }
+    record stack {
+        layer-gap: f32,
+        row-gap: f32,
+        center: vec2,
+    }
+
+    enum penrose-variant {
+        rhombus,
+        kite-dart,
+    }
+    variant depth {
+        auto,
+        explicit(u8),
+    }
+    enum unused-vertex-policy {
+        leave-empty,
+        clip-to-hull,
+        hide-tiling,
+    }
+    record penrose {
+        %variant: penrose-variant,
+        subdivision-count: depth,
+        unused-vertices: unused-vertex-policy,
+        center: vec2,
+        tile-scale: f32,
+    }
+
+    variant l-system-grammar {
+        hilbert,
+        koch,
+        dragon,
+        named(string),
+    }
+    record l-system {
+        grammar: l-system-grammar,
+        iteration-depth: depth,
+        origin: vec2,
+        size: f32,
+        rotation: f32,
+        reverse-order: bool,
+    }
+
+    enum timeline-fallback {
+        leave-in-place,
+        stack-below-origin,
+        stack-past-end,
+    }
+    record timeline {
+        origin: vec2,
+        axis-length: f32,
+        row-gap: f32,
+        fallback: timeline-fallback,
+    }
+    record kanban {
+        origin: vec2,
+        column-gap: f32,
+        row-gap: f32,
+        column-order: list<string>,
+        include-other-column: bool,
+    }
+
+    enum embedding-fallback {
+        leave-in-place,
+        collapse-to-origin,
+        ring-outside,
+    }
+    record embedded {
+        origin: vec2,
+        scale: f32,
+        rotation: f32,
+        fallback: embedding-fallback,
+    }
+
+    enum radial-angular-policy {
+        uniform,
+        weighted,
+        hash-sorted,
+    }
+    enum radial-unreachable-policy {
+        outer-ring,
+        center,
+        leave-in-place,
+    }
+    record radial {
+        center: vec2,
+        ring-spacing: f32,
+        angular-policy: radial-angular-policy,
+        rotation-offset: f32,
+        unreachable-policy: radial-unreachable-policy,
+    }
+
+    enum partition-form {
+        tiles,
+        rings,
+    }
+    record partition {
+        bounds: rect,
+        whole: option<f32>,
+        form: partition-form,
+        gap: f32,
+    }
+    record setscape {
+        bounds: rect,
+        sets: list<string>,
+    }
+    record mosaic {
+        origin: vec2,
+        unit-area: f32,
+        aspect: f32,
+        gap: f32,
+        header: f32,
+        group-order: list<string>,
+    }
+    record crystal {
+        origin: vec2,
+        tile: size2,
+        smallest-side: f32,
+        spacing: f32,
+    }
+
+    record table-heading {
+        position: u64,
+        level: u64,
+        label: string,
+        count: u64,
+    }
+    record table {
+        origin: vec2,
+        columns: list<f32>,
+        row-height: f32,
+        header: f32,
+        headings: list<table-heading>,
+    }
+    record custom-arrangement {
+        id: string,
+        config: string,
+    }
+
+    variant arrangement {
+        spiral(spiral),
+        grid(grid),
+        geographic(geographic),
+        hulls(hulls),
+        stack(stack),
+        penrose(penrose),
+        l-system(l-system),
+        timeline(timeline),
+        kanban(kanban),
+        embedded(embedded),
+        radial(radial),
+        partition(partition),
+        setscape(setscape),
+        mosaic(mosaic),
+        crystal(crystal),
+        table(table),
+        custom(custom-arrangement),
+    }
+
+    variant axis-value {
+        numeric(f64),
+        categorical(string),
+    }
+    record cell {
+        column: s32,
+        row: s32,
+    }
+    variant placement {
+        ordinal,
+        cell(cell),
+        coordinate(vec2),
+    }
+    record score-item {
+        source: source-ref,
+        ordinal: u32,
+        footprint: footprint,
+        representation: representation,
+        placement: placement,
+        layer: s16,
+        visible: bool,
+        axis: option<axis-value>,
+        embedding: option<vec2>,
+        weight: option<f32>,
+    }
+    record score {
+        version: u16,
+        arrangement: arrangement,
+        frame: option<frame>,
+        items: list<score-item>,
+        holds: list<held-placement>,
+        generation: u64,
+    }
+}
+
+interface sheets {
+    record point {
+        x: f32,
+        y: f32,
+    }
+    record quad {
+        control: point,
+        to: point,
+    }
+    record cubic {
+        first: point,
+        second: point,
+        to: point,
+    }
+    variant seg {
+        move(point),
+        line(point),
+        quad(quad),
+        cubic(cubic),
+        close,
+    }
+
+    enum fill-rule {
+        non-zero,
+        even-odd,
+    }
+    enum role {
+        ink,
+        accent,
+        muted,
+    }
+    record paint {
+        role: role,
+        alpha: f32,
+    }
+    enum cap {
+        butt,
+        round,
+        square,
+    }
+    enum join {
+        miter,
+        round,
+        bevel,
+    }
+    enum anchor {
+        start,
+        middle,
+        end,
+    }
+    enum face {
+        reading,
+        mono,
+    }
+
+    record fill {
+        path: list<seg>,
+        rule: fill-rule,
+        paint: paint,
+    }
+    record stroke {
+        path: list<seg>,
+        width: f32,
+        cap: cap,
+        join: join,
+        paint: paint,
+    }
+    record text {
+        x: f32,
+        y: f32,
+        size: f32,
+        text: string,
+        anchor: anchor,
+        face: face,
+        paint: paint,
+    }
+    variant op {
+        fill(fill),
+        stroke(stroke),
+        text(text),
+    }
+    record sheet {
+        width: f32,
+        height: f32,
+        ops: list<op>,
+    }
+}
+
+interface projections {
+    use scores.{score};
+
+    type envelope = list<u8>;
+
+    record content-hash {
+        a: u64,
+        b: u64,
+        c: u64,
+        d: u64,
+    }
+    record protocol-version {
+        major: u16,
+        minor: u16,
+    }
+    record engine-revision {
+        session: string,
+        cursor: u64,
+        digest: string,
+    }
 
     variant failure {
-        /// The session's authority was revoked; nothing is disclosed.
         revoked,
-        /// The session's authority ran out.
         expired,
-        /// A payload over the 1 MiB cap; carries its length.
         too-large(u64),
-        /// The provider declined the call.
         refused(string),
-        /// A payload that did not decode.
         malformed(string),
-        /// The session cannot go on: something the provider depends on, such
-        /// as a guest it relays, is gone (hosting contract, R5).
         disconnected(string),
     }
 
-    /// A projection advanced. Carries no scene data: the consumer resumes.
     record notice {
         epoch: u64,
         revision: u64,
     }
 
-    resource session {
-        /// `ProjectionAsk` in, a keyframe envelope out.
-        snapshot: func(ask: payload) -> result<payload, failure>;
-        /// `ContentHash` in, `ResourceResponse` out.
-        fetch: func(address: payload) -> result<payload, failure>;
-        /// One slice of a resource; asking for the next acknowledges this one.
-        /// `ResourceChunkResponse` out.
-        chunk: func(address: payload, offset: u64, length: u32) -> result<payload, failure>;
-        /// `ResumeAsk` in; `ResumeReply` out, its keyframe and diffs in
-        /// envelopes (engine split D218, D219).
-        resume: func(request: payload) -> result<payload, failure>;
-        /// `IntentCall` in, `IntentResult` out.
-        intent: func(call: payload) -> result<payload, failure>;
-        /// `QueryAsk` in, one `QueryResponse` page out (graphshell:mere-cli
-        /// D4). An endpoint that holds no dataset refuses.
-        query: func(request: payload) -> result<payload, failure>;
-        /// `RetainedPagesAsk` in, `RetainedPagesResponse` out. An endpoint
-        /// that keeps no page text refuses.
-        retained-pages: func(request: payload) -> result<payload, failure>;
-        /// Going away, but keep the session resumable.
-        suspend: func() -> result<_, failure>;
-        /// A queued notice, if any. Never blocks.
-        take-notice: func() -> option<notice>;
-        /// Block until a notice arrives.
-        wait-notice: func() -> result<notice, failure>;
+    record projection-request {
+        version: protocol-version,
+        session: string,
+        score: score,
+    }
+    record projection-offer {
+        label: string,
+        request: projection-request,
+    }
+    record endpoint-descriptor {
+        label: string,
+        projections: list<projection-offer>,
     }
 
-    /// `EndpointDescriptor` out.
-    discover: func() -> result<payload, failure>;
-    /// `SessionOpen` in; the session and `SessionOpened` out.
-    open: func(request: payload) -> result<tuple<session, payload>, failure>;
+    enum presentation-capability {
+        native-glyph,
+        portable-card,
+        image,
+        editable-text,
+    }
+    enum session-status {
+        live,
+        stale,
+        disconnected,
+        expired,
+        revoked,
+    }
+    record session-open {
+        version: protocol-version,
+        capabilities: list<presentation-capability>,
+    }
+    record session-opened {
+        version: protocol-version,
+        descriptor: endpoint-descriptor,
+        status: session-status,
+        expires-at-ms: option<u64>,
+    }
+
+    record projection-ask {
+        version: protocol-version,
+        score: score,
+    }
+
+    record resource-bytes {
+        address: content-hash,
+        bytes: list<u8>,
+    }
+    record resource-chunk {
+        address: content-hash,
+        offset: u64,
+        total-len: u64,
+        chunk: content-hash,
+        bytes: list<u8>,
+    }
+
+    record resume-ask {
+        epoch: u64,
+        revision: u64,
+        engine-revision: option<engine-revision>,
+    }
+    variant resume-reply {
+        current(notice),
+        diffs(list<envelope>),
+        keyframe(envelope),
+    }
+
+    record intent-call {
+        target: u32,
+        observed-epoch: u64,
+        observed-revision: u64,
+        intent: string,
+        payload: list<u8>,
+    }
+    record stale-at {
+        epoch: u64,
+        revision: u64,
+        engine-revision: option<engine-revision>,
+    }
+    variant intent-result {
+        accepted,
+        rejected(string),
+        stale(stale-at),
+    }
+
+    record query-ask {
+        query: string,
+        offset: u64,
+        continues: option<content-hash>,
+        max-bytes: u32,
+    }
+    record query-page {
+        variables: list<string>,
+        rows: list<list<option<string>>>,
+        offset: u64,
+        total-rows: u64,
+        answer: content-hash,
+    }
+
+    record retained-limits {
+        max-pages: u32,
+        max-bytes: u64,
+        max-versions: u32,
+        max-links: u32,
+    }
+    variant retained-keeping {
+        off,
+        on,
+        paused(string),
+    }
+    record retained-version {
+        version: string,
+        text: string,
+    }
+    record retained-page {
+        id: string,
+        address: string,
+        title: option<string>,
+        current: string,
+        versions: list<retained-version>,
+    }
+    record retained-link {
+        %from: string,
+        to: string,
+        label: option<string>,
+    }
+    record unretained-page {
+        id: string,
+        address: string,
+        title: option<string>,
+    }
+    record retained-truncation {
+        pages-omitted: u64,
+        versions-omitted: u64,
+        links-omitted: u64,
+    }
+    record retained-pages {
+        applied: retained-limits,
+        keeping: retained-keeping,
+        pages: list<retained-page>,
+        links: list<retained-link>,
+        unretained: list<unretained-page>,
+        truncated: retained-truncation,
+    }
 }
 
-/// The app-core world: a component that can BE an app participant. Its runnable
-/// body reacts to host events and emits actions through the envelope; the
-/// ring gate decides what lowers. Lifecycle mirrors document-core.
+interface projection-session {
+    use projections.{
+        envelope, failure, notice, content-hash, endpoint-descriptor, session-open,
+        session-opened, projection-ask, resource-bytes, resource-chunk, resume-ask,
+        resume-reply, intent-call, intent-result, query-ask, query-page, retained-limits,
+        retained-pages
+    };
+
+    resource session {
+        snapshot: func(ask: projection-ask) -> result<envelope, failure>;
+        fetch: func(address: content-hash) -> result<resource-bytes, failure>;
+        chunk: func(address: content-hash, offset: u64, length: u32) -> result<resource-chunk, failure>;
+        resume: func(ask: resume-ask) -> result<resume-reply, failure>;
+        intent: func(call: intent-call) -> result<intent-result, failure>;
+        query: func(ask: query-ask) -> result<query-page, failure>;
+        retained-pages: func(limits: retained-limits) -> result<retained-pages, failure>;
+        suspend: func() -> result<_, failure>;
+        take-notice: func() -> result<option<notice>, failure>;
+        wait-notice: async func() -> result<notice, failure>;
+    }
+
+    mounts: func() -> result<list<string>, failure>;
+    discover: func(mount: option<string>) -> result<endpoint-descriptor, failure>;
+    open: func(mount: option<string>, request: session-open) -> result<tuple<session, session-opened>, failure>;
+}
+
 world app-core {
     import log;
     import caps;
@@ -243,11 +839,6 @@ world app-core {
     export deactivate: func();
 }
 
-/// Per-turn outer contract (§10.2): the host delivers an event; the script pulls
-/// the snapshot it needs via `inspect` and returns an atomic, revision-checked
-/// batch. `activate`/`deactivate` are the lifecycle (§6 P1). Funcs are sync in the
-/// WIT; the host invokes them via `call_async` so a future sync `fetch` import can
-/// suspend a turn's fiber without blocking (plan §11.7-7).
 world document-core {
     import log;
     import caps;
@@ -256,36 +847,25 @@ world document-core {
     use document.{event, apply-batch, turn-error};
 
     export activate: func();
-    export handle-event: func(ev: event) -> result<apply-batch, turn-error>;
+    export handle-event: async func(ev: event) -> result<apply-batch, turn-error>;
     export deactivate: func();
 }
 
-/// A guest block adapter: a pure component that edits and shows one kind of Djot block
-/// (a div with a class, such as `progression`) for a host's block pane. The host sends a
-/// copy of the block; the guest returns proposals, the whole desired attribute map, or a
-/// view. It never edits the document and has no I/O: the world imports only `log` and
-/// `caps`, so unimported means unreachable.
-///
-/// A view is two payloads, each a version byte then CBOR, at most 1 MiB: a `sceno` scene
-/// that names the regions (one item per authored event, its footprint the hit rectangle,
-/// a region with the accessible label) and a `vector-sheet` the host paints with its own
-/// theme and fonts. The scene carries no rendered content.
 interface block-adapter {
+    use scenes.{scene};
+    use sheets.{sheet};
+
     record attr {
         key: string,
         value: string,
     }
 
     enum command-kind {
-        /// Proposes changes the user reviews, then applies (`choices`, `apply`).
         choice,
-        /// Writes new attributes at once (`run`).
         write,
-        /// Produces text to export (`run`). Not named `export`: that is a WIT keyword.
         text,
     }
 
-    /// A text field the host shows for the guest: a label and its default text.
     record field {
         label: string,
         default: string,
@@ -295,8 +875,6 @@ interface block-adapter {
         id: string,
         label: string,
         kind: command-kind,
-        /// A field whose text is sent as `run`'s `arg` (a `write` or `text` command), such
-        /// as a tempo.
         arg: option<field>,
     }
 
@@ -311,43 +889,30 @@ interface block-adapter {
         attrs: list<attr>,
     }
 
-    /// What the guest claims. Called once at mount.
     record claim {
-        /// The Djot div class it edits.
         class: string,
-        /// The attribute that carries its structured source.
         source-key: string,
-        /// Versions of that source it understands.
         source-versions: list<u32>,
-        /// The pane's pattern field for this class, sent as `block.pattern` (a bar grouping,
-        /// a rhyme scheme), if the class has one.
         pattern: option<field>,
         commands: list<command>,
         views: list<view-mode>,
         example: option<example>,
     }
 
-    /// A copied snapshot of one block; never a handle.
     record block {
         class: string,
         body: string,
         attrs: list<attr>,
-        /// Content hash of the whole document source.
         revision: string,
-        /// Selected rows or bars.
         selected: list<u32>,
-        /// The pane's pattern field for this adapter.
         pattern: string,
     }
 
-    /// One selectable row of a block: a bar of a progression, a line of a verse. `index` is
-    /// what `block.selected` and `change.index` refer to; it need not be dense.
     record row {
         index: u32,
         label: string,
     }
 
-    /// The value shape of a host's proposed change; the host keeps its own type.
     record change {
         index: u32,
         label: string,
@@ -358,57 +923,38 @@ interface block-adapter {
     }
 
     variant run-result {
-        /// The complete attribute map after an explicit write.
         attrs(list<attr>),
-        /// Text for an export.
         text(string),
     }
 
     record view-ask {
-        /// One of the claim's `views`.
         mode: string,
         width: f32,
-        /// The selected event, as (bar, event), when there is one.
         selected: option<tuple<u32, u32>>,
     }
 
     record view-result {
-        /// `sceno::Scene`, versioned CBOR.
-        scene: list<u8>,
-        /// `vector_sheet::VectorSheet`, versioned CBOR.
-        sheet: list<u8>,
+        scene: scene,
+        sheet: sheet,
         width: f32,
         height: f32,
-        /// One line for the view's accessible label.
         description: string,
     }
 
     describe: func() -> claim;
-    /// The block's selectable rows, in order, for the host to list.
     rows: func(b: block) -> result<list<row>, string>;
-    /// Proposed edits for the selection (`command` is a `choice` command).
     choices: func(b: block, command: string) -> result<list<change>, string>;
-    /// The complete desired attribute map after the user's decisions.
     apply: func(b: block, command: string, changes: list<change>) -> result<list<attr>, string>;
-    /// An explicit write or export (`command` is a `write` or `text` command).
     run: func(b: block, command: string, arg: string) -> result<run-result, string>;
     view: func(b: block, ask: view-ask) -> result<view-result, string>;
 }
 
-/// A guest block adapter component (see `block-adapter`).
 world block-guest {
     import log;
     import caps;
     export block-adapter;
 }
 
-/// A parser mod: bytes and their media type in, one portable document out (mod projects
-/// D10, D36, D40). The guest is pure: its world imports only `log` and `caps`.
-///
-/// The document is inker's `EngineDocument` as a version byte then canonical CBOR, at most
-/// 1 MiB. The host decodes it strictly and overwrites its address, provenance and trust,
-/// so a guest cannot claim a source or a trust level. Diagnostics travel as a WIT list
-/// beside it, not inside the document.
 interface parser {
     enum severity {
         info,
@@ -416,7 +962,6 @@ interface parser {
         error,
     }
 
-    /// A byte range of the input the diagnostic is about.
     record span {
         start: u32,
         end: u32,
@@ -428,44 +973,31 @@ interface parser {
         message: string,
     }
 
-    /// What the guest claims. Called once at mount.
     record claim {
-        /// The media types it parses (`application/x-notes`), lowercase, no parameters.
         media-types: list<string>,
     }
 
     record parsed {
-        /// `EngineDocument`, versioned CBOR.
         document: list<u8>,
         diagnostics: list<diagnostic>,
     }
 
     describe: func() -> claim;
-    /// `bytes` is the fetched body as received; `media-type` the page's own, parameters
-    /// removed. `err` is a refusal, shown to the user under the mod's name.
     parse: func(bytes: list<u8>, media-type: string) -> result<parsed, string>;
 }
 
-/// A parser mod component (see `parser`).
 world parser-guest {
     import log;
     import caps;
     export parser;
 }
 
-/// A viewer mod: the graph in, a scene and a vector sheet out, which the host paints in a
-/// pane the mod contributes (mod projects D10, D34). The guest is pure: `log` and `caps`
-/// only. The graph travels as bytes in the format the guest declares, today
-/// `mere.graph-snapshot-and-facets/json`, as `domain-authority` reads it.
-///
-/// The result is `block-adapter`'s `view-result`: a `sceno` scene naming the regions and a
-/// `vector-sheet`, each a version byte then CBOR, at most 1 MiB. The scene carries no
-/// rendered content.
 interface viewer {
+    use scenes.{scene};
+    use sheets.{sheet};
+
     record claim {
-        /// The pane's title.
         title: string,
-        /// The graph format `view` reads.
         graph-format: string,
     }
 
@@ -474,13 +1006,10 @@ interface viewer {
     }
 
     record view-result {
-        /// `sceno::Scene`, versioned CBOR.
-        scene: list<u8>,
-        /// `vector_sheet::VectorSheet`, versioned CBOR.
-        sheet: list<u8>,
+        scene: scene,
+        sheet: sheet,
         width: f32,
         height: f32,
-        /// One line for the view's accessible label.
         description: string,
     }
 
@@ -488,86 +1017,100 @@ interface viewer {
     view: func(graph: list<u8>, ask: view-ask) -> result<view-result, string>;
 }
 
-/// A viewer mod component (see `viewer`).
 world viewer-guest {
     import log;
     import caps;
     export viewer;
 }
 
-/// A domain's authority: the gate every candidate graph of one Mere domain passes before
-/// the resident applies, saves or loads it (cycle breaks D15 (h), P3). Unlike a view guest,
-/// whose result the host re-applies, this guest is the gate: a lying validator admits
-/// anything, so the host binds the author's key to the domain at review and pins the
-/// component hash (a revoked or absent guest refuses the domain as pending). The guest is
-/// pure: its world imports only `log`, so it cannot reach keys, a vault, a clock or a store.
-///
-/// The protocol layer names no Mere type. The candidate travels as bytes in the format the
-/// guest declares in its claim, copied in each call; the guest links Mere's graph crates
-/// itself. A guest that traps (a fuel cut-off or a panic) is dropped and instantiated afresh.
 interface domain-authority {
     record claim {
-        /// The Mere domain this guest is the authority for (`divination`).
         domain: string,
-        /// The grammar version the guest validates.
         version: string,
-        /// The candidate format `validate` and `admit` read. Today
-        /// `mere.graph-snapshot-and-facets/json`: one JSON object `{snapshot, facets}`, the
-        /// kernel's graph snapshot of the complete candidate plus its facet store (a
-        /// snapshot alone does not carry the facets).
         graph-format: string,
-        /// Whether `admit` is a real check. When false the host never calls it (and never
-        /// pays to encode the before and after candidates).
         admission: bool,
     }
 
-    /// Who this guest is an authority for, and the format it reads. Called once at mount.
     describe: func() -> claim;
 
-    /// Whether the complete candidate is admissible. `err` is the refusal text.
     validate: func(candidate: list<u8>) -> result<_, string>;
 
-    /// The optional before/after check on a transition, both in the declared format; called
-    /// only when the claim says `admission`.
     admit: func(before: list<u8>, after: list<u8>) -> result<_, string>;
 }
 
-/// A domain authority guest component (see `domain-authority`).
 world authority-guest {
     import log;
     export domain-authority;
 }
 
-/// Opts a reviewed authority into a fresh signed causal log. The marker is
-/// part of the pinned component. Existing authority guests keep their world.
 world causal-authority-guest {
     include authority-guest;
     export causal-history: func();
 }
 
-/// A projection provider (capability door C0): a component that serves
-/// projection sessions, through app-host, to any consumer.
+/// Checking a save by the resources it changes. Everything a check is given
+/// besides the changes is as it would be after the save.
+interface domain-changes {
+    record facet {
+        name: string,
+        value-json: string,
+    }
+
+    record statement {
+        id: string,
+        predicate: string,
+        to: string,
+    }
+
+    record shown {
+        iri: string,
+        facets: list<facet>,
+        statements: list<statement>,
+    }
+
+    record changed {
+        iri: string,
+        was: option<shown>,
+        is: option<shown>,
+    }
+
+    variant wanted {
+        one(string),
+        under(string),
+    }
+
+    record found {
+        asked: list<wanted>,
+        shown: list<shown>,
+    }
+
+    variant answer {
+        accepted,
+        more(list<wanted>),
+    }
+
+    check: func(changed: list<changed>, found: found) -> result<answer, string>;
+}
+
+world domain-change-check {
+    export domain-changes;
+}
+
+world checking-authority-guest {
+    include causal-authority-guest;
+    include domain-change-check;
+}
+
 world projection-provider {
     export projection-session;
 }
 
-/// A projection relay (hosting contract, R7): a component that hosts the
-/// projection session it imports and offers it again, one guest session per
-/// host session. A guest that hosts a guest.
 world projection-relay {
     import projection-session;
     export projection-session;
 }
 
-/// A settings owner's revisioned contract (capability door K1, D22): the
-/// WIT form of `surface-api`'s `RevisionedSettingsProvider`. A read is
-/// one coherent snapshot of a settings reference with each setting's guard;
-/// a write names the guard it read and the owner commits it or says why
-/// not. The provider asks its gate on every call, and a caller outside its
-/// grant gets a typed `denied`. Native code binds it with script-witgen in
-/// `settings-wit`.
 interface settings {
-    /// What the setting configures.
     enum scope {
         process,
         device,
@@ -578,7 +1121,6 @@ interface settings {
         governed-place,
     }
 
-    /// How a setting may move beyond its owner.
     enum movement {
         local-only,
         persona-synced,
@@ -586,21 +1128,18 @@ interface settings {
         governed-replication,
     }
 
-    /// When a change takes effect.
     enum mutability {
         startup-only,
         live,
         restart-required,
     }
 
-    /// What kind of value may cross the boundary.
     enum security {
         ordinary,
         %private,
         secret-reference,
     }
 
-    /// An sRGB colour, eight bits a channel, straight alpha.
     record color {
         red: u8,
         green: u8,
@@ -620,8 +1159,6 @@ interface settings {
         unit: length-unit,
     }
 
-    /// `unset` means the setting holds no value of its own and follows what
-    /// sits beneath it, such as the theme. Written, it clears the setting.
     variant value {
         boolean(bool),
         integer(s64),
@@ -632,7 +1169,6 @@ interface settings {
         unset,
     }
 
-    /// One entry of a choice control.
     record choice-option {
         value: string,
         label: string,
@@ -644,8 +1180,6 @@ interface settings {
         step: option<f64>,
     }
 
-    /// Bounds in the value's own unit. An empty `units` allows every unit;
-    /// otherwise the first is the unit a bare number takes.
     record length-range {
         min: option<f64>,
         max: option<f64>,
@@ -653,8 +1187,6 @@ interface settings {
         units: list<length-unit>,
     }
 
-    /// The control a renderer may use. `color` and `length` rows may hold
-    /// `unset`.
     variant control {
         toggle,
         choice(list<choice-option>),
@@ -675,8 +1207,6 @@ interface settings {
         value: value,
     }
 
-    /// The owner's version of one revision domain. `owner` names the
-    /// owner's incarnation, so a guard from an earlier run never matches.
     record guard {
         owner: string,
         domain: string,
@@ -693,7 +1223,6 @@ interface settings {
         guard: guard,
     }
 
-    /// One coherent read of a settings reference.
     record settings-snapshot {
         reference: string,
         owner: string,
@@ -702,15 +1231,11 @@ interface settings {
     }
 
     variant failure {
-        /// The caller's grant does not cover this reference.
         denied(string),
-        /// The settings source is unavailable.
         unavailable(string),
     }
 
-    /// Change one setting, guarded by the guard read with it.
     record write-request {
-        /// The caller's correlation id, returned in the outcome.
         request-id: string,
         reference: string,
         setting-id: string,
@@ -718,8 +1243,6 @@ interface settings {
         value: value,
     }
 
-    /// The owner's stored value, which may differ from the requested one
-    /// after a documented conversion, and the guard it published.
     record committed-write {
         request-id: string,
         reference: string,
@@ -733,7 +1256,6 @@ interface settings {
         current: guard,
     }
 
-    /// A refusal that changed nothing: the reason, under its request.
     record refusal {
         request-id: string,
         message: string,
@@ -745,15 +1267,12 @@ interface settings {
         message: string,
     }
 
-    /// Only `committed` confirms a change; every other case claims none.
     variant write-outcome {
         committed(committed-write),
-        /// The guard was stale; carries the owner's current one.
         conflict(conflict),
         unavailable(refusal),
         validation(validation-failure),
         storage(refusal),
-        /// The caller's grant does not cover writing this reference.
         denied(refusal),
     }
 
@@ -761,16 +1280,10 @@ interface settings {
     write: func(request: write-request) -> write-outcome;
 }
 
-/// A settings owner (capability door K1): a component that serves its
-/// settings, through app-host, to any consumer.
 world settings-provider {
     export settings;
 }
 
-/// An app participant that also reaches settings (capability door K1, D22):
-/// everything `app-core` has, plus the settings interface. Each call is put
-/// to the participant's settings gate, so the grant decides what it reads
-/// and writes, as the ring gate decides its actions.
 world app-settings {
     include app-core;
     import settings;

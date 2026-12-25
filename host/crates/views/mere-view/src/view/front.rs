@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The front graph, mounted on a disclosed projection. The graph here is a
-//! display copy. The navigator has no endpoint, save callback or edit command.
-//! With a [`GraphSource`] the canvas holds the session's own graph, opened on
-//! its saved scene or placed by the chosen arrangement; without one it holds a
-//! scratch graph built from the host's list.
 use super::*;
 use cartography::canvas::{Canvas, PointerButton, gestures};
 use kernel::geometry::PortablePoint;
@@ -122,20 +114,14 @@ impl Mounted {
             accent: None,
             selected: None,
         };
-        // Physics runs only when the host turns it on; a saved scene that
-        // paused it stays paused.
         let paused = mounted.canvas.physics_paused();
         mounted.canvas.set_physics_paused(!physics || (scene && paused));
-        // A saved scene keeps its own camera unless the tier would cover it.
         if !scene || tier > 0 {
             mounted.fit();
         }
         mounted
     }
 
-    /// The session's own graph, on its saved scene when the layout asks for
-    /// it and it opens, else placed by the arrangement. True when the scene
-    /// was applied.
     fn hydrate(
         s: &Swatch,
         source: &GraphSource,
@@ -168,7 +154,6 @@ impl Mounted {
         (canvas, ids, scene)
     }
 
-    /// A scratch graph from the host's list, placed where the view laid it.
     fn scratch(s: &Swatch, layout: &str, catalog: (usize, usize)) -> Canvas {
         let mut graph = Graph::new();
         let mut keys = HashMap::new();
@@ -221,7 +206,6 @@ impl Mounted {
     }
 }
 
-/// A node's canvas id: its key when the key is a uuid, as a mere's are.
 fn node_id(key: &str) -> Uuid {
     Uuid::parse_str(key).unwrap_or_else(|_| Uuid::new_v5(&Uuid::NAMESPACE_OID, key.as_bytes()))
 }
@@ -349,7 +333,6 @@ impl Front {
     pub(super) fn pointer(&self, phase: cambium::PointerPhase, at: (f32, f32)) {
         use cambium::PointerPhase::*;
         if let Some(m) = self.mounted.borrow_mut().as_mut() {
-            // Route only the front canvas's camera gesture; never the editing left drag.
             match phase {
                 Down => m.canvas.pointer_down(PointerButton::Middle, at.0, at.1),
                 Move => m.canvas.cursor_moved(at.0, at.1),
@@ -455,7 +438,6 @@ impl sprigging::Leaf for FrontLeaf {
 }
 
 impl MereViewState {
-    /// Pane-local bookmark, independent of the resident's saved graph.
     pub fn camera_bookmark(&self) -> Option<cambium::scope_navigation::ScopeCamera> {
         let camera = self.front.place()?.camera;
         Some(cambium::scope_navigation::ScopeCamera {

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use std::collections::HashSet;
 use std::fs;
@@ -52,8 +46,6 @@ pub(super) fn write_wasm_fixture(
 ) -> PathBuf {
     let module_path = temp_dir.path().join(format!("{module_name}.wasm"));
     let manifest_path = temp_dir.path().join(format!("{module_name}.wasm.toml"));
-    // A valid Component-Model preamble (\0asm + version 0x0d 0x00 + layer 0x01 0x00);
-    // validate_wasm_binary now rejects a bare core-module header.
     fs::write(
         &module_path,
         [0x00, 0x61, 0x73, 0x6d, 0x0d, 0x00, 0x01, 0x00],
@@ -96,13 +88,11 @@ fn discover_mod_manifests_appends_additional_entries() {
 #[test]
 fn discover_wasm_mods_in_dir_surfaces_document_script_origins() {
     let temp_dir = tempfile::tempdir().expect("temp dir should create");
-    // A document-script mod: declares origin globs in its sidecar manifest.
     write_wasm_fixture(
         &temp_dir,
         "weather",
         "mod_id = \"mod:weather\"\ndocument_script_origins = [\"example.com\", \"*.weather.test\"]\n",
     );
-    // An ordinary mod: no document-script declaration.
     write_wasm_fixture(&temp_dir, "plain", "mod_id = \"mod:plain\"\n");
 
     let found = discover_wasm_mods_in_dir(temp_dir.path());
@@ -191,7 +181,6 @@ fn mod_registry_discovers_native_mods() {
     assert!(registry.get_manifest("mod:core-viewer").is_some());
     assert!(registry.get_manifest("mod:web-runtime").is_some());
 
-    // All should be in Discovered state initially
     assert_eq!(
         registry.get_status("mod:core-protocol"),
         Some(ModStatus::Discovered)
@@ -280,7 +269,6 @@ fn mod_registry_resolves_dependencies() {
         .resolve_dependencies()
         .expect("should resolve dependencies");
 
-    // Load order should have core mods before verso
     let load_order = registry.list_mods();
     let protocol_idx = load_order.iter().position(|id| id == "mod:core-protocol");
     let viewer_idx = load_order.iter().position(|id| id == "mod:core-viewer");
@@ -290,7 +278,6 @@ fn mod_registry_resolves_dependencies() {
     assert!(viewer_idx.is_some());
     assert!(verso_idx.is_some());
 
-    // Verso should load after its dependencies
     assert!(protocol_idx.unwrap() < verso_idx.unwrap());
     assert!(viewer_idx.unwrap() < verso_idx.unwrap());
 }
@@ -302,12 +289,10 @@ fn mod_registry_loads_mods_in_order() {
     registry.resolve_dependencies().expect("should resolve");
     let loaded = registry.load_all();
 
-    // All mods should load successfully
     assert!(loaded.contains(&"mod:core-protocol".to_string()));
     assert!(loaded.contains(&"mod:core-viewer".to_string()));
     assert!(loaded.contains(&"mod:web-runtime".to_string()));
 
-    // Check status transitions to Active
     assert_eq!(
         registry.get_status("mod:core-protocol"),
         Some(ModStatus::Active)
@@ -325,15 +310,12 @@ fn mod_registry_checks_capability_availability() {
     registry.resolve_dependencies().expect("should resolve");
     registry.load_all();
 
-    // Verso contributes these; they are not dependency names
     assert!(!registry.is_capability_available("protocol:http"));
     assert!(!registry.is_capability_available("viewer:webview"));
 
-    // Core provides these
     assert!(registry.is_capability_available("ProtocolRegistry"));
     assert!(registry.is_capability_available("ViewerRegistry"));
 
-    // This doesn't exist
     assert!(!registry.is_capability_available("protocol:ipfs"));
 }
 
@@ -423,5 +405,7 @@ fn load_mod_rejects_unknown_capabilities() {
     ));
 }
 
+#[path = "tests/diagnostics.rs"]
+mod diagnostics;
 #[path = "tests/rollback.rs"]
 mod rollback;

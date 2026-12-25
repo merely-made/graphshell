@@ -318,3 +318,12 @@ the event-driven reader.
   reaching it by the route; and a route naming another peer, or a route on a
   version 1 file, refused before dialing. The iroh and I2P flows pass
   unchanged.
+- 2026-12-23: `mere query --format` prints an answer in a W3C format and keeps its
+  types and languages; without it a `CONSTRUCT` or `DESCRIBE` prints Turtle.
+  Mere's `query` module answers with terms since today (S3 of its standards and
+  scale plan), and the query host and mere-view use that too. An invited reader
+  still gets the text of each value (D6). Whether the wire form gets types is
+  question 5 for Mark in Mere's plan.
+- 2026-12-24: `mere query` reads its file as a stream and loads it on every
+  core, with Mere's loader. Counting the 10 million statements of an N-Triples
+  file takes 4.3 s and 0.5 GB on a four-core laptop (15.5 s and 1.8 GB before).

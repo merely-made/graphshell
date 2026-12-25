@@ -1,30 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fixtures with known topics for the Meaning channel (dynamics grammar plan,
-//! G2). Shared by the lib tests and the device receipt
-//! (`tests/meaning_device.rs`, through `#[path]`).
-//!
-//! **The purity receipt's fixture** is [`arxiv_graph`]: 900 arXiv titles,
-//! 150 in each of six disjoint primary categories (F39, F42, F43), CC0
-//! metadata in `data/arxiv_topics.tsv` with its provenance beside it. A flat
-//! title list: every node is on `arxiv.org` and no node links another.
-//!
-//! **The quick fixture** is [`topic_graph`], kept for the wiring receipts
-//! that need structure and sites the corpus lacks (Group pull's twin, one
-//! partition for Columns and Kinds, the run counts, the sliced run):
-//! Thirty-two page titles, eight on each of four topics, written for the
-//! receipt. The topics are crossed by everything else a channel could read:
-//! node `i` has topic `i / 8`, site `i % 4` (two of every topic per site), and
-//! sits in structural community `(i / 2) % 4` (a ring of eight with its four
-//! diameters, four bridges between communities), so site, cluster and meaning are
-//! three different partitions. Some words cross topics on purpose
-//! ("backyard", "vegetable", "explained", "how"), so a lexical embedder is
-//! not handed the answer.
-
 use std::collections::HashMap;
 
 use kernel::geometry::PortablePoint;
@@ -33,7 +6,6 @@ use kernel::graph::{Graph, NodeKey};
 
 pub const SITES: [&str; 4] = ["news", "wiki", "blog", "forum"];
 
-/// The titles by topic: astronomy, cooking, gardening, programming.
 pub const TITLES: [[&str; 8]; 4] = [
     [
         "Jupiter's moons through a backyard telescope",
@@ -77,12 +49,10 @@ pub const TITLES: [[&str; 8]; 4] = [
     ],
 ];
 
-/// The structural community node `i` sits in.
 pub fn community(i: usize) -> usize {
     (i / 2) % 4
 }
 
-/// The six categories, in the corpus's order.
 pub const ARXIV_CATEGORIES: [&str; 6] = [
     "astro-ph.GA",
     "cs.CL",
@@ -92,12 +62,8 @@ pub const ARXIV_CATEGORIES: [&str; 6] = [
     "math.PR",
 ];
 
-/// The corpus, read at compile time so no test touches the filesystem.
 const ARXIV_TSV: &str = include_str!("data/arxiv_topics.tsv");
 
-/// The arXiv fixture: a node per title (URL `https://arxiv.org/abs/<id>`,
-/// title as given), keys in row order, and each key's category index into
-/// [`ARXIV_CATEGORIES`].
 pub fn arxiv_graph() -> (Graph, Vec<NodeKey>, HashMap<NodeKey, usize>) {
     let mut graph = Graph::new();
     let mut keys = Vec::new();
@@ -127,8 +93,6 @@ pub fn arxiv_graph() -> (Graph, Vec<NodeKey>, HashMap<NodeKey, usize>) {
     (graph, keys, topics)
 }
 
-/// Each group's share of each label, for the groups holding at least
-/// `min_share` of the nodes: `(group size, counts by label)`, largest first.
 pub fn confusion(
     groups: &[(NodeKey, u32)],
     labels: &HashMap<NodeKey, usize>,
@@ -149,7 +113,6 @@ pub fn confusion(
     rows
 }
 
-/// The quick fixture: the graph, its keys in index order, and each key's topic.
 pub fn topic_graph() -> (Graph, Vec<NodeKey>, HashMap<NodeKey, usize>) {
     let mut graph = Graph::new();
     let mut keys = Vec::new();
@@ -182,8 +145,6 @@ pub fn topic_graph() -> (Graph, Vec<NodeKey>, HashMap<NodeKey, usize>) {
     (graph, keys, topics)
 }
 
-/// The share of nodes whose group's most common label is their own: each
-/// group counts its largest label.
 pub fn purity(groups: &[(NodeKey, u32)], labels: &HashMap<NodeKey, usize>) -> f64 {
     let mut counts: HashMap<u32, HashMap<usize, usize>> = HashMap::new();
     for (key, group) in groups {
@@ -200,8 +161,6 @@ pub fn purity(groups: &[(NodeKey, u32)], labels: &HashMap<NodeKey, usize>) -> f6
     hits as f64 / groups.len().max(1) as f64
 }
 
-/// Purity with the roles swapped: each label counts its largest group, so a
-/// partition into singletons scores low here where it scores 1 above.
 pub fn inverse_purity(groups: &[(NodeKey, u32)], labels: &HashMap<NodeKey, usize>) -> f64 {
     let as_labels: HashMap<NodeKey, usize> =
         groups.iter().map(|(k, g)| (*k, *g as usize)).collect();
@@ -210,8 +169,6 @@ pub fn inverse_purity(groups: &[(NodeKey, u32)], labels: &HashMap<NodeKey, usize
     purity(&as_groups, &as_labels)
 }
 
-/// `labels` dealt out again over `keys` by a fixed shuffle, each label as
-/// often as before: a labelling no embedding can know.
 pub fn shuffled(keys: &[NodeKey], labels: &HashMap<NodeKey, usize>) -> HashMap<NodeKey, usize> {
     let mut labels: Vec<usize> = keys.iter().map(|k| labels[k]).collect();
     let mut state: u64 = 0x5EED;
@@ -225,8 +182,6 @@ pub fn shuffled(keys: &[NodeKey], labels: &HashMap<NodeKey, usize>) -> HashMap<N
     keys.iter().copied().zip(labels).collect()
 }
 
-/// The harmonic mean of purity and inverse purity: high only when the groups
-/// are both pure and whole.
 pub fn f_measure(groups: &[(NodeKey, u32)], labels: &HashMap<NodeKey, usize>) -> f64 {
     let (p, i) = (purity(groups, labels), inverse_purity(groups, labels));
     if p + i == 0.0 {
@@ -236,7 +191,6 @@ pub fn f_measure(groups: &[(NodeKey, u32)], labels: &HashMap<NodeKey, usize>) ->
     }
 }
 
-/// Groups as a partition: the member sets, order-free.
 pub fn partition(groups: &[(NodeKey, u32)]) -> Vec<Vec<NodeKey>> {
     let mut by: HashMap<u32, Vec<NodeKey>> = HashMap::new();
     for (key, group) in groups {

@@ -1,33 +1,14 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The sync host's residue verdict (vault lock ruling 59), apart from the
-//! instrument so it can be tested alone.
-//!
-//! Judged: a seed-bearing block, `(live, size)`, present in every host run
-//! and in no baseline run. Everything else the host runs saw is unjudged,
-//! never dropped: size and presence cannot attribute it (Q052).
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-/// One armed run: the sizes of blocks freed uncleared, and of blocks still
-/// live at disarm, that held the seed.
 pub struct Run {
     pub freed: Vec<usize>,
     pub live: Vec<usize>,
-    /// The measured future's size: a block exactly this size is the run's
-    /// own outer frame, whatever the nesting made it (ruling 59).
     pub frame: usize,
 }
 
-/// A run's outer frame, compared across runs by presence, not size.
 pub const OUTER_FRAME: usize = usize::MAX;
 
-/// Copies per `(live, size)` in one run, the outer frame folded to one key.
 fn counts(run: &Run) -> BTreeMap<(bool, usize), usize> {
     let outer = |size: usize| if size == run.frame { OUTER_FRAME } else { size };
     let mut counts = BTreeMap::new();
@@ -38,7 +19,6 @@ fn counts(run: &Run) -> BTreeMap<(bool, usize), usize> {
     counts
 }
 
-/// Blocks, `(live, size)`, in every run and in no baseline run.
 pub fn own_blocks(runs: &[Run], baseline: &[&[Run]]) -> BTreeSet<(bool, usize)> {
     let keys = |run: &Run| counts(run).into_keys().collect::<BTreeSet<_>>();
     let seen: BTreeSet<(bool, usize)> = baseline
@@ -53,25 +33,19 @@ pub fn own_blocks(runs: &[Run], baseline: &[&[Run]]) -> BTreeSet<(bool, usize)> 
     always.difference(&seen).copied().collect()
 }
 
-/// Why a host block was seen but not judged.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reason {
-    /// In some host runs, not all, and in no baseline run.
     Intermittent,
-    /// A baseline run shows a block of this size too; `host_copies` and
-    /// `baseline_copies` are the most copies any one run of each held.
     BaselineSize {
         host_copies: usize,
         baseline_copies: usize,
     },
 }
 
-/// A host block the verdict does not judge.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unjudged {
     pub live: bool,
     pub size: usize,
-    /// How many host runs saw it.
     pub runs: usize,
     pub reason: Reason,
 }
@@ -98,7 +72,6 @@ impl fmt::Display for Unjudged {
     }
 }
 
-/// Every host block `own_blocks` does not judge, with the reason.
 pub fn unjudged(runs: &[Run], baseline: &[&[Run]]) -> Vec<Unjudged> {
     let own = own_blocks(runs, baseline);
     let most = |runs: &mut dyn Iterator<Item = &Run>| {

@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Trail round trips under mere:engine-split D195 to D199: minted event ids,
-//! per-event attribution, browsing sessions (D202), edge metrics and a history
-//! graph apart from the trail.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use kernel::geometry::PortablePoint;
@@ -128,7 +121,6 @@ fn reopen(graph: &Graph) -> Graph {
     reopened.graph
 }
 
-/// P7's acceptance: one address visited twice through two distinct Surfaces.
 fn two_surfaces_one_address() -> Graph {
     let mut graph = Graph::new();
     let frame = node(&mut graph, 1, "https://start.test/");
@@ -198,7 +190,6 @@ fn metrics_survive_evicted_traversals() {
     traverse(&mut graph, a, c, 40, NavigationTrigger::Forward);
     traverse(&mut graph, a, c, 50, NavigationTrigger::Back);
 
-    // Evict: a→b keeps its latest event, a→c keeps none; the metrics stay.
     let mut snapshot = graph.to_snapshot();
     for edge in &mut snapshot.edges {
         let keep = usize::from(edge.to_node_id == Uuid::from_u128(2).to_string());
@@ -219,7 +210,6 @@ fn metrics_survive_evicted_traversals() {
     let reopened = reopen(&evicted);
     assert_eq!(events(&reopened), events(&evicted));
     assert_eq!(metrics(&reopened), kept);
-    // Control: replaying the one retained event alone would count one, not three.
     assert_ne!(
         metrics(&reopened)[&(Uuid::from_u128(1), Uuid::from_u128(2))].0,
         events(&reopened).len() as u64

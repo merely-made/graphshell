@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The grouped layout through the canvas (dynamics grammar plan, G3):
-//! Charge's repulsion between groups at weight 16, Springs within (F71), on
-//! a graph whose topics no edge structure discloses, read against Springs
-//! alone and shuffled groups.
-//!
-//! The fixture is G2's quick topic fixture (`meaning_topics::topic_graph`,
-//! F70): node `i` has topic `i / 8`, site `i % 4`, and sits in structural
-//! community `(i / 2) % 4` (a ring of eight with four diameters per
-//! community, four bridges between), with a title per topic. The topics are
-//! handed in as the partition, the receipt's ground truth (F70); the rows on
-//! `groups.meaning` read the Meaning channel through the law inputs, lexical
-//! on the CPU here and the pinned model on the host's GPU in the ignored row.
-//! Every run starts from one seeded scatter, placed as a seeded arrangement,
-//! and is read when the bodies rest (F46) or after 6 000 frames. The
-//! within-group stress is reported and not asserted: its bar waits on a
-//! fixture whose topics have more structure inside them (F72).
-
 use crate::canvas::tests::ThroughView;
 #[cfg(feature = "meaning")]
 use std::sync::Arc;
@@ -39,7 +16,6 @@ fn topic(i: usize) -> u32 {
     (i / 8) as u32
 }
 
-/// A seeded scatter in a disc of 300, one point per node index.
 fn scatter() -> Vec<PortablePoint> {
     let mut state: u64 = 0x6e0u64;
     let mut unit = || {
@@ -56,8 +32,6 @@ fn scatter() -> Vec<PortablePoint> {
         .collect()
 }
 
-/// The topic fixture over `members` (node indices): the whole graph with the
-/// other nodes removed, so the edges among the members stay.
 fn graph_of(members: &[usize]) -> (Graph, Vec<NodeKey>) {
     let (mut graph, keys, _) = topic_graph();
     for (i, &key) in keys.iter().enumerate() {
@@ -68,7 +42,6 @@ fn graph_of(members: &[usize]) -> (Graph, Vec<NodeKey>) {
     (graph, members.iter().map(|&i| keys[i]).collect())
 }
 
-/// `labels` dealt out again by a fixed shuffle, each as often as before.
 fn shuffled(keys: &[NodeKey], labels: &HashMap<NodeKey, u32>) -> HashMap<NodeKey, u32> {
     let mut values: Vec<u32> = keys.iter().map(|k| labels[k]).collect();
     let mut state: u64 = 0x5EED;
@@ -81,11 +54,8 @@ fn shuffled(keys: &[NodeKey], labels: &HashMap<NodeKey, u32>) -> HashMap<NodeKey
     keys.iter().copied().zip(values).collect()
 }
 
-/// A group per node.
 type Groups = HashMap<NodeKey, u32>;
 
-/// What a run leaves: positions, how many frames it took to rest, the
-/// Meaning channel's groups as the canvas held them, and its run count.
 struct Rest {
     positions: Vec<(NodeKey, (f64, f64))>,
     frames: usize,
@@ -95,23 +65,16 @@ struct Rest {
     meaning_runs: u64,
 }
 
-/// How the law slot is filled for a run.
 enum Slot {
-    /// The picked law (Springs).
     Law,
-    /// A composition through the catalog.
     Composition(PhysicsComposition),
 }
 
-/// The Meaning engine a run installs, if any. Without the `meaning` feature
-/// there is no engine to install.
 #[cfg(feature = "meaning")]
 type Engine = Option<Arc<dyn MeaningEngine>>;
 #[cfg(not(feature = "meaning"))]
 type Engine = Option<std::convert::Infallible>;
 
-/// Run `slot` over the graph on `members` from the scatter until rest, with
-/// `engine` as the canvas's Meaning engine (its lexical default if none).
 fn rest_on(members: &[usize], slot: Slot, engine: Engine) -> Rest {
     let (graph, keys) = graph_of(members);
     let mut canvas = Canvas::with_graph(graph);
@@ -176,8 +139,6 @@ fn sorted(groups: &HashMap<NodeKey, u32>) -> Vec<(NodeKey, u32)> {
     list
 }
 
-/// Charge's repulsion between `groups` at `weight`, Springs within, through
-/// the catalog: F71's reading, ruled at weight 16.
 fn charge_between(groups: GroupSource, weight: f32) -> Slot {
     Slot::Composition(PhysicsComposition::Grouped(PhysicsGrouping {
         outer_weight: weight,
@@ -185,7 +146,6 @@ fn charge_between(groups: GroupSource, weight: f32) -> Slot {
     }))
 }
 
-/// Charge between a partition the host hands in.
 fn charge_between_given(groups: &HashMap<NodeKey, u32>, weight: f32) -> Slot {
     charge_between(GroupSource::Given(sorted(groups)), weight)
 }
@@ -217,8 +177,6 @@ fn line(name: &str, run: &Rest, against: &HashMap<NodeKey, u32>) -> Separation {
     s
 }
 
-/// The partitions by node key of the full fixture: the topics, the sites,
-/// Louvain's clusters, and the topics shuffled.
 fn partitions() -> (Groups, Groups, Groups, Groups) {
     let (graph, keys) = graph_of(&all());
     let topics = keys
@@ -241,8 +199,6 @@ fn partitions() -> (Groups, Groups, Groups, Groups) {
     (topics, sites, clusters, shuffled_topics)
 }
 
-/// Springs run on each topic alone: the other baseline the stress bar may
-/// take (F72), a scale per topic.
 fn springs_on_each_topic() -> f64 {
     let mut each = Vec::new();
     for t in 0..4u32 {
@@ -259,14 +215,6 @@ fn springs_on_each_topic() -> f64 {
     each.iter().sum::<f64>() / each.len() as f64
 }
 
-/// G3's done-condition on the grouped layout, with the topics handed in
-/// (F70) and Charge's repulsion between them at weight 16 (F71): the gap
-/// between topics exceeds the spread within them; Springs alone does not
-/// separate them (the negative control), though it does separate Louvain's
-/// clusters, the structure it is drawn from; and the same composition on
-/// shuffled topics does not separate the real ones (the shuffled control).
-/// The within-topic stress is printed beside Springs alone's and Springs on
-/// each topic alone's, its bar open (F72).
 #[test]
 fn charge_between_topics_and_springs_within_separates_them() {
     let (topics, _, clusters, shuffled_topics) = partitions();
@@ -308,12 +256,6 @@ fn charge_between_topics_and_springs_within_separates_them() {
 }
 
 #[cfg(feature = "meaning")]
-/// F70's rows on `groups.meaning`: the grouping reads the Meaning channel
-/// through the law inputs (`GroupSource::Channel`), so the outer law acts
-/// between the groups one Meaning run gave. The bars are the topic row's:
-/// the grouped layout separates its own groups, Springs alone does not, and
-/// the same composition over those groups shuffled does not. Read against
-/// the topics as well, for the record.
 fn meaning_rows(engine: Option<Arc<dyn MeaningEngine>>) {
     let (topics, _, _, _) = partitions();
     let by_meaning = rest_on(
@@ -377,19 +319,12 @@ fn meaning_rows(engine: Option<Arc<dyn MeaningEngine>>) {
     );
 }
 
-/// The `groups.meaning` rows on the canvas's default engine, the lexical
-/// fallback on the CPU.
 #[cfg(feature = "meaning")]
 #[test]
 fn charge_between_meaning_groups_separates_them_on_the_lexical_fallback() {
     meaning_rows(None);
 }
 
-/// The `groups.meaning` rows on the pinned model (e5-base-v2, F56) on the
-/// host's GPU, booted greedy (F31).
-///
-/// `ESP_MODELS_DIR=<repo>/models cargo test --release -p pictograph --features
-/// meaning-gpu --lib grouped -- --ignored --nocapture --test-threads=1`
 #[cfg(feature = "meaning-gpu")]
 #[test]
 #[ignore = "requires the local models directory (ESP_MODELS_DIR) and a wgpu adapter"]
@@ -415,8 +350,6 @@ fn charge_between_meaning_groups_separates_them_on_the_pinned_model() {
     meaning_rows(Some(Arc::new(engine)));
 }
 
-/// The ruled reading at other weights and on the other partitions, for
-/// the record. Printed only.
 #[test]
 #[ignore = "a probe beside G3's grouped receipt; prints its table"]
 fn probe_grouped_readings() {
@@ -446,12 +379,6 @@ fn probe_grouped_readings() {
     }
 }
 
-/// F49's key, alongside (F70): a group override reads the chosen `groups.*`
-/// channel, a group labelled by its smallest member's id (F134). Under
-/// `groups.cluster` a role set on one Louvain cluster's label
-/// holds that cluster's members and no other node; the same label under the
-/// default `groups.site` matches no node (the control); back on the site,
-/// a site's override reads as before.
 #[test]
 fn a_group_role_reads_the_chosen_groups_channel() {
     use seiche::Role;
@@ -472,8 +399,6 @@ fn a_group_role_reads_the_chosen_groups_channel() {
 
     canvas.set_role_group_source(PhysicsKindSource::Cluster);
     let label = canvas.role_group_of(keys[0]).expect("a cluster label");
-    // F134: the label is the cluster's smallest member's stable id, not its
-    // index, so a renumbered partition keeps it.
     let smallest = keys
         .iter()
         .filter(|key| clusters[*key] == clusters[&keys[0]])
@@ -497,7 +422,6 @@ fn a_group_role_reads_the_chosen_groups_channel() {
         );
     }
 
-    // The control: the same override under the site matches no node.
     canvas.set_role_group_source(PhysicsKindSource::Site);
     assert!(
         keys.iter()

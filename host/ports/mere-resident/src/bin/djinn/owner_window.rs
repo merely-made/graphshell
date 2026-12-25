@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use mere_overmap::owner_window::{CatalogEntry, Focus, Frame, Page, Request, SearchHit};
 use mere_resident::resident_mere::MereRoutes;
 use mere_resident::resident_mere::owner_route::OwnerRoute;
@@ -12,12 +9,15 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::watch;
 #[path = "owner_window/remote_reads.rs"]
 mod remote_reads;
+use mere_overmap::owner_window::FriendReadingControl;
+use mere_resident::friend_reading::FriendReading;
 
 pub(super) fn opener(
     routes: Option<MereRoutes>,
     reader: impl Fn() -> Option<ResidentReservoir> + Send + Sync + 'static,
     launch: super::PinnedLaunch,
     remote: Option<Arc<mere_resident::remote_search::RemoteSearch>>,
+    friends: Arc<FriendReading>,
 ) -> PanelOpener {
     let reader = Arc::new(reader);
     let current = Mutex::new(None::<watch::Sender<Focus>>);
@@ -51,6 +51,7 @@ pub(super) fn opener(
         *current = Some(tx);
         let (routes, reader, launch) = (routes.clone(), reader.clone(), launch.clone());
         let remote = remote.clone();
+        let friends = friends.clone();
         runtime.spawn(async move {
             let mut page = Page::Focus(focus);
             let mut search = None;
@@ -60,11 +61,11 @@ pub(super) fn opener(
             refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut previous = None::<Frame>;
             let mut previous_status = None;
+            let mut previous_friends = None;
             let mut last_remote_read = None::<tokio::time::Instant>;
             let mut lease = None::<remote_reads::Lease>;
             let mut lookup = remote_reads::Task::<remote_reads::Matches>::default();
             let mut graph_read = remote_reads::Task::<Frame>::default();
-            // The open owner route: its generation and the focus it shows.
             let mut route = None::<OpenRoute>;
             let mut generation = 0u64;
             loop {
@@ -124,6 +125,9 @@ pub(super) fn opener(
                                     Err(e) => notice = Some(Frame::Notice(e)),
                                 }
                             }
+                            Ok(Request::FriendReading(op)) => {
+                                notice = Some(friend_command(&friends, op).await.unwrap_or_else(Frame::Notice));
+                            }
                             Ok(Request::RemoteClear) => {
                                 lease = None;
                                 lookup.cancel();
@@ -165,6 +169,13 @@ pub(super) fn opener(
                         break;
                     }
                     previous_status = Some(status.clone());
+                }
+                let reading = friends.status().await;
+                if previous_friends.as_ref() != Some(&reading) {
+                    if !send(&mut output, &Frame::FriendReadingStatus(reading.clone())).await {
+                        break;
+                    }
+                    previous_friends = Some(reading);
                 }
                 if !status.available {
                     if let Some(Frame::RemoteMatches { hits, .. }) = &mut notice {
@@ -229,7 +240,6 @@ pub(super) fn opener(
                         routes.as_ref(),
                     )
                     .await;
-                    // Send the opening before the items that follow it.
                     if previous.as_ref() != Some(&frame) {
                         if !send(&mut output, &frame).await {
                             break;
@@ -308,6 +318,30 @@ pub(super) fn opener(
     })
 }
 
+async fn friend_command(service: &Arc<FriendReading>, op: FriendReadingControl) -> Result<Frame, String> {
+    let message = match op {
+        FriendReadingControl::Enable(true) => {
+            service.enable(true).await?;
+            "This computer now reads Gemini pages for friends you give a permission."
+        },
+        FriendReadingControl::Enable(false) => {
+            service.enable(false).await?;
+            "This computer no longer reads pages for friends."
+        },
+        FriendReadingControl::Permit(asking) => {
+            return Ok(Frame::Export {
+                name: "gemini-reading-permission.json".into(),
+                bytes: service.issue(&asking).await?,
+            });
+        },
+        FriendReadingControl::Withdraw(id) => {
+            service.withdraw(&id)?;
+            "Permission withdrawn."
+        },
+    };
+    Ok(Frame::Notice(message.into()))
+}
+
 async fn remote_command(
     service: Option<&Arc<mere_resident::remote_search::RemoteSearch>>,
     page: &Page,
@@ -351,8 +385,6 @@ async fn remote_command(
     Ok(Some(Frame::Notice(message.into())))
 }
 
-/// Only read sessions already served under the current persona or its admitted
-/// replicas. A catalog row by itself never authorizes reading a saved record.
 async fn search_readable(
     reservoir: Option<ResidentReservoir>,
     routes: Option<&MereRoutes>,
@@ -475,7 +507,6 @@ async fn snapshot(
     }
 }
 
-/// An owner route open on the pipe.
 struct OpenRoute {
     generation: u64,
     focus: Focus,
@@ -483,9 +514,6 @@ struct OpenRoute {
     owner: OwnerRoute,
 }
 
-/// The owner route `focus` asks for: kept while it shows that focus, opened
-/// afresh otherwise. Its pending notices join `items`. A route that stops
-/// reading is dropped, and its failure is the frame until one opens again.
 async fn owner_route(
     focus: &Focus,
     route: &mut Option<OpenRoute>,

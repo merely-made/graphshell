@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The task scope djinn's graceful stop relies on (harness plan F1): a
-//! scoped task, and the task it spawns, are aborted and dropped before
-//! `cancel_and_join` returns, so what they held is released by then. A task
-//! spawned outside the scope is the control: it keeps its hold.
-//!
-//! Here rather than in graphshell's own tests, which need a sibling checkout
-//! a worktree does not have.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -130,7 +116,6 @@ async fn a_reaped_panic_remains_in_the_resident_shutdown_report() {
         panic!("controlled resident task failure");
     });
     assert!(observed.await.is_err());
-    // Admission reaps completed tasks; doing so must retain their failures.
     tasks.spawn(async {});
     let report = tasks.close_and_join().await;
     assert_eq!(report.panicked, 1);

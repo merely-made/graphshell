@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Production host contract over a real directory, epoch sealer and Pandect
-//! owner. The four inputs come from producer snapshots, not a Knot session.
 use super::*;
 use eidetic::{
     ManifestId, NoFetcher, PrivacyClass,

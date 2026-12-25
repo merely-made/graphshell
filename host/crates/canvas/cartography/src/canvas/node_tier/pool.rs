@@ -1,24 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The bounded gnode pool: recycled `.gnode` elements, none tied to a node.
-
 use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
 use layout_dom_api::{LayoutDom, LayoutDomMut};
 
-use crate::canvas::build::{qual, stage_style};
+use crate::canvas::build::{HIDDEN, qual, set_style, stage_style};
 
-/// Whether the node document holds one gnode per graph node or a bounded pool.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DomMode {
-    Full,
-    Bounded(usize),
-}
-
-/// One recycled element: the gnode, its caption, and what was last written.
 pub(crate) struct PoolDom {
     pub gnode: DomNodeId,
     pub caption: DomNodeId,
@@ -26,23 +10,33 @@ pub(crate) struct PoolDom {
     pub hidden: bool,
 }
 
-/// A `.stage` over `capacity` hidden gnodes, each with an empty caption.
-pub(crate) fn build_bounded_pool_dom(capacity: usize) -> (ScriptedDom, Vec<PoolDom>, DomNodeId) {
+pub(crate) fn build_stage() -> (ScriptedDom, DomNodeId) {
     let mut dom = ScriptedDom::new();
     let root = dom.document();
     let stage = dom.create_element(qual("div"));
     dom.set_attribute(stage, qual("class"), "stage");
     dom.set_attribute(stage, qual("style"), &stage_style(None));
     dom.append_child(root, stage);
-    let slots = (0..capacity)
+    (dom, stage)
+}
+
+pub(crate) fn add_elements(
+    dom: &mut ScriptedDom,
+    stage: DomNodeId,
+    before: Option<DomNodeId>,
+    caption_style: &str,
+    count: usize,
+) -> Vec<PoolDom> {
+    (0..count)
         .map(|_| {
             let gnode = dom.create_element(qual("div"));
             dom.set_attribute(gnode, qual("class"), "gnode");
             dom.set_attribute(gnode, qual("style"), HIDDEN);
             let caption = dom.create_element(qual("div"));
             dom.set_attribute(caption, qual("class"), "gcaption");
+            set_style(dom, caption, caption_style);
             dom.append_child(gnode, caption);
-            dom.append_child(stage, gnode);
+            dom.insert_before(stage, gnode, before);
             PoolDom {
                 gnode,
                 caption,
@@ -50,9 +44,5 @@ pub(crate) fn build_bounded_pool_dom(capacity: usize) -> (ScriptedDom, Vec<PoolD
                 hidden: true,
             }
         })
-        .collect();
-    (dom, slots, stage)
+        .collect()
 }
-
-/// The style an unassigned element holds.
-pub(crate) const HIDDEN: &str = "display: none;";

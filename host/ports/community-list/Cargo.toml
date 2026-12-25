@@ -1,0 +1,30 @@
+[package]
+rust-version = "1.97.1"
+name = "community-list"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Keeps the communities a person belongs to on one list in Djinn, for each application that opens one."
+
+[dependencies]
+armillary.workspace = true
+community-records = { git = "https://github.com/merely-made/gemot.git", branch = "main" }
+domain-store = { path = "../domain-store" }
+mere-records = { version = "0.1.0", git = "https://github.com/merely-made/mere.git", branch = "main" }
+ostiary.workspace = true
+personae.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+catchment.workspace = true
+domain-store = { path = "../domain-store", features = ["test-support"] }
+eidetic = { workspace = true, features = ["pack-signing"] }
+kernel.workspace = true
+mere-resident = { path = "../mere-resident", default-features = false, features = ["test-fixtures"] }
+tempfile = "3"
+
+[lints]
+workspace = true

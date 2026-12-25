@@ -1,6 +1,3 @@
-//! A late unlock under another profile: the vault card and the status name
-//! both profiles (custody D21).
-
 use dramatis::view::{
     CarryView, IdentitySurfaceSnapshot, ProfileMismatch, VaultLockView, VaultProtectionView, VaultView,
 };

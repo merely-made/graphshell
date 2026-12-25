@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! V3/V5 regression: one domain validator is installed by `open_with` before
-//! serving and reused by daemon composition. Real process ownership changes
-//! retain the valid graph; a forbidden complete batch changes no projection,
-//! session file or journal. The test harness reads durable bytes as evidence;
-//! the attached application uses only admitted carrier requests.
-
 #[path = "support/fixture_wallet.rs"]
 mod fixture_wallet;
 use mere_resident::reservoir_custody::ReservoirCustody;
@@ -47,7 +35,6 @@ use personae::{Ed25519Keypair, PersonaId, ProfileId};
 use sceno::InstanceId;
 use uuid::Uuid;
 
-// pandect's graph-generic types over this crate's graph, one alias each (engine split D244).
 pub(crate) type GraphValidator = pandect::GraphValidator<kernel::graph::Graph>;
 
 const CHILD: &str = "child_serves_the_registered_domain";
@@ -67,7 +54,6 @@ impl dramatis_resident::startup_vault::Prompt for NoLocalPrompt {
     }
 }
 
-/// The fixture profile's master: the persona is computed from it.
 fn owner() -> personae::carry::PersonaChainRoot {
     personae::carry::PersonaChainRoot(Ed25519Keypair::from_seed([0x35; 32]).public_key().to_bytes())
 }
@@ -108,7 +94,7 @@ fn identity() -> Arc<dyn dramatis_resident::custody_host::ResidentCustody> {
     ))
 }
 fn validator(calls: Arc<AtomicUsize>) -> GraphValidator {
-    Arc::new(move |graph| {
+    Arc::new(move |_, graph| {
         calls.fetch_add(1, Ordering::SeqCst);
         if graph.nodes().any(|(_, node)| node.title == "Forbidden") {
             Err("fixture forbids the complete candidate".into())
@@ -310,8 +296,6 @@ async fn registered_domain_validator_survives_ownership_and_refuses_complete_bat
         assert!(!attached.is_embedded());
         let start = snapshots(attached.client_mut()).await;
         if phase == 0 {
-            // A temporary forbidden intermediate is allowed: domain authority
-            // checks the complete final candidate, not each individual delta.
             assert_eq!(
                 apply(
                     attached.client_mut(),
@@ -360,7 +344,6 @@ async fn registered_domain_validator_survives_ownership_and_refuses_complete_bat
             "rejection changes no durable session/checkpoint/journal/view bytes"
         );
         if phase == 0 {
-            // The callback is bound to one domain, not every mere on the door.
             let mut control = options(&unusable, &address);
             control.domain = DomainId::new("unvalidated-control").unwrap();
             let mut control = ReservoirAttachment::open(control, forbidden_identity)

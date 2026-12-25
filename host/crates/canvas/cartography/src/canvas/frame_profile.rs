@@ -1,23 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Optional CPU attribution for a single canvas frame, using a host clock.
-
-/// Nonoverlapping CPU intervals within [`super::Canvas::frame_profiled`].
-///
-/// These exclude GPU rasterization. `stage_ms` follows [`Self::STAGES`]; its sum
-/// is the observed total, including the small cost of recording checkpoints.
 #[derive(Clone, Debug, Default)]
 pub struct CanvasFrameProfile {
     pub stage_ms: [f64; 10],
     pub total_nodes: usize,
     pub visible_nodes: usize,
-    /// All layer commands before viewport culling.
     pub paint_commands_before_cull: usize,
-    /// All layer commands actually supplied to scene lowering.
     pub paint_commands_after_cull: usize,
 }
 

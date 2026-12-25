@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Replayed literal handles meet the same rule the checked open path applies.
 use super::apply::{GraphDelta, apply_graph_delta};
 use super::node_facets::SEMANTIC_PROPERTIES;
 use super::*;
@@ -50,7 +43,6 @@ fn replayed_literal_handles_are_refused_where_checked_open_refuses_them() {
     held.statement_id = "owned-handle".into();
     let (first, second) = ("urn:audit:first", "urn:audit:second");
 
-    // Resource records: a second owner of a held handle is refused and unrecorded.
     set_record(&mut graph, first, &[held.clone()]);
     let recorded = seen.lock().unwrap().len();
     set_record(&mut graph, second, &[held.clone()]);
@@ -58,7 +50,6 @@ fn replayed_literal_handles_are_refused_where_checked_open_refuses_them() {
     assert_eq!(seen.lock().unwrap().len(), recorded);
     assert!(reopens(&graph));
 
-    // The owner may restate its own literal; a distinct handle has no owner.
     set_record(&mut graph, first, &[held.clone()]);
     let mut distinct = held.clone();
     distinct.statement_id = "distinct-handle".into();
@@ -66,7 +57,6 @@ fn replayed_literal_handles_are_refused_where_checked_open_refuses_them() {
     assert_eq!(graph.resource_nodes().count(), 2);
     assert!(reopens(&graph));
 
-    // Retained Surface literals: no delta kind may reuse a Resource-held handle.
     let surface = Uuid::from_u128(7);
     let key = apply::add_node(
         &mut graph,
@@ -98,7 +88,6 @@ fn replayed_literal_handles_are_refused_where_checked_open_refuses_them() {
     }
     assert_eq!(seen.lock().unwrap().len(), recorded);
 
-    // Surface-only literals, and other facets, keep their historical grammar.
     apply_graph_delta(
         &mut graph,
         GraphDelta::ReplaySetNodeFacetById {
@@ -115,8 +104,6 @@ fn replayed_literal_handles_are_refused_where_checked_open_refuses_them() {
     assert!(reopens(&graph));
 }
 
-/// A journal entry the graph refuses is reported, with the graph holding only
-/// the entries before it, rather than dropped into a quietly different replay.
 #[test]
 fn checked_replay_reports_a_refused_literal_handle_instead_of_dropping_it() {
     let mut graph = Graph::new();
@@ -187,7 +174,6 @@ fn installing_facets_that_steal_a_resource_handle_is_refused_and_leaves_the_stor
     assert_eq!(graph.visit_revision(), revision);
     assert!(reopens(&graph));
 
-    // A handle no Resource holds installs, and replaces rather than merges.
     let other = NodeProperty::new("urn:audit:other".into(), "x".into());
     graph.overlay_facets(carrying(&other)).unwrap();
     let key = graph.get_node_key_by_id(surface).unwrap();

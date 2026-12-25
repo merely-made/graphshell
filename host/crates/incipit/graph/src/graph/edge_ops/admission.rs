@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Graph {
@@ -41,12 +35,10 @@ impl Graph {
                 .and_then(|(edge, outcome)| outcome.changed.then_some(edge));
         }
         let predicate = relation.predicate.as_str();
-        // Traversal is recorded as events, never as an assertion (D34).
         if crate::workspace::family_of(predicate) == crate::workspace::ids::FAMILY_TRAVERSAL {
             return None;
         }
         let derived = is_derived_containment(predicate);
-        // A non-semantic predicate is a term of the core or workspace table.
         let stratum = crate::workspace::predicate_stratum(predicate)
             .unwrap_or_else(|| super::super::default_predicate_stratum(predicate));
         if derived
@@ -81,7 +73,7 @@ impl Graph {
         if derived {
             self.normalize_derived_membership(key, predicate);
         }
-        self.bump_revision();
+        self.relation_changed(key);
         self.capture_statement_bucket(key);
         Some(key)
     }
@@ -111,7 +103,6 @@ impl Graph {
                 .and_then(|(edge, outcome)| outcome.changed.then_some(edge));
         }
         let predicate = relation.predicate.as_str();
-        // Traversal is recorded as events, never as an assertion (D34).
         if crate::workspace::family_of(predicate) == crate::workspace::ids::FAMILY_TRAVERSAL {
             return None;
         }
@@ -125,8 +116,6 @@ impl Graph {
             {
                 return None;
             }
-            // Existing edge: assert onto its payload. A real change (a new relation on the pair —
-            // a multiplicity bump a weighted signal reads) advances the revision.
             let changed = {
                 let payload = self.get_edge_mut(edge_key)?;
                 payload.assert_relation_with_context(
@@ -140,7 +129,7 @@ impl Graph {
                 if derived {
                     self.normalize_derived_membership(RelationKey::Surface(edge_key), predicate);
                 }
-                self.bump_revision();
+                self.links_changed([(from, to)]);
                 return Some(RelationKey::Surface(edge_key));
             }
             return None;
@@ -161,12 +150,10 @@ impl Graph {
         if derived {
             self.normalize_derived_membership(RelationKey::Surface(edge_key), predicate);
         }
-        self.bump_revision();
+        self.links_changed([(from, to)]);
         Some(RelationKey::Surface(edge_key))
     }
 
-    /// Derived containment is a rule output, not authored history. Its ID is
-    /// stable for this directed source bucket and its time remains undated.
     pub(super) fn normalize_derived_membership(&mut self, key: RelationKey, predicate: &str) {
         let endpoints = match key {
             RelationKey::Surface(key) => self.inner.inner().edge_endpoints(key).map(|(a, b)| {
@@ -296,13 +283,6 @@ impl Graph {
         .and_then(|(edge, outcome)| outcome.changed.then_some(edge))
     }
 
-    /// Assert an **open predicate** semantic relation from `from` to `to`,
-    /// identified by an IRI no pack declares. Creates the
-    /// pair-local edge bucket if absent and appends one open semantic statement to
-    /// it; an edge carrying only such a statement still reports the `Semantic`
-    /// family. Returns the edge, or `None` if either endpoint is missing or the
-    /// same open predicate statement already exists. Write path for raw web
-    /// predicates (linked-data ingest / knot `rel`s outside Mere's vocabulary).
     pub(crate) fn assert_semantic_predicate(
         &mut self,
         from: NodeKey,

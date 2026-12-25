@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Traversal: the surface's navigation events between a pair, moved out of
-//! the engine (declared-lens D22). A family with no predicate, so it is
-//! event-shaped: each event carries its trigger, and the pair keeps rollups
-//! that survive eviction. The stored shape is the one the engine wrote, but a
-//! trigger is stored by its class IRI in the workspace pack,
-//! `https://mere.computer/ns/trigger#<kebab>` (declared-lens D34); a trigger
-//! stored by variant name before then still reads.
-
 use mere::profile::intern::TermId;
 use rkyv::{Archive, Deserialize, Serialize};
 use uuid::Uuid;
@@ -20,7 +6,6 @@ use crate::workspace::{self, ids};
 
 use super::UuidAsBytes;
 
-/// What set off a traversal. Stored by its class IRI (D34).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Archive, Serialize, Deserialize)]
 #[rkyv(derive(Debug, PartialEq))]
 pub enum NavigationTrigger {
@@ -31,15 +16,10 @@ pub enum NavigationTrigger {
     AddressBarEntry,
     PanePromotion,
     Programmatic,
-    /// Server redirect (3xx) or meta-refresh.
     Redirect,
-    /// Navigation re-issued by a session restore.
     ReopenSession,
-    /// In-document anchor (fragment) jump.
     JumpAnchor,
-    /// Find-in-page-style within-document jump.
     InPageSearchJump,
-    /// Imported from another browser's history.
     ImportedHistory,
 }
 
@@ -48,7 +28,6 @@ impl NavigationTrigger {
         !matches!(self, Self::Back)
     }
 
-    /// The trigger's class in the workspace pack.
     pub fn class(self) -> TermId {
         match self {
             Self::Unknown => ids::TRIGGER_UNKNOWN,
@@ -66,18 +45,15 @@ impl NavigationTrigger {
         }
     }
 
-    /// The class IRI the trigger is stored by.
     pub fn iri(self) -> &'static str {
         workspace::iri(self.class())
     }
 
-    /// The trigger a class IRI names.
     pub fn from_iri(iri: &str) -> Option<Self> {
         let id = workspace::id(iri)?;
         Self::ALL.into_iter().find(|trigger| trigger.class() == id)
     }
 
-    /// Every trigger, in declaration order.
     pub const ALL: [Self; 12] = [
         Self::Unknown,
         Self::LinkClick,
@@ -106,7 +82,6 @@ impl<'de> serde::Deserialize<'de> for NavigationTrigger {
         if let Some(trigger) = Self::from_iri(&stored) {
             return Ok(trigger);
         }
-        // A variant name, as stored before D34, is no IRI: an old form.
         if !stored.contains(':') {
             return Err(crate::old_form::refuse(crate::old_form::TRIGGER_NAME));
         }
@@ -116,9 +91,6 @@ impl<'de> serde::Deserialize<'de> for NavigationTrigger {
     }
 }
 
-/// One traversal event. `id` is minted when the event is recorded (engine
-/// split D195); `recorded_by` is its recorder's asserter IRI (D198);
-/// `browsing_session` the idle-gap session it belongs to (D200, D202).
 #[derive(
     Debug,
     Clone,
@@ -142,7 +114,6 @@ pub struct Traversal {
 }
 
 impl Traversal {
-    /// A new event recorded at `timestamp_ms`, with a fresh id.
     pub fn at(
         timestamp_ms: u64,
         trigger: NavigationTrigger,
@@ -159,8 +130,6 @@ impl Traversal {
     }
 }
 
-/// OS randomness is native-only; a wasm host's id comes from the engine's
-/// device-safe statement minter instead.
 fn fresh_id() -> Uuid {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -173,7 +142,6 @@ fn fresh_id() -> Uuid {
     }
 }
 
-/// Rollups kept even when events are evicted.
 #[derive(
     Debug,
     Clone,
@@ -207,7 +175,6 @@ impl EdgeMetrics {
     }
 }
 
-/// A pair's traversal events and their rollups.
 #[derive(
     Debug,
     Clone,
@@ -239,9 +206,6 @@ impl TraversalData {
 mod tests {
     use super::*;
 
-    /// D34: a trigger is written as its class IRI, positional too; one
-    /// stored by variant name before then is refused by name (long-runs
-    /// D82), and anything else is refused.
     #[test]
     fn a_trigger_writes_its_class_iri_and_an_old_name_is_refused() {
         for trigger in NavigationTrigger::ALL {

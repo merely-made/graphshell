@@ -1,37 +1,21 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What a pack command reads (command packs D4): the selection, the focused
-//! view and the command's arguments, under a versioned schema that hosts
-//! extend through `extensions`.
-
 use std::collections::BTreeMap;
 
 use script_engine_api::ScriptValue;
 
-/// The schema version a script sees as `context.version`.
 pub const CONTEXT_VERSION: u32 = 1;
 
-/// The focused view: its kind and, when it has one, its target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Focus {
     pub kind: String,
     pub target: Option<String>,
 }
 
-/// A snapshot the script reads and cannot change. Plain data, so a host builds
-/// one per run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CommandContext {
     pub version: u32,
     pub selection: Vec<String>,
     pub focus: Option<Focus>,
     pub arguments: BTreeMap<String, ScriptValue>,
-    /// Host additions, read as `context.extensions`. They cannot shadow the
-    /// fields above.
     pub extensions: BTreeMap<String, ScriptValue>,
 }
 
@@ -79,9 +63,6 @@ impl CommandContext {
         self
     }
 
-    /// The value bound as `context`: `version`, `selection`, `focus`
-    /// (`kind`, `target`), `arguments` and `extensions`. An unset focus or
-    /// target is absent, which a script reads as `nil`.
     pub fn to_script_value(&self) -> ScriptValue {
         let text = |value: &str| ScriptValue::Str(value.to_string());
         let mut map = BTreeMap::new();

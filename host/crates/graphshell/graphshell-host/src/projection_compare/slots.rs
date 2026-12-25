@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use sceno::{Rect, Transform2, Vec2};
 use scenograph::presentation::{Body, Extent, NodeMark, Paint, Silhouette};
@@ -201,7 +195,6 @@ pub fn compare_slots(
                             .join(". ")
                     })?;
             }
-            // A selected row can omit every group. Check field availability on the whole scope.
             if axis == AxisKind::FieldForm
                 && definition.marks.field.is_some()
                 && data.occurrences.len() == dataset.occurrences.len()
@@ -212,8 +205,6 @@ pub fn compare_slots(
             if let Some(slot) = definition.dynamics.as_ref() {
                 #[cfg(all(feature = "projection-dynamics", feature = "physics-engine"))]
                 {
-                    // Validate this combination through the same preview adapter
-                    // that will be installed when the person picks the swatch.
                     cartography::canvas::projection_dynamics::ProjectionDynamics::new(
                         definition, &compiled, slot,
                     )
@@ -241,7 +232,7 @@ fn tile() -> NodeMark {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use scenomise::authoring::{EditorAction, ProjectionEditor};
+    use projection_editor::{DraftEdit, ProjectionEditor};
     use scenomise::host_dataset::parse_host_dataset;
 
     #[test]
@@ -294,7 +285,7 @@ mod tests {
                 .find(|cell| cell.swatch_id == offered)
                 .unwrap();
             let mut editor = ProjectionEditor::new(draft.clone());
-            editor.reduce(EditorAction::ApplySwatch(cell.choice.clone().unwrap()), 0);
+            editor.reduce(DraftEdit::ApplySwatch(cell.choice.clone().unwrap()), 0);
             let result = host
                 .compile(
                     practice_compiler(),

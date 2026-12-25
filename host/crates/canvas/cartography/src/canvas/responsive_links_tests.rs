@@ -1,13 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
-// These lifecycle checks need distinct, nonoverlapping endpoint faces. The
-// built-in sample starts in a tight spiral and intentionally overlaps some faces.
 fn spaced_sample_canvas() -> Canvas {
     let mut canvas = Canvas::with_sample_graph();
     let keys: Vec<_> = canvas.graph.nodes().map(|(key, _)| key).collect();
@@ -35,12 +27,7 @@ fn ordinary_canvas_response_is_off_by_default_and_does_not_touch_graph_truth() {
 fn declared_view_field_replaces_live_canvas_rest_path_and_remains_pickable() {
     let mut canvas = Canvas::with_sample_graph();
     let revision = canvas.graph.revision();
-    let topology = crate::canvas::seiche_bridge::visible_relation_edges_with_assertion_hides(
-        &canvas.graph,
-        &canvas.hidden_edges,
-        &canvas.hidden_links,
-        &canvas.hidden_assertions,
-    );
+    let topology = canvas.controller_edges();
     let mut settings = LinkPathResponse::default();
     settings.field_response = true;
     settings.view_field = Some(fieldbook::field_ast::VectorField::ConstVec { x: 0.0, y: 500.0 }.into());
@@ -70,12 +57,7 @@ fn declared_view_field_replaces_live_canvas_rest_path_and_remains_pickable() {
         "rendered path evaluation must not mutate graph truth"
     );
     assert_eq!(
-        crate::canvas::seiche_bridge::visible_relation_edges_with_assertion_hides(
-            &canvas.graph,
-            &canvas.hidden_edges,
-            &canvas.hidden_links,
-            &canvas.hidden_assertions,
-        ),
+        canvas.controller_edges(),
         topology,
         "render-only responses must not alter spring topology"
     );

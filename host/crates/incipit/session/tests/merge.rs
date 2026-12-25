@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's session merge-in tests (Mere 36a13570b,
-//! `graph_session_merge_tests.rs` and `graph_session_merge_refused_tests.rs`)
-//! over incipit-graph's `Graph`, through its `MergeGraph` impl (engine split
-//! D264) and incipit's session hooks.
-
-//! Session merge-in: branches round-trip, picks and picks of picks merge back,
-//! conflicts take each side, deletions merge three-way, and resource facets
-//! with a rule merge as Compose merges them.
-
 use incipit_session::{IncipitSession, IncipitSessions};
 use kernel::graph::Graph;
 use kernel::graph::apply::GraphDelta;
@@ -130,7 +115,6 @@ fn merged_from(graph: &Graph, node: Uuid) -> Vec<NodeDerivation> {
         .collect()
 }
 
-/// The picked node copied from `origin` in `container`.
 fn copy_of(graph: &Graph, origin: Uuid, container: Uuid) -> Uuid {
     graph
         .nodes()
@@ -139,7 +123,6 @@ fn copy_of(graph: &Graph, origin: Uuid, container: Uuid) -> Uuid {
         .expect("a copy of the origin")
 }
 
-/// A session holding nodes 1 and 2 related, and a lone node 3.
 async fn parent(mere: &MereSessions<MemoryBackend>) -> GraphSession<MemoryBackend> {
     let made = mere.mint(person(), Some("Reading".into())).await.unwrap();
     let mut parent = mere.open(made.session_id).await.unwrap();
@@ -192,8 +175,6 @@ fn a_branch_round_trips_into_its_parent_and_is_kept_merged() {
             }
         );
 
-        // The branch retitles 1, adds 4 related to 1, and deletes 3; the parent
-        // meanwhile tags 1, a part the branch left alone.
         branch
             .apply(
                 other(),
@@ -254,7 +235,6 @@ fn a_branch_round_trips_into_its_parent_and_is_kept_merged() {
             }
         );
 
-        // The source is kept, marked, read-only, with its history.
         let mark = branch.manifest().merged.clone().unwrap();
         assert_eq!((mark.into, mark.through), (target.id(), through.0));
         assert!(matches!(
@@ -266,7 +246,6 @@ fn a_branch_round_trips_into_its_parent_and_is_kept_merged() {
             Err(SessionError::NotMergeable(_))
         ));
 
-        // Both survive a reopen.
         let reopened = mere.open(target.id()).await.unwrap();
         assert_eq!(
             title(reopened.graph(), id(1)).as_deref(),
@@ -285,7 +264,6 @@ fn a_branch_round_trips_into_its_parent_and_is_kept_merged() {
         );
         assert_eq!(source.manifest().lineage, Lineage::Branch);
 
-        // Undo takes the whole merge back in one step, and frees the source.
         target.undo(person()).await.unwrap().unwrap();
         let mut freed = mere.open(branch.id()).await.unwrap();
         assert_eq!(freed.manifest().merged, None, "undo clears the mark");
@@ -329,7 +307,6 @@ fn a_branch_of_a_merged_branch_merges_into_the_same_target() {
         mere.apply_merge(&mut target, &mut first, plan, &BTreeMap::new(), person())
             .await
             .unwrap();
-        // An edit to the merged branch goes to a new branch of it.
         let mut second = branch_of(&mere, &first).await;
         second
             .apply(other(), vec![retitle(id(2), "Second")])
@@ -377,8 +354,6 @@ fn a_fork_never_merges_in() {
     });
 }
 
-/// A branch and its parent that both retitled node 1 differently and both
-/// retitled node 2 the same way.
 async fn conflicted(
     mere: &MereSessions<MemoryBackend>,
 ) -> (GraphSession<MemoryBackend>, GraphSession<MemoryBackend>) {
@@ -488,8 +463,6 @@ fn a_plan_goes_stale_when_either_side_moves() {
 #[test]
 fn deletions_merge_three_way_against_the_base() {
     pollster::block_on(async {
-        // The branch deletes 2 while the parent retitles it: delete against
-        // edit. And the parent deletes 3 while the branch tags it.
         for side in [MergeChoice::Source, MergeChoice::Target] {
             let mere = MereSessions::new(MemoryBackend::new());
             let mut target = parent(&mere).await;
@@ -548,7 +521,6 @@ fn deletions_merge_three_way_against_the_base() {
             }
         }
 
-        // A deletion the target left alone merges without a question.
         let mere = MereSessions::new(MemoryBackend::new());
         let mut target = parent(&mere).await;
         let mut branch = branch_of(&mere, &target).await;
@@ -622,7 +594,6 @@ fn a_picked_off_part_merges_back_by_derivation() {
                 source_graph: Some(part_container.clone()),
             }]
         );
-        // The copy's own provenance and visit stamps are not news to the target.
         let facets_after: BTreeMap<String, Value> = graph
             .facets()
             .facets_of(&id(1))
@@ -645,7 +616,6 @@ fn a_picked_off_part_merges_back_by_derivation() {
                     )),
             "the target is not derived from its own copy"
         );
-        // The part's new node arrives under a new id, linked back to it.
         let added = graph
             .nodes()
             .map(|(_, node)| node.id)
@@ -675,8 +645,6 @@ fn a_pick_of_a_pick_merges_into_the_original() {
         let mut first = mere.open(first.session_id).await.unwrap();
         let first_container = *first.manifest().root_graph_id.as_uuid();
         let one = copy_of(first.graph(), id(1), container);
-        // The part between changes what the second part will hold before it
-        // is picked: a retitle and a node of its own.
         let made = id(55);
         first
             .apply(
@@ -746,8 +714,6 @@ fn a_pick_of_a_pick_merges_into_the_original() {
 
 #[test]
 fn merge_in_and_compose_join_resource_facets_by_one_rule() {
-    // The same two records: Compose unions the properties and refuses the
-    // rule-less facet; merge-in (above) joins the properties and asks.
     let iri = "https://resource.test/a";
     let record = |handles: &[(&str, &str)], review: &str| {
         let CapturedDelta::ReplaySetResourceRecordById {
@@ -815,7 +781,6 @@ fn redoing_an_undone_merge_marks_the_source_again() {
         mere.apply_merge(&mut target, &mut branch, plan, &BTreeMap::new(), person())
             .await
             .unwrap();
-        // A host that writes its own batches: undo_now, then pending/stored.
         target.undo_now(person()).unwrap().unwrap();
         let batch = target.pending(wall_clock_now()).unwrap();
         assert!(
@@ -844,14 +809,9 @@ fn redoing_an_undone_merge_marks_the_source_again() {
     });
 }
 
-// Exercise the transaction boundary, not just the held handle's cached
-// `manifest.merged`: target redo persists merged.json without advancing the
-// source logs, so a handle opened after undo must refuse atomically.
 #[test]
 fn source_transaction_refuses_after_another_handle_redoes_merge() {
     pollster::block_on(async {
-        // Fresh sessions: the published half went with the frozen source no
-        // current branch can reach (long-runs D84).
         let store = MemoryBackend::new();
         let mere = MereSessions::new(store.clone());
         let mut target = parent(&mere).await;
@@ -866,7 +826,6 @@ fn source_transaction_refuses_after_another_handle_redoes_merge() {
             .await
             .unwrap();
 
-        // Persist target undo, which removes merged.json from the source.
         target.undo_now(person()).unwrap().unwrap();
         let undone = target.pending(wall_clock_now()).unwrap();
         assert!(
@@ -883,7 +842,6 @@ fn source_transaction_refuses_after_another_handle_redoes_merge() {
         let journal_before = held.journal().live_cursor();
         let changes_before = held.changes().len();
 
-        // Redo writes the marker to the backend, without updating `held`.
         target.redo(person()).await.unwrap().unwrap();
         let reopened_after_redo = mere.open(branch.id()).await.unwrap();
         assert_eq!(
@@ -918,8 +876,6 @@ fn source_transaction_refuses_after_another_handle_redoes_merge() {
             "refused stale write must leave every persisted key and byte unchanged"
         );
 
-        // Refusal is atomic from both the caller's handle and durable reopen:
-        // no candidate graph or history entries become visible.
         assert_eq!(title(held.graph(), id(1)), source_title_before);
         assert_eq!(held.journal().live_cursor(), journal_before);
         assert_eq!(held.changes().len(), changes_before);
@@ -944,8 +900,6 @@ fn source_transaction_refuses_after_another_handle_redoes_merge() {
     });
 }
 
-// Positive control: after undo removes the durable marker, the held source
-// handle is legitimately writable and a real transaction persists its edit.
 #[test]
 fn source_transaction_after_undo_without_redo_is_allowed() {
     pollster::block_on(async {
@@ -988,9 +942,6 @@ fn source_transaction_after_undo_without_redo_is_allowed() {
     });
 }
 
-// A fresh open sees the marker written by redo and refuses through the same
-// actual transaction API; this separates stale-handle admission from normal
-// read-only enforcement.
 #[test]
 fn freshly_opened_source_transaction_after_redo_is_refused() {
     pollster::block_on(async {
@@ -1035,8 +986,6 @@ fn freshly_opened_source_transaction_after_redo_is_refused() {
     });
 }
 
-// Reload control for a long-lived source handle: an explicit marker refresh
-// restores the existing cached read-only policy after target redo.
 #[test]
 fn reloading_source_merged_mark_after_redo_restores_read_only_policy() {
     pollster::block_on(async {
@@ -1122,7 +1071,6 @@ fn a_picked_node_the_target_deleted_can_be_added_as_new() {
     });
 }
 
-/// The parent, a part picked off node 1, and the part's copy of node 1.
 async fn picked_one(
     store: &MemoryBackend,
     mere: &MereSessions<MemoryBackend>,
@@ -1159,7 +1107,6 @@ fn merging_a_pick_keeps_a_title_that_equals_a_node_id() {
         let store = MemoryBackend::new();
         let mere = MereSessions::new(store.clone());
         let (mut target, mut part, copy) = picked_one(&store, &mere).await;
-        // Text that reads as the id the merge maps the copy to its original from.
         let text = copy.to_string();
         part.apply(other(), vec![retitle(copy, &text)])
             .await
@@ -1353,7 +1300,6 @@ fn a_new_plan_carries_the_choices_that_still_apply_and_says_why_others_dropped()
             (Part::Title(id(3)), MergeChoice::Hand(Value::from(7))),
             (Part::Title(id(4)), MergeChoice::AddAsNew),
         ]);
-        // The target moves before Apply: it now agrees with the branch on 2.
         target
             .apply(person(), vec![retitle(id(2), "B2")])
             .await
@@ -1381,7 +1327,6 @@ fn a_new_plan_carries_the_choices_that_still_apply_and_says_why_others_dropped()
                 (Part::Title(id(4)), "no longer in conflict"),
             ])
         );
-        // With the carried choice and a fresh one, the new plan applies.
         let mut choices = carried;
         choices.insert(
             Part::Title(id(3)),
@@ -1668,12 +1613,9 @@ fn operation_revision_binds_content_and_survives_reopen() {
 }
 
 mod refused {
-    //! Engine-split D169: a merge-in applies what it can and reports each edit
-    //! admission refused, with its position, part and reason.
     use super::*;
     use kernel::graph::node_facets::SEMANTIC_PROPERTIES;
 
-    /// Give `node` one literal whose statement handle is `handle`.
     fn literal(node: Uuid, handle: &str) -> CapturedDelta {
         CapturedDelta::ReplaySetNodeFacetById {
             node_id: node.to_string(),
@@ -1682,10 +1624,6 @@ mod refused {
         }
     }
 
-    /// A branch that adds node 4 and gives node 3 a literal, merged into a target
-    /// that has since asserted a Resource statement 1 -> 2: with `collide`, the
-    /// literal takes that statement's handle. The handle, the plan's clean edits
-    /// and what the merge reports.
     async fn merge_with(
         collide: bool,
     ) -> (
@@ -1760,7 +1698,6 @@ mod refused {
                 refused.reason
             );
 
-            // The rest applied, as one change.
             assert!(merged.applied.end > merged.applied.first);
             assert_eq!(title(target.graph(), id(4)).as_deref(), Some("Four"));
             assert!(!holds(target.graph(), id(3), &handle), "the refused part");
@@ -1782,8 +1719,6 @@ mod refused {
     }
 }
 
-/// The picked node `id` in `container` came from, as pandect's private
-/// `copied_from` reads it over one graph.
 fn copied_from(graphs: &[&Graph], id: Uuid, container: Uuid) -> Option<Uuid> {
     let container = container.to_string();
     graphs
@@ -1791,8 +1726,6 @@ fn copied_from(graphs: &[&Graph], id: Uuid, container: Uuid) -> Option<Uuid> {
         .find_map(|graph| graph.copied_from(id, &container))
 }
 
-/// Fork the component around `seed` out of `parent`, through incipit's
-/// component copy and pandect's pick, over the same store.
 async fn fork_component(
     store: &MemoryBackend,
     parent: &GraphSession<MemoryBackend>,

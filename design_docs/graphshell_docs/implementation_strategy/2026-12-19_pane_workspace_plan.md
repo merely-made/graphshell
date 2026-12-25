@@ -1,0 +1,857 @@
+# Graphshell applications and the pane workspace
+
+**Status: in progress, 2026-12-21.** Platen supplies W1 outer pane placement and transfer. W7 now has a portable definition reader, entry preflight and typed workflow runner in Incipit. Host integration, editing, packaging and the combined workspace remain in progress. W0–W8 name capabilities and checks, not a build order.
+
+A pane gives a person somewhere to work on a subject. It can show a
+document, arrange other panes, project data, or bring in an application.
+A person can change the representation without changing the underlying
+data, and can rearrange windows without losing what a tool follows.
+They should not have to choose between three layout engines.
+
+This is the library side of `turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md`.
+That plan owns the user agent, its native and web builds, its migration
+and retirement of the imported app. This one owns the common behavior
+that both of Turnstone's implementations currently supply in part.
+Graphshell is still a library. Its use does not require launching a
+second application, connecting to Djinn or running a browser. The two-way
+review is recorded in Turnstone as graphshell-synthesis D44. See
+[W7](#w7-run-an-authored-application) for the common launch path and
+[W8](#w8-author-inspect-fork-and-distribute-a-working-application) for
+editing the running application.
+
+## Decisions
+
+- **D1. A configurable workspace runtime (Mark, 2026-12-19).** Refines
+  the host library's role. Asked whether to supply (1) an embeddable
+  runtime or (2) independent pieces assembled by each application:
+  “1, as long as they're still utilizable in a modular fashion that 2 would lend itself to. no hardwire if we can make something configurable.”
+  Ship the assembly and let applications use its parts directly. The
+  assembly must be a customer of the same public parts.
+
+  Links: area The stack · draws on turnstone:graphshell-synthesis D36, turnstone:graphshell-synthesis D6 · plans pane-workspace W0 · summary Provide a configurable runtime built from independently usable parts
+
+- **D2. Cheap identity for navigable children (Mark, 2026-12-19).**
+  New, conditional. Asked whether (1) an independently navigable child
+  starts with a pane identity or (2) a tile gains one only on promotion:
+  “i thought there were costs associated with 1 but if it can be cheap, sure”
+  Plan for stable identity from the start, subject to the W1 cost check.
+  The decision does not authorize a heavy session per child.
+
+  Links: area panes · draws on pane-workspace D1, turnstone:graphshell-synthesis D9 · plans pane-workspace W1 · summary Preserve identity through tear-out on condition that dormant identities stay cheap
+
+- **D3. Access belongs to the source (Mark, 2026-12-19).** Refines
+  the distinction between a source and its presentation.
+  “Treat origin and access as source properties (Recommended). Reuse any compatible view; each source determines which readings and actions are available.”
+
+  Links: area panes · draws on pane-workspace D1, turnstone:graphshell-synthesis D32 · plans pane-workspace W2 · summary Bind compatible views to admitted sources instead of making a pane kind for each access mode
+
+- **D4. Author workflows as well as surfaces (Mark, 2026-12-19).**
+  Refines W3. “Author workflows as well as presentation (Recommended). Connect typed operations, results and failure paths; the browser owner still validates and executes each operation.”
+  A definition may describe control flow. It cannot declare a successful
+  result for a service, change its grant or bypass its reducer.
+
+  Links: area The stack · draws on pane-workspace D1, command-surfaces D15, command-surfaces D24 · plans pane-workspace W7 · summary Author typed workflows while operation owners validate and execute them
+
+- **D5. Both customization and project authoring (Mark, 2026-12-19).**
+  Applies the existing ownership rule to whole applications.
+  “Both personal customization and app authoring (Recommended). Edit the installed experience through overrides, or explicitly open or fork the application project and build a distributable definition.”
+
+  Links: area The stack · draws on command-surfaces D12, command-surfaces D18, command-surfaces D19, command-surfaces D20 · plans pane-workspace W8 · summary Keep personal overrides separate from authoring and distributing an application project
+
+- **D6. One runner (Mark, 2026-12-19).** Refines D1. “they should be the same thing regardless, right? isn't that what a reference browser for the stack should be: an exercising of the stack components?”
+  On the clarified choice: “Yes, one runner (Recommended). Turnstone and an equivalent general host run the same definition through the same path. A branded build can bundle the providers.”
+  The runner is shared library behavior. A separate Graphshell product
+  or a resident is not required. Callers may still use W0 parts alone.
+
+  Links: area The stack · draws on pane-workspace D1, turnstone:graphshell-synthesis D36 · plans pane-workspace W7 · summary Run the same application through one Graphshell implementation in branded and general hosts
+
+- **D7. Inspect before activating code (Mark, 2026-12-19).** New.
+  “An inspectable application definition (Recommended). Graphshell assembles it. Mods can add behavior, including startup workflows, through declared interfaces.”
+  This is a choice about who assembles the application. Native linking,
+  component instantiation and script interpretation remain implementation
+  choices for individual contributions.
+
+  Links: area The stack · draws on pane-workspace D6, pane-workspace D4, command-surfaces D18 · plans pane-workspace W7 · summary Open a declarative application root rather than running a startup mod to discover the application
+
+- **D8. Give each loader the host's diagnostics sender (Mark, 2026-12-20).**
+  “Give each loader its host’s sender explicitly, so two hosts can stay separate.”
+  Outcome: applies W0. Bind the sender when constructing the loader, rather than
+  at process start. Route each of the nine mod-loader emission sites through
+  that binding. Exercise simultaneous hosts, refusal, quarantine, rollback,
+  a full queue and a dropped receiver. A failed send cannot fall through to
+  a different host. Preserve the observable reason for the loss.
+
+  Links: area The stack · plans pane-workspace W0 · summary Route mod-loader diagnostics to its owning host
+
+- **D9. Finish the six forwarding renames at the consumer boundary (Mark, 2026-12-20).**
+  “Use the more precise implementation names, migrating all affected consumers together.”
+  Outcome: new. Use `find_semantic_statement`, `find_held_semantic_statement`,
+  `append_shown_properties`, `add_shown_classifications`, `set_node_nested` and
+  `visible_link_segments_with_assertion_hides`. The last stays internal. The three
+  graph mutations need the visibility of the old public entry points. Search the
+  consumers before removing `find_assertion`, `find_held_assertion`,
+  `append_node_properties`, `add_node_classifications`, `bear_nested` and
+  `visible_link_appearances_with_assertion_hides`. Check each consumer against the
+  same revision and preserve graph revision, selector and visibility behavior.
+
+  Links: area The stack · plans pane-workspace W6 · summary Keep one name per graph operation and migrate callers together
+
+- **D10. Pin installations and link development sessions (Mark, 2026-12-20).**
+  “Pin the installed revision; offer linked development sessions
+  (Recommended). In a linked session, show changes and allow configurable
+  validated reload. Installing a revision stays explicit.” Outcome:
+  refines D5–D7. Bind a development session to a named project within
+  its checkout. A source edit, reload or recovered draft cannot update
+  another instance's installation.
+
+  Links: area The stack · draws on pane-workspace D5, pane-workspace D6, pane-workspace D7, mere:domain-adoption D11, mere:domain-adoption D12 · plans pane-workspace W7, pane-workspace W8 · summary Keep installations pinned and reload validated changes only in linked development sessions.
+
+- **D11. Share an editable application codicil (Mark, 2026-12-21).**
+  Refines D5 and D7. “yeah, i agree with the recommendations on all four.”
+  On distribution: “An editable application codicil (Recommended). Include
+  the reviewed portable definition, workflows, assets, dependency
+  requirements and provenance. Open or fork it without the original
+  checkout.” The edition stays immutable; the fork is editable.
+
+  Links: area The stack · draws on pane-workspace D5, pane-workspace D7, command-surfaces D26 · plans pane-workspace W8 · summary Distribute a reviewed application revision with editable sources, independent of its original checkout.
+
+- **D12. Providers can accompany the application (Mark, 2026-12-21).**
+  Refines D6 and D11. Fourth accepted recommendation: “Allow a companion
+  bundle (Recommended). The definition names requirements. An offline
+  distribution can bring separately verified provider packages alongside
+  it. Native installs stay with platform tools.”
+
+  Links: area The stack · draws on pane-workspace D6, pane-workspace D11, long-runs D90, turnstone:release-hardening D3 · plans pane-workspace W7, pane-workspace W8 · summary Permit companion packages while keeping provider verification and native installation separate from the definition.
+
+## Boundaries
+
+This work belongs in the **host** workspace. Extend the existing owners
+rather than putting application state in the contract root. A headless
+endpoint, relay or client must still work without constructing a pane.
+Cambium may consume contracts; it must never depend on this host code.
+
+| Owner | Responsibility |
+| --- | --- |
+| Mere and each source owner | Domain facts, RDF and queries, authoritative revisions, disclosure and acceptance of writes. A local graph, a document and a carried projection need different adapters. |
+| Graphshell | Inspect, resolve and run the application definition. Bind a pane to a source and projection, resolve what it follows, coordinate views, route commands and preserve the relationships when placement changes. Use Incipit for semantic arrangements and Platen for their tiled projection. |
+| Cambium | Window and surface lifecycle, docking and split mechanics, control layout, event delivery, focus traversal, IME and accessibility. Receives a placement and returns interaction events. |
+| Genet and Scenograph | Document layout and presentation, and scene layout and presentation respectively. The host supplies content slots. Graphshell's Cartography supplies graph-specific inputs. See the engine plan (`scenograph/design_docs/scenograph_docs/implementation_strategy/2026-12-19_scenograph_engine_plan.md`). |
+| Application definition | Choose entries, requirements, initial arrangements, tools, commands, workflows, recipes and editable defaults. |
+| Host and providers | Supply platform services, protected controls, implementations and authority checks. Preserve the actual owner of every operation. |
+
+The [hosting contract](../technical_architecture/2026-12-06_hosting_contract.md)
+still governs guests. A pane is a local context, not a protocol session.
+A retained Cambium subtree and a projection over a carrier can both occupy
+a pane. Whether one mounting contract can implement the other remains open
+there. Nesting a Workbench does not re-export a guest or delegate a grant.
+
+### What a mod supplies
+
+Distinguish the loader's **mod** from the user-facing terms in
+`mere/design_docs/TERMINOLOGY.md`. The loader manages a bundle's
+identity, requirements, activation and removal. A Lua command **pack**
+is a mod there: [command-packs D1](2026-11-24_command_packs_plan.md#decisions)
+uses a single `mod.toml` with command contributions. The interface calls
+data and script bundles packs and reserves mod for deeper extensions such
+as Wasm components. The requested capabilities still need separate review.
+
+The bundle is the unit of installation. A pane or command is something
+it contributes. A workflow can implement a command or stay private to an
+application. A pane recipe can use an existing renderer; a new renderer
+requires an actual provider. Distributing the recipe does not distribute
+a live pane, its subject or access to either. An application additionally
+declares entry points and what to assemble at launch. The codicil is a
+way to carry a revision, independent of how contributions are implemented.
+
+For a shared workflow or pane recipe, offer **Install** and **Copy**
+under [command-surfaces D28](2026-12-14_command_surfaces_plan.md#c7-package-admission-and-lifecycle).
+Install manages the contribution with its mod. Copy gives the recipient
+a separately editable definition with the same provider requirements.
+Show which one a workspace uses. Copying a recipe differs from opening
+a second live pane and from forking a whole application.
+
+An [ordinary WASI command or HTTP handler](2026-12-17_wasm_components_plan.md#open-an-ordinary-component-in-a-pane)
+can supply a run directly (Wasm components D3). Bind a pane to the run
+as a source. Opening another view, changing its width or moving it
+between windows cannot repeat the invocation. A saved tool can name a
+component and input bindings without saving a running instance or authority.
+Follow Wasm components D7 to D9 for explicit launch, last close and
+Preview 1 adaptation. Restore can reattach to an authorized live run;
+otherwise show a stopped view. Closing the last view can leave its run
+local without creating a resident job.
+
+| Question | Where to look |
+| --- | --- |
+| What do I install or build in? | A pack or mod and its declared dependencies, implementation, compatibility and requested capabilities. |
+| What does it add? | A contribution. One bundle may declare several. A pane, pane adapter, presentation, servitor and command are different contributions. |
+| Who can supply this operation or reading **now**? | An admitted provider with a live offer for this subject. It might be compiled in, loaded or reached through a session. A presentation can come from a reader or a running surface producer. |
+| What starts together and how are the parts connected? | The application definition. It names requirements and binds contributions. A saved workspace records one use of it. |
+
+Use [the existing manifest](../../../host/crates/script/document-host/src/mod_loader/loader/types.rs)
+for `provides` and `requires` (dependencies) and
+[`contributes`](../../../host/crates/script/document-host/src/mod_loader/loader/contributes.rs)
+for the user-facing additions. The
+[command plan](2026-12-14_command_surfaces_plan.md#c7-package-admission-and-lifecycle)
+extends and validates the contribution vocabulary. A dependency name is
+neither an offer nor a grant. A remote producer can satisfy a role without
+installing the producer's application locally. One application can both
+consume a guest and offer a projection of its own under the
+[hosting contract](../technical_architecture/2026-12-06_hosting_contract.md).
+
+## What a pane describes
+
+Keep **containment** and **relationships** separate. A window displays a
+space. A Workbench pane gives its contents a space in turn. Placement needs
+an acyclic tree with one station per mounted pane. Relationships can cross
+windows and branches: an Inspector may follow a selection in a different
+space. A move changes the first structure. Only a binding that explicitly
+depends on placement, such as “focused in my space”, should resolve a new
+publisher because of that move.
+
+| Lifetime | Keep | Never infer |
+| --- | --- | --- |
+| Authored interface | Pane kind and configuration schema, accepted source shape, fixed source or context selector, view recipe, links and placement intent | A grant, an OS handle or subject ownership from the saved layout |
+| Saved view | Permitted local state per pane, such as a camera, reading anchor or selection; arrangement by graph and Forme | One global camera, a browser visit or a domain mutation from a presentation change |
+| Live binding | Current source incarnation, publisher, admitted offers, target, revision and generation | Permission to act from a label, cached card, matching URL or reused ID |
+| Presentation | Station, visible bounds, clipping and current input/accessibility target | Persistent content identity from a tab index, scene hit or texture key |
+
+Use the [command plan's interface graph](2026-12-14_command_surfaces_plan.md#c1a-readings-and-context-bindings)
+for authored relationships. Keep it distinct from the domain graph and
+the execution graph. A workspace save describes the resolved working
+arrangement and local view state; an exported recipe uses portable roles.
+Resolve live bindings again when opening either. A projection can be
+useful without the host ever receiving the underlying graph.
+
+## How an application uses the workspace
+
+The following is a proposed interface shape, not a second wire protocol.
+Keep the existing types where they already carry the distinction.
+
+1. **Register.** Split `PaneDefinition` into the facts about a view and
+   the application's registration: provider, command contributions,
+   availability, default placement and presentation settings. A registry
+   belongs to a workspace or an explicitly shared catalog, not the process.
+   Two compositions in one process may install different views.
+2. **Resolve.** A `PaneSpec` names identity, kind, source, context binding
+   and configuration. Resolve a fixed source or follow `ContextIndex`.
+   Keep `Own`, `Follow`, `FocusedInOwnSpace` and `Application` as usable
+   bindings. Resolve a view recipe against the current source offers.
+   A missing source is not a request for the focused graph.
+3. **Present.** The workspace joins the spec with pane-local state and a
+   station. Ask the selected producer to present only when needed.
+   Translate placement, input and accessibility using the same revision.
+   Feed the resulting readings and actions back into the context index.
+4. **Act.** A placement or binding edit changes workspace state. A request
+   to open a URL goes to a registered application command. An edit to a
+   disclosed record goes to its owner with the observed target and revision.
+   One interaction can request all three; an accepted placement is not
+   evidence of a successful navigation or write.
+
+## Capabilities and done-conditions
+
+### W0. One assembly, independently usable parts
+
+Offer the workspace as embeddable state and operations in `host/`. Its
+default assembly coordinates the registry, placement, context index,
+source and view lifetimes, and routing. Use the same operations when
+an application needs just one of those parts. For example, an Inspector
+can resolve a published record without opening a local graph, and a
+Workbench can place content without instantiating the standard tools.
+
+| Boundary | Application supplies or selects | Workspace guarantees |
+| --- | --- | --- |
+| Assembly | Enabled components, producer and view registrations, initial arrangement, settings and command contributions | Validate required capabilities and schemas. Report unavailable combinations before replacing a working setup. |
+| Operation | Target and observed binding, typed input or completion; clock and identity services where needed | Resolve once against current context, update the owning state, return observable changes and typed requests for external work. |
+| Effect | Storage, transport, renderer, application operation or guest executor, with a scoped result | Revalidate the request and generation. Discard superseded work without addressing the replacement pane. |
+| Save and reopen | Store, application data and portable bindings | Supply the workspace portion of the same save. Validate and rebind without becoming a second writer. |
+
+Defaults are replaceable registrations and settings. Allow a host to
+choose its catalog, placements, commands, coordination links, projection
+recipes, tier rules and retention policy. Configure optional services
+independently; omit code for unsupported targets. Changing a registration
+never overrides a source's grant or the single-owner checks. The runtime
+does not take over an application's main loop, platform services or
+domain reducer.
+
+**Done when:** exercise the supplied assembly and a custom composition
+against the same registry, binding and placement tests. Replace a view
+and a provider through configuration. Use the context and placement parts
+independently without linking the full application, a resident or an
+unrelated renderer. Reject a missing requirement explicitly. A second
+copy of a reducer in the default assembly fails this target.
+
+### W1. Pane identity, composition and placement
+
+**2026-12-20, Turnstone synthesis D59 and D63.** Incipit no longer keeps
+a parallel `GraphTree` or its layout and navigation projections. Keep
+the outline (`TreeTopology`, `derive_topology`, `ProjectionLens`), saved
+arrangements and subgraph references. The resident graph owns its
+`SessionSubgraphs` index. Incipit's independent `forme::pressure` policy
+accepts presentation IDs and lifecycle states. Per-origin limits precede
+the global limit. Only idle warm presentations are candidates for budget
+demotion. An explicit origin sweep is a separate operation. This is a
+recommendation to the owner, not authority to dispose a producer.
+
+Graphshell owns the shared pane shell for inline focus, scroll, cursor,
+layout and mount; Cambium supplies the retained runner and host callbacks.
+A cached viewport size must not suppress owner updates at the same size.
+
+
+Separate the definition of a kind from the application's registration.
+Retain source shape, configuration and view schemas, multiplicity,
+capabilities, persistence and placement policy. Keep renderer factories
+and provider instances out of saved data. Turnstone's `PaneContent` and
+`PaneRenderer` enums must not become dependencies of the library.
+
+Use one placement operation for split, stack, float, dock, reparent
+and move between windows. Validate the entire destination and old custody
+before committing a move. Carry descriptor, local state and the producer
+binding together. Reattach the presentation if its host changes. Retain
+the source's identity separately from its appearances and from a station.
+A duplicate view needs independent identity. A tab is a handle.
+
+**Identity is not activation (D2).** Keep a compact key with the
+navigable child. Give the child its identity when it enters the
+arrangement, not when a window is created. Transfer it rather than
+minting a replacement on tear-out. A second view of the same member has
+a different key. A tab handle, preview, ordinary scene mark or document
+element does not allocate a child pane. A saved identity is not a live
+action token.
+
+Reference shared definitions and existing source records. Allocate
+overrides, follow links and view state sparsely. Mount producers and
+retained views on demand. A background download, active playback or
+unsaved edit may keep work alive by explicit policy, never merely because
+a pane exists. Retain the identity and resumable state when evicting an
+idle presentation. Update affected bindings rather than walking dormant
+siblings on each frame.
+
+**Cost condition:** compare the same saved arrangement with and without
+the added identity bookkeeping, at fixed visible content and increasing
+dormant counts. Report incremental heap bytes per child including indexes,
+serialized bytes, restore time, touched records on a focus change, live
+producers, renderers, GPU allocations, subscriptions and idle wakes. A
+dormant identity by itself creates zero additional sessions, surfaces,
+periodic work or per-frame scans. Force an eager mount to prove the check
+fails. Turnstone P11 owns the native and web measurements and budgets.
+If the cost condition fails, revisit the representation with Mark before
+accepting it; do not silently change tear-out semantics.
+
+**Done when:** nest a Workbench, move a live pane out and back, save and
+reopen. Verify one parent, the intended content, bindings, view state,
+keyboard focus and accessible actions. Reject placement into a descendant
+or an occupied identity without losing the original. Verify a refused move
+on a constrained host. Include an active edit, an inactive tab and two
+appearances of the same source, not just empty tiles.
+
+### W2. Sources, arrangements and independent views
+
+Preserve the separation already in Turnstone's pools. A local source can
+resolve a graph runtime by graph ID and incarnation. A view can bind an
+arrangement by graph and Forme. A pane owns its independent view state.
+Choose each one explicitly; the active canvas cannot stand in for a
+missing binding. The product supplies the journal, save authority and
+admitted session. A carried source exposes only what the owner supplies,
+which might be a single view with no graph or mutation interface.
+
+**Saved bindings (Turnstone synthesis D62, 2026-12-20).** Use the existing
+`LiveViewRecord` for saved views. Keep provider, scope and the live or
+historical cursor with the view intent. Show missing, stale and denied
+sources separately. A failed historical resolution cannot fall through to
+the current head. Preserve old view intent files until a source is known.
+
+**Origin and access are source properties (D3).** Keep origin, live
+versus frozen state, disclosure, revision and the current route distinct.
+An invited source might also be resident. Require all inputs declared
+essential by the selected view. Optional tools advertise only supported actions.
+Keep a requested but unavailable view identifiable when access changes.
+A frozen scene can support semantic inspection without supporting a
+Roster query. A live remote source can support a query without offering
+the underlying graph. Never fetch a broader representation to make a
+control work without a separate admission.
+
+Use the source's advertised scope, revision, presentation, readings and
+actions. Distinguish a missing capability, read-only data, a disconnected
+session, revoked authority and an unavailable provider. A live view
+cannot silently turn into a writable local graph. Opening a saved version
+must not resolve to the latest revision instead.
+
+**Done when:** use two graphs and two views of one graph with distinct
+cameras, selections and arrangements. Inspect the intended member after
+a focus change. Run with an admitted local owner, a resident, an invited
+owner and a frozen disclosure. Limit a guest to one presentation, revoke
+an offer, replace the source under the same name and reject a late request.
+A frozen disclosure remains navigable without claiming live operations.
+
+### W3. Coordination, commands and navigation
+
+Move the common behavior of `pane_binding`, `ContextIndex`,
+`shell_services`, `scope_navigation`, `contributed_surface` and their
+action and observation paths out of Turnstone's `App` and `Shell`.
+Keep the product's actions, observation payloads, providers and effect
+executors there. Adapt Cambium records and actions to the
+[command contracts](2026-12-14_command_surfaces_plan.md#contracts-and-phases).
+Use Hest's vocabulary. Avoid a competing event bus, command catalog or
+history service.
+
+Resolve source, subject and destination independently. Publish focus,
+selection, emphasis, filter, camera, reading position, history and edit
+target as independently bindable channels. Capture the resolved offer for
+a command, check again at dispatch and route the result to the originating
+binding. Changing the selection must never silently retarget a draft.
+The owner validates writes. Navigation may restore several coordinated
+views; Turnstone decides which accepted movements count as visits.
+
+**Done when:** an Inspector follows a page in one window while a control
+targets its map in another. Moving the Inspector, switching the active
+window and invoking a pointer command on a third subject do not couple
+the three unintentionally. Switch A → B → A and reject the original
+draft and late completion. Closing one of two publishers of the same
+verb leaves the other usable. Exercise keyboard, pointer, accessibility,
+automation and an admitted pack through the same resolution path.
+
+### W4. Projections and configurable data tiers
+
+A source can support document, spatial, table or tiled views in different
+combinations. Resolve an admitted reading or query, its scope and revision,
+then apply a projection recipe and its tier rules. Give each presenter
+only its inputs. Return typed picks and actions through W3. A dataspace
+defined over RDF does not require a force-directed view, nor a copy in
+every pane.
+
+**Proposed rule shape, not a new wire schema:** named tier, membership
+predicate over available readings, representation and detail, permitted
+interactions, refresh policy and explicit overlap resolution. Allow any
+number of tiers, with settings and reusable recipes. Foreground, background
+and focus are one configuration. A tier may narrow an available interaction;
+it cannot authorize an unavailable action. Keep tier assignment separate
+from window stacking, paint order, keyboard focus and disclosure. Reuse
+existing query, [field](2026-10-28_dynamics_grammar_plan.md), settings
+and [projection](2026-10-28_projection_grammar_plan.md) machinery. Leave recipe
+syntax, conflict policies and product presets open.
+
+**Done when:** switch between three and ten configured tiers over the
+same admitted data. Explain membership and conflicting rules, withdraw
+a reading, and check the affected views and actions. Re-project a selected
+source as a row, document or scene occurrence where supported. Keep the
+source and independent state of other panes intact. Two occurrences may
+have different presentations. A scene pin follows the engine plan's
+occurrence and source rules. Neither re-projection nor an automatic tier
+change writes the domain graph.
+
+### W5. Shared views and extension hosts
+
+Extract reusable view models, presenters and interactions from both
+Turnstone trees. Attach tools to the resolved source, not to the native
+`App` or the imported `GraphshellApp`. Extend `host/crates/views`, Incipit,
+Platen, the script hosts and `graphshell-host` in their existing roles.
+Use Cambium for controls and Scenograph for general placement and picks.
+
+| Shared surface | Input to require from the application or producer |
+| --- | --- |
+| Map, Overview, Resource neighborhood, Roster, Inspect, Arrange | Admitted readings, relationships, query and arrangement offers, presentation recipes and action targets |
+| Workbench and content mounts | Compatible producer, source binding, content lifecycle and commands; the application chooses the reading treatment |
+| History and memory views, Overmap, Settings and Transcript | Access and lineage rows, settings and interaction contributions. The application decides what to retain, expose, open or recover. |
+| Contributed pane, mod, command pack or block | Typed registration, admitted operations, readiness, suspension and loss. Keep the concrete editor and the product's install, consent and execution policies with their owners. |
+
+**Done when:** the standard views compile and operate without Turnstone
+types or an editable reference app. Exercise the views through the existing resident or another
+non-browser host with its own catalog and through Turnstone. Remove and restore a contributor while its pane is saved. Keep
+the binding identifiable and unavailable until readmitted; old actions
+and handles stay invalid. Avoid requiring optional script, resident or
+browser services for local workspace use.
+
+### W6. Portable adoption and checks
+
+Expose saved workspace data to the application's existing save operation.
+Validate containment, graph and arrangement references, source schemas,
+links, view versions and identity mappings before adopting any of it.
+Rebuild placement for the available windows and renew each admission.
+Distinguish an absent producer from a corrupt save. Keep application
+storage, recovery and migrations at the product boundary.
+
+**Done when:** replay the workspace suite on native and browser Wasm.
+Include two independent views, nested placement, cross-window links, a
+missing provider, a stale completion, a revoked action and an interrupted
+restore. Force duplicate placement, an invalid link and a host dependency
+in the contract root and show that the checks catch them. Exercise normal
+feature combinations without depending on the old port. The product's
+release tests remain in Turnstone. Passing a library test cannot close a
+desktop, web, Companion or site viewer obligation.
+
+### W7. Run an authored application
+
+A Graphshell application is a named, versioned composition that can be
+opened, inspected and run. The definition is a required input, not a
+workspace theme loaded after a product has already assembled itself.
+It may be bundled with its providers. It is not a new Wasm world or a
+special mod with the power to construct a private workspace.
+
+**One entry path (D6–D7).** A host supplies the selected definition,
+requested entry, platform services, provider inventory, policy and local
+bindings to the same library runner. A branded executable may choose the
+definition and bundle compatible providers. A general host may select
+them at open. Keep host adapters for native and web. Neither adapter
+owns a second path for composing its preferred application. The runner
+knows the contracts, never the name Turnstone.
+
+**Definition and instance.** Reuse the roots and typed references of
+[C7 portable environments](2026-12-14_command_surfaces_plan.md#c7-package-admission-and-lifecycle).
+A layout answers where to put things. An application additionally says
+how to start, which roles to fill and what its operations mean together.
+Keep the following data distinct, even when the same editor shows it all.
+These are responsibilities of existing records and proposed extensions,
+not a file format or another mod loader.
+
+| Record | Contents | Lifetime |
+| --- | --- | --- |
+| Application root | Stable application ID, definition revision, compatible host contracts, named entry points with typed inputs and workspace roots | Versioned product definition |
+| Requirements | Role IDs, compatible contracts and versions, required or optional per entry, selected contributions, declared alternatives and unavailable behavior | Versioned references, not a second copy of provider manifests |
+| Interface graph | Pane and tool definitions, arrangement templates, local binding slots, projections, tier rules, coordination links, command bindings and scoped defaults | Authored definitions addressable by stable key |
+| Effective application | Selected definition revision plus applicable personal, application, view and device settings, with provenance | Derived locally. Clearing an override reveals its current parent. |
+| Running instance | Bound source and provider generations, admitted offers, current workspace and in-flight invocations | Local to this run. W6 restores only eligible state, then binds again. |
+
+**Inspect before activation.** Read the root and referenced declarations
+as data before invoking an application factory, loading a guest or running
+a startup command. Make the entry points, sources, demands, workflows,
+dependencies and missing roles inspectable in this state. Check versions,
+references, types, mandatory roles, prohibited cycles and reserved surfaces.
+A compiled-in provider can declare its contract without starting it.
+
+**Activation.** Admit and instantiate the selected providers only after
+preflight. Match their actual offers against the declarations before
+publishing the workspace. Resolve the requested entry, adopt any eligible
+saved state, then dispatch only its declared startup work. Use
+[target admission](../../../host/crates/script/mod-targets/src/lib.rs)
+and the actual host inventory. A manifest entry or a planned target is
+not availability. Do not change suppliers across a permission boundary
+on failure. A missing optional role stays visible and repairable. A
+missing requirement blocks its dependent entry with a reason. A bad
+update leaves the last working definition usable. A cold start without
+a valid definition reaches host recovery, not an invisible duplicate
+application.
+
+Resolve live offers again on use. Replacing a provider retires its old
+bindings, callbacks and subscriptions. Reject obsolete results and preserve
+drafts. Reloading the interface must not replay startup effects or apply a
+completed edit twice. Use existing migration and custody rules for the
+data being opened. Changes to definitions do not migrate domain data by
+implication.
+
+**Workflow dispatch (D4, command-surfaces D26–D27).** Use [C2](2026-12-14_command_surfaces_plan.md#c2-presets-composition-and-completion)
+and [C8](2026-12-14_command_surfaces_plan.md#c8-nested-programs-and-their-spaces)
+for typed commands and programs. The runner selects an admitted offer,
+captures the target and invocation identity, and passes the request to
+the owner. The owner validates it, performs any effects and reports an
+outcome. A deferred operation stays pending until correlated completion.
+Only a validated result may feed the next step. Keep refusal, cancellation,
+stale binding and unavailable provider distinct. A failed later step
+cannot silently undo an earlier external effect. Make partial progress
+and any safe retry explicit. A recomputed view is not a trigger.
+
+Use one dispatch path for a shipped binding, a user replacement and a
+program invoking the same operation. Preserve who actually invoked it,
+confirmation requirements and per-step authority. Declarative startup
+does not confer user activation. Keep primary navigation, trust and
+permission surfaces, caption controls and recovery with the host under
+command-surfaces D19–D20.
+
+**Contrast with a mod.** A project can depend on a mod that offers
+a viewer, a parser or an application command. Replacing that provider
+with a compatible one changes the implementation. Editing which pane
+uses the viewer and which command opens it changes the application.
+Neither change requires the other. Do not start a root mod to discover
+the workspace or treat the application as a fourth component world.
+
+#### Revision selection belongs to the host instance
+
+**Extension to the existing W7 runtime, not a second loader.** Keep
+[Incipit](../../../host/crates/incipit/src/application.rs) usable with
+`application` alone. `Definition::read` checks structure, references and
+typed steps without providers. `prepare` checks a particular entry against
+admitted offers. It can fail at the first required role. Add an inspectable
+report over the same checks that explains every blocked entry and optional
+tool without having to construct a successful `Prepared`. Distinguish
+declarations from admitted live offers. Inspection cannot start a provider,
+acquire a profile, run a workflow or grant access.
+
+Separate the following values when passing an application between owners.
+These are proposed responsibilities, not additional persisted copies.
+
+| Value | Supplied by | What it identifies |
+| --- | --- | --- |
+| Project selection | Source owner | Stable project, root within it, exact committed revision or working snapshot, and source locators for declarations. A packaged definition can supply the snapshot without a checkout. |
+| Definition | Incipit | Application ID, declared revision, entry, workspace and typed roles. An authored revision number is not a content check: two edits can both say `revision = 1`. |
+| Prepared activation | Host with Incipit | Exact content identity including referenced inputs, selected entry, current settings and binding generations. Recheck these at activation. |
+| Running instance | Workspace owner | Instance and activation generation, real provider generations, pending operations and eligible live state. Two instances of the same revision remain independent. |
+
+Open from bundled bytes, an explicitly selected project, or an admitted
+read-only revision through the same entry path. Read one coherent snapshot
+and validate that snapshot, not a path reopened later. Keep file access,
+Git, personal storage and window services outside the portable runner.
+Use the [hosting contract](../technical_architecture/2026-12-06_hosting_contract.md):
+a projection route shows a project and accepts intents; opening it does
+not transfer checkout authority.
+
+Prepare a candidate beside the current instance. Compare by stable IDs,
+preserve compatible pane identities, unsaved work and overrides, and
+explain incompatible bindings before switching. Activate the checked
+candidate together or keep the working instance. Follow
+[command-surfaces D27](2026-12-14_command_surfaces_plan.md#c8-nested-programs-and-their-spaces):
+route new calls to the new definition. Retire superseded UI subscriptions
+but keep the completion path for an admitted earlier run while its original
+bindings remain valid. Unloading a provider invalidates that binding even
+if its program is pinned. Scope Incipit's `Ticket` to its originating activation:
+never reuse an invocation key across still-deliverable requests. Even a
+matching app ID, declared revision, step and provider generation cannot
+make a late reply valid in another instance. Keep completed effects visible
+to their owner. A refresh does not repeat the entry or an external effect.
+
+**Which revision runs (D10).**
+
+| Context | What changes when source changes? | What makes it active? |
+| --- | --- | --- |
+| Installed | The existing revision stays pinned. Show an available update separately. | Explicit install or upgrade of a reviewed revision. Retain the prior working selection for recovery. |
+| Project preview | Show the proposed interface and diagnostics using isolated inputs. | Preview never replaces the running instance. |
+| Linked development session | Show the selected project's changes and validation results. Keep the last working revision on failure. | Apply a checked snapshot, or enable validated reload for this link. Neither changes the installation. |
+
+Scope reload to the link, not a process-wide watch. Coalesce file
+notifications, reject stale candidates and expose the difference between
+files on disk and an unsaved buffer. A changed permission request still
+requires the usual admission. A saved or recovered project may be an
+input to a linked session, never an instruction to install it.
+
+**Done when:** run one revision in a branded host and a general host
+with equivalent providers, grants, settings and inputs. Compare resolved
+roles, entry, workspace, commands, targets and observable outcomes, not
+pixel identity. Change a binding and a multi-step workflow in the
+definition alone; both hosts follow the change. With a different provider
+inventory, explain exactly which requirements fail and which views still
+work. Reject an invalid root before invoking any app-specific code.
+Exercise a pending operation, revocation, late completion and failed
+reload. Detect a planted host-only default, an undeclared contribution
+and a startup effect replay. Opening the definition for inspection must
+work even if none of its executable dependencies can run.
+
+### W8. Author, inspect, fork and distribute a working application
+
+**Inspect the application from inside itself.** Expose the interface
+graph as a workspace source. In the same tools, trace a visible object to
+its definition, contribution, selected provider and effective setting.
+Keep authored edges separate from live readings. Inspect without firing
+the object, freeze the editing target by identity and revision, and
+preview in an isolated draft. An editor can describe and rearrange itself;
+reject a feedback cycle through its own binding. Apply only after validating
+the candidate graph. Keep undo and the host's disable/reset path available
+even if the edited tool disappears.
+
+[Command surfaces C3, C6a and C7](2026-12-14_command_surfaces_plan.md#c3-library-settings-and-binding-resolution)
+own scopes, editing and export. Preserve the owner of every definition.
+Reopening a project changed elsewhere surfaces a conflict instead of
+overwriting it. A release carries selected definitions and dependency
+references. Review local slots, missing providers and authority requests
+when opening it. A fork cannot inherit the original's grants, profile,
+installed identity, trust indications or publisher authority.
+
+| Editing choice | Write target | Result |
+| --- | --- | --- |
+| Customize my installation | The selected settings layer or personal definition in Mere | An override relative to a stable definition ID, reversible without changing the shipped project |
+| Open the application project | Explicitly opened, writable, tracked TOML and assets, checked against the revision read | A reviewable source change. The visual editor and text editor operate on the same definitions. |
+| Fork | A new project identity with recorded ancestry and a chosen set of portable dependencies | An independently editable application; bind private inputs and request permissions afresh |
+
+Inspect must work on the definition itself as well as the running
+instance. Use the standard panes: Roster lists declarations, Map shows
+relationships and Inspect follows one binding from authored intent to
+its live target or reason for refusal. Switching from a control to its
+definition must not invoke it. These are views of the same application,
+not separately maintained introspection data.
+
+Use the existing project change tracking for declarative sources too.
+Opening or editing a definition should not require a Rust compiler.
+Validate and package a specific revision with its reachable definitions,
+assets, compatible provider requirements and migrations. Code changes
+still use the corresponding native, component or script build and review
+path. Keep the compiled or packaged representation derived. Do not create
+three writable copies in TOML, Mere and the loaded workspace.
+
+On upgrade, reapply compatible overrides by stable key. Surface conflicts
+and unavailable dependencies for repair. Preserve unsaved work and
+the prior usable revision if validation or rebinding fails. A preview
+cannot grant capabilities or fire the live workflow being edited.
+
+#### Edit the source behind the running view
+
+Use the same project in Roster, Map, Inspect and the source editor.
+Join a control to its declaration by stable key, and retain the source
+file, field and revision for the edit. Show the authored value, overriding
+layer, effective value, selected offer and current showing separately.
+An unavailable declaration remains inspectable. A saved project view uses
+the existing [LiveViewRecord](../../../host/crates/graphshell/graphshell-host/src/live_view.rs)
+with provider, scope and live or historical cursor. Resolving a historical
+cursor cannot silently open the working tree.
+
+- **Customize** writes the selected personal layer. **Edit project**
+  opens the owning source. **Fork** creates independent identity and
+  ancestry. Distinguish a second checkout of the same project from a fork.
+- Visual and text edits share one working buffer per opened source.
+  Preserve comments, formatting and unrelated keys when patching TOML.
+  Invalid text remains editable with diagnostics. Preview uses the
+  candidate in isolation; it cannot invoke the control under inspection.
+- **Save** compares actual file bytes and expected absence under the
+  source owner's write guard. Reconcile external changes before replacing
+  anything. A normalized line diff or the last successful build cannot
+  establish that guard. A successful save is different from selecting a
+  running revision, recording a Git commit or distributing a release.
+- Keep Git status, history and comparisons beside ordinary project edits.
+  Compare the selected base, staged changes, working files and unsaved
+  buffer separately. Use the project's file owner for guarded changes and
+  the Git owner for explicit repository operations. An unbound project
+  can still be inspected with the material it discloses.
+
+The shared project adapter reports sources, revisions, comparisons,
+write guards and changes. Reuse the mod authoring machinery where it
+applies, without inheriting its compiler requirement or its `last-good/`
+file set. Delegate private recovery to the contract in
+`mere/design_docs/mere_docs/implementation_strategy/2026-11-05_domain_adoption_plan.md`
+(D9–D12). Keep checkout handles local and credentials with their owner.
+The Graphshell resident can register the domain through
+[`DomainRegistration`](../../../host/ports/mere-resident/src/domain_registry.rs).
+Opening a bundled application still works without a resident or Git.
+
+#### Share an application revision
+
+Use [C7's export and admission rules](2026-12-14_command_surfaces_plan.md#c7-package-admission-and-lifecycle)
+and the retained-input checks in
+`mere/design_docs/mere_docs/implementation_strategy/2026-11-05_domain_adoption_plan.md`.
+Keep separate operations for inspecting, opening, forking and installing.
+Importing an edition does not select it for future launches. D10 keeps
+the installation pinned even when a newer edition is available.
+
+**Application codicil and companion bundle (D11–D12).** Give a portable application
+its own typed codicil root, distinct from the graph-selection payload.
+Freeze the reviewed source, definitions, reachable child revisions, assets,
+requirements and migrations. Keep sufficient source to open and fork the
+edition without its checkout. Opening is read-only. Forking gives the
+editable project a new identity and records its ancestry. A fork cannot
+inherit the original publisher's endorsement.
+
+Distinguish the content, the evidence of its origin, and what carries
+it. A definition can travel alone; an offline delivery can include
+compatible provider packages alongside it. Verify those packages through
+their own owners and check availability per target and entry. A bundled
+binary is not an admitted offer. Keep native installation and updates
+on established channels under [long runs D90](2026-11-28_long_runs_plan.md).
+The imported definition cannot replace the host or add a trusted source.
+
+**Acceptance.** From a fresh profile inspect without launching, open a
+fork without the original checkout, and compare its definitions. Reject
+a missing embedded program, changed asset, undisclosed extra member and
+an inadmissible startup request. A missing external provider leaves an
+explanation, not a corrupt archive. Replacing the provider must not restore
+an old grant. Activate the new edition explicitly. Fail a candidate
+upgrade and recover with the original edition and compatible overrides.
+
+**Joint check with W7.** Link one instance and pin another. Change an
+in-scope file externally without bumping the declared revision. Check
+manual and automatic reload, an invalid intermediate file, lost access,
+and a late completion from before activation. Only the linked instance
+may change. Opening another project in the same checkout must not enroll
+its files. Demonstrate recovery of an authored change on a second device
+using Mere's paired recovery checks. The real browser case belongs to
+`turnstone/design_docs/2026-12-01_graphshell_synthesis_plan.md` P7/P12.
+
+**Done when:** use the running application to trace and edit a command
+and its view. Recover from hiding the editing surface. Cancel one preview
+and apply another; reload with a local override, upgrade the base and
+clear the override. Edit the project from a second editor and detect the
+conflict. Fork, package and open the fork on a clean host. Inspect the
+export for private subjects, intent tokens, profile data and credentials.
+Remove a provider and recover it without rewriting the definition.
+Verify a project-only change works with the same executable.
+
+## Findings
+
+- 2026-12-20: [Incipit's application tests](../../../host/crates/incipit/src/application/tests.rs)
+  cover incompatible roles, provider replacement and pending completion.
+  The caller supplies the invocation number. The definition's numeric
+  revision does not distinguish two working copies. D10 needs both a
+  checked source snapshot and a host-local activation identity.
+
+- 2026-12-20: Turnstone synthesis D69 separates clip retention from optional insertion in Knot. The host's `clip::write_clip_node` copies a body into the graph. Preserve its source link and preview behavior when projecting the retained clip address, rather than copying the body. Retire the old writer only after that path can reopen the same retained clip without authoring enabled.
+
+- 2026-12-20: [Incipit application](../../../host/crates/incipit/src/application.rs) keeps the project separate from the current provider inventory and per-invocation state. The `application` feature needs neither a native shell nor a renderer. Feed only offers the host admits; parsing a definition cannot confer provider access.
+
+- 2026-12-19: The [loader](../../../host/crates/script/document-host/src/mod_loader/loader/types.rs)
+  distinguishes Native, Wasm and Lua; the [mod project kind](../../../host/crates/script/mod-host/src/kind.rs)
+  selects a document script, parser or viewer component world. These are
+  different axes. [Target admission](../../../host/crates/script/mod-targets/src/lib.rs)
+  distinguishes allowed, planned and refused. Compiling a web host does
+  not prove it can run a given guest.
+- 2026-12-19: [`app-core`](../../../host/crates/script/app-host/src/lib.rs)
+  carries action requests to a host sink. It does not declare the product,
+  open its workspace or own its permissions. Command surfaces C7 already
+  covers portable environments. Reuse that definition graph and its
+  lifecycle checks rather than building a second extension system.
+
+Checked on 2026-12-19 against Turnstone `a733a05b` and Graphshell `4e46e03a`.
+
+- `turnstone/src/workbench_tiling.rs::CellPlacement` holds
+  a list of member UUIDs and an active index. `turnstone/src/shell/renderers.rs`
+  stores retained renderers separately; `turnstone/src/shell/content_pool.rs`
+  distinguishes a node from a Reader appearance. These are useful boundaries
+  for D2, not measurements of its cost.
+
+- Turnstone already separates intent, live state and placement.
+  `turnstone/src/panes/blueprint.rs` has `PaneSpec`, `PaneRecord` and
+  `SpaceBlueprint`. The last describes **one OS window**. A space within a
+  pane and a window are not yet interchangeable. The registry mixes reusable
+  facts with Turnstone's renderer enum, legacy content factories and 22
+  built-in registrations. Runtime kinds register separately.
+- `turnstone/src/app/runtime_pool.rs` separates graph runtimes, pane-local
+  views and arrangements. The graph pool still contains a compatibility
+  cursor, a journal and a canvas fitted to a particular host. Both Map and
+  Read can name the same Forme (`turnstone/src/panes/legacy_bridge.rs`).
+  [Platen](../../../host/crates/platen/platen/src/tree_projection.rs) already
+  maps arrangement members to tiles. Cambium's Workbench takes opaque tile
+  identities and emits placement events.
+- `turnstone/src/panes/workspace.rs::transfer_to` transfers payload, descriptor
+  and view state together. `turnstone/src/app/pane_arms/app_tear_out_tile.rs`
+  closes a member and mints an outer ID instead. Turnstone's `PaneId(u64)`,
+  Incipit's [UUID pane identity](../../../host/crates/incipit/graph/src/pane.rs)
+  and Cambium's tile key have different scopes. Equal numeric values are
+  insufficient evidence that two records name the same pane.
+- `turnstone/src/panes/blueprint/context.rs` already publishes records and
+  actions. `turnstone/src/shell/shell_surface_plan.rs` verifies the source,
+  admission and target again on submission. The reusable part is still tied
+  to Turnstone's Inspector and concrete renderers.
+- [Incipit](../../../host/crates/incipit/src/lib.rs) already supplies Forme,
+  navigation, roster and trail vocabulary. [Graphshell host](../../../host/crates/graphshell/graphshell-host/src/lib.rs)
+  already supplies admission, inspection, goal traversal and session services.
+  The old editable port adds another application controller in
+  `turnstone/ports/graphshell/src/{app,web_tree}.rs`. None of those owners
+  by itself provides the common workspace described here.
+
+## Progress
+
+- 2026-12-21: W1, W2, W6. Platen [binds repeated views to one document](../../../host/crates/platen/platen/src/workbench/views.rs)
+  and [stages personal saves separately from draft edits](../../../host/crates/platen/platen/src/workspace/session.rs).
+  [Shared limits](../../../host/crates/platen/platen/src/limits.rs) cover edits,
+  restore and saved history. Deep trees use a checked preorder representation
+  to fit the JSON reader without disabling its nesting check. See the
+  [host guide](../../../host/crates/platen/platen/README.md#saving-placement-and-reading-state).
+  Product integration, writer custody and cross-host interaction checks remain open.
+
+- 2026-12-21: W1. Platen's [outer pane workspace](../../../host/crates/platen/platen/src/panes.rs)
+  validates the host’s content kind and keeps pane payload, descriptor and view
+  state together across Cambium placement changes and transfers. It works
+  independently of the document renderer and Forme editor. The host still
+  validates its own descriptor schema. Nested child identity, mounting and
+  the cost check remain open.
+
+- 2026-12-20: W7 supports TOML application roots, typed linear programs, entry-specific required roles, optional tools with refusal reasons, version checks and completion tickets. Recheck provider generations before dispatch and on completion. Dynamic installation, project editing, non-linear workflows and last-good upgrade handling remain open.
+
+- 2026-12-19: D1–D3 recorded and the library and product responsibilities
+  mapped. W0–W6 are open. D2's cost condition has not been measured.
+- 2026-12-19: D4–D7 add the application definition, common runner and
+  authoring contract. W7 and W8 are open. Turnstone owns its application
+  project and the cross-host browser checks.

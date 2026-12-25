@@ -1,22 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The shape classifier (swatch-primitive plan P3): given a selection's induced subgraph (node
-//! count + undirected edge pairs), rank which canonical subgraph shapes it best fits. Pure
-//! topology — no graph handle — so it is unit-tested in isolation. This is the 2026-06-13 doc's
-//! named "one real gap"; it feeds the connections swatch's shape chip. Structural detectors only
-//! for now (Ego / Corridor / Loop / Component / Loose); Bridge / Facet / Frontier /
-//! WorkbenchCorrespondence are contextual and land as later sub-slices.
-
 use std::collections::HashSet;
 
 use incipit::forme::SubgraphKind;
 use kernel::graph::Graph;
 
-/// One ranked shape candidate: the kind, a fit score in `[0, 1]`, and a short chip label.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapeRank {
     pub kind: SubgraphKind,
@@ -24,9 +10,6 @@ pub struct ShapeRank {
     pub label: String,
 }
 
-/// Classify a selection's induced subgraph: `n` nodes (ids `0..n`) and `edges` (undirected pairs,
-/// `a != b`; duplicates and out-of-range ignored). Returns the candidate shapes ranked by fit,
-/// dominant first. Always non-empty — the floor is Loose / Session. (Swatch primitive — P3.)
 pub fn classify(n: usize, edges: &[(usize, usize)]) -> Vec<ShapeRank> {
     let mut deg = vec![0usize; n];
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
@@ -52,11 +35,9 @@ pub fn classify(n: usize, edges: &[(usize, usize)]) -> Vec<ShapeRank> {
 
     let mut ranks: Vec<ShapeRank> = Vec::new();
 
-    // Loop (cycle): connected, every node degree 2, one edge per node.
     if connected && n >= 3 && m == n && deg.iter().all(|&d| d == 2) {
         ranks.push(rank(SubgraphKind::Loop, 1.0, format!("Loop · {n}")));
     }
-    // Ego (star): a hub adjacent to every other node, all leaves degree 1, tree-sparse.
     if n >= 3 && m == n - 1 && max_deg == n - 1 && deg1 == n - 1 {
         ranks.push(rank(
             SubgraphKind::Ego { radius: 1 },
@@ -70,7 +51,6 @@ pub fn classify(n: usize, edges: &[(usize, usize)]) -> Vec<ShapeRank> {
             "Ego · near-hub".into(),
         ));
     }
-    // Corridor (simple path): connected, tree, max degree 2, exactly two endpoints.
     if connected && n >= 2 && m == n - 1 && max_deg <= 2 && deg1 == 2 {
         ranks.push(rank(SubgraphKind::Corridor, 1.0, format!("Corridor · {n}")));
     } else if connected && n >= 3 && max_deg <= 2 && m <= n {
@@ -80,7 +60,6 @@ pub fn classify(n: usize, edges: &[(usize, usize)]) -> Vec<ShapeRank> {
             "Corridor · path-ish".into(),
         ));
     }
-    // Component: the connected-baseline descriptor (a weak fit whenever everything links up).
     if connected && n >= 2 {
         ranks.push(rank(
             SubgraphKind::Component,
@@ -88,7 +67,6 @@ pub fn classify(n: usize, edges: &[(usize, usize)]) -> Vec<ShapeRank> {
             format!("Component · {n}"),
         ));
     }
-    // Loose / Session: a disconnected grab-bag (the floor, e.g. a field-scoped set).
     if !connected && n >= 2 {
         ranks.push(rank(SubgraphKind::Session, 0.7, format!("Loose · {n}")));
     }
@@ -103,10 +81,6 @@ pub fn classify(n: usize, edges: &[(usize, usize)]) -> Vec<ShapeRank> {
     ranks
 }
 
-/// Classify a selection against a kernel graph: index the resolvable `members`, gather the
-/// inter-edges among them (the induced subgraph), and rank the shapes. The graph-aware convenience
-/// over [`classify`] for callers holding a `Graph` + a selection (the connections swatch, and
-/// crystallize). (Swatch primitive — P3.)
 pub fn classify_selection(graph: &Graph, members: &[uuid::Uuid]) -> Vec<ShapeRank> {
     let mut index = std::collections::HashMap::new();
     for &m in members {
@@ -130,11 +104,6 @@ fn rank(kind: SubgraphKind, fit: f32, label: String) -> ShapeRank {
     ShapeRank { kind, fit, label }
 }
 
-/// A stable string tag for a shape kind, carried on the swatch chip strip's DOM
-/// (`data-shape-kind`) so a chip click can name the shape to crystallize as. The inverse is
-/// [`shape_kind_from_tag`] for the nine shapes. Saved queries have a display
-/// tag only; their query text and member column remain in the full spec.
-/// (Swatch primitive — P3, chip-click crystallize.)
 pub fn shape_kind_tag(kind: &SubgraphKind) -> String {
     match kind {
         SubgraphKind::Ego { radius } => format!("ego:{radius}"),
@@ -150,8 +119,6 @@ pub fn shape_kind_tag(kind: &SubgraphKind) -> String {
     }
 }
 
-/// Parse a [`shape_kind_tag`] back to its kind; `None` for an unknown tag (a stale DOM
-/// attribute never panics the input path).
 pub fn shape_kind_from_tag(tag: &str) -> Option<SubgraphKind> {
     Some(match tag {
         "corridor" => SubgraphKind::Corridor,
@@ -169,7 +136,6 @@ pub fn shape_kind_from_tag(tag: &str) -> Option<SubgraphKind> {
     })
 }
 
-/// Whether the `n`-node graph (by adjacency) is a single connected component.
 fn is_connected(n: usize, adj: &[Vec<usize>]) -> bool {
     if n <= 1 {
         return true;
@@ -200,13 +166,11 @@ mod tests {
 
     #[test]
     fn path_is_a_corridor() {
-        // 0-1-2-3
         assert_eq!(top(4, &[(0, 1), (1, 2), (2, 3)]), SubgraphKind::Corridor);
     }
 
     #[test]
     fn star_is_an_ego() {
-        // hub 0 -> 1, 2, 3
         assert_eq!(
             top(4, &[(0, 1), (0, 2), (0, 3)]),
             SubgraphKind::Ego { radius: 1 }
@@ -220,13 +184,11 @@ mod tests {
 
     #[test]
     fn disconnected_is_loose_session() {
-        // two separate edges 0-1 and 2-3 — a grab-bag, not one shape.
         assert_eq!(top(4, &[(0, 1), (2, 3)]), SubgraphKind::Session);
     }
 
     #[test]
     fn clique_is_a_component_not_an_ego() {
-        // K4: dense, every node degree 3 — not a star, not a path; the Component baseline wins.
         assert_eq!(
             top(4, &[(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]),
             SubgraphKind::Component

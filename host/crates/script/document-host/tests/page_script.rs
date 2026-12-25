@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Mod projects MP5b: a mod on a copy of a live page, its turns replayed into
-//! the page by identity (D15, D22 to D24). The page here is a `ScriptedDom` with a
-//! small `PageSurface` that applies the replayed mutations itself; the real
-//! engine path (genet's `apply_host_mutations`) is the headed Turnstone receipt.
-
 use std::path::PathBuf;
 
 use document_host::{
@@ -33,7 +22,6 @@ fn qual(local: &str) -> QualName {
     QualName::new(None, Namespace::from(""), LocalName::from(local))
 }
 
-/// A page and the surface through which a mod's replay reaches it.
 struct Page {
     dom: ScriptedDom,
     applied: Vec<HostMutation>,
@@ -140,7 +128,6 @@ fn a_turn_replays_into_the_page_by_identity() {
     assert_eq!(page.applied.len(), 1);
     assert!(matches!(page.applied[0].target, HostTarget::Node(_)));
     assert!(page_mutation_count(&page.dom) > before);
-    // The copy and the page agree after the replay.
     assert_eq!(script.dom().inner_html(script.dom().document()), page.dom.inner_html(page.dom.document()));
 }
 
@@ -152,8 +139,6 @@ fn the_mods_own_replays_do_not_move_the_page_and_new_nodes_stay_mapped() {
 
     assert_eq!(script.deliver_event(&mut page, "append", "").unwrap(), TurnOutcome::Applied(1));
     assert_eq!(page.dom.dom_children(body).count(), 2);
-    // A second and third turn: the replay of the first did not count as the page moving,
-    // and the set still finds its node after the map was rebuilt over the appended <p>.
     assert_eq!(script.deliver_event(&mut page, "append", "").unwrap(), TurnOutcome::Applied(2));
     assert_eq!(script.deliver_event(&mut page, "set", "after appends").unwrap(), TurnOutcome::Applied(3));
     assert_eq!(page.dom.dom_children(body).count(), 3);
@@ -166,7 +151,6 @@ fn a_turn_against_a_page_that_changed_underneath_is_refused() {
     let mut script = attach(&page);
     let text = page.first_text();
 
-    // The page changes by something other than the mod.
     page.dom.set_text(text, "The page's own script");
     assert!(script.page_moved(&page.dom));
     let out = script.deliver_event(&mut page, "set", "mod text").unwrap();
@@ -177,8 +161,30 @@ fn a_turn_against_a_page_that_changed_underneath_is_refused() {
 }
 
 #[test]
+fn a_turn_runs_on_another_thread_and_replays_on_this_one() {
+    let mut page = Page::new(HTML);
+    let mut script = attach(&page);
+    let text = page.first_text();
+    let (mut script, turn) = std::thread::spawn(move || {
+        let turn = script.run_turn("set", "From a worker").unwrap();
+        (script, turn)
+    })
+    .join()
+    .unwrap();
+    assert_eq!(page.dom.text(text), Some("Hello"), "the run alone changes nothing");
+    assert_eq!(script.revision(), 0);
+    assert_eq!(script.replay(turn, &mut page), TurnOutcome::Applied(1));
+    assert_eq!(page.dom.text(text), Some("From a worker"));
+
+    let turn = script.run_turn("set", "Too late").unwrap();
+    page.dom.set_text(text, "The page's own script");
+    assert_eq!(script.replay(turn, &mut page), TurnOutcome::PageMoved);
+    assert_eq!(page.dom.text(text), Some("The page's own script"));
+    assert_eq!(script.revision(), 1);
+}
+
+#[test]
 fn an_attach_whose_copy_differs_from_the_page_is_refused_naming_where() {
-    // Two adjacent text nodes serialize as one, so the re-parsed copy has fewer children.
     let mut page = Page::new(HTML);
     let p = page.find("p");
     let extra = page.dom.create_text(" world");

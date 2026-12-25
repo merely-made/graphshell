@@ -19,8 +19,6 @@ uxtree envelope addresses.
 | `ux_observability` | `UxEvent`, `DismissReason`, `UxObserver`, `UxObservers`, `CountingObserver`, `RecordingObserver`; re-exports `kernel::accessibility::SurfaceId` |
 | `ux_diagnostics` | `DiagnosticsSeverity`, `ChannelEmission`, `DiagnosticsChannelSink`, `event_channel`, `all_channel_ids`, `UxChannelObserver`, `NoopChannelSink`, `RecordingChannelSink` |
 | `ux_probes` | `UxProbe`, `ProbeFailure`, `probe_as_observer`, and the four canonical probes |
-| `command_surface_telemetry` | `CommandSurfaceTelemetry` plus its snapshot and counter types |
-| `routing` | `ToolSurfaceReturnTarget`, where focus returns when an overlay dismisses |
 
 The crate root also exports `VERSION` and `STAGE`.
 
@@ -70,15 +68,6 @@ registered on a `UxObservers` through `probe_as_observer(Arc<dyn UxProbe>)`.
 pre-registers at startup. A host implements `DiagnosticsChannelSink` over its
 own registry and registers `UxChannelObserver::new(sink)`; `NoopChannelSink` and
 `RecordingChannelSink` ship for hosts with no registry and for tests.
-
-## Command-surface telemetry
-
-`CommandSurfaceTelemetry` is a per-instance sink (no global) holding the latest
-published `CommandSurfaceSemanticSnapshot` and a
-`CommandSurfaceEventSequenceMetadata` counter block. Widgets call
-`publish_snapshot` / `clear_snapshot` and the `note_route_*` /
-`note_omnibar_mailbox_*` counters; readers call `latest_snapshot` and
-`latest_event_sequence_metadata`. Counters use `saturating_add`.
 
 ## History
 

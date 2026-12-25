@@ -1,30 +1,19 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Frames over two OS pipes, each with a little-endian `u32` length.
-
 use std::io::{self, PipeReader, PipeWriter, Read, Write};
 
 use crate::{Serve, Transport, bad};
 
-/// The consumer's end.
 pub struct Client {
     tx: PipeWriter,
     rx: PipeReader,
     max: usize,
 }
 
-/// The provider's end.
 pub struct Server {
     rx: PipeReader,
     tx: PipeWriter,
     max: usize,
 }
 
-/// A connected pair; neither side reads a frame longer than `max` bytes.
 pub fn pair(max: usize) -> io::Result<(Client, Server)> {
     let (server_rx, client_tx) = io::pipe()?;
     let (client_rx, server_tx) = io::pipe()?;
@@ -49,7 +38,6 @@ fn write_frame(w: &mut impl Write, frame: &[u8]) -> io::Result<()> {
     w.flush()
 }
 
-/// `None` at a clean end of stream.
 fn read_frame(r: &mut impl Read, max: usize) -> io::Result<Option<Vec<u8>>> {
     let mut len = [0; 4];
     match r.read_exact(&mut len) {

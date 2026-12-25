@@ -1,21 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The projection editor's comparison grid (Scenograph editor plan, S1,
-//! SE79 to SE83): the working draft and every other built-in arrangement
-//! family side by side, over the whole set and, when something is selected,
-//! the selection. Each cell compiles with the practice compiler and the
-//! cells compose into one scene.
-
 use scenograph::swatch::{
     Axis, AxisKind, AxisScale, Facet, FacetCell, Followed, Scope, Swatch, SwatchChoice, SwatchMode,
 };
 use scenomise::catalog::{FAMILIES, Family};
 use scenomise::facet::compose_facet;
-// The page draws the grid from these.
 pub use scenomise::facet::{FACET_AXIS_ADAPTER, FACET_CELL_ADAPTER, FacetLayout};
 
 use crate::projection_compile::practice_compiler;
@@ -27,17 +14,12 @@ use scenomise::projection::{CompiledProjection, ProjectionDataset};
 mod slots;
 pub use slots::compare_slots;
 
-/// The view a working cell reflects (SE58, SE66).
 pub const EDITOR_VIEW: (&str, &str) = ("graphshell", "projection-editor");
-/// The swatch id of the working draft's cell in the first row.
 pub const WORKING: &str = "working";
 
-/// One cell as the host draws and picks it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComparedCell {
     pub swatch_id: String,
-    /// The family this cell shows; the working draft's own kind for the
-    /// working cell.
     pub family: String,
     pub dynamics: Option<scenograph::DynamicsSlot>,
     pub choice: Option<SwatchChoice>,
@@ -53,12 +35,9 @@ pub struct Comparison {
     pub facet: Facet,
     pub scene: sceno::Scene,
     pub cells: Vec<ComparedCell>,
-    /// Families that could not compile over this data, with the reason.
     pub refused: Vec<(String, String)>,
 }
 
-/// Build the comparison for `draft` over `dataset`; `selected` adds a second
-/// row over that occurrence (SE83).
 pub fn compare_arrangements(
     draft: &ProjectionDraft,
     dataset: &ProjectionDataset,
@@ -74,8 +53,6 @@ pub fn compare_arrangements(
     })
 }
 
-/// Supply the host's bounded realization while retaining the Arrangement
-/// and Scope axes. A compiler alone cannot realize an authored dynamics slot.
 pub fn compare_arrangements_with_scene(
     draft: &ProjectionDraft,
     dataset: &ProjectionDataset,
@@ -89,7 +66,6 @@ pub fn compare_arrangements_with_scene(
     let compiler = practice_compiler();
     let working_kind = draft.arrangement.kind.clone();
     let mut families = vec![working_kind.clone()];
-    // An alias (`grid.default`) names the same family as its id (`grid`).
     let working_family = Family::resolve(&working_kind);
     families.extend(
         FAMILIES
@@ -157,8 +133,6 @@ fn compare_candidates(
             )
             .collect();
 
-    // A family that cannot compile over the whole set is left out of the
-    // grid and reported, so every column holds a drawable cell.
     let mut columns = Vec::new();
     let mut refused = Vec::new();
     let mut compiled = Vec::new();
@@ -264,8 +238,6 @@ fn compare_candidates(
         rows: (rows.len() > 1).then(|| Axis {
             kind: AxisKind::Scope,
             labels: rows.iter().map(|(label, _, _)| label.to_string()).collect(),
-            // The selection is smaller than the whole set by construction;
-            // each row fits itself.
             scale: AxisScale::Independent,
         }),
         cells: facet_cells,
@@ -285,7 +257,6 @@ mod tests {
     use crate::local_projection::draft_from_definition;
     use crate::projection_compile::default_definition;
 
-    /// The practice fixture the web editor loads, as a draft and its data.
     fn draft_for_tests() -> (ProjectionDraft, ProjectionDataset) {
         let dataset: ProjectionDataset =
             serde_json::from_str(include_str!("../tests/fixtures/woodshed-stage.json"))
@@ -378,7 +349,6 @@ mod tests {
         assert_eq!(frames.len(), comparison.cells.len());
         for (frame, cell) in frames.iter().zip(&comparison.cells) {
             let outer = world_rect(frame);
-            // A cell's items sit in spaces under the cell's own space.
             let cell_space = scene
                 .spaces
                 .iter()

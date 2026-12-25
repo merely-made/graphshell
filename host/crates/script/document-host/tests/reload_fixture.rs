@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Mod projects MP3: reload as detach and attach to the same document, fixtures,
-//! and traps named in the record (D3, D6). The standard guest edits the document;
-//! the bomb guest (imports nothing) answers every ordinary turn with an empty batch citing revision 0,
-//! so swapping one for the other is "the same project before and after an edit".
-
 use std::path::{Path, PathBuf};
 
 use document_host::mod_loader::{
@@ -47,7 +36,6 @@ fn qual(local: &str) -> QualName {
     QualName::new(None, Namespace::from(""), LocalName::from(local))
 }
 
-/// `<body><p>Hello</p></body>`.
 fn page() -> ScriptedDom {
     let mut dom = ScriptedDom::new();
     let root = dom.document();
@@ -60,7 +48,6 @@ fn page() -> ScriptedDom {
     dom
 }
 
-/// The text under `<body>`'s first paragraph.
 fn first_text(dom: &ScriptedDom) -> String {
     let body = dom.dom_children(dom.document()).next().expect("body");
     let p = dom.dom_children(body).next().expect("p");
@@ -93,8 +80,6 @@ fn a_reload_changes_behaviour_on_the_same_document() {
     );
     assert!(script.guest_logs().iter().any(|l| l.contains("turn 'set'")));
 
-    // The bomb guest never edits: the document stays, the revision stays, and the
-    // old instance's log is gone with the instance.
     reload(&mut script, &bomb(), &Grant::allow_all()).expect("reload to the bomb guest");
     assert_eq!(first_text(script.dom()), "one");
     assert_eq!(script.revision(), 1);
@@ -106,7 +91,6 @@ fn a_reload_changes_behaviour_on_the_same_document() {
     );
     assert_eq!(first_text(script.dom()), "one");
 
-    // And back: the guest edits the same document, the revision carrying on from 1.
     reload(&mut script, &guest(), &Grant::allow_all()).expect("reload to the guest");
     assert_eq!(
         script.deliver_event("set", "three").expect("turn"),
@@ -120,21 +104,18 @@ fn a_failed_reload_keeps_the_old_instance_attached() {
     let mut script = attach(&guest());
     script.deliver_event("set", "kept").expect("turn");
 
-    // Check fails: the guest imports `net`, which this grant does not link.
     let err = reload(&mut script, &guest(), &no_net()).expect_err("check refuses");
     let ReloadError::Check(report) = &err else {
         panic!("wanted a check failure, got {err:?}");
     };
     assert_eq!(report.ungranted_imports, vec!["mere:script/net".to_string()]);
 
-    // Not a component at all.
     let dir = tempfile::tempdir().expect("tempdir");
     let junk = dir.path().join("junk.wasm");
     std::fs::write(&junk, b"not a component").expect("write");
     let err = reload(&mut script, &junk, &Grant::allow_all()).expect_err("junk refused");
     assert!(matches!(err, ReloadError::Refused(_)), "{err:?}");
 
-    // A pinned component that changed fails at instantiation, not at check.
     let rt = DocumentScriptRuntime::new(vec![ModCapability::Network]);
     let manifest = ModManifest::new("mod:pinned", "pinned", ModType::Wasm, vec![], vec![], vec![]);
     let mut record = rt
@@ -147,7 +128,6 @@ fn a_failed_reload_keeps_the_old_instance_attached() {
     assert!(err.words().contains("changed since admission"), "{err}");
     assert!(record.last_trap.is_some());
 
-    // The old instance still runs against the untouched document.
     assert_eq!(first_text(script.dom()), "kept");
     assert_eq!(
         script.deliver_event("set", "still here").expect("turn"),
@@ -209,7 +189,6 @@ fn a_passing_fixture_passes() {
 
 #[test]
 fn a_failing_fixture_shows_the_diff() {
-    // The bomb guest leaves the document alone, so both expectations miss.
     let fixture = Fixture::from_toml(SET_FIRST).expect("parses");
     let outcome = run(&fixture, &bomb(), None);
     let FixtureOutcome::Mismatch {

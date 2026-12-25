@@ -1,24 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl CapturedDelta {
-    /// This edit with each id in `ids` (old to new, as canonical UUID text)
-    /// rewritten where the edit holds an id, and every other string as it was:
-    /// a title, tag, url or body that reads like an id is text.
-    ///
-    /// The id fields are those [`Touched`] reads, and the ids those edits carry
-    /// in their payloads: the ends of a relation, an import membership, a
-    /// field's attached node and a frame-layout member. A node facet's value is
-    /// rewritten through [`remap_facet_value`]; a resource record and a
-    /// derivation are carried as written.
-    ///
-    /// Exhaustive on purpose, as `Touched::add` is: a new edit kind must say
-    /// which of its fields are ids.
     pub fn remap_ids(&self, ids: &BTreeMap<String, String>) -> CapturedDelta {
         use CapturedDelta as D;
         let swap = |id: &mut String| {
@@ -50,7 +32,6 @@ impl CapturedDelta {
             | D::ReplayRemoveNodeClassificationById { node_id, .. }
             | D::ReplaySetNodeClassificationStatusById { node_id, .. }
             | D::ReplaySetNodePrimaryClassificationById { node_id, .. }
-            // A derivation's `source_node` names a node of another graph: kept.
             | D::ReplayRecordNodeDerivationById { node_id, .. }
             | D::ReplaySetNodeTagIconOverrideById { node_id, .. }
             | D::ReplayRemoveFrameLayoutHintById { node_id, .. }
@@ -70,6 +51,9 @@ impl CapturedDelta {
             D::ReplayAppendFrameLayoutHintById { node_id, hint } => {
                 swap(node_id);
                 remap_hint(hint, &swap);
+            },
+            D::ReplaySetNodeTrails { trails } => {
+                trails.iter_mut().for_each(|trail| trail.remap_ids(&swap));
             },
             D::ReplayBranchHistoryByIds {
                 child_id,

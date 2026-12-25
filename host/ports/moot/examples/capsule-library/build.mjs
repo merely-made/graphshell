@@ -1,12 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-// jco is a development dependency for this proof, not a platform dependency.
 import { readFile, writeFile, mkdir, cp, readdir } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, join, dirname } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
@@ -14,7 +7,6 @@ import { toolkitSources } from './toolkit-sources.mjs';
 import { blake3 } from '@noble/hashes/blake3.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-// The app supplies web/applets. Its parent is the web Cargo workspace.
 if (!process.argv[2] || !process.argv[3]) {
   throw new Error('Pass the proof run’s site directory and the app’s applet runtime directory (web/applets)');
 }
@@ -23,8 +15,9 @@ const runtime = resolve(process.argv[3]);
 const fixture = JSON.parse(await readFile(join(site, 'fixture.json'), 'utf8'));
 const component = await readFile(join(site, 'library.wasm'));
 const digest = bytes => Buffer.from(blake3(bytes)).toString('hex');
-const part = fixture.app.manifest.parts[0];
-if (digest(component) !== fixture.component_hash || part.blob !== `blake3:${digest(component)}` || part.bytes !== component.length) {
+const { openPack, partHolds } = await import(pathToFileURL(join(runtime, 'pack.mjs')));
+const [part] = (await openPack(Uint8Array.from(fixture.app))).parts;
+if (digest(component) !== fixture.component_hash || !partHolds(part, component, blake3)) {
   throw new Error('Build refuses substituted component bytes');
 }
 const jco = JSON.parse(await readFile(join(here, 'node_modules/@bytecodealliance/jco/package.json'), 'utf8'));
@@ -42,8 +35,8 @@ for (const name of await readdir(join(site, 'generated'))) {
 }
 const host_sources = {};
 await cp(join(here, 'node_modules/@noble/hashes'), join(site, 'noble'), { recursive: true, dereference: true });
-for (const name of ['index.html', 'browser.mjs', 'worker.mjs', 'verify.mjs', 'wasi.mjs', 'runtime.mjs']) {
-  const source = ['worker.mjs', 'verify.mjs', 'wasi.mjs', 'runtime.mjs'].includes(name) ? runtime : here;
+for (const name of ['index.html', 'browser.mjs', 'worker.mjs', 'pack.mjs', 'verify.mjs', 'wasi.mjs', 'runtime.mjs']) {
+  const source = ['worker.mjs', 'pack.mjs', 'verify.mjs', 'wasi.mjs', 'runtime.mjs'].includes(name) ? runtime : here;
   await cp(join(source, name), join(site, name));
   host_sources[name] = digest(await readFile(join(source, name)));
 }

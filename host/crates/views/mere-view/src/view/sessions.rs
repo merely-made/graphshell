@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 pub(super) fn sessions<State, Action, Change, Request>(
@@ -15,7 +11,6 @@ where
     Change: Fn(&mut State, MereViewEvent) + Clone + 'static,
     Request: Fn(&mut State, MereViewRequest) + Clone + 'static,
 {
-    // Minting heads the list, beside the other lifecycle steps.
     let mint: Option<MereViewElement<State, Action>> = view.model.can_mint.then(|| {
         Box::new(
             el::<_, State, Action>(
@@ -44,8 +39,6 @@ where
         }))
         .chain(archive_items(view, on_change, on_request.clone()))
         .collect();
-    // A band or tier holds the sessions; the hidden column then holds no
-    // second copy of their controls.
     let items = if overmap_shown(view.model) || tier_shown(view.model) {
         Vec::new()
     } else {
@@ -73,8 +66,6 @@ where
     )
 }
 
-/// A session's state in words: whether it is shown here or trashed, and the
-/// host's detail.
 pub(crate) fn session_words(session: &SessionEntry) -> String {
     let mut words: Vec<&str> = Vec::new();
     if session.attached {
@@ -114,7 +105,6 @@ where
     )
 }
 
-/// The steps the host offers on `session`, and Save when the archive takes it.
 pub(crate) fn session_steps<State, Action, Request>(
     session: &SessionEntry,
     can_save: bool,
@@ -206,7 +196,6 @@ where
     result
 }
 
-/// Compose, enabled once two archives are selected.
 pub(crate) fn compose_button<State, Action, Request>(
     view: &MereView<'_>,
     on_request: Request,
@@ -236,8 +225,6 @@ where
     Box::new(compose)
 }
 
-/// An archive's controls: open it as a session, and select it for
-/// composition, labelled `select_label` on screen.
 pub(super) fn archive_actions<State, Action, Change, Request>(
     view: &MereView<'_>,
     entry: &ArchiveEntry,

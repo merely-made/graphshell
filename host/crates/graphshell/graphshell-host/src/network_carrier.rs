@@ -1,30 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! C3: the dialling half of the projection carrier.
-//!
-//! [`crate::carrier`] accepts a projection session; this dials one. What
-//! happens after either is [`graphshell_endpoint::network::NetworkCarrier`], which
-//! carries the protocol over any stream and is deliberately ignorant of how
-//! the stream was obtained.
-//!
-//! What lives here is what the carrier must not know: the projection ALPN, the
-//! initiator binding, and the dial that produces an admitted stream. Those are
-//! this service's vocabulary, and they belong beside
-//! [`crate::carrier::accept_projection_session`] rather than in a crate that
-//! serves every service equally. The dialling half and the accepting half of
-//! one service stay adjacent.
-//!
-//! Nothing here re-derives connectivity. Tickets, mDNS, relays, and hole
-//! punching belong to the transport and are proven across two real machines.
-//!
-//! The carrier types are re-exported because this is where a caller comes to
-//! get a projection carrier, and making them import the crate separately would
-//! be ceremony rather than a boundary.
-
 use notochord::{
     DenyReason, HandshakeLimits, IoHandshakeError, ProofBinding, SessionHello, SessionReply,
     initiate_session,
@@ -35,39 +8,20 @@ use crate::carrier::projection_alpn;
 
 pub use graphshell_endpoint::network::{CarrierRuntime, NetworkCarrier};
 
-/// Errors that stop a dial before it reaches a decision.
 #[derive(Debug, thiserror::Error)]
 pub enum DialError {
-    /// The transport could not reach the peer.
     #[error("projection carrier could not reach the peer: {0}")]
     Connect(#[from] TransportError),
-    /// The handshake could not complete on the connected stream.
     #[error(transparent)]
     Handshake(#[from] IoHandshakeError),
-    /// The hello could not be built for the opened session's binding.
     #[error("projection hello could not be built: {0}")]
     Hello(String),
 }
 
-/// The binding an initiator signs for a projection session.
-///
-/// It must carry the dialling transport's *own* peer id. The responder checks
-/// the claimed subject against the peer its carrier proved, so a binding
-/// minted for any other id is refused rather than merely unverified.
 pub fn projection_binding(local: PeerID) -> ProofBinding {
     initiator_binding(&projection_alpn(), local)
 }
 
-/// Dial one projection session and prove the subject.
-///
-/// The mirror of [`crate::carrier::accept_projection_session`]: on
-/// `Ok(Ok(stream))` the peer has admitted this session and the stream is ready
-/// for `SessionOpen`, which is where [`NetworkCarrier::over`] takes over.
-///
-/// Discovery races are the caller's to absorb. mDNS fills the address book
-/// asynchronously while a dial reads it synchronously, so a ticketless dial on
-/// a real link can fail once and succeed a moment later; retrying belongs to a
-/// caller that knows its own deadline, not to a carrier.
 pub async fn dial_projection_session<T: Transport>(
     transport: &T,
     peer: PeerID,
@@ -81,11 +35,6 @@ pub async fn dial_projection_session<T: Transport>(
     }
 }
 
-/// [`dial_projection_session`] for a carrier whose binding is known only once
-/// the session is open, such as a Reticulum link: `hello` is built from the
-/// binding the opened session reports ([`transport::OutboundSession::proof_binding`]),
-/// which is the binding the responder derives on acceptance. On an
-/// authenticating carrier it equals [`projection_binding`] of the local peer.
 pub async fn dial_projection_session_bound<T: Transport>(
     transport: &T,
     peer: PeerID,
@@ -199,8 +148,6 @@ mod tests {
         }
     }
 
-    /// An endpoint that answers discovery and nothing else, so this test is
-    /// about the carrier rather than any product's adapter.
     struct StubEndpoint;
 
     #[derive(Debug)]
@@ -251,10 +198,6 @@ mod tests {
 
     #[test]
     fn the_carrier_speaks_to_the_served_loop_it_will_meet_in_production() {
-        // The re-exported carrier against this crate's own served loop. If the
-        // two halves ever disagree about framing, this is where it surfaces,
-        // and it stays here rather than in the carrier crate because the
-        // served loop is the port's.
         let runtime = Runtime::new().unwrap();
         let (client, server) = tokio::io::duplex(64 * 1024);
         let served = runtime.spawn(async move {
@@ -276,8 +219,6 @@ mod tests {
         let mut carrier =
             NetworkCarrier::over(client, CarrierRuntime::borrowed(runtime.handle().clone()));
 
-        // The verb stdio must refuse and an admitted carrier can answer: the
-        // handshake proved a peer before a byte of this arrived.
         match carrier.request(open_body()).unwrap() {
             CarrierResponseBody::Opened(opened) => assert_eq!(opened.descriptor.label, "stub"),
             other => panic!("expected an opened session, got {other:?}"),

@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Runtime caches must not follow recycled graph slots, including the same UUID.
 use super::*;
 
 fn fixture() -> (Canvas, NodeKey, NodeKey, uuid::Uuid, uuid::Uuid) {
@@ -24,7 +17,7 @@ fn recreate(canvas: &mut Canvas, key: NodeKey, id: uuid::Uuid) {
             key,
             "exercise graph slot reuse"
         );
-        false // kernel membership, not this report, governs retirement
+        false
     }));
 }
 
@@ -114,7 +107,6 @@ fn ordinary_edits_keep_cache_identity_and_active_keyboard_moves() {
     assert_eq!(c.key_moving(), Some(aid));
     assert_eq!(c.described_keys.by_member[&aid], action);
     assert!(c.key_move_by(10., 5.));
-    // A different member's replacement must leave this ongoing move alone.
     let bid = c.graph.get_node(b).unwrap().id;
     recreate(&mut c, b, bid);
     assert_eq!(c.key_moving(), Some(aid));
@@ -172,7 +164,6 @@ fn retiring_forme_hold_cannot_release_replacement_pin() {
     }))
     .unwrap();
     assert!(c.forme_held.contains(&a));
-    // A member with a different identity takes the same slot.
     let replacement = uuid::Uuid::from_u128(3001);
     recreate(&mut c, a, replacement);
     assert!(

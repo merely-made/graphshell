@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Q067 public-API probe, adapted from the sealed Chirograph audit probe.
-//! Keeps its three malformed sidecars and valid control; expects repaired admission.
 use chirograph::*;
 use graphshell_client::ClientState;
 use sceno::{Footprint, InstanceId, ProjectedItem, Representation, Scene, SourceRef, Transform2};
@@ -117,8 +109,6 @@ fn q067_capture_versions_and_live_client_reject_the_same_malformed_presentations
             ),
             "{defect}"
         );
-        // Wire data can bypass constructors; encoding and all decode versions
-        // must still reject it before any resource-availability callback runs.
         let v1 = ProjectionCaptureV1 {
             version: PROJECTION_CAPTURE_VERSION,
             scene: snapshot.scene,
@@ -191,7 +181,6 @@ fn captures_do_not_invent_session_cache_policy() {
         .unwrap();
     offer.codec = PresentationCodec::EditableTextV1;
     offer.requires = PresentationCapability::EditableText;
-    // Immutable capture bytes contain no live session cache policy.
     snapshot.cache_policy.retention = CacheRetention::Exportable;
     snapshot.cache_policy.purge_on_revocation = false;
     assert!(

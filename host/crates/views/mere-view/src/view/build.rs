@@ -1,13 +1,5 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
-/// Render the mere view.
-///
-/// `on_change` receives presentation events for [`MereViewState::apply`];
-/// `on_request` receives what the person asked for.
 pub fn mere_view<State, Action, Change, Request>(
     view: MereView<'_>,
     on_change: Change,
@@ -32,11 +24,8 @@ where
         .attr("role", "status")
         .attr("aria-live", "polite");
     if band > 0 {
-        // Below the band, over the top of the graph, where it covers no
-        // container.
         notice = notice.attr("style", format!("top:{}px", band + 8));
     } else if tier_shown(model) {
-        // Over the foot of the canvas, clear of the tier across its top.
         notice = notice.attr("style", "top:auto;bottom:8px");
     }
     let content = match model.status.note() {
@@ -46,8 +35,6 @@ where
         None => graph(&view, on_change.clone(), on_request.clone()),
         Some(note) => status_panel(model.status.token(), note, on_request.clone()),
     };
-    // The notice rides over the top of the graph's area, where it covers no
-    // control and needs no room of its own.
     let (width, height) = if model.hide_graph {
         (
             view.width,

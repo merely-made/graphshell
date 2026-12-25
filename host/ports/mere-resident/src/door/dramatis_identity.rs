@@ -1,29 +1,33 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Bind the Dramatis service to this host's graph-door identities and routes.
-
 use std::sync::Arc;
 use dramatis_resident::keeper::Keeper;
 use dramatis_resident::native::{NativeIdentityAction, NativeIdentityResult};
-use personae::{IdentityError, IdentityProvider, RetainedKeys};
+use personae::IdentityError;
 use castellan_client::custody::CustodyCall;
 use ostiary::{app_admission::AppId, declaration::AppAuthority};
-use super::local_session::{DoorIdentity, door_salts};
+use site_model::clip::ClipPayloadV1;
+use site_model::named::{ContentKey, Lock};
+use super::clip_signing::{self, SignedClip};
+use super::link_unlocks;
+use super::local_session::DoorIdentity;
 use super::resident_identity::{CustodyFuture, ResidentIdentity};
 
 impl DoorIdentity for Keeper {
-    fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError> {
-        self.retained_keys(&door_salts(self.master_public_key().to_bytes()))
+    fn door_persona(&self) -> Result<[u8; 32], IdentityError> {
+        self.opened_persona()
     }
 }
 
 impl ResidentIdentity for Keeper {
     fn native_action(&self, action: NativeIdentityAction) -> NativeIdentityResult {
         Keeper::native_action(self, action)
+    }
+
+    fn unlock_link(&self, lock: &Lock) -> Result<ContentKey, String> {
+        link_unlocks::unlock(self.host(), lock)
+    }
+
+    fn sign_clip(&self, clip: &ClipPayloadV1, created_ms: u64) -> Result<SignedClip, String> {
+        clip_signing::sign(self.host(), clip, created_ms)
     }
 
     fn custody(

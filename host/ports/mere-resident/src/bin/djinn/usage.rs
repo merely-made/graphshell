@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The command line's usage text.
-
 #[cfg(feature = "personal-sync")]
 pub(super) fn usage() -> &'static str {
     "usage: djinn [--dir <vault-dir>] [--profile <name>] \
@@ -21,6 +13,9 @@ pub(super) fn usage() -> &'static str {
      [--pair-root <64-hex-master-root>] [--pair-label <name>]\n\
      unpair and exit: --unpair-node <64-hex-node-id>\n\
      what the other device needs: --pairing-facts\n\
+     approve an app's signed validator and exit: --approve-domain <pack> --pack-address <64-hex-hash> \
+     --domain-component <wasm> --domain-owner <app> [--new-domain-author]\n\
+     approved validators: --approved-domains | --revoke-domain <domain>\n\
      seed a node at start: [--seed-node <address> <title>]\n\
      blobs at start: [--stage-blob <file>] [--fetch-blob <64-hex-hash>]\n\
      this binary's version and commit: --version\n\

@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The identity endpoint served over the browser carrier and
-//! `graphshell_host`'s admitted session loop.
-//!
-//! It was a test in `session_loop` until that loop moved to
-//! `graphshell-host` (Graphshell stack lift plan, L2), then in Graphshell's
-//! port until the browser carrier and the identity endpoint moved here after
-//! P5. The loop is the host's; the carrier, the endpoint and the fixed
-//! authority are Djinn's door.
-
 use std::sync::{Arc, RwLock};
 
 use chirograph::{
@@ -85,8 +70,6 @@ fn carrier_request(id: u64, body: CarrierRequestBody) -> CarrierRequest {
 async fn browser_carrier_delivers_public_identity_cards_and_a_lock() {
     use base64::Engine;
 
-    // A fixed authority: the carrier and endpoint are what is under test
-    // here. The keeper's own lock path is castellan's and djinn's to prove.
     let fixed = crate::door::identity_endpoint::test_support::fixed_snapshot();
     let host = crate::door::identity_endpoint::test_support::FixedIdentity::with_snapshot(fixed);
 

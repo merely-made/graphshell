@@ -1,9 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-import { digest, verifyPack, verifyPart, fetchBytes } from './verify.mjs';
+import { digest, openPack, verifyPart, fetchBytes } from './verify.mjs';
 import { Runtime } from './runtime.mjs';
 
 const $ = id => document.getElementById(id);
@@ -38,8 +33,6 @@ async function apply(result, kind) {
   receipt.refusals.push(...result.refusals);
   receipt.logs.push(...result.logs);
   for (const action of result.actions) {
-    // Check again when lowering, after the guest turn; an emitted action
-    // cannot outlive a revoked local grant or widen the disclosed addresses.
     if (action.name === 'capsule-library-view' && grants.includes('power:capsule-view')) showEntries(action.payload);
     if (action.name === 'open-address' && grants.includes('power:navigate')) await openAddress(action.payload.url);
   }
@@ -93,12 +86,11 @@ async function openAddress(url) {
   const entry = fixture.catalogue.entries.find(e => e.url === url);
   if (!entry) throw new Error('Address outside disclosed catalogue');
   const saved = await stored('capsules', entry.revision);
-  const packBytes = saved ? new Uint8Array(saved.packBytes) : await fetchBytes(`capsules/${entry.revision}.json`);
+  const packBytes = saved ? new Uint8Array(saved.packBytes) : await fetchBytes(`capsules/${entry.revision}.cbor`);
   if (digest(packBytes) !== entry.revision) throw new Error('Capsule pack address mismatch');
-  const pack = JSON.parse(new TextDecoder().decode(packBytes));
-  await verifyPack(pack, entry.author);
+  const pack = await openPack(packBytes, entry.author);
   const bytes = saved ? new Uint8Array(saved.bytes) : await fetchBytes(`capsules/${entry.revision}.gmi`);
-  verifyPart(pack.manifest.parts[0], bytes);
+  verifyPart(pack.parts[0], bytes);
   if (mine !== token) return;
   current = { entry, pack, packBytes }; currentBytes = bytes;
   display(entry, bytes, !!saved);
@@ -112,7 +104,7 @@ $('start').addEventListener('click', guard(async () => {
   grants = [...($('grant-view').checked ? ['power:capsule-view'] : []), ...($('grant-nav').checked ? ['power:navigate'] : [])];
   receipt.review = { confirmed: true, grants: [...grants] };
   runtime = new Runtime();
-  const result = await runtime.call('init', { pack: fixture.app, component_hash: fixture.component_hash,
+  const result = await runtime.call('init', { pack: Uint8Array.from(fixture.app), component_hash: fixture.component_hash,
     entries: fixture.catalogue.entries, grants, bindings_hash: fixture.browser_bindings_hash }, 15000);
   receipt.component_hash = result.value.component_hash;
   receipt.jco = result.value.jco;
@@ -154,9 +146,8 @@ $('retained').addEventListener('click', guard(async () => {
   if (!saved) throw new Error('No retained revision');
   const packBytes = new Uint8Array(saved.packBytes);
   if (digest(packBytes) !== saved.entry.revision) throw new Error('Retained pack address mismatch');
-  const pack = JSON.parse(new TextDecoder().decode(packBytes));
-  await verifyPack(pack, saved.entry.author);
-  const bytes = new Uint8Array(saved.bytes); verifyPart(pack.manifest.parts[0], bytes);
+  const pack = await openPack(packBytes, saved.entry.author);
+  const bytes = new Uint8Array(saved.bytes); verifyPart(pack.parts[0], bytes);
   display(saved.entry, bytes, true); receipt.offline_read_hash = digest(bytes);
   notice('Read your kept revision from local storage.'); diagnostics();
 }));
@@ -179,13 +170,13 @@ await guard(async () => {
   const response = await fetch('fixture.json', { cache: 'no-store' });
   if (!response.ok) throw new Error('Host fixture unavailable');
   fixture = await response.json();
-  await verifyPack(fixture.app);
-  for (const pack of fixture.capsule_packs) await verifyPack(pack);
+  const app = await openPack(Uint8Array.from(fixture.app));
+  for (const pack of fixture.capsule_packs) await openPack(Uint8Array.from(pack));
   receipt.app_signature_verified = true;
   receipt.publisher_exited = fixture.publisher_exited;
   receipt.catalogue = fixture.catalogue;
   await storageStatus();
-  $('signature').textContent = `Verified author ${fixture.app.manifest.author.slice(0, 10)}… · asks for two powers`;
+  $('signature').textContent = `Verified author ${app.author.slice(0, 10)}… · asks for two powers`;
   $('status').textContent = 'Publisher offline · retained by a member';
   $('start').disabled = typeof WebAssembly !== 'object' || typeof Worker !== 'function';
   $('keep-addresses').disabled = false;

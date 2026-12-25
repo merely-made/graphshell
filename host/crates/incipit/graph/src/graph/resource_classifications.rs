@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Complete classification variants, retained origins and exact review edits.
-
 use super::resource_content::{ContentError, RESOURCE_CLASSIFICATIONS};
 use super::{Graph, NodeKey};
 use crate::types::{ClassificationScheme, ClassificationStatus, NodeClassification};
@@ -30,7 +23,7 @@ impl Graph {
         })
     }
 
-    pub(crate) fn add_shown_classifications(
+    pub fn add_shown_classifications(
         &mut self,
         key: NodeKey,
         incoming: Vec<NodeClassification>,

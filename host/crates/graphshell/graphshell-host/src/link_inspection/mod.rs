@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Read-only expansion of a displayed pair into held or observed source records.
-//! Targets use access UUIDs or statement handles, never local edge indexes.
-//! Rule-derived display marks need their own owner adapter; these are held facts.
 use std::collections::BTreeSet;
 
 use kernel::graph::{Graph, RelationKey};
@@ -26,7 +17,6 @@ pub use observations::{
     LinkObservation, ObservationLocator, ObservationSource, ObservedLinkInspection, OccurrenceText,
 };
 
-/// An undirected displayed bundle. Its records retain their own direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkTarget {
     pub first: Uuid,
@@ -45,7 +35,6 @@ impl LinkTarget {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceEndpoint {
     pub id: Uuid,
-    /// Missing held endpoint labels are not filled from an equal address.
     pub address: Option<String>,
 }
 
@@ -59,7 +48,6 @@ pub struct LinkOwner {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeldStatement {
     pub statement_id: String,
-    /// The predicate IRI; what it is reads from the pack (declared-lens D20).
     pub predicate: String,
     pub label: Option<String>,
     pub graph_scope: GraphScope,
@@ -97,10 +85,7 @@ impl From<&SemanticStatement> for HeldStatement {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeldFamily {
-    /// The legacy member's family name as link reading gives it (`Traversal`).
     pub family: String,
-    /// Actual typed sidecar fields; no manufactured assertion identity.
-    /// Semantic data here is only the compatibility grouping summary.
     pub data: Value,
 }
 
@@ -117,11 +102,7 @@ pub struct LinkRecord {
 pub struct LinkInspection {
     pub first: AccessSummary,
     pub second: AccessSummary,
-    /// The graph-only caller cannot identify the owning public source, so that
-    /// limitation is explicit until a host supplies the context.
     pub source: scenograph::link::LinkSource,
-    /// One entry per contributing edge bucket per displayed direction, including parallels.
-    /// Ordinals are presentation only, not reusable source handles.
     pub records: Vec<LinkRecord>,
     pub notes: Vec<String>,
     pub coverage: CoverageNote,
@@ -133,7 +114,6 @@ pub struct StatementInspection {
     pub statement: HeldStatement,
 }
 
-/// One exact assertion in the explicitly requested retained history.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkHistoryEntry {
     pub displayed_from: Uuid,
@@ -142,8 +122,6 @@ pub struct LinkHistoryEntry {
     pub assertion: scenograph::link::LinkAssertion,
 }
 
-/// Retained assertion lifecycle for a displayed pair in the supplied graph
-/// snapshot. This is not a journal-prefix replay or a write capability.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkHistoryInspection {
     pub first: AccessSummary,
@@ -216,8 +194,6 @@ fn kernel_coverage(coverage: scenograph::link::LinkCoverage) -> Result<CoverageN
     Ok(note)
 }
 
-/// Held adjacent accesses only, deterministic and deduplicated by member UUID.
-/// Self-links yield this same access once. Equal URLs are never merged.
 pub fn linked_accesses(graph: &Graph, member: Uuid) -> Result<Vec<AccessSummary>, String> {
     let (key, _) = access_summary(graph, member)?;
     let neighbors: BTreeSet<_> = graph
@@ -241,8 +217,6 @@ pub fn inspect_link(graph: &Graph, target: LinkTarget) -> Result<LinkInspection,
     )
 }
 
-/// Inspect a displayed pair when the owning host can provide verified source
-/// authority and revision context.
 pub fn inspect_link_with_source(
     graph: &Graph,
     target: LinkTarget,
@@ -345,7 +319,6 @@ pub fn inspect_link_with_source(
             });
         }
     }
-    // Stable content ordering preserves duplicate buckets without exposing local indexes.
     records
         .sort_by_cached_key(|record| serde_json::to_string(record).expect("inspection serializes"));
     notes.sort();

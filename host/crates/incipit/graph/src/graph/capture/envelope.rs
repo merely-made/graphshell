@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The kernel's 50-variant enum in the engine's journal envelope (engine
-//! split D242). Its two resource writes become [`ResourceDelta`]s and every
-//! other variant, the shown-resource binding included, rides as the surface
-//! half. The enum itself is unchanged in step 1 of the kernel move.
-
 use mere::model::{JournalDelta, ResourceDelta};
 
 use super::CapturedDelta;

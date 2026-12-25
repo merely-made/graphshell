@@ -1,7 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 impl MereViewState {
@@ -16,8 +12,6 @@ impl MereViewState {
             #[cfg(feature = "front-canvas")]
             MereViewEvent::Inspect { key, reveal } => self.front.inspect(key, reveal),
             MereViewEvent::Hover(key) => {
-                // Hovering an archive node peeks its popover; leaving it, or
-                // hovering anything else, closes a peek (never a pinned one).
                 match key.as_deref().and_then(archive_of_node) {
                     Some(archive) => self.apply(MereViewEvent::ArchivePopover(
                         archive.to_string(),
@@ -50,7 +44,6 @@ impl MereViewState {
             MereViewEvent::ArchivePopover(key, event) => {
                 let mut popover = match self.archive_popover.take() {
                     Some((open, popover)) if open == key => popover,
-                    // A pinned popover stays put while another node is hovered.
                     Some((open, popover))
                         if popover.mode == DetailPopoverMode::Pinned
                             && matches!(event, DetailPopoverEvent::Hover(_)) =>
@@ -86,10 +79,6 @@ impl MereViewState {
         }
     }
 
-    /// Apply `event`, then lay the view out again for `model` in a tile of
-    /// `width` by `height`: the one call a host makes per event, since
-    /// opening or closing a tier card changes the area the graph is laid out
-    /// in. Laying out again is free when nothing it reads changed.
     pub fn apply_and_lay_out(
         &mut self,
         event: MereViewEvent,
@@ -101,18 +90,13 @@ impl MereViewState {
         self.lay_out(model, width, height);
     }
 
-    /// Lay the model's graph out for a tile of `width` by `height`, unless its
-    /// nodes, its relations, the layout and the size are the ones last laid
-    /// out. Call it before rendering whenever any of them may have changed.
     pub fn lay_out(&mut self, model: &MereViewModel, width: u32, height: u32) {
-        // A refresh removes vanished archive selections before a later Compose.
         self.selected_archives.retain(|key| {
             model
                 .archive
                 .as_ref()
                 .is_some_and(|archive| archive.entries.iter().any(|entry| &entry.key == key))
         });
-        // A card or popover whose session, shelf or archive is gone closes.
         if let Some(card) = self.expanded
             && !card_listed(model, card)
         {
@@ -126,7 +110,6 @@ impl MereViewState {
         {
             self.archive_popover = None;
         }
-        // A draft whose conflict is gone, or whose merge is, goes with it.
         self.merge_drafts.retain(|key, _| {
             model
                 .merge
@@ -134,7 +117,6 @@ impl MereViewState {
                 .is_some_and(|merge| merge.conflicts.iter().any(|conflict| &conflict.key == key))
         });
         if model.hide_graph {
-            // The host's editing surface owns the geometry in panel mode.
             return;
         }
         let size = catalog_area(model, self.canvas_only, self.expanded, width, height);
@@ -163,8 +145,6 @@ impl MereViewState {
         };
     }
 
-    /// Where the last layout put the node with `key`, normalized to `0..=1`
-    /// within the graph's own area (below the tier, when there is one).
     pub fn position(&self, key: &str) -> Option<(f32, f32)> {
         self.laid.positions.get(key).copied()
     }

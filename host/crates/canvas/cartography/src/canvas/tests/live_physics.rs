@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Exercise the inline physics backend through the same frame and pointer
-//! methods the browser uses. These are behavior checks, not timing receipts.
-
 use super::*;
 
 fn pair() -> (Canvas, Vec<NodeKey>) {
@@ -15,7 +6,7 @@ fn pair() -> (Canvas, Vec<NodeKey>) {
         graph.add_node(url.to_string(), PortablePoint::new(0.0, 0.0));
     }
     let mut canvas = Canvas::with_graph(graph);
-    assert!(matches!(canvas.physics, Physics::Inline(_)));
+    assert!(matches!(*canvas.physics, Physics::Inline(_)));
     canvas.resize(800, 600);
     let keys: Vec<_> = canvas.graph().nodes().map(|(key, _)| key).collect();
     canvas.set_layout_strategy(Some("test.live".to_string()));
@@ -157,7 +148,6 @@ fn frames(canvas: &mut Canvas, keys: &[NodeKey], count: usize) {
 #[test]
 fn inline_play_pause_resume_changes_then_holds_then_changes_positions() {
     let (mut canvas, keys) = pair();
-    // Exercise the no-arrangement half of the global pause control too.
     canvas.set_layout_strategy(None);
     let before = positions(&canvas, &keys);
     frames(&mut canvas, &keys, 24);
@@ -226,8 +216,6 @@ fn arrangement_pause_freezes_motion_and_restore_is_explicit() {
     );
     assert_eq!(canvas.strategy_positions, slots);
 
-    // Restoration must seed the solver too, not just cover stale bodies with
-    // an overlay: the first step after play begins beside the restored slots.
     canvas.set_physics_paused(false);
     frames(&mut canvas, &keys, 1);
     for ((start, frozen), current) in original.iter().zip(&relaxed).zip(positions(&canvas, &keys)) {

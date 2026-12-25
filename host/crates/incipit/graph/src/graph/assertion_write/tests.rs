@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::graph::{
     Author, PredicateDeclarations, predicate_declarations::PREDICATE_DECLARATIONS_FACET,
@@ -167,7 +161,6 @@ fn conflict_blocks_new_writes_atomically_with_existing_and_unaffected_controls()
             .is_ok()
     );
     assert!(graph.retract_assertion(&held.statement_id));
-    // The conflict's full origin records survive every assertion operation.
     let carried: PredicateDeclarations = graph.predicate_declarations(predicate).unwrap().unwrap();
     assert_eq!(carried.variants, declarations.variants);
 }
@@ -228,8 +221,6 @@ fn held_pair_lookup_reads_only_the_pair_in_scan_order() {
         .try_assert_semantic_statement(a, c, spec(predicate, "urn:author:first"))
         .unwrap();
     assert_ne!(first, other);
-    // A parallel row carrying the same handle: the later edge by index wins,
-    // as it did when every Resource relation was scanned in index order.
     let RelationKey::Resource(first_raw) = first else {
         panic!("resource stratum")
     };

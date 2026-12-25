@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Between `surface-api`'s settings types and the generated ones.
-
 use surface_api::settings::{
     CommittedSettingsWrite, RevisionedSettingSpec, RevisionedSettingsSnapshot,
     RevisionedSettingsWriteRequest, RevisionedWriteOutcome, SettingControl, SettingMovement,
@@ -359,9 +351,6 @@ pub fn wire_outcome(o: &RevisionedWriteOutcome) -> w::WriteOutcome {
     }
 }
 
-/// The owner's outcome for a wire one. The owner contract has no refusal
-/// for authority, so `denied` becomes `Unavailable` with a `denied:` message,
-/// which claims no change.
 pub fn native_outcome(o: w::WriteOutcome) -> RevisionedWriteOutcome {
     match o {
         w::WriteOutcome::Committed(c) => {

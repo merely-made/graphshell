@@ -31,9 +31,6 @@ fn viewer() -> InMemoryProvider {
     InMemoryProvider::from_seed([4; 32])
 }
 
-/// The smallest endpoint satisfying the dispatcher's bounds. It never has
-/// to answer: every test here is about the session plane, which is the
-/// half `dispatch_common` declines.
 struct StubEndpoint;
 
 #[derive(Debug)]
@@ -187,8 +184,6 @@ fn intent_request(id: u64) -> Vec<u8> {
     )
 }
 
-/// Drive the loop against `script` under `clock`, returning what the peer
-/// read back and how the loop ended.
 async fn run_with(
     script: &[u8],
     ledger: RevocationLedger,
@@ -226,8 +221,6 @@ async fn run(script: &[u8], ledger: RevocationLedger) -> (Vec<CarrierResponse>, 
     run_with(script, ledger, || NOW_MS).await
 }
 
-/// The inverse of stdio's refusal, and the reason this carrier exists: the
-/// handshake proved the peer before a byte of this reached us.
 #[tokio::test]
 async fn open_is_answered_because_this_carrier_authenticated_its_peer() {
     let script = [open_request(1), request(2, CarrierRequestBody::Close)].concat();
@@ -266,7 +259,6 @@ async fn close_is_terminal_and_nothing_after_it_is_served() {
     assert_eq!(summary.end, SessionEnd::Closed);
 }
 
-/// Where G5e's rules stop being unit tests and start governing traffic.
 #[tokio::test]
 async fn a_revoked_grant_buys_no_further_requests() {
     let (responses, summary) = run(&open_request(6), revoked()).await;
@@ -282,8 +274,6 @@ async fn a_revoked_grant_buys_no_further_requests() {
     assert_eq!(summary.end, SessionEnd::Lapsed(Lapse::Revoked));
 }
 
-/// G5 names the application verb explicitly. Keep a literal invocation at
-/// the gate so a future request-loop rewrite cannot prove only `Open`.
 #[tokio::test]
 async fn a_revoked_grant_refuses_a_literal_intent_before_dispatch() {
     let (responses, summary) = run(&intent_request(7), revoked()).await;
@@ -299,8 +289,6 @@ async fn a_revoked_grant_refuses_a_literal_intent_before_dispatch() {
     assert_eq!(summary.end, SessionEnd::Lapsed(Lapse::Revoked));
 }
 
-/// The check is per request, not per connection: a session that outlives
-/// its grant stops at the next thing it asks for.
 #[tokio::test]
 async fn expiry_mid_session_stops_the_next_request() {
     let script = [open_request(7), open_request(8)].concat();
@@ -326,4 +314,20 @@ async fn expiry_mid_session_stops_the_next_request() {
         summary.end,
         SessionEnd::Lapsed(Lapse::Expired { at_ms: EXPIRY_MS })
     );
+}
+
+#[tokio::test]
+async fn a_request_that_declares_too_much_ends_the_session() {
+    let (mut peer, server) = tokio::io::duplex(1024);
+    let declared = LARGEST_REQUEST as u64 + 1;
+    let head = [&[0x5b_u8][..], &declared.to_be_bytes()].concat();
+    peer.write_all(&head).await.unwrap();
+    let mut session = admitted(server);
+    let mut resume = |_: &mut StubEndpoint, _: ResumeRequest| Err("no resume".to_string());
+    let (authority, ledger) = (authority(), RwLock::new(RevocationLedger::default()));
+    let mut endpoint = StubEndpoint;
+    let served =
+        serve_admitted_session(&mut session, &authority, &ledger, &mut endpoint, &mut resume, || NOW_MS);
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(5), served).await;
+    assert!(ended.expect("the session ends at once").is_err());
 }

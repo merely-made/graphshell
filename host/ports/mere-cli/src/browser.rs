@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A browser reader, through graphshell-host's WebRTC door (graphshell:mere-cli
-//! D11, D18 to D20). The invite is the door's bearer fragment, granting the
-//! one query by its digest; signaling is graphshell-host's, with `/query`
-//! added so the page can fetch the text it must send. The reader opens
-//! Turnstone's `query.html` with the signaling address and the fragment.
-
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -31,25 +19,18 @@ use crate::carriers::{now_ms, profile};
 use crate::files::write_new;
 use crate::identity::{Identity, TERMS};
 
-/// How long one admitted browser session's grant lasts before it must rejoin.
 const SESSION_TTL_MS: u64 = 60 * 60 * 1000;
 
-/// C4's placeholder release, until Turnstone's web app publishes releases
-/// (D19). A claim the host signs, never a grant of executable trust.
 const RELEASE: ReleaseRefV1 = ReleaseRefV1 {
     manifest_blake3: [0x5a; 32],
     publisher_key_id: [0x6b; 32],
 };
 
-/// What the owner hands a browser reader.
 #[derive(Serialize)]
 struct BrowserInvite {
     version: u16,
-    /// Where the page posts its offer and fetches `/query`.
     signal: String,
-    /// The door's invite fragment.
     fragment: String,
-    /// What to append to the query page's address so it opens filled in.
     page: String,
 }
 
@@ -63,12 +44,8 @@ pub struct Browser {
     pub invite: PathBuf,
 }
 
-/// Issue a door invite for the one query, write it, and serve signaling and
-/// admitted browsers until the process stops.
 pub async fn serve(browser: Browser, identity: Identity, host: ResidentProjectionHost) -> Result<()> {
     let root = identity.master_public_key().to_bytes();
-    // The door takes a sized provider: the shared identity is one, and it
-    // forwards signing to custody, where the key stays (persona document D92).
     let provider = Arc::new(identity);
     let issue = issue_invite(
         provider.as_ref(),

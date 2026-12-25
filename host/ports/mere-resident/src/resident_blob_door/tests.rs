@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use graphshell_door::blob_door::{hex, hex32};
 use graphshell_host::lifecycle::AdmittedEndpointContext;
 
@@ -16,9 +10,6 @@ async fn custody(root: &std::path::Path) -> ResidentBlobCustody {
     custody_with_store(root, None).await
 }
 
-/// A custody over `root`, its blob store at `store` when given. A second
-/// custody on one root models a restart without waiting on the first store's
-/// file lock: the scope-owner record, which is what a restart keeps, is shared.
 async fn custody_with_store(
     root: &std::path::Path,
     store: Option<std::path::PathBuf>,
@@ -35,8 +26,6 @@ async fn custody_with_store(
     .unwrap()
 }
 
-/// The endpoint the catalog's factory builds for an admitted `app`: the same
-/// refusals (revoked), through the catalog's own selection.
 fn open(door: &BlobDoor, app: &str) -> Result<Box<dyn ResidentEndpoint>, String> {
     let mut catalog = ResidentEndpointCatalog::new();
     door.register(&mut catalog).unwrap();
@@ -74,7 +63,6 @@ fn invoke(
         intent: BLOB_CALL_INTENT.into(),
         payload: BlobRequest { call, op }.encode().unwrap(),
     }).map_err(|failure| failure.message)?;
-    // Read the outcome the way a client does: from the snapshot's ledger.
     let snapshot = endpoint.snapshot(BlobEndpoint::request()).map_err(|failure| failure.message)?;
     let offer = snapshot.presentation.offers.values().flatten().next().unwrap();
     let card: PortableCardV1 = serde_json::from_slice(
@@ -165,13 +153,11 @@ async fn a_blob_is_put_leased_listed_and_read_back_in_chunks() {
     let mut endpoint = open(&door, "knot-editor").unwrap();
     assert_eq!(bind(&mut *endpoint, SCOPE, 1).unwrap(), BlobOutcome::Count { count: 0 });
 
-    // Three parts, so the upload path crosses its part limit.
     let bytes: Vec<u8> = (0..(MAX_PART_BYTES * 2 + 123)).map(|n| (n % 251) as u8).collect();
     let outcome = put(&mut *endpoint, 10, "knot.evidence", b"artifact-1", &bytes).unwrap();
     let hash = *blake3::hash(&bytes).as_bytes();
     assert_eq!(outcome, BlobOutcome::Hash { hash: hex32(&hash) });
 
-    // The lease is the in-process lease: same tag, readable from the store.
     let lease = BlobLease::new(BlobScope::new(SCOPE), "knot.evidence", b"artifact-1").unwrap();
     assert_eq!(
         door.custody.blobs().lease_hash(&lease).await.unwrap(),
@@ -193,7 +179,6 @@ async fn a_blob_is_put_leased_listed_and_read_back_in_chunks() {
         }
     );
 
-    // Read it back through the carrier's chunks, each frame verifying itself.
     let mut got = Vec::new();
     loop {
         let chunk = endpoint
@@ -213,8 +198,6 @@ async fn a_blob_is_put_leased_listed_and_read_back_in_chunks() {
     }
     assert_eq!(got, bytes);
 
-    // Releasing the lease stops the reads: the hash is no longer this
-    // application's to fetch.
     assert_eq!(
         invoke(
             &mut *endpoint,
@@ -249,7 +232,6 @@ async fn a_scope_belongs_to_its_first_binder_and_the_record_survives_a_restart()
     bind(&mut *knot, SCOPE, 1).unwrap();
     let refused = bind(&mut *other, SCOPE, 1).unwrap_err();
     assert!(refused.contains("knot-editor"), "{refused}");
-    // Other calls on a scope the application never bound are refused too.
     let unbound = invoke(
         &mut *other,
         2,
@@ -262,8 +244,6 @@ async fn a_scope_belongs_to_its_first_binder_and_the_record_survives_a_restart()
     assert!(unbound.contains("knot-editor"), "{unbound}");
     drop((knot, other, door));
 
-    // A new resident process: the record is on disk, so the application that
-    // connects first after a restart does not inherit the scope.
     let restarted =
         BlobDoor::new(custody_with_store(temp.path(), Some(temp.path().join("second-store"))).await);
     let mut other = open(&restarted, "other-app").unwrap();
@@ -272,8 +252,6 @@ async fn a_scope_belongs_to_its_first_binder_and_the_record_survives_a_restart()
     assert_eq!(bind(&mut *knot, SCOPE, 1).unwrap(), BlobOutcome::Count { count: 0 });
 }
 
-/// A call is canonical CBOR only (D228): the same request as JSON is refused
-/// before it runs, and the CBOR one, sent next, is accepted.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_call_is_read_only_as_canonical_cbor() {
     let temp = tempfile::tempdir().unwrap();
@@ -304,8 +282,6 @@ async fn the_residents_own_scope_is_never_an_applications() {
     let door = BlobDoor::new(custody(temp.path()).await);
     let mut app = open(&door, "knot-editor").unwrap();
     bind(&mut *app, SCOPE, 1).unwrap();
-    // The resident takes the scope for an in-process lane: the application's
-    // claim is gone and its calls are refused.
     door.custody.reserve_scope(BlobScope::new(SCOPE)).unwrap();
     let refused = bind(&mut *app, SCOPE, 2).unwrap_err();
     assert!(refused.contains("resident"), "{refused}");
@@ -320,7 +296,6 @@ async fn serving_authority_is_the_in_process_authorizers_and_needs_a_lease() {
     bind(&mut *app, SCOPE, 1).unwrap();
     let hash = *blake3::hash(b"evidence").as_bytes();
 
-    // No lease, no serving.
     let refused = invoke(
         &mut *app,
         2,
@@ -357,7 +332,6 @@ async fn serving_authority_is_the_in_process_authorizers_and_needs_a_lease() {
         .unwrap(),
         BlobOutcome::Bool { value: true }
     );
-    // The same decision the transport's blob server asks of the shared authorizer.
     assert!(door
         .custody
         .authorizer()
@@ -375,7 +349,6 @@ async fn serving_authority_is_the_in_process_authorizers_and_needs_a_lease() {
         .unwrap(),
         BlobOutcome::Bool { value: true }
     );
-    // Replacing readers with the same set is a no-op, as in process.
     assert_eq!(
         invoke(
             &mut *app,
@@ -420,13 +393,11 @@ async fn a_bad_upload_never_reaches_the_store() {
         hash: hex32(&hash),
     };
 
-    // A hash that does not match the bytes.
     invoke(&mut *app, 2, declare(3, [0; 32])).unwrap();
     invoke(&mut *app, 3, BlobOp::PutPart { offset: 0, bytes: b"abc".to_vec() }).unwrap();
     let mismatch = invoke(&mut *app, 4, BlobOp::PutCommit).unwrap_err();
     assert!(mismatch.contains("declared hash"), "{mismatch}");
 
-    // A part out of order, then past the declared length.
     invoke(&mut *app, 5, declare(3, *blake3::hash(b"abc").as_bytes())).unwrap();
     let out_of_order =
         invoke(&mut *app, 6, BlobOp::PutPart { offset: 1, bytes: b"bc".to_vec() }).unwrap_err();
@@ -434,7 +405,6 @@ async fn a_bad_upload_never_reaches_the_store() {
     let past = invoke(&mut *app, 7, BlobOp::PutPart { offset: 0, bytes: b"abcd".to_vec() }).unwrap_err();
     assert!(past.contains("past"), "{past}");
 
-    // A second declaration while one is staged, a namespace the store rejects.
     assert!(invoke(&mut *app, 8, declare(3, [0; 32])).unwrap_err().contains("already staged"));
     invoke(&mut *app, 9, BlobOp::PutAbort).unwrap();
     let bad_namespace = invoke(
@@ -503,7 +473,6 @@ async fn legacy_migration_behaves_as_the_in_process_call_does() {
             blobs: 0
         }
     );
-    // The door's narrowings: a legacy namespace, an absolute path.
     assert!(invoke(&mut *app, 5, migrate("knot.evidence", source)).is_err());
     assert!(invoke(&mut *app, 6, migrate("legacy.knot", "relative/old.blobs".into())).is_err());
 }
@@ -528,15 +497,12 @@ async fn revocation_cuts_a_live_session_and_keeps_every_lease() {
     assert!(app.snapshot(BlobEndpoint::request()).is_err());
     assert!(invoke(&mut *app, 22, BlobOp::PutAbort).is_err());
     assert!(open(&door, "knot-editor").is_err(), "the route refuses to open again");
-    // Serving stopped; nothing was deleted.
     assert!(!door.custody.authorizer().allows(scope, &peer, BlobHash::from_bytes(hash)));
     assert!(door.custody.authorizer().readers(scope).is_empty());
     assert_eq!(door.custody.blobs().leased_hashes(scope).await.unwrap().len(), 1);
     assert_eq!(door.custody.scope_owner(scope).as_deref(), Some("knot-editor"));
-    // Other applications are untouched.
     assert!(open(&door, "other-app").is_ok());
 
-    // Restored, the application re-binds and finds its lease, as after a restart.
     door.restore("knot-editor");
     let mut again = open(&door, "knot-editor").unwrap();
     assert_eq!(bind(&mut *again, SCOPE, 1).unwrap(), BlobOutcome::Count { count: 1 });

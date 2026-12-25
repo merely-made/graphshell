@@ -1,21 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The djinn test harness against the real binary (harness plan H1 to H3):
-//! the guard refuses before spawning (C1, C4), one resident is ready by its
-//! pipes and status route, killed, stopped gracefully and restarted on the
-//! same roots, a killed test process leaves no resident (C3), and a canary
-//! catches a deliberately unguarded root (C4).
-//!
-//! The live tests are ignored by default; they run real residents:
-//!
-//! ```text
-//! DJINN_RECEIPTS_ROOT=C:\t\receipts cargo test -p djinn --test harness -- --ignored --nocapture
-//! ```
-
 mod resident_harness;
 
 use std::io::{BufRead, BufReader};
@@ -30,7 +12,6 @@ use serde_json::json;
 const PASSPHRASE: &str = "djinn-harness-receipt";
 const ROLE: &str = "DJINN_HARNESS_ROLE";
 
-/// The refusals, recorded as controls: every one must fail before a spawn.
 #[test]
 fn the_guard_refuses_every_wall_crossing_before_spawning() {
     if std::env::var_os(ROLE).is_some() {
@@ -92,8 +73,6 @@ fn the_guard_refuses_every_wall_crossing_before_spawning() {
     run.finish();
 }
 
-/// H1: ready without logs, a kill, a graceful stop and restarts, all on the
-/// same roots; H3: the record verifies.
 #[test]
 #[ignore = "runs a real djinn resident"]
 fn one_resident_is_killed_stopped_and_restarted_on_the_same_roots() {
@@ -134,8 +113,6 @@ fn one_resident_is_killed_stopped_and_restarted_on_the_same_roots() {
     );
     let node = first.sync.clone().expect("sync is configured").node_id;
     let events: Vec<String> = r.events().into_iter().map(|e| e.event).collect();
-    // A passphrase vault starts locked and, on fresh roots, is created from
-    // the handed-over passphrase before any door listens (rulings 63 to 65).
     let expected = ["started", "waiting-for-unlock", "vault-created", "listening", "ready"];
     run.require(
         "the event file runs started, waiting-for-unlock, vault-created, listening, ready",
@@ -145,7 +122,6 @@ fn one_resident_is_killed_stopped_and_restarted_on_the_same_roots() {
         events == expected,
     );
 
-    // The crash case: no stopped event, and the same roots start again.
     r.kill();
     let killed: Vec<String> = r.events().into_iter().map(|e| e.event).collect();
     run.require(
@@ -192,8 +168,6 @@ fn one_resident_is_killed_stopped_and_restarted_on_the_same_roots() {
             json!({ "start": start, "took_ms": took.as_millis() as u64 }),
         );
     }
-    // The same stop with personal sync off, so the shutdown's own outcome is
-    // seen apart from sync's (the testkit records "shut down cleanly").
     let mut quiet = resident(&run, "nosync", "nosync", PASSPHRASE);
     quiet.start(&[]).unwrap();
     quiet.wait_ready(READY);
@@ -207,8 +181,6 @@ fn one_resident_is_killed_stopped_and_restarted_on_the_same_roots() {
     println!("RECEIPT verified {} evidence files", checked.checked);
 }
 
-/// A ready event is a usable boundary: the resident must already accept a
-/// connection on each endpoint, with no endpoint-existence retry in between.
 #[test]
 #[cfg(unix)]
 #[ignore = "runs a real djinn resident"]
@@ -243,9 +215,6 @@ fn ready_follows_listener_binding_and_each_door_accepts_immediately() {
     run.finish();
 }
 
-/// Ready does not mean every service opened (long-runs D59): a fresh vault
-/// holds no persona, so a resident with the reservoir on is ready without it,
-/// and `--resident-status` says which. Off by setting, it is not configured.
 #[test]
 #[ignore = "runs a real djinn resident"]
 fn a_ready_resident_reports_the_services_that_did_not_open() {
@@ -256,7 +225,6 @@ fn a_ready_resident_reports_the_services_that_did_not_open() {
     for (name, off, reservoir) in [("on", false, "unavailable"), ("off", true, "off")] {
         let mut r = resident(&run, name, name, PASSPHRASE);
         if off {
-            // Sync stays off, so nothing here listens on the network.
             let path = mere_resident::settings::settings_path(
                 &r.app_dir(),
                 &personae::ProfileId(name.into()),
@@ -289,9 +257,6 @@ fn a_ready_resident_reports_the_services_that_did_not_open() {
     run.finish();
 }
 
-/// The app door binds first. A regular file at the browser endpoint forces a
-/// deterministic second-listener bind failure, which must not report either
-/// listening or ready.
 #[test]
 #[cfg(unix)]
 #[ignore = "runs a real djinn resident"]
@@ -299,8 +264,6 @@ fn browser_listener_bind_failure_never_reports_listening_or_ready() {
     assert_bind_failure_never_reports_readiness("browser");
 }
 
-/// The first application-door bind can fail too; startup must not publish a
-/// listening or ready event after this earlier failure.
 #[test]
 #[cfg(unix)]
 #[ignore = "runs a real djinn resident"]
@@ -362,14 +325,10 @@ fn assert_bind_failure_never_reports_readiness(door: &str) {
         r.status().is_none(),
         "a failed resident has no status route"
     );
-    drop(r); // Reap the stopped child before checking the run's process walls.
+    drop(r);
     run.finish();
 }
 
-/// F1: with personal sync on, a graceful stop cancels and joins every task
-/// that borrows the blob store or the published-site route, and exits 0. The
-/// control leaves one holder outside the task scope, and the shutdown's
-/// borrower check refuses it.
 #[test]
 #[ignore = "runs a real djinn resident"]
 fn a_graceful_stop_with_sync_on_exits_cleanly_and_a_left_holder_fails_it() {
@@ -402,8 +361,6 @@ fn a_graceful_stop_with_sync_on_exits_cleanly_and_a_left_holder_fails_it() {
     run.finish();
 }
 
-/// C3 with a real resident: the test process that holds the run is killed
-/// mid-run, and the resident it spawned goes with it.
 #[test]
 #[ignore = "runs a real djinn resident"]
 fn killing_the_test_process_leaves_no_resident() {
@@ -477,9 +434,6 @@ fn killing_the_test_process_leaves_no_resident() {
     run.finish();
 }
 
-/// C4's instrument with a real resident: `LOCALAPPDATA` aimed at a decoy and
-/// exempted from the guard, and the decoy's canary catches what djinn wrote.
-/// The real roots' canaries are checked by every other run's closing walls.
 #[test]
 #[ignore = "runs a real djinn resident"]
 fn a_canary_catches_a_deliberately_unguarded_root() {

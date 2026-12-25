@@ -1,5 +1,3 @@
-// A graph view of a session is a projection of the session's own graph.
-
 use super::*;
 use kernel::geometry::PortablePoint;
 use kernel::graph::apply::{add_node, assert_relation};
@@ -9,8 +7,6 @@ fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
-/// Three nodes, A linked to B, and a saved scene on container 99 that puts
-/// A at the origin, B to its right and C below it.
 fn session_graph() -> Graph {
     let mut graph = Graph::new();
     let mut keys = Vec::new();
@@ -91,13 +87,10 @@ fn the_front_canvas_opens_the_sessions_graph_on_its_saved_scene() {
     };
     let saved = Host::new(model(SAVED_SCENE_LAYOUT), 800, 600);
     let at = positions(&saved);
-    // The saved geometry, as it was saved: B right of A on A's row, C below A.
     assert!(at[1].0 > at[0].0 + 1.0, "{at:?}");
     assert!((at[1].1 - at[0].1).abs() < 1.0, "{at:?}");
     assert!(at[2].1 > at[0].1 + 1.0 && (at[2].0 - at[0].0).abs() < 1.0, "{at:?}");
-    // Physics is off by default: a second reading is the same.
     assert_eq!(positions(&saved), at);
-    // Another arrangement places the same graph its own way.
     let spiral = Host::new(model("phyllotaxis.default"), 800, 600);
     assert_ne!(positions(&spiral), at);
 }

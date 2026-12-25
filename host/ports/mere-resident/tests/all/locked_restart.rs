@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A lock persists across a restart (vault lock rulings 5, 76, 80): an
-//! OS-rooted vault opens unattended until `djinn --lock` locks it; killed and
-//! started again, the resident waits for a user act before anything else,
-//! here the passphrase the harness hands over, and the marker clears.
-
 #![cfg(windows)]
 
 #[path = "../resident_harness/mod.rs"]
@@ -35,8 +24,6 @@ fn a_lock_persists_across_a_restart_and_waits_for_a_user_act() {
     );
     let mut r = resident(&run, "restart", "restart", PASSPHRASE);
 
-    // An OS-rooted vault in the resident's own root, with a passphrase
-    // enrolled so a lock is allowed (rulings 27, 39).
     let vault = r.vault_dir();
     {
         let storage = SealedProfileStorage::open_auto_os(&vault).unwrap().unwrap();
@@ -77,7 +64,6 @@ fn a_lock_persists_across_a_restart_and_waits_for_a_user_act() {
             && castellan::custody::lock_persisted(&vault),
     );
 
-    // A crash, not a stop: the launcher would start it again.
     r.kill();
     r.start(&[]).unwrap();
     let again = r.wait_ready(READY);

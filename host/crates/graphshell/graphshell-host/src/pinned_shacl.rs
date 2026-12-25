@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A native host's validation and evidence read at one kept-source revision.
-
 use crate::{GraphSession, PinnedView};
 use std::sync::Arc;
 
@@ -24,7 +16,6 @@ use pandect::SessionError;
 
 pub use pandect::GraphRevision as ValidationRevision;
 
-/// A report and its block evidence, read together at one pinned revision.
 pub struct PinnedValidation {
     pin: PinnedView,
     revision: ValidationRevision,
@@ -35,15 +26,6 @@ pub struct PinnedValidation {
 }
 
 impl PinnedValidation {
-    /// Run caller-supplied shapes against just the named kept capture.
-    ///
-    /// The capture facet provides its own RDF dataset and block provenance.
-    /// Both come from the pinned graph, which this report holds.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the capture is absent, its claims cannot be read,
-    /// or the shapes cannot be evaluated.
     pub fn validate(
         pin: PinnedView,
         source: &NamedNode,
@@ -69,13 +51,6 @@ impl PinnedValidation {
         })
     }
 
-    /// Validate one pinned capture with a selected rule set. Explicit schema
-    /// captures supply RDF Schema declarations, preserving their own graph
-    /// names in proof premises.
-    ///
-    /// # Errors
-    /// Returns an error on missing captures, ambiguous schema scope, or a
-    /// refused derivation or SHACL report.
     pub fn validate_with_rules(
         pin: PinnedView,
         source: &NamedNode,
@@ -134,7 +109,6 @@ impl PinnedValidation {
             .map(|(dataset, key)| (dataset.as_ref(), *key))
     }
 
-    /// Whether the finding first appears in the combined read.
     pub fn finding_depends_on_inference(&self, finding: &mere_shacl::Finding) -> bool {
         self.inferred.is_some() && !self.asserted_findings.contains(finding)
     }
@@ -167,13 +141,6 @@ fn is_schema(quad: &Quad) -> bool {
             [rdf::PROPERTY, rdfs::CLASS, rdfs::DATATYPE, rdfs::CONTAINER_MEMBERSHIP_PROPERTY].contains(&class.as_ref())))
 }
 
-/// Check a displayed report against the owner's current session immediately
-/// before activating its evidence. A stale report can still be displayed.
-///
-/// # Errors
-///
-/// Returns an error if the session's live revision cannot be read, or
-/// `PinnedValidationError::Stale` if it differs from the displayed revision.
 pub fn require_current_revision<B: Backend>(
     displayed: &ValidationRevision,
     session: &GraphSession<B>,

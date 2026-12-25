@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The projection session over the WIT calls, end to end: the call script
-//! through `WitCarrier` to `WitServer` over OS pipes and over ipc-channel,
-//! once with the provider's end passed over a channel first, as N1 hands it
-//! over (D19). Every transcript is the same, and a channel's end closes the
-//! sessions it opened.
 #![cfg(all(feature = "wit-testkit", any(unix, windows)))]
 
 use chirograph::{
@@ -30,7 +19,6 @@ fn server() -> Server {
     )
 }
 
-/// Run the script over one channel; return its transcript and the server.
 fn over(client: impl Transport, end: impl Serve + Send + 'static) -> (Transcript, Server) {
     let provider = std::thread::spawn(move || {
         let mut s = server();
@@ -52,7 +40,6 @@ fn pipes() -> (Transcript, Server) {
 fn the_script_runs_over_pipes() {
     let (transcript, served) = pipes();
     assert_outcomes(&transcript);
-    // Close dropped the session: the gate heard it once.
     assert_eq!(served.gate.closed.len(), 1);
     assert_eq!(served.open_sessions(), 0);
 }
@@ -73,7 +60,6 @@ fn ipc_and_a_passed_end_match_pipes() {
     assert_eq!(over(client, rx.recv().unwrap()).0, reference);
 }
 
-/// D19: a consumer that goes away without closing leaves no session open.
 #[test]
 fn a_channel_end_closes_its_sessions() {
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();
@@ -88,7 +74,6 @@ fn a_channel_end_closes_its_sessions() {
             version: ProtocolVersion::V1,
             capabilities: CapabilityProfile::new([PresentationCapability::PortableCard]),
         }));
-        // A carrier holds one session; the second Open is refused locally.
         let _ = carrier.request(open);
     }
     drop(carrier);
@@ -97,8 +82,6 @@ fn a_channel_end_closes_its_sessions() {
     assert_eq!(served.gate.closed.len(), 1);
 }
 
-/// D19: a call in flight when the provider goes reaches the consumer as a
-/// disconnect.
 #[test]
 fn a_provider_that_goes_is_a_disconnect() {
     let (client, end) = script_wire::pipe::pair(MAX_FRAME).unwrap();

@@ -1,7 +1,3 @@
-//! The single-process integration tests as one harness (long-runs D28): one
-//! test executable instead of one per file. Files that launch their own
-//! executable as a child stay in `tests/` as their own targets.
-
 mod app_projection_offers;
 mod application_consent;
 mod authority_guest;
@@ -24,6 +20,7 @@ mod inference_automatic;
 mod inference_gpu_reclaim;
 mod inference_route;
 mod keeper_endpoint;
+mod kept_log;
 mod locked_restart;
 mod mdns_first_contact_two_instance;
 mod native_confirmation_windows;
@@ -32,5 +29,10 @@ mod pre_p4_policy_file;
 mod profile_mismatch_view;
 mod published_site;
 mod resident_tasks;
+mod release_holder;
+#[cfg(feature = "tor")]
+mod release_onion;
+mod release_publish;
+mod release_web;
 mod residue_verdict_classifier;
 mod vault_lock_doors;

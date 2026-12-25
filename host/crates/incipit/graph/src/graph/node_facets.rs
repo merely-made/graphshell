@@ -1,21 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Typed projections over the graph's atomic per-node facet store.
-//!
-//! The store remains JSON-shaped and unknown-forward at its boundary. These
-//! helpers give kernel consumers concrete types without putting optional
-//! metadata columns back on [`Node`](super::Node).
-
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use super::snapshot::ResourceSnapshotError;
 use super::{Graph, NodeKey};
-use crate::types::{NodeClassification, NodeProperty, NodeTagPresentationState};
 
 pub const ARRANGEMENT_PIN: &str = "arrangement.pin";
 pub const ARRANGEMENT_FRAME_LAYOUT: &str = "arrangement.frame-layout";
@@ -27,9 +14,41 @@ pub const PROVENANCE_DERIVATIONS: &str = "provenance.derivations";
 pub const SEMANTIC_CLASSIFICATIONS: &str = "semantic.classifications";
 pub const SEMANTIC_PROPERTIES: &str = "semantic.properties";
 
+const DESCRIBING: [&str; 3] = [
+    PRESENTATION_TAGS,
+    SEMANTIC_CLASSIFICATIONS,
+    SEMANTIC_PROPERTIES,
+];
+
 pub type NodeFacetStore = periplus::FacetStore<Uuid>;
 
-/// The durable visit clocks formerly stored as two columns on `Node`.
+#[derive(Default)]
+struct FacetEdits {
+    visited: Vec<Uuid>,
+    described: Vec<Uuid>,
+    restate_properties: bool,
+}
+
+impl FacetEdits {
+    fn between(held: &NodeFacetStore, next: &NodeFacetStore) -> Self {
+        let visits = periplus::FacetId::new(VISIT_HISTORY);
+        let properties = periplus::FacetId::new(SEMANTIC_PROPERTIES);
+        let describing = DESCRIBING.map(periplus::FacetId::new);
+        let mut edits = Self::default();
+        for id in held.unshared_nodes(next) {
+            let differs = |facet| held.get(id, facet) != next.get(id, facet);
+            if differs(&visits) {
+                edits.visited.push(*id);
+            }
+            if describing.iter().any(differs) {
+                edits.described.push(*id);
+            }
+            edits.restate_properties |= differs(&properties);
+        }
+        edits
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct VisitHistoryFacet {
     #[serde(default)]
@@ -39,49 +58,44 @@ pub struct VisitHistoryFacet {
 }
 
 impl Graph {
-    /// The graph's single live atomic-facet authority.
     pub fn facets(&self) -> &NodeFacetStore {
         &self.facets
     }
 
-    /// Raw mutable access to the store, for kernel code and test fixtures.
-    ///
-    /// Outside the kernel a loaded store goes in through
-    /// [`install_facets`](Self::install_facets) or
-    /// [`overlay_facets`](Self::overlay_facets), which apply the handle rule
-    /// checked open applies; this skips it.
-    ///
-    /// A write through it may touch visit history, so taking it advances the
-    /// [visit revision](Graph::visit_revision).
     pub(crate) fn facets_mut(&mut self) -> &mut NodeFacetStore {
-        self.bump_visit_revision();
+        self.bump_visit_revision(None);
+        self.note_description_change(None);
         self.clear_handle_index();
         &mut self.facets
     }
 
-    /// Replace the facet store with `facets`, a sidecar loaded for this graph.
-    ///
-    /// Refused, with the previous store kept, when the result would fail
-    /// checked open: a retained Surface literal may not reuse a handle a
-    /// Resource holds ([`validate_active_resource_assertion_handles`]
-    /// (Graph::validate_active_resource_assertion_handles)).
     pub fn install_facets(&mut self, facets: NodeFacetStore) -> Result<(), ResourceSnapshotError> {
+        let edits = FacetEdits::between(&self.facets, &facets);
         let previous = std::mem::replace(&mut self.facets, facets);
-        self.clear_handle_index();
-        if let Err(error) = self.validate_active_resource_assertion_handles() {
-            self.facets = previous;
-            return Err(ResourceSnapshotError::InvalidFacets(error));
+        if edits.restate_properties {
+            self.clear_handle_index();
+            if let Err(error) = self.validate_active_resource_assertion_handles() {
+                self.facets = previous;
+                return Err(ResourceSnapshotError::InvalidFacets(error));
+            }
         }
-        self.bump_visit_revision();
+        if !edits.visited.is_empty() {
+            let pages = self.pages_named(&edits.visited);
+            self.visits_changed(pages);
+        }
+        if !edits.described.is_empty() {
+            let pages = self.pages_named(&edits.described);
+            self.descriptions_changed(pages);
+        }
         Ok(())
     }
 
-    /// Overlay a canonical sidecar after snapshot load.
-    ///
-    /// Legacy snapshot columns are imported while reconstructing the graph.
-    /// Existing `facets.json` values then win for matching keys, while both
-    /// stores preserve unrelated namespaces. Checked and kept as
-    /// [`install_facets`](Self::install_facets) is.
+    fn pages_named(&self, ids: &[Uuid]) -> Vec<NodeKey> {
+        ids.iter()
+            .filter_map(|id| self.get_node_key_by_id(*id))
+            .collect()
+    }
+
     pub fn overlay_facets(&mut self, facets: NodeFacetStore) -> Result<(), ResourceSnapshotError> {
         let mut merged = self.facets.clone();
         merged.overlay(facets);
@@ -95,9 +109,6 @@ impl Graph {
     ) -> Option<T> {
         let node = self.inner.node(key)?;
         let value = self.facets.get(&node.id, &periplus::FacetId::new(facet))?;
-        // Borrowing deserializer: `&Value` is itself a `Deserializer`, so the
-        // stored subtree is read in place. `from_value` would deep-clone the
-        // whole tree first, and these accessors sit on the per-frame paint path.
         T::deserialize(value).ok()
     }
 
@@ -127,10 +138,16 @@ impl Graph {
             .set(node_id, facet_id, value, &periplus::AcceptAll)
             .expect("AcceptAll cannot reject a kernel facet");
         self.note_surface_literals(node_id);
-        if facet == VISIT_HISTORY {
-            self.bump_visit_revision();
-        }
+        self.note_facet_change(key, facet);
         true
+    }
+
+    pub(super) fn note_facet_change(&mut self, page: NodeKey, facet: &str) {
+        match facet {
+            VISIT_HISTORY => self.bump_visit_revision(Some(page)),
+            facet if DESCRIBING.contains(&facet) => self.note_description_change(Some(page)),
+            _ => {},
+        }
     }
 
     pub(crate) fn remove_facets_for_node(&mut self, node_id: Uuid) {
@@ -138,32 +155,12 @@ impl Graph {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Live batched content writers. Exact Resource captures carry the shared content;
-// legacy Replay variants continue using the raw Surface setters in node_props.
-// ---------------------------------------------------------------------------
-
 impl Graph {
-    /// Insert tags on the shown Resource, retaining each tagger's assertion.
     pub fn insert_node_tags(&mut self, key: NodeKey, tags: Vec<String>) -> bool {
         let mut changed = false;
         for tag in tags {
             changed |= self.insert_shown_tag(key, tag);
         }
         changed
-    }
-
-    /// Append literal assertions to the shown Resource in one facet replacement.
-    pub fn append_node_properties(&mut self, key: NodeKey, incoming: Vec<NodeProperty>) -> bool {
-        self.append_shown_properties(key, incoming)
-    }
-
-    /// Preserve complete classification variants and the caller's origin.
-    pub fn add_node_classifications(
-        &mut self,
-        key: NodeKey,
-        incoming: Vec<NodeClassification>,
-    ) -> bool {
-        self.add_shown_classifications(key, incoming)
     }
 }

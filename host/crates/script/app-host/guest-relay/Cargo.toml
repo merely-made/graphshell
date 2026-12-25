@@ -1,8 +1,3 @@
-# The projection-relay test guest (hosting relay P4): imports a projection
-# session and exports it again through graphshell-endpoint's Relay, one
-# imported session per exported one. Standalone workspace with its own
-# toolchain pin, built to wasm32-wasip2 by the host's build.rs; the host tests
-# load the artifact.
 [workspace]
 
 [package]
@@ -19,7 +14,7 @@ crate-type = ["cdylib"]
 [dependencies]
 chirograph = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 graphshell-endpoint = { git = "https://github.com/merely-made/graphshell.git", branch = "main", features = ["wit-testkit", "relay"] }
-wit-bindgen = "0.58"
+wit-bindgen = { version = "0.64", features = ["async", "inter-task-wakeup"] }
 
 [profile.release]
 opt-level = "s"

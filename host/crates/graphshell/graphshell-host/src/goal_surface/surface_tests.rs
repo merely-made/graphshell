@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::goal_surface::fixture::{self, HOTEL, INDEX, OWNER, STARTER, STARTER_V1, TRAVEL};
 use super::*;
 use crate::goal_surface::{RetainedPages, resource_of, source_id};
@@ -66,7 +60,6 @@ fn provider_reads_held_versions_and_refuses_what_is_not_held() {
     assert_eq!(earlier.text.text, STARTER_V1, "a held version is read exactly");
     let unknown = provider.retained(&source, Some("0000")).unwrap();
     assert_eq!(unknown.text.version, current.text.version, "never substitutes silently: the caller sees the version it got");
-    // Another owner, another kind, a node qualifier or a malformed id resolve to nothing.
     for bad in [
         RecallSourceId { owner: Some("someone-else".into()), ..source.clone() },
         RecallSourceId { owner: None, ..source.clone() },
@@ -116,17 +109,14 @@ fn a_run_over_the_fixture_graph_cites_sources_and_explains_its_choices() {
     assert!(v.matched_terms.contains(&"alive".to_owned()) && !v.missing_terms.is_empty());
     let pass = v.passages.iter().find(|p| p.hits().any(|h| h.to_lowercase() == "alive")).expect("cited passage");
     assert!(pass.text().contains("keep a starter alive while"), "{}", pass.text());
-    // The cited selector reproduces the passage text from the retained text exactly.
     let text = s.pages().text_of(&starter.source, &v.retained_version).unwrap();
     let chars: String = text.chars().skip(pass.start).take(pass.end - pass.start).collect();
     assert_eq!(chars.replace('\n', " "), pass.text());
-    // Traversal explanation: seed, then candidates chosen by label overlap.
     assert_eq!(run.steps[0].address, INDEX);
     assert!(run.steps[0].reason.contains("No pending label"), "{}", run.steps[0].reason);
     let second = &run.steps[1];
     assert!(second.reason.contains("shares goal terms"), "{}", second.reason);
     assert!(second.address == TRAVEL || second.address == STARTER);
-    // A linked page nothing is retained for is reported, not fetched.
     let hotel = run.steps.iter().find(|s| s.address == HOTEL).unwrap();
     assert!(matches!(&hotel.outcome, Outcome::Failed(why) if why.contains("not fetched")));
     assert!(run.budgets.max_nodes == 50 && run.requests >= run.steps.len() - 1);
@@ -243,8 +233,6 @@ fn the_view_renders_citations_highlights_and_the_walks_reasons() {
     marks(&dom, results, &mut highlighted);
     assert!(highlighted.iter().any(|m| m.eq_ignore_ascii_case("alive")), "{highlighted:?}");
     assert!(runner.state().run.is_some() && runner.state().notice.is_none());
-    // Every highlight carries its word in the DOM, and the DOM holds one
-    // snippet per passage, each with all of its hits.
     assert!(highlighted.iter().all(|m| !m.trim().is_empty()), "empty mark in {highlighted:?}");
     let mut lines = Vec::new();
     snippet_nodes(&dom, results, &mut lines);
@@ -286,7 +274,6 @@ fn passages_merge_nearby_hits_and_highlight_every_match() {
     let p = passage(text, &window, &matches).unwrap();
     assert_eq!(p.hits().collect::<Vec<_>>(), ["starter", "keep", "starter", "alive"]);
     assert_eq!(p.text(), "Feed the starter daily. To keep a starter alive");
-    // A match outside the window is not highlighted; a window off the text is refused.
     let outside = at("bread", 0);
     assert_eq!(passage(text, &window, &[outside]).unwrap().hits().count(), 0);
     assert!(passage(text, &Sel { start: 5, end: 9999 }, &matches).is_none());

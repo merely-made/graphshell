@@ -1,5 +1,3 @@
-# The block adapter contract (the trait, its types) and `GuestAdapter`, the native host of a
-# guest block adapter over `block-host`. App-agnostic: it reviews no pack and knows no app.
 [package]
 name = "block-adapter"
 version = "0.0.1"
@@ -13,15 +11,16 @@ publish = false
 path = "src/lib.rs"
 
 [features]
-# GuestAdapter and GuestEngine: the native host of a guest over block-host (wasmtime). Off,
-# the crate is the contract alone and builds for wasm.
 guest = ["dep:block-host"]
 
 [dependencies]
 block-host = { workspace = true, optional = true }
 sceno = { workspace = true }
 vector-sheet = { workspace = true }
-cbor-core = { workspace = true }
+graphshell-endpoint = { workspace = true, features = ["values"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

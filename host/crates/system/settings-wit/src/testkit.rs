@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The fixture owner, gate and call script every settings binding is
-//! checked with: natively over a channel, and from a component guest.
-
 use surface_api::settings::{
     CommittedSettingsWrite, RevisionedSettingSpec, RevisionedSettingsProvider,
     RevisionedSettingsSnapshot, RevisionedSettingsWriteRequest, RevisionedWriteOutcome,
@@ -20,19 +11,12 @@ use workbench::SettingsRef;
 use crate::bindings::{Failure, Guard, SettingsSnapshot, Value, WriteOutcome, WriteRequest};
 use crate::{Access, SettingsCalls, SettingsGate};
 
-/// The page the owner serves and callers may write.
 pub const APPEARANCE: &str = "product/appearance";
-/// A page the owner serves and the gate keeps read-only.
 pub const ABOUT: &str = "product/about";
-/// A page the gate refuses outright.
 pub const PRIVATE: &str = "product/private";
-/// The fixture owner's incarnation.
 pub const INCARNATION: &str = "fixture-run-1";
-/// A setting whose persistence always fails.
 pub const FAILING: &str = "backup.target";
 
-/// One owner with three revision domains on [`APPEARANCE`] and a read-only
-/// [`ABOUT`] page, covering every control and value kind.
 #[derive(Clone, Debug)]
 pub struct FixtureOwner {
     pub chrome: bool,
@@ -263,7 +247,6 @@ impl RevisionedSettingsProvider for FixtureOwner {
                 SettingValue::Boolean(b)
             },
             ("ui.zoom", SettingValue::Number(z)) if (0.25..=4.0).contains(&z) => {
-                // The owner stores zoom as f32: the canonical value comes back.
                 self.zoom = f64::from(z as f32);
                 SettingValue::Number(self.zoom)
             },
@@ -305,8 +288,6 @@ impl RevisionedSettingsProvider for FixtureOwner {
     }
 }
 
-/// Refuses everything on [`PRIVATE`] and writes to [`ABOUT`], and records
-/// every question it was asked.
 #[derive(Clone, Debug, Default)]
 pub struct FixtureGate {
     pub asked: Vec<(String, Access)>,
@@ -323,7 +304,6 @@ impl SettingsGate for FixtureGate {
     }
 }
 
-/// How many calls [`run`] makes; the gate is asked once for each.
 pub const CALLS: usize = 16;
 
 fn guard_of(snapshot: &SettingsSnapshot, setting: &str) -> Guard {
@@ -345,9 +325,6 @@ fn write(id: &str, reference: &str, setting: &str, expected: Guard, value: Value
     }
 }
 
-/// The shared call script: every outcome the contract has, the gate's
-/// refusals, and values at their edges. Each entry is a call's label and
-/// its result as written by `Debug`.
 pub fn run(calls: &mut impl SettingsCalls) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let log = |out: &mut Vec<(String, String)>, label: &str, result: String| {
@@ -465,7 +442,6 @@ pub fn run(calls: &mut impl SettingsCalls) -> Vec<(String, String)> {
             "w9",
             APPEARANCE,
             FAILING,
-            // "other domain" advanced this domain once.
             Guard {
                 revision: guard_of(&first, FAILING).revision + 1,
                 ..guard_of(&first, FAILING)
@@ -497,7 +473,6 @@ pub fn run(calls: &mut impl SettingsCalls) -> Vec<(String, String)> {
     out
 }
 
-/// Separates an entry's label from its result in a participant's log line.
 const SEPARATOR: char = '\u{1f}';
 
 #[path = "testkit/outcomes.rs"]

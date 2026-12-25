@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 use crate::graph::SemanticStatementSpec;
 use crate::graph::apply::assert_semantic_relation_in_scope;
@@ -13,9 +8,6 @@ use mere::formats::serialize::*;
 #[allow(unused_imports)]
 use mere::*;
 
-/// A graph exercising the projection surface that file I/O must preserve:
-/// curated literals, a recognized statement with reifier metadata (an RDF 1.2
-/// triple term), a raw predicate, a scoped + typed property, rdf:type.
 fn rich_graph() -> Graph {
     let mut graph = Graph::new();
     let a = graph.add_node("https://a.test".to_string(), Default::default());
@@ -33,7 +25,6 @@ fn rich_graph() -> Graph {
         Some("cited in the intro".to_string()),
         GraphScope::Source,
     );
-    // Attach reifier metadata so a triple term must survive file I/O.
     let edge = graph
         .projected_relations_between(a, b)
         .next()
@@ -86,7 +77,6 @@ fn nquads_round_trip_is_lossless_and_drops_vocabulary() {
     let graph = rich_graph();
     let text = to_nquads(&graph);
 
-    // Self-describing: the file carries the vocabulary alignment.
     assert!(
         text.contains("http://purl.org/spar/cito/cites"),
         "N-Quads file publishes the vocabulary alignment"

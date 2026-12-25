@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Load and both freezes ask one rule about assertion handles.
 use super::apply::add_node;
 use super::assertion_handles::{AssertionHandles, validate_assertion_handles};
 use super::*;
@@ -12,7 +5,6 @@ use uuid::Uuid;
 
 const REASON: &str = "one handle means one row";
 
-/// A Resource pair holding one claim: legal state.
 pub(super) fn claimed_pair() -> (Graph, Uuid, Uuid) {
     let mut graph = Graph::new();
     let mut shown = |id: u128, url: &str| {
@@ -43,8 +35,6 @@ pub(super) fn claimed_pair() -> (Graph, Uuid, Uuid) {
     (graph, a, b)
 }
 
-/// Give the pair a second identical row, bypassing the checked writers as
-/// stored data that predates the rule did.
 pub(super) fn copy_resource_row(graph: &mut Graph, from: Uuid, to: Uuid) {
     let row = graph
         .resource_edges()

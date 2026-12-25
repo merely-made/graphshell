@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A guest behind carriers that, like the WIT carrier, adopt one session and
-//! refuse any other, relayed to several hosts and through a second relay.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -17,8 +8,14 @@ use chirograph::{
 };
 use sceno::{Arrangement, InstanceId, Scene, Score, Spiral};
 
+use chirograph::*;
+
 use super::*;
 use crate::dispatch_common;
+use crate::{
+    IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
+    ResumableProjectionSource,
+};
 
 const CARD: &[u8] = b"a card the guest serves";
 
@@ -40,8 +37,6 @@ fn offer(session: &ProjectionSession) -> EndpointDescriptor {
     }
 }
 
-/// One projection, one resource, and an intent that raises a notice on the
-/// session it was sent on.
 #[derive(Default)]
 struct Guest {
     notices: Vec<CarrierNotice>,
@@ -108,10 +103,8 @@ impl ResumableProjectionSource for Guest {
     }
 }
 
-/// What a test can see of, and do to, one carrier it handed out.
 #[derive(Default)]
 struct Probe {
-    /// Set to make every later request fail this way.
     fate: Option<CarrierError>,
     capabilities: Vec<CapabilityProfile>,
     closed: bool,
@@ -120,8 +113,6 @@ struct Probe {
 
 type OpenFn<E> = Box<dyn FnMut(&mut E, SessionOpen) -> Result<SessionOpened, CarrierError>>;
 
-/// An endpoint served over a carrier with a session plane. Like
-/// `WitCarrier::same`, it adopts the session it opened and refuses any other.
 struct Served<E> {
     endpoint: Rc<RefCell<E>>,
     open: OpenFn<E>,
@@ -189,8 +180,6 @@ where
     }
 
     fn take_notice(&mut self) -> Option<CarrierNotice> {
-        // A shared endpoint's notice for another carrier's session is
-        // dropped here; the tests that share one raise a single notice.
         let notice = self.endpoint.borrow_mut().poll_notice().ok().flatten()?;
         (Some(&notice.session) == self.session.as_ref()).then_some(notice)
     }
@@ -207,13 +196,11 @@ where
 
 type Probes = Rc<RefCell<Vec<Rc<RefCell<Probe>>>>>;
 
-/// A guest whose sessions are `guest:<n>`, one carrier per session, each
-/// with its own guest state so notices cannot cross between carriers.
 fn guest_connect(
     probes: Probes,
-) -> impl FnMut(Option<&HostSession>) -> Result<Served<Guest>, CarrierError> {
+) -> impl FnMut(Option<&str>, Option<&HostSession>) -> Result<Served<Guest>, CarrierError> {
     let minted = Rc::new(RefCell::new(0_u64));
-    move |_: Option<&HostSession>| {
+    move |_: Option<&str>, _: Option<&HostSession>| {
         let probe = Rc::new(RefCell::new(Probe::default()));
         probes.borrow_mut().push(probe.clone());
         let minted = minted.clone();
@@ -434,7 +421,7 @@ fn a_relay_of_a_relay_keeps_hosts_apart() {
     let inner = Rc::new(RefCell::new(inner));
     let connect = {
         let inner = inner.clone();
-        move |_: Option<&HostSession>| {
+        move |_: Option<&str>, _: Option<&HostSession>| {
             Ok(Served {
                 endpoint: inner.clone(),
                 open: Box::new(|relay: &mut Relay<_>, open| {
@@ -468,7 +455,7 @@ fn a_disconnect_two_levels_down_reaches_the_top_as_a_disconnect() {
     let inner = Rc::new(RefCell::new(inner));
     let connect = {
         let inner = inner.clone();
-        move |_: Option<&HostSession>| {
+        move |_: Option<&str>, _: Option<&HostSession>| {
             Ok(Served {
                 endpoint: inner.clone(),
                 open: Box::new(|relay: &mut Relay<_>, open| {
@@ -505,4 +492,49 @@ fn only_the_relays_own_refusal_is_not_from_beyond() {
         .unwrap_err();
     assert!(!unheld.failure().beyond);
     assert_eq!(unheld.failure().kind, FailureKind::Refused);
+}
+
+#[test]
+fn each_mount_is_its_own_guest() {
+    let probes = Probes::default();
+    let mut at = std::collections::BTreeMap::from([
+        (None, guest_connect(probes.clone())),
+        (Some("a".to_string()), guest_connect(probes.clone())),
+        (Some("b".to_string()), guest_connect(probes.clone())),
+    ]);
+    let connect = move |mount: Option<&str>, host: Option<&HostSession>| {
+        let route = mount.map(str::to_string);
+        let connect = at
+            .get_mut(&route)
+            .ok_or_else(|| CarrierError::Disconnected(format!("no guest at {route:?}")))?;
+        connect(mount, host)
+    };
+    let mut relay = Relay::discover("relay", connect).unwrap();
+    relay.mount("a").unwrap();
+    relay.mount("b").unwrap();
+    assert!(relay.mount("down").is_err());
+    assert_eq!(
+        relay.mounts(),
+        ["a", "b"],
+        "a guest that is down is not offered"
+    );
+
+    let image = || open(&[PresentationCapability::Image]);
+    let session = |name: &str| ProjectionSession(name.into());
+    relay.open_as(session("one"), Some("a"), image()).unwrap();
+    let on_a = probes.borrow().len() - 1;
+    relay.open_as(session("two"), Some("b"), image()).unwrap();
+    probes.borrow()[on_a].borrow_mut().fate = Some(CarrierError::Disconnected("gone".into()));
+    assert!(relay.snapshot(snapshot(&session("one"))).is_err());
+    assert!(relay.snapshot(snapshot(&session("two"))).is_ok());
+
+    relay.unmount("b");
+    let refused = relay
+        .open_as(session("three"), Some("b"), image())
+        .unwrap_err();
+    assert!(!refused.failure().beyond, "the relay's own refusal");
+    assert!(
+        relay.snapshot(snapshot(&session("two"))).is_ok(),
+        "an open session goes on"
+    );
 }

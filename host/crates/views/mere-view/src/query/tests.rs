@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 use kernel::graph::apply::add_node;
 use mere::model::coverage::{CoverageLayer, CoverageLimit};
@@ -404,8 +399,6 @@ fn source_identity_parallel_assertions_tags_navigation_and_reopen_survive_projec
     );
     let reopened = Graph::try_from_snapshot(&graph.to_snapshot_at(0)).unwrap();
     assert_eq!(read_spec(&reopened, owner).unwrap(), spec());
-    // Restore also rebuilds derived Surface Domain links. Compare the authored
-    // assertions and shown bindings exactly, independently of those links.
     let reopened_projection = project_view(&reopened, owner).unwrap();
     let authored_rows = |projection: &QueryProjection| {
         let mut rows: Vec<_> = projection

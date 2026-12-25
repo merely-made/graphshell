@@ -1,10 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-use super::do_fetch_ua_with_context_observed;
+use super::{PageAnswer, Visit, do_fetch_ua_with_context_observed, http_answer};
 
 #[tokio::test]
 async fn http_redirect_reports_final_url_and_complete_body_before_return() {
@@ -156,6 +150,52 @@ async fn html_attachment_is_returned_without_streaming_as_a_document() {
         "attachments are not streamed documents"
     );
     response.assert_async().await;
+}
+
+#[tokio::test]
+async fn a_server_error_page_is_returned_only_when_it_is_asked_for() {
+    let mut server = mockito::Server::new_async().await;
+    let mut mocks = Vec::new();
+    for (path, content_type, body) in [
+        ("/missing", "text/html", "<p>Try the front page"),
+        ("/blank", "text/html", " \n"),
+        ("/archive", "application/zip", "PK"),
+    ] {
+        mocks.push(
+            server
+                .mock("GET", path)
+                .with_status(404)
+                .with_header("content-type", content_type)
+                .with_body(body)
+                .expect(2)
+                .create_async()
+                .await,
+        );
+    }
+    let context = netfetcher::FetchContext::permissive();
+    for (path, readable) in [("/missing", true), ("/blank", false), ("/archive", false)] {
+        let url = format!("{}{path}", server.url());
+        for asked in [false, true] {
+            let mut progress = 0;
+            let answer = http_answer(&url, Visit::Open, 64, None, &context, asked, |_, _, _| {
+                progress += 1
+            })
+            .await;
+            assert_eq!(progress, 0, "{path}");
+            match answer {
+                Ok(PageAnswer::Error { status, page }) if asked && readable => {
+                    assert_eq!(status, 404);
+                    assert_eq!(page.body, "<p>Try the front page");
+                    assert_eq!(page.http_response.unwrap().final_url(), url);
+                },
+                Err(error) if !(asked && readable) => assert_eq!(error, "HTTP 404"),
+                _ => panic!("{path} answered wrongly when asked is {asked}"),
+            }
+        }
+    }
+    for mock in mocks {
+        mock.assert_async().await;
+    }
 }
 
 #[tokio::test]

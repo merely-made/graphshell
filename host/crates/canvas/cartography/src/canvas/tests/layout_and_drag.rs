@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Layout strategies as an override of the physics snapshot — preview, apply,
-//! revert, persist — and the drag / keyboard-nudge paths that write into them.
-
 use super::*;
 
 #[test]
@@ -28,8 +19,6 @@ fn layout_strategy_overrides_node_positions_until_reverted() {
         "force-directed (seiche) by default"
     );
 
-    // Activate a strategy and push a position; the overlay (what `frame` runs after
-    // the physics snapshot) writes it into the read model, winning over seiche.
     canvas.set_layout_strategy(Some("test.grid".to_string()));
     assert_eq!(canvas.layout_strategy(), Some("test.grid"));
     canvas.apply_strategy_positions(&[(key, PortablePoint::new(321.0, 654.0))]);
@@ -40,7 +29,6 @@ fn layout_strategy_overrides_node_positions_until_reverted() {
         "the strategy position overrides the physics position, got {pos:?}",
     );
 
-    // Reverting drops the buffer and clears the strategy (seiche resumes).
     canvas.set_layout_strategy(None);
     assert_eq!(canvas.layout_strategy(), None, "revert clears the strategy");
 }

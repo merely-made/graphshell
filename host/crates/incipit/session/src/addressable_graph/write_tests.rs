@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A publication prepared through the endpoint maps is byte-identical to one
-//! prepared through the scans they replaced (engine split D171).
 use super::*;
 use kernel::graph::apply::{self, GraphDelta, apply_graph_delta};
 use kernel::graph::fixtures::GraphFixtures;
@@ -13,8 +5,6 @@ use kernel::graph::Graph;
 use mere::model::SemanticStatementSpec;
 use muniment::MemoryBackend;
 
-/// Surfaces in a chain with edges back to the first and a self relation,
-/// Resources in a chain with a self relation, every Surface showing one.
 pub(super) fn linked(count: u128) -> Graph {
     let mut graph = Graph::new();
     let keys: Vec<_> = (1..=count)
@@ -71,7 +61,6 @@ pub(super) fn linked(count: u128) -> Graph {
 fn indexed_links_publish_the_bytes_the_scans_did() {
     let graph = linked(12);
     let snapshot = graph.to_snapshot_at(0);
-    // The instrument sees every kind of link the maps answer for.
     let counts = (
         snapshot.edges.len(),
         snapshot.resource_edges.len(),
@@ -91,7 +80,6 @@ fn indexed_links_publish_the_bytes_the_scans_did() {
         assert!(indexed.shown_resource(id).is_some());
     }
 
-    // Control: a changed graph publishes another generation.
     let mut changed = graph.clone();
     let key = changed.get_node_key_by_id(Uuid::from_u128(5)).unwrap();
     apply_graph_delta(
@@ -112,9 +100,6 @@ fn indexed_links_publish_the_bytes_the_scans_did() {
     );
 }
 
-/// The catalog's row index answers as the scans it replaced (engine split
-/// D177), refuses a duplicate address as the scan's check did, and a reader's
-/// footprint counts the catalog's stored bytes.
 #[test]
 fn row_index_answers_as_the_scans_did() {
     pollster::block_on(async {
@@ -151,7 +136,6 @@ fn row_index_answers_as_the_scans_did() {
         }
         assert_eq!(showing, 12);
 
-        // The catalog's bytes are its root's and its chunks'.
         let mut stored = vec![store.key(&format!("catalog/{generation}"))];
         stored.extend(catalog.trees.digests().map(|d| store.chunk_key(d)));
         let mut read = 0;
@@ -165,7 +149,6 @@ fn row_index_answers_as_the_scans_did() {
             .unwrap();
         assert_eq!(view.footprint().catalog_bytes, size);
 
-        // Control: a repeated address is refused.
         let mut twice = catalog.clone();
         twice.version = 2;
         twice.entries.push(catalog.entries[0].clone());

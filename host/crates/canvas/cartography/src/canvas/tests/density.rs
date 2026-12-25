@@ -1,27 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Density's receipts on the canvas: settled, room follows mass (Spearman of
-//! mass against area share), uniform mass spreads evenly (a low density CV),
-//! and Springs does not show the correlation (the negative control).
-//!
-//! The bars run in release as ignored receipts ("Release bars, quick
-//! default", ruled 2026-10-03), which Density-touching lanes and merges run:
-//!
-//! `cargo test --release -p pictograph --features canvas --lib tests::density:: -- --ignored --nocapture`
-//!
-//! The default suite keeps one quick check on the sample.
-
 use super::*;
 use crate::canvas::physics_catalog::PhysicsLaw;
 use crate::canvas::tests::ThroughView;
 use kernel::graph::apply::{add_node, assert_relation};
 
-/// The web pages' generated graph (`web_graphs::generated`): each node links
-/// to one earlier node, and half as many extra links join random pairs.
 pub(super) fn generated(nodes: usize, seed: u64) -> Graph {
     let mut graph = Graph::new();
     let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
@@ -56,8 +37,6 @@ pub(super) fn generated(nodes: usize, seed: u64) -> Graph {
     graph
 }
 
-/// A canvas over `graph`, free (no arrangement), seeded on a golden-angle
-/// spiral `spacing` units apart: the boot phyllotaxis, without its anchors.
 pub(super) fn seeded(graph: Graph, spacing: f32) -> Canvas {
     let mut canvas = Canvas::with_graph(graph);
     canvas.set_layout_strategy(None);
@@ -77,7 +56,6 @@ pub(super) fn seeded(graph: Graph, spacing: f32) -> Canvas {
     canvas
 }
 
-/// Run `ticks` physics steps regardless of the settle budget.
 pub(super) fn run(canvas: &mut Canvas, ticks: u32) {
     canvas.physics.settle(ticks);
     for _ in 0..ticks {
@@ -85,7 +63,6 @@ pub(super) fn run(canvas: &mut Canvas, ticks: u32) {
     }
 }
 
-/// Every node alone, so degree mass is one apiece: uniform mass.
 pub(super) fn uniform(n: u128) -> Graph {
     let mut graph = Graph::new();
     for i in 0..n {
@@ -99,8 +76,6 @@ pub(super) fn uniform(n: u128) -> Graph {
     graph
 }
 
-/// Tick until the law stops asking for ticks (its passes stopped) or
-/// `limit` ticks pass; returns the ticks run.
 pub(super) fn until_settled(canvas: &mut Canvas, limit: u32) -> u32 {
     for tick in 1..=limit {
         if !canvas.physics.advance_frame(&mut canvas.view) {
@@ -110,17 +85,12 @@ pub(super) fn until_settled(canvas: &mut Canvas, limit: u32) -> u32 {
     limit
 }
 
-/// A seed spiral turned by `turn` radians with the nodes dealt onto its
-/// points in a seeded order (`deal` 0 keeps key order): starts no symmetry
-/// of the square grid maps onto one another, and none that puts the hubs at
-/// the centre (the round-six correction).
 pub(super) fn seeded_dealt(graph: Graph, turn: f32, deal: u64) -> Canvas {
     let mut canvas = Canvas::with_graph(graph);
     canvas.set_layout_strategy(None);
     let mut keys: Vec<NodeKey> = canvas.graph().nodes().map(|(k, _)| k).collect();
     keys.sort_by_key(|k| k.index());
     if deal != 0 {
-        // Fisher–Yates on xorshift64, seeded per start.
         let mut state = deal.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         for i in (1..keys.len()).rev() {
             state ^= state << 13;
@@ -143,18 +113,12 @@ pub(super) fn seeded_dealt(graph: Graph, turn: f32, deal: u64) -> Canvas {
     canvas
 }
 
-/// Dealt start `k` of the sixteen the bars were measured on.
 pub(super) fn dealt(graph: &Graph, k: u64) -> Canvas {
     seeded_dealt(graph.clone(), k as f32 * 2.399_963, k + 1)
 }
 
-/// The sixteen dealt starts the bar was measured on (`density_stop_variants`).
-/// A start costs about two minutes in a debug build and eight seconds in
-/// release, so their receipts are release-only.
 const ALL_STARTS: std::ops::Range<u64> = 0..16;
 
-/// One start under the catalog's Density, run until its flow reports
-/// stopped: the seed's stats, the stop's, and the ticks it took.
 struct Settled {
     seed: crate::canvas::physics_catalog::LayoutStats,
     end: crate::canvas::physics_catalog::LayoutStats,
@@ -176,18 +140,12 @@ fn settle_from(mut canvas: Canvas) -> Settled {
     }
 }
 
-/// Springs from the same start: the negative control's rank.
 fn springs_from(mut canvas: Canvas) -> f32 {
     canvas.pick_law(PhysicsLaw::Springs).unwrap();
     run(&mut canvas, 900);
     canvas.layout_stats().mass_area_rank
 }
 
-/// The bar ruled 2026-10-03 ("Min 60, bar: all >= 0.7") on a generated graph:
-/// every dealt start at `floor` or more where the stop lands, with the mean
-/// and the count at 0.8 recorded; Springs reads negative on the same starts.
-/// The floor is 0.7, except gen-200's, 0.68 under rapier 0.36 (F182: start 2
-/// settles at 0.6827 at the flow's own stop and holds to six times it).
 fn holds_the_bar(name: &str, graph: Graph, starts: std::ops::Range<u64>, floor: f32) {
     let mut ranks = Vec::new();
     for k in starts.clone() {
@@ -234,9 +192,6 @@ fn density_holds_the_bar_on_the_generated_graph_from_all_sixteen_starts() {
     holds_the_bar("gen-200", generated(200, 7), ALL_STARTS, 0.68);
 }
 
-/// The sample, qualitatively (ruled 2026-10-03, "0.8 from 50 nodes up"): from
-/// every dealt start the rank rises above the seed's and the density CV
-/// falls; the per-start values go to the output.
 fn rises_and_evens(starts: std::ops::Range<u64>) {
     let graph = crate::canvas::build::sample_graph();
     for k in starts {
@@ -264,18 +219,12 @@ fn rises_and_evens(starts: std::ops::Range<u64>) {
     }
 }
 
-/// The default suite's one Density check: the sample from dealt start 0,
-/// run past the settle budget by frames alone. The law still asks for ticks
-/// there (its passes are not done), the rank has risen above the seed's and
-/// the CV fallen; Springs from the same start rests once its budget is spent
-/// (the control).
 #[test]
 fn density_on_the_sample_rises_and_evens_past_the_settle_budget() {
     let graph = crate::canvas::build::sample_graph();
     let mut canvas = dealt(&graph, 0);
     let seed = canvas.layout_stats();
     canvas.pick_law(PhysicsLaw::Density).unwrap();
-    // Frames only: no settle is asked for beyond the law switch's own.
     for _ in 0..crate::canvas::SETTLE_TICKS + 30 {
         canvas.physics.advance_frame(&mut canvas.view);
     }
@@ -315,8 +264,6 @@ fn density_on_the_sample_rises_and_evens_from_all_sixteen_starts() {
     rises_and_evens(ALL_STARTS);
 }
 
-/// Uniform mass from a clump: Density spreads it evenly (a low CV of
-/// density) and stops, with no overlaps left.
 #[test]
 #[ignore = "release receipt: the module doc's one line runs it"]
 fn uniform_mass_spreads_evenly() {

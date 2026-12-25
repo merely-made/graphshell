@@ -1,15 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use tincture::{ModeProfile, Palette, derive_palette_with};
 
 use super::*;
 use crate::canvas::palette::{DEFAULT_DERIVED_FACE_SEEDS, SELECTED};
 
-/// Each mode's theme palette from the default seeds, with its name.
 fn modes() -> [(&'static str, Palette); 4] {
     let seeds = &DEFAULT_DERIVED_FACE_SEEDS;
     [
@@ -26,8 +19,6 @@ fn modes() -> [(&'static str, Palette); 4] {
     ]
 }
 
-/// The grounds a text face sits on in one mode: the page, a panel, a hovered
-/// row, and a selected row or tab (the node selection fill).
 fn grounds(theme: &Palette) -> [(&'static str, ThemeColor); 4] {
     let [r, g, b] = SELECTED.bg;
     [
@@ -42,7 +33,6 @@ fn rgb([r, g, b, _]: [u8; 4]) -> ThemeColor {
     ThemeColor::rgb(r, g, b)
 }
 
-/// The angle between two hues in degrees, in `[0, 180]`.
 fn hue_gap(a: f64, b: f64) -> f64 {
     let gap = (a - b).to_degrees().rem_euclid(360.0);
     gap.min(360.0 - gap)
@@ -79,12 +69,10 @@ fn clamping_keeps_hue_and_moves_lightness_only_as_far_as_needed() {
                     continue;
                 }
                 let (from, to) = (Oklch::from_srgb(rgb(before)), Oklch::from_srgb(rgb(after)));
-                // Below this chroma 8-bit rounding alone swings the hue.
                 if to.c >= 0.03 {
                     let gap = hue_gap(from.h, to.h);
                     assert!(gap <= 4.0, "{mode} {name} slot {slot}: hue moved {gap:.1}°");
                 }
-                // One lightness step nearer the original would fail the floor.
                 let step = 1.0 / f64::from(STEPS);
                 let toward = if to.l > from.l { -step } else { step };
                 let nearer = at_lightness(from, to.l + toward);
@@ -130,7 +118,6 @@ fn an_entry_no_lightness_can_save_is_outlined_not_hidden() {
             );
         }
     }
-    // Black, mid grey and white leave no lightness at 3:1 against all three.
     let grounds = [0x00, 0x80, 0xFF].map(ThemeColor::gray);
     let text = TextFacePalette::new(DerivedFacePalette::default(), &grounds);
     assert!(text.outlined().iter().any(|&outlined| outlined));
@@ -138,9 +125,6 @@ fn an_entry_no_lightness_can_save_is_outlined_not_hidden() {
 
 #[test]
 fn a_selected_row_on_a_dark_theme_takes_its_own_palette() {
-    // Amber selection is light; a dark page needs light entries and amber
-    // needs dark ones, so one palette cannot serve both. Hosts build one per
-    // ground, as the plan says; on a light theme one palette happens to fit.
     for (mode, theme) in modes() {
         let faces = DerivedFacePalette::from_palette(&theme);
         let all = grounds(&theme).map(|(_, ground)| ground);

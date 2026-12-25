@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use mere::model::coverage::CoverageNote;
 use mere::model::resource::TAGGED_WITH_IRI;
@@ -36,7 +30,6 @@ pub struct QueryNode {
     pub address: String,
     pub member: bool,
     pub tags: Vec<String>,
-    /// Empty means this Resource has no held access; not a new opening request.
     pub held_accesses: Vec<Uuid>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,17 +60,12 @@ pub struct QueryRelation {
     pub from: QueryNodeId,
     pub to: QueryNodeId,
     pub kind: VisualRelationKind,
-    /// The source identity survives lifting onto Surface endpoints.
     pub source_from: QueryNodeId,
     pub source_to: QueryNodeId,
-    /// All retained assertion records from the source edge, across every
-    /// relation family. `statements` remains the semantic-only compatibility
-    /// API; this field carries canonical non-semantic records and tombstones.
     #[serde(default)]
     pub assertions: Option<Vec<SemanticStatement>>,
     pub statements: Vec<SemanticStatement>,
     pub families: serde_json::Value,
-    /// Shown bindings keep the existing zero-hop cost and no assertion handle.
     pub hop_cost: u8,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -134,8 +122,6 @@ fn source_relation(
     }
 }
 
-/// A pure projection: it neither selects existing accesses nor invents new
-/// ones, and it cannot write to source Resources, assertions or Forme positions.
 pub fn project_view(graph: &Graph, owner: Uuid) -> Result<QueryProjection, String> {
     let spec = read_spec(graph, owner)?;
     let derived = spec.members(graph)?;
@@ -230,8 +216,6 @@ pub fn project_view(graph: &Graph, owner: Uuid) -> Result<QueryProjection, Strin
                 return Err("Query exceeds the configured relation budget".into());
             }
             relations.push(relation.clone());
-            // Lift the held source link onto its explicit access pairs. This
-            // remains a Resource link, independent of the displayed endpoints.
             if spec.appearances == AppearancePolicy::AllHeldAccesses {
                 let from_accesses = graph.surface_ids_showing_resource(from.id());
                 let to_accesses = graph.surface_ids_showing_resource(to.id());

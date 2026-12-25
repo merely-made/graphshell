@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Inference's private log bound to the personal graph's existing group.
-
 use std::{path::Path, sync::Arc};
 
 use crate::sync::{personal_seals::PersonalGraphSeals, personal_sync_host::PersonalSyncHost};
@@ -17,7 +9,6 @@ use muniment::RedbBackend;
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
 
-/// Private inference topic, distinct from the graph and carriage topics.
 pub fn inference_space(graph: [u8; 32]) -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
     hash.update(b"mere.djinn/personal-inference/v1");
@@ -25,17 +16,12 @@ pub fn inference_space(graph: [u8; 32]) -> [u8; 32] {
     *hash.finalize().as_bytes()
 }
 
-/// Bind stage admission to the existing graph key owner. The service resolves
-/// transport authors to attested roots through its live mesh board first.
 #[cfg(feature = "inference-stages")]
 pub fn stage_readers(host: &PersonalSyncHost) -> Arc<distillery::inference_stage::StageReaders> {
     let seals = host.seals();
     Arc::new(move |root| seals.current_reader(&root))
 }
 
-/// Resolve outgoing stage peers through the live mesh directory, then query
-/// the same current graph seats used on admission. The host updates this
-/// directory alongside its board projection before each supervisor tick.
 #[cfg(feature = "inference-stages")]
 pub fn stage_peer_readers(
     host: &PersonalSyncHost,
@@ -57,9 +43,6 @@ fn writer_salt(graph: [u8; 32]) -> Vec<u8> {
     salt
 }
 
-/// Compact version-one public attestation: tag, master, derived key, signature.
-/// Keeping it fixed at 129 bytes also fits p2panda's header collection bounds.
-/// Verification remains Insigne's domain-bound attestation check.
 pub fn writer_authority(proof: &insigne::DerivedKeyAttestation) -> Result<Vec<u8>, String> {
     if proof.signature().len() != 64 {
         return Err("inference writer requires an Ed25519 attestation".into());
@@ -72,8 +55,6 @@ pub fn writer_authority(proof: &insigne::DerivedKeyAttestation) -> Result<Vec<u8
     Ok(bytes)
 }
 
-/// A listed writer's journal authority: one version byte, the graph's
-/// presented documents saying whose key it is (persona document D76, D86).
 pub const LISTED_AUTHORITY: u8 = 2;
 
 fn writer_proof(bytes: &[u8]) -> Result<insigne::DerivedKeyAttestation, String> {
@@ -107,9 +88,6 @@ struct Protection {
 }
 
 impl Protection {
-    /// The root a journal writer stands for: its attested root, or the
-    /// persona the graph's documents list it under, which a named persona
-    /// must match.
     fn writer_root(&self, writer: [u8; 32], address: &RunExt) -> Result<[u8; 32], String> {
         if address.authority == [LISTED_AUTHORITY] {
             let root = self
@@ -176,8 +154,6 @@ impl RunGroupProtection for Protection {
     }
 }
 
-/// Prepare a journal before starting its actor. The graph host retains every
-/// group key; the journal gets a live, non-exporting protection handle.
 pub fn open(
     root: &Path,
     host: &PersonalSyncHost,
@@ -185,8 +161,6 @@ pub fn open(
     local_key: [u8; 32],
 ) -> Result<Arc<PersonaRunJournal<RedbBackend>>, String> {
     let graph = host.graph();
-    // The graph's author key signs its journal too (D76); no journal is
-    // written attested since P5 (persona document D58).
     let writer = host
         .listed_writer()
         .ok_or("this graph has no listed writer to sign its journal")?;
@@ -219,7 +193,6 @@ pub fn open(
     )))
 }
 
-/// Add this private sibling lane without replacing the graph or carriage tags.
 pub async fn join(
     host: &PersonalSyncHost,
     journal: &Arc<PersonaRunJournal<RedbBackend>>,
@@ -278,8 +251,6 @@ mod tests {
         assert!(writer_proof(&future).is_err());
     }
 
-    /// D76, D86: a listed writer's journal authority is one byte; the
-    /// graph's documents say whose key it is, and a named persona must match.
     #[tokio::test]
     async fn a_listed_writer_stands_for_the_persona_its_documents_name() {
         use crate::sync::graph_seats::tests::{GRAPH, listed, presented};
@@ -295,6 +266,7 @@ mod tests {
             can_write: false,
             revision: 0,
             writers,
+            lists: Default::default(),
         };
         let protection = Protection {
             graph: GRAPH,

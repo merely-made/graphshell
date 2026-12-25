@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Edge operations — assert, replay, dissolve, retract, traversal
-//! recording.
-//!
-//! Extracted from `graph/mod.rs` per the 2026-05-11 kernel
-//! decomposition pass. Writes name a predicate IRI
-//! ([`RelationClaim`](super::RelationClaim)) and reads select by
-//! [`RelationSelector`] (declared-lens D20).
-
 use euclid::default::Point2D;
 use petgraph::Direction;
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
@@ -24,13 +10,11 @@ use super::identity::{EdgeKey, NodeKey, RelationKey};
 use super::traversal::{NavigationTrigger, Traversal};
 use super::{DissolvedTraversalRecord, Graph, RelationClaim, SurfaceEdge};
 use crate::persistence::PersistedSurfaceEdge;
-use crate::workspace::{self, ids};
+use crate::workspace::{self};
 use mere::model::RelationSelector;
 use mere::model::edge_data::{SemanticStatement, SemanticStatementSpec, StatementAssert};
 use mere::model::edge_payload::EdgePayload;
 
-/// What a selector retraction did to the statements it found: those it
-/// withdrew, and those the caller's predicate refused, which stay held.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Retraction {
     pub withdrawn: usize,
@@ -38,37 +22,6 @@ pub struct Retraction {
 }
 
 impl Graph {
-    /// Dissolve helper: collect traversals from all incident edges and remove the node.
-    pub(crate) fn dissolve_remove_node_collect_traversals(
-        &mut self,
-        key: NodeKey,
-    ) -> Option<Vec<DissolvedTraversalRecord>> {
-        let _ = self.get_node(key)?;
-
-        let mut records = Vec::new();
-        let inner = self.inner.inner();
-        for edge in inner
-            .edges_directed(key, Direction::Outgoing)
-            .chain(inner.edges_directed(key, Direction::Incoming))
-        {
-            if edge.weight().traversals().is_empty() {
-                continue;
-            }
-
-            let from_node = self.get_node(edge.source())?;
-            let to_node = self.get_node(edge.target())?;
-            records.push(DissolvedTraversalRecord {
-                from_node_id: from_node.id,
-                to_node_id: to_node.id,
-                traversals: edge.weight().traversals().to_vec(),
-            });
-        }
-
-        let _ = self.remove_node(key);
-        Some(records)
-    }
-
-    /// Collect traversals from all incident edges without mutating graph state.
     pub fn collect_node_traversals(&self, key: NodeKey) -> Option<Vec<DissolvedTraversalRecord>> {
         let _ = self.get_node(key)?;
 
@@ -94,12 +47,6 @@ impl Graph {
         Some(records)
     }
 
-    /// Statement-aware assert (petgraph-RDF Phase 1 write API): assert one
-    /// semantic statement with full per-statement metadata on the `(from, to)`
-    /// pair bucket, creating the bucket edge if absent. Content-dedup returns
-    /// the EXISTING fact handle (updating its metadata in place); a genuine
-    /// change bumps the revision. This compatibility surface writer remains
-    /// during P2 integration; the checked counterpart uses durable placement.
     pub fn assert_semantic_statement(
         &mut self,
         from: NodeKey,
@@ -162,17 +109,12 @@ impl Graph {
             payload.assert_semantic_statement(spec)
         };
         if outcome.changed {
-            self.bump_revision();
+            self.links_changed([(from, to)]);
             self.capture_semantic_pair(from, to);
         }
         Some((RelationKey::Surface(edge_key), outcome))
     }
 
-    /// Assert a semantic statement whose id is ALREADY minted — the re-ingest /
-    /// round-trip path (a reifier carried the fact handle, and preserving it is
-    /// what makes `RDF -> kernel -> RDF` id-stable). Reasserting the same
-    /// asserter updates its existing handle; endpoints must exist. The checked
-    /// counterpart supplies declaration-aware placement and collision errors.
     pub fn assert_persisted_semantic_statement(
         &mut self,
         from: NodeKey,
@@ -183,6 +125,7 @@ impl Graph {
             .ok()
     }
 
+    #[cfg(test)]
     pub(crate) fn assert_surface_persisted_semantic_statement(
         &mut self,
         from: NodeKey,
@@ -203,14 +146,12 @@ impl Graph {
             payload.upsert_persisted_semantic_statement(statement)
         };
         if changed {
-            self.bump_revision();
+            self.links_changed([(from, to)]);
             self.capture_semantic_pair(from, to);
         }
         Some(RelationKey::Surface(edge_key))
     }
 
-    /// Compatibility spelling for an authored exact-ID withdrawal. The
-    /// assertion remains as a tombstone in its original pair bucket.
     pub fn retract_semantic_statement(
         &mut self,
         _from: NodeKey,
@@ -220,7 +161,6 @@ impl Graph {
         self.withdraw_semantic_assertion(statement_id, None, None)
     }
 
-    /// Keep assertion ids and metadata exact through journal replay and undo.
     pub(crate) fn capture_semantic_pair(&self, from: NodeKey, to: NodeKey) {
         let (Some(from_node), Some(to_node)) = (self.get_node(from), self.get_node(to)) else {
             return;
@@ -242,11 +182,6 @@ impl Graph {
             .withdrawn
     }
 
-    /// [`retract_relations`](Self::retract_relations) that asks `allow` about
-    /// each statement before withdrawing it, across both strata of the pair.
-    /// A refused statement stays held and is counted in [`Retraction::refused`].
-    /// Traversal history holds no statements, so `allow` is not consulted for
-    /// that family.
     pub fn retract_relations_where(
         &mut self,
         from: NodeKey,
@@ -298,7 +233,7 @@ impl Graph {
             }
         }
         if resource_removed > 0 {
-            self.bump_revision();
+            self.links_changed(self.pairs_showing(source, target));
             self.capture_resource_pair(source, target);
             removed += resource_removed;
         }
@@ -392,14 +327,11 @@ impl Graph {
             let _ = self.inner.disconnect(edge_id);
         }
         if removed > 0 {
-            self.bump_revision();
+            self.links_changed([(from, to)]);
         }
         removed
     }
 
-    /// Replace every relation from `from` to `to` with `edges`, given in
-    /// persisted form, or with none. Exact replay and undo retain each carried
-    /// row, rather than merging parallel payloads through the legacy loader.
     pub(crate) fn set_edges_between(
         &mut self,
         from: NodeKey,
@@ -415,28 +347,15 @@ impl Graph {
         for key in existing {
             let _ = self.inner.disconnect(key);
         }
-        // Pair iteration visits the newest edge first, so insert in reverse
-        // order to preserve the exact capture's row order.
         for edge in edges.iter().rev() {
             let payload = crate::persistence_surface_edge::surface_edge_from_persisted(edge);
             if !payload.is_empty() || edge.traversal.is_some() {
                 self.connect_surface(from, to, payload);
             }
         }
-        self.bump_revision();
+        self.links_changed([(from, to)]);
     }
 
-    /// Legacy replay only: set the aggregate predicate on an existing edge.
-    /// Live corrections retract one statement and assert its replacement.
-    pub(crate) fn set_edge_semantic_predicate(
-        &mut self,
-        key: EdgeKey,
-        predicate: Option<String>,
-    ) -> bool {
-        self.set_edge_semantic_predicate_as(key, predicate, self.write_author().asserter_iri())
-    }
-
-    /// Legacy replay only, with the old record's attribution envelope.
     pub(crate) fn set_edge_semantic_predicate_as(
         &mut self,
         key: EdgeKey,
@@ -457,12 +376,11 @@ impl Graph {
             }
         }
         if *payload != before {
-            self.bump_revision();
+            self.relation_changed(RelationKey::Surface(key));
         }
         true
     }
 
-    /// Append a traversal event to an existing edge, or create an edge carrying the traversal.
     pub(crate) fn push_traversal(
         &mut self,
         from: NodeKey,
@@ -475,26 +393,20 @@ impl Graph {
         if let Some(edge_key) = self.find_edge_key(from, to)
             && let Some(payload) = self.get_edge_mut(edge_key)
         {
-            // Existing edge: a re-visit appends a traversal but does not change the structure, so
-            // the revision holds (navigation re-visits must not churn the structural caches).
+            let first = payload.traversal.is_none();
             payload.push_traversal(traversal);
+            if first {
+                self.links_changed([(from, to)]);
+            }
             return true;
         }
         let mut payload = SurfaceEdge::new();
         payload.push_traversal(traversal);
         let _ = self.connect_surface(from, to, payload);
-        self.bump_revision();
+        self.links_changed([(from, to)]);
         true
     }
 
-    /// Append a traversal event by `(trigger, timestamp_ms?)`.
-    /// Thin wrapper over [`Self::push_traversal`] matching the
-    /// 2026-05-11 relation-taxonomy plan §7 signature — callers
-    /// that just have a `NavigationTrigger` don't need to build a
-    /// `Traversal` struct themselves. `timestamp_ms = None` stamps the
-    /// wall clock's now; `Some(t)` uses the supplied timestamp (importers). Either way the event gets a fresh id, the
-    /// write author's attribution and the browsing session its time joins;
-    /// replay restores all three.
     pub(crate) fn append_traversal(
         &mut self,
         from: NodeKey,
@@ -538,7 +450,6 @@ fn derived_containment_statement_id(
 #[path = "edge_ops/legacy_predicate_revision_tests.rs"]
 mod legacy_predicate_revision_tests;
 
-/// Containment the address implies: a rule output, not authored history.
 fn is_derived_containment(predicate: &str) -> bool {
     use mere::profile::core::ids as core;
     matches!(

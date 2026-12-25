@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use kernel::graph::apply;
 use mere::model::SemanticStatementSpec;
@@ -58,7 +52,6 @@ fn saved_query_reconciles_at_revision_and_shared_spec_uses_receiver_graph() {
         calls,
         "unchanged revision skips evaluator"
     );
-    // The shared payload is the spec alone; a second graph derives its own resources.
     let wire = serde_json::to_string(&spec()).unwrap();
     assert!(!wire.contains(&a.to_string()));
     let (receiver, c, d, _) = source("two");
@@ -102,7 +95,6 @@ fn frozen_query_stays_exact_after_retraction_while_live_roster_changes() {
         graph.resource(owner).unwrap().nested_selection(),
         Some(&frozen)
     );
-    // A stale cached roster cannot leak into a later freeze.
     let again = index.freeze_linked(&mut graph, id).unwrap();
     assert!(
         graph
@@ -316,7 +308,7 @@ fn shape_and_query_freeze_resolve_members_in_their_own_strata_when_uuid_values_o
 }
 
 #[test]
-fn saved_queries_at_one_revision_share_one_dataset_build() {
+fn saved_queries_share_one_dataset_that_follows_the_graph() {
     use std::sync::atomic::Ordering::Relaxed;
     let (mut graph, _, _, claim) = source("shared");
     let mut index = SessionSubgraphs::new();
@@ -327,7 +319,11 @@ fn saved_queries_at_one_revision_share_one_dataset_build() {
     assert_eq!(index.held.builds.load(Relaxed), 1, "still current");
     assert!(graph.retract_assertion(&claim));
     assert!(index.reconcile_all(&graph));
-    assert_eq!(index.held.builds.load(Relaxed), 2, "one rebuild per revision");
+    assert_eq!(index.held.builds.load(Relaxed), 1, "an edit is read in place");
     assert!(index.get(first).unwrap().anchors.is_empty());
     assert!(index.get(second).unwrap().anchors.is_empty());
+    let (other, _, _, _) = source("other");
+    assert!(index.force_reconcile_all(&other));
+    assert_eq!(index.held.builds.load(Relaxed), 2, "another graph is not");
+    assert_eq!(index.get(first).unwrap().anchors.len(), 2);
 }

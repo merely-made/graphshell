@@ -1,37 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Shared literal assertions with exact handles and per-asserter deduplication.
-
 use super::resource_content::{ContentError, RESOURCE_PROPERTIES};
 use super::{Graph, NodeKey};
 use crate::types::NodeProperty;
+pub use mere::model::resource_rules::merge_resource_properties;
 use uuid::Uuid;
-
-/// Merge copied assertions by their exact handles, preserving distinct carried IDs.
-pub fn merge_resource_properties(
-    left: &[NodeProperty],
-    right: &[NodeProperty],
-) -> Result<Vec<NodeProperty>, ContentError> {
-    let mut merged = left.to_vec();
-    for property in right {
-        if let Some(existing) = merged
-            .iter()
-            .find(|held| held.statement_id == property.statement_id)
-        {
-            if existing != property {
-                return Err(ContentError::HandleCollision(property.statement_id.clone()));
-            }
-        } else {
-            merged.push(property.clone());
-        }
-    }
-    merged.sort_by(|a, b| a.statement_id.cmp(&b.statement_id));
-    Ok(merged)
-}
 
 impl Graph {
     pub fn resource_properties(&self, id: Uuid) -> Vec<NodeProperty> {
@@ -73,11 +44,7 @@ impl Graph {
         self.write_resource_content(id, RESOURCE_PROPERTIES, &properties)
     }
 
-    pub(crate) fn append_shown_properties(
-        &mut self,
-        key: NodeKey,
-        incoming: Vec<NodeProperty>,
-    ) -> bool {
+    pub fn append_shown_properties(&mut self, key: NodeKey, incoming: Vec<NodeProperty>) -> bool {
         if incoming.is_empty() {
             return false;
         }

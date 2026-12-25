@@ -1,14 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A fixture endpoint, a gate whose authority lapses after a set number of
-//! calls, and one call script run through any `Carrier`. Every binding of
-//! the projection session must produce the same transcript.
-
 use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
 
 use chirograph::{
     CachePolicy, CapabilityProfile, Carrier, CarrierNotice, CarrierRequestBody, ContentHash,
@@ -21,18 +13,14 @@ use chirograph::{
 };
 use sceno::{Arrangement, InstanceId, Scene, Score, Spiral};
 
-use super::{Failure, payload};
+use super::{Failure, MAX_VALUE};
 use crate::{
     IntentSink, PresentationSource, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
     ResumableProjectionSource,
 };
 
-/// A small resource every session can read.
 pub const CARD: &[u8] = b"card bytes for the projection session";
-/// A resource whose reply exceeds the payload cap.
-pub const HUGE_LEN: usize = 2 * payload::MAX_PAYLOAD;
-/// Session calls the gate allows before revoking; the script's last calls
-/// land after it.
+pub const HUGE_LEN: usize = 2 * MAX_VALUE;
 pub const CALLS_BEFORE_REVOCATION: usize = 13;
 
 fn huge() -> Vec<u8> {
@@ -57,23 +45,31 @@ fn descriptor(session: &ProjectionSession) -> EndpointDescriptor {
     }
 }
 
-/// An endpoint with one card resource, one oversized one, and an intent
-/// that advances the scene and raises a notice.
-///
-/// Given a channel with [`FixtureEndpoint::signalled`], it also blocks for a
-/// notice: each `(epoch, revision)` sent is raised on the waiting session.
 #[derive(Default)]
 pub struct FixtureEndpoint {
     notices: VecDeque<CarrierNotice>,
-    signals: Option<std::sync::mpsc::Receiver<(u64, u64)>>,
+    bell: Option<Bell>,
+    pub mounts: Vec<String>,
+}
+
+#[derive(Clone, Default)]
+pub struct Bell(Arc<Mutex<(VecDeque<(u64, u64)>, Option<Waker>)>>);
+
+impl Bell {
+    pub fn ring(&self, epoch: u64, revision: u64) {
+        let mut bell = self.0.lock().unwrap();
+        bell.0.push_back((epoch, revision));
+        if let Some(waker) = bell.1.take() {
+            waker.wake();
+        }
+    }
 }
 
 impl FixtureEndpoint {
-    /// A fixture whose notice wait blocks on `signals`.
-    pub fn signalled(signals: std::sync::mpsc::Receiver<(u64, u64)>) -> Self {
+    pub fn belled(bell: Bell) -> Self {
         Self {
-            notices: VecDeque::new(),
-            signals: Some(signals),
+            bell: Some(bell),
+            ..Self::default()
         }
     }
 }
@@ -81,6 +77,16 @@ impl FixtureEndpoint {
 impl ProjectionCatalog for FixtureEndpoint {
     fn describe(&self) -> EndpointDescriptor {
         descriptor(&ProjectionSession("fixture:unopened".into()))
+    }
+    fn mounts(&self) -> Vec<String> {
+        self.mounts.clone()
+    }
+    fn describe_mount(&self, mount: &str) -> Option<EndpointDescriptor> {
+        let found = self.mounts.iter().any(|at| at == mount);
+        found.then(|| EndpointDescriptor {
+            label: format!("fixture at {mount}"),
+            ..self.describe()
+        })
     }
 }
 
@@ -111,7 +117,6 @@ impl PresentationSource for FixtureEndpoint {
         Ok(ResourceResponse::new(request.session, bytes))
     }
 
-    /// One variable, one row, whatever the query says.
     fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, String> {
         PreparedQueryResult::new(vec!["x".into()], vec![vec![Some("1".into())]])
             .page(&request)
@@ -120,8 +125,6 @@ impl PresentationSource for FixtureEndpoint {
     }
 }
 
-/// A request that names an engine revision is answered with a keyframe at
-/// that revision, so the transcript shows the identity crossed both ways.
 impl ResumableProjectionSource for FixtureEndpoint {
     type Error = String;
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
@@ -144,7 +147,6 @@ impl ResumableProjectionSource for FixtureEndpoint {
     }
 }
 
-/// The engine revision the script's resume names.
 pub fn fixture_engine() -> EngineRevision {
     EngineRevision {
         session: "fixture-engine".into(),
@@ -174,25 +176,27 @@ impl ProjectionNoticeSource for FixtureEndpoint {
         Ok(self.notices.pop_front())
     }
 
-    fn wait_notice(
+    fn poll_wait(
         &mut self,
         session: &ProjectionSession,
-    ) -> Result<Option<CarrierNotice>, String> {
-        let Some(signals) = &self.signals else {
-            return Ok(None);
+        cx: &mut Context<'_>,
+    ) -> Poll<Result<Option<CarrierNotice>, String>> {
+        let Some(bell) = &self.bell else {
+            return Poll::Ready(Ok(None));
         };
-        // A closed channel cannot wake anyone: fall back to polling.
-        Ok(signals.recv().ok().map(|(epoch, revision)| CarrierNotice {
+        let mut bell = bell.0.lock().unwrap();
+        let Some((epoch, revision)) = bell.0.pop_front() else {
+            bell.1 = Some(cx.waker().clone());
+            return Poll::Pending;
+        };
+        Poll::Ready(Ok(Some(CarrierNotice {
             session: session.clone(),
             epoch: SceneEpoch(epoch),
             revision: Revision(revision),
-        }))
+        })))
     }
 }
 
-/// Admits any Open that names a presentation capability, under an id that
-/// stands in for the admission transcript's digest, and revokes the
-/// authority after a set number of calls.
 pub struct CountdownGate {
     calls_left: usize,
     next: u64,
@@ -225,12 +229,24 @@ impl super::SessionGate for CountdownGate {
         Ok((id, opened))
     }
 
+    fn open_mount(
+        &mut self,
+        _: &str,
+        open: SessionOpen,
+    ) -> Result<(ProjectionSession, SessionOpened), Failure> {
+        self.open(open)
+    }
+
     fn recheck(&mut self, _: &ProjectionSession) -> Result<(), Failure> {
         if self.calls_left == 0 {
             return Err(Failure::Revoked);
         }
         self.calls_left -= 1;
         Ok(())
+    }
+
+    fn wake_on_lapse(&mut self, _: &ProjectionSession, _: &Waker) -> bool {
+        true
     }
 
     fn closed(&mut self, session: &ProjectionSession) {
@@ -251,8 +267,6 @@ fn intent(session: &ProjectionSession, revision: u64, len: usize) -> CarrierRequ
     })
 }
 
-/// Drive a carrier through every verb, both caps, both notice calls and a
-/// revocation.
 pub fn run(carrier: &mut impl Carrier) -> Transcript {
     let mut t = Transcript::new();
     let ask = |t: &mut Transcript, carrier: &mut dyn Carrier, name: &str, body| {
@@ -318,24 +332,15 @@ pub fn run(carrier: &mut impl Carrier) -> Transcript {
     ask(&mut t, carrier, "resume", resume);
     let query = CarrierRequestBody::Query(QueryRequest::first(id.clone(), "SELECT ?x {}"));
     ask(&mut t, carrier, "query", query);
-    // The fixture keeps no page text: the refusal crosses as one.
     let retained = CarrierRequestBody::RetainedPages(RetainedPagesRequest {
         session: id.clone(),
         limits: RetainedPagesLimits::default(),
     });
     ask(&mut t, carrier, "retained-pages", retained);
-    // Over the cap on the consumer side: refused before it is sent.
-    ask(
-        &mut t,
-        carrier,
-        "intent.huge",
-        intent(&id, 1, payload::MAX_PAYLOAD),
-    );
+    ask(&mut t, carrier, "intent.huge", intent(&id, 1, MAX_VALUE));
     ask(&mut t, carrier, "suspend", CarrierRequestBody::Suspend);
-    // Another session's request is refused before it is sent.
     let other = ProjectionSession("fixture:someone-else".into());
     ask(&mut t, carrier, "snapshot.other", snapshot(&other));
-    // The authority has lapsed: every method rechecks and discloses nothing.
     ask(&mut t, carrier, "snapshot.revoked", snapshot(&id));
     t.push((
         "take-notice.revoked".into(),
@@ -349,7 +354,6 @@ pub fn run(carrier: &mut impl Carrier) -> Transcript {
     t
 }
 
-/// The outcomes every binding's transcript must show.
 pub fn assert_outcomes(t: &Transcript) {
     let get = |name: &str| {
         t.iter()

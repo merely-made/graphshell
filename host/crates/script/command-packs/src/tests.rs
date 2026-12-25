@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Headless tests: packs are written to a scratch directory, admitted,
-//! registered and run, with no app around them.
-
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -37,8 +28,6 @@ fn host() -> Arc<Mutex<CommandSet>> {
     Arc::new(Mutex::new(set))
 }
 
-/// Write pack `p`: `grants` is the grants table body, each command is
-/// (name, effect, lua source).
 fn write_pack(root: &Path, grants: &str, commands: &[(&str, &str, &str)]) {
     write_pack_as(root, "p", grants, commands);
 }
@@ -152,7 +141,6 @@ fn a_command_the_host_adds_later_to_a_granted_class_is_accepted() {
         CURATION,
         &[("go", "Curation", "command(\"host:later\", \"\")")],
     );
-    // Not offered yet: the script's request is refused by the host's set.
     assert!(matches!(
         f.runner.run("p:go", &ctx()),
         Err(Refusal::Script { .. })
@@ -165,8 +153,6 @@ fn a_command_the_host_adds_later_to_a_granted_class_is_accepted() {
 
 #[test]
 fn the_class_is_the_hosts_declaration_not_the_packs() {
-    // The pack files its own command under Curation and DomainTruth is
-    // granted; the host declares host:send ExternalEffect.
     let grants = "classes = [\"Curation\", \"DomainTruth\"]";
     let f = fixture(
         grants,
@@ -179,7 +165,6 @@ fn the_class_is_the_hosts_declaration_not_the_packs() {
             ..
         })
     ));
-    // The host refiles the command under a granted class: now accepted.
     let refiled = Command::new("host:send", "Send", "host", EffectClass::Curation);
     f.commands.lock().unwrap().register(refiled);
     assert!(f.runner.run("p:go", &ctx()).is_ok());
@@ -230,7 +215,6 @@ fn a_failed_activation_registers_nothing() {
     let both = [("a", "Curation", ""), ("b", "Curation", "")];
     write_pack(dir.path(), CURATION, &both);
     let host = host();
-    // The host already holds the pack's second command id.
     let held = Command::new("p:b", "B", "host", EffectClass::Curation);
     host.lock().unwrap().register(held);
     let before = host.lock().unwrap().clone();
@@ -269,14 +253,12 @@ fn load_all_registers_a_pack_and_a_record_rolls_back() {
     );
     assert!(host.lock().unwrap().get("p:go").is_some());
     assert_eq!(runner.run("p:go", &ctx()).unwrap().len(), 1);
-    // Rolling the record back removes the command and its entry.
     runner.unregister("p:go").unwrap();
     assert!(host.lock().unwrap().get("p:go").is_none());
     assert!(matches!(
         runner.run("p:go", &ctx()),
         Err(Refusal::UnknownCommand { .. })
     ));
-    // It never removes a host command.
     runner.unregister("host:note").unwrap();
     assert!(host.lock().unwrap().get("host:note").is_some());
 }
@@ -292,8 +274,6 @@ fn load_all_without_a_runtime_fails_a_pack() {
     registry.load_all();
     assert_eq!(registry.get_status(&id), Some(ModStatus::Failed));
 }
-
-// Lifecycle (command packs CP3): install, unload and reload in a running registry.
 
 const NOTE: &str = "command(\"host:note\", \"\")";
 
@@ -343,7 +323,6 @@ fn install_registers_a_pack_in_a_running_registry() {
             action_id: "p:go".into()
         }]
     );
-    // A second install of the same id is refused and changes nothing.
     assert!(
         l.registry
             .install_lua_pack(dir.path(), AdmissionLevel::Conformant)
@@ -381,7 +360,6 @@ fn a_reload_changes_a_commands_behaviour_without_a_restart() {
         .install_lua_pack(dir.path(), AdmissionLevel::Conformant)
         .unwrap();
     assert!(!registered(&l, "p:more"));
-    // The edit adds a command, widens the grants and changes what go asks for.
     let grants = "classes = [\"Curation\", \"DomainTruth\"]";
     let save = "command(\"host:save\", \"\")";
     write_pack(
@@ -389,7 +367,6 @@ fn a_reload_changes_a_commands_behaviour_without_a_restart() {
         grants,
         &[("go", "Curation", save), ("more", "Curation", NOTE)],
     );
-    // Nothing watches the disk: the old pack still runs as it did.
     assert_eq!(l.runner.run("p:go", &ctx()).unwrap()[0].id, "host:note");
     assert!(!registered(&l, "p:more"));
     l.registry.reload_lua_pack(&id).unwrap();
@@ -397,7 +374,6 @@ fn a_reload_changes_a_commands_behaviour_without_a_restart() {
     assert!(registered(&l, "p:more"));
     assert_eq!(l.registry.get_status(&id), Some(ModStatus::Active));
     assert_eq!(l.registry.extension_records_for(&id).unwrap().len(), 2);
-    // A command the new version dropped leaves the host.
     fs::remove_file(dir.path().join("more.lua")).unwrap();
     write_pack(dir.path(), grants, &[("go", "Curation", save)]);
     l.registry.reload_lua_pack(&id).unwrap();
@@ -465,7 +441,6 @@ fn an_unload_removes_the_packs_commands_and_entries() {
         l.registry.unload_lua_pack(&id),
         Err(PackLifecycleError::UnknownPack(_))
     ));
-    // The same pack installs again.
     l.registry
         .install_lua_pack(dir.path(), AdmissionLevel::Conformant)
         .unwrap();
@@ -482,7 +457,6 @@ fn a_reload_that_fails_admission_keeps_the_last_good_version() {
         .install_lua_pack(dir.path(), AdmissionLevel::Conformant)
         .unwrap();
     let before = l.commands.lock().unwrap().clone();
-    // The edit leaves a stray file the manifest does not declare.
     write_pack(dir.path(), CURATION, &[("go", "Curation", &say("two"))]);
     fs::write(dir.path().join("stray.lua"), "").unwrap();
     let error = l.registry.reload_lua_pack(&id).unwrap_err();
@@ -502,7 +476,6 @@ fn a_reload_that_fails_activation_keeps_the_last_good_version() {
         .registry
         .install_lua_pack(dir.path(), AdmissionLevel::Conformant)
         .unwrap();
-    // The host holds an id the new version wants.
     let held = Command::new("p:new", "New", "host", EffectClass::Curation);
     l.commands.lock().unwrap().register(held);
     let before = l.commands.lock().unwrap().clone();

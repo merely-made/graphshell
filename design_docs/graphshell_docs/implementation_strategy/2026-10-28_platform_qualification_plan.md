@@ -82,7 +82,7 @@ Curation named Isocosm's VTT campaign as a consumer of folds; its Overmap has no
 
 ## Open questions
 
-- **Which host carries X4**: the scrying tile's home is gone with meerkat; the tails name Pelt (`host/ports/pelt/desktop/scrying_receipt.rs`) as the nearest live host. From: `archive_docs/2026-10-28/2026-07-03_archived_plan_tails_plan.md:949-961`.
+- **Which host carries X4**: the scrying tile's home is gone with meerkat; the tails name Pelt (`cambium/ports/pelt/desktop/scrying_receipt.rs`) as the nearest live host. From: `archive_docs/2026-10-28/2026-07-03_archived_plan_tails_plan.md:949-961`.
 
 ## Findings
 

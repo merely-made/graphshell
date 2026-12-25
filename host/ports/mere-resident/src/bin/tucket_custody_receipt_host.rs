@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Explicit synthetic Djinn custody fixture. Never opens the user's vault.
 use castellan::{
     authority::PersonaeHost,
     custody::{
@@ -23,7 +16,6 @@ use personae::carry::PersonaChainRoot;
 use personae::{Ed25519Keypair, ProfileId};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
-/// The synthetic wallet's padlock passphrase: public, test-only, never a user's.
 const FIXTURE_WALLET_TEST_PASSPHRASE: &str = "Tucket synthetic custody receipt wallet (test only)";
 
 #[tokio::main]
@@ -58,8 +50,6 @@ async fn main() {
     let wallet_root = root.join("wallet");
     let has_wallet = matches!(args[2].as_str(), "unlocked" | "locked");
     if has_wallet {
-        // The wallet lives only in this process: a passphrase padlock, held
-        // open for it, keys it on every platform (custody D5, D9).
         create_wallet_padlock_with_passphrase(&wallet_root, FIXTURE_WALLET_TEST_PASSPHRASE).unwrap();
         bootstrap_wallet_state(&wallet_root, owner, "Tucket custody fixture").unwrap();
     }
@@ -102,9 +92,6 @@ async fn main() {
             None,
         )]
     } else {
-        // Signalman, granted what it declares (`station_custody::declaration`),
-        // and the receipt's other application, granted the whole Signalman
-        // wallet namespace, which still does not reach a station's keys.
         use ostiary::declaration::{
             AppDeclaration, CustodyOperation as Op, CustodyUse, NamePattern, SaltPattern, SaltUse,
         };

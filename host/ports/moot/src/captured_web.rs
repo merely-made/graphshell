@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Derived search view over a Moot's authorized captured pages.
-//!
-//! Gemot's signed fauna stays authoritative. This module filters that fauna
-//! through current authority, validates locally resolved Fleece records, then
-//! groups exact canonical text into one search result. Every share and capture
-//! remains attached to the group as provenance.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use eidetic_search::{DocumentIndex, DocumentIndexConfig, SearchDocument};
@@ -20,7 +7,6 @@ use gather::eidetic_bridge::{
 use gemot::moot::{FaunaEntry, MootRoster};
 use servitor::AuthorityProvider;
 
-/// Exact Fleece identity used for display and search grouping.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CapturedPageId {
     pub extraction_schema: String,
@@ -29,14 +15,12 @@ pub struct CapturedPageId {
     pub canonical_text_hash: String,
 }
 
-/// One signed act of sharing and the acquisition identity it carried.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CapturedContribution {
     pub share: FaunaEntry,
     pub capture: CaptureIdentity,
 }
 
-/// One exact canonical text with all contributing acts retained.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CapturedPage {
     pub id: CapturedPageId,
@@ -45,7 +29,6 @@ pub struct CapturedPage {
     pub contributions: Vec<CapturedContribution>,
 }
 
-/// Why an authorized fauna reference did not enter the searchable view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RejectedCaptureReason {
     UnsupportedSchema(String),
@@ -53,14 +36,12 @@ pub enum RejectedCaptureReason {
     InvalidRecord(String),
 }
 
-/// An authorized reference retained for inspection despite rejection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RejectedCapture {
     pub share: FaunaEntry,
     pub reason: RejectedCaptureReason,
 }
 
-/// A remintable collection view. It owns neither fauna nor capture custody.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CapturedCollectionProjection {
     pub pages: Vec<CapturedPage>,
@@ -68,10 +49,6 @@ pub struct CapturedCollectionProjection {
 }
 
 impl CapturedCollectionProjection {
-    /// Build from current authorized fauna and caller-resolved records.
-    ///
-    /// `records` is local custody keyed by the manifest id named by `Shared`.
-    /// Missing, unsupported, and invalid entries remain explicit.
     pub fn from_roster(
         roster: &MootRoster,
         authority: &impl AuthorityProvider,
@@ -134,7 +111,6 @@ impl CapturedCollectionProjection {
         Self { pages, rejected }
     }
 
-    /// Mint one transient BM25 result per exact-content group.
     pub fn search_index(&self, config: DocumentIndexConfig) -> DocumentIndex<CapturedPageId> {
         DocumentIndex::from_documents(
             config,

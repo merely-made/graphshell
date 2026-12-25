@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The dynamics grammar's G1 receipts over the physics catalog: every law,
-//! overlay and slot declares its terms, and seiche's instruments agree with
-//! each declared class on the P2 fixture and on a generated graph. Plan:
-//! `design_docs/archive_docs/2026-10-28/2026-10-02_dynamics_grammar_plan.md`.
-
 use std::rc::Rc;
 
 use seiche::SceneFieldTerms as _;
@@ -24,15 +13,9 @@ use crate::canvas::physics_catalog::{
     PhysicsLaw, PhysicsMassSource, PhysicsOverlay,
 };
 
-/// Charge's row on its exact rung, beside the catalog's Barnes–Hut one.
 const EXACT_CHARGE: &str = "charge.barnes-hut[0]@exact";
-/// The catalog's own Charge row: a Barnes–Hut rung at θ 0.5.
 const APPROXIMATE_CHARGE: &str = "charge.barnes-hut[0]/charge";
 
-/// The P2 fixture: Graphshell's reference host graph
-/// (`ports/graphshell/src/mere_host_fixture.rs`), the eleven nodes in
-/// creation order and its ten relations, the graph every P2 and P4 receipt
-/// ran on.
 const P2_URLS: [&str; 11] = [
     "https://example.test/i2p-port",
     "i2p://reference/service",
@@ -59,7 +42,6 @@ const P2_EDGES: [(usize, usize); 10] = [
     (10, 9),
 ];
 
-/// The catalog's default sources, the web host's choice.
 const SOURCES: LawSources = LawSources {
     kind: PhysicsKindSource::Site,
     groups: PhysicsKindSource::Site,
@@ -103,7 +85,6 @@ impl Fixture {
         Self::from_urls("p2", &urls, &P2_EDGES, 150.0)
     }
 
-    /// Forty nodes over five sites: a seeded random tree plus twenty chords.
     fn generated() -> Self {
         let mut state = 7u64;
         let mut next = move || {
@@ -147,14 +128,11 @@ impl Fixture {
 
 type Make = Rc<dyn Fn() -> Box<dyn Force>>;
 
-/// One row of the brief's tables (§5.1–5.3) and the force that realizes it.
 struct Row {
     name: String,
     make: Make,
 }
 
-/// The numen fields the coupling rows sample: a paraboloid for the scalar
-/// responses, a uniform flow for the vector ones.
 fn paraboloid() -> fieldbook::field::FieldDefinition {
     use fieldbook::field_ast::ScalarField as S;
     fieldbook::field::FieldDefinition::Scalar(S::Scale(
@@ -170,8 +148,6 @@ fn flow() -> fieldbook::field::FieldDefinition {
     fieldbook::field::FieldDefinition::Vector(fieldbook::field_ast::VectorField::ConstVec { x: 1.0, y: 0.0 })
 }
 
-/// Every force the catalog builds on `fixture`, by row: each law's forces,
-/// each overlay (the hub overlays under both mass sources), and the slots.
 fn rows(fixture: &Fixture) -> Vec<Row> {
     let inputs = fixture.inputs();
     let mut rows = Vec::new();
@@ -185,8 +161,6 @@ fn rows(fixture: &Fixture) -> Vec<Row> {
             });
         }
     }
-    // Charge's term on its exact rung: the quadtree at θ 0 opens every cell.
-    // The catalog's θ 0.5 is a Barnes–Hut rung of this term, read beside it.
     rows.push(Row {
         name: EXACT_CHARGE.into(),
         make: Rc::new(|| {
@@ -260,8 +234,6 @@ fn rows(fixture: &Fixture) -> Vec<Row> {
     rows
 }
 
-/// What the brief's tables declare, row by row (§5.1–5.3), with the plan's
-/// F8: Hub room and Hub pull Em, Flow's needle N.
 fn expected_classes(row: &str) -> Option<&'static [Class]> {
     use Class::*;
     Some(match row {
@@ -272,7 +244,6 @@ fn expected_classes(row: &str) -> Option<&'static [Class]> {
         "energy.linlog[0]" => &[E],
         "energy.linlog[1]" => &[E, E, E],
         "orbit.gravity[1]" => &[H, N, K],
-        // Orbit's centring well (ruled 2026-10-04, "Frictionless orbits + centring").
         "orbit.gravity[2]" => &[E],
         "kinds.particle-life[1]" => &[N, E],
         "flock.boids[1]" => &[E, N, Em, N, E],
@@ -281,7 +252,6 @@ fn expected_classes(row: &str) -> Option<&'static [Class]> {
         "flow.magnetic[2]" => &[E],
         "anneal.davidson-harel[0]" => &[K],
         "still.default[0]" => &[K],
-        // Density writes positions from its medium (the plan's sketch).
         "density.gastner-newman[0]" => &[K],
         "degree-repulsion/degree" | "degree-repulsion/pagerank" => &[Em],
         "hub-gravity/degree" | "hub-gravity/pagerank" => &[Em],
@@ -294,17 +264,11 @@ fn expected_classes(row: &str) -> Option<&'static [Class]> {
         "slot/anchor" | "slot/affinity" => &[E],
         "slot/coupling-attract" | "slot/coupling-repel" | "slot/coupling-wall" => &[E],
         "slot/coupling-dampen" | "slot/coupling-align" | "slot/coupling-advect" => &[K],
-        // Every law's leading `NodeExclusion`.
         name if name.ends_with("[0]") => &[E],
         _ => return None,
     })
 }
 
-/// Every row of the brief's §5.1–5.3 declares its terms: the twelve laws
-/// (Density the twelfth, declared as the plan's Findings sketched it), the
-/// eight overlays, the slots, and the always-on
-/// terms rapier realizes. The repulsion solver seam is a rung of
-/// `NodeExclusion`, not a term, so it has no row.
 #[test]
 fn every_catalog_term_declares_itself() {
     assert_eq!(PhysicsLaw::ALL.len(), 12, "every law declares its terms");
@@ -334,8 +298,6 @@ fn every_catalog_term_declares_itself() {
                     term.name
                 );
             }
-            // E and Em expose their energy; N has none; a K realization may
-            // expose the energy it realizes (Anneal).
             let energy = force.energy(t, &layout);
             match term.class {
                 Class::E | Class::Em => {
@@ -380,8 +342,6 @@ fn every_catalog_term_declares_itself() {
         }
         assert!(force.isolate(terms.len()).is_none());
     }
-    // The catalog's own statement of which overlays read the mass source is
-    // the declarations': exactly those with the mass metric.
     let inputs = fixture.inputs();
     for overlay in PhysicsOverlay::ALL {
         let terms = inputs.overlay_force(overlay, SOURCES).terms();
@@ -392,7 +352,6 @@ fn every_catalog_term_declares_itself() {
             overlay.id()
         );
     }
-    // The open coupling tail applies nothing and declares nothing.
     let open = CouplingForce::new(
         fieldbook::coupling::CouplingResponse::Open {
             predicate: "https://example.test/open".into(),
@@ -402,7 +361,6 @@ fn every_catalog_term_declares_itself() {
         paraboloid(),
     );
     assert!(open.terms().is_empty());
-    // What rapier realizes outside the force list, and the scene's field.
     for term in [seiche::terms::CONTACTS, seiche::terms::DAMPING] {
         assert_eq!(
             (term.class, term.currency),
@@ -422,9 +380,6 @@ fn every_catalog_term_declares_itself() {
     assert_eq!(classes, [Class::N, Class::E]);
 }
 
-/// Every term the force rows declare, read on one fixture. K terms write
-/// state and phase terms move no body, so neither is read by force here
-/// (Anneal's energy is checked below, Sync's phase in seiche).
 fn readings(fixture: &Fixture) -> Vec<(String, Reading)> {
     let mut probe = fixture.probe();
     let starts = fixture.starts(&probe);
@@ -468,12 +423,6 @@ fn print(fixture: &str, name: &str, r: &Reading) {
     );
 }
 
-/// The instruments agree with every declared class on both fixtures:
-/// energy, gradient, balance, Jacobian symmetry as the descent test for a
-/// term with no energy (F14) and the velocity check beside it (F15). Loop
-/// work's and persistent motion's verdicts are printed as diagnostics, and so
-/// is Charge's Barnes–Hut θ 0.5 beside its law at θ 0 (F16). The full table
-/// goes to the test's output.
 #[test]
 fn the_instruments_agree_with_every_declared_class() {
     let mut disagreements: HashMap<Candidate, Vec<String>> = HashMap::new();
@@ -488,7 +437,6 @@ fn the_instruments_agree_with_every_declared_class() {
                         .push(format!("{} {name}: {why}", fixture.name));
                 }
             }
-            // F8: the hub overlays balance only in their own metric.
             if reading.term.class == Class::Em && reading.term.topology.is_internal() {
                 assert!(
                     reading.identity_balance.unwrap() > instruments::tolerance::BALANCE,
@@ -513,11 +461,6 @@ fn the_instruments_agree_with_every_declared_class() {
     assert!(wrong.is_empty(), "the instruments disagree: {wrong:#?}");
 }
 
-/// The positive control, in one run on both fixtures: Kinds with the
-/// catalog's seeded matrix fails descent (it has no energy, and Jacobian
-/// symmetry calls it non-conservative) and reciprocity; the same law with its
-/// matrix symmetrized passes both. Both readings, diagnostics included, are
-/// printed.
 #[test]
 fn kinds_seeded_fails_both_instruments_and_symmetrized_passes_both() {
     for fixture in [Fixture::p2(), Fixture::generated()] {
@@ -536,23 +479,18 @@ fn kinds_seeded_fails_both_instruments_and_symmetrized_passes_both() {
         print(fixture.name, "kinds seeded", &fails);
         print(fixture.name, "kinds symmetrized", &passes);
         assert_eq!((fails.term.class, passes.term.class), (Class::N, Class::E));
-        // Descent: no energy to descend, and not symmetric.
         assert!(fails.rise.is_none() && fails.gradient.is_none());
         assert!(!fails.conservative(Candidate::Jacobian), "{fails:?}");
         assert!(passes.conservative(Candidate::Jacobian), "{passes:?}");
-        // Reciprocity.
         assert!(
             fails.balance.unwrap() > instruments::tolerance::BALANCE,
             "{fails:?}"
         );
-        // Both agree with their declared classes.
         fails.agrees().unwrap();
         passes.agrees().unwrap();
     }
 }
 
-/// Anneal is K: it writes positions, so no force instrument reads it, but the
-/// energy it realizes must end lower than it starts over its schedule.
 #[test]
 fn anneal_lowers_the_energy_it_realizes() {
     for fixture in [Fixture::p2(), Fixture::generated()] {

@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! The host's painter for a guest's vector sheet.
-//!
-//! The guest names paint by theme role and never by colour; this leaf maps each role to the
-//! host theme and pushes ordinary paint commands. Text runs are not painted here: a host
-//! draws them as its own text over the leaf, in its fonts ([`SheetLeaf::texts`]).
-//! A host paints the non-zero fill rule only, so a sheet that asks for another is refused
-//! at construction instead of being drawn wrongly.
-
 pub use sprigging::ColorF;
 use sprigging::{
     Leaf, PaintCx, Path, Size, SizeHint, StrokeCap, StrokeJoin, StrokeStyle,
@@ -20,7 +7,6 @@ use vector_sheet::{Anchor, Cap, Face, FillRule, Join, Op, Paint, Role, Seg, Vect
 #[cfg(feature = "surface-theme")]
 pub mod surface_theme;
 
-/// The host's colours for the sheet's roles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SheetTheme {
     pub ink: ColorF,
@@ -41,9 +27,6 @@ impl SheetTheme {
         }
     }
 
-    /// The colour a text run is drawn in: its role's colour when that reads on the ground at
-    /// WCAG AA, otherwise ink. Accent and muted are mark colours (a guide line at a third of
-    /// its alpha is meant to be faint); a guest that sets text in them still gets legible text.
     fn text_colour(&self, paint: &Paint, ground: Option<ColorF>) -> ColorF {
         let wanted = self.colour(paint);
         let Some(ground) = ground else { return wanted };
@@ -55,10 +38,8 @@ impl SheetTheme {
     }
 }
 
-/// WCAG AA for body text.
 pub const MIN_TEXT_CONTRAST: f32 = 4.5;
 
-/// A text run for the host to draw in its own fonts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextRun {
     pub x: f32,
@@ -71,8 +52,6 @@ pub struct TextRun {
 }
 
 impl TextRun {
-    /// The run's colour as a CSS value. A host that draws the run as its own text must set
-    /// this, or the run takes whatever colour its container inherits.
     pub fn css_colour(&self) -> String {
         let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
         format!(
@@ -85,8 +64,6 @@ impl TextRun {
     }
 }
 
-/// WCAG 2.x contrast ratio of `foreground` over an opaque `background`; the foreground's
-/// alpha is composited over the background first.
 pub fn contrast_ratio(foreground: ColorF, background: ColorF) -> f32 {
     fn linear(c: f32) -> f32 {
         if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
@@ -129,8 +106,6 @@ impl SheetLeaf {
         })
     }
 
-    /// Names the pane background. Text runs are then drawn in a colour that reads on it at
-    /// WCAG AA (their role's, else ink); without it they keep their role's colour as given.
     pub fn on_ground(mut self, ground: ColorF) -> Self {
         self.ground = Some(ground);
         self
@@ -150,7 +125,6 @@ impl SheetLeaf {
         }
     }
 
-    /// The sheet's text runs, painted by the host over the leaf.
     pub fn texts(&self) -> Vec<TextRun> {
         self.sheet
             .ops
@@ -252,7 +226,6 @@ mod tests {
     fn sheet() -> VectorSheet {
         let ring = [
             SheetPath::rect(0.0, 0.0, 20.0, 20.0).segs,
-            // Opposite winding: a counter under the non-zero rule.
             vec![
                 Seg::Move(5.0, 5.0),
                 Seg::Line(5.0, 15.0),
@@ -289,9 +262,7 @@ mod tests {
         let texts = leaf.texts();
         assert_eq!(texts.len(), 1);
         assert_eq!(texts[0].text, "Dm7");
-        // Without a named ground the role's colour is given as it is.
         assert_eq!(texts[0].colour, THEME.muted);
-        // Muted grey on this ground is under AA, so a leaf that knows its ground uses ink.
         let grounded = SheetLeaf::new(sheet(), THEME).unwrap().on_ground(GROUND);
         assert_eq!(grounded.texts()[0].colour, THEME.ink);
         assert_eq!(size, Size { width: 100.0, height: 40.0 });
@@ -311,7 +282,6 @@ mod tests {
                 assert!(contrast_ratio(run.colour, ground) >= MIN_TEXT_CONTRAST, "{role:?}");
             }
         }
-        // A role that does read keeps its own colour.
         let bright = SheetTheme { accent: ColorF { r: 0.5, g: 0.8, b: 1.0, a: 1.0 }, ..dark };
         let leaf = SheetLeaf::new(text_sheet(Role::Accent), bright).unwrap().on_ground(ground);
         assert_eq!(leaf.texts()[0].colour, bright.accent);
@@ -371,11 +341,8 @@ mod tests {
         let white = ColorF { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
         assert!((contrast_ratio(black, white) - 21.0).abs() < 0.01);
         assert!((contrast_ratio(white, white) - 1.0).abs() < 1e-6);
-        // Black on a dark ground is the failure this guards: the old host drew guest text in
-        // whatever colour it inherited.
         let ground = ColorF { r: 0.05, g: 0.07, b: 0.09, a: 1.0 };
         assert!(contrast_ratio(black, ground) < 1.5);
-        // Fully transparent paint is the ground itself.
         assert!((contrast_ratio(ColorF { a: 0.0, ..white }, ground) - 1.0).abs() < 1e-6);
     }
 

@@ -1,19 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! One home for commands (Scenograph editor plan, track C2, SE45 to SE48).
-//!
-//! A host registers its commands in a [`CommandSet`]; the person's choices
-//! ride beside them as [`CommandChoices`]: commands added to and removed from
-//! the defaults, and the recently used ones. [`CommandSet::menu`] composes
-//! what a surface shows, in one order every surface shares: the commands for
-//! where it was opened lead (Turnstone's rule, harvested at SE32), then the
-//! kept ones, then the recent ones. A query searches every command instead.
-//! [`MenuSession`] is a palette's state while it is open, and [`crate::catalogue`]
-//! holds the ids hosts share. Storage and drawing
-//! are the host's; Cambium draws a command as a `CommandItem`.
-
 mod session;
 
 use crate::EffectClass;
@@ -21,21 +5,14 @@ use serde::{Deserialize, Serialize};
 
 pub use session::MenuSession;
 
-/// A command a host offers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
     pub id: String,
     pub label: String,
-    /// The surface it belongs to when the menu opens over one (`"node"`,
-    /// `"canvas"`), or a family for search (`"projection"`).
     pub category: String,
-    /// The semantic effect the host declares for this command.
     pub effect: EffectClass,
-    /// The command can discard data or otherwise perform a destructive change.
-    /// Hosts retain confirmation and authorization policy.
     pub destructive: bool,
     pub shortcut: Option<String>,
-    /// Why it cannot run right now; shown rather than hidden.
     pub disabled_reason: Option<String>,
 }
 
@@ -74,11 +51,6 @@ impl Command {
     }
 }
 
-/// The person's choices: commands added to the defaults, defaults removed,
-/// and the recently used commands, most recent first. Ids are the host's.
-/// Hosts store it as a view, not graph truth (SE31); each list defaults to
-/// empty, so what pandect's `CommandMenuView` or Turnstone's `CommandMenuV1`
-/// wrote reads back unchanged.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandChoices {
     #[serde(default)]
@@ -89,7 +61,6 @@ pub struct CommandChoices {
     pub recent: Vec<String>,
 }
 
-/// The commands a host registers and the defaults it starts a person with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommandSet {
     commands: Vec<Command>,
@@ -104,7 +75,6 @@ impl Default for CommandSet {
 }
 
 impl CommandSet {
-    /// An empty set keeping the eight most recent commands.
     pub fn new() -> Self {
         Self {
             commands: Vec::new(),
@@ -113,7 +83,6 @@ impl CommandSet {
         }
     }
 
-    /// Register `command`, replacing one with the same id.
     pub fn register(&mut self, command: Command) {
         match self
             .commands
@@ -125,14 +94,11 @@ impl CommandSet {
         }
     }
 
-    /// Remove the command with `id`, returning it. Defaults naming it stay,
-    /// and [`Self::kept`] skips ids with no command.
     pub fn unregister(&mut self, id: &str) -> Option<Command> {
         let at = self.commands.iter().position(|command| command.id == id)?;
         Some(self.commands.remove(at))
     }
 
-    /// The commands a person starts with, in order.
     pub fn with_defaults<I, S>(mut self, ids: I) -> Self
     where
         I: IntoIterator<Item = S>,
@@ -147,7 +113,6 @@ impl CommandSet {
         self
     }
 
-    /// Mark `id` unavailable for `reason`, or available again with `None`.
     pub fn set_disabled(&mut self, id: &str, reason: Option<String>) {
         if let Some(command) = self.commands.iter_mut().find(|command| command.id == id) {
             command.disabled_reason = reason;
@@ -162,8 +127,6 @@ impl CommandSet {
         &self.commands
     }
 
-    /// The commands the person keeps: the defaults less those removed, then
-    /// those added, each once.
     pub fn kept(&self, choices: &CommandChoices) -> Vec<&Command> {
         let mut ids: Vec<&String> = self
             .defaults
@@ -182,10 +145,6 @@ impl CommandSet {
             .collect()
     }
 
-    /// What a surface opened over `context` shows. Empty `query`: that
-    /// surface's commands, then the kept ones, then the recent ones, each
-    /// command once. A query searches every command by label, category and
-    /// id, keeping that order for those it finds.
     pub fn menu(
         &self,
         choices: &CommandChoices,
@@ -219,7 +178,6 @@ impl CommandSet {
             .collect()
     }
 
-    /// Record that `id` ran: it moves to the front of the recent ones.
     pub fn record_use(&self, choices: &mut CommandChoices, id: &str) {
         if self.get(id).is_none() {
             return;
@@ -229,7 +187,6 @@ impl CommandSet {
         choices.recent.truncate(self.recent_cap);
     }
 
-    /// Keep `id` among the person's commands.
     pub fn add(&self, choices: &mut CommandChoices, id: &str) {
         if self.get(id).is_none() {
             return;
@@ -242,7 +199,6 @@ impl CommandSet {
         }
     }
 
-    /// Stop keeping `id`: an added command is dropped, a default is removed.
     pub fn remove(&self, choices: &mut CommandChoices, id: &str) {
         choices.added.retain(|added| added != id);
         if self.defaults.iter().any(|default| default == id)
@@ -421,8 +377,6 @@ mod tests {
 
     #[test]
     fn choices_read_what_the_older_stores_wrote() {
-        // pandect's `CommandMenuView` and Turnstone's `CommandMenuV1` wrote
-        // these field names, each list optional.
         let full: CommandChoices =
             serde_json::from_str(r#"{"added":["a"],"removed":["b"],"recent":["c","a"]}"#)
                 .expect("reads");

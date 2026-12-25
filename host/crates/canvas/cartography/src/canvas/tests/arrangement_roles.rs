@@ -1,25 +1,12 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Arrangement roles through the canvas (dynamics grammar plan, G7): the
-//! arrangement brief's Spiral probe rerun on the canvas, the three scopes,
-//! drags, the pick and stop handoffs, Settled, and the board's roles and
-//! encoded axes.
-
 use super::*;
 use crate::canvas::tests::ThroughView;
 use seiche::{Axes, Role, RoleTable};
 
 const N: usize = 60;
-/// The brief's spacing: the canvas's 36-pixel face times 1.6.
 const SPACING: f32 = 57.6;
 const GOLDEN: f32 = 2.399_963_3;
 const FACE: f32 = 36.0;
 
-/// The brief's generator (`Code/testing/mere/arr-dyn/arr_dyn_probe.rs`).
 struct Lcg(u64);
 impl Lcg {
     fn next(&mut self) -> u64 {
@@ -40,9 +27,6 @@ fn slot(ordinal: usize) -> PortablePoint {
     PortablePoint::new(r * a.cos(), r * a.sin())
 }
 
-/// The brief's independent graph: a random recursive tree plus fifteen cross
-/// edges, with shuffled recency ordinals, on a canvas that has picked a Spiral
-/// of those ordinals.
 fn spiral_canvas() -> (Canvas, Vec<NodeKey>, Vec<usize>) {
     let mut rng = Lcg(0x5eed_0001);
     let mut edges = Vec::new();
@@ -87,8 +71,6 @@ fn ranks(values: &[f32]) -> Vec<f32> {
     r
 }
 
-/// The Spiral's reading: Spearman's ρ between recency ordinal and distance
-/// from the centroid.
 fn rho(canvas: &Canvas, keys: &[NodeKey], ordinal: &[usize]) -> f32 {
     let at: Vec<PortablePoint> = keys
         .iter()
@@ -129,12 +111,6 @@ fn play(canvas: &mut Canvas, frames: usize) {
     }
 }
 
-/// G7's first done-condition: the brief's probe through the canvas. The seed
-/// reads ρ ≈ 1 (the positive control); seeded lets the order fall (the brief
-/// measured 0.30 at 6 s in seiche alone); anchored holds it by its spring
-/// while the graph moves (0.79 at 5 s) and, once it rests, its glide home
-/// restores the arrangement exactly (F45); and every pinned item stays
-/// exactly at its position while the seeded ones move.
 #[test]
 fn the_spiral_probe_through_the_canvas() {
     let (canvas, keys, ordinal) = spiral_canvas();
@@ -211,7 +187,6 @@ fn the_spiral_probe_through_the_canvas() {
     assert!(moved > N / 2, "the seeded two thirds moved: {moved}");
 }
 
-/// Drag `key` by screen `(dx, dy)` in ten steps, a frame each, as a hand does.
 fn drag_by(canvas: &mut Canvas, key: NodeKey, dx: f32, dy: f32) -> PortablePoint {
     let start = canvas.screen_position_of(key).expect("on screen");
     let end = (start.0 + dx, start.1 + dy);
@@ -226,12 +201,6 @@ fn drag_by(canvas: &mut Canvas, key: NodeKey, dx: f32, dy: f32) -> PortablePoint
     dropped
 }
 
-/// F19 and F45: a dragged anchored item returns, with physics on by its
-/// spring and then, once the graph rests, by a glide that ends exactly home;
-/// with physics off it jumps back. A dragged seeded item stays where it was
-/// dropped, its drop becoming its position, and nothing returns it (the
-/// control in the same run). The outermost Spiral item is the anchored one:
-/// its spring alone rests it about 220 units from home, its edges pulling.
 #[test]
 fn a_drag_follows_the_items_role() {
     let distance = |a: PortablePoint, b: PortablePoint| (a.x - b.x).hypot(a.y - b.y);
@@ -302,9 +271,6 @@ fn a_drag_follows_the_items_role() {
     }
 }
 
-/// F24: a pick while playing plays on from the landed positions, and a pick
-/// while paused stays paused; a stop returns anchored items and leaves
-/// seeded and pinned ones where they are.
 #[test]
 fn a_pick_keeps_play_and_a_stop_returns_by_role() {
     let (mut canvas, keys, ordinal) = spiral_canvas();
@@ -353,11 +319,6 @@ fn a_pick_keeps_play_and_a_stop_returns_by_role() {
     assert_eq!(canvas.view.position_of(seeded), Some(before[&seeded]));
 }
 
-/// F30: Settled holds the last settle's positions and replaces them on the
-/// next; under a law that never rests it is left as it was. The resting run
-/// before it is the positive control. On the sample graph, whose energy falls
-/// below the floor within about 600 frames under Springs (the 60-node probe
-/// graph does not in 7 200: `Code/testing/mere/grammar-g7/settle-energy-probe.log`).
 #[test]
 fn settled_holds_the_last_settle_and_a_living_law_leaves_it() {
     let mut canvas = Canvas::with_sample_graph();
@@ -383,7 +344,6 @@ fn settled_holds_the_last_settle_and_a_living_law_leaves_it() {
         .collect();
     assert_eq!(first[&keys[0]], canvas.view.position_of(keys[0]).unwrap());
 
-    // Disturb it: a drag, then rest again, replaces Settled.
     drag_by(&mut canvas, keys[0], 80.0, 0.0);
     let more = rest(&mut canvas, 2);
     println!("first settle after {frames} frames, the second {more} after the drag");
@@ -396,7 +356,6 @@ fn settled_holds_the_last_settle_and_a_living_law_leaves_it() {
         .collect();
     assert_ne!(first[&keys[0]], second[&keys[0]], "replaced");
 
-    // Picked like any other arrangement, it is where Restore returns.
     canvas.pick_layout_strategy(Some(SETTLED_ARRANGEMENT.to_string()));
     let settled = canvas.settled_positions().unwrap().to_vec();
     canvas.apply_strategy_positions(&settled);
@@ -406,7 +365,6 @@ fn settled_holds_the_last_settle_and_a_living_law_leaves_it() {
         "picked while playing, it plays on"
     );
 
-    // A law that never rests leaves it as it was.
     canvas
         .pick_law(PhysicsLaw::Orbit)
         .expect("Orbit takes overlays");
@@ -443,9 +401,6 @@ fn settle_board(board: &mut PhysicsBoard) {
     }
 }
 
-/// A dragged seeded card stays where it was dropped; a pinned card
-/// refuses the drag and holds its slot under the law; an item override
-/// beats a site group, which beats the recipe default. (G7.)
 #[test]
 fn a_drag_follows_the_role_and_scopes_override_in_order() {
     let mut board = PhysicsBoard::new();
@@ -478,11 +433,6 @@ fn a_drag_follows_the_role_and_scopes_override_in_order() {
     assert!(o != (0.0, 120.0), "the overridden card moved freely: {o:?}");
 }
 
-/// F28: with x encoded, overlapping cards keep x exactly and separate on y
-/// under the law; with nothing encoded the same cards move on x too (the
-/// control). With both encoded no law acts: a lone card stays exactly and
-/// an overlapping pair only separates. A drag on an encoded axis returns
-/// to the value.
 #[test]
 fn an_encoded_axis_stays_fixed_while_the_free_axis_separates() {
     let cards = || {
@@ -534,7 +484,6 @@ fn an_encoded_axis_stays_fixed_while_the_free_axis_separates() {
         "the overlapping pair separated: {gap}"
     );
 
-    // The data moves: an encoded card follows its value, a free one would not.
     both.sync(vec![
         card("a", 100.0, 0.0),
         card("b", 100.0, 4.0),

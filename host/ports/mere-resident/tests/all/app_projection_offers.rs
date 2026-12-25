@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An app-owned fixture endpoint is served through the existing door using
-//! arbitrary provider and viewer labels. No application-specific registration
-//! is installed in the host catalog. Owner policy, denial, revocation and
-//! provider disconnect are exercised over native local streams.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,7 +18,7 @@ use graphshell_door::projection_offer::PROJECTION_PROVIDER_ROUTE;
 use ostiary::app_client::AppConnection;
 use graphshell_door::projection_provider;
 use graphshell_host::endpoint_catalog::ResidentEndpointCatalog;
-use personae::{IdentityError, InMemoryProvider, RetainedKeys};
+use personae::{IdentityError, InMemoryProvider};
 
 #[cfg(not(windows))]
 struct SocketPath(std::path::PathBuf);
@@ -41,13 +30,11 @@ impl Drop for SocketPath {
     }
 }
 
-/// A resident identity with fixed door keys and no custody route: the route
-/// under test is the door's, and only djinn links the real keeper (dramatis D4).
 struct FixtureResident(InMemoryProvider);
 
 impl DoorIdentity for FixtureResident {
-    fn door_keys(&self) -> Result<Arc<RetainedKeys>, IdentityError> {
-        self.0.door_keys()
+    fn door_persona(&self) -> Result<[u8; 32], IdentityError> {
+        self.0.door_persona()
     }
 }
 
@@ -75,8 +62,6 @@ fn resident_host() -> Arc<FixtureResident> {
     Arc::new(FixtureResident(InMemoryProvider::from_seed([0xA1; 32])))
 }
 
-/// What a fixture application declares: exactly `routes`. The door admits by
-/// declaration only (capability door D24).
 fn declaring(routes: &[&str]) -> AppDeclaration {
     AppDeclaration {
         routes: routes.iter().map(|route| NamePattern::exact(*route)).collect(),
@@ -289,7 +274,6 @@ async fn real_directory_offer_has_separate_viewer_permission_and_revocation() {
             .unwrap()
             .is_empty()
     );
-    // Provider permission never writes admission into the shared viewer grant map.
     assert!(door.grants.current().iter().next().is_none());
     door.catalog
         .set_provider_permissions(Vec::new())
@@ -385,7 +369,6 @@ async fn withdrawing_an_offer_closes_an_idle_viewer_socket() {
         .set_provider_permissions(Vec::new())
         .await
         .unwrap();
-    // No request after revocation: socket closure must wake an idle viewer.
     let mut byte = [0];
     let count = tokio::time::timeout(Duration::from_secs(4), socket.read(&mut byte))
         .await
@@ -398,7 +381,7 @@ async fn withdrawing_an_offer_closes_an_idle_viewer_socket() {
 async fn provider_capacity_refusal_preserves_its_existing_viewer() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(directory.path().join("field.knot"), "# Field\n").unwrap();
-    let door = door().await; // host permits two sessions
+    let door = door().await;
     let _provider = provider_with_limit(&door, directory.path(), 1).await;
     let mut first = viewer(&door, VIEWER).await.unwrap();
     let opened = first.open_session().await.unwrap();

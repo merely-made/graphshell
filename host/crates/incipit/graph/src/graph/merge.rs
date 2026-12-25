@@ -1,28 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Importing one graph into another as edits: what a codicil import writes
-//! into a session's journal.
-//!
-//! Reservoir plan V2, §7 item 27. An import used to rebuild the graph from the
-//! union of two snapshots and swap it in, which a journal cannot record. The
-//! same union is written here as ordinary edits:
-//! - a node the live graph lacks arrives whole, through the edits undo uses to
-//!   bring back a removed node, and with its images;
-//! - a node both graphs hold keeps its own fields, and the incoming facets
-//!   overwrite its own;
-//! - the incoming relations join the live ones between the same two nodes, as
-//!   a snapshot load restores a union.
-//!
-//! The rebuild also gave every node the default-valued facets its empty legacy
-//! columns import as. These edits give none: the incoming graph carries its
-//! codicil's facet store whole, as a session loads its own. No codicil carries
-//! column data, since canonical saves have written the columns empty since
-//! before the first codicil schema.
-
 use std::collections::BTreeSet;
 
 use euclid::default::Point2D;
@@ -33,10 +8,6 @@ use super::capture::CapturedDelta;
 use super::revert::{Revert, edges_between, node_state};
 use crate::persistence::PersistedSurfaceEdge;
 
-/// The edits that import `incoming` into `live`. `incoming` is a codicil's
-/// graph with the codicil's facet store laid in whole, not over what its
-/// snapshot's legacy columns import.
-/// This compatibility path stops on resources until resource-aware import lands.
 pub fn import_edits(live: &Graph, incoming: &Graph) -> Vec<CapturedDelta> {
     assert!(
         incoming.resources.node_count() == 0
@@ -96,8 +67,6 @@ pub fn import_edits(live: &Graph, incoming: &Graph) -> Vec<CapturedDelta> {
     edits
 }
 
-/// The relations from `from` to `to` once `incoming`'s are restored after
-/// `held`, worked out on a scratch pair of nodes.
 fn joined(
     from: Uuid,
     to: Uuid,
@@ -206,7 +175,6 @@ mod tests {
         }
     }
 
-    /// `members` cut from `source` as Graphshell's export cuts a codicil.
     fn codicil(source: &Graph, members: &[u128]) -> Codicil {
         let members: HashSet<Uuid> = members.iter().map(|n| id(*n)).collect();
         let ids: HashSet<String> = members.iter().map(Uuid::to_string).collect();
@@ -233,8 +201,6 @@ mod tests {
         (snapshot, facets)
     }
 
-    /// The import as Graphshell ran it before sessions: the union of the two
-    /// snapshots, rebuilt, with the live facets and then the codicil's laid over.
     fn rebuilt(live: &Graph, (snapshot, facets): &Codicil) -> Graph {
         let current = live.facets().clone();
         let mut merged = live.to_snapshot();
@@ -258,7 +224,6 @@ mod tests {
         graph
     }
 
-    /// The same import as edits.
     fn edited(live: &Graph, (snapshot, facets): &Codicil) -> (Graph, Vec<CapturedDelta>) {
         let mut incoming = Graph::from_snapshot(snapshot);
         *incoming.facets_mut() = facets.clone();
@@ -271,10 +236,6 @@ mod tests {
     type Nodes = BTreeMap<Uuid, (NodeState, Vec<(ImageRole, ImageRef)>)>;
     type Relations = BTreeMap<(Uuid, Uuid), Vec<PersistedSurfaceEdge>>;
 
-    /// Bucket partition is a compatibility storage detail: an imported claim
-    /// may coalesce with a live pair bucket while a rebuilt legacy snapshot
-    /// still has parallel buckets. Compare the exact assertion multiset per
-    /// directed pair, along with the exposed family set and traversal rows.
     fn relation_contents(
         relations: &Relations,
     ) -> BTreeMap<
@@ -316,8 +277,6 @@ mod tests {
             .collect()
     }
 
-    /// Every node's state and images, every relation by pair, and the
-    /// relations as the graph reports them, derived ones included.
     fn whole(graph: &Graph) -> (Nodes, Relations, BTreeSet<String>) {
         let nodes: Nodes = graph
             .nodes()
@@ -359,7 +318,6 @@ mod tests {
             .unwrap_or_default()
     }
 
-    /// Whether a facet value says nothing: what an empty legacy column imports as.
     fn empty(value: &Value) -> bool {
         match value {
             Value::Null => true,
@@ -421,7 +379,6 @@ mod tests {
 
         let (imported, edits) = edited(&live, &codicil);
         let (mut want_nodes, want_relations, want_listed) = whole(&rebuilt(&live, &codicil));
-        // The rebuild's one extra: facets neither graph held, all of them empty.
         let mut artifacts = BTreeSet::new();
         for (node, (state, _)) in &mut want_nodes {
             let mut held = facet_keys(live.facets(), node);
@@ -452,7 +409,6 @@ mod tests {
         );
         assert_eq!(listed, want_listed);
 
-        // What the edits did, as a positive control on the comparison.
         let (one, _) = &nodes[&id(1)];
         assert_eq!(
             one.title, "Live one",

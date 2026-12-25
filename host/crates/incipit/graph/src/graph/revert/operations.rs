@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Revert {
@@ -11,7 +5,7 @@ impl Revert {
         self.kept.push(part);
     }
 
-    pub(super) fn resource_parts(
+    pub(in super::super) fn resource_parts(
         &mut self,
         id: Uuid,
         before: &PersistedResourceRecord,
@@ -58,8 +52,6 @@ impl Revert {
         }
     }
 
-    /// Revert one part: `changed` if the change altered it, `untouched` if it
-    /// still reads as the change left it.
     pub(super) fn part(&mut self, part: Part, changed: bool, untouched: bool, edit: CapturedDelta) {
         if !changed {
             return;
@@ -71,8 +63,7 @@ impl Revert {
         }
     }
 
-    /// Put back each node part the change altered and nobody touched since.
-    pub(super) fn node_parts(
+    pub(in super::super) fn node_parts(
         &mut self,
         id: Uuid,
         before: &NodeState,
@@ -184,9 +175,7 @@ impl Revert {
         );
     }
 
-    /// Make a node the change removed again, as it stood before.
     pub(in super::super) fn recreate(&mut self, id: Uuid, before: &NodeState) {
-        // What a node is born with, so every part below lands as it stood.
         let mut scratch = Graph::new();
         let _ = apply_graph_delta(
             &mut scratch,
@@ -212,7 +201,6 @@ impl Revert {
                 url: before.url.clone(),
                 position: [0.0, 0.0],
             });
-        // Replay's birth clock can differ from the planner's; restore every facet.
         self.node_parts(id, before, born, born, true);
     }
 }

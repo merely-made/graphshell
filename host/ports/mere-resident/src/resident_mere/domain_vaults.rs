@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::{MereRoutes, ReservoirCustody};
 use dramatis_resident::{custodian::InstalledCustodian, custody_host::remote::RemoteHost};
 use std::{
@@ -20,8 +14,6 @@ pub(super) struct ConfiguredVaults {
 }
 
 impl MereRoutes {
-    /// Use the owner's installed clients for the selected domains. Connections
-    /// are opened on first use so an offline vault leaves other routes available.
     pub fn with_installed_domain_vaults(mut self, domains: BTreeMap<String, PathBuf>) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("configure custody before serving routes")

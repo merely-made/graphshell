@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graph codicils over incipit-graph (engine split D265, D266). The payloads,
-//! schema ids and the generic save, open and list paths are pandect's and
-//! re-exported; the kernel-named functions are here over this crate's graph,
-//! through [`INCIPIT_CODICIL`], which names the same v4 ids as pandect's
-//! `KERNEL_CODICIL`, so a codicil either kernel saved opens through the
-//! other. The redaction and compose are copied from pandect's
-//! `graph_codicil.rs` (Mere 36a13570b), compose over this crate's
-//! [`snapshot_merge`](crate::snapshot_merge).
-
 pub use pandect::graph_codicil::*;
 
 use eidetic::{
@@ -28,13 +13,8 @@ use uuid::Uuid;
 
 use crate::sessions::INCIPIT_CODICIL;
 
-/// Strip what `policy` excludes from every node in `snapshot`, in place: the
-/// kernel's `RedactionPolicy::apply` over this crate's snapshot.
 pub fn redact(policy: &RedactionPolicy, snapshot: &mut GraphSnapshot) {
     for node in &mut snapshot.nodes {
-        // Redaction drops the *reference*; the blob is the orphan sweep's
-        // business. An exported codicil therefore names no image the
-        // recipient could resolve, which is what redaction owes.
         if !policy.include_thumbnails {
             node.images.remove(&ImageRole::Preview);
             node.images.remove(&ImageRole::Snapshot);
@@ -48,7 +28,6 @@ pub fn redact(policy: &RedactionPolicy, snapshot: &mut GraphSnapshot) {
     }
 }
 
-/// The facet half of a redaction, as pandect's private `apply_facets`.
 fn redact_facets(policy: &RedactionPolicy, facets: &mut NodeFacetStore) {
     if policy.include_session_state {
         return;
@@ -69,7 +48,6 @@ fn redact_facets(policy: &RedactionPolicy, facets: &mut NodeFacetStore) {
     }
 }
 
-/// Freeze a live `graph` into a graph codicil, returning its manifest id.
 pub async fn save_graph_codicil(
     store: &mut dyn Store,
     graph: &Graph,
@@ -79,7 +57,6 @@ pub async fn save_graph_codicil(
     save_graph_codicil_sealed(store, None, graph, redaction, created_at).await
 }
 
-/// As [`save_graph_codicil`], sealing the codicil at rest under `sealer`.
 pub async fn save_graph_codicil_sealed(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -98,7 +75,6 @@ pub async fn save_graph_codicil_sealed(
     .await
 }
 
-/// As [`save_graph_codicil`], from a snapshot and facet store.
 pub async fn save_graph_snapshot_codicil(
     store: &mut dyn Store,
     snapshot: GraphSnapshot,
@@ -109,7 +85,6 @@ pub async fn save_graph_snapshot_codicil(
     save_graph_snapshot_codicil_sealed(store, None, snapshot, facets, redaction, created_at).await
 }
 
-/// As [`save_graph_snapshot_codicil`], sealing the codicil at rest.
 pub async fn save_graph_snapshot_codicil_sealed(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -130,7 +105,6 @@ pub async fn save_graph_snapshot_codicil_sealed(
     .await
 }
 
-/// Freeze caller-qualified placement with its snapshot under the profiled schema.
 pub async fn save_profiled_graph_codicil_sealed(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -149,7 +123,6 @@ pub async fn save_profiled_graph_codicil_sealed(
     .await
 }
 
-/// Thaw a stored graph codicil into a live [`Graph`]; `Ok(None)` if none.
 pub async fn open_codicil_as_session(
     store: &mut dyn Store,
     id: ManifestId,
@@ -157,7 +130,6 @@ pub async fn open_codicil_as_session(
     open_codicil_as_session_sealed(store, None, id).await
 }
 
-/// As [`open_codicil_as_session`], unsealing with `sealer`.
 pub async fn open_codicil_as_session_sealed(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -166,7 +138,6 @@ pub async fn open_codicil_as_session_sealed(
     open_codicil_as_session_sealed_with(store, sealer, &INCIPIT_CODICIL, id).await
 }
 
-/// Load the stored payload without materializing a live graph.
 pub async fn load_graph_codicil(
     store: &mut dyn Store,
     id: ManifestId,
@@ -192,7 +163,6 @@ async fn load_graph_codicil_sealed(
         .transpose()
 }
 
-/// Read the explicit input profile, through [`INCIPIT_CODICIL`].
 pub async fn load_profiled_graph_codicil_sealed(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -201,12 +171,10 @@ pub async fn load_profiled_graph_codicil_sealed(
     load_profiled_graph_codicil_sealed_with(store, sealer, &INCIPIT_CODICIL, id).await
 }
 
-/// Manifests for v1-v4 graph codicils.
 pub async fn list_graph_codicils(store: &mut dyn Store) -> Result<Vec<BlobManifest>> {
     list_graph_codicils_with(store, &INCIPIT_CODICIL).await
 }
 
-/// Save a complete local reservoir archive, unredacted, validated first.
 pub async fn save_session_codicil_checked(
     store: &mut dyn Store,
     payload: GraphCodicil<Graph>,
@@ -225,7 +193,6 @@ pub async fn save_session_codicil_checked(
     .await
 }
 
-/// Save an archive with the source session's explicit placement.
 pub async fn save_profiled_session_codicil_checked(
     store: &mut dyn Store,
     payload: ProfiledGraphCodicil<Graph>,
@@ -242,17 +209,12 @@ pub async fn save_profiled_session_codicil_checked(
     .await
 }
 
-/// The provenance tooling of a compose: pandect's own string, so a compose here
-/// names the manifest the kernel's compose of the same inputs names (engine
-/// split D268). It follows pandect's version; the codicil cross-read catches
-/// a drift.
 const COMPOSE_TOOLING: &str = "pandect/graph-codicil-compose@0.2.0";
 
 fn schema(id: &[u8]) -> SchemaRef {
     SchemaRef::from_id(ManifestId::of_blob(id))
 }
 
-/// Save `payload` under its schema with `provenance`, as pandect's archive save does.
 async fn save_composed(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -286,7 +248,6 @@ async fn save_composed(
     .await
 }
 
-/// Both inputs' placement, when both are recorded.
 fn joined(a: Option<PlacementProfile>, b: Option<PlacementProfile>) -> Option<PlacementProfile> {
     match (a, b) {
         (Some(PlacementProfile::RecordedStrataV1), Some(PlacementProfile::RecordedStrataV1)) => {
@@ -296,7 +257,6 @@ fn joined(a: Option<PlacementProfile>, b: Option<PlacementProfile>) -> Option<Pl
     }
 }
 
-/// Load and merge `ids` in order; `None` when any is missing.
 async fn composed(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,
@@ -319,7 +279,6 @@ async fn composed(
     Ok(acc)
 }
 
-/// Compose complete local archives after validating the merged candidate.
 pub async fn compose_graph_codicils_checked(
     store: &mut dyn Store,
     ids: &[ManifestId],
@@ -344,8 +303,6 @@ pub async fn compose_graph_codicils_checked(
         .map(Some)
 }
 
-/// Compose several graph codicils, retaining surface identities and sharing
-/// resource identities; `Ok(None)` if `ids` is empty or any is missing.
 pub async fn compose_graph_codicils(
     store: &mut dyn Store,
     ids: &[ManifestId],
@@ -355,7 +312,6 @@ pub async fn compose_graph_codicils(
     compose_graph_codicils_sealed(store, None, ids, redaction, created_at).await
 }
 
-/// As [`compose_graph_codicils`], unsealing sources and sealing the result.
 pub async fn compose_graph_codicils_sealed(
     store: &mut dyn Store,
     sealer: Option<&dyn PayloadSealer>,

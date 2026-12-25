@@ -1,17 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Statement-aware relation writes: handles, dedup, and the two strata.
-
 use super::*;
 
-/// The statement-aware write API (petgraph-RDF Phase 1): assert returns a
-/// device-safe fact handle; content-dedup returns the SAME handle (updating
-/// metadata in place); retract-by-id removes exactly that fact, clears the
-/// bucket, and removes the petgraph edge when the payload empties.
 #[test]
 fn statement_assert_dedups_by_content_and_retracts_by_id() {
     use crate::graph::SemanticStatementSpec;
@@ -33,7 +21,6 @@ fn statement_assert_dedups_by_content_and_retracts_by_id() {
         .unwrap();
     assert!(first.changed, "fresh statement asserts");
 
-    // Same content on a different scope = a SECOND fact on the same pair.
     let source_scope = SemanticStatementSpec {
         graph_scope: GraphScope::Source,
         ..cites.clone()
@@ -51,14 +38,12 @@ fn statement_assert_dedups_by_content_and_retracts_by_id() {
         2
     );
 
-    // Exact re-assert dedups to the same handle, no change.
     let (_, again) = graph
         .assert_semantic_statement(a, b, cites.clone())
         .unwrap();
     assert_eq!(again.statement_id, first.statement_id);
     assert!(!again.changed, "identical statement is a no-op");
 
-    // Metadata update on the deduped statement keeps the handle, reports change.
     let relabeled = SemanticStatementSpec {
         label: Some("cited in the intro".to_string()),
         ..cites
@@ -67,8 +52,6 @@ fn statement_assert_dedups_by_content_and_retracts_by_id() {
     assert_eq!(updated.statement_id, first.statement_id);
     assert!(updated.changed);
 
-    // Precise withdrawal: the other held statement survives; the first stays
-    // available as history after its tombstone is recorded.
     assert!(graph.retract_semantic_statement(a, b, &first.statement_id));
     assert_eq!(
         graph

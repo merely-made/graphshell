@@ -1,26 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Import-record operations.
-//!
-//! Manages the durable `import_records` truth on `Graph`: queries,
-//! membership suppression, replacement, and the projection of the table
-//! onto per-node `NodeImportProvenance` facets
-//! (`sync_node_import_provenance_from_records`).
-//!
-//! The table owns memberships and their suppression. The per-node facet
-//! is a projection that omits suppressed memberships, so nothing here
-//! rebuilds the table from it. `set_node_import_provenance` edits that
-//! node's memberships in the table; a snapshot that predates the table
-//! derives it from the legacy persisted column
-//! (`import_records_from_legacy_provenance`).
-//!
-//! Extracted from `graph/mod.rs` per the 2026-05-11 kernel
-//! decomposition pass.
-
 use std::collections::{BTreeMap, HashMap};
 
 use uuid::Uuid;
@@ -167,9 +144,6 @@ impl Graph {
         }
     }
 
-    /// Make `key`'s active provenance exactly `import_provenance`, touching
-    /// only that node's memberships. Other nodes and every suppressed
-    /// membership stay as the table has them.
     pub(crate) fn set_node_import_provenance(
         &mut self,
         key: NodeKey,
@@ -203,7 +177,6 @@ fn is_source(record: &ImportRecord, source: &NodeImportProvenance) -> bool {
     record.source_id == source.source_id && record.source_label == source.source_label
 }
 
-/// What the table projects onto a node: its unsuppressed memberships' sources.
 fn active_provenance(records: &[ImportRecord], node_id: &str) -> Vec<NodeImportProvenance> {
     let mut provenance = records
         .iter()
@@ -223,10 +196,6 @@ fn active_provenance(records: &[ImportRecord], node_id: &str) -> Vec<NodeImportP
     provenance
 }
 
-/// Edit `node_id`'s memberships so its active sources are exactly `wanted`.
-/// A source the node lacks goes to the latest record of that source (an
-/// existing membership is un-suppressed), or to a new record if none exists.
-/// The node's suppressed memberships in other sources are left alone.
 fn assign_node_memberships(
     records: &mut Vec<ImportRecord>,
     node_id: &str,
@@ -274,8 +243,6 @@ fn assign_node_memberships(
     }
 }
 
-/// Import records for a snapshot that predates the table: only the legacy
-/// per-node `import_provenance` column names the sources.
 pub(crate) fn import_records_from_legacy_provenance<'a>(
     nodes: impl IntoIterator<Item = (Uuid, &'a [NodeImportProvenance])>,
     imported_at_secs: u64,

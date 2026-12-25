@@ -1,28 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! C3: the revision bell on an admitted session.
-//!
-//! [`crate::session_loop`] answers what a peer asks. This adds the half a
-//! remote projection needs and a request/response loop cannot express: telling
-//! a client the scene moved when nothing was asked.
-//!
-//! Stdio has had this since `serve_resumable_notifying`, and the admitted loop
-//! did not, which meant a remote client's `wait_for_notice` waited on a frame
-//! that was never going to come. Two peers editing one document is exactly the
-//! case that needs it: without a bell, the second peer sees the first peer's
-//! edit only when it next happens to ask.
-//!
-//! ## Why this is not a second loop
-//!
-//! The loop is [`crate::session_loop`]'s, with a poller passed in. Authority
-//! rechecks, lapse handling, the session plane, and the framing stay in one
-//! place, because a notice lane is a reason to poll between reads rather than
-//! a reason to own a second copy of the rules.
-
 use std::fmt::Display;
 use std::sync::RwLock;
 use std::time::Duration;
@@ -37,11 +12,6 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use crate::lifecycle::SessionAuthority;
 use crate::session_loop::{SessionLoopError, SessionSummary, serve_admitted_session_with};
 
-/// Serve one admitted session, ringing when the endpoint has news.
-///
-/// `poll_interval` sets the idle read timer. When it expires, the session
-/// polls the endpoint again as soon as the executor schedules it. The endpoint's
-/// own watcher keeps its own schedule.
 pub async fn serve_admitted_session_notifying<E, S, F, N, RF>(
     session: &mut AdmittedSession<S>,
     authority: &SessionAuthority,
@@ -81,7 +51,6 @@ where
     .await
 }
 
-/// Serve a notifying session while checking the owner's live lease before dispatch and replies.
 pub async fn serve_admitted_session_notifying_checked<E, S, F, N, L, RF>(
     session: &mut AdmittedSession<S>,
     authority: &SessionAuthority,
@@ -226,7 +195,6 @@ mod tests {
         }
     }
 
-    /// Each entry is one poll's result. An empty poll leaves later notices queued.
     struct RingingEndpoint {
         pending: VecDeque<Option<CarrierNotice>>,
     }
@@ -304,9 +272,6 @@ mod tests {
         .unwrap()
     }
 
-    /// Serve `endpoint` with a notice lane, driving it from a real
-    /// `NetworkCarrier` on a blocking thread: the two halves of C3 against
-    /// each other, in the shape production uses.
     fn with_served<T>(
         pending: Vec<CarrierNotice>,
         client: impl FnOnce(&mut NetworkCarrier<DuplexStream>) -> T + Send + 'static,
@@ -330,8 +295,6 @@ mod tests {
 
     #[test]
     fn a_quiet_peer_still_hears_the_bell() {
-        // The gap this module closes. The client asks nothing and waits; the
-        // endpoint's revision has to reach it anyway.
         let (heard, summary) = with_served(vec![notice(2)], |carrier| {
             let heard = carrier.wait_for_notice().unwrap();
             carrier.request(CarrierRequestBody::Close).unwrap();
@@ -343,9 +306,6 @@ mod tests {
 
     #[test]
     fn a_bell_rung_between_requests_arrives_without_waiting_for_the_interval() {
-        // The busy-client case: a peer sending faster than the poll interval
-        // would never let the timeout arm fire, so the loop polls before each
-        // read as well. The notice rides ahead of the next response.
         let (notices, summary) = with_served(vec![notice(4)], |carrier| {
             carrier.request(open_body()).unwrap();
             carrier.request(CarrierRequestBody::Close).unwrap();
@@ -359,8 +319,6 @@ mod tests {
         assert_eq!(summary.end, SessionEnd::Closed);
     }
 
-    // Called with Tokio time paused. Read the actual wire frames from a silent
-    // peer, so advancing even one extra poll interval is observable.
     async fn assert_idle_notices(
         pending: VecDeque<Option<CarrierNotice>>,
         expected: &[CarrierNotice],
@@ -394,14 +352,11 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn the_endpoint_is_asked_even_while_no_request_is_in_flight() {
-        // The initial poll and first idle poll find nothing.
         assert_idle_notices([None, None, Some(notice(2))].into(), &[notice(2)], 2).await;
     }
 
     #[tokio::test(start_paused = true)]
     async fn every_pending_notice_is_flushed_in_one_wake_rather_than_one_per_interval() {
-        // An empty initial poll forces an idle wake. All three revisions must
-        // reach the wire on that wake, in order, before time advances again.
         assert_idle_notices(
             [None, Some(notice(2)), Some(notice(3)), Some(notice(4))].into(),
             &[notice(2), notice(3), notice(4)],
@@ -412,7 +367,6 @@ mod tests {
 
     #[test]
     fn a_response_still_reaches_the_client_that_asked_for_it() {
-        // The lane must not cost the loop its day job.
         let (opened, summary) = with_served(vec![notice(2)], |carrier| {
             let opened = carrier.request(open_body()).unwrap();
             carrier.request(CarrierRequestBody::Close).unwrap();

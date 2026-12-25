@@ -1,10 +1,82 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
+
+#[test]
+fn a_server_error_page_is_the_only_answer_to_its_request() {
+    let mut server = mockito::Server::new();
+    let gone = server
+        .mock("GET", "/gone")
+        .with_status(410)
+        .with_header("content-type", "text/html")
+        .with_body("<p>gone")
+        .create();
+    let url = format!("{}/gone", server.url());
+    let (actor, updates) = spawn_fetcher_with_admission(
+        wake(),
+        Stores::in_memory(),
+        ClientFetchPolicy {
+            error_pages: true,
+            ..ClientFetchPolicy::default()
+        },
+        bounded(1, 0, WAIT),
+    )
+    .unwrap();
+    assert!(actor.command(page(31, url.clone())));
+    match next_update(&updates) {
+        FetchUpdate::ErrorPage(error) => {
+            assert_eq!((error.request, error.status), (31, 410));
+            assert_eq!(error.url, url);
+            assert_eq!(error.page.bytes, b"<p>gone");
+        },
+        _ => panic!("expected the server's own page"),
+    }
+    gone.assert();
+    assert!(actor.close_and_join().unwrap().tasks.is_clean());
+    assert!(matches!(
+        updates.try_recv(),
+        Err(TryRecvError::Disconnected)
+    ));
+}
+
+struct RefusesHarm;
+
+impl netfetcher::RequestFilter for RefusesHarm {
+    fn judge(&self, asked: &netfetcher::Asked<'_>) -> netfetcher::Verdict {
+        match asked.url.path() {
+            "/harm" => netfetcher::Verdict::Block,
+            _ => netfetcher::Verdict::Pass,
+        }
+    }
+}
+
+#[test]
+fn a_page_that_a_filter_refuses_says_which_address_it_was() {
+    let mut server = mockito::Server::new();
+    let harm = format!("{}/harm", server.url());
+    let start = server
+        .mock("GET", "/start")
+        .with_status(302)
+        .with_header("location", &harm)
+        .create();
+    let never = server.mock("GET", "/harm").expect(0).create();
+    let stores = Stores {
+        filter: std::sync::Arc::new(RefusesHarm),
+        ..Stores::in_memory()
+    };
+    let policy = ClientFetchPolicy::default();
+    let (actor, updates) =
+        spawn_fetcher_with_admission(wake(), stores, policy, bounded(1, 0, WAIT)).unwrap();
+    let url = format!("{}/start", server.url());
+    assert!(actor.command(page(32, url.clone())));
+    match next_update(&updates) {
+        FetchUpdate::RefusedPage(answer) => {
+            assert_eq!((answer.request, answer.url), (32, url));
+            assert_eq!(answer.refused, harm);
+        },
+        _ => panic!("expected the refused address"),
+    }
+    start.assert();
+    never.assert();
+}
 
 #[test]
 fn admission_sheds_overflow_without_contacting_the_second_origin() {

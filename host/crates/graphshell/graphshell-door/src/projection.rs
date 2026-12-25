@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Projection client and carrier over the application connection.
 use chirograph::{
     CapabilityProfile, Carrier, CarrierError, CarrierNotice, CarrierRequest, CarrierRequestBody,
     CarrierResponseBody, ContentHash, PortableCardV1, PresentationCodec, ProjectionRequest,
@@ -47,7 +41,6 @@ impl AppBrokerClient {
             inner: AppConnection::open_route_at(endpoint, app, route).await?,
         })
     }
-    /// Open `route` carrying the application's declaration.
     pub async fn open_declared_route(
         app: AppId,
         route: AppRouteId,
@@ -68,7 +61,6 @@ impl AppBrokerClient {
     pub fn session(&self) -> &str {
         self.inner.session()
     }
-    /// Open the endpoint session and learn what it projects.
     pub async fn open_session(&mut self) -> Result<SessionOpened, AppClientError> {
         let body = self
             .request_body(CarrierRequestBody::Open(Box::new(SessionOpen {
@@ -82,7 +74,6 @@ impl AppBrokerClient {
         }
     }
 
-    /// One projection snapshot.
     pub async fn snapshot(
         &mut self,
         request: ProjectionRequest,
@@ -96,7 +87,6 @@ impl AppBrokerClient {
         }
     }
 
-    /// The bytes behind one content hash — a card, or a capture it names.
     pub async fn resource(
         &mut self,
         session: chirograph::ProjectionSession,
@@ -124,12 +114,6 @@ impl AppBrokerClient {
         }
     }
 
-    /// Open, snapshot, and decode every portable card on offer.
-    ///
-    /// The one call a card reader needs. Captures are *not* fetched here —
-    /// each card's `media` names them by hash, and the caller reads the ones
-    /// it will actually show through [`Self::resource`], which is the whole
-    /// point of the store read-through.
     pub async fn read_cards(&mut self) -> Result<Vec<DeviceCard>, AppClientError> {
         let opened = self.open_session().await?;
         let Some(projection) = opened.descriptor.projections.first() else {
@@ -156,7 +140,6 @@ impl AppBrokerClient {
         Ok(cards)
     }
 
-    /// Close the session. Consumes the client; the stream is done either way.
     pub async fn close(mut self) -> Result<(), AppClientError> {
         let _ = self.request_body(CarrierRequestBody::Close).await?;
         Ok(())
@@ -182,22 +165,15 @@ impl AppBrokerClient {
         }
     }
 
-    /// Take one already-received resident notice.
     pub async fn take_notice(&mut self) -> Result<Option<CarrierNotice>, AppClientError> {
         self.inner.take_notice().await
     }
 
-    /// Wait until the resident endpoint reports a new revision.
     pub async fn wait_for_notice(&mut self) -> Result<CarrierNotice, AppClientError> {
         self.inner.wait_for_notice().await
     }
 }
 
-/// Blocking carrier over the owner-only first-party application door.
-///
-/// A desktop application uses this exactly like an in-process or stdio
-/// carrier, while the resident process remains the only owner of persona
-/// files and network hosts.
 pub struct AppRouteCarrier {
     runtime: tokio::runtime::Runtime,
     client: Option<AppBrokerClient>,
@@ -212,7 +188,6 @@ impl AppRouteCarrier {
         Self::open_at_with(endpoint, app, route, None)
     }
 
-    /// Open `route` carrying the application's declaration.
     pub fn open_declared(
         app: AppId,
         route: AppRouteId,
@@ -221,7 +196,6 @@ impl AppRouteCarrier {
         Self::open_at_with(&configured_app_endpoint(), app, route, Some(declaration))
     }
 
-    /// [`Self::open_declared`] at an explicit endpoint.
     pub fn open_declared_at(
         endpoint: &str,
         app: AppId,
@@ -318,9 +292,6 @@ fn unexpected_body(expected: &'static str, got: &CarrierResponseBody) -> AppClie
     AppClientError::UnexpectedAnswer { expected, got }
 }
 
-/// A native app shares the carrier's chunk protocol. Check the requested
-/// scope and hash before assembly, consistent lengths and bounded progress on
-/// every response, then the shared assembler verifies each chunk and the whole.
 const MAX_APP_RESOURCE_BYTES: u64 = 64 * 1024 * 1024;
 fn accept_resource_chunk(
     assembly: &mut ResourceAssembly,
@@ -444,8 +415,6 @@ mod resource_boundary_tests {
     }
 }
 
-/// The app door's body is the canonical CBOR wire item, so a snapshot reply
-/// carries a keyframe envelope and a diffs reply diff envelopes (D219, D225).
 #[cfg(test)]
 mod app_door_wire_tests {
     use super::*;
@@ -515,7 +484,6 @@ mod app_door_wire_tests {
         wire
     }
 
-    /// The reply body inside a frame, as the item the frame holds.
     fn reply_body(wire: &[u8]) -> Value<'static> {
         let item = Value::decode_owned(&wire[4..]).unwrap();
         item["response"]["body"]["Ok"].clone()
@@ -555,7 +523,6 @@ mod app_door_wire_tests {
     fn a_plain_keyframe_on_the_app_door_is_refused() {
         let wire = framed(&reply(CarrierResponseBody::Snapshot(Box::new(keyframe()))));
         let mut item = Value::decode_owned(&wire[4..]).unwrap();
-        // Positive control: the item re-encoded unchanged still reads.
         assert!(read_cbor_message::<_, Host>(&mut frame_of(&item.encode()).as_slice()).is_ok());
         let plain = Value::serialized(&keyframe()).unwrap();
         item.get_mut("response")

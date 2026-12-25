@@ -1,25 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The wire and client of the resident's blob custody route (cycle breaks P2a).
-//!
-//! An admitted application holds scoped leases on the resident's one blob
-//! store through the app door: `bind-scope`, a staged put, `lease`, `release`,
-//! the serving authorizer's `retain`, `unretain` and readers, and the legacy
-//! store migration. The design, grant and revocation shape are in the domain
-//! contract's "The blob door route" section.
-//!
-//! Calls are one intent, `blob.call`, carrying a [`BlobRequest`] as canonical
-//! CBOR through cbor-core, strictly decoded (engine split D228). The
-//! intent answers `Accepted` or `Rejected`; what the call returned is read from
-//! the route's snapshot, a [`BlobLedger`], by call number. Bytes out are the
-//! carrier's resource chunks addressed by BLAKE3 hash, which is the blob's own
-//! hash. No identifier here is a Mere type: scopes, hashes and peers are
-//! lowercase hex of 32 bytes, so the wire is the same for any resident.
-
 use chirograph::{
     CarrierRequestBody, CarrierResponseBody, ContentHash, IntentInvocation, IntentResult,
     PortableCardV1, ProjectionRequest, ProjectionSession, ResourceChunkRequest, Revision,
@@ -32,21 +10,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::projection::AppBrokerClient;
 
-/// The resident route this module speaks to.
 pub const BLOB_CUSTODY_ROUTE: &str = "blob-custody-v1";
-/// The one intent the route accepts.
 pub const BLOB_CALL_INTENT: &str = "blob.call";
-/// The most bytes one `put-part` carries (an array of byte values in the call).
 pub const MAX_PART_BYTES: usize = 64 * 1024;
-/// The most one staged upload may declare.
 pub const MAX_UPLOAD_BYTES: u64 = 256 * 1024 * 1024;
-/// How many call outcomes the ledger keeps.
 pub const LEDGER_OUTCOMES: usize = 64;
-/// How many verified-read cursors one session may hold open.
 pub const MAX_BAO_CURSORS: usize = 4;
 
-/// A range of chunks (1 KiB units) of a blob, `end` absent for open to the
-/// end: the wire form of iroh's `ChunkRanges`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChunkInterval {
@@ -54,7 +24,6 @@ pub struct ChunkInterval {
     pub end: Option<u64>,
 }
 
-/// One call: `call` is the caller's own number, unique within the session.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BlobRequest {
@@ -63,35 +32,19 @@ pub struct BlobRequest {
 }
 
 impl BlobRequest {
-    /// The intent payload: one canonical CBOR item.
-    ///
-    /// # Errors
-    ///
-    /// When the request does not serialize.
     pub fn encode(&self) -> Result<Vec<u8>, chirograph::wire::WireError> {
         chirograph::wire::encode(self)
     }
 
-    /// Read a payload back. Non-canonical CBOR, trailing bytes and any other
-    /// encoding are refused.
-    ///
-    /// # Errors
-    ///
-    /// When the payload is not exactly one canonical item holding a request.
     pub fn decode(payload: &[u8]) -> Result<Self, chirograph::wire::WireError> {
         chirograph::wire::decode(payload)
     }
 }
 
-/// What a call asks. `scope`, `peer` and `hash` are lowercase hex of 32 bytes;
-/// `subject` is lowercase hex of the lease's subject bytes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum BlobOp {
-    /// Claim `scope` for this application if nobody has, and rebuild serving
-    /// custody from its durable leases. Answers [`BlobOutcome::Count`].
     BindScope { scope: String },
-    /// Declare one upload: its final lease, its length and its BLAKE3 hash.
     PutBegin {
         scope: String,
         namespace: String,
@@ -99,61 +52,42 @@ pub enum BlobOp {
         len: u64,
         hash: String,
     },
-    /// The next part of the declared upload, at `offset`.
     PutPart { offset: u64, bytes: Vec<u8> },
-    /// Verify the staged bytes against the declared hash and install them
-    /// under the lease. Answers [`BlobOutcome::Hash`].
     PutCommit,
-    /// Drop the staged upload.
     PutAbort,
-    /// Add or replace a lease for bytes the store already holds.
     Lease {
         scope: String,
         namespace: String,
         subject: String,
         hash: String,
     },
-    /// Release one lease. Answers [`BlobOutcome::Bool`], true if it existed.
     Release {
         scope: String,
         namespace: String,
         subject: String,
     },
-    /// The hash a lease names. Answers [`BlobOutcome::MaybeHash`].
     LeaseHash {
         scope: String,
         namespace: String,
         subject: String,
     },
-    /// Let the scope's readers fetch `hash`. Answers [`BlobOutcome::Bool`].
     Retain { scope: String, hash: String },
-    /// Stop serving `hash` from the scope. Answers [`BlobOutcome::Bool`].
     Unretain { scope: String, hash: String },
     AllowReader { scope: String, peer: String },
     DenyReader { scope: String, peer: String },
     ReplaceReaders { scope: String, peers: Vec<String> },
-    /// Whether `peer` may fetch `hash` from `scope`. Answers [`BlobOutcome::Bool`].
     Allows {
         scope: String,
         peer: String,
         hash: String,
     },
-    /// Open a verified read: the iroh-blobs response bytes for `ranges` of
-    /// `hash`, for `peer`, from `scope`. Refused unless the scope holds a lease
-    /// on the hash and the authorizer allows `(scope, peer, hash)`. Answers
-    /// [`BlobOutcome::Bao`]; the bytes are the resource it names, read in
-    /// order.
     BaoOpen {
         scope: String,
         peer: String,
         hash: String,
         ranges: Vec<ChunkInterval>,
     },
-    /// Drop a verified-read cursor. Answers [`BlobOutcome::Bool`].
     BaoClose { resource: String },
-    /// Copy an old per-lane blob store, read-only, under verified leases
-    /// named `namespace` (which must begin `legacy.`). Answers
-    /// [`BlobOutcome::Migration`].
     MigrateLegacy {
         scope: String,
         namespace: String,
@@ -161,7 +95,6 @@ pub enum BlobOp {
     },
 }
 
-/// What a call returned.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum BlobOutcome {
@@ -171,13 +104,10 @@ pub enum BlobOutcome {
     MaybeHash { hash: Option<String> },
     Bool { value: bool },
     Migration { state: MigrationState, blobs: u64 },
-    /// A verified read is open: read `total_len` bytes at `resource` in order.
     Bao { resource: String, total_len: u64 },
     Refused { reason: String },
 }
 
-/// The result of considering one legacy store (the in-process
-/// `LegacyBlobMigration`, by name).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MigrationState {
@@ -187,7 +117,6 @@ pub enum MigrationState {
     Copied,
 }
 
-/// One answered call.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CallOutcome {
@@ -195,19 +124,14 @@ pub struct CallOutcome {
     pub outcome: BlobOutcome,
 }
 
-/// What a bound scope holds now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScopeLedger {
     pub scope: String,
-    /// Hashes retained by any lease in the scope.
     pub hashes: Vec<String>,
-    /// Peers allowed to read the scope.
     pub readers: Vec<String>,
 }
 
-/// The route's one document: the application the door admitted, the outcomes
-/// of its last calls and each scope it owns.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BlobLedger {
@@ -217,23 +141,19 @@ pub struct BlobLedger {
     pub scopes: Vec<ScopeLedger>,
 }
 
-/// Lowercase hex of 32 bytes.
 pub fn hex32(bytes: &[u8; 32]) -> String {
     hex(bytes)
 }
 
-/// Lowercase hex of any bytes (a lease subject).
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Parse hex of exactly 32 bytes.
 pub fn parse_hex32(value: &str) -> Result<[u8; 32], String> {
     let raw = parse_hex(value)?;
     <[u8; 32]>::try_from(raw).map_err(|_| "expected 32 bytes of hex".to_string())
 }
 
-/// Parse hex of any length (a lease subject).
 pub fn parse_hex(value: &str) -> Result<Vec<u8>, String> {
     if value.len() % 2 != 0 || !value.is_ascii() {
         return Err("expected an even number of hex digits".into());
@@ -246,13 +166,10 @@ pub fn parse_hex(value: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
-/// Why a client call failed.
 #[derive(Debug)]
 pub enum BlobDoorError {
     Door(AppClientError),
-    /// The resident refused the call, with its reason.
     Refused(String),
-    /// The reply was not what the call expects.
     Unexpected(String),
 }
 
@@ -276,7 +193,6 @@ impl From<AppClientError> for BlobDoorError {
     }
 }
 
-/// An open verified read: where it is and how long it is.
 #[derive(Clone, Debug)]
 pub struct BaoRead {
     resource: ContentHash,
@@ -290,7 +206,6 @@ impl BaoRead {
     }
 }
 
-/// The application side: one session on the blob custody route.
 pub struct BlobDoorClient {
     client: AppBrokerClient,
     request: ProjectionRequest,
@@ -298,16 +213,12 @@ pub struct BlobDoorClient {
 }
 
 impl BlobDoorClient {
-    /// Open the route at `endpoint` as `app`. The owner must have granted the
-    /// application `blob-custody-v1`.
     pub async fn open_at(endpoint: &str, app: AppId) -> Result<Self, BlobDoorError> {
         let route = AppRouteId::new(BLOB_CUSTODY_ROUTE).expect("the blob route id is valid");
         let client = AppBrokerClient::open_route_at(endpoint, app, route).await?;
         Self::begin(client).await
     }
 
-    /// [`Self::open_at`], carrying the application's declaration, which must
-    /// name `blob-custody-v1` among its routes.
     pub async fn open_declared_at(
         endpoint: &str,
         app: AppId,
@@ -339,7 +250,6 @@ impl BlobDoorClient {
         self.request.session.clone()
     }
 
-    /// Send one call and read what it returned.
     pub async fn call(&mut self, op: BlobOp) -> Result<BlobOutcome, BlobDoorError> {
         let call = self.next_call;
         self.next_call += 1;
@@ -380,7 +290,6 @@ impl BlobDoorClient {
         }
     }
 
-    /// The route's ledger now: recent outcomes and each owned scope.
     pub async fn ledger(&mut self) -> Result<BlobLedger, BlobDoorError> {
         let snapshot = self.client.snapshot(self.request.clone()).await?;
         let offer = snapshot
@@ -417,9 +326,6 @@ impl BlobDoorClient {
         }
     }
 
-    /// Put `bytes` under the lease `(scope, namespace, subject)`, in parts,
-    /// and return their BLAKE3 hash. The resident verifies it against the
-    /// hash declared first.
     pub async fn put(
         &mut self,
         scope: [u8; 32],
@@ -596,7 +502,6 @@ impl BlobDoorClient {
         }
     }
 
-    /// Open a verified read of `ranges` of `hash` for `peer` in `scope`.
     pub async fn bao_open(
         &mut self,
         scope: [u8; 32],
@@ -625,8 +530,6 @@ impl BlobDoorClient {
         }
     }
 
-    /// The next piece of an open verified read, or `None` when it is complete.
-    /// Pieces arrive in order; the chunk's hash is checked by the carrier.
     pub async fn bao_next(&mut self, read: &mut BaoRead) -> Result<Option<Vec<u8>>, BlobDoorError> {
         if read.position >= read.total_len {
             return Ok(None);
@@ -665,7 +568,6 @@ impl BlobDoorClient {
         Ok(Some(bytes))
     }
 
-    /// Drop an open verified read.
     pub async fn bao_close(&mut self, read: &BaoRead) -> Result<bool, BlobDoorError> {
         self.boolean(BlobOp::BaoClose {
             resource: hex32(read.resource.as_bytes()),
@@ -673,8 +575,6 @@ impl BlobDoorClient {
         .await
     }
 
-    /// Read a blob leased in a scope this application owns, whole, verified
-    /// against its hash by the carrier.
     pub async fn read(&mut self, hash: [u8; 32]) -> Result<Vec<u8>, BlobDoorError> {
         Ok(self
             .client
@@ -748,9 +648,7 @@ mod tests {
             },
         };
         let payload = request.encode().unwrap();
-        // Positive control: the canonical bytes read back.
         assert_eq!(BlobRequest::decode(&payload).unwrap(), request);
-        // Keys sort shortest first, so `call` is last: 3 in two bytes is not canonical.
         assert_eq!(payload.last(), Some(&0x03));
         let mut loose = payload[..payload.len() - 1].to_vec();
         loose.extend_from_slice(&[0x18, 0x03]);

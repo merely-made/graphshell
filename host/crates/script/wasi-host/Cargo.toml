@@ -1,0 +1,35 @@
+[package]
+name = "wasi-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Graphshell's provider of WASI commands and HTTP services, and their live runs"
+
+[[bin]]
+name = "graphshell-wasi"
+path = "src/main.rs"
+
+[features]
+pulley = ["guest-sandbox/pulley"]
+
+[dependencies]
+bytes = "1"
+futures-channel = "0.3"
+guest-sandbox.workspace = true
+http = "1"
+http-body-util = "0.1"
+url = "2"
+wasi-artifact.workspace = true
+wasmtime-wasi = "51"
+wasmtime-wasi-http = { version = "51", features = ["component-model-async"] }
+tokio = { version = "1", features = ["sync", "macros", "io-util"] }
+blake3.workspace = true
+
+[dev-dependencies]
+wat = "1"
+tempfile = "3"
+
+[lints]
+workspace = true

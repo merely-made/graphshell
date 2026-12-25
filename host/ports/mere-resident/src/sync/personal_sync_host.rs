@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Resident owner of Graphshell's durable personal-graph replica.
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -48,8 +40,9 @@ use incipit_session::personal_sync::{
 pub mod domain_media;
 
 const MAX_NODE_CARDS: usize = 128;
-// Lease names are durable ownership labels. Keep the historical spelling so
-// existing personal-graph bytes remain discoverable after the Djinn rename.
+/// The largest synced message, both ways. One edit of a shared domain travels in
+/// one message, and an application may save well over the 256 KB of the default.
+const SYNC_FRAME_BYTES: u32 = 4 * 1024 * 1024;
 const PERSONAL_STAGE_LEASE: &str = "graphshell.transfer";
 const PERSONAL_FETCH_LEASE: &str = "graphshell.fetch";
 
@@ -73,27 +66,10 @@ pub struct PersonalSyncHostConfig {
     pub roster: SyncRoster,
     pub selection: SyncSelection,
     pub peer_tickets: Vec<String>,
-    /// Stored dial hints: each paired device's last known endpoint ticket, as
-    /// persisted by the cached-address rung. Unlike `peer_tickets`, applied
-    /// best-effort: an argument the owner just typed should fail loudly, but a
-    /// hint recorded last week must degrade to "discovery will have to find
-    /// them" rather than stop the host from opening.
     pub peer_hints: Vec<String>,
-    /// Per-graph transport node ids of paired devices.
-    ///
-    /// This is what pairing persists. A ticket carries the peer's current
-    /// address and is rebuilt on every bind, so a stored ticket goes stale the
-    /// next time that device restarts. A node id is derived from the peer's
-    /// master seed and this graph's salt, so it is stable; mDNS supplies the
-    /// address that the ticket used to carry.
     pub paired_nodes: Vec<[u8; 32]>,
-    /// iroh relays to register. Empty leaves this transport LAN-only.
     pub relay_urls: Vec<RelayUrl>,
-    /// Where the endpoint binds: [`BindIps::WILDCARD`] for a real run,
-    /// [`BindIps::LOOPBACK`] for a single-host test (long-runs D1).
     pub bind: BindIps,
-    /// Local discovery; a real run uses `Some(Active)`, which makes a paired
-    /// node dialable without a ticket, and a single-host test `None`.
     pub mdns: Option<MdnsDiscoveryMode>,
 }
 
@@ -117,9 +93,7 @@ pub enum PersonalSyncHostError {
     Listed(#[from] ListedError),
 }
 
-/// The key this device's transport binds for one graph.
 enum TransportKey {
-    /// An older build's, made only by tests (persona document D58).
     #[cfg(test)]
     Attested(personae::DerivedKeypair),
     Listed(DeviceKeypair),
@@ -135,8 +109,6 @@ impl TransportKey {
     }
 }
 
-/// The seat this device opens a graph with: listed under its persona, or,
-/// in tests only, an older build's attested seat (persona document D58).
 #[derive(Clone, Copy)]
 enum Seat<'a> {
     Listed(&'a ListedDevice),
@@ -144,54 +116,30 @@ enum Seat<'a> {
     Attested(&'a Arc<dyn IdentityProvider>),
 }
 
-/// Durable replica, live space sync sessions, and transport kept by the device host.
 pub struct PersonalSyncHost {
     graph: [u8; 32],
     store_path: PathBuf,
-    // Intake, authoring and projection share this replica's roster. Holding
-    // the mutex through admission also makes a roster change wait for writes
-    // already being admitted, rather than publishing half of a policy change.
     replica: Arc<Mutex<PersonalGraphReplica<RedbBackend>>>,
     joined: JoinedSpace<PersonalGraphExt>,
     network: OverlayHost,
-    /// Bytes this device serves to its paired siblings, and the bytes it has
-    /// fetched from them.
-    ///
-    /// Disk-backed rather than in memory: this store IS the durable copy for
-    /// a transfer in flight, so a host restart between "fetched" and "applied"
-    /// must not send the bytes back over the wire. It is also why a device can
-    /// still answer for a blob after the session that received it ended.
     blobs: Arc<BlobStore>,
-    /// Compatibility `open` owns its dedicated store; process custody is borrowed.
     owns_blob_store: bool,
     blob_authority: BlobReadAuthorizer,
     blob_scope: BlobScope,
-    /// This device's Personae root, which is how the graph names it as a
-    /// reader. Distinct from the per-graph node id, which names reachability.
     own_root: [u8; 32],
-    /// This device's seat in the graph's key group.
     key_group: Mutex<GraphKeyGroup>,
-    /// The keyring intake reads. Shared rather than captured, for the same
-    /// reason the roster is: a device keyed while the host runs must start
-    /// reading sealed operations without a restart.
     keys: Arc<RwLock<Option<Arc<DataKeyring>>>>,
     seals: super::personal_seals::PersonalGraphSeals,
     sibling_topics: Mutex<Vec<[u8; 32]>>,
-    /// The door every lane on this graph's space joins behind (D64).
     door: super::personal_door::PersonalGraphDoor,
-    /// This device's writer when it writes the graph listed (D84).
+    listed: Option<ListedDevice>,
     listed_writer: Option<stickleback::Writer>,
-    /// An upgrading device's old attested seat, kept only until its listed
-    /// seat holds the key, to seat it (D85).
     retiring: Mutex<Option<GraphKeyGroup>>,
-    /// Deterministic failure injection for key-transition rollback tests.
     #[cfg(test)]
     fail_next_key_author: std::sync::atomic::AtomicBool,
 }
 
 impl PersonalSyncHost {
-    /// Open the graph as `device`, listed under its persona (D84). No graph
-    /// opens attested since P5 (persona document D58).
     pub async fn open_listed<P: IdentityProvider + ?Sized>(
         identity: &P,
         device: &ListedDevice,
@@ -200,21 +148,22 @@ impl PersonalSyncHost {
         Self::open_owning(identity, Seat::Listed(device), config, None).await
     }
 
-    /// The physical review fixture reaches only the designated private
-    /// interface and must never request a router mapping or advertise itself.
     #[cfg(test)]
     pub(crate) async fn open_listed_lan_for_test<P: IdentityProvider + ?Sized>(
         identity: &P,
         device: &ListedDevice,
         config: PersonalSyncHostConfig,
+        shared: Option<(Arc<BlobStore>, BlobReadAuthorizer)>,
     ) -> Result<Self, PersonalSyncHostError> {
         let ip = config.bind.v4;
         assert!(ip.is_private() && config.relay_urls.is_empty() && config.mdns.is_none());
-        Self::open_owning(identity, Seat::Listed(device), config, Some(ip.into())).await
+        let (seat, lan) = (Seat::Listed(device), Some(ip.into()));
+        match shared {
+            Some((blobs, reads)) => Self::open_as(identity, seat, config, blobs, reads, lan).await,
+            None => Self::open_owning(identity, seat, config, lan).await,
+        }
     }
 
-    /// An older build's attested device, for the tests of an upgrade (D85)
-    /// and of the door refusing one (D58).
     #[cfg(test)]
     pub(crate) async fn open_attested(
         identity: &Arc<dyn IdentityProvider>,
@@ -235,12 +184,9 @@ impl PersonalSyncHost {
                 .await
                 .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?,
         );
-        // Keep the private owner until construction succeeds or cleanup completes.
         let opened = async {
             let authority = BlobReadAuthorizer::new();
             let scope = BlobScope::new(config.graph);
-            // Isolated callers reopen the former dedicated store. Resident hosts
-            // import these tags into scoped leases before borrowing shared custody.
             for hash in blobs
                 .retained_hashes()
                 .await
@@ -267,8 +213,6 @@ impl PersonalSyncHost {
         }
     }
 
-    /// [`Self::open_listed`] against the process owner's shared physical
-    /// store.
     pub async fn open_listed_with_blob_custody<P: IdentityProvider + ?Sized>(
         identity: &P,
         device: &ListedDevice,
@@ -279,10 +223,6 @@ impl PersonalSyncHost {
         Self::open_as(identity, Seat::Listed(device), config, blobs, blob_authority, None).await
     }
 
-    /// Listed, the transport binds the graph's carrier key, the replica
-    /// writes as the graph's listed writer, the key group holds a listed
-    /// seat, and the door offers the persona's documents (D72, D73, D78).
-    /// `identity` opens only an upgrading device's old seat (D85).
     async fn open_as<P: IdentityProvider + ?Sized>(
         identity: &P,
         seat: Seat<'_>,
@@ -291,6 +231,11 @@ impl PersonalSyncHost {
         blob_authority: BlobReadAuthorizer,
         lan_only: Option<std::net::IpAddr>,
     ) -> Result<Self, PersonalSyncHostError> {
+        let listed = match seat {
+            Seat::Listed(device) => Some(device.clone()),
+            #[cfg(test)]
+            Seat::Attested(_) => None,
+        };
         let parent = config
             .store_path
             .parent()
@@ -307,21 +252,11 @@ impl PersonalSyncHost {
             )?),
         };
         let transport_public = transport_key.public();
-        // The host knows which device it is; callers should not have to say so.
-        // Leaving this to the caller is what makes an addressed-object filter
-        // quietly inert, which is worse than absent because the lane still
-        // looks configured. The transfer rule registers unconditionally: it
-        // governs how a carrier node behaves when its facet is *not* selected,
-        // so gating the rule on the lane would disable exactly the case it is
-        // for. One carrier class exists today; a second composes here.
         let device = hex(&transport_public);
         let selection = config
             .selection
             .with_local_device(&device)
             .with_synthetic_addresses([transfer_offer_rule()]);
-        // An older build's attested seat, beside the graph store and named
-        // for the same graph, sealed because it holds long-term private keys
-        // and ratchet state; read now only by an upgrading device (D85).
         let key_root = config.store_path.with_extension("keys");
         let (mut replica, writer, offer, opened) = match seat {
             Seat::Listed(device) => {
@@ -334,12 +269,9 @@ impl PersonalSyncHost {
                     config.roster.clone(),
                     selection,
                 );
-                // In the log before anything this writer authors, so peers
-                // can tell whose it is (D73). Sync carries it.
                 replica
                     .present(presented.persona.clone(), presented.device.clone())
                     .await?;
-                // Apart from the attested seat's, which stays for history (D85).
                 let opened = GraphKeyGroup::open_listed(
                     &writer,
                     &device.agreement()?,
@@ -364,14 +296,10 @@ impl PersonalSyncHost {
         };
         let opened = opened.map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
         let mut key_group = opened.group;
-        // Catch up on whatever the lane already said about keys. This runs
-        // before anything is projected, because until it does this device may
-        // hold sealed operations it has the key for and does not know it.
         let caught_up =
             incipit_session::personal_sync::key_agreement(&replica.sync_store(), config.graph)
                 .await
                 .map_err(PersonalSyncHostError::Graph)?;
-        // Who the graph's documents list, for listed seats (D78).
         let writers =
             incipit_session::personal_sync::graph_writers(&replica.sync_store(), config.graph)
                 .await
@@ -388,8 +316,6 @@ impl PersonalSyncHost {
                 Err(error) => tracing::warn!(%error, "could not read the graph's key agreement"),
             }
         }
-        // Upgrading, the old seat is opened as before, to seat the listed
-        // one; once that holds the key it is never opened again (D85).
         let retiring = match seat {
             Seat::Listed(_) if !key_group.is_keyed() => {
                 GraphKeyGroup::open_existing(identity, config.graph, &key_root)
@@ -414,17 +340,6 @@ impl PersonalSyncHost {
         {
             blob_authority.retain(blob_scope, hash);
         }
-        // Active mDNS is what makes a paired node id dialable without a stored
-        // ticket: it writes the peer's address into the address book. Tagging
-        // the id onto the overlay gives it a record first, so it is in gossip's
-        // bootstrap set and the dial waits for that address (pairing plan D1b).
-        // g5_peer's H10 receipts dialled a known id in a retry loop instead, so
-        // they never exercised this path.
-        //
-        // `.scoped_blobs` serves the iroh-blobs ALPN off this same endpoint, so
-        // a sibling reaches bytes through the pairing it already has. Without
-        // it the lane replicated `ObserveBlobAvailability` records saying which
-        // device held which blob, and offered no way to ask for one.
         let carrier = match &transport_key {
             #[cfg(test)]
             TransportKey::Attested(key) => IrohTransport::builder_for(key),
@@ -438,7 +353,12 @@ impl PersonalSyncHost {
         let overlay = sync_overlay_topic(config.graph);
         let network = OverlayHost::bind(
             carrier,
-            IrohOverlay::builder().gossip(),
+            IrohOverlay::builder()
+                .gossip()
+                .sync_limits(murm_sync::StreamSyncOverrides {
+                    max_frame_bytes: Some(SYNC_FRAME_BYTES),
+                    ..Default::default()
+                }),
             overlay,
             &HostPolicy {
                 mdns: config.mdns.clone(),
@@ -448,10 +368,6 @@ impl PersonalSyncHost {
         )
         .await
         .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
-        // The selection above was stamped with a device key derived before the
-        // bind. If the transport ever named itself differently, offers would be
-        // filtered against an identity no peer addresses, and the symptom would
-        // be an empty inbox rather than an error.
         if network.local_peer_id().to_bytes() != transport_public {
             return Err(PersonalSyncHostError::Transport(format!(
                 "transport bound as {} but this device addresses itself as {device}",
@@ -468,11 +384,6 @@ impl PersonalSyncHost {
                 .await
                 .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))?;
         }
-        // Best-effort, unlike the loop above, and the difference is the
-        // provenance of the string: an argument the owner just typed should
-        // fail loudly, a hint recorded weeks ago must degrade. A device whose
-        // stored hint has rotted still opens, still serves, and still reaches
-        // anything discovery can find; it has only lost the shortcut.
         for rejected in network.seed_peer_hints(config.peer_hints.clone()).await {
             tracing::warn!(
                 error = %rejected.error,
@@ -488,13 +399,10 @@ impl PersonalSyncHost {
             .overlay()
             .space_parts()
             .ok_or_else(|| PersonalSyncHostError::Transport("gossip is unavailable".into()))?;
-        // The roster's personas only, asked at the door before sync (D57).
         let door = super::personal_door::PersonalGraphDoor::open(offer, config.roster.clone());
         let joined = JoinedSpace::join_gated::<_, u64, _, _, _>(
             &endpoint,
             &gossip,
-            // Scoped to kind AND graph: two personal graphs on one endpoint
-            // would otherwise share a protocol id and stop converging.
             stickleback::lane_id("graphshell/personal-graph/v1", graph),
             store,
             graph,
@@ -505,11 +413,6 @@ impl PersonalSyncHost {
                     match accept_incoming(&admitting, &intake_keys, graph, &operation).await {
                         Ok(inserted) => inserted,
                         Err(error) => {
-                            // A refused operation and a failed one both have to
-                            // answer `false` to space sync, so the cause survives
-                            // only if it is logged here. Without this, a peer
-                            // whose intake is broken looks exactly like a peer
-                            // correctly refusing an off-roster writer.
                             tracing::warn!(
                                 graph = %short_hex(&graph),
                                 operation = %short_hex(operation.hash.as_bytes()),
@@ -546,6 +449,7 @@ impl PersonalSyncHost {
                 can_write,
                 revision: 0,
                 writers,
+                lists: Default::default(),
             },
         )));
         let host = Self {
@@ -564,14 +468,12 @@ impl PersonalSyncHost {
             seals,
             sibling_topics: Mutex::new(Vec::new()),
             door,
+            listed,
             listed_writer: writer,
             retiring: Mutex::new(retiring),
             #[cfg(test)]
             fail_next_key_author: std::sync::atomic::AtomicBool::new(false),
         };
-        // Publish last, because it needs the joined lane. A device that never
-        // publishes can never be added, so a failure here is reported rather
-        // than swallowed; it is not fatal, since the next open tries again.
         if let Some(bundle) = opened.publish {
             match bundle.to_bytes() {
                 Ok(bytes) => {
@@ -590,6 +492,9 @@ impl PersonalSyncHost {
                 Err(error) => tracing::warn!(%error, "group pre-key would not encode"),
             }
         }
+        if let Err(reason) = host.take_first_permit().await {
+            tracing::debug!(%reason, "no first permission here yet");
+        }
         Ok(host)
     }
 
@@ -597,14 +502,10 @@ impl PersonalSyncHost {
         self.graph
     }
 
-    /// Borrow the existing graph carrier for the resident's attested compute
-    /// discovery protocol. Discovery still checks current graph readers.
-    #[cfg(feature = "inference-stages")]
     pub(crate) fn stage_transport(&self) -> &IrohTransport {
         self.network.carrier()
     }
 
-    /// The gate a sibling lane on this graph's space joins behind (D64).
     pub fn gate(&self) -> Arc<DocumentGate> {
         self.door.gate()
     }
@@ -619,27 +520,18 @@ impl PersonalSyncHost {
         Ok(self.door.private_persona(principal))
     }
 
-    /// Have a sibling lane judge its sessions again when the roster changes.
     pub fn follow(&self, follower: impl Fn() -> bool + Send + Sync + 'static) {
         self.door.follow(follower);
     }
 
-    /// The roster as it changes, for a space that takes the graph's personas.
     pub fn roster_changes(&self) -> tokio::sync::watch::Receiver<SyncRoster> {
         self.door.roster_changes()
     }
 
-    /// The space host and gossip peers a sibling lane joins with, as owned
-    /// clones. What lets carriage ride this same bound endpoint instead of
-    /// opening a second one per device.
     pub fn space_parts(&self) -> Option<(murm_sync::SpaceHost, murm_sync::GossipPeers)> {
         self.network.overlay().space_parts()
     }
 
-    /// Tag a peer with additional overlay topics, keeping its existing tags.
-    ///
-    /// The append form a sibling lane must use: `set_topics` replaces, so a
-    /// second lane tagging through it would clobber this lane's overlay.
     pub async fn add_topics(
         &self,
         node: [u8; 32],
@@ -654,12 +546,10 @@ impl PersonalSyncHost {
             .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))
     }
 
-    /// Live, non-exporting access to this graph's existing encryption group.
     pub fn seals(&self) -> super::personal_seals::PersonalGraphSeals {
         self.seals.clone()
     }
 
-    /// Keep a sibling overlay on current peers and peers paired later.
     pub async fn register_sibling_topic(
         &self,
         topic: [u8; 32],
@@ -674,22 +564,10 @@ impl PersonalSyncHost {
         Ok(())
     }
 
-    /// This device's blob store: what it serves to siblings, and where a
-    /// fetched blob lands.
     pub fn blobs(&self) -> &BlobStore {
         &self.blobs
     }
 
-    /// Fetch a blob from a paired device that has advertised holding it.
-    ///
-    /// `node` is the peer's per-graph transport node id, the same identifier
-    /// pairing persists and the overlay dials. On success the bytes are in the
-    /// local store and flushed, so a restart before the caller applies them
-    /// does not cost a second transfer.
-    ///
-    /// Refuses a peer this host has not paired with. Reachability is not
-    /// authority, and a blob hash names bytes rather than a right to them; the
-    /// paired set is what says whose advertisement this device will act on.
     pub async fn fetch_blob(
         &self,
         node: [u8; 32],
@@ -723,8 +601,6 @@ impl PersonalSyncHost {
             self.blob_authority.retain(self.blob_scope, hash);
             return Ok(());
         }
-        // The lease is taken with the fetch, not after it: a collecting store
-        // could take untagged bytes in between (long-runs D10).
         self.blobs
             .fetch_from_named(
                 self.network.carrier().as_ref(),
@@ -747,12 +623,6 @@ impl PersonalSyncHost {
         Ok(())
     }
 
-    /// Whether this peer is one this host has been told to reach for this
-    /// graph. `known_peers` is the live view, so a device paired since open
-    /// counts without a restart.
-    ///
-    /// A transport that cannot answer is treated as "not paired": refusing a
-    /// fetch is recoverable, fetching from an unverified peer is not.
     async fn is_paired(&self, peer: &PeerID) -> bool {
         match self.known_peers().await {
             Ok(peers) => peers.iter().any(|known| &known.peer == peer),
@@ -763,15 +633,6 @@ impl PersonalSyncHost {
         }
     }
 
-    /// Hold bytes for `container`, and tell the graph this device has them.
-    ///
-    /// The observation names this device by its per-graph node id rather than
-    /// a human label, because the only consumer that matters is a sibling
-    /// deciding whom to dial, and a label is not dialable. The label a person
-    /// reads belongs to the paired-device record, which already carries one.
-    ///
-    /// Flushes before authoring, so the claim is never published ahead of the
-    /// bytes it promises.
     pub async fn stage_blob(
         &self,
         container: Uuid,
@@ -802,8 +663,6 @@ impl PersonalSyncHost {
         Ok(blob)
     }
 
-    /// Commit the retaining lease before disclosing its hash. A domain
-    /// record carries its own origin, independent of personal transfers.
     async fn pin_origin(
         &self,
         container: Uuid,
@@ -824,12 +683,6 @@ impl PersonalSyncHost {
         Ok(hash.to_bytes())
     }
 
-    /// Devices the graph says currently hold `blob`, newest observation first.
-    ///
-    /// Only entries naming a dialable node id are returned. An observation
-    /// written before devices identified themselves this way carries a human
-    /// label, which cannot be dialed and is dropped here rather than surfacing
-    /// as a peer that never answers.
     pub async fn blob_holders(
         &self,
         blob: [u8; 32],
@@ -843,8 +696,6 @@ impl PersonalSyncHost {
         let Some(current) = projection.available_blobs.get(&blob) else {
             return Ok(Vec::new());
         };
-        // The projection orders observations oldest first and resolves withdrawals
-        // for each (blob, device). Only current holders can supply the body.
         let mut holders = Vec::new();
         for observation in projection
             .blob_availability
@@ -866,11 +717,6 @@ impl PersonalSyncHost {
         Ok(holders)
     }
 
-    /// Fetch `blob` from whichever paired device advertised holding it.
-    ///
-    /// Tries holders newest-observation first and stops at the first success,
-    /// so a device that has since gone offline costs a dial rather than the
-    /// transfer. Returns the node that supplied the bytes.
     pub async fn fetch_blob_by_availability(
         &self,
         blob: [u8; 32],
@@ -919,18 +765,9 @@ impl PersonalSyncHost {
         self.replica.lock().await.roster().clone()
     }
 
-    /// Replace the set of roots admitted to write this graph.
-    ///
-    /// The authority half of [`pair_node`](Self::pair_node). Reachability
-    /// without admission is a device that connects and has everything it sends
-    /// refused, so the two must move together.
-    /// Intake and projection use this same roster under the replica mutex.
-    /// A blocked or cancelled update cannot change one ahead of the other.
     pub async fn set_roster(&self, roster: SyncRoster) {
         let mut replica = self.replica.lock().await;
         replica.set_roster(roster.clone());
-        // The door takes it under the same lock, and a dropped persona's
-        // sessions close (D57).
         if self.door.set_roster(roster) {
             self.joined.rejudge();
         }
@@ -940,14 +777,10 @@ impl PersonalSyncHost {
         self.joined.sync_status()
     }
 
-    /// This device's stable per-graph node id: what a peer stores to pair with
-    /// it. Survives restarts, unlike [`ticket`](Self::ticket).
     pub fn node_id(&self) -> [u8; 32] {
         self.network.local_peer_id().to_bytes()
     }
 
-    /// Tag another device onto this graph's overlay on the live transport, so
-    /// pairing takes effect without restarting the resident host.
     pub async fn pair_node(&self, node_id: [u8; 32]) -> Result<(), PersonalSyncHostError> {
         self.network
             .add_peer(node_id)
@@ -961,10 +794,6 @@ impl PersonalSyncHost {
         Ok(())
     }
 
-    /// Drop a device from this graph's overlay on the live transport.
-    ///
-    /// The peer stays in the address book, so re-pairing later does not have
-    /// to rediscover it. Only its membership of this graph goes.
     pub async fn unpair_node(&self, node_id: [u8; 32]) -> Result<(), PersonalSyncHostError> {
         self.network
             .remove_peer(node_id)
@@ -984,10 +813,10 @@ impl PersonalSyncHost {
         Ok(())
     }
 
-    /// Which devices the transport currently associates with this graph.
-    ///
-    /// Pairing records identity; this reports reachability, which is the fact
-    /// a peer id cannot carry on its own.
+    pub fn is_own_device(&self, node_id: &[u8; 32]) -> bool {
+        self.blob_authority.readers(self.blob_scope).contains(node_id)
+    }
+
     pub async fn known_peers(&self) -> Result<Vec<KnownPeer>, PersonalSyncHostError> {
         self.network
             .known_peers()
@@ -1002,8 +831,6 @@ impl PersonalSyncHost {
             .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))
     }
 
-    /// Where the endpoint currently believes `node` lives, as a ticket, if it
-    /// holds any addresses for it. The value the cached-address rung persists.
     pub async fn peer_ticket(
         &self,
         node: [u8; 32],
@@ -1014,8 +841,6 @@ impl PersonalSyncHost {
             .map_err(|error| PersonalSyncHostError::Transport(error.to_string()))
     }
 
-    /// Every address the endpoint holds for `node`, with which ones carry
-    /// traffic now: the readable current path a device directory reports.
     pub async fn peer_paths(
         &self,
         node: [u8; 32],
@@ -1035,38 +860,35 @@ impl PersonalSyncHost {
         Ok(())
     }
 
-    /// Whether this host can advertise bytes to its paired devices.
-    ///
-    /// Staging without it holds bytes no sibling can learn to ask for, so
-    /// callers that are about to move bytes check this first.
     pub async fn serves_blobs(&self) -> bool {
         self.replica.lock().await.serves_blob_availability()
     }
 
-    /// Whether this device writes the graph listed under its persona; false
-    /// only for a test's older-build attested device (D58).
     pub fn is_listed(&self) -> bool {
         self.listed_writer.is_some()
     }
 
-    /// The writer whose key signs this graph's log, when listed; it signs
-    /// the graph's inference journal too (D76).
+    pub(super) fn listed(&self) -> Option<&ListedDevice> {
+        self.listed.as_ref()
+    }
+
     pub fn listed_writer(&self) -> Option<&stickleback::Writer> {
         self.listed_writer.as_ref()
     }
 
-    /// Whether this device can read sealed operations on this graph.
     pub async fn is_keyed(&self) -> bool {
         self.key_group.lock().await.is_keyed()
     }
 
-    /// Whether some device has already created this graph's key group.
-    ///
-    /// Read off the lane rather than from local state, because the question is
-    /// about the graph and not about this device. A device that can see a
-    /// group must wait to be added rather than starting a second one: two
-    /// groups on one graph cannot read each other, and nothing on the lane
-    /// would say which was meant.
+    /// Whether this graph has been given a device's prekey, by any device.
+    pub async fn holds_prekey(&self, bundle: &[u8]) -> Result<bool, PersonalSyncHostError> {
+        use incipit_session::personal_sync::{KeyAgreementEvent, key_agreement};
+        let store = self.replica.lock().await.sync_store();
+        let steps = key_agreement(&store, self.graph).await?;
+        let held = |step: &KeyAgreementEvent| matches!(step, KeyAgreementEvent::Prekey(held) if held == bundle);
+        Ok(steps.iter().any(|step| held(&step.step)))
+    }
+
     pub async fn key_group_exists(&self) -> Result<bool, PersonalSyncHostError> {
         let steps = {
             let replica = self.replica.lock().await;
@@ -1080,29 +902,13 @@ impl PersonalSyncHost {
         }))
     }
 
-    /// Who this device believes is currently in the graph's key group.
     pub async fn key_group_members(
         &self,
     ) -> Result<Vec<stickleback::GroupRecipientId>, PersonalSyncHostError> {
         self.key_group.lock().await.members().map_err(key_error)
     }
 
-    /// Turn encryption on for this graph, with this device as first member.
-    ///
-    /// Explicit because it cannot be undone by another device: two devices
-    /// creating independently would produce two groups on one graph, each
-    /// unable to read the other.
-    ///
-    /// Siblings do not become readable by this alone. Each is added once its
-    /// pre-key has reached this device, which [`key_paired_devices`] does.
-    ///
-    /// [`key_paired_devices`]: Self::key_paired_devices
     pub async fn enable_encryption(&self) -> Result<(), PersonalSyncHostError> {
-        // Two facts, not one. The dispatch is the crypto; the admit is the
-        // intent every device folds. Naming itself here is what makes the
-        // creator a reader by record rather than by accident of being the
-        // first to say anything, so reconciliation has a reason to keep it
-        // seated and later readers have someone whose authority they inherit.
         self.author_key_change(|group| {
             Ok((
                 vec![
@@ -1120,15 +926,8 @@ impl PersonalSyncHost {
         Ok(())
     }
 
-    /// Read the lane's key agreement and act on it.
-    ///
-    /// Two things at once, because they are the same pass: learn epochs this
-    /// device has been given, and add any device whose pre-key has arrived and
-    /// which is not a member yet. Returns how many devices it added.
     pub async fn key_paired_devices(&self) -> Result<usize, PersonalSyncHostError> {
         self.seat_from_retiring().await?;
-        // Match author_key_change's lock order: group, then replica. Keep the
-        // roster stable through the decision to absorb a peer's key agreement.
         let (steps, writers, keyed) = {
             let mut group = self.key_group.lock().await;
             let replica = self.replica.lock().await;
@@ -1142,28 +941,16 @@ impl PersonalSyncHost {
         };
         self.refresh_keyring().await?;
 
-        // Only a seated device can change seats, so an unkeyed one stops here
-        // rather than reporting a failure: waiting is its ordinary state.
         if !keyed {
             return Ok(0);
         }
 
-        // Reconcile toward the reader set rather than replay commands. The
-        // set is folded from the lane, so every device works from the same
-        // one; that is what stops two devices undoing each other, one seating
-        // a device the other just retired, each doing as it was told.
-        //
-        // Idempotent by construction. Running it twice changes nothing, and
-        // running it in a different order reaches the same place, so no device
-        // has to see the lane's events in any particular sequence.
         let readers = {
             let replica = self.replica.lock().await;
             replica.projection_with(&IncipitFold).await?.readers
         };
         let seated = self.key_group_members().await?;
         let mine = self.key_group.lock().await.member();
-        // Both loops below cross between roots and seats, once per seat and
-        // once per reader. Resolve the lane once here rather than per query.
         let prekeys = Seats::read(self.graph, &steps, &writers);
 
         let mut changes = 0;
@@ -1171,10 +958,6 @@ impl PersonalSyncHost {
             if member == mine {
                 continue;
             }
-            // A seat whose root the graph no longer admits, or which no
-            // pre-key on the lane accounts for, is a seat nothing justifies;
-            // so is a listed seat whose writer the documents dropped (D78),
-            // and an attested seat its root's listed seat replaced (D85).
             let justified = prekeys
                 .standing(&member, &seated)
                 .is_some_and(|root| readers.contains_key(&root));
@@ -1187,9 +970,6 @@ impl PersonalSyncHost {
             changes += usize::from(turned);
         }
 
-        // Each device of an admitted root, attested or listed (D78). A root
-        // with none is admitted and not yet published: ordinary for a device
-        // paired a moment ago; it seats itself on a later pass.
         for member in readers
             .keys()
             .flat_map(|root| prekeys.seats_of(root, &seated))
@@ -1218,9 +998,6 @@ impl PersonalSyncHost {
         Ok(changes)
     }
 
-    /// While this device's listed seat waits for the key, its old attested
-    /// seat, if a member, seats it (D85). The reconciliation after removes
-    /// the old seat with a key turn; its state stays, unopened, for history.
     async fn seat_from_retiring(&self) -> Result<(), PersonalSyncHostError> {
         let mut retiring = self.retiring.lock().await;
         let Some(old) = retiring.as_mut() else {
@@ -1263,11 +1040,6 @@ impl PersonalSyncHost {
         Ok(())
     }
 
-    /// Drop a device from the key group and turn the epoch.
-    ///
-    /// Called by unpair, so the departed device reads nothing written after it
-    /// left. What it could already read stays readable to it; no scheme can
-    /// take that back.
     pub async fn revoke_device_keys(
         &self,
         member: stickleback::GroupRecipientId,
@@ -1294,10 +1066,6 @@ impl PersonalSyncHost {
         Ok(removed)
     }
 
-    /// Name a persona root as a reader of this graph.
-    ///
-    /// Intent only. The seat follows on the next reconciliation, here and on
-    /// every other device, because they all fold the same set.
     pub async fn admit_reader(
         &self,
         root: [u8; 32],
@@ -1310,23 +1078,11 @@ impl PersonalSyncHost {
         .await
     }
 
-    /// Withdraw a persona root's readership.
-    ///
-    /// This is the whole of revocation now. It removes no seat and turns no
-    /// epoch; it states that the root is no longer a reader, and every keyed
-    /// device reconciles to that on its own. Which device the unpair was typed
-    /// on stops mattering, and so does whether that device holds a key.
     pub async fn retire_reader(&self, root: [u8; 32]) -> Result<(), PersonalSyncHostError> {
         self.author(vec![PersonalGraphEvent::RetireReader { root }])
             .await
     }
 
-    /// Apply one group mutation only if its corresponding lane events author.
-    ///
-    /// GroupSession persists eagerly so a crash cannot forget secret state.
-    /// That means a lane write failure must restore the previous sealed state;
-    /// otherwise the next poll sees an already-applied local transition and has
-    /// nothing it can publish to make the rest of the graph agree.
     async fn author_key_change<T>(
         &self,
         change: impl FnOnce(&mut GraphKeyGroup) -> Result<(Vec<PersonalGraphEvent>, T), GraphKeyError>,
@@ -1377,8 +1133,7 @@ impl PersonalSyncHost {
         Ok(value)
     }
 
-    /// Put the current keyring where the replica and intake will find it.
-    async fn refresh_keyring(&self) -> Result<(), PersonalSyncHostError> {
+    pub(super) async fn refresh_keyring(&self) -> Result<(), PersonalSyncHostError> {
         let (keyring, members, mine) = {
             let group = self.key_group.lock().await;
             (
@@ -1400,13 +1155,14 @@ impl PersonalSyncHost {
         }
         *self.keys.write().await = keyring.clone();
         let mut state = self.seals.0.write().unwrap();
-        // Reuse this very keyring, including its retained epochs. No parallel
-        // group engine or copied private identity is created for sibling lanes.
         let changed = state.keys.as_ref().map(|keys| keys.epoch_ids())
             != keyring.as_ref().map(|keys| keys.epoch_ids());
         state.keys = keyring;
         let can_write = state.keys.is_some() && members.contains(&mine);
         let relisted = !state.writers.device_texts().eq(writers.device_texts());
+        let learnt = relisted
+            || !state.writers.persona_texts().eq(writers.persona_texts())
+            || state.writers.permits() != writers.permits();
         if changed
             || relisted
             || state.can_write != can_write
@@ -1419,15 +1175,12 @@ impl PersonalSyncHost {
         state.current_roots = current_roots;
         state.historical_roots = historical_roots;
         state.writers = writers;
+        if learnt {
+            state.lists.send_replace(());
+        }
         Ok(())
     }
 
-    /// Transfers waiting for this device, oldest first, plus the ones it sent.
-    ///
-    /// Reads the projection, so an offer addressed elsewhere is absent here
-    /// even though this device holds the operation that carries it. That is a
-    /// display boundary, not a confidentiality one: the personal lane is
-    /// plaintext to every device the roster admits.
     pub async fn offers(&self) -> Result<Vec<TransferOfferV1>, PersonalSyncHostError> {
         let projection = self
             .replica
@@ -1438,7 +1191,6 @@ impl PersonalSyncHost {
         Ok(offers_in(&projection))
     }
 
-    /// Leave live sync and wait until the durable store can be reopened.
     pub async fn close(self) -> Result<(), PersonalSyncHostError> {
         let store_path = self.store_path.clone();
         self.joined.leave_and_wait().await?;
@@ -1456,10 +1208,6 @@ impl PersonalSyncHost {
         }
 
         let mut last_error = None;
-        // Ten seconds rather than one. An attached sibling lane (carriage)
-        // holds endpoint clones whose space sync tasks shut down asynchronously
-        // after drop, and until they do the graph store's final release can
-        // lag; one second was calibrated for the single-lane host.
         for _ in 0..500 {
             match RedbBackend::open(&store_path) {
                 Ok(probe) => {
@@ -1475,7 +1223,6 @@ impl PersonalSyncHost {
         ))
     }
 
-    /// Public, read-only cards added to the already-admitted device surface.
     pub async fn supplemental_cards(&self) -> Result<Vec<SupplementalCard>, PersonalSyncHostError> {
         let projection = self
             .replica
@@ -1517,10 +1264,6 @@ impl PersonalSyncHost {
             .collect::<Vec<_>>();
         nodes.sort_by_key(|node| node.id);
         for node in nodes.into_iter().take(MAX_NODE_CARDS) {
-            // A receipt carries its whole story in facets, so the generic
-            // node card below would render it as a title and an address and
-            // drop every fact that makes it evidence. Ask the receipts module
-            // for its own shape first.
             let facet_of = |facet: &str| {
                 projection
                     .graph
@@ -1538,9 +1281,6 @@ impl PersonalSyncHost {
                     adapter: "graphshell.receipt".into(),
                     source_id: node.id.to_string(),
                     card,
-                    // Nothing to act on: a receipt records what already
-                    // happened, and re-running it is a thing you do at the
-                    // machine, not from a card.
                     actions: Vec::new(),
                 });
                 continue;
@@ -1577,10 +1317,6 @@ impl PersonalSyncHost {
                     badges: vec!["Synced graph node".into()],
                     media: Vec::new(),
                 },
-                // A waiting transfer is the one graph node a person can act
-                // on: everything else here is a view of state that already
-                // happened. The transfer id is bound into the payload, so the
-                // decision names one transfer rather than "the" transfer.
                 actions: offers
                     .iter()
                     .find(|offer| offer.transfer_id == node.id)
@@ -1589,18 +1325,8 @@ impl PersonalSyncHost {
                             intent: TRANSFER_ACCEPT_INTENT,
                             schema: TRANSFER_ACCEPT_SCHEMA,
                             label: "Accept transfer",
-                            // `payload` pre-binds fields for the *native*
-                            // identity UI. The browser composes this one from
-                            // the form below, so pre-binding here would be a
-                            // value nothing reads.
                             payload: None,
                             native_only: true,
-                            // One field, one advertised choice: this card's
-                            // transfer. The id has to travel as an advertised
-                            // value because that is the only thing the bridge
-                            // will put in a payload, and a decision that does
-                            // not name its transfer is ambiguous the moment
-                            // two are waiting.
                             input_form: Some(
                                 ActionFormV1::new(TRANSFER_ACCEPT_SCHEMA).with_field(
                                     ActionFormFieldV1::choice(
@@ -1625,9 +1351,6 @@ impl PersonalSyncHost {
             });
         }
 
-        // One pass over the observation log instead of a filter-scan per blob:
-        // every observation names exactly one blob, so tallying once answers
-        // every card below without re-walking the log for each of them.
         let mut observed_times = BTreeMap::<[u8; 32], usize>::new();
         for observation in &projection.blob_availability {
             *observed_times.entry(observation.blob).or_default() += 1;
@@ -1667,8 +1390,6 @@ impl PersonalSyncHost {
     }
 }
 
-/// Admit and insert under the same roster authoring and projection use. The
-/// guard stays held across store work so a pending update cannot overtake it.
 async fn accept_incoming(
     replica: &Mutex<PersonalGraphReplica<RedbBackend>>,
     keys: &RwLock<Option<Arc<DataKeyring>>>,
@@ -1676,8 +1397,6 @@ async fn accept_incoming(
     operation: &p2panda_core::Operation<PersonalGraphExt>,
 ) -> Result<bool, stickleback::ProcessError> {
     let replica = replica.lock().await;
-    // Read live intake keys separately from the replica's retained history
-    // keys, so admission sees current key state while projection keeps history.
     let keyring = keys.read().await.clone();
     accept_into(
         &replica.sync_store(),
@@ -1747,7 +1466,6 @@ mod tests {
         let node = Uuid::from_u128(0x63);
 
         let host = PersonalSyncHost::open_for(&identity, config()).await.unwrap();
-        // The config's loopback bind reaches the endpoint (long-runs L2).
         let sockets = host.network.carrier().bound_sockets();
         assert!(
             !sockets.is_empty() && sockets.iter().all(|s| s.ip().is_loopback()),
@@ -1890,9 +1608,6 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let identity = InMemoryProvider::from_seed([0x71; 32]);
         let graph = [0x72; 32];
-        // The peer's node id alone, with no ticket and so no address. This is
-        // the whole point of pairing on node id: mDNS supplies the address
-        // later, so opening must not require one now.
         let peer_node = InMemoryProvider::from_seed([0x73; 32])
             .master_public_key()
             .to_bytes();
@@ -1924,13 +1639,6 @@ mod tests {
         host.close().await.unwrap();
     }
 
-    /// S1: bytes staged on one device are fetched, byte-identical, by a paired
-    /// sibling that learned of them only through the graph.
-    ///
-    /// Two hosts on one graph, paired by node id. The source stages bytes; the
-    /// destination is told nothing but the hash, resolves the holder from the
-    /// replicated availability record, and fetches over the same endpoint the
-    /// graph syncs on.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_staged_blob_is_fetched_by_a_paired_device_from_the_graph_alone() {
         let directory = tempfile::tempdir().unwrap();
@@ -1982,8 +1690,6 @@ mod tests {
 
         let blob = source.stage_blob(container, payload.clone()).await.unwrap();
 
-        // The destination learns the holder from the replicated observation,
-        // never from the test. Give sync a moment to deliver it.
         let mut holders = Vec::new();
         for _ in 0..50 {
             holders = destination.blob_holders(blob).await.unwrap();
@@ -2035,9 +1741,6 @@ mod tests {
         destination.close().await.unwrap();
     }
 
-    /// A fetched blob survives a store that collects untagged bytes: the
-    /// destination collects every millisecond while it pulls a megabyte, and the
-    /// bytes must still be there, leased, afterwards (long-runs D10).
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_fetched_blob_survives_a_collecting_store() {
         let directory = tempfile::tempdir().unwrap();
@@ -2105,10 +1808,6 @@ mod tests {
         destination.close().await.unwrap();
     }
 
-    /// The filter has to hold on the product path, not only in the module that
-    /// defines it. Three resident hosts on one roster, one offer: the addressee
-    /// and the sender project it, the third device does not, and none of them
-    /// were configured by hand to make that happen.
     #[tokio::test]
     async fn an_offer_over_live_sync_reaches_its_addressee_and_not_a_third_device() {
         let directory = tempfile::tempdir().unwrap();
@@ -2123,7 +1822,6 @@ mod tests {
                 .iter()
                 .map(|identity| identity.master_public_key().to_bytes()),
         );
-        // Every device selects the offer facet. What differs is who they are.
         let selection = || SyncSelection::default().with_facets([TRANSFER_OFFER_FACET]);
 
         let mut hosts = Vec::new();
@@ -2259,9 +1957,6 @@ mod tests {
         }
     }
 
-    /// The whole item, on the product path: two resident hosts, one turns
-    /// encryption on, the other becomes able to read sealed operations without
-    /// anything being handed between them outside the lane.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_paired_device_is_keyed_over_live_sync_and_reads_what_was_sealed() {
         let directory = tempfile::tempdir().unwrap();
@@ -2298,6 +1993,10 @@ mod tests {
         };
         let owner_blobs = open_blobs(directory.path().join("owner-content")).await;
         let sibling_blobs = open_blobs(directory.path().join("sibling-content")).await;
+        let owner_vault = super::super::listed_device::tests::lockable_custody_for(
+            &config("owner").store_path.with_extension("custody"),
+            &owner_identity,
+        );
         let owner = PersonalSyncHost::open_for_with_blob_custody(
             &owner_identity,
             config("owner"),
@@ -2319,13 +2018,10 @@ mod tests {
         owner.pair_node(sibling.node_id()).await.unwrap();
         sibling.pair_node(owner.node_id()).await.unwrap();
 
-        // Neither can read anything yet, which is the correct starting state.
         assert!(!owner.is_keyed().await);
         assert!(!sibling.is_keyed().await);
 
         owner.enable_encryption().await.unwrap();
-        // Pairing is reachability; readership is named. The watch couples them
-        // on the product path, and a test driving hosts directly says both.
         owner
             .admit_reader(sibling_identity.master_public_key().to_bytes(), "sibling")
             .await
@@ -2335,8 +2031,6 @@ mod tests {
             "the creator reads from the moment it creates"
         );
 
-        // The sibling's pre-key has to replicate before the owner can add it,
-        // so this sweeps until the graph has carried it.
         let mut added = 0;
         for _ in 0..60 {
             added = owner.key_paired_devices().await.unwrap();
@@ -2350,7 +2044,6 @@ mod tests {
             "the owner keyed the paired device off the lane alone"
         );
 
-        // And the sibling learns its epoch the same way, from the lane.
         let mut keyed = false;
         for _ in 0..60 {
             sibling.key_paired_devices().await.unwrap();
@@ -2370,11 +2063,27 @@ mod tests {
             sibling.clone(),
             owner_blobs.clone(),
             sibling_blobs.clone(),
+            owner_vault,
         )
         .await;
-        // Now prove it means something: the owner seals a node, and the
-        // sibling reads it. A sibling that had not been keyed would refuse
-        // this operation rather than materialize it.
+        super::super::domain_graph::tests::projects::exercise_projects(
+            directory.path(),
+            [owner.clone(), sibling.clone()],
+            [owner_blobs.clone(), sibling_blobs.clone()],
+        )
+        .await;
+        super::super::domain_graph::tests::lines::carry::exercise_carry(
+            directory.path(),
+            [owner.clone(), sibling.clone()],
+            [owner_blobs.clone(), sibling_blobs.clone()],
+        )
+        .await;
+        super::super::domain_graph::tests::lines::exercise_lines(
+            directory.path(),
+            [owner.clone(), sibling.clone()],
+            [owner_blobs.clone(), sibling_blobs.clone()],
+        )
+        .await;
         let node = Uuid::from_u128(0xc4);
         owner
             .author(vec![PersonalGraphEvent::AddNode {
@@ -2399,9 +2108,6 @@ mod tests {
             "a sealed node crossed and was read on the other side"
         );
 
-        // A failed lane author must not strand the local session after it has
-        // already prepared and persisted a removal. The member remains, and
-        // the same revocation succeeds on the next attempt.
         let sibling_member = sibling.key_group.lock().await.member();
         owner
             .fail_next_key_author
@@ -2438,8 +2144,6 @@ mod tests {
         sibling_blobs.shutdown().await.unwrap();
     }
 
-    /// Creating the first epoch has the same failure boundary as add/remove:
-    /// local sealed state must roll back when the lane never receives it.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn failed_group_creation_can_be_retried() {
         let directory = tempfile::tempdir().unwrap();
@@ -2474,9 +2178,6 @@ mod tests {
         host.close().await.unwrap();
     }
 
-    /// A device that can already see a key group must not start a second one.
-    /// Two groups on one graph cannot read each other, and nothing on the lane
-    /// would say which was meant.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_device_that_sees_a_key_group_does_not_start_another() {
         let directory = tempfile::tempdir().unwrap();
@@ -2516,8 +2217,6 @@ mod tests {
         owner.enable_encryption().await.unwrap();
         assert!(owner.key_group_exists().await.unwrap());
 
-        // Once the create has replicated, the sibling can see it and knows to
-        // wait rather than create.
         let mut sees = false;
         for _ in 0..60 {
             sees = sibling.key_group_exists().await.unwrap();
@@ -2536,19 +2235,6 @@ mod tests {
         sibling.close().await.unwrap();
     }
 
-    /// The order the happy-path receipt did not cover, and which it failed
-    /// when finally asked: sealing happens first, and a device is keyed
-    /// afterwards.
-    ///
-    /// It failed because admission read the writer attestation out of the
-    /// record, and the record is inside the sealed body, so an unkeyed device
-    /// could not tell an admitted writer from a stranger. It refused, and
-    /// LogSync does not offer twice, so the operation was gone for good.
-    ///
-    /// The attestation and the observed frontier now travel in the signed
-    /// header, where they are checkable without the payload key, so a sealed
-    /// operation is held rather than refused and becomes readable the moment
-    /// the key arrives, with nothing to re-fetch.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_device_keyed_after_sealed_writes_still_receives_them() {
         let directory = tempfile::tempdir().unwrap();
@@ -2588,7 +2274,6 @@ mod tests {
             .await
             .unwrap();
 
-        // Sealed while the sibling is definitely not a member.
         let node = Uuid::from_u128(0xe4);
         owner
             .author(vec![PersonalGraphEvent::AddNode {
@@ -2600,7 +2285,6 @@ mod tests {
             .unwrap();
         assert!(!sibling.is_keyed().await);
 
-        // Now key it, the ordinary way.
         for _ in 0..80 {
             if owner.key_paired_devices().await.unwrap() > 0 {
                 break;
@@ -2618,7 +2302,6 @@ mod tests {
         }
         assert!(keyed, "the sibling was keyed");
 
-        // The question: does the operation it once refused ever arrive?
         let mut arrived = false;
         for _ in 0..80 {
             let cards = sibling.supplemental_cards().await.unwrap();
@@ -2637,16 +2320,6 @@ mod tests {
         sibling.close().await.unwrap();
     }
 
-    /// Three devices, the first count that exercises what two cannot:
-    /// cross-author ordering of key steps, and whether a revocation performed
-    /// on one device holds on the others.
-    ///
-    /// It used to fail. Membership was applied as commands while the condition
-    /// behind it lived in each device's own settings, so the device that had
-    /// not been told simply seated the departed device again. Now every device
-    /// folds the same reader set off the lane and reconciles toward it, so the
-    /// retirement is a fact all of them read rather than an instruction one of
-    /// them was given.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_revocation_on_one_device_reaches_the_others() {
         let directory = tempfile::tempdir().unwrap();
@@ -2693,9 +2366,6 @@ mod tests {
 
         hosts[0].enable_encryption().await.unwrap();
 
-        // Readership is named, not inferred from having published a pre-key.
-        // The pairing watch does this on pair; the test does it directly
-        // because it drives the hosts rather than the watch.
         for identity in identities.iter().skip(1) {
             hosts[0]
                 .admit_reader(identity.master_public_key().to_bytes(), "sibling")
@@ -2703,9 +2373,6 @@ mod tests {
                 .unwrap();
         }
 
-        // Key both siblings. Their pre-keys arrive from two authors, so this
-        // is where interleaved per-author sequences would show if they broke
-        // anything.
         let mut keyed_by_owner = 0;
         for _ in 0..120 {
             keyed_by_owner += hosts[0].key_paired_devices().await.unwrap();
@@ -2732,9 +2399,6 @@ mod tests {
             );
         }
 
-        // The owner revokes the third device. The claim under test is that the
-        // second device learns of it from the lane, without the unpair ever
-        // being typed on the second device.
         let departing = identities[2].master_public_key().to_bytes();
         hosts[0].retire_reader(departing).await.unwrap();
 
@@ -2758,9 +2422,6 @@ mod tests {
         }
     }
 
-    /// A rotted dial hint must cost the shortcut, never the host: the hint is
-    /// what a previous run believed, and this run has no way to check it other
-    /// than by trying.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_garbled_stored_dial_hint_does_not_stop_the_host_opening() {
         let directory = tempfile::tempdir().unwrap();
@@ -2785,8 +2446,6 @@ mod tests {
         host.close().await.unwrap();
     }
 
-    /// Reachability is not authority. A blob hash names bytes, not a right to
-    /// them, so an unpaired peer is refused before any dial.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn fetching_from_an_unpaired_device_is_refused() {
         let directory = tempfile::tempdir().unwrap();
@@ -2812,7 +2471,6 @@ mod tests {
         .await
         .unwrap();
 
-        // Bytes can already exist in the shared physical store under another scope.
         let unrelated = host
             .blobs()
             .put_bytes(b"another scope's bytes".to_vec())
@@ -2845,13 +2503,6 @@ mod tests {
         host.close().await.unwrap();
     }
 
-    /// The counterpart to `smoke-transfer-accept.mjs`. That checks the bridge
-    /// turns this form into the payload the host expects back; this checks the
-    /// host emits the form at all.
-    ///
-    /// Both halves are needed because the failure is silent from either side:
-    /// a card whose action carries no form renders no control, and an action
-    /// whose form advertises no transfer submits a decision naming nothing.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_waiting_transfer_advertises_an_accept_form_naming_that_transfer() {
         let directory = tempfile::tempdir().unwrap();
@@ -2927,8 +2578,6 @@ mod tests {
             "the only accept-able transfer is the one this card is about"
         );
 
-        // Every other card stays read-only. Opening the action door for one
-        // card must not open it for the projection at large.
         assert!(
             cards
                 .iter()

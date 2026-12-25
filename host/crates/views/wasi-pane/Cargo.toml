@@ -1,0 +1,38 @@
+[package]
+name = "graphshell-wasi-pane"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Retained WASI command inspection and run views for native Graphshell workspaces"
+
+[[bin]]
+name = "graphshell-wasi-pane"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[[test]]
+name = "native_window"
+harness = false
+required-features = ["desktop"]
+
+[features]
+default = ["desktop"]
+desktop = ["dep:cambium-desktop", "dep:layout_dom_api"]
+
+[dependencies]
+wasi-host.workspace = true
+cambium.workspace = true
+cambium-desktop = { workspace = true, optional = true }
+layout_dom_api = { workspace = true, optional = true }
+
+[dev-dependencies]
+png = "0.18"
+cambium-desktop.workspace = true
+taproot.workspace = true
+tempfile = "3"
+wat = "1"
+
+[lints]
+workspace = true

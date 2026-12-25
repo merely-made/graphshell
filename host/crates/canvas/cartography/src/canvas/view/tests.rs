@@ -1,33 +1,16 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use crate::canvas::{Canvas, PointerButton};
 
-/// Swapping between two panes' viewports must move NEITHER camera, at any
-/// size. The camera and the size it was framed for install together, so a
-/// host never reaches for `resize` (which re-centres) to set the size of a
-/// camera it is only borrowing.
-///
-/// The regression: turnstone's lens installed a camera and then resized to
-/// the lens rect, so the re-centring shift landed on the borrowed camera,
-/// was read back, and was stored. Both windows' graphs walked off-screen a
-/// little per frame.
 #[test]
 fn swapping_viewports_between_sizes_moves_neither_camera() {
     let mut canvas = Canvas::with_sample_graph();
     canvas.resize(800, 600);
     let primary = canvas.viewport();
 
-    // A second view at a different size, framed its own way.
     canvas.resize(400, 900);
     canvas.wheel(37.0, -11.0);
     let lens = canvas.viewport();
     assert_ne!(primary.view, lens.view, "the two views differ in size");
 
-    // Swap back and forth the way a two-window host does, many times.
     for _ in 0..64 {
         canvas.set_viewport(primary);
         assert_eq!(
@@ -39,16 +22,12 @@ fn swapping_viewports_between_sizes_moves_neither_camera() {
         assert_eq!(canvas.viewport(), lens, "the lens is installed exactly");
     }
 
-    // Neither drifted, and each still carries its own size.
     canvas.set_viewport(primary);
     assert_eq!(canvas.viewport(), primary);
     assert_eq!(primary.view, (800, 600));
     assert_eq!(lens.view, (400, 900));
 }
 
-/// The framing instrument: a fitted graph has every centre on screen, and
-/// a camera panned one viewport-width past it (the planted off-screen
-/// case) has none; a margin wider than half the view counts every node.
 #[test]
 fn layout_framing_counts_centres_off_the_viewport() {
     let mut canvas = Canvas::with_sample_graph();
@@ -72,11 +51,6 @@ fn layout_framing_counts_centres_off_the_viewport() {
     assert_eq!(canvas.layout_framing(301.0).outside, fitted.nodes);
 }
 
-/// Following the layout ("Follow while playing", 2026-10-03). The control:
-/// a camera planted off the graph stays off it while not following. Then
-/// following eases it back until every centre is on screen, a wheel pan
-/// stops it, a node drag stops it while a click does not, and a paused
-/// canvas holds the camera even while following.
 #[test]
 fn following_eases_the_camera_onto_the_layout_and_a_pan_stops_it() {
     let mut canvas = Canvas::with_sample_graph();
@@ -111,7 +85,6 @@ fn following_eases_the_camera_onto_the_layout_and_a_pan_stops_it() {
         "the pan's glide stands; nothing pulls it back"
     );
 
-    // A node drag stops it too; a click on a node does not.
     canvas.fit_to_content();
     canvas.set_view_follow(true);
     let (key, _) = canvas.graph.nodes().next().unwrap();
@@ -133,8 +106,6 @@ fn following_eases_the_camera_onto_the_layout_and_a_pan_stops_it() {
     assert_eq!(canvas.camera(), held, "paused, the camera holds");
 }
 
-/// World and screen points round-trip through the camera at any zoom, and
-/// the focused node's world position maps to its screen position.
 #[test]
 fn world_and_screen_points_round_trip_through_the_camera() {
     let mut canvas = Canvas::with_sample_graph();
@@ -155,14 +126,10 @@ fn world_and_screen_points_round_trip_through_the_camera() {
     let screen = canvas.focused_screen_position().unwrap();
     let mapped = canvas.screen_point_of(at);
     assert!((mapped.0 - screen.0).abs() < 1e-3 && (mapped.1 - screen.1).abs() < 1e-3);
-    // A world step of 220 is 220 x zoom screen px under the top-down camera.
     let step = canvas.screen_point_of((at.0 + 220.0, at.1));
     assert!((step.0 - screen.0 - 220.0 * 0.772).abs() < 1e-2, "{step:?}");
 }
 
-/// `resize` still re-centres: a genuine window resize holds whatever sits
-/// at the middle. That behaviour is the reason the swap path had to stop
-/// borrowing it, so pin it here beside its counterpart.
 #[test]
 fn resize_still_recentres() {
     let mut canvas = Canvas::with_sample_graph();

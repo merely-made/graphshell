@@ -1,15 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Executable projection editing without a browser or widget owner.
 use crate::projection_compile::{default_definition, practice_compiler};
+use projection_editor::{DraftEdit, ProjectionEditor};
 use scenograph::{ProjectionDefinition, ProjectionDraft, ValidationIssue};
-use scenomise::{
-    authoring::{EditorAction, ProjectionEditor},
-    projection::{CompileIssue, CompiledProjection, ProjectionDataset, ProjectionSnapshot},
+use scenomise::projection::{
+    CompileIssue, CompiledProjection, ProjectionDataset, ProjectionSnapshot,
 };
 
 pub fn draft_from_definition(definition: &ProjectionDefinition) -> ProjectionDraft {
@@ -47,8 +40,6 @@ fn compile_issues(issues: Vec<CompileIssue>) -> String {
         .join("; ")
 }
 
-/// Compile or refresh through the existing compiler. Appearance-only edits keep
-/// solved placement, and selection is always resolved by occurrence identity.
 pub fn compile_editor(
     editor: &ProjectionEditor,
     dataset: &ProjectionDataset,
@@ -75,7 +66,6 @@ pub fn compile_editor_with_partition_focus(
     Ok(compiled)
 }
 
-/// A compiler-validated save payload. Persistence remains the MereHost's job.
 pub fn snapshot_editor(
     editor: &ProjectionEditor,
     dataset: &ProjectionDataset,
@@ -103,7 +93,6 @@ pub struct ProjectionSession {
 }
 
 impl ProjectionSession {
-    /// Parse and validate supplied facts before replacing any existing session.
     pub fn load(dataset: &str, definition: Option<&str>) -> Result<Self, String> {
         let dataset: ProjectionDataset = serde_json::from_str(dataset)
             .map_err(|error| format!("Source load failed: {error}"))?;
@@ -147,7 +136,7 @@ impl ProjectionSession {
         self.placement_reuses
     }
 
-    pub fn edit(&mut self, action: EditorAction, now_ms: u64) {
+    pub fn edit(&mut self, action: DraftEdit, now_ms: u64) {
         self.editor.reduce(action, now_ms);
         self.refresh();
     }
@@ -214,7 +203,6 @@ impl ProjectionSession {
         snapshot_editor(&self.editor, &self.dataset, self.selected())
     }
 
-    /// Refused snapshots leave the currently editable and executable state whole.
     pub fn reopen(&mut self, snapshot: &ProjectionSnapshot) -> Result<(), String> {
         let compiled = practice_compiler()
             .compile_snapshot(snapshot, &self.dataset)
@@ -267,10 +255,10 @@ mod tests {
         let frame = scenograph::Frame::Unbounded { origin };
         session
             .editor
-            .reduce(EditorAction::SetFrame(Some(frame.clone())), 0);
+            .reduce(DraftEdit::SetFrame(Some(frame.clone())), 0);
         session.refresh();
         let saved = session.snapshot().unwrap();
-        session.editor.reduce(EditorAction::SetFrame(None), 1);
+        session.editor.reduce(DraftEdit::SetFrame(None), 1);
         session.refresh();
         session.reopen(&saved).unwrap();
         assert_eq!(session.editor().draft().frame, Some(frame.clone()));

@@ -1,27 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The TileLayout's recursive split tree: the internal model behind [`TileLayout`].
-//!
-//! A [`Pane`] is either a [`Stack`] (a tab group of one or more members, one visible)
-//! or a [`Split`](Pane::Split) of children laid along an axis (a `Row` is side-by-side,
-//! a `Column` is stacked top-to-bottom), each child carrying its fractional share of
-//! the split. Splits nest freely, so the tree expresses every variation: horizontal,
-//! vertical, and combinations. It mirrors Genet's
-//! [`TileTree`](workbench::TileTree)
-//! shape (the surface that renders it), so [`Pane::to_tile_tree`] is a direct map.
-//!
-//! The tree holds [`GraphMemberId`]s; the host resolves each to renderable content. The
-//! algorithms here (split beside, stack into, remove + collapse, divider fractions) are
-//! the geometry-free tiling logic; layout is the host's genet/taffy job.
-
 use incipit::forme::GraphMemberId;
 use workbench::SplitAxis;
 
-/// A tab group: members sharing one cell, `active` the visible one.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Stack {
     pub members: Vec<GraphMemberId>,
@@ -36,7 +15,6 @@ impl Stack {
         }
     }
 
-    /// Drop `member` if present; clamp `active`. Returns whether it was removed.
     fn remove(&mut self, member: GraphMemberId) -> bool {
         let Some(i) = self.members.iter().position(|m| *m == member) else {
             return false;
@@ -49,14 +27,12 @@ impl Stack {
     }
 }
 
-/// One child of a split: its fractional share of the axis plus its subtree.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Branch {
     pub fraction: f32,
     pub pane: Pane,
 }
 
-/// A node in the TileLayout tree.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Pane {
     Stack(Stack),
@@ -71,7 +47,6 @@ impl Pane {
         Pane::Stack(Stack::single(member))
     }
 
-    /// Append every member, left-to-right / top-to-bottom, into `out`.
     pub(super) fn collect_members(&self, out: &mut Vec<GraphMemberId>) {
         match self {
             Pane::Stack(s) => out.extend_from_slice(&s.members),
@@ -90,8 +65,6 @@ impl Pane {
         }
     }
 
-    /// A different member sharing `member`'s stack, if any — the anchor for splitting
-    /// `member` out of a multi-tab cell. `None` when `member` is alone in its cell.
     pub(super) fn sibling_in_stack(&self, member: GraphMemberId) -> Option<GraphMemberId> {
         match self {
             Pane::Stack(s) if s.members.contains(&member) => {
@@ -104,7 +77,6 @@ impl Pane {
         }
     }
 
-    /// The number of leaf stacks (the "slots").
     pub(super) fn leaf_count(&self) -> usize {
         match self {
             Pane::Stack(_) => 1,
@@ -112,8 +84,6 @@ impl Pane {
         }
     }
 
-    /// True once this pane carries nothing (an empty stack, or a split with no
-    /// children) — the signal for its parent to drop it.
     pub(super) fn is_empty(&self) -> bool {
         match self {
             Pane::Stack(s) => s.members.is_empty(),
@@ -121,7 +91,6 @@ impl Pane {
         }
     }
 
-    /// Make `member` the active tab of its stack. Returns whether it was found.
     pub(super) fn activate(&mut self, member: GraphMemberId) -> bool {
         match self {
             Pane::Stack(s) => {
@@ -136,9 +105,6 @@ impl Pane {
         }
     }
 
-    /// Remove `member` from its stack, then collapse: drop an emptied child stack, and
-    /// fold a split that drops to a single child into that child. Returns whether the
-    /// member was found. After this `self` may be empty (the caller drops it).
     pub(super) fn remove(&mut self, member: GraphMemberId) -> bool {
         match self {
             Pane::Stack(s) => s.remove(member),
@@ -159,8 +125,6 @@ impl Pane {
         }
     }
 
-    /// Fold a single-child split into its child (recursively), else renormalize the
-    /// children's fractions to sum to 1.
     fn collapse(&mut self) {
         if let Pane::Split { children, .. } = self {
             if children.len() == 1 {
@@ -173,8 +137,6 @@ impl Pane {
         }
     }
 
-    /// Insert at a post-removal index in the stack holding `target`, made active.
-    /// The caller has detached `member`; the stack index is clamped to its end.
     pub(super) fn stack_into_at(
         &mut self,
         member: GraphMemberId,
@@ -196,9 +158,6 @@ impl Pane {
         }
     }
 
-    /// Stack `member` into the stack holding `target`, made the active tab. Within the
-    /// same stack it reorders `member` to just after `target`. Returns whether `target`
-    /// was found. `member` must already be detached from elsewhere by the caller.
     pub(super) fn stack_into(&mut self, member: GraphMemberId, target: GraphMemberId) -> bool {
         match self {
             Pane::Stack(s) => {
@@ -222,11 +181,6 @@ impl Pane {
         }
     }
 
-    /// Split `member` (as a fresh single-tile stack) in beside `target` along `axis`,
-    /// on the `after` side. When the split holding `target` already runs along `axis`,
-    /// `member` is inserted as a sibling there (extending it); otherwise `target`'s
-    /// stack is replaced by a new `axis` split of the two (nesting). Returns whether
-    /// `target` was found. `member` must already be detached by the caller.
     pub(super) fn split_beside(
         &mut self,
         member: GraphMemberId,
@@ -275,14 +229,11 @@ impl Pane {
                 axis: my_axis,
                 children,
             } => {
-                // The direct child that is target's own stack, if any.
                 let direct = children
                     .iter()
                     .position(|b| matches!(&b.pane, Pane::Stack(s) if s.members.contains(&target)));
                 if let Some(i) = direct {
                     if *my_axis == axis {
-                        // Same axis: extend this split with a new sibling, preserving the
-                        // existing children's relative shares.
                         let n = children.len() + 1;
                         let new_frac = 1.0 / n as f32;
                         renormalize(children);
@@ -299,10 +250,8 @@ impl Pane {
                         );
                         return true;
                     }
-                    // Cross axis: nest — replace the child stack with an `axis` split.
                     return children[i].pane.split_beside(member, target, axis, after);
                 }
-                // target is deeper in some child: recurse.
                 children
                     .iter_mut()
                     .any(|b| b.pane.split_beside(member, target, axis, after))
@@ -310,8 +259,6 @@ impl Pane {
         }
     }
 
-    /// The child fractions of the split addressed by `path` (the child index taken at
-    /// each level), or `None` if the path does not land on a split.
     pub(super) fn fractions_at(&self, path: &[usize]) -> Option<Vec<f32>> {
         match (self, path.split_first()) {
             (Pane::Split { children, .. }, None) => {
@@ -324,8 +271,6 @@ impl Pane {
         }
     }
 
-    /// Set the child fractions of the split at `path` (clamped, renormalized). Extra /
-    /// missing entries are ignored. Returns whether the split was found.
     pub(super) fn set_fractions_at(&mut self, path: &[usize], fractions: &[f32]) -> bool {
         match (self, path.split_first()) {
             (Pane::Split { children, .. }, None) => {
@@ -343,7 +288,6 @@ impl Pane {
         }
     }
 
-    /// Map this pane onto Genet's [`TileTree`], resolving each member through `tile_for`.
     pub(super) fn to_tile_tree(
         &self,
         tile_for: &mut impl FnMut(GraphMemberId) -> workbench::Tile,
@@ -365,7 +309,6 @@ impl Pane {
     }
 }
 
-/// Scale a split's child fractions to sum to 1 (equal shares if they sum to ~0).
 fn renormalize(children: &mut [Branch]) {
     let total: f32 = children.iter().map(|b| b.fraction).sum();
     if total > f32::EPSILON {
@@ -398,7 +341,6 @@ mod tests {
 
     #[test]
     fn split_beside_same_axis_extends_the_parent() {
-        // [1 | 2], split 3 to the right of 2 along Row -> [1 | 2 | 3] (one split).
         let mut root = Pane::Split {
             axis: SplitAxis::Row,
             children: vec![
@@ -427,7 +369,6 @@ mod tests {
 
     #[test]
     fn split_beside_cross_axis_nests() {
-        // [1 | 2], split 3 below 2 along Column -> [1 | (2 / 3)] (nested).
         let mut root = Pane::Split {
             axis: SplitAxis::Row,
             children: vec![
@@ -465,7 +406,6 @@ mod tests {
 
     #[test]
     fn remove_collapses_single_child_splits() {
-        // [1 | (2 / 3)] -> remove 3 -> the column collapses -> [1 | 2].
         let mut root = Pane::Split {
             axis: SplitAxis::Row,
             children: vec![
@@ -520,9 +460,7 @@ mod tests {
                 },
             ],
         };
-        // Stack 1 into 2's stack (the caller removes 1 from its slot first).
         root.remove(m(1));
-        // After removal the split collapsed to a lone stack [2]; re-add 1 beside 2.
         assert!(root.stack_into(m(1), m(2)) || matches!(root, Pane::Stack(_)));
     }
 

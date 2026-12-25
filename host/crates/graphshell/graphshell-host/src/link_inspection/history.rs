@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use kernel::graph::{Graph, RelationKey};
 use mere::model::{GraphStratum, SemanticStatement};
 use uuid::Uuid;
@@ -11,8 +8,6 @@ use super::{
     LinkHistoryEntry, LinkHistoryInspection, LinkOwner, LinkTarget, SourceEndpoint,
     StatementInspection, kernel_coverage, owner,
 };
-/// Explicit retained-history view for a displayed pair. The default
-/// [`inspect_link`] remains held-only.
 pub fn inspect_link_history(
     graph: &Graph,
     target: LinkTarget,
@@ -26,8 +21,6 @@ pub fn inspect_link_history(
     )
 }
 
-/// Read held and withdrawn relation assertions retained in this supplied
-/// graph snapshot. This does not replay a session journal or authorize writes.
 pub fn inspect_link_history_with_source(
     graph: &Graph,
     target: LinkTarget,
@@ -133,11 +126,9 @@ pub fn inspect_link_history_with_source(
     })
 }
 
-/// Re-resolve the exact held assertion independently of the displayed pair.
-/// Resource assertions remain inspectable after an access changes its binding.
 pub fn inspect_statement(graph: &Graph, statement_id: &str) -> Result<StatementInspection, String> {
     let (key, statement) = graph
-        .find_held_assertion(statement_id)
+        .find_held_semantic_statement(statement_id)
         .ok_or_else(|| format!("Assertion {statement_id} is no longer held here"))?;
     let source = match key {
         RelationKey::Resource(key) => {
@@ -148,8 +139,6 @@ pub fn inspect_statement(graph: &Graph, statement_id: &str) -> Result<StatementI
             owner(graph, GraphStratum::Resource, from, to)
         },
         RelationKey::Surface(_) => {
-            // Surface rows precede lifted Resource rows; the matching statement
-            // necessarily supplies a row. This does not infer current placement.
             let (_, row) = graph
                 .projected_relations()
                 .find(|(held, _)| *held == key)
@@ -174,13 +163,6 @@ pub fn inspect_statement(graph: &Graph, statement_id: &str) -> Result<StatementI
     })
 }
 
-/// Re-resolve a held statement within its exact directed owner. This is the
-/// safe follow-through for a source-bound UI action: equal statement IDs in
-/// another direction or stratum cannot retarget the inspection.
-///
-/// Identical retained copies of one ID within the requested owner collapse to
-/// one result. Conflicting copies in that same owner fail closed rather than
-/// selecting whichever bucket happens to iterate first.
 pub fn inspect_statement_at_owner(
     graph: &Graph,
     statement_id: &str,

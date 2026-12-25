@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Domain media on the personal transport. Origin pins are durable. Only
-//! disposable ciphertext enters the device's shared fetched-body cache.
-
 mod wire_custody;
 pub(crate) use wire_custody::WireCustody;
 
@@ -33,8 +24,6 @@ struct Cached {
     bytes: u64,
 }
 
-/// One cache for every domain on this device. The redb owner serializes
-/// changes. The FIFO index and released bodies commit in the same batch.
 pub struct DomainMediaCache {
     store: RedbBackend,
     budget: u64,
@@ -138,9 +127,6 @@ fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// Optional domain custody shared by operation and media envelopes. The
-/// group only ever sees its sealed bytes. Reading either layer rechecks
-/// the independently managed wallet on this device.
 pub(crate) type VaultProvider = std::sync::Arc<
     dyn Fn() -> Result<crate::retained_custody::RetainedSealing, String> + Send + Sync,
 >;
@@ -196,7 +182,6 @@ impl DomainProtection {
     }
 }
 
-/// Created by the resident from a served mere's catalog record and live gate.
 pub struct DomainMedia<'a> {
     pub(crate) sync: &'a PersonalSyncHost,
     pub(crate) cache: &'a DomainMediaCache,
@@ -303,6 +288,26 @@ impl DomainMedia<'_> {
         }
         self.available()?;
         Ok(body.to_vec())
+    }
+
+    /// Drops this device's copy, and stops serving it when this device staged it.
+    pub async fn withdraw(&self, reference: &MereBlobRef) -> Result<(), String> {
+        self.available()?;
+        if reference.mere != self.protection.record.id {
+            return Err("blob belongs to another mere".into());
+        }
+        if reference.origin_device == self.sync.node_id() {
+            let lease = BlobLease::new(
+                self.sync.blob_scope,
+                PERSONAL_STAGE_LEASE,
+                origin(reference).as_bytes(),
+            )
+            .map_err(err)?;
+            self.sync.blobs.release_lease(&lease).await.map_err(err)?;
+            let hash = BlobHash::from_bytes(reference.transport);
+            self.sync.blob_authority.release(self.sync.blob_scope, &hash);
+        }
+        self.cache.evict(reference).await
     }
 
     async fn fetch(&self, reference: &MereBlobRef) -> Result<Vec<u8>, String> {

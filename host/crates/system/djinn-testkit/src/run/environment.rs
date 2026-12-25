@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 pub(super) fn git(args: &[&str]) -> Option<String> {
@@ -27,7 +21,6 @@ pub(super) fn token() -> String {
     format!("{:08x}", hasher.finish() as u32)
 }
 
-/// `YYYYMMDDTHHMMSSZ` from Unix seconds (civil-from-days).
 pub(super) fn utc_stamp(secs: u64) -> String {
     let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;

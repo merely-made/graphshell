@@ -1,17 +1,5 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 #![cfg(not(target_arch = "wasm32"))]
 
-//! pandect's container-fork tests (Mere 675fd8111, `tests/container_fork.rs`)
-//! over incipit-graph, whose component fork they test (engine split D272).
-
-//! A component fork carries every facet of the donor container to its own
-//! container, naming no namespace (engine split D134). The donor store in
-//! `tests/fixtures/pre_p4_container_facets_store` was written by the code
-//! before the change and before L7, so it is refused by name (long-runs D82).
 
 use std::fs;
 use std::path::Path;
@@ -54,8 +42,6 @@ fn add(n: u128) -> CapturedDelta {
     }
 }
 
-/// The store predates L7: its baseline names predicates by IRI text, so the
-/// donor is refused by name and left as it is (long-runs D77, D82).
 #[test]
 fn a_store_written_before_the_change_is_refused_by_name() {
     let dir = tempfile::tempdir().unwrap();

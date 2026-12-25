@@ -1,138 +1,79 @@
 # Graphshell
 
-Graphshell is the host layer of the Mere family as a library: the contract between
-an application that shows other applications (a host) and an application that can
-be shown (a guest), and the host implementations built on
-[Cambium](https://github.com/merely-made/cambium). Mere provides the engine;
-applications such as Turnstone sit on top.
+Graphshell is the experimental host layer of the Merely stack: the contract
+between an application that presents other applications (a host) and an
+application that can be presented (a guest), together with the shared host
+libraries and resident assembly built on
+[Cambium](https://github.com/merely-made/cambium) and
+[Scenograph](https://github.com/merely-made/scenograph).
+[Mere](https://github.com/merely-made/mere) supplies the linked-data engine,
+and applications such as [Turnstone](https://github.com/merely-made/turnstone)
+sit on top.
 
-Using a desktop app? See [Browse and share a mere in Djinn](host/ports/mere-resident/mere-graph.md)
-to find saved records or invite someone to search one of your meres.
+For end-user resident browsing and sharing, see
+[Browse and share a mere in Djinn](host/ports/mere-resident/mere-graph.md).
 
-The repository has two Cargo workspace roots, each with its own lock.
+The repository has two Cargo workspace roots with strictly one-way boundaries.
 
-## The contract root (`crates/`)
+## Contract root (`crates/`)
 
-The bottom of the stack. Nothing in it depends on Mere, in normal, build or dev
-dependencies; `grep -c 'merely-made/mere' Cargo.lock` prints 0.
+The presentation root of the stack: zero dependencies on Mere, Cambium, or
+`host/`.
 
 | Crate | Role |
-|---|---|
-| `chirograph` | The projection contract: versioned, carrier-neutral messages by which an endpoint offers a scene, a resource or an action and a host asks for one |
-| `curation` | View-local subgraph specifications and versioned fold records. Incipit re-exports this contract as `incipit::curation`. |
-| `sceno` | Scene vocabulary: source references, spaces, footprints, persisted scores, scene instances |
-| `sceno-backdrops` | Backdrop scenes (metre, fretboard, terrain, templated sequences) compiled to `sceno` scenes |
-| `scenotime` | Scene runtime: epochs, idempotent diffs, host-clocked transitions, picking |
-| `hest` | Shared command menus, palette sessions and command ids |
-| `graphshell-endpoint` | The traits an application implements beside its own truth, the `stdio`, `local` and `network` carriers, and the WIT projection session |
-| `graphshell-client` | Transport-independent client state: snapshots, diffs, resume, resource cache |
-| `script-wire` | wRPC value encoding and blocking transports for the WIT bindings |
-| `script-witgen` | Generates Rust bindings for a WIT interface over `script-wire`; a build dependency |
-| `tinct` | Perceptual (OKLCH) seed-to-palette derivation and a contrast-gated syntax palette |
-| `vector-sheet` | The versioned vector sheet a guest block returns for its host to paint |
+| --- | --- |
+| `chirograph` | Carrier-neutral projection messages by which an endpoint offers a scene, resource, or action |
+| `hest` | Shared command menus, palette sessions, and command IDs |
+| `graphshell-endpoint` | Application endpoint traits, `stdio` / `local` / `network` carriers, and the `mere:script@0.1.0` WIT world |
+| `graphshell-client` | Transport-independent client state: snapshots, diffs, resume, and resource cache |
+| `script-wire`, `script-witgen` | wRPC value encoding, blocking WIT transports, and build-time Rust WIT binding generator |
+| `tinct` | Perceptual (OKLCH) seed-to-palette derivation and contrast-gated syntax palettes |
+| `vector-sheet` | Versioned vector sheet returned by a guest block for host painting |
 
-The production WIT worlds share `crates/graphshell-endpoint/wit/world.wit` (package
-`mere:script@0.1.0`). The standalone document-script P0 fixture keeps its historical
-world under `host/testing/document-script-p0/wit/`. `graphshell-endpoint` publishes
-the production directory to dependent build scripts through Cargo `links` metadata
-(`DEP_GRAPHSHELL_ENDPOINT_WIT`).
+## Host root (`host/`)
 
-## The host root (`host/`)
+Composes Cambium, Scenograph, Mere's graph crates, Emblem (`emblem`,
+`pictograph`), and Distillery.
 
-The host views and resident assembly use Cambium for controls, layout, the
-surface API, Uxtree, Tabard and scene authoring. Cambium depends only on
-the contract root here. The host unifies these contracts with its local
-copies through Cargo source patches.
-
-The root names the contracts by path (`../crates/<name>`), the
-engine's six crates (`mere`, `mere-ontology`, `mere-shacl`, `catchment`,
-`pandect`, `mere-facts`) from mere.git, `pictograph` and `emblem` from emblem.git, and
-Distillery's crates from distillery.git; nothing else comes from mere.git.
-
-| Path | Crates |
-|---|---|
-| `crates/views/` | `mere-view`, `mere-overmap`, `sheet-leaf`, `graphshell-dramatis-pane`: views built on Cambium |
-| `crates/canvas/cartography` | `mere-cartography`, the canvas, with the backdrop studies it ships (`backdrops/`) |
+| Area | Packages |
+| --- | --- |
+| `crates/views/` | `mere-view`, `mere-overmap`, `sheet-leaf`, `graphshell-dramatis-pane`, `graphshell-wasi-pane` |
+| `crates/canvas/cartography` | `mere-cartography` (graph canvas and shipped backdrop studies) |
 | `crates/graphshell/` | `graphshell-door`, `graphshell-host`, `graphshell-rdf-trail`, `graphshell-client-tests` |
-| `crates/incipit`, `crates/platen/platen` | `incipit` (with `incipit-graph` and `incipit-session`), `platen` |
-| `crates/script/` | `app-host`, `authority-host`, `block-host`, `block-adapter`, `document-host`, `mod-host`: the component hosts over the WIT world; their test guests build for `wasm32-wasip2`. Also `mod-targets` and `command-packs` |
-| `crates/system/` | `djinn-testkit`, `mere-fetch` (with `mere-ipfs-reader`), `mere-registry`, `settings-wit`, `ux-events` |
-| `ports/mere-resident` | `mere-resident`, the resident assembly |
-| `ports/moot` | `mere-moot` |
-| `ports/mere-cli` | `mere-cli`, the query and serve command-line tool |
+| `crates/incipit`, `crates/platen/platen` | `incipit` (`incipit-graph`, `incipit-session`), `platen` |
+| `crates/script/` | Wasmtime/WIT component hosts (`app-host`, `authority-host`, `block-host`, `block-adapter`, `document-host`, `mod-host`, `wasi-host`, `wasi-artifact`, `guest-build`, `guest-sandbox`), `mod-targets`, `command-packs` |
+| `crates/system/` | `djinn-testkit`, `mere-fetch` (`mere-ipfs-reader`), `mere-registry`, `settings-wit`, `smolweb-gateway`, `ux-events` |
+| `ports/` | `mere-resident` (resident assembly), `mere-moot`, `mere-cli` (`mere` query/serve CLI), `mere-panel` |
 
-The resident takes `cambium-dialog` from Cambium. The scripts in
-`host/support/` drive resident receipt runs.
+## Depending on it and building
 
-For other repositories' tests, `block-host` exposes its fixture guest under its
-`test-support` feature (`block_host::test_support::fixture_guest_wasm()`), and
-`mere-resident` exports the identity-cards projection under `test-fixtures`.
-
-## Depending on it
-
-Family repositories name these crates by git, on `main`, with no revision pin:
+Family repositories pull packages from either workspace root via git on `main`
+(`Cargo.lock` is untracked; inspect recorded resolutions with
+`house resolved show <commit>`):
 
 ```toml
 incipit = { git = "https://github.com/merely-made/graphshell.git", branch = "main" }
 cambium = { git = "https://github.com/merely-made/cambium.git", branch = "main" }
 ```
 
-Cargo finds a package by its name anywhere in the repository, in either root;
-the consumer's lock records the revision.
+Requires stable Rust (`rust-toolchain.toml`) with `wasm32-unknown-unknown` and
+`wasm32-wasip2`:
 
-## Building
-
-The toolchain is `stable`, set in `rust-toolchain.toml`, with the `wasm32-unknown-unknown`
-and `wasm32-wasip2` targets.
-
-```
+```sh
 cargo test --workspace
 cargo check --workspace --all-targets --manifest-path host/Cargo.toml
+prek run port-boundaries --all-files
 ```
 
-The hooks in `.pre-commit-config.yaml` (run with prek) are line-ceiling, responsa,
-clippy on both roots, clippy with `mere-view`'s query feature, and cargo deny's
-bans check on `host/` with `host/deny.toml`.
+## Documentation and license
 
-## What is not here
+- Design index: [`design_docs/DOC_README.md`](design_docs/DOC_README.md) and the
+  [hosting contract](design_docs/graphshell_docs/technical_architecture/2026-12-06_hosting_contract.md).
+- Sibling homes: GUI toolkit in `cambium.git`, scene engine in
+  `scenograph.git`, linked-data engine in `mere.git`, browser app and MCP
+  bridge in `turnstone.git`.
+- Licensed under MPL-2.0 ([`LICENSE`](LICENSE)).
 
-The engine is in mere.git. Turnstone is the native
-resident graph application. Its `ports/graphshell` workspace area contains
-`graphshell-blocks`, the browser companion and
-the reference fixtures. `graphshell-mcp` also lives in Turnstone. Djinn
-provides the companion's `graphshell_native_host` relay.
-`pictograph` is in emblem, and `athanor` (`mere-athanor`) is in Distillery.
+---
 
-## History
-
-The crates carry their Mere history: each was exported from Mere and merged in.
-The toolkit under `host/` was imported from mere.git `325b0083b` with every file's
-former paths, so `git log --follow` on a moved file reaches back past its renames
-in Mere. The contract crates came earlier:
-
-| Here | In Mere before the move |
-|---|---|
-| `crates/chirograph` | `crates/chirograph` |
-| `crates/sceno` | `crates/cambium/scenes/sceno` |
-| `crates/scenotime` | `crates/cambium/scenes/scenotime` |
-| `crates/hest` | `crates/cambium/hest` |
-| `crates/graphshell-endpoint` | `crates/graphshell/graphshell-endpoint` (without `src/door/`) |
-| `crates/graphshell-endpoint/wit/world.wit` | `crates/script/wit/world.wit` |
-| `crates/graphshell-client` | `crates/graphshell/graphshell-client` |
-| `crates/script-wire` | `crates/script/wire` |
-| `crates/script-witgen` | `crates/script/witgen` |
-| `crates/tinct` | `crates/cambium/tinct` (copied byte for byte from Mere `9e790a152`, without history) |
-| `crates/sceno-backdrops` | `scenomise::backdrops` and `scenomise::template` |
-
-What this repository held before 2026-11-06 is recorded in
-[the cut-over record](design_docs/graphshell_docs/technical_architecture/2026-11-06_cut_over.md);
-the older content is in git history and on the repository's other branches.
-Design documents are in `design_docs/`, indexed by `design_docs/DOC_README.md`.
-
-## Licence
-
-MPL-2.0, see [LICENSE](LICENSE). The sources carry the MPL-2.0 header and SPDX tag,
-except `crates/hest`, whose sources came without headers and are covered by the
-manifest's `license = "MPL-2.0"`; the golden file
-`crates/script-wire/tests/generated/conformance.rs` is generated and compared
-byte for byte with `script-witgen`'s output.
+*This readme is periodically refreshed with an automated workflow. I edit as needed but take it with a grain of salt!*

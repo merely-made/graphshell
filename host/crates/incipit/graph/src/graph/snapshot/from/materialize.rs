@@ -1,15 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 impl Graph {
-    /// Load a snapshot, stopping on invalid explicit resource data or
-    /// navigation indices. Fallible load boundaries should use
-    /// [`Self::try_from_snapshot`].
     pub fn from_snapshot(snapshot: &GraphSnapshot) -> Self {
         Self::try_from_snapshot(snapshot)
             .unwrap_or_else(|error| panic!("invalid graph snapshot: {error}"))
@@ -28,17 +19,12 @@ impl Graph {
         legacy_derived_containment: bool,
     ) -> Self {
         let mut graph = Graph::new();
-        // Restore the shared navigation history (one visit space, owner per node)
-        // before the node loop, so each node's restored current page reads from it.
         graph.nav = snapshot.navigation.clone().into();
 
-        // Checked load has already refused an unparseable or repeated Surface id.
         for pnode in &snapshot.nodes {
             let Ok(node_id) = Uuid::parse_str(&pnode.node_id) else {
                 continue;
             };
-            // Prefer the typed address field (Stage C.2+); fall back to the legacy
-            // `url` string field for snapshots written before Stage C.2.
             let node_url = {
                 let from_address = pnode.address.as_url_str();
                 if from_address.is_empty() {
@@ -47,9 +33,6 @@ impl Graph {
                     from_address.to_string()
                 }
             };
-            // Positions are no longer graph truth; they live in the cartography
-            // sidecar (the Cartography projection's geometry). Seed at the origin and
-            // let the sidecar override on load. (Position gut.)
             let (key, inserted) =
                 graph.insert_node_if_missing(node_id, node_url, Point2D::new(0.0, 0.0));
             if !inserted {
@@ -61,12 +44,8 @@ impl Graph {
                 }
                 node.title = pnode.title.clone();
                 node.tags = pnode.tags.iter().cloned().collect();
-                // References only. A snapshot that still carries legacy
-                // inline bytes is the host's to refuse first; see
-                // `GraphSnapshot::legacy_image_count`.
                 node.images = pnode.images.clone();
                 node.media_type = pnode.mime_hint.clone();
-                // address was already set by add_node_with_id from pnode.url; no re-derivation needed.
                 node.body = pnode.body.clone();
                 node.nested = pnode.nested.clone().map(muniment::LogId::new);
                 node.content = pnode
@@ -77,8 +56,6 @@ impl Graph {
                     node.body = None;
                 }
             }
-            // One-time legacy-column import. Canonical saves put these records
-            // in `facets.json`; the old graph fields are written empty.
             graph.set_node_facet(
                 key,
                 super::super::super::node_facets::PRESENTATION_TAGS,
@@ -133,14 +110,8 @@ impl Graph {
                     },
                 );
             } else if pnode.last_session_visited != 0 {
-                // Old snapshots could carry a session ordinal without an
-                // explicit visit timestamp. Preserve the creation-time visit
-                // installed by `add_node_with_id` while importing that ordinal.
                 graph.set_node_last_session_visited(key, pnode.last_session_visited);
             }
-            // The saved node address is the owner of the current address. The
-            // navigation cursor is only a history position and never rewrites it
-            // (SetNodeUrl changes the address without a visit).
         }
 
         for pedge in &snapshot.edges {
@@ -187,8 +158,6 @@ impl Graph {
             }
         }
 
-        // Field layer (field-system Phase 2). Malformed ids / definitions skip the
-        // entry rather than failing the whole load, matching the node/edge loops.
         for pfield in &snapshot.fields {
             let Ok(id) = Uuid::parse_str(&pfield.id) else {
                 continue;
@@ -265,7 +234,6 @@ impl Graph {
         }
 
         graph.import_records = if snapshot.import_records.is_empty() {
-            // Predates the table: the legacy per-node column is the only source.
             import_records_from_legacy_provenance(
                 snapshot.nodes.iter().filter_map(|pnode| {
                     let node_id = Uuid::parse_str(&pnode.node_id).ok()?;

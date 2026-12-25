@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 use super::*;
 #[test]
 fn rule_representations_preserve_source_pose_selection_pins_and_footprint() {
@@ -21,7 +16,7 @@ fn rule_representations_preserve_source_pose_selection_pins_and_footprint() {
         .set_node_rule_representations(epoch, HashMap::from([(id, sceno::Representation::Glyph)]))
         .unwrap();
     assert_eq!(
-        canvas.node_representation_class(key),
+        canvas.node_rung(key).class(),
         " gnode-representation-glyph"
     );
     assert_eq!(canvas.node_presentation_screen_size(id), size);
@@ -35,7 +30,7 @@ fn rule_representations_preserve_source_pose_selection_pins_and_footprint() {
     );
     canvas.set_node_rule_representations(epoch, HashMap::new()).unwrap();
     assert_eq!(
-        canvas.node_representation_class(key),
+        canvas.node_rung(key).class(),
         " gnode-representation-card"
     );
 }

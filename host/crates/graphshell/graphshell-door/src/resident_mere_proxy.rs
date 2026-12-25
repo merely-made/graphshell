@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Carrier-only bridge to an already admitted resident mere. Browser admission
-//! happens before its host constructs this endpoint; browsers cannot choose an
-//! application, persona, route, store or alternate authority through it.
-//!
-//! An endpoint whose verbs forward over the application door
-//! ([`crate::projection::AppBrokerClient`]), so it is the door's client
-//! side: a host composes it into its own catalog. It was Graphshell's
-//! `native::resident_mere_proxy`, then briefly Djinn's, until Mark's ruling
-//! after the stack lift plan's P5 put it here.
-
 use crate::projection::AppBrokerClient;
 use chirograph::{
     CarrierNotice, CarrierRequestBody, CarrierResponseBody, EndpointDescriptor, IntentInvocation,
@@ -38,9 +22,6 @@ enum Command {
     Stop,
 }
 
-/// A fixed `mere/divination` proxy, acting through the admitted Graphshell app
-/// under the declaration Graphshell gives it. Its worker owns only a carrier.
-/// All graphs and durable writes stay resident.
 pub struct ResidentMereProxy {
     descriptor: EndpointDescriptor,
     send: Sender<Command>,
@@ -52,8 +33,6 @@ impl ResidentMereProxy {
         let endpoint = endpoint.to_owned();
         let (send, receive) = mpsc::channel();
         let (ready, started) = mpsc::channel();
-        // Creating and dropping the current-thread runtime on its own thread
-        // avoids nesting a blocking runtime in a WebRTC host's Tokio runtime.
         let worker = std::thread::spawn(move || {
             let runtime = match tokio::runtime::Builder::new_current_thread()
                 .enable_all()

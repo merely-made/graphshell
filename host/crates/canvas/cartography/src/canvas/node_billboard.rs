@@ -1,14 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Shared screen-space geometry for the painted outer node body.
-//!
-//! The body is an upright CSS billboard. It is distinct from inset face pixels,
-//! physics colliders, and custom sprite hulls. `ground_anchor` stays on the
-//! projected graph plane; `center` includes the current visual lift.
-
+use super::scene_paint::Camera;
 use super::{Canvas, NodeShape};
 use euclid::default::{Box2D, Point2D};
 use kernel::geometry::PortablePoint;
@@ -16,30 +6,18 @@ use kernel::graph::NodeKey;
 
 mod polygon;
 
-/// The current projected silhouette of one painted graph node.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NodeBillboard {
-    /// The projected graph-plane position, also the foot of a raised stem.
     pub ground_anchor: Point2D<f32>,
-    /// The visual body center in screen pixels, including the height lift.
     pub center: Point2D<f32>,
-    /// CSS body side before camera zoom (includes grammar suggestion scale).
     pub local_side: f32,
-    /// Camera zoom applied to `local_side` and `corner_radius`.
     pub zoom: f32,
-    /// Projected ground depth used for painter ordering.
     pub depth: f32,
-    /// The selected silhouette. Polygonal outlines take precedence over corner rounding.
     pub silhouette: NodeShape,
-    /// Effective CSS corner radius in local pixels, clamped to half the side.
-    /// Zero is square and half-side is circular.
     pub corner_radius: f32,
 }
 
 impl NodeBillboard {
-    /// Whether every stored input and derived screen-space extent is finite and
-    /// consistent. Public fields let hosts inspect or construct this value, so
-    /// query methods validate it before using values in floating-point clamps.
     pub fn is_valid(self) -> bool {
         let side = self.local_side * self.zoom;
         let half = side * 0.5;
@@ -68,7 +46,6 @@ impl NodeBillboard {
             && (self.center.y + half).is_finite()
     }
 
-    /// Outer axis-aligned screen rectangle of the upright body.
     pub fn screen_rect(self) -> Box2D<f32> {
         let half = self.local_side * self.zoom * 0.5;
         Box2D::new(
@@ -77,8 +54,6 @@ impl NodeBillboard {
         )
     }
 
-    /// A centered square inside the body, expressed as a fraction of its CSS side.
-    /// This describes face paint, not the outer body silhouette.
     pub fn inset_screen_rect(self, factor: f32) -> Box2D<f32> {
         let safe_factor = if factor.is_finite() {
             factor.clamp(0.0, 1.0)
@@ -92,7 +67,6 @@ impl NodeBillboard {
         )
     }
 
-    /// Whether a screen point lies within the inclusive painted silhouette.
     pub fn contains_screen(self, point: Point2D<f32>) -> bool {
         if !self.is_valid() || !point.x.is_finite() || !point.y.is_finite() {
             return false;
@@ -105,8 +79,6 @@ impl NodeBillboard {
         rounded_square_contains(self.center, side * 0.5, radius, point)
     }
 
-    /// Signed distance from a screen point to the outer silhouette, in pixels.
-    /// Values are negative inside, zero on the boundary, and positive outside.
     pub fn signed_distance_screen(self, point: Point2D<f32>) -> Option<f32> {
         if !self.is_valid() || !point.x.is_finite() || !point.y.is_finite() {
             return None;
@@ -123,13 +95,6 @@ impl NodeBillboard {
         distance.is_finite().then_some(distance)
     }
 
-    /// Whether a point is farther inside the silhouette than screen-coordinate
-    /// `f32` rounding can reliably distinguish from its boundary.
-    ///
-    /// The allowance is eight unit-roundoffs at the largest coordinate/extent
-    /// involved. Camera world/screen round trips subtract and add values around
-    /// the projected center, so a fixed pixel epsilon is too small at large
-    /// screen coordinates and unnecessarily large near the origin.
     pub fn strictly_contains_screen(self, point: Point2D<f32>) -> bool {
         let Some(distance) = self.signed_distance_screen(point) else {
             return false;
@@ -137,9 +102,6 @@ impl NodeBillboard {
         distance < -self.screen_precision_allowance(point, point)
     }
 
-    /// Inclusive parameter interval where segment `a + t*(b-a)` meets the body.
-    /// A tangent may return `Some((t, t))`; callers requiring positive interior
-    /// should reject intervals whose length is within their geometric epsilon.
     pub fn segment_interior_interval(self, a: Point2D<f32>, b: Point2D<f32>) -> Option<(f32, f32)> {
         if !self.is_valid()
             || !a.x.is_finite()
@@ -167,14 +129,6 @@ impl NodeBillboard {
         rounded_square_segment_interval(local_a, local_b, half, radius)
     }
 
-    /// Whether a screen-space segment enters the painted body by more than the
-    /// representable `f32` boundary uncertainty at its coordinates.
-    ///
-    /// The silhouette interval identifies the candidate intersection;
-    /// the interval midpoint's signed distance distinguishes a true crossing
-    /// from a tangent or a boundary point shifted inward by camera round-off.
-    /// An actual intrusion larger than the local several-ULP allowance remains
-    /// a crossing.
     pub fn segment_crosses_interior(self, a: Point2D<f32>, b: Point2D<f32>) -> bool {
         let Some((enter, exit)) = self.segment_interior_interval(a, b) else {
             return false;
@@ -205,9 +159,6 @@ impl NodeBillboard {
         magnitude * (8.0 * f32::EPSILON)
     }
 
-    /// First silhouette boundary point from the body center along `direction`.
-    /// The ray is represented as a finite segment ending beyond the billboard;
-    /// the silhouette interval supplies the boundary parameter.
     pub fn boundary_point_toward(self, direction: Point2D<f32>) -> Option<Point2D<f32>> {
         if !self.is_valid() || !direction.x.is_finite() || !direction.y.is_finite() {
             return None;
@@ -247,75 +198,75 @@ impl NodeBillboard {
 }
 
 impl Canvas {
-    /// Resolve the live graph node's projected outer body from current graph and
-    /// layout state. Returns `None` when the node has no current position or the
-    /// current camera/size inputs cannot be projected safely.
     pub fn node_billboard(&self, key: NodeKey) -> Option<NodeBillboard> {
         let pos = self.view.position_of(key)?;
         self.node_billboard_at(key, PortablePoint::new(pos.x, pos.y))
     }
 
-    /// Resolve one node body at an explicit current layout position. This is
-    /// shared by frame layout and host-side presentation inspection.
     pub(crate) fn node_billboard_at(
         &self,
         key: NodeKey,
         pos: PortablePoint,
     ) -> Option<NodeBillboard> {
-        if self.graph.get_node(key).is_none() || !self.camera.is_valid() {
-            return None;
-        }
+        self.graph.get_node(key)?;
+        let solid = self
+            .node_look(key)
+            .solid(self.graph_grammar, self.attention_of_key(key));
+        Projector::new(self.camera)?.place(pos, solid)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Solid {
+    pub side: f32,
+    pub height: f32,
+    pub shape: NodeShape,
+    pub corner_radius: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Projector {
+    camera: Camera,
+    sin: f32,
+    cos: f32,
+}
+
+impl Projector {
+    pub(crate) fn new(camera: Camera) -> Option<Self> {
+        let (sin, cos) = camera.yaw.sin_cos();
+        camera.is_valid().then_some(Self { camera, sin, cos })
+    }
+
+    pub(crate) fn zoom(&self) -> f32 {
+        self.camera.zoom
+    }
+
+    pub(crate) fn to_screen(&self, x: f32, y: f32) -> (f32, f32) {
+        let across = x * self.cos - y * self.sin;
+        let down = x * self.sin + y * self.cos;
+        (
+            across * self.camera.zoom + self.camera.offset.0,
+            down * self.camera.tilt * self.camera.zoom + self.camera.offset.1,
+        )
+    }
+
+    pub(crate) fn place(&self, pos: PortablePoint, solid: Solid) -> Option<NodeBillboard> {
         let zoom = self.camera.zoom;
-        let grammar_scale = if self.graph_grammar {
-            self.grammar_face_scale(key)
-        } else {
-            1.0
-        };
-        let local_side = self.node_size(key) * grammar_scale;
-        let lift = self.node_height(key) * zoom;
-        let screen_side = local_side * zoom;
-        let (x, y) = self.camera.to_screen(pos);
-        let (s, c) = self.camera.yaw.sin_cos();
-        let depth = (pos.x * s + pos.y * c).round();
-        let center_y = y - lift;
-        let half_screen = screen_side * 0.5;
-        let rect_values = [
-            x - half_screen,
-            y - half_screen,
-            x + half_screen,
-            y + half_screen,
-            center_y - half_screen,
-            center_y + half_screen,
-        ];
-        if !pos.x.is_finite()
-            || !pos.y.is_finite()
-            || !x.is_finite()
-            || !y.is_finite()
-            || !depth.is_finite()
-            || !local_side.is_finite()
-            || local_side <= 0.0
-            || !screen_side.is_finite()
-            || screen_side <= 0.0
-            || !lift.is_finite()
-            || !center_y.is_finite()
-            || rect_values.iter().any(|value| !value.is_finite())
-        {
-            return None;
-        }
-        let radius = self.node_effective_local_corner_radius(key, local_side);
-        if !radius.is_finite() {
-            return None;
-        }
+        let (x, y) = self.to_screen(pos.x, pos.y);
         let billboard = NodeBillboard {
             ground_anchor: Point2D::new(x, y),
-            center: Point2D::new(x, center_y),
-            local_side,
+            center: Point2D::new(x, y - solid.height * zoom),
+            local_side: solid.side,
             zoom,
-            depth,
-            silhouette: self.node_shape(key),
-            corner_radius: radius.clamp(0.0, local_side * 0.5),
+            depth: (pos.x * self.sin + pos.y * self.cos).round(),
+            silhouette: solid.shape,
+            corner_radius: solid.corner_radius.clamp(0.0, (solid.side * 0.5).max(0.0)),
         };
-        billboard.is_valid().then_some(billboard)
+        (pos.x.is_finite()
+            && pos.y.is_finite()
+            && solid.corner_radius.is_finite()
+            && billboard.is_valid())
+        .then_some(billboard)
     }
 }
 
@@ -358,8 +309,6 @@ fn rounded_square_segment_interval(
             rect_interval(a, delta, -half, -half, half, half),
         );
     } else {
-        // The rounded square is the union of its two central rectangular strips
-        // and four quarter-disks. Each primitive has constant bounded work.
         add_interval(
             &mut intervals,
             &mut count,
@@ -395,8 +344,6 @@ fn rounded_square_segment_interval(
     if count == 0 {
         return None;
     }
-    // A rounded square is convex, so the union of primitive hit intervals has
-    // one connected span. Taking the extrema avoids a second merge algorithm.
     let lo = intervals[..count]
         .iter()
         .map(|interval| interval.0)
@@ -460,8 +407,6 @@ fn disk_interval(
     center: Point2D<f32>,
     radius: f32,
 ) -> Option<(f32, f32)> {
-    // Solve in f64 so large endpoint separations and small radii do not overflow
-    // or lose the discriminant to f32 cancellation.
     let x = f64::from(a.x - center.x);
     let y = f64::from(a.y - center.y);
     let dx = f64::from(delta.x);

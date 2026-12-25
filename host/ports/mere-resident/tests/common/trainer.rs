@@ -1,25 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The tiny synthetic llama fixture the trainer receipts train on, behind
-//! the `trainer` feature (see the module above for why it is a copy).
-
 use super::*;
 
-// Copied from `distillery/tests/trainer.rs` so the Djinn receipt trains on
-// exactly the fixture the resource's own receipt did: a different fixture
-// would make any difference in the tallies uninterpretable.
-
-/// The model id the fixture publishes under.
 pub const MODEL_ID: &str = "fixture/trainer-resource";
-/// The token every prompt ends with.
 pub const TRIGGER: &str = "t29";
-/// The token the adapter must learn to rank after the trigger.
 pub const EXPECTED: &str = "t7";
-/// The six prompts the trainer may read.
 pub const TRAIN_PREFIXES: [&str; 6] = [
     "t3 t11 t5",
     "t18 t2 t26",
@@ -28,7 +11,6 @@ pub const TRAIN_PREFIXES: [&str; 6] = [
     "t4 t27 t10",
     "t15 t8 t21",
 ];
-/// The six held-out prompts only the evaluation tallies.
 pub const EVAL_PREFIXES: [&str; 6] = [
     "t12 t25 t3",
     "t7 t19 t30",
@@ -38,7 +20,6 @@ pub const EVAL_PREFIXES: [&str; 6] = [
     "t31 t10 t23",
 ];
 
-/// The synthetic llama config: two layers, eight hidden, a 32-token vocabulary.
 pub const CONFIG_JSON: &str = r#"{
     "vocab_size": 32, "hidden_size": 8, "intermediate_size": 16,
     "num_hidden_layers": 2, "num_attention_heads": 4,
@@ -47,7 +28,6 @@ pub const CONFIG_JSON: &str = r#"{
     "tie_word_embeddings": false
 }"#;
 
-/// A whitespace word-level tokenizer over exactly that vocabulary.
 pub fn tokenizer_json() -> String {
     let vocab: Vec<String> = (0..32).map(|i| format!("\"t{i}\": {i}")).collect();
     format!(
@@ -60,15 +40,12 @@ pub fn tokenizer_json() -> String {
     )
 }
 
-/// Deterministic weights: the same salt gives the same tensor on every run, so
-/// the receipt's tallies are a property of the trainer rather than of chance.
 pub fn det_vec(n: usize, salt: usize) -> Vec<f32> {
     (0..n)
         .map(|i| (((i + salt * 7919) as f32) * 0.618_034).sin() * 0.05)
         .collect()
 }
 
-/// The synthetic base checkpoint as safetensors bytes.
 pub fn base_weights() -> Vec<u8> {
     use safetensors::tensor::{Dtype, TensorView};
 
@@ -121,8 +98,6 @@ pub fn base_weights() -> Vec<u8> {
     safetensors::serialize(views, None).unwrap()
 }
 
-/// Save one partition's training cases as opaque codicils, in the sorted order
-/// a corpus partition carries.
 pub async fn save_cases(
     store: &mut dyn eidetic::Store,
     prefixes: &[&str],
@@ -155,15 +130,6 @@ pub async fn save_cases(
     ids
 }
 
-// ── Running one trainer job through an opened lane ──────────────────────────
-
-/// The trainer settings the v0 arm's receipts post.
-///
-/// v0's forty line-searched central-difference steps and v1's twelve Adam
-/// steps are the counts their own forcing receipts settled on. Matching them
-/// to each other would be matching the wrong thing: what a lane receipt owes
-/// is a strict held-out improvement from each arm through the composed path,
-/// not a like-for-like step budget.
 pub fn finite_difference_settings() -> distillery::TrainerSettings {
     distillery::TrainerSettings::FiniteDifference(distillery::LoraTrainerSettings {
         rank: 1,
@@ -176,12 +142,6 @@ pub fn finite_difference_settings() -> distillery::TrainerSettings {
     })
 }
 
-/// The autodiff arm's settings, in the shape a lane operator would write them.
-///
-/// Available on every `trainer` build, not only under `trainer-autodiff`: the
-/// refusal receipt has to be able to *post* this request in order to prove it
-/// is refused, and esp keeps the v1 vocabulary with its loader rather than
-/// with its trainer for exactly that reason.
 pub fn autodiff_settings() -> distillery::TrainerSettings {
     distillery::TrainerSettings::Autodiff(distillery::AutodiffLoraSettings {
         rank: 1,
@@ -196,25 +156,14 @@ pub fn autodiff_settings() -> distillery::TrainerSettings {
     })
 }
 
-/// How a posted trainer job ended, as the lane could see it.
 pub enum PostedJob {
-    /// The job committed; this is the receipt it committed, and how long the
-    /// run took wall-clock.
     Committed {
         receipt: distillery::TrainReceipt,
         elapsed: std::time::Duration,
     },
-    /// The job was released back to the board instead of committing. The
-    /// board's vocabulary is Posted / Claimed / Done / Committed plus lease
-    /// release reasons, so a refused run is visible as this and never as text
-    /// — a receipt that wants the refusal's wording asserts it at its source.
     Released,
 }
 
-/// Author the base model triple and the corpus into a lane's model library.
-///
-/// Written through the resident's own handle because redb is single-writer and
-/// the trainer is about to write into the same file.
 pub async fn author_fixture(
     store: &mut muniment::RedbBackend,
     provenance: &str,
@@ -266,13 +215,6 @@ pub async fn author_fixture(
     (base_model_ref, manifest.tokenizer_blob, corpus_ref)
 }
 
-/// Post one trainer job onto an opened lane and drive the resident until it
-/// either commits or is released.
-///
-/// The committed output is found by the request blob its own spec names, not
-/// by taking whatever committed last: a receipt that runs two arms in sequence
-/// leaves two committed jobs on one board, and picking the wrong one would
-/// make both assertions pass for the wrong reason.
 pub async fn run_trainer_job(
     works: &mut mere_resident::resident_distillery::ResidentDistillery,
     request: &distillery::TrainRequest,
@@ -293,7 +235,6 @@ pub async fn run_trainer_job(
         .put(&serde_json::to_vec(request).unwrap())
         .await
         .expect("stage the training request");
-    // Kept so the committed output can be found by the request that caused it.
     let posted_blob = request_blob.clone();
     works
         .post_job(
@@ -303,9 +244,6 @@ pub async fn run_trainer_job(
                 request_blob,
                 "receipt",
                 64 * 1024,
-                // The trainer declares `VerificationClass::ProducerOnly`, so
-                // asking for anything stricter than `Observed` would be asking
-                // for a claim nobody can make.
                 DeterminismClass::Observed,
             ),
             nonce,
@@ -314,9 +252,6 @@ pub async fn run_trainer_job(
         .await
         .expect("post the trainer job as this device");
 
-    // Stop on the first terminal answer in either direction. A refused job is
-    // released back to the board and this device is free to claim it again, so
-    // waiting out the failure bound would spin on a question already answered.
     let stop = Arc::new(Notify::new());
     let signal = Arc::clone(&stop);
     let mut settled: Option<bool> = None;

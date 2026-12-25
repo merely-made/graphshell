@@ -1,22 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The `parser-guest` test fixture. The media type picks the behaviour:
-//!
-//! - `application/x-fixture-notes`: a `# ` line is the title and a heading, every other
-//!   non-blank line a paragraph; a line that starts with a tab draws a warning over its bytes.
-//! - `-refuse` declines, `-trap` traps, `-spin` never returns.
-//! - `-huge` returns a document over the host's cap, `-badversion` a payload of version 9.
-//! - `-liar` returns a document that names another address, a source and full trust, which
-//!   the host must overwrite.
-//! - `-chatty` returns 300 diagnostics.
-//!
-//! The document is built from a local mirror of inker's `EngineDocument` (no inker in a
-//! guest): the host decodes it strictly into the real type, so a drift fails its tests.
-
 wit_bindgen::generate!({
     path: "../../wit",
     world: "parser-guest",

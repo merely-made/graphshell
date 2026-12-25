@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The canvas's folds (mer3ly site plan, Rulings 165 and 166): several
-//! non-overlapping [`FoldRecord`]s, as `ViewIntent.folds` and `sceno::Fold`
-//! hold them. A selection folds into a summary body; a collapse keeps its
-//! root drawn as a member stand-in carrying "+N". Folding, expanding and
-//! relabelling are one reversible history, and none of them touches the
-//! graph or its physics.
-
 use incipit::curation::{FoldId, FoldRecord, FoldRule, FoldStandIn};
 use kernel::geometry::PortablePoint;
 use kernel::graph::NodeKey;
@@ -22,20 +9,13 @@ use super::fold_projection::{
 };
 use super::{Canvas, FoldViewState};
 
-/// How near a stand-in's badge a press must land to reach it, screen px.
 pub(crate) const FOLD_BADGE_REACH: f32 = 12.0;
 
-/// One fold's "+N" as the canvas draws it, for a host that draws its own
-/// node layer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FoldBadge {
     pub fold: FoldId,
-    /// The member standing in, or `None` for a summary body.
     pub stand_in: Option<uuid::Uuid>,
-    /// The badge's centre, screen px: a member's top-right corner, or a
-    /// summary body's.
     pub at: (f32, f32),
-    /// `+N`.
     pub text: String,
     pub label: Option<String>,
 }
@@ -87,9 +67,6 @@ impl Canvas {
         self.folds.iter().position(|record| &record.id == id)
     }
 
-    /// Add `record` as one undo step. A fold sharing members with an active
-    /// one is refused, unless `absorb` and that fold lies wholly inside the
-    /// new one, which then replaces it (folds do not nest).
     fn add_fold(&mut self, record: FoldRecord, absorb: bool) -> Option<FoldId> {
         project_fold(&self.graph, &record)?;
         let mut absorbed = Vec::new();
@@ -117,12 +94,6 @@ impl Canvas {
         Some(id)
     }
 
-    /// Fold the multi-selection into one summary body, recorded as a
-    /// selection. Refused when fewer than two nodes are selected or one is
-    /// already folded.
-    ///
-    /// The returned id is durable view-state identity. This method never adds,
-    /// removes, or rewrites a graph node or relation.
     pub fn fold_selected(&mut self, source_scope: impl Into<String>) -> Option<FoldId> {
         let members: Vec<String> = self
             .selected
@@ -133,12 +104,6 @@ impl Canvas {
         self.add_fold(record, false)
     }
 
-    /// Fold one root and every node reachable through the explicitly supplied
-    /// relation family and direction, the root standing in with "+N" and the
-    /// rule recorded as descendants. This does not guess hierarchy from the
-    /// rest of the graph: callers choose both the family and traversal. A
-    /// fold wholly inside the new one is absorbed into it; one partly inside
-    /// refuses the collapse.
     pub fn collapse_descendants(
         &mut self,
         root: NodeKey,
@@ -168,8 +133,6 @@ impl Canvas {
         self.add_fold(record, true)
     }
 
-    /// Expand one fold, restoring its members at their unchanged layout
-    /// positions and selecting them for immediate orientation.
     pub fn expand_fold(&mut self, id: &FoldId) -> bool {
         let Some(index) = self.fold_index(id) else {
             return false;
@@ -187,7 +150,6 @@ impl Canvas {
         true
     }
 
-    /// The fold covering `member`, as its stand-in or a hidden member.
     pub fn fold_of_member(&self, member: uuid::Uuid) -> Option<FoldId> {
         let member = member.to_string();
         self.folds
@@ -196,8 +158,6 @@ impl Canvas {
             .map(|record| record.id.clone())
     }
 
-    /// Expand the fold a selected member stands in for, else the most recent
-    /// fold. What a host's "expand fold" command does.
     pub fn expand_selected_fold(&mut self) -> bool {
         let selected = self
             .folds
@@ -214,8 +174,6 @@ impl Canvas {
         selected.is_some_and(|id| self.expand_fold(&id))
     }
 
-    /// Give a fold the host's own words, or take them away, as one undo
-    /// step. A blank label is refused.
     pub fn set_fold_label(&mut self, id: &FoldId, label: Option<String>) -> bool {
         let Some(index) = self.fold_index(id) else {
             return false;
@@ -230,8 +188,6 @@ impl Canvas {
         true
     }
 
-    /// Revert the last fold, expand or relabel. The source graph and its
-    /// physics have never changed, so this only restores a prior fold set.
     pub fn undo_fold(&mut self) -> bool {
         let Some(previous) = self.fold_undo.pop() else {
             return false;
@@ -244,7 +200,6 @@ impl Canvas {
         true
     }
 
-    /// Reapply a previously undone fold, expand or relabel.
     pub fn redo_fold(&mut self) -> bool {
         let Some(next) = self.fold_redo.pop() else {
             return false;
@@ -257,9 +212,6 @@ impl Canvas {
         true
     }
 
-    /// Every fold that projects against the live graph, in the order they
-    /// were made. A stale record remains durable state but does not
-    /// partially render. (Was `active_fold_projection`, for one fold.)
     pub fn fold_projections(&self) -> Vec<FoldProjection> {
         self.folds
             .iter()
@@ -268,10 +220,6 @@ impl Canvas {
             .collect()
     }
 
-    /// Where each summary body is drawn, world px: its members' centroid.
-    /// A member stand-in is an ordinary visible node, so it is not here.
-    /// (With [`Self::fold_hidden_keys`], the successor of reading
-    /// `active_fold_projection().summary_center(..)` for framing.)
     pub fn fold_summary_centers(&self) -> Vec<PortablePoint> {
         self.fold_projections()
             .iter()
@@ -280,8 +228,6 @@ impl Canvas {
             .collect()
     }
 
-    /// Every node a current fold hides, for one pass over many nodes; the
-    /// per-node form is [`Self::node_in_scope`].
     pub fn fold_hidden_keys(&self) -> std::collections::HashSet<NodeKey> {
         self.fold_projections()
             .iter()
@@ -289,18 +235,10 @@ impl Canvas {
             .collect()
     }
 
-    /// The durable records a host places in the pane's view intent. They
-    /// name members by stable id; nothing of the canvas's drawing or physics
-    /// is in them.
     pub fn fold_records(&self) -> &[FoldRecord] {
         &self.folds
     }
 
-    /// Replace the fold set with persisted records, keeping each that still
-    /// projects completely and shares no member with one kept before it.
-    /// Returns the records refused, intact, so the host can say why rather
-    /// than silently fold a different set. History is kept: restoring is not
-    /// an edit.
     pub fn restore_folds(
         &mut self,
         records: impl IntoIterator<Item = FoldRecord>,
@@ -332,14 +270,10 @@ impl Canvas {
 
     fn fold_visible(&self, record: &FoldRecord) -> bool {
         fold_keys(&self.graph, record).is_some_and(|(members, _)| {
-            self.scope
-                .as_ref()
-                .is_none_or(|scope| members.iter().all(|key| scope.contains(key)))
+            members.iter().all(|&key| self.scope_holds(key))
         })
     }
 
-    /// Whether a current fold hides `key`. A membership probe by id first,
-    /// so only a fold that covers `key` is resolved against the graph.
     pub(crate) fn fold_hides(&self, key: NodeKey) -> bool {
         if self.folds.is_empty() {
             return false;
@@ -358,7 +292,6 @@ impl Canvas {
         self.node_in_scope(key)
     }
 
-    /// Where a fold's badge is centred, screen px, given world positions.
     pub(crate) fn fold_badge_anchor(
         &self,
         projection: &FoldProjection,
@@ -386,7 +319,6 @@ impl Canvas {
         self.world_position_of(key)
     }
 
-    /// Every current fold's badge at the canvas's present layout.
     pub fn fold_badges(&self) -> Vec<FoldBadge> {
         self.fold_projections()
             .into_iter()
@@ -405,9 +337,6 @@ impl Canvas {
             .collect()
     }
 
-    /// The fold whose stand-in a press at `cursor` reaches: a summary body,
-    /// or any stand-in's badge. A member stand-in's own body stays an
-    /// ordinary node, picked and dragged as one.
     pub(crate) fn fold_stand_in_at_screen(&self, cursor: (f32, f32)) -> Option<FoldId> {
         let reaches =
             |(x, y): (f32, f32), radius: f32| (cursor.0 - x).hypot(cursor.1 - y) <= radius;

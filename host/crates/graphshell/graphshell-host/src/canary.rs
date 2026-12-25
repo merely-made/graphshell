@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::BTreeMap;
 
 use chirograph::{
@@ -44,9 +38,6 @@ pub enum CanaryError {
     Snapshot(SnapshotApplyError),
 }
 
-/// Required by `graphshell_endpoint::dispatch_common`: a carrier reports an
-/// endpoint's failure to a peer as text, and must never leak the endpoint's
-/// own error type onto the wire.
 impl std::fmt::Display for CanaryError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -77,7 +68,6 @@ impl From<SnapshotApplyError> for CanaryError {
     }
 }
 
-/// An in-memory endpoint whose only authority is the deterministic G1 fixture.
 pub struct FixtureEndpoint {
     session: ProjectionSession,
     snapshot: ProjectionSnapshot,
@@ -295,11 +285,6 @@ impl Default for FixtureEndpoint {
 }
 
 impl FixtureEndpoint {
-    /// The request that selects this fixture's one projection.
-    ///
-    /// Public so a carrier can ask for it without knowing the fixture's
-    /// session string, which is how the G5 peer bin drives a real snapshot
-    /// across a link.
     pub fn request(&self) -> ProjectionRequest {
         ProjectionRequest {
             version: ProtocolVersion::V1,
@@ -332,8 +317,6 @@ impl ProjectionSource for FixtureEndpoint {
     }
 }
 
-/// A fixture endpoint serves as an app-door provider's endpoint: a resume
-/// answers with its one snapshot and it never rings a notice.
 impl graphshell_endpoint::ResumableProjectionSource for FixtureEndpoint {
     type Error = CanaryError;
 
@@ -403,10 +386,6 @@ impl IntentSink for FixtureEndpoint {
             "fixture.inspect-tile" => {
                 match chirograph::wire::decode::<serde_json::Value>(&intent.payload) {
                     Ok(payload) if valid_inspect_tile_payload(&payload) => {
-                        // The endpoint, not the host, advances the projection after
-                        // accepting the bounded inspection request. The host must
-                        // ask for and apply a fresh snapshot before it can invoke
-                        // another action at this position.
                         self.snapshot.scene.revision.0 += 1;
                         Ok(IntentResult::Accepted)
                     },
@@ -436,7 +415,6 @@ fn valid_inspect_tile_payload(payload: &serde_json::Value) -> bool {
         )
 }
 
-/// The result of one complete in-memory projection and resource exchange.
 pub struct CanaryRun {
     pub session: ProjectionSession,
     pub rich: Vec<ResolvedPresentation>,

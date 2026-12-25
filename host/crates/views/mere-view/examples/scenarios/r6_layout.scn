@@ -1,5 +1,3 @@
-# Knot requirement 6: layout is a host preference, a cartography strategy,
-# switchable without losing node identity.
 log requirement 6: a layout switch moves nodes and keeps every key
 settle 2
 assert snap layout == spectral.default

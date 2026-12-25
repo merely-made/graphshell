@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Adapters for the share arrangements: Partition and Sets fill the request's
-//! target size, centred on the origin; Mosaic grows on the infinite canvas.
-//! All three read their groups from the axis the host threads onto the
-//! intent.
-
 use std::collections::{BTreeMap, HashMap};
 
 use kernel::graph::NodeKey;
@@ -20,7 +9,6 @@ use crate::request::{AxisValue, ProjectionRequest};
 use crate::signals::WEIGHT_DEGREE;
 use crate::strategy::LayoutStrategy;
 
-/// The request's target size as an area centred on the origin.
 fn viewport(request: &ProjectionRequest<'_>) -> Rect {
     let size = request.intent.target_size.logical_size();
     Rect::new(
@@ -29,9 +17,6 @@ fn viewport(request: &ProjectionRequest<'_>) -> Rect {
     )
 }
 
-/// Shares of a measured whole subdividing the viewport. The axis names each
-/// node's group; `weight.degree` is its size where the host disclosed it,
-/// else every node counts as one.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PartitionAdapter {
     pub config: sceno::Partition,
@@ -49,7 +34,6 @@ impl LayoutStrategy for PartitionAdapter {
     fn project(&self, request: &ProjectionRequest<'_>) -> Projection {
         let mut disclosures = Disclosures::from_intent(request);
         if let Ok(weights) = request.signals.weights(WEIGHT_DEGREE) {
-            // Degree zero still holds a share: an isolated node is not nothing.
             disclosures = disclosures.with_weight(
                 weights
                     .weights
@@ -71,9 +55,6 @@ impl LayoutStrategy for PartitionAdapter {
     }
 }
 
-/// Fixed set regions filling the viewport. The axis lists each node's sets
-/// (`a|b`); without configured sets the four most common are drawn. The
-/// focused node sits in the core, everything else in the rim.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SetsAdapter {
     pub config: sceno::Setscape,
@@ -81,11 +62,9 @@ pub struct SetsAdapter {
 
 impl SetsAdapter {
     pub const PROJECTION_ID: &'static str = "sets.default";
-    /// How many sets are drawn when none are configured.
     pub const DEFAULT_SETS: usize = 4;
 }
 
-/// The `limit` most common set names on `axis`, most common first.
 pub fn common_sets(axis: &HashMap<NodeKey, AxisValue>, limit: usize) -> Vec<String> {
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for value in axis.values() {
@@ -147,15 +126,10 @@ impl LayoutStrategy for SetsAdapter {
     }
 }
 
-/// Tiles by weight on the infinite canvas, grouped by the axis. A tile's
-/// weight is `weight.degree` plus one, times the person's size factor; the
-/// person's order leads within each group.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MosaicAdapter {
     pub config: sceno::Mosaic,
-    /// Nodes in the person's order; unlisted nodes follow in score order.
     pub order: Vec<NodeKey>,
-    /// Size factors the person set, by node.
     pub scale: HashMap<NodeKey, f32>,
 }
 
@@ -194,7 +168,6 @@ impl LayoutStrategy for MosaicAdapter {
         if keys.is_empty() {
             return super::empty_projection(Self::PROJECTION_ID).with_graph_coverage(request.graph);
         }
-        // The person's order first, then the score's, as fresh ordinals.
         let rank: HashMap<NodeKey, usize> = self
             .order
             .iter()

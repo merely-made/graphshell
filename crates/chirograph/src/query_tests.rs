@@ -91,7 +91,6 @@ fn an_empty_result_is_one_page_and_past_the_end_is_refused() {
 
 #[test]
 fn a_full_page_stays_under_the_native_message_frame() {
-    // Quotes and backslashes double under JSON escaping, the worst case for text.
     let all: Vec<QueryRow> = (0..2000)
         .map(|_| vec![Some("\"\\".repeat(200)), Some("\n".repeat(100))])
         .collect();
@@ -125,8 +124,6 @@ fn the_grant_names_the_query_by_its_digest() {
     assert_ne!(a.digest(), b.digest(), "the grant is byte-exact");
 }
 
-/// The wire form, pinned: a peer built from another revision must read and
-/// write exactly these bytes.
 #[test]
 fn the_query_wire_form_is_pinned() {
     let request = CarrierRequest {
@@ -139,7 +136,6 @@ fn the_query_wire_form_is_pinned() {
             max_bytes: 4096,
         }),
     };
-    // Written as diagnostic notation; ContentHash travels as its 32 bytes.
     let hash = format!("[{}]", vec!["7"; 32].join(","));
     let wire = format!(
         concat!(
@@ -176,7 +172,6 @@ fn the_query_wire_form_is_pinned() {
     assert_eq!(crate::wire::decode::<CarrierResponse>(&item).unwrap(), reply);
 }
 
-/// Diagnostic notation, as the canonical item it denotes.
 fn pinned(diagnostic: &str) -> Vec<u8> {
     diagnostic.parse::<cbor_core::Value>().unwrap().encode()
 }

@@ -1,8 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Private, owner-issued reads of one mere. The contact and invitation are
-//! exchanged out of band; pairing and the local application door are unrelated.
 use dramatis_resident::custody_host::ResidentCustody;
 use graphshell_host::coop::{hex, now_ms};
 use graphshell_host::invitation::{Card, Contact, Invitation, InvitationParty, InvitationTerms};
@@ -44,7 +39,7 @@ impl Handoff {
         let i = &self.invitation;
         if i.write
             || i.query.is_some()
-            || i.session != MereId::derive(PersonaId::for_master(&i.owner.root()), &self.domain).0
+            || i.session != MereId::derive(PersonaId::for_master(&i.owner.persona_key()), &self.domain).0
         {
             return Err("This is not a read invitation for this mere.".into());
         }
@@ -58,7 +53,7 @@ impl Handoff {
         format!(
             "{} · {}",
             self.domain,
-            &hex(&self.invitation.owner.root())[..10]
+            &hex(&self.invitation.owner.persona_key())[..10]
         )
     }
     fn focus(&self, graph: Option<SessionId>) -> Focus {
@@ -84,9 +79,8 @@ pub struct RemoteSearch {
     routes: MereRoutes,
     reader: Arc<dyn Fn() -> Option<ResidentReservoir> + Send + Sync>,
     custody: Arc<dyn ResidentCustody>,
-    /// The wallet this device's keys live in (D94).
     wallet: PathBuf,
-    master: [u8; 32],
+    named: [u8; 32],
     root: PathBuf,
     listener: Mutex<Option<Listener>>,
     bind: transport::BindIps,
@@ -99,26 +93,25 @@ impl RemoteSearch {
         root: &Path,
         bind: transport::BindIps,
     ) -> Arc<Self> {
-        let master = custody.master_public_key().to_bytes();
+        let named = custody.persona_public_key().to_bytes();
         Arc::new(Self {
             routes,
             reader: Arc::new(reader),
             wallet: crate::resident_mere_coop_identity::wallet_root(custody.as_ref(), root),
             custody,
-            master,
-            root: root.join("remote-search").join(hex(&master)),
+            named,
+            root: root.join("remote-search").join(hex(&named)),
             listener: Mutex::new(None),
             bind,
         })
     }
-    /// This device as an invitation party (persona document D94).
     fn party(&self) -> crate::resident_mere_coop_identity::ResidentParty {
         crate::resident_mere_coop_identity::ResidentParty::new(self.custody.clone(), self.wallet.clone())
     }
     fn current(&self) -> Result<(), String> {
         if self.custody.is_locked()
-            || self.custody.master_public_key().to_bytes() != self.master
-            || self.routes.persona() != PersonaId::for_master(&self.master)
+            || self.custody.persona_public_key().to_bytes() != self.named
+            || self.routes.persona() != PersonaId::for_master(&self.named)
             || (self.reader)().is_none_or(|r| r.persona() != self.routes.persona())
         {
             return Err("The reservoir is locked or has changed.".into());
@@ -133,7 +126,7 @@ impl RemoteSearch {
             .await?
             .into_iter()
             .find(|r| {
-                r.persona == PersonaId::for_master(&self.master) && focus.matches(&r.domain, r.id)
+                r.persona == PersonaId::for_master(&self.named) && focus.matches(&r.domain, r.id)
             })
             .ok_or_else(|| "The invited mere is unavailable.".into())
     }
@@ -155,11 +148,11 @@ impl RemoteSearch {
         let h: Handoff = decode(&bytes)?;
         h.check()?;
         let party = if directory == "issued" {
-            h.invitation.owner.root()
+            h.invitation.owner.persona_key()
         } else {
-            h.invitation.guest.root()
+            h.invitation.guest.persona_key()
         };
-        if h.key() != key || party != self.master {
+        if h.key() != key || party != self.named {
             return Err("Invitation belongs to another persona.".into());
         }
         Ok(h)
@@ -171,7 +164,6 @@ impl RemoteSearch {
             return self.load(directory, &h.key()).map(|_| ());
         }
         std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-        // A grant becomes visible only after the complete signed file is written.
         let mut staged =
             tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(|e| e.to_string())?;
         serde_json::to_writer(&mut staged, h).map_err(|e| e.to_string())?;
@@ -210,7 +202,7 @@ impl RemoteSearch {
             .invitations("issued")
             .into_iter()
             .map(|(key, h)| {
-                let label = format!("{} · {}", h.domain, &hex(&h.invitation.guest.root())[..10]);
+                let label = format!("{} · {}", h.domain, &hex(&h.invitation.guest.persona_key())[..10]);
                 (key, label)
             })
             .collect::<Vec<_>>();
@@ -243,7 +235,7 @@ impl RemoteSearch {
     pub fn import(&self, bytes: &[u8]) -> Result<(), String> {
         let h: Handoff = decode(bytes)?;
         h.check()?;
-        if h.invitation.guest.root() != self.master {
+        if h.invitation.guest.persona_key() != self.named {
             return Err("Invitation was issued to another persona.".into());
         }
         self.put("received", &h)
@@ -344,7 +336,6 @@ impl RemoteSearch {
             _ => Err("Invalid response from the invited mere.".into()),
         }
     }
-    /// Search only the invitations to the reservoir the person explicitly chose.
     pub async fn search_reservoir(
         &self,
         reservoir: &str,

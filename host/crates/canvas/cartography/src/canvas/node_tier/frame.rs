@@ -1,43 +1,24 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The tier's part of a canvas frame: the gnode pool's document, which nodes
-//! hold a gnode, the instance data, and the pass.
-
-use std::collections::{HashMap, HashSet};
-
-use euclid::default::Point2D;
-use kernel::geometry::PortablePoint;
+use euclid::default::Box2D;
+use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
 use kernel::graph::NodeKey;
 use paint_list_api::PaintCmd;
 use scenograph::link::LinkStratum;
 
-use super::data::{self, flags, shape};
-use super::pool::{self, DomMode};
-use super::{Candidate, DOM_MIN_SIDE_PX, select_dom};
-use crate::canvas::build::build_pool_dom;
-use crate::canvas::node_billboard::NodeBillboard;
-use crate::canvas::{Canvas, NodeShape, NodeState, palette};
+use super::data::{self, Changed, NodeRow, RowsKey, ShownPages, flags, link, shape};
+use super::{NodeTier, pool};
+use crate::canvas::edge_cells::{
+    link_halos, link_overlay_from_segments, link_width, stratum_color,
+};
+use crate::canvas::node_looks::marks;
+use crate::canvas::{Canvas, NodeShape};
 
-/// Who holds a gnode this frame, and who is under the cursor.
-pub(crate) struct TierChoice {
-    pub chosen: Vec<NodeKey>,
-    pub hovered: Option<NodeKey>,
-}
-
-#[cfg(feature = "gpu")]
+#[cfg(feature = "gpu-nodes")]
 impl Canvas {
-    /// Give the node tier the host's device (from the renderer's own handles),
-    /// or (`None`) take it away, as on device loss: the next frame falls back
-    /// to the DOM path for every node.
     pub fn set_gpu_node_device(&mut self, device: Option<super::GpuNodeDevice>) {
         self.node_tier.gpu = device.map(super::gpu::GpuNodes::new);
+        self.node_tier.cpu.everything_changed();
     }
 
-    /// The finished node texture for the host to stage, while the tier is on.
     pub fn gpu_node_target(&self) -> Option<super::GpuNodeTarget> {
         if !self.gpu_node_tier_active() {
             return None;
@@ -46,247 +27,304 @@ impl Canvas {
     }
 }
 
+impl NodeTier {
+    fn wanted_elements(&self, pages: usize) -> usize {
+        self.max_dom.min(pages).max(1)
+    }
+
+    pub(crate) fn build_pool(&mut self, pages: usize) -> (ScriptedDom, DomNodeId) {
+        let count = self.wanted_elements(pages);
+        let (mut dom, stage) = pool::build_stage();
+        self.dom = pool::add_elements(&mut dom, stage, None, "", count);
+        self.assigner = super::SlotAssigner::default();
+        self.assigner.grow(count);
+        (dom, stage)
+    }
+}
+
 impl Canvas {
-    /// Rebuild the node document for the current mode: one gnode per node, or
-    /// a bounded pool.
+    pub(crate) fn update_node_document(&mut self) {
+        let Self {
+            node_document,
+            node_tier,
+            graph,
+            gnode_of,
+            stage_node,
+            fold_badge_nodes,
+            caption_scale,
+            ..
+        } = self;
+        gnode_of.retain(|key, _| graph.get_node(*key).is_some());
+        node_tier
+            .assigner
+            .release(|key| graph.get_node(key).is_none());
+        let want = node_tier.wanted_elements(graph.node_count());
+        let held = node_tier.dom.len();
+        if want <= held {
+            return;
+        }
+        let style = crate::canvas::frame::labels::caption_style(*caption_scale);
+        let before = fold_badge_nodes.first().map(|badge| badge.0);
+        node_document.mutate_dom(|dom| {
+            node_tier.dom.extend(pool::add_elements(
+                dom,
+                *stage_node,
+                before,
+                &style,
+                want - held,
+            ));
+        });
+        node_tier.assigner.grow(want);
+    }
+
+    #[cfg(test)]
     pub(crate) fn rebuild_node_document(&mut self) {
-        let (dom, gnode_of, stage) = if self.gpu_node_tier_active() {
-            let cap = self.node_tier.max_dom.min(self.graph.node_count()).max(1);
-            let (dom, slots, stage) = pool::build_bounded_pool_dom(cap);
-            self.node_tier.assigner.reset(cap);
-            self.node_tier.dom = slots;
-            self.node_tier.mode = DomMode::Bounded(self.node_tier.max_dom);
-            (dom, HashMap::new(), stage)
-        } else {
-            self.node_tier.assigner.reset(0);
-            self.node_tier.dom.clear();
-            self.node_tier.mode = DomMode::Full;
-            build_pool_dom(&self.graph)
-        };
+        let (dom, stage) = self.node_tier.build_pool(self.graph.node_count());
         self.node_document = genet_livery::LiveryDocument::new(
             dom,
             genet_livery::StyleSet::cambium(&crate::canvas::build::NODE_SHEET),
             genet_livery::Device::screen(1.0, 1.0),
         );
-        self.gnode_of = gnode_of;
+        self.gnode_of.clear();
         self.stage_node = stage;
         self.fold_badge_nodes.clear();
+        self.caption_scale = 1.0;
         self.apply_node_font();
     }
 
-    /// Switch the document when the tier turned on or off since it was built.
-    pub(crate) fn sync_node_document_mode(&mut self) {
-        let want = if self.gpu_node_tier_active() {
-            DomMode::Bounded(self.node_tier.max_dom)
-        } else {
-            DomMode::Full
-        };
-        if self.node_tier.mode != want {
-            self.rebuild_node_document();
-        }
-    }
-
-    /// Choose the on-screen nodes that get a gnode, and find the hovered node.
-    pub(crate) fn tier_choose(&self, on_screen: &HashSet<NodeKey>, w: u32, h: u32) -> TierChoice {
-        let bodies: Vec<(NodeKey, NodeBillboard)> = on_screen
-            .iter()
-            .filter_map(|&key| {
-                let p = self.view.position_of(key)?;
-                Some((
-                    key,
-                    self.node_billboard_at(key, PortablePoint::new(p.x, p.y))?,
-                ))
-            })
-            .collect();
-        let cursor = Point2D::new(self.cursor.0, self.cursor.1);
-        let hovered = bodies
-            .iter()
-            .filter(|(_, body)| body.contains_screen(cursor))
-            .max_by(|a, b| a.1.depth.total_cmp(&b.1.depth))
-            .map(|(key, _)| *key);
-        let (cx, cy) = (w as f32 * 0.5, h as f32 * 0.5);
-        let mut candidates: Vec<Candidate> = bodies
-            .iter()
-            .map(|(key, body)| Candidate {
-                key: *key,
-                side_px: body.local_side * body.zoom,
-                dist2: (body.center.x - cx).powi(2) + (body.center.y - cy).powi(2),
-                priority: self.selected.contains(key)
-                    || self.pinned_nodes.contains(key)
-                    || hovered == Some(*key),
-                assigned: self.node_tier.assigner.holds(*key),
-            })
-            .collect();
-        let cap = self.node_tier.assigner.capacity();
-        TierChoice {
-            chosen: select_dom(&mut candidates, cap, DOM_MIN_SIDE_PX),
-            hovered,
-        }
-    }
-
-    /// Seat `chosen` in the pool, rewriting only elements whose holder
-    /// changed, and rebuild the node-to-gnode map from the holders.
     pub(crate) fn tier_seat(&mut self, chosen: &[NodeKey]) {
         self.node_tier.assigner.assign(chosen);
         self.gnode_of.clear();
-        let dom = &self.node_tier.dom;
-        self.gnode_of.extend(
-            self.node_tier
-                .assigner
-                .holders()
-                .map(|(key, slot)| (key, dom[slot].gnode)),
-        );
+        for (key, slot) in self.node_tier.assigner.holders() {
+            self.gnode_of.insert(key, self.node_tier.dom[slot].gnode);
+            self.looks.mark(key, marks::SEATED);
+        }
         self.node_tier.stats.dom_nodes = self.node_tier.assigner.len();
     }
 
-    /// Fill the CPU buffers the pass uploads: positions by slot, node
-    /// attributes, the link list when the structure changed, and the draw order.
-    pub(crate) fn tier_fill(
+    pub(crate) fn link_cmds(&self, region: Box2D<f32>, shown: &ShownPages) -> Vec<PaintCmd> {
+        link_overlay_from_segments(
+            &self.placed_link_segments(region),
+            &self.selected_links,
+            |key| shown.links_of(key),
+            |from, to| self.link_tone(from, to),
+            self.camera.zoom,
+        )
+    }
+
+    pub(crate) fn tier_link_cmds(
         &mut self,
-        chosen: &HashSet<NodeKey>,
-        hovered: Option<NodeKey>,
-        visible: &dyn Fn(NodeKey) -> bool,
-    ) {
+        region: Box2D<f32>,
+        shown: &ShownPages,
+    ) -> Vec<PaintCmd> {
         let mut cpu = std::mem::take(&mut self.node_tier.cpu);
-        cpu.sync_slots(
-            (self.graph.structural_input_key(), self.graph.node_count()),
-            self.graph.nodes().map(|(key, _)| key),
-        );
-        cpu.positions.fill(0.0);
-        cpu.attrs.fill(0);
-        let focused = (self.selected.len() == 1)
-            .then(|| self.selected.iter().next().copied())
-            .flatten();
-        for (key, p) in self.view.positions() {
-            let Some(&slot) = cpu.slot_of.get(&key) else {
-                continue;
-            };
-            cpu.set_position(slot, p.x, p.y);
-            if !visible(key) {
+        self.tier_fill_links(&mut cpu);
+        self.node_tier.cpu = cpu;
+        if self.links_respond() {
+            return self.link_cmds(region, shown);
+        }
+        let segments = self.place_held_links(&self.node_tier.cpu.painted_links, region);
+        let (own, straight): (Vec<_>, Vec<_>) =
+            segments.into_iter().partition(|link| link.is_self_link());
+        let shows = |key| shown.links_of(key);
+        let mut cmds = link_halos(&straight, &self.selected_links, shows);
+        cmds.extend(link_overlay_from_segments(
+            &own,
+            &self.selected_links,
+            shows,
+            |from, to| self.link_tone(from, to),
+            self.camera.zoom,
+        ));
+        cmds
+    }
+
+    fn tier_fill_links(&self, cpu: &mut data::NodeCpuData) {
+        let held = (!self.links_respond()).then(|| self.held_links());
+        let revision = held.as_ref().map(|held| held.revision);
+        if cpu.held_links == Some(revision) && cpu.selected_links == self.selected_links {
+            return;
+        }
+        cpu.links.clear();
+        cpu.arrows.clear();
+        cpu.painted_links.clear();
+        for held in held.iter().flat_map(|held| held.iter()) {
+            let look = &held.appearance;
+            let selected = self.selected_links.contains(&look.key);
+            if selected || held.from == held.to {
+                cpu.painted_links.push(held.clone());
+            }
+            if held.from == held.to {
                 continue;
             }
-            let Some(body) = self.node_billboard_at(key, PortablePoint::new(p.x, p.y)) else {
-                continue;
-            };
-            let selected = self.selected.contains(&key);
-            let state = self
-                .node_states
-                .get(&key)
-                .copied()
-                .unwrap_or(NodeState::Idle);
-            let mut bits = flags::VISIBLE;
-            for (on, bit) in [
-                (!chosen.contains(&key), flags::BODY),
-                (selected, flags::SELECTED),
-                (hovered == Some(key), flags::HOVERED),
-                (focused == Some(key), flags::FOCUSED),
-                (self.pinned_nodes.contains(&key), flags::PINNED),
+            let row = (cpu.links.len() / 4) as u32;
+            let mut bits = 0;
+            if held.paired {
+                bits |= match look.key.stratum {
+                    LinkStratum::Surface => link::BEFORE,
+                    LinkStratum::Resource => link::AFTER,
+                };
+            }
+            if selected {
+                bits |= link::SELECTED;
+            }
+            let color = stratum_color(look);
+            let rgba = [color.r, color.g, color.b, color.a]
+                .map(|part| (part * 255.0).round() as u8);
+            cpu.links.extend(data::pack_link(
+                held.from.index() as u32,
+                held.to.index() as u32,
+                rgba,
+                link_width(look.strength),
+                bits,
+            ));
+            for (on, kind) in [
+                (look.marks.forward, link::FORWARD),
+                (look.marks.reverse, link::REVERSE),
+                (look.marks.opposed, link::OPPOSED),
             ] {
                 if on {
-                    bits |= bit;
+                    cpu.arrows.push(row << 2 | kind);
                 }
             }
-            let half = body.local_side * 0.5;
-            let silhouette = match body.silhouette {
-                NodeShape::Diamond => shape::DIAMOND,
-                NodeShape::Hexagon => shape::HEXAGON,
-                _ => shape::ROUNDED,
-            };
-            cpu.set_attr(
-                slot,
-                data::pack_node(
-                    half,
-                    self.node_height(key),
-                    palette::accent(selected, state).bg,
-                    silhouette,
-                    body.corner_radius / half,
-                    bits,
-                ),
-            );
         }
-        self.tier_fill_links(&mut cpu);
-        cpu.sort_bodies(self.camera.yaw);
-        self.node_tier.stats.nodes = cpu.slots();
+        cpu.held_links = Some(revision);
+        cpu.selected_links.clone_from(&self.selected_links);
+        cpu.links_changed = true;
+    }
+
+    fn tier_row(&self, index: usize, shown: &ShownPages) -> [u32; 4] {
+        let key = NodeKey::new(index);
+        let (Some(look), Some(_)) = (self.looks.look(key), self.places.get(key)) else {
+            return [0; 4];
+        };
+        if !shown.page(key) {
+            return [0; 4];
+        }
+        let marked = self.looks.marks_at(index);
+        let solid = look.solid(self.graph_grammar, marks::attention(marked));
+        let half = solid.side * 0.5;
+        if !(half.is_finite() && half > 0.0 && solid.height.is_finite()) {
+            return [0; 4];
+        }
+        let ink = self.body_ink(look, marked);
+        let shape = match solid.shape {
+            NodeShape::Diamond => shape::DIAMOND,
+            NodeShape::Hexagon => shape::HEXAGON,
+            _ => shape::ROUNDED,
+        };
+        let boxed = shape == shape::ROUNDED;
+        let mut bits = flags::VISIBLE;
+        for (on, bit) in [
+            (marked & marks::SEATED == 0, flags::BODY),
+            (shown.links_of(key), flags::LINKED),
+            (marked & marks::LOUD != 0, flags::LOUD),
+            (ink.fill.is_none(), flags::HOLLOW),
+            (boxed && ink.underline, flags::UNDERLINE),
+        ] {
+            if on {
+                bits |= bit;
+            }
+        }
+        NodeRow {
+            half,
+            lift: solid.height,
+            rgb: ink.fill.unwrap_or_default(),
+            opacity: ink.opacity,
+            shape,
+            radius_fraction: solid.corner_radius / half,
+            ring: if boxed { ink.ring_out } else { 0.0 },
+            flags: bits,
+        }
+        .words()
+    }
+
+    pub(crate) fn tier_fill(&mut self, shown: &ShownPages) {
+        let mut cpu = std::mem::take(&mut self.node_tier.cpu);
+        let moved = cpu.places != Some(self.places.revision());
+        if moved {
+            cpu.positions.clear();
+            cpu.positions
+                .extend(self.places.rows().iter().flat_map(|point| {
+                    let shown = |value: f32| if value.is_finite() { value } else { 0.0 };
+                    [shown(point.x).to_bits(), shown(point.y).to_bits(), 0, 0]
+                }));
+            cpu.places = Some(self.places.revision());
+            cpu.positions_changed = true;
+        }
+        let same_rows = cpu.rows_key.as_ref().is_some_and(|key| {
+            key.builds == self.looks.builds()
+                && key.mark == self.grammar.suggestions.mark
+                && key.ink == self.caption_ink()
+                && key.categories == self.category_colors
+                && key.shown == *shown
+        });
+        if same_rows {
+            cpu.resize_rows(self.looks.len());
+            let mut rows = std::mem::take(&mut cpu.patched);
+            rows.extend_from_slice(&self.looks.edited()[cpu.edits_read..]);
+            rows.extend_from_slice(self.looks.marked());
+            for row in rows {
+                cpu.set_row(row, self.tier_row(row as usize, shown));
+            }
+        } else {
+            cpu.attrs.clear();
+            cpu.attrs
+                .extend((0..self.looks.len()).flat_map(|index| self.tier_row(index, shown)));
+            cpu.attrs_changed = Changed::All;
+            cpu.rows_key = Some(RowsKey {
+                builds: self.looks.builds(),
+                mark: self.grammar.suggestions.mark,
+                ink: self.caption_ink(),
+                categories: self.category_colors.clone(),
+                shown: shown.clone(),
+            });
+        }
+        cpu.edits_read = self.looks.edited().len();
+        cpu.patched.clear();
+        cpu.patched.extend_from_slice(self.looks.marked());
+        if moved || !same_rows || cpu.yaw.to_bits() != self.camera.yaw.to_bits() {
+            cpu.yaw = self.camera.yaw;
+            cpu.sort_bodies(self.camera.yaw);
+        }
+        self.node_tier.stats.nodes = cpu.order.len();
         self.node_tier.stats.links = cpu.links.len() / 4;
         self.node_tier.cpu = cpu;
     }
 
-    /// The link list, rebuilt only when the structure or the hidden sets move.
-    fn tier_fill_links(&self, cpu: &mut data::NodeCpuData) {
-        let key = (
-            self.graph.structural_input_key(),
-            [
-                set_fingerprint(&self.hidden_links),
-                set_fingerprint(&self.hidden_edges),
-                set_fingerprint(&self.hidden_assertions),
-            ],
-        );
-        if cpu.links_key == Some(key) {
-            return;
-        }
-        let segments = crate::canvas::edge_cells::visible_link_segments_with_assertion_hides(
-            &self.graph,
-            &self.view,
-            &self.hidden_links,
-            &self.hidden_edges,
-            &self.hidden_assertions,
-            |key| self.node_size(key),
-        );
-        cpu.links.clear();
-        for segment in &segments {
-            let appearance = &segment.appearance;
-            let (Some(&from), Some(&to)) = (
-                cpu.slot_of.get(&appearance.display_from),
-                cpu.slot_of.get(&appearance.display_to),
-            ) else {
-                continue;
-            };
-            if from == to {
-                continue;
-            }
-            let rgba = match appearance.key.stratum {
-                LinkStratum::Surface => [237, 179, 87, 194],
-                LinkStratum::Resource => [140, 184, 235, 209],
-            };
-            let width = 1.35 + appearance.strength.max(0.0).ln_1p().min(3.0) * 0.55;
-            cpu.links.extend(data::pack_link(from, to, rgba, width));
-        }
-        cpu.links_key = Some(key);
-    }
-
-    /// Prepare the tier's data and run the pass. The scene command places the
-    /// finished texture; empty without a device or when the pass cannot run.
     pub(crate) fn tier_render_pass(
         &mut self,
         w: u32,
         h: u32,
-        chosen: &HashSet<NodeKey>,
-        hovered: Option<NodeKey>,
-        visible: &dyn Fn(NodeKey) -> bool,
+        shown: &ShownPages,
     ) -> Vec<PaintCmd> {
-        #[cfg(feature = "gpu")]
+        #[cfg(feature = "gpu-nodes")]
         let started = std::time::Instant::now();
-        self.tier_fill(chosen, hovered, visible);
-        #[cfg(feature = "gpu")]
+        self.tier_fill(shown);
+        #[cfg(feature = "gpu-nodes")]
         {
-            let camera = self.camera;
-            let (key, scale) = (self.node_tier.producer_key, self.node_tier.pixel_scale);
-            let Some(gpu) = self.node_tier.gpu.as_mut() else {
+            let quiet = if self.graph_grammar {
+                crate::canvas::grammar_view::LINK_QUIET
+            } else {
+                1.0
+            };
+            let (camera, caption) = (self.camera, self.caption_ink());
+            let tier = &mut self.node_tier;
+            let Some(gpu) = tier.gpu.as_mut() else {
                 return Vec::new();
             };
-            let report = gpu.render(&super::gpu::PassInput {
+            let report = gpu.render(super::gpu::PassInput {
                 viewport: (w as f32, h as f32),
-                pixel_scale: scale,
+                pixel_scale: tier.pixel_scale,
                 camera,
-                cpu: &self.node_tier.cpu,
-                key,
+                quiet,
+                caption,
+                cpu: &mut tier.cpu,
+                key: tier.producer_key,
             });
-            let target = gpu.target();
-            let stats = &mut self.node_tier.stats;
-            stats.rendered = report.rendered;
-            stats.uploaded_bytes = report.uploaded_bytes;
-            stats.cpu_ms = started.elapsed().as_secs_f64() * 1e3;
-            let Some(target) = target else {
+            tier.stats.rendered = report.rendered;
+            tier.stats.uploaded_bytes = report.uploaded_bytes;
+            tier.stats.cpu_ms = started.elapsed().as_secs_f64() * 1e3;
+            let Some(target) = gpu.target() else {
                 return Vec::new();
             };
             use paint_list_api::{CommonPlacement, ExternalTextureItem, LayoutPoint, LayoutRect};
@@ -298,21 +336,10 @@ impl Canvas {
                 content_generation: Some(target.generation),
             })];
         }
-        #[cfg(not(feature = "gpu"))]
+        #[cfg(not(feature = "gpu-nodes"))]
         {
             let _ = (w, h);
             Vec::new()
         }
     }
-}
-
-/// An order-free fingerprint of a set's members, so swapping one hidden link
-/// for another (same count) still rebuilds the link list. O(members); hidden
-/// sets are small.
-fn set_fingerprint<T: std::hash::Hash>(set: &HashSet<T>) -> u64 {
-    use std::hash::BuildHasher;
-    // Fixed keys: a fingerprint is only compared with one from this process.
-    let state = std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default();
-    set.iter()
-        .fold(set.len() as u64, |sum, member| sum.wrapping_add(state.hash_one(member)))
 }

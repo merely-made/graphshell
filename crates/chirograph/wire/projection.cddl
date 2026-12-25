@@ -1,35 +1,19 @@
-; Copyright 2026 Mark Alan Boykin
-; SPDX-License-Identifier: MPL-2.0
-;
-; The projection wire's envelope and what it carries (engine split D207-D210).
-; This schema is the authority; wire/vectors/ pins bytes that conform to it.
-; Encoding is CBOR::Core (draft-rundgren-cbor-core-25): shortest integers and
-; floats, map keys in canonical order, no indefinite lengths. Payloads are the
-; Rust types serde-encoded through cbor-core: structs are text-keyed maps,
-; Option is null, unit variants are text, and other variants are a one-entry
-; map from the variant's name. A renamed Rust field is a schema change, and a
-; reader refuses a field the schema does not name (D224).
-;
-; `?` marks a field the writer omits when it is empty, unset or default.
-
 envelope = {
   "version": 1,
   "kind": envelope-kind,
-  "engine": engine-revision / null,   ; required; null declares no engine (D217)
-  "epoch": u64,                       ; the payload's projection epoch
-  "revision": u64,                    ; the payload's (target) revision
-  "payload": bstr .cbor payload,      ; the payload's canonical encoding
+  "engine": engine-revision / null,
+  "epoch": u64,
+  "revision": u64,
+  "payload": bstr .cbor payload,
   "digest": bstr .size 32,
 }
-; digest = BLAKE3 derive_key("graphshell projection envelope v1",
-;          canonical encoding of this map without "digest")
 envelope-kind = "keyframe" / "diff"
 payload = projection-snapshot / projection-diff
 
 engine-revision = {
-  "session": tstr,                    ; the engine's session id, opaque here
-  "cursor": u64,                      ; journal cursor
-  "digest": tstr,                     ; v2 digest of the journal prefix
+  "session": tstr,
+  "cursor": u64,
+  "digest": tstr,
 }
 
 u16 = 0..65535
@@ -38,9 +22,7 @@ u64 = uint
 i16 = -32768..32767
 i32 = -2147483648..2147483647
 f32 = float16 / float32
-slot<T> = T / null                    ; a stable table slot; null is a tombstone
-
-; --- the keyframe ----------------------------------------------------------
+slot<T> = T / null
 
 projection-snapshot = {
   "version": protocol-version,
@@ -55,7 +37,7 @@ scene-snapshot = {
   "epoch": u64,
   "revision": u64,
   "tables": scene-tables,
-  ? "engine_revision": engine-revision, ; omitted when no engine backs it
+  ? "engine_revision": engine-revision,
 }
 
 scene-tables = {
@@ -75,8 +57,6 @@ scene-tables = {
   "unmet_holds": [* held-placement],
   "honored_holds": [* honored-hold],
 }
-
-; --- scene vocabulary (sceno) ----------------------------------------------
 
 vec2 = { "x": f32, "y": f32 }
 size2 = { "w": f32, "h": f32 }
@@ -108,7 +88,6 @@ backdrop = {
   "collidable": bool,
 }
 
-; A reader also accepts the retired "Sprite", as { "Open": { "kind": "sprite" } }.
 representation = "Glyph" / "Card" / "Snapshot" / "LivePane"
                / { "Open": { "kind": tstr } }
 
@@ -126,7 +105,7 @@ projected-item = {
 
 relation-form = "stroke" / "containment" / "adjacency" / "matrix_cell" / "order"
 routed-relation = {
-  ? "form": relation-form,            ; omitted when "stroke"
+  ? "form": relation-form,
   "from": u32,
   "to": u32,
   "space": u32,
@@ -134,7 +113,7 @@ routed-relation = {
   "kind": tstr / null,
   "weight": f32 / null,
   ? "link_key": link-key,
-  ? "marks": link-marks,              ; omitted when all false
+  ? "marks": link-marks,
   ? "strength": f32,
 }
 link-key = { "stratum": "resource" / "surface", "first": tstr, "second": tstr }
@@ -178,8 +157,6 @@ hold = "Seeded" / "Anchored" / "Pinned"
 held-placement = { "source": source-ref, "at": vec2, "hold": hold }
 honored-hold = { "instance": u32, "placement": held-placement }
 
-; --- presentation (chirograph) ---------------------------------------------
-
 presentation-manifest = {
   "bindings": [* presentation-binding],
   "offers": { * tstr => [* presentation-offer] },
@@ -194,7 +171,7 @@ presentation-offer = {
 }
 presentation-codec = "NativeGlyphV1" / "PortableCardV1" / "EditableTextV1"
                    / { "ImageV1": { "mime_type": tstr } }
-content-hash = [32*32 (0..255)]  ; BLAKE3 of the resource bytes
+content-hash = [32*32 (0..255)]
 presentation-capability = "NativeGlyph" / "PortableCard" / "Image" / "EditableText"
 presentation-semantics = {
   "label": tstr,
@@ -227,8 +204,6 @@ cache-policy = {
   "purge_on_revocation": bool,
 }
 
-; --- the diff --------------------------------------------------------------
-
 projection-diff = {
   "version": protocol-version,
   "session": tstr,
@@ -243,7 +218,7 @@ scene-diff = {
   "base": u64,
   "revision": u64,
   "operations": [* scene-op],
-  ? (                                 ; both, or neither when no engine backs it
+  ? (
     "base_engine": engine-revision,
     "engine_revision": engine-revision,
   ),

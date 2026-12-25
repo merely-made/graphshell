@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Finite native Canvas / bounded Cambium Swatch fold receipt.
-//! This is an acceptance fixture, not Isometry's campaign UI.
 use cambium::{
     AnyView, GRAPH_CANVAS_SWATCH_CSS, GenetCtx, GenetElement, GraphCanvasNode, GraphCanvasRelation,
     GraphCanvasSubgraph, GraphCanvasSwatch, PointerPhase, clickable, custom_leaf, el, focusable,

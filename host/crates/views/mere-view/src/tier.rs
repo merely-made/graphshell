@@ -1,29 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! The overmap tier: a mere's sessions and archives as nodes on the graph
-//! canvas itself, in a tier across its top, one level up from the graph.
-//!
-//! Each kind of tier node has its own widget:
-//! - a session node, and the archive shelf's node, opens in place into its
-//!   card (a session's steps, Save to archive and its archives; the shelf's
-//!   Compose and its archives), declared to the canvas as the node's
-//!   footprint so the routes that reach it end at the card's border. One card
-//!   is open at a time, and the tier grows to hold it while the graph's own
-//!   nodes are laid out again below.
-//! - an archive node peeks its detail on hover and pins a popover on click
-//!   (Open as session, Select for composition, Compose), through Cambium's
-//!   [`detail_popover_panel`]; Escape or an outside click dismisses it.
-//! - past the host's [`MereViewModel::max_archive_nodes`] archives (by
-//!   default [`DEFAULT_MAX_ARCHIVE_NODES`]), a session's or the shelf's archives
-//!   collapse into one "+N" node that opens the card holding them.
-//!
-//! New session and Compose are controls of the tier itself, at its right end.
-//! The canvas's own targets, gestures and paint carry every tier node; the
-//! tier adds nodes, relations, a footprint and per-node attributes to the
-//! swatch, never a second hit layer under them.
-
 use cambium::{
     DetailPopoverEvent, DetailPopoverMode, GraphCanvasNode, GraphCanvasRelation, GraphCanvasSwatch,
     GraphLabelPlacement, Key, Keyed, NamedKey, OverlaySurface, Placement, button,
@@ -39,72 +13,48 @@ use crate::view::{
     session_steps, session_words,
 };
 
-/// The tier's resting height across the canvas's top, and the most of the
-/// canvas it takes at rest when the canvas is short.
 const TIER_HEIGHT: u32 = 112;
 const TIER_SHARE: f32 = 0.45;
-/// The most of the canvas the tier grows to while a card is open.
 const OPEN_TIER_SHARE: f32 = 0.7;
-/// The width the tier's own controls take at its right end.
 const TIER_CONTROLS_WIDTH: u32 = 148;
-/// An open card's width, its gap from the canvas's top, and one archive
-/// chip's row in it.
 const CARD_WIDTH: u32 = 232;
 const CARD_TOP: u32 = 8;
 const CHIP_ROW: u32 = 28;
-/// The heights [`MERE_VIEW_CSS`](crate::MERE_VIEW_CSS) pins for an open card
-/// and an archive popover, so their computed heights are their rows exactly:
-/// the card's border, its head (name and Close), a control button, the gap
-/// between and below rows of controls, and the popover panel's border.
 pub(crate) const CARD_BORDER: u32 = 2;
 pub(crate) const CARD_HEAD: u32 = 34;
 pub(crate) const BUTTON_HEIGHT: u32 = 30;
 pub(crate) const ROW_GAP: u32 = 4;
 pub(crate) const PANEL_BORDER: u32 = 1;
-/// An archive popover's width.
 const POPOVER_WIDTH: f32 = 232.0;
-/// The gap between an open card and the archive nodes it moves aside, and the
-/// room an archive node's target takes below its centre.
 const CARD_CLEARANCE: u32 = 22;
 const ARCHIVE_ROOM: u32 = 24;
 
-/// The most archives a session or the shelf shows one by one unless the host
-/// says otherwise ([`MereViewModel::max_archive_nodes`]); past it they
-/// collapse into one "+N" node that opens the card holding them.
 pub const DEFAULT_MAX_ARCHIVE_NODES: usize = 3;
 
 fn max_archive_nodes(model: &MereViewModel) -> usize {
     model.max_archive_nodes.unwrap_or(DEFAULT_MAX_ARCHIVE_NODES)
 }
 
-/// The relation kinds joining an archive node to the session it was saved
-/// from, and to the shelf: each relation cell's `data-kind`.
 pub const SAVED_FROM: &str = "saved-from";
 pub const ON_SHELF: &str = "on-shelf";
 
-/// The key prefixes and keys of tier nodes, so a tier node's `data-key`
-/// never reads as a graph node's.
 pub const SESSION_NODE_PREFIX: &str = "mere-session:";
 pub const ARCHIVE_NODE_PREFIX: &str = "mere-archive:";
 pub const MORE_NODE_PREFIX: &str = "mere-more:";
 pub const SHELF_NODE_KEY: &str = "mere-shelf";
 
-/// The `data-key` of a session's tier node.
 pub fn session_node_key(id: SessionId) -> String {
     format!("{SESSION_NODE_PREFIX}{}", id.as_uuid())
 }
 
-/// The `data-key` of an archive's tier node.
 pub fn archive_node_key(key: &str) -> String {
     format!("{ARCHIVE_NODE_PREFIX}{key}")
 }
 
-/// The `data-key` of the "+N" node standing for a card's archives.
 pub fn more_node_key(card: TierCard) -> String {
     format!("{MORE_NODE_PREFIX}{}", card_token(card))
 }
 
-/// The `data-key` of the node a card opens on.
 pub fn card_node_key(card: TierCard) -> String {
     match card {
         TierCard::Session(id) => session_node_key(id),
@@ -119,8 +69,6 @@ fn card_token(card: TierCard) -> String {
     }
 }
 
-/// The card a tier node opens, and whether activating it toggles that card
-/// (a session's or the shelf's own node) or only opens it (a "+N" node).
 pub(crate) fn card_of_node(key: &str) -> Option<(TierCard, bool)> {
     let session = |id: &str| Uuid::parse_str(id).ok().map(SessionId::from_uuid);
     if key == SHELF_NODE_KEY {
@@ -137,20 +85,16 @@ pub(crate) fn card_of_node(key: &str) -> Option<(TierCard, bool)> {
     }
 }
 
-/// The archive a tier node key names, if it names one.
 pub(crate) fn archive_of_node(key: &str) -> Option<&str> {
     key.strip_prefix(ARCHIVE_NODE_PREFIX)
 }
 
-/// Whether the sessions show as a tier on the graph's own canvas.
 pub(crate) fn tier_shown(model: &MereViewModel) -> bool {
     model.placement == crate::model::SessionPlacement::Tier
         && !model.hide_graph
         && has_session_content(model)
 }
 
-/// Whether the tier shows `card`'s node: a session the model lists, or the
-/// shelf while any archive sits on it.
 pub(crate) fn card_listed(model: &MereViewModel, card: TierCard) -> bool {
     match card {
         TierCard::Session(id) => model.sessions.iter().any(|session| session.id == id),
@@ -158,7 +102,6 @@ pub(crate) fn card_listed(model: &MereViewModel, card: TierCard) -> bool {
     }
 }
 
-/// The archives on a card: a session's, or the shelf's.
 fn card_archives(model: &MereViewModel, card: TierCard) -> Vec<&ArchiveEntry> {
     match card {
         TierCard::Session(id) => model
@@ -178,14 +121,10 @@ fn can_compose(model: &MereViewModel) -> bool {
         .is_some_and(|archive| archive.can_compose)
 }
 
-/// The tier's resting height in a graph area `height` tall.
 fn resting_height(height: u32) -> u32 {
     TIER_HEIGHT.min((height as f32 * TIER_SHARE) as u32)
 }
 
-/// The tier's height in a graph area `height` tall with `open` open; zero
-/// with no tier. An open card grows the tier to hold it and the archive nodes
-/// below it, up to its share of the canvas.
 pub(crate) fn tier_height(model: &MereViewModel, open: Option<TierCard>, height: u32) -> u32 {
     if !tier_shown(model) {
         return 0;
@@ -200,8 +139,6 @@ pub(crate) fn tier_height(model: &MereViewModel, open: Option<TierCard>, height:
     }
 }
 
-/// How far below an open card's top its archive chips start: its head (name
-/// and Close), and a session's state and steps or the shelf's Compose.
 fn chips_top(model: &MereViewModel, card: TierCard) -> u32 {
     CARD_BORDER
         + CONTAINER_PAD
@@ -225,15 +162,10 @@ fn chips_top(model: &MereViewModel, card: TierCard) -> u32 {
         }
 }
 
-/// A block of `rows` rows of controls: each [`BUTTON_HEIGHT`] tall, with
-/// [`ROW_GAP`] between rows and below the last, as the sheet pins them.
 fn controls_height(rows: usize) -> u32 {
     ROW_GAP + rows as u32 * BUTTON_HEIGHT + rows.saturating_sub(1) as u32 * ROW_GAP
 }
 
-/// An open card's height, exactly its rows: its border and padding, its head,
-/// its controls and a row per archive. Every row's height is pinned by
-/// [`MERE_VIEW_CSS`](crate::MERE_VIEW_CSS), so no host's button style changes it.
 pub(crate) fn card_height(model: &MereViewModel, card: TierCard) -> u32 {
     chips_top(model, card)
         + card_archives(model, card).len() as u32 * CHIP_ROW
@@ -241,12 +173,10 @@ pub(crate) fn card_height(model: &MereViewModel, card: TierCard) -> u32 {
         + CARD_BORDER
 }
 
-/// A visible label's width as the canvas estimates it, at its 10 px size.
 fn label_width(text: &str) -> f32 {
     (text.chars().count() as f32 * 5.6 + 2.0).min(160.0)
 }
 
-/// A tier node's accessible name: a session's in words, an archive's own.
 fn session_label(session: &SessionEntry) -> String {
     let mut label = format!("Session {}", session.name);
     if session.attached {
@@ -266,8 +196,6 @@ fn archive_label(entry: &ArchiveEntry, held: bool) -> String {
     }
 }
 
-/// Normalized canvas coordinates for a leaf-local point, the inverse of the
-/// canvas's projection at its default viewport.
 fn unit(point: (f32, f32), size: (f32, f32), inset: f32) -> (f32, f32) {
     let span = |extent: f32| (extent - 2.0 * inset).max(1.0);
     (
@@ -276,8 +204,6 @@ fn unit(point: (f32, f32), size: (f32, f32), inset: f32) -> (f32, f32) {
     )
 }
 
-/// The canvas position of a graph node the layout placed at `laid` within
-/// the area below the tier.
 fn below_tier(laid: (f32, f32), size: (f32, f32), tier: f32, inset: f32) -> (f32, f32) {
     let below = (size.0, (size.1 - tier).max(1.0));
     let span = |extent: f32| (extent - 2.0 * inset).max(0.0);
@@ -288,9 +214,6 @@ fn below_tier(laid: (f32, f32), size: (f32, f32), tier: f32, inset: f32) -> (f32
     unit(point, size, inset)
 }
 
-/// Render the tier's widgets over the canvas: the rule under the tier, its
-/// controls and the archive popover. They share the canvas's positioned box,
-/// so the swatch's projection places them.
 pub(crate) fn tier_widgets<State, Action, Change, Request>(
     view: &MereView<'_>,
     swatch: &GraphCanvasSwatch<String, MereNodeKind>,
@@ -348,8 +271,6 @@ where
     widgets
 }
 
-/// The open card, at its footprint on the canvas, keyed by the card so moving
-/// it to another node builds it afresh (and its Close takes focus again).
 pub(crate) fn tier_card<State, Action, Change, Request>(
     view: &MereView<'_>,
     swatch: &GraphCanvasSwatch<String, MereNodeKind>,
@@ -367,8 +288,6 @@ where
         .collect()
 }
 
-/// Where an archive's popover anchors: its node, or, when its archives
-/// collapsed into "+N", its chip in the open card.
 fn popover_trigger(
     view: &MereView<'_>,
     swatch: &GraphCanvasSwatch<String, MereNodeKind>,
@@ -398,7 +317,6 @@ fn popover_trigger(
     ))
 }
 
-/// The open archive popover: its peek, or its pinned controls.
 fn archive_popover<State, Action, Change, Request>(
     view: &MereView<'_>,
     swatch: &GraphCanvasSwatch<String, MereNodeKind>,
@@ -450,8 +368,6 @@ where
         )
     };
     let mut controls: Vec<MereViewElement<State, Action>> = Vec::new();
-    // The first control takes focus as the popover pins, so Escape and Tab
-    // work from the keyboard at once.
     if entry.can_open {
         let request = MereViewRequest::Archive(ArchiveRequest::Open(entry.key.clone()));
         let on_request = on_request.clone();
@@ -460,8 +376,6 @@ where
         controls.push(Box::new(request_focus(
             button("Open as session", move |state: &mut State, _| {
                 on_request(state, request.clone());
-                // Opening leaves the archive for the session it opens, so its
-                // popover closes, rather than catching the next click.
                 close(
                     state,
                     MereViewEvent::ArchivePopover(

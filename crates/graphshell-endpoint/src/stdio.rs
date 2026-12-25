@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native local-process carrier for Graphshell endpoints.
-//!
-//! This crate supplies only the CBOR Sequence framing ([`chirograph::wire`])
-//! over a child process's standard streams. Authentication, discovery policy, and remote
-//! transport remain later carrier concerns.
-
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
     use std::collections::VecDeque;
@@ -30,8 +18,6 @@ mod native {
         CarrierRequestBody, CarrierResponse, CarrierResponseBody,
     };
 
-    /// Serve discovery, snapshots, resources, and intents until the input
-    /// stream closes. Resume requests are reported as unsupported.
     pub fn serve_basic<E, R, W>(endpoint: &mut E, reader: R, writer: W) -> io::Result<()>
     where
         E: ProjectionCatalog + ProjectionSource + PresentationSource + IntentSink,
@@ -46,7 +32,6 @@ mod native {
         })
     }
 
-    /// Serve the complete local protocol, including resume.
     pub fn serve_resumable<E, R, W>(endpoint: &mut E, reader: R, writer: W) -> io::Result<()>
     where
         E: ProjectionCatalog
@@ -68,11 +53,6 @@ mod native {
         })
     }
 
-    /// Serve resume plus endpoint-initiated revision notices.
-    ///
-    /// Input framing is read on a helper thread so a quiet client cannot
-    /// prevent the endpoint from polling its native watcher. Only this
-    /// function writes stdout, so response and notice items never interleave.
     pub fn serve_resumable_notifying<E, R, W>(
         endpoint: &mut E,
         reader: R,
@@ -166,8 +146,6 @@ mod native {
     {
         let mut items = ItemReader::new(reader);
         let mut writer = BufWriter::new(writer);
-        // A malformed head ends the stream: a sequence cannot find its place
-        // again. A well-formed item that is not a request is answered.
         while let Some(item) = items.next_item()? {
             let request = match parse_request(&item) {
                 Ok(request) => request,
@@ -195,14 +173,6 @@ mod native {
         chirograph::wire::decode::<CarrierRequest>(item).map_err(|error| invalid(error.to_string()))
     }
 
-    /// Stdio's dispatch: the carrier-agnostic verbs come from
-    /// `crate::dispatch_common`, and only the session-plane
-    /// answers are stdio's own.
-    ///
-    /// Those two refusals are the whole difference between this carrier and an
-    /// authenticated one, which is why they live here rather than in the
-    /// shared dispatcher: an inherited pipe performs no key exchange, and no
-    /// session survives the process.
     fn dispatch<E, F, RF>(
         endpoint: &mut E,
         request: CarrierRequest,
@@ -223,18 +193,14 @@ mod native {
         let id = session_plane.id;
         let mut close = false;
         let body = match session_plane.verb {
-            // Inherited pipes perform no key exchange, so stdio cannot make
-            // an authenticated session claim.
             crate::SessionPlaneVerb::Open(_) => Err(
                 "the stdio carrier does not authenticate; `open` requires a carrier that proves its peer"
                     .to_string(),
             ),
-            // Closing this process-scoped session is honest and terminal.
             crate::SessionPlaneVerb::Close => {
                 close = true;
                 Ok(CarrierResponseBody::Closed)
             }
-            // No stdio session survives the endpoint process.
             crate::SessionPlaneVerb::Suspend => Err(
                 "the stdio carrier has no session that outlives its process; `suspend` requires a carrier that can reconnect"
                     .to_string(),
@@ -257,14 +223,12 @@ mod native {
         write_output(writer, &CarrierOutput::Notice(notice.clone()))
     }
 
-    /// One output as one item ([`chirograph::wire`]), flushed.
     fn write_output(writer: &mut impl Write, output: &CarrierOutput) -> io::Result<()> {
         let item = chirograph::wire::encode(output).map_err(io::Error::other)?;
         writer.write_all(&item)?;
         writer.flush()
     }
 
-    /// A synchronous client for one local endpoint child process.
     pub struct StdioCarrier {
         child: Child,
         input: Option<BufWriter<ChildStdin>>,
@@ -325,26 +289,21 @@ mod native {
                     CarrierOutput::Notice(notice) => self.notices.push_back(notice),
                     CarrierOutput::Response(response) => {
                         if response.id != id {
-                            // The stream lost its place; asking again cannot
-                            // recover it.
                             return Err(CarrierError::Disconnected(format!(
                                 "carrier response id {} did not match request {id}",
                                 response.id
                             )));
                         }
-                        // The endpoint's own answer: the session is intact.
                         return response.body.map_err(CarrierFailure::into_error);
                     },
                 }
             }
         }
 
-        /// Return a notice already encountered while waiting for a response.
         pub fn take_notice(&mut self) -> Option<CarrierNotice> {
             self.notices.pop_front()
         }
 
-        /// Wait for the endpoint's next revision bell.
         pub fn wait_for_notice(&mut self) -> Result<CarrierNotice, CarrierError> {
             if let Some(notice) = self.take_notice() {
                 return Ok(notice);
@@ -402,10 +361,6 @@ mod native {
             StdioCarrier::wait_for_notice(self)
         }
 
-        /// The same work as the consuming [`StdioCarrier::shutdown`], by
-        /// reference so a boxed carrier can be closed. Dropping the input
-        /// twice is harmless; the second `wait` reports the already-reaped
-        /// child, which a caller closing twice deserves to hear about.
         fn shutdown(&mut self) -> Result<(), CarrierError> {
             self.input.take();
             let status = self.child.wait().map_err(|error| {
@@ -537,7 +492,6 @@ mod native {
             }
         }
 
-        /// Drive `serve_basic` over a list of requests and return the replies.
         fn exchange(requests: &[CarrierRequest]) -> Vec<CarrierResponse> {
             let mut fixture = Fixture {
                 session: ProjectionSession("fixture:scene".into()),
@@ -553,7 +507,6 @@ mod native {
             items(&output)
         }
 
-        /// Every item in `bytes`, decoded.
         fn items<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Vec<T> {
             let mut reader = chirograph::wire::ItemReader::new(bytes);
             std::iter::from_fn(|| reader.next::<T>().unwrap().map(Result::unwrap)).collect()
@@ -579,17 +532,12 @@ mod native {
             let responses: Vec<CarrierResponse> = items(&output);
             assert!(responses[0].body.is_err(), "the stray item is refused");
             assert_eq!(responses[1].id, 4, "and the next request is served");
-            // A malformed head cannot be stepped over.
             let mut output = Vec::new();
             assert!(serve_basic(&mut fixture, Cursor::new(vec![0x9f]), &mut output).is_err());
         }
 
         #[test]
         fn stdio_refuses_to_open_because_it_cannot_authenticate() {
-            // The far end is a subprocess of the same user over inherited
-            // pipes: there is no key exchange anywhere in this profile. A
-            // carrier that cannot verify a principal must not answer `Opened`,
-            // or every client above it inherits a false belief.
             let responses = exchange(&[CarrierRequest {
                 id: 1,
                 body: CarrierRequestBody::Open(Box::new(SessionOpen {
@@ -609,8 +557,6 @@ mod native {
 
         #[test]
         fn stdio_refuses_to_suspend_because_the_session_is_the_process() {
-            // Suspend promises a session that outlives its transport. Over
-            // stdio the session IS the process and its pipes.
             let responses = exchange(&[CarrierRequest {
                 id: 1,
                 body: CarrierRequestBody::Suspend,
@@ -627,8 +573,6 @@ mod native {
 
         #[test]
         fn close_is_answered_and_ends_the_session() {
-            // Close is the one verb stdio can honour, and honouring it means
-            // the loop stops: a request after it is never served.
             let responses = exchange(&[
                 CarrierRequest {
                     id: 1,

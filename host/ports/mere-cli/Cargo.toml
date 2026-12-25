@@ -15,20 +15,12 @@ publish = false
 name = "mere"
 path = "src/main.rs"
 
-# Every carrier is optional and a default build only queries local files
-# (graphshell:mere-cli D16). A build refuses a carrier it was not built with,
-# by name.
 [features]
 default = []
 iroh = []
 i2p = ["transport/i2p-transport"]
-# Links retinue, whose Reticulum License bars use in building model-training
-# datasets: opt in knowingly.
 reticulum = ["transport/reticulum"]
-# A browser reader through graphshell-host's WebRTC door and signaling.
 webrtc = ["graphshell-host/webrtc-session", "dep:webrtc-carrier"]
-# Identities from a seed file instead of the custodian, for this crate's own
-# binary tests (D13). Never in a release build.
 test-identity = ["graphshell-host/test-signer"]
 
 [dependencies]
@@ -38,7 +30,7 @@ chirograph.workspace = true
 clap = { version = "4", features = ["derive"] }
 graphshell-host = { workspace = true, features = ["mere-query", "custody-client"] }
 insigne.workspace = true
-mere = { workspace = true, features = ["query", "bundled-contexts"] }
+mere = { workspace = true, features = ["query", "bundled-contexts", "parallel"] }
 notochord.workspace = true
 ostiary = { workspace = true, features = ["native"] }
 personae.workspace = true
@@ -53,7 +45,6 @@ webrtc-carrier = { workspace = true, optional = true, features = ["native"] }
 serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-# murm's scripted SAM bridge, for the I2P test.
 transport = { workspace = true, features = ["i2p", "test-identity"] }
 
 [lints]

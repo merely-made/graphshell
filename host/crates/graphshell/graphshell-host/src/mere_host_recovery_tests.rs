@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Engine binding E3: a missed delta is recovered. The deltas in transit are
-//! real: each is the diff between two of `MereHost`'s own builds after a
-//! journaled edit. A resume is answered with a fresh keyframe, nothing
-//! retained (engine split D206).
-
 use chirograph::{
     Advance, DeltaRetention, PresentationChange, PresentationManifest, ProjectionDiff,
     ProjectionSession, ProjectionSnapshot, ResumeReply, ResumeRequest, keyframe_reply,
@@ -28,9 +17,6 @@ use crate::mere_host::{
 
 const CITES: &str = "https://recovery.test/cites";
 
-/// A `MereHost`, and the deltas between its builds that travel to its
-/// clients. `DeltaRetention` here only makes the deltas in transit; a resume
-/// is answered with a fresh build.
 struct Producer {
     host: MereHost<MemoryBackend>,
     retention: DeltaRetention,
@@ -75,7 +61,6 @@ impl Producer {
         self.retention.advance(built)
     }
 
-    /// Add node `n`, citing node `n - 1`: one journaled edit, then a build.
     fn edit(&mut self, n: u128) -> Advance {
         self.host.apply_edits(vec![node(n)]).unwrap();
         let graph = self.host.graph();
@@ -101,18 +86,15 @@ impl Producer {
         self.retention.keyframe().unwrap().clone()
     }
 
-    /// The answer to a resume: current, or a fresh keyframe (D206).
     fn resume(&mut self, request: &ResumeRequest) -> ResumeReply {
         let keyframe = self.build();
         keyframe_reply(request, keyframe)
     }
 
-    /// What a client that resumes from `client`'s acknowledgement is sent.
     fn reply_for(&mut self, client: &ClientState) -> ResumeReply {
         self.resume(&client.resume_request(&self.session()).unwrap())
     }
 
-    /// The latest retained delta: what an undisturbed client is sent next.
     fn latest(&self) -> ProjectionDiff {
         self.retention.retained().last().unwrap().clone()
     }
@@ -142,8 +124,6 @@ fn mounted<'a>(client: &'a ClientState, session: &ProjectionSession) -> &'a Moun
     client.mounted(session).unwrap()
 }
 
-/// The comparison every recovery is judged by: the whole scene, the engine
-/// revision it names, and the presentation beside it.
 fn assert_same_scene(held: &MountedScene, undisturbed: &MountedScene, what: &str) {
     assert_eq!(held.scene, undisturbed.scene, "{what}: scene");
     assert_eq!(
@@ -153,8 +133,6 @@ fn assert_same_scene(held: &MountedScene, undisturbed: &MountedScene, what: &str
     );
 }
 
-/// A manifest with its bindings in instance order: a keyframe and a manifest
-/// that took binds list them in different orders, which mean nothing.
 fn bound(manifest: &PresentationManifest) -> PresentationManifest {
     let mut manifest = manifest.clone();
     manifest.bindings.sort_by_key(|binding| binding.instance.0);
@@ -188,7 +166,7 @@ fn a_dropped_delta_is_seen_before_the_next_applies_and_recovered_by_resume() {
             ResumeReply::Diffs(vec![delta.clone()]),
         );
         if n == 5 {
-            continue; // Lost in transit.
+            continue;
         }
         let before = mounted(&dropped, &session).clone();
         let acknowledged = dropped.resume_request(&session).unwrap();
@@ -229,8 +207,6 @@ fn a_dropped_delta_is_seen_before_the_next_applies_and_recovered_by_resume() {
 #[test]
 #[should_panic(expected = "unrecovered: scene")]
 fn the_scene_comparison_catches_a_missed_delta() {
-    // Positive control: the same comparison, against a client that missed a
-    // delta and never resumed, fails.
     let mut producer = Producer::new(3);
     let session = producer.session();
     let mut undisturbed = mounted_client(producer.keyframe());
@@ -258,7 +234,6 @@ fn a_reordered_a_duplicate_and_a_divergent_delta_are_each_refused() {
         assert_eq!(mounted(client, &session), before, "{what} applied nothing");
     };
 
-    // Reordered: the later delta first.
     let before = mounted(&client, &session).clone();
     let reply = ResumeReply::Diffs(vec![second.clone(), first.clone()]);
     assert!(matches!(
@@ -272,7 +247,6 @@ fn a_reordered_a_duplicate_and_a_divergent_delta_are_each_refused() {
     ));
     unchanged(&client, &before, "a delta ahead of its base");
 
-    // Duplicate: the same delta twice applies once.
     assert!(matches!(
         client.apply_diff(&first).unwrap(),
         DiffApplication::Applied(_)
@@ -283,7 +257,6 @@ fn a_reordered_a_duplicate_and_a_divergent_delta_are_each_refused() {
         DiffApplication::AlreadyApplied(_)
     ));
     unchanged(&client, &once, "a duplicate");
-    // A duplicate of the held revision under another engine revision diverges.
     let mut impostor = first.clone();
     impostor.scene.engine_revision = second.scene.engine_revision.clone();
     assert!(matches!(
@@ -292,7 +265,6 @@ fn a_reordered_a_duplicate_and_a_divergent_delta_are_each_refused() {
     ));
     unchanged(&client, &once, "a divergent duplicate");
 
-    // Divergent base: the right counter under another engine revision.
     let mut divergent = second.clone();
     divergent.scene.base_engine = first.scene.base_engine.clone();
     assert!(matches!(
@@ -300,7 +272,6 @@ fn a_reordered_a_duplicate_and_a_divergent_delta_are_each_refused() {
         DiffApplication::Resynchronize(_)
     ));
     unchanged(&client, &once, "a divergent base");
-    // And the producer refuses a resume that names a divergent base.
     let mut request = client.resume_request(&session).unwrap();
     request.engine_revision = second.scene.engine_revision.clone();
     assert!(matches!(
@@ -308,7 +279,6 @@ fn a_reordered_a_duplicate_and_a_divergent_delta_are_each_refused() {
         ResumeReply::Snapshot(_)
     ));
 
-    // The real next delta still applies.
     assert!(matches!(
         client.apply_diff(&second).unwrap(),
         DiffApplication::Applied(_)
@@ -318,8 +288,6 @@ fn a_reordered_a_duplicate_and_a_divergent_delta_are_each_refused() {
 
 #[test]
 fn a_node_keeps_its_instance_slot_across_edits() {
-    // D6: the newest node is laid out first but appends a slot, so no older
-    // node changes slot, source or binding, and its intents still route.
     let mut producer = Producer::new(20);
     let url = |n: u128| format!("https://recovery.test/{n}");
     let instance = |producer: &Producer, n: u128| producer.host.instance_for_address(&url(n));
@@ -343,7 +311,6 @@ fn a_node_keeps_its_instance_slot_across_edits() {
     }
     assert_eq!((1..=20).map(|n| instance(&producer, n)).collect::<Vec<_>>(), before);
 
-    // A node that leaves tombstones its slot; the others keep theirs.
     let gone = uuid::Uuid::from_u128(5).to_string();
     producer
         .host

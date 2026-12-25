@@ -33,8 +33,6 @@ fn profile_ref() -> ProfileRef {
     }
 }
 
-/// A grant from the owner letting `subject` perform `action` under one
-/// service triple.
 fn grant_for(
     subject: [u8; 32],
     domain: &str,
@@ -63,8 +61,6 @@ fn grant_for(
     .expect("issue certificate")
 }
 
-/// A grant from the owner letting `subject` perform `action` at the
-/// projection service.
 fn grant(subject: [u8; 32], action: &str) -> SignedDelegationCertificate {
     grant_for(subject, GRAPHSHELL_DOMAIN, PROJECTION_SERVICE, action)
 }
@@ -81,21 +77,9 @@ fn policy() -> LocalNetworkPolicy {
     )
 }
 
-/// Drive one session over the paired memory carrier and return what the
-/// responder decided beside the reply the client read.
-///
-/// The client half holds its stream until the responder has decided, which
-/// is what a real client does and what the module docs require of a
-/// service: neither side may drop the connection out from under a reply
-/// that has been written.
-/// `Ok(action)` means the session was served under that action.
 async fn run(action: &str) -> (Result<String, ProjectionRefusal>, SessionReply) {
     let viewer = viewer();
     let subject = viewer.master_public_key().to_bytes();
-    // The memory carrier authenticates its counterparty by construction,
-    // so policy rule D6 requires the claimed subject to *be* the peer the
-    // carrier proved. Giving the client node the viewer's own key is what
-    // makes this an honest fixture rather than one that dodges the rule.
     let client_peer = PeerID::from_bytes(&subject).expect("client peer");
     let server_peer =
         PeerID::from_bytes(&owner().master_public_key().to_bytes()).expect("server peer");
@@ -119,13 +103,6 @@ async fn run(action: &str) -> (Result<String, ProjectionRefusal>, SessionReply) 
             .await
             .expect("dial");
         let binding = initiator_binding(&projection_alpn(), client_peer);
-        // The connect case goes through Graphshell's own helper, because
-        // that is the path a real viewer takes. The other case cannot:
-        // `open_session` fixes the action to `connect`, and editing a
-        // signed hello afterwards would invalidate it. A peer asking for
-        // something else builds its own hello, which is exactly what the
-        // open action vocabulary allows and what this test needs to be
-        // honest about.
         let hello = if action_owned == CONNECT_ACTION {
             open_session(
                 &viewer,
@@ -184,9 +161,6 @@ async fn a_connect_grant_is_admitted_and_served() {
     assert!(reply.is_accept(), "the client is told it was admitted");
 }
 
-/// Even when the owner document allows an action, the service remains
-/// authoritative about what its implementation serves, and the client is
-/// told so in the reply rather than seeing an accept and then a close.
 #[tokio::test]
 async fn an_admitted_action_this_service_does_not_serve_is_refused() {
     let (outcome, reply) = run("administer").await;
@@ -202,19 +176,6 @@ async fn an_admitted_action_this_service_does_not_serve_is_refused() {
     );
 }
 
-/// C0's acceptance fixture: a listener-only carrier reaches admission.
-///
-/// The WebRTC lane has no bilateral `Transport` to accept from, so it
-/// builds its own [`AcceptedSession`] and enters at
-/// [`admit_accepted_session`]. Two facts make it the honest shape rather
-/// than an iroh fixture wearing a different label: the carrier
-/// authenticates nobody, so `peer` is `None`, and the subject is instead
-/// bound to the link the two ends derived from the host challenge. That is
-/// the same binding Reticulum uses, which is the point — WebRTC needs no
-/// new proof grammar, only a link to put in the existing one.
-///
-/// The link is derived through `webrtc-carrier` rather than pasted, so a
-/// change to the transcript encoding fails here too.
 #[tokio::test]
 async fn a_webrtc_session_is_admitted_with_no_authenticated_peer() {
     use webrtc_carrier::{DtlsFingerprint, FingerprintRole, InviteId, LinkChallenge};
@@ -242,9 +203,6 @@ async fn a_webrtc_session_is_admitted_with_no_authenticated_peer() {
 
     let client_task = tokio::spawn(async move {
         let mut stream = client_half;
-        // No transport identity to bind, so the shared link carries the
-        // weight. `initiator_binding` would be a lie here: nothing
-        // authenticated this peer.
         let binding = initiator_link_binding(&projection_alpn(), shared_link);
         let hello = open_session(
             &viewer,
@@ -263,7 +221,6 @@ async fn a_webrtc_session_is_admitted_with_no_authenticated_peer() {
     let accepted = AcceptedSession::new(
         server_half,
         projection_alpn(),
-        // The carrier authenticated no initiator, and says so.
         None,
         IngressContext::webrtc(shared_link),
     );
@@ -321,10 +278,6 @@ async fn iroh_pair(
     (server, client, server_peer, client_peer)
 }
 
-/// The literal G5d receipt. The first carrier tests exercised the generic
-/// accept path through `MemoryTransport`; this one proves the same path
-/// against the iroh carrier's authenticated connection and carries
-/// application bytes only after admission.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn iroh_admits_the_authenticated_viewer_before_application_bytes() {
     const APPLICATION_BYTES: &[u8] = b"graphshell-session-open-may-start";
@@ -418,10 +371,6 @@ async fn iroh_admits_the_authenticated_viewer_before_application_bytes() {
     assert_eq!(principal.action, connect_action());
 }
 
-/// The same real carrier must preserve the cross-service boundary. The
-/// grant is valid and belongs to the authenticated peer, but Murm
-/// authority cannot open Graphshell and not one projection byte follows
-/// the denial.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn iroh_murm_grant_is_refused_before_projection_bytes() {
     let viewer = InMemoryProvider::from_seed([22; 32]);
@@ -471,7 +420,6 @@ async fn iroh_murm_grant_is_refused_before_projection_bytes() {
         .expect("refused stream close timeout")
         .expect("read refused stream");
         drop(stream);
-        // The CLI closes its endpoint explicitly so QUIC can finish the session.
         client
             .close()
             .await

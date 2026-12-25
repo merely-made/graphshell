@@ -1,18 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One relay as both an endpoint and a session gate.
-//!
-//! A server such as `WitServer` holds its endpoint and its gate apart, while a
-//! relay's sessions are both: the gate opens them and the endpoint serves
-//! them. [`SharedRelay`] is a handle to one [`Relay`], cloned into both places.
-//! Single-threaded on purpose, as a server and its channel are.
-
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chirograph::{
     CarrierFailure, CarrierNotice, EndpointDescriptor, IntentInvocation, IntentResult,
@@ -27,29 +13,33 @@ use crate::{
     ResumableProjectionSource,
 };
 
-/// A handle to one relay, for a server that wants an endpoint and a gate.
-pub struct SharedRelay<K: Connect>(Rc<RefCell<Relay<K>>>);
+pub struct SharedRelay<K: Connect>(Arc<Mutex<Relay<K>>>);
 
 impl<K: Connect> Clone for SharedRelay<K> {
     fn clone(&self) -> Self {
-        Self(Rc::clone(&self.0))
+        Self(Arc::clone(&self.0))
     }
 }
 
 impl<K: Connect> SharedRelay<K> {
     pub fn new(relay: Relay<K>) -> Self {
-        Self(Rc::new(RefCell::new(relay)))
+        Self(Arc::new(Mutex::new(relay)))
     }
 
-    /// The relay itself, for a caller that inspects or closes sessions.
-    pub fn relay(&self) -> &RefCell<Relay<K>> {
-        &self.0
+    pub fn relay(&self) -> MutexGuard<'_, Relay<K>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
 impl<K: Connect> ProjectionCatalog for SharedRelay<K> {
     fn describe(&self) -> EndpointDescriptor {
-        self.0.borrow().describe()
+        self.relay().describe()
+    }
+    fn mounts(&self) -> Vec<String> {
+        self.relay().mounts()
+    }
+    fn describe_mount(&self, mount: &str) -> Option<EndpointDescriptor> {
+        self.relay().describe_mount(mount)
     }
 }
 
@@ -59,7 +49,7 @@ impl<K: Connect> ProjectionSource for SharedRelay<K> {
         error.failure()
     }
     fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, RelayError> {
-        self.0.borrow_mut().snapshot(request)
+        self.relay().snapshot(request)
     }
 }
 
@@ -69,22 +59,22 @@ impl<K: Connect> PresentationSource for SharedRelay<K> {
         error.failure()
     }
     fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, RelayError> {
-        self.0.borrow_mut().resource(request)
+        self.relay().resource(request)
     }
     fn resource_chunk(
         &mut self,
         request: ResourceChunkRequest,
     ) -> Result<ResourceChunkResponse, RelayError> {
-        self.0.borrow_mut().resource_chunk(request)
+        self.relay().resource_chunk(request)
     }
     fn retained_pages(
         &mut self,
         request: RetainedPagesRequest,
     ) -> Result<Option<RetainedPagesResponse>, RelayError> {
-        self.0.borrow_mut().retained_pages(request)
+        self.relay().retained_pages(request)
     }
     fn query(&mut self, request: QueryRequest) -> Result<Option<QueryResponse>, RelayError> {
-        self.0.borrow_mut().query(request)
+        self.relay().query(request)
     }
 }
 
@@ -94,7 +84,7 @@ impl<K: Connect> ResumableProjectionSource for SharedRelay<K> {
         error.failure()
     }
     fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, RelayError> {
-        self.0.borrow_mut().resume(request)
+        self.relay().resume(request)
     }
 }
 
@@ -104,7 +94,7 @@ impl<K: Connect> IntentSink for SharedRelay<K> {
         error.failure()
     }
     fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, RelayError> {
-        self.0.borrow_mut().invoke(intent)
+        self.relay().invoke(intent)
     }
 }
 
@@ -114,22 +104,26 @@ impl<K: Connect> ProjectionNoticeSource for SharedRelay<K> {
         error.failure()
     }
     fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, RelayError> {
-        self.0.borrow_mut().poll_notice()
+        self.relay().poll_notice()
     }
-    fn wait_notice(
+    fn poll_notice_for(
         &mut self,
         session: &ProjectionSession,
     ) -> Result<Option<CarrierNotice>, RelayError> {
-        self.0.borrow_mut().wait_notice(session)
+        self.relay().poll_notice_for(session)
+    }
+    fn poll_wait(
+        &mut self,
+        session: &ProjectionSession,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<Option<CarrierNotice>, RelayError>> {
+        self.relay().poll_wait(session, cx)
+    }
+    fn end_wait(&mut self, session: &ProjectionSession) {
+        self.relay().end_wait(session);
     }
 }
 
-/// The relay as a WIT server's gate, behind the server's own door.
-///
-/// The door admits the host and mints the session's id, as any server's gate
-/// does; only then does the relay open a guest session under that id. Every
-/// recheck asks the door first and the guest's state second, and a closed
-/// session is closed on both sides (D13, D19).
 #[cfg(feature = "wit")]
 pub struct GatedRelay<K: Connect, G> {
     pub relay: SharedRelay<K>,
@@ -138,6 +132,8 @@ pub struct GatedRelay<K: Connect, G> {
 
 #[cfg(feature = "wit")]
 mod gate {
+    use std::task::Waker;
+
     use chirograph::{CarrierError, ProjectionSession, SessionOpen, SessionOpened, SessionStatus};
 
     use super::{Connect, GatedRelay, RelayError};
@@ -154,7 +150,6 @@ mod gate {
         }
     }
 
-    /// The earlier of two optional deadlines; `None` is unbounded.
     fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
         match (a, b) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -162,13 +157,6 @@ mod gate {
         }
     }
 
-    /// What the host is told about a relayed session: the guest's endpoint,
-    /// under both the door's terms and the guest's. Both answered the host's
-    /// one `SessionOpen`, and the relay passes frames through unchanged, so
-    /// the session speaks the older of the two versions: minor versions are
-    /// additive, and a guest one minor behind still mounts. Different majors
-    /// share no wire and are refused. The status is the door's unless the
-    /// door is live, then the guest's; the session ends at the earlier bound.
     fn joined(door: SessionOpened, guest: SessionOpened) -> Result<SessionOpened, String> {
         if door.version.major != guest.version.major {
             return Err(format!(
@@ -247,17 +235,19 @@ mod gate {
         assert_eq!(earlier(None, None), None);
     }
 
-    impl<K: Connect, G: SessionGate> SessionGate for GatedRelay<K, G> {
-        fn open(
+    impl<K: Connect, G: SessionGate> GatedRelay<K, G> {
+        fn relayed(
             &mut self,
+            (id, admitted): (ProjectionSession, SessionOpened),
+            mount: Option<&str>,
             open: SessionOpen,
         ) -> Result<(ProjectionSession, SessionOpened), Failure> {
-            let (id, admitted) = self.door.open(open.clone())?;
-            match self.relay.0.borrow_mut().open_as(id.clone(), open) {
+            let opened = self.relay.relay().open_as(id.clone(), mount, open);
+            match opened {
                 Ok(opened) => match joined(admitted, opened) {
                     Ok(opened) => Ok((id, opened)),
                     Err(message) => {
-                        self.relay.0.borrow_mut().close(&id);
+                        self.relay.relay().close(&id);
                         self.door.closed(&id);
                         Err(Failure::Refused(message))
                     },
@@ -268,14 +258,37 @@ mod gate {
                 },
             }
         }
+    }
+
+    impl<K: Connect, G: SessionGate> SessionGate for GatedRelay<K, G> {
+        fn open(
+            &mut self,
+            open: SessionOpen,
+        ) -> Result<(ProjectionSession, SessionOpened), Failure> {
+            let admitted = self.door.open(open.clone())?;
+            self.relayed(admitted, None, open)
+        }
+
+        fn open_mount(
+            &mut self,
+            mount: &str,
+            open: SessionOpen,
+        ) -> Result<(ProjectionSession, SessionOpened), Failure> {
+            let admitted = self.door.open_mount(mount, open.clone())?;
+            self.relayed(admitted, Some(mount), open)
+        }
 
         fn recheck(&mut self, session: &ProjectionSession) -> Result<(), Failure> {
             self.door.recheck(session)?;
-            self.relay.0.borrow().status(session).map_err(failure)
+            self.relay.relay().status(session).map_err(failure)
+        }
+
+        fn wake_on_lapse(&mut self, session: &ProjectionSession, waker: &Waker) -> bool {
+            self.door.wake_on_lapse(session, waker)
         }
 
         fn closed(&mut self, session: &ProjectionSession) {
-            self.relay.0.borrow_mut().close(session);
+            self.relay.relay().close(session);
             self.door.closed(session);
         }
     }

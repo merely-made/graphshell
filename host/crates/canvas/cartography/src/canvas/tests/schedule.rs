@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Schedules through the canvas (dynamics grammar plan, G3): "Stress, then
-//! Springs, remembering it" reproduces Stress's captured layout, by the
-//! anchored items' springs while Springs moves and exactly once it rests
-//! (F45); the same schedule capturing seeded is the control, Springs
-//! relaxing away from the capture; and a stage ends at its frame count or
-//! at its law's own stop.
-
 use super::*;
 use crate::canvas::physics_catalog::PhysicsLaw;
 use crate::canvas::schedule::{PhysicsStage, StageStop};
@@ -19,7 +6,6 @@ use seiche::Role;
 
 const N: usize = 40;
 
-/// A random recursive tree of forty plus ten chords, seeded on a spiral.
 fn tree_canvas() -> (Canvas, Vec<NodeKey>) {
     let mut state: u64 = 0x5c4ed;
     let mut below = |n: usize| {
@@ -62,9 +48,6 @@ fn tree_canvas() -> (Canvas, Vec<NodeKey>) {
     (canvas, keys)
 }
 
-/// What the run left: the capture, the layout when the last stage ended (at
-/// its rest, before any glide home), the layout once anchored items are
-/// home, and the frames it took.
 struct Run {
     captured: Vec<(NodeKey, PortablePoint)>,
     at_rest: Vec<(NodeKey, PortablePoint)>,
@@ -105,7 +88,6 @@ fn remembering(capture: Role) -> Run {
     }
 }
 
-/// RMS and largest distance of `layout` from `reference`, item by item.
 fn off(layout: &[(NodeKey, PortablePoint)], reference: &[(NodeKey, PortablePoint)]) -> (f32, f32) {
     let at: HashMap<NodeKey, PortablePoint> = reference.iter().copied().collect();
     let d: Vec<f32> = layout
@@ -119,11 +101,6 @@ fn off(layout: &[(NodeKey, PortablePoint)], reference: &[(NodeKey, PortablePoint
     (rms, d.iter().copied().fold(0.0, f32::max))
 }
 
-/// G3's done-condition: the sequenced blend reproduces the captured anchor
-/// layout. Taken anchored, Springs ends within the stated tolerance of
-/// Stress's capture by the springs alone (RMS under a quarter of a rest
-/// length, 42.5), and exactly at it once the anchored items come home
-/// (F45). Taken seeded, the default role, Springs relaxes away from it.
 #[test]
 fn stress_then_springs_remembering_it_reproduces_the_capture() {
     let anchored = remembering(Role::Anchored);
@@ -151,8 +128,6 @@ fn stress_then_springs_remembering_it_reproduces_the_capture() {
     );
 }
 
-/// A stage ends at its frame count; a law-done stage ends at a law's own
-/// stop, and, for a law with no stop of its own, at rest.
 #[test]
 fn stages_end_at_their_frames_and_at_their_laws_stop() {
     let (mut canvas, _) = tree_canvas();
@@ -178,7 +153,6 @@ fn stages_end_at_their_frames_and_at_their_laws_stop() {
         "Stress has no stop of its own: it ends at rest"
     );
     assert!(canvas.settle_count() > settles);
-    // A pick replaces a schedule under way.
     canvas.pick_schedule(vec![PhysicsStage::law(PhysicsLaw::Stress, StageStop::Rest)]);
     canvas.pick_law(PhysicsLaw::Springs).unwrap();
     assert!(canvas.physics_schedule_stage().is_none());

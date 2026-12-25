@@ -164,6 +164,23 @@ An active resident or another owner's unit is preserved; a stopped unit's
 stale app socket is removed only after checking its type, owner, inode and
 absence of a listener.
 
+On Windows, `install-windows.ps1` takes prebuilt Djinn and native relay
+binaries, with `djinn-custodian.exe` beside Djinn or named by
+`-CustodianBinary`:
+
+```powershell
+pwsh ports/mere-resident/install-windows.ps1 -DjinnBinary C:\path\to\djinn.exe -NativeHostBinary C:\path\to\graphshell_native_host.exe
+```
+
+It stops the installed Djinn and its custodian, puts the new files in place and
+registers the `djinn-resident` logon task at normal priority (`-Priority`; the
+custodian inherits it). It then starts Djinn, waits for `--resident-status` to
+answer, ends Djinn once and waits for the launcher to bring it back. Stopping
+the custodian locks the vault, so answer the passphrase box within
+`-StartTimeoutSeconds` (300 by default). `-DjinnArguments` adds launcher
+arguments such as `--prefer-passphrase`. A native relay or Mere window that is
+open keeps its old file until it closes.
+
 ### Updating an installed resident
 
 `djinn --version` prints the binary's version, the commit it was built from
@@ -512,7 +529,7 @@ change:
 {
   "applications": [{
     "app": "knot-editor",
-    "routes": [{ "exact": "custody" }, { "prefix": "mere/" }, { "exact": "published-site-v1" }],
+    "routes": [{ "exact": "custody" }, { "exact": "reservoir" }, { "prefix": "mere/" }, { "exact": "published-site-v1" }],
     "custody": {
       "operations": ["status", "roster", "watch_lock", "release_epoch_keys"],
       "epoch": [{ "prefix": "mere.knot." }]
@@ -521,12 +538,40 @@ change:
 }
 ```
 
+When an application that already holds a grant declares a route the grant does
+not cover, the owner is asked once per run whether to add it. A yes adds only
+the declared routes and keeps the rest of the grant. A no changes nothing.
+
 A declared provider still needs its `projection_providers` permission, and
 offers only routes its declaration names. Other applications keep their label
 grants (`CUSTODY_APPS`, the resident's first-party route grants and the label
 release policy) until they declare. Retained-content payload scopes are still
 chosen by label. Declarations, like labels, are statements within the same-user
 transport boundary, not executable authentication.
+
+## Approving an application's validator
+
+An application that keeps records in a domain ships a validator: a wasm
+component, and a pack signed by its author. Djinn checks every write to the
+domain with it, on this device and on arrival from another. Whoever installs
+the application approves it, once per persona and again for each new version:
+
+    djinn --approve-domain music.pack --pack-address <hash> \
+      --domain-component music.wasm --domain-owner woodshed
+
+Then restart Djinn. The first approval binds the domain to that author's key,
+and another author's pack is refused unless `--new-domain-author` is given.
+`--approved-domains` lists what is approved, and `--revoke-domain <domain>`
+withdraws it.
+
+A validator that claims causal history lets its domain sync between paired
+devices. Until personal sync is set up and this device can write to the
+encrypted group, Djinn keeps such a domain on this device only. When sync
+becomes available, Djinn copies those sessions into the synced store the next
+time it opens the domain, and leaves the first store on disk.
+
+The author signs with `cargo run -p mere-resident --example sign_domain_pack`.
+It reads the key from a file and prints the pack's address.
 
 ## Application identity
 
@@ -558,6 +603,125 @@ stays live until the child exits.
   }]
 }
 ```
+
+## Holding other people's release logs
+
+The resident can keep copies of signed release logs and serve them while their
+publisher is away. It holds only the logs listed in the profile's owner
+settings, and loads the list on restart:
+
+```json
+{
+  "holder": {
+    "max_logs": 64,
+    "refresh_minutes": 60,
+    "peer_tickets": [],
+    "logs": [{
+      "log": "<64 hex digits: the log's public key>",
+      "hints": ["noise+tcp://203.0.113.7:7000/<peer key>"],
+      "max_editions": 256,
+      "max_content_bytes": 67108864,
+      "hold_until_ms": null
+    }]
+  }
+}
+```
+
+`hold_until_ms` is Unix milliseconds; absent or null means until the entry is
+removed. A log that is no longer listed is deleted at the next start. The holder
+has a network key and a ticket of its own, written to the log when it opens, and
+its copies live in `release-holder/<persona>/` under the data root. Without a
+`holder` entry the lane stays off.
+
+It keeps the pages the newest editions name too, up to `max_content_bytes` for
+each log; older pages go first, and 0 keeps none.
+
+To put some of those logs on the web, add:
+
+```json
+{
+  "holder": {
+    "relay_only": true,
+    "web": {
+      "listener": { "version": 1, "listen": "127.0.0.1:8970", "public": false },
+      "logs": ["<64 hex digits>"],
+      "front": null
+    }
+  }
+}
+```
+
+`relay_only` is required, and needs a relay in `coop_relay_urls`: the holder
+then opens no direct connection, so it never learns a publisher's address and
+the publisher never learns the holder's. A hint or ticket that gives a direct address
+is refused. The publisher must be relay-only as well, or its device can still
+tell the holder its address through the relay. The relay sees both. See
+[`release-gateway`](../../crates/system/release-gateway/README.md) for what is
+served and who sees what.
+
+In a build with the `tor` feature, `"onion": true` beside `logs` also serves
+them as a Tor onion service, and `listener` can then be left out. The address is
+written to the log when the holder opens and stays the same across restarts; its
+key is in `release-holder/<persona>/tor/`, readable by whoever can read that
+folder. The first start takes a minute or so before Tor can reach it.
+
+## Releasing the published site
+
+With a `releases` entry, every site the resident publishes also becomes a signed
+release, sent to the holders you name:
+
+```json
+{
+  "releases": { "holders": ["<a holder's ticket>"], "relay_only": true }
+}
+```
+
+The log's key is made and kept by the vault and links to no persona. The first
+release makes it; the site's status card then shows the log, which each holder
+has to list before it will take anything. The card says `replication pending`
+until every holder has confirmed it keeps both the release and its pages. The
+resident keeps trying, from every 15 seconds up to every hour, and asks again
+after a restart. With the vault locked the site still opens, and its release
+waits.
+
+`relay_only` is on by default and needs a relay in `coop_relay_urls`; holders
+then never learn this device's address. Stopping or removing the site does not
+withdraw a release that holders already have.
+
+## Reading Micron pages in the browser
+
+With the IP address and port of a Reticulum TCP interface in
+`reticulum_address`, the extension can read NomadNet pages through Djinn, such as
+`<32 hexadecimal characters>:/page/index.mu`. There is no default, and without one
+these pages are refused. Djinn makes a new Reticulum identity for each read. It
+reads the setting when it starts.
+
+```json
+{ "reticulum_address": "127.0.0.1:4242" }
+```
+
+## Reading Gemini pages for friends
+
+A friend whose browser has no Djinn can read Gemini pages through this one. In
+the Mere window, open **Reading for friends**, turn it on, and answer the
+request file the friend sends with a permission file. It is a Dramatis
+certificate for one action, `fetch` on `/gemini`, held by that browser's key and
+good on this computer until its end date. Withdrawing it there stops the next
+read. This computer sees which pages are read, and the sites see its address.
+
+Browsers reach Djinn only through a relay, so at least one is needed in
+`coop_relay_urls`. This lane opens no direct connection. The limits are the
+owner's, and these are the defaults:
+
+```json
+{
+  "coop_relay_urls": ["https://relay.example/"],
+  "friend_reading": { "pages_per_minute": 30, "at_once": 4, "days": 30 }
+}
+```
+
+`pages_per_minute` is for each friend. `at_once` is for all of them together, at
+most 6, which leaves places free for the owner's own reads.
 
 ## App-owned projections
 

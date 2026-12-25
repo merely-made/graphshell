@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The canvas test suite, split by subject into `src/tests/` so no single file
-//! carries the whole surface (the workspace keeps files under 600 LOC). This
-//! root holds only what the subject modules share: the imports they glob
-//! through `use super::*`, and the one cross-cutting fixture below.
-
 use super::build::hyperlink;
 use super::*;
 use crate::canvas::edge_cells::selector_for_relation_kind;
@@ -16,7 +5,6 @@ use kernel::geometry::PortablePoint;
 use kernel::graph::Graph;
 use kernel::graph::fixtures::GraphFixtures;
 use layout_dom_api::{LayoutDom, LocalName, Namespace};
-use mere::model::RelationSelector;
 use std::collections::HashMap;
 pub(crate) use through_view::ThroughView;
 
@@ -33,6 +21,7 @@ mod density_admits;
 mod density_probe;
 mod density_wander;
 mod dynamics_spec;
+pub(crate) mod edits;
 mod face_on_body;
 mod fold_and_source_time;
 mod framing;
@@ -54,6 +43,7 @@ mod mosaic;
 mod node_face;
 mod node_minting;
 mod node_state;
+mod outline;
 mod permitted_actions;
 mod physics_catalog;
 mod physics_form;
@@ -66,6 +56,7 @@ mod relations;
 mod restore_and_queries;
 mod retained_layout;
 mod rings;
+mod scale;
 mod schedule;
 mod scope_and_cartography;
 mod score_and_physics;

@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A mod on a live page (mod projects MP5b; D15, D22 to D24).
-//!
-//! The mod runs on a copy of the page: `inner_html` of the page's document,
-//! re-parsed into a fresh `ScriptedDom`. A parallel walk maps each copy node to
-//! its page node (the arenas differ, so no id is shared), and an attach is
-//! refused, naming why, when the two shapes differ. Each applied turn is
-//! translated against that map into identity-targeted host mutations and
-//! applied to the page through a [`PageSurface`]; the map is rebuilt by the same
-//! walk afterwards, which also proves the replay landed. A turn is refused when
-//! the page's DOM mutation count moved by anything but this mod's own replays.
-
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -25,23 +8,15 @@ use layout_dom_api::{LayoutDom, NodeKind};
 use crate::mere::script::document::{AppendArgs, InsertArgs, Mutation, SetTextArgs};
 use crate::mod_loader::InstallRecord;
 use crate::{
-    ApplyBatch, DocumentScript, Grant, NetFetcher, Quota, ReloadError, TurnOutcome, mod_loader,
+    ApplyBatch, DocumentScript, Grant, NetFetcher, Quota, ReloadError, TurnError, TurnOutcome,
+    mod_loader,
 };
 
-/// The page a mod is attached to, as the embedder lends it: a read of its DOM
-/// and the engine's own mutation path.
 pub trait PageSurface {
-    /// The page's live DOM.
     fn dom(&self) -> &ScriptedDom;
-    /// Apply identity-targeted mutations through the engine's restyle path.
-    ///
-    /// # Errors
-    ///
-    /// Why the engine refused the batch.
     fn apply(&mut self, mutations: &[HostMutation]) -> Result<HostMutationReport, String>;
 }
 
-/// Every DOM change the page has recorded, drained or not (base plus pending).
 #[must_use]
 pub fn page_mutation_count(dom: &ScriptedDom) -> u64 {
     let (base, pending) = dom.pending_mutations();
@@ -57,21 +32,12 @@ fn label(dom: &ScriptedDom, node: NodeId) -> String {
     }
 }
 
-/// The copy-to-page node map and the page's mutation count it was made at.
 pub struct PageLink {
-    /// Copy node identity to page node identity.
     map: HashMap<u64, u64>,
-    /// The page's mutation count after the copy or the last replay.
     page_count: u64,
 }
 
 impl PageLink {
-    /// Copy `page` and map the copy to it.
-    ///
-    /// # Errors
-    ///
-    /// Why the copy does not match the page: the first node where kind, tag,
-    /// text or child count differs.
     pub fn copy(page: &ScriptedDom) -> Result<(ScriptedDom, Self), String> {
         let html = page.inner_html(page.document());
         let copy = ScriptedDom::from_serialized_document(&html);
@@ -83,7 +49,6 @@ impl PageLink {
         Ok((copy, link))
     }
 
-    /// Rebuild the map by a parallel walk of `copy` and `page`.
     fn resync(&mut self, copy: &ScriptedDom, page: &ScriptedDom) -> Result<(), String> {
         let mut map = HashMap::new();
         walk(copy, copy.document(), page, page.document(), "document", &mut map)?;
@@ -91,12 +56,10 @@ impl PageLink {
         Ok(())
     }
 
-    /// The page node a copy node stands for.
     fn page_node(&self, copy_node: u64) -> Option<u64> {
         self.map.get(&copy_node).copied()
     }
 
-    /// Whether the page's DOM changed other than by this mod's replays.
     #[must_use]
     pub fn moved(&self, page: &ScriptedDom) -> bool {
         page_mutation_count(page) != self.page_count
@@ -139,8 +102,6 @@ fn walk(
     Ok(())
 }
 
-/// Translate a batch, against the copy as it stands before the batch, into
-/// identity-targeted mutations on the page.
 fn to_host_mutations(
     link: &PageLink,
     copy: &ScriptedDom,
@@ -154,7 +115,7 @@ fn to_host_mutations(
     for change in &batch.changes {
         out.push(match change {
             Mutation::SetText(SetTextArgs { node, text }) => {
-                let page_node = target(*node)?; // unmapped ids refuse before the copy is asked
+                let page_node = target(*node)?;
                 if !matches!(
                     copy.kind(NodeId::from_raw(*node)),
                     NodeKind::Text | NodeKind::Comment
@@ -193,18 +154,14 @@ fn new_node(kind: &str, text: &str) -> HostNewNode {
     }
 }
 
-/// A [`DocumentScript`] attached to a copy of a live page, replaying its turns.
+pub struct PageTurn(Result<ApplyBatch, TurnError>);
+
 pub struct PageScript {
     script: DocumentScript,
     link: PageLink,
 }
 
 impl PageScript {
-    /// Copy `page` and attach `component_path` to the copy.
-    ///
-    /// # Errors
-    ///
-    /// Why the page could not be copied, or as [`DocumentScript::attach`].
     pub fn attach(
         component_path: &Path,
         page: &ScriptedDom,
@@ -219,13 +176,6 @@ impl PageScript {
         Ok(Self { script, link })
     }
 
-    /// [`attach`](Self::attach) against an install record: the component must hash
-    /// to the build the record names, as [`DocumentScript::attach_pinned`] requires
-    /// (mod projects D4).
-    ///
-    /// # Errors
-    ///
-    /// As `attach`, and a refusal when the file does not match the record.
     pub fn attach_pinned(
         component_path: &Path,
         record: &InstallRecord,
@@ -249,13 +199,6 @@ impl PageScript {
         Ok(Self { script, link })
     }
 
-    /// Deliver one event. The guest's batch goes to the page first, through
-    /// `page`, and to the copy once the page took all of it. `Err` means the
-    /// guest trapped (detach it, D20); the page and the copy are unchanged.
-    ///
-    /// # Errors
-    ///
-    /// A guest trap.
     pub fn deliver_event(
         &mut self,
         page: &mut dyn PageSurface,
@@ -265,77 +208,76 @@ impl PageScript {
         if self.link.moved(page.dom()) {
             return Ok(TurnOutcome::PageMoved);
         }
-        let batch = match self.script.call_event(kind, payload)? {
+        let turn = self.run_turn(kind, payload)?;
+        Ok(self.replay(turn, page))
+    }
+
+    pub fn run_turn(&mut self, kind: &str, payload: &str) -> wasmtime::Result<PageTurn> {
+        self.script.call_event(kind, payload).map(PageTurn)
+    }
+
+    pub fn replay(&mut self, turn: PageTurn, page: &mut dyn PageSurface) -> TurnOutcome {
+        let batch = match turn.0 {
             Ok(batch) => batch,
-            Err(e) => return Ok(DocumentScript::turn_error(e)),
+            Err(e) => return DocumentScript::turn_error(e),
         };
+        if self.link.moved(page.dom()) {
+            return TurnOutcome::PageMoved;
+        }
         if batch.expected_revision != self.script.revision() {
-            return Ok(TurnOutcome::Conflict(self.script.revision()));
+            return TurnOutcome::Conflict(self.script.revision());
         }
         let mutations = match to_host_mutations(&self.link, self.script.dom(), &batch) {
             Ok(m) => m,
-            Err(why) => return Ok(TurnOutcome::Refused(why)),
+            Err(why) => return TurnOutcome::Refused(why),
         };
         if mutations.is_empty() {
-            return Ok(self.script.commit_batch(batch));
+            return self.script.commit_batch(batch);
         }
-        // Every target is in the map, so each is live on the copy: the page goes
-        // first and the copy follows only once the page took the whole batch.
         match page.apply(&mutations) {
             Ok(report) if report.missed == 0 && report.applied == mutations.len() => {},
             Ok(report) => {
-                return Ok(TurnOutcome::Refused(format!(
+                return TurnOutcome::Refused(format!(
                     "the page took {} of {} changes; detach the mod",
                     report.applied,
                     mutations.len()
-                )));
+                ));
             },
             Err(why) => {
-                return Ok(TurnOutcome::Refused(format!("the page refused the turn: {why}")));
+                return TurnOutcome::Refused(format!("the page refused the turn: {why}"));
             },
         }
         self.link.page_count = page_mutation_count(page.dom());
         let landed = match self.script.commit_batch(batch) {
             TurnOutcome::Applied(rev) => rev,
-            other => return Ok(other),
+            other => return other,
         };
         if let Err(why) = self.link.resync(self.script.dom(), page.dom()) {
-            return Ok(TurnOutcome::Refused(format!(
-                "the copy and the page diverged: {why}"
-            )));
+            return TurnOutcome::Refused(format!("the copy and the page diverged: {why}"));
         }
-        Ok(TurnOutcome::Applied(landed))
+        TurnOutcome::Applied(landed)
     }
 
-    /// The copy the mod sees.
     #[must_use]
     pub fn dom(&self) -> &ScriptedDom {
         self.script.dom()
     }
 
-    /// The copy's revision.
     #[must_use]
     pub fn revision(&self) -> u64 {
         self.script.revision()
     }
 
-    /// What the guest has logged.
     #[must_use]
     pub fn guest_logs(&self) -> &[String] {
         self.script.guest_logs()
     }
 
-    /// Whether the page changed other than by this mod since its last replay.
     #[must_use]
     pub fn page_moved(&self, page: &ScriptedDom) -> bool {
         self.link.moved(page)
     }
 
-    /// Swap in an edited component over the same copy; see [`DocumentScript::reload`].
-    ///
-    /// # Errors
-    ///
-    /// As [`DocumentScript::reload`].
     pub fn reload(
         &mut self,
         component_path: &Path,
@@ -349,12 +291,6 @@ impl PageScript {
             .reload(component_path, grant, quota, fetcher, net_origins, record)
     }
 
-    /// Run `deactivate` and drop the copy. The page keeps what the last applied
-    /// turn made it (D14).
-    ///
-    /// # Errors
-    ///
-    /// A trap in `deactivate`; the page is unaffected either way.
     pub fn detach(self) -> wasmtime::Result<()> {
         self.script.detach().map(|_| ())
     }

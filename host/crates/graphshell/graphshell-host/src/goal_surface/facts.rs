@@ -1,21 +1,9 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What the goal surface reads off the graph, copied out in one synchronous
-//! pass: object titles and addresses, the links between them, and the tag
-//! concepts with who holds them. A browser task owns these across a store
-//! read, where it cannot hold the graph.
-
 use kernel::graph::Graph;
 use mere::model::resource::TAGGED_WITH_IRI;
 use periplus::Labeled;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-/// An outgoing link between two shown resources, ready to rank candidates by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkRow {
     pub from: Uuid,
@@ -25,7 +13,6 @@ pub struct LinkRow {
     pub to_title: Option<String>,
 }
 
-/// A tag concept the graph holds: its declared owner, its IRI and its label.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ConceptFact {
     pub owner: String,
@@ -38,7 +25,6 @@ pub struct GraphFacts {
     records: BTreeMap<Uuid, (String, Option<String>)>,
     links: Vec<LinkRow>,
     concepts: BTreeSet<ConceptFact>,
-    /// (resource, concept IRI) pairs some asserter holds.
     tagged: BTreeSet<(Uuid, String)>,
 }
 
@@ -61,10 +47,7 @@ impl GraphFacts {
     }
 
     fn read_links(&mut self, graph: &Graph) {
-        // Projected relations are surface edges plus resource-level assertions
-        // lifted to the surfaces showing their endpoints.
         for (relation, row) in graph.projected_relations() {
-            // Semantic relations and traversal.
             if !row.kind.is_traversal()
                 && row.kind.family() != mere::profile::core::ids::FAMILY_SEMANTIC
             {
@@ -80,8 +63,6 @@ impl GraphFacts {
             if to == from {
                 continue;
             }
-            // A held semantic statement of the row's predicate (an open row:
-            // of any open predicate), by its label, else by `unlabelled`.
             let edge_label = graph.get_relation(relation).and_then(|payload| {
                 payload
                     .payload()
@@ -138,7 +119,6 @@ impl GraphFacts {
         self.records.get(resource)?.1.clone()
     }
 
-    /// Every shown resource's address and title.
     pub fn records(&self) -> impl Iterator<Item = (&Uuid, &(String, Option<String>))> {
         self.records.iter()
     }
@@ -151,7 +131,6 @@ impl GraphFacts {
         &self.concepts
     }
 
-    /// Whether any asserter holds `concept` on `resource`.
     pub fn is_tagged(&self, resource: &Uuid, concept: &str) -> bool {
         self.tagged.contains(&(*resource, concept.to_owned()))
     }
@@ -160,7 +139,6 @@ impl GraphFacts {
         &self.tagged
     }
 
-    /// The concept with this IRI and owner, if the graph holds it.
     pub fn concept(&self, owner: &str, iri: &str) -> Option<&ConceptFact> {
         self.concepts
             .iter()
@@ -168,9 +146,6 @@ impl GraphFacts {
     }
 }
 
-/// The text an unlabelled statement shows: a core predicate's local name run
-/// together (`sameentityas`), the old text the pack's labels do not give
-/// (D29), and an open predicate's IRI.
 fn unlabelled(predicate: &str) -> String {
     match mere::profile::core::terms().entry(predicate) {
         Some(entry) => entry

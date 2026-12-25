@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The walls around the installed resident (harness plan ruling 8): what it
-//! is, which standard endpoints exist, and canary timestamps under the real
-//! roots, captured before a run and compared after it.
-//!
-//! The installed resident is found by executable path among candidate
-//! locations, never by name, and its pipes are enumerated, never opened.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -19,19 +6,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::sys;
 
-/// Overrides the installed-resident candidates, separated like `PATH`.
 pub const INSTALLED_ENV: &str = "DJINN_TESTKIT_INSTALLED";
 
-/// One running process at an installed location.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledProcess {
     pub path: String,
     pub pid: u32,
-    /// Platform creation time; equality is what matters.
     pub started: u64,
 }
 
-/// One canary: a directory's or file's modification time and size.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Canary {
     pub path: String,
@@ -40,7 +23,6 @@ pub struct Canary {
     pub len: Option<u64>,
 }
 
-/// A real root to watch: directories to `depth`, and files too when `files`.
 #[derive(Clone, Debug)]
 pub struct CanaryRoot {
     pub path: PathBuf,
@@ -48,36 +30,27 @@ pub struct CanaryRoot {
     pub files: bool,
 }
 
-/// What the walls are made of on this machine.
 #[derive(Clone, Debug)]
 pub struct WallSpec {
     pub installed: Vec<PathBuf>,
-    /// The endpoints only the installed resident may hold.
     pub standard_endpoints: Vec<String>,
     pub canaries: Vec<CanaryRoot>,
 }
 
-/// The walls as observed at one moment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Walls {
     pub installed_candidates: Vec<String>,
     pub installed: Vec<InstalledProcess>,
-    /// Each standard endpoint and whether it exists.
     pub standard_endpoints: BTreeMap<String, bool>,
     pub canaries: Vec<Canary>,
-    /// The session bus the harness was started under (recorded, never given
-    /// to a child it did not start).
     pub session_bus: Option<String>,
 }
 
-/// The real user roots, read from this (unredirected) process.
 #[derive(Clone, Debug)]
 pub struct RealRoots {
-    /// djinn's application directory (`Graphshell` / `graphshell`).
     pub app_dir: PathBuf,
     pub vault_dir: PathBuf,
     pub shared_root: PathBuf,
-    /// Where an installer would place the resident's binaries.
     pub local_data: PathBuf,
 }
 
@@ -109,7 +82,6 @@ impl RealRoots {
     }
 }
 
-/// The standard endpoints a test resident must never bind or reach.
 pub fn standard_endpoints() -> Vec<String> {
     #[cfg(windows)]
     {
@@ -142,8 +114,6 @@ pub fn standard_endpoints() -> Vec<String> {
 }
 
 impl WallSpec {
-    /// This machine's walls: the installers' default locations (or
-    /// [`INSTALLED_ENV`]), the standard endpoints, and the real roots.
     pub fn from_environment() -> Self {
         let roots = RealRoots::from_environment();
         let installed = match std::env::var_os(INSTALLED_ENV) {
@@ -191,26 +161,21 @@ impl WallSpec {
 #[cfg(windows)]
 fn default_installed(roots: &RealRoots) -> Vec<PathBuf> {
     vec![
-        // The legacy installer, still the installed resident on the laptop.
         roots
             .local_data
             .join(r"Graphshell\bin\graphshell-device-host.exe"),
-        // `install-windows.ps1`'s default `-InstallRoot`.
         roots.local_data.join(r"Djinn\bin\djinn.exe"),
     ]
 }
 
 #[cfg(not(windows))]
 fn default_installed(_: &RealRoots) -> Vec<PathBuf> {
-    // No Unix installer exists yet; H5 names the remote one.
     Vec::new()
 }
 
 fn default_canaries(roots: &RealRoots) -> Vec<CanaryRoot> {
     let root = |path: PathBuf, depth, files| CanaryRoot { path, depth, files };
     vec![
-        // Directory times change when an entry appears or goes, not when the
-        // installed resident appends to its own log or store.
         root(roots.app_dir.clone(), 3, false),
         root(roots.app_dir.join("settings"), 1, true),
         root(roots.vault_dir.clone(), 2, true),
@@ -229,8 +194,6 @@ fn same_path(a: &Path, b: &Path) -> bool {
     return a == b;
 }
 
-/// Whether `path` lies under `root`, component-wise (case-insensitive on
-/// Windows).
 pub fn is_under(path: &Path, root: &Path) -> bool {
     let normalize = |p: &Path| -> Vec<String> {
         p.components()
@@ -276,7 +239,6 @@ fn endpoints_present(endpoints: &[String]) -> BTreeMap<String, bool> {
         .collect()
 }
 
-/// Whether a pipe (Windows) or socket path (Unix) exists, without opening it.
 pub fn endpoint_exists(endpoint: &str) -> bool {
     endpoints_present(&[endpoint.to_string()])
         .into_values()
@@ -284,7 +246,6 @@ pub fn endpoint_exists(endpoint: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Every pipe whose name contains `token` (Windows); empty elsewhere.
 pub fn pipes_containing(token: &str) -> Vec<String> {
     let token = token.to_ascii_lowercase();
     sys::pipe_names()
@@ -338,7 +299,6 @@ fn walk(dir: &Path, depth: usize, files: bool, found: &mut Vec<Canary>) {
 }
 
 impl Walls {
-    /// What changed between `self` (before) and `after`, in words.
     pub fn differences(&self, after: &Walls) -> Vec<String> {
         let mut changed = Vec::new();
         if self.installed != after.installed {

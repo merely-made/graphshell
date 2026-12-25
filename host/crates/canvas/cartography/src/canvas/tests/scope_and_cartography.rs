@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The scope lens (a curated canvas of a subset) and the cartography sidecar
-//! that captures live geometry and seeds it back.
-
 use super::*;
 
 #[test]
@@ -16,7 +7,6 @@ fn isolating_a_selection_keeps_a_resource_neighbour_and_degree_counts_it() {
         .map(|name| canvas.open_member_as_new_node(None, &format!("https://{name}.test")));
     let [hub_key, cited_key, apart_key] =
         [hub, cited, apart].map(|id| canvas.graph().get_node_by_id(id).unwrap().0);
-    // A Cites lives on the Resource stratum, where the Surface reader sees nothing.
     assert!(canvas.assert_relation_between_members(
         hub,
         cited,
@@ -53,14 +43,12 @@ fn isolate_selection_scopes_the_canvas() {
     let mut canvas = Canvas::with_graph(graph);
     assert!(!canvas.is_scoped(), "the whole graph shows by default");
 
-    // No selection: isolate is a no-op.
     canvas.isolate_selection();
     assert!(
         !canvas.is_scoped(),
         "isolating with no selection does nothing"
     );
 
-    // With a selection, isolate scopes the canvas to (at least) the selected node.
     canvas.selected.insert(a);
     canvas.isolate_selection();
     assert!(
@@ -131,8 +119,6 @@ fn cartography_geometry_captures_live_positions() {
 
 #[test]
 fn cartography_sizing_round_trips_through_the_sidecar() {
-    // A sized graph re-opens sized: the override + the scene flag survive an export and a
-    // re-apply onto a fresh canvas over the same node id (a reload). (Node-rep — persistence.)
     let a_id = uuid::Uuid::from_u128(0xa);
     let mut g = Graph::new();
     g.add_node_with_id(
@@ -161,8 +147,6 @@ fn cartography_sizing_round_trips_through_the_sidecar() {
         "the export carries the metric"
     );
 
-    // Re-apply onto a fresh canvas whose graph carries the same node id (the reload). The metric
-    // restore runs first, so the sizing restore recomputes with it.
     let mut g2 = Graph::new();
     g2.add_node_with_id(
         a_id,
@@ -258,7 +242,6 @@ fn an_empty_exact_scope_shows_nothing_and_only_clear_scope_shows_all() {
     assert!(canvas.is_scoped());
     assert_eq!(visible(&canvas), 0, "an empty roster is not Show all");
     assert_eq!(canvas.scope_members(), Some(vec![]));
-    // The helper that clears on empty must not be the way in.
     canvas.scope_to_members([]);
     assert!(
         !canvas.is_scoped(),
@@ -282,11 +265,9 @@ fn an_exact_roster_survives_a_graph_swap_and_appears_when_demanded() {
         "the unresolved member is skipped, not lost"
     );
     assert_eq!(canvas.scope_members().unwrap().len(), 2);
-    // The source is replaced by one holding neither node: the scope stays and is empty.
     canvas.set_graph(Graph::new());
     assert!(canvas.is_scoped());
     assert_eq!(visible(&canvas), 0);
-    // The missing member becomes resident under a new graph and is shown.
     let mut next = Graph::new();
     let key = next.add_node(
         "https://m.example".to_string(),

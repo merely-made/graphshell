@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Actual admitted IPC with a wallet epoch. No keys cross the custody wire.
 use castellan::authority::PersonaeHost;
 use castellan::custody::{
     IdentityStorage, IdentityVault, Profile, SealedProfileStorage,
@@ -115,8 +109,6 @@ async fn private_payloads_use_bound_custody_and_survive_epoch_rotation() {
         panic!("sealed response expected")
     };
     assert_ne!(bytes.0, clear);
-    // Both product hosts retain private sources through custody. They use
-    // distinct authenticated app scopes even under the same wallet/profile.
     let mut graphshell = CustodyClient::open_declared_at(&endpoint, AppId::new("graphshell"), payload_declaration())
         .await
         .unwrap();
@@ -175,8 +167,6 @@ async fn private_payloads_use_bound_custody_and_survive_epoch_rotation() {
             .is_err(),
         "retained-content ciphertext is bound to its app/profile lane"
     );
-    // Compatibility input uses the pre-existing Turnstone AAD and the actual
-    // wallet cipher independently of the broker's current scope selection.
     let legacy_scope = serde_json::to_vec(&(
         "turnstone.retained-clips/custody-v1",
         "family",
@@ -211,7 +201,6 @@ async fn private_payloads_use_bound_custody_and_survive_epoch_rotation() {
     assert!(
         matches!(client.call(CustodyCall::Payload(read.clone())).await.unwrap(), CustodyAnswer::Payload { result: PayloadResult::Clear { bytes } } if bytes.0 == clear)
     );
-    // Declaring the operation does not give an application a seal scope.
     let mut other = CustodyClient::open_declared_at(&endpoint, AppId::new("fixture-app"), payload_declaration())
         .await
         .unwrap();
@@ -260,7 +249,6 @@ async fn private_payloads_use_bound_custody_and_survive_epoch_rotation() {
     ] {
         assert!(client.call(CustodyCall::Payload(bad)).await.is_err());
     }
-    // Reconnect through the actual synchronous identity adapter on its actor.
     let identity_endpoint = endpoint.clone();
     let reader = tokio::task::spawn_blocking(move || {
         CustodyIdentity::connect_declared_at_timeout(&identity_endpoint, "turnstone", turnstone_declaration(), Duration::from_secs(10)).unwrap()
@@ -304,8 +292,6 @@ async fn private_payloads_use_bound_custody_and_survive_epoch_rotation() {
     .unwrap();
     assert_ne!(new_marker.epoch, sealed_epoch);
     host.lock_vault().unwrap();
-    // A fresh custody connection must not need projection admission or door
-    // keys after the vault locks. It may read status, but cannot release data.
     let mut locked_client = CustodyClient::open_declared_at(&endpoint, AppId::new("turnstone"), turnstone_declaration())
         .await
         .expect("custody remains reachable while locked");
@@ -327,11 +313,9 @@ async fn private_payloads_use_bound_custody_and_survive_epoch_rotation() {
     server.abort();
 }
 
-/// The retained fixture wallet's padlock passphrase: public, synthetic, test-only.
 #[cfg(unix)]
 const RETAINED_WALLET_TEST_PASSPHRASE: &str = "public synthetic retained wallet padlock (test only)";
 
-/// Explicit process fixture only. The caller owns this marked disposable root.
 #[cfg(unix)]
 #[test]
 #[ignore]
@@ -378,8 +362,6 @@ fn retained_custody_receipt_host() {
     }, create).unwrap();
     let owner = PersonaChainRoot(Ed25519Keypair::from_seed([0x51; 32]).public_key().to_bytes());
     let persona = owner.persona_id();
-    // Each run is its own process, so the wallet's root sits under a
-    // passphrase padlock, not an in-memory store (custody D5, D9).
     if create {
         castellan::custody::wallet::create_wallet_padlock_with_passphrase(&fixture.wallet, RETAINED_WALLET_TEST_PASSPHRASE).unwrap();
         castellan::custody::wallet::ensure_wallet_state(&fixture.wallet, owner, "Retained process fixture").unwrap();
@@ -419,10 +401,6 @@ fn retained_custody_receipt_host() {
 #[cfg(unix)]
 mod custody_receipt_tests;
 
-/// Turnstone's custody declaration, as Turnstone sends it: payload sealing
-/// keys its scope by the `turnstone` label, and that label is admitted by
-/// declaration under Mere's default grants.
-/// Status and retained-content payloads, and nothing else.
 fn payload_declaration() -> ostiary::declaration::AppDeclaration {
     use ostiary::declaration::{AppDeclaration, CustodyOperation, NamePattern};
     let mut declaration = AppDeclaration {

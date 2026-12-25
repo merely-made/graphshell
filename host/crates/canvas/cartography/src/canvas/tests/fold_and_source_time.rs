@@ -1,16 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fold projection (a selection folded to one summary body) and source-time
-//! scrubbing: a journal-prefix preview that must never rewrite live truth.
-
 use super::*;
 
 fn persisted_truth(mut snapshot: kernel::persistence::GraphSnapshot) -> Vec<u8> {
-    // Snapshot creation stamps wall-clock seconds; compare every persisted fact.
     snapshot.timestamp_secs = 0;
     serde_json::to_vec(&snapshot).expect("graph persists")
 }
@@ -125,8 +115,6 @@ fn fold_selection_projects_a_summary_and_click_expands_without_mutating_graph() 
     );
 }
 
-/// A canvas of five nodes: `root` contains `x` and `y`, `other` contains
-/// `z`, laid out on a line.
 fn two_hierarchies() -> (Canvas, [uuid::Uuid; 5]) {
     let mut graph = kernel::graph::Graph::new();
     let keys = [
@@ -198,12 +186,10 @@ fn several_folds_stand_in_as_members_with_badges_and_undo_as_a_set() {
     }
     assert_eq!(canvas.fold_of_member(z), Some(second.clone()));
 
-    // A fold that would share a member with an active one is refused.
     canvas.select_only(key(&canvas, root));
     assert!(canvas.toggle_select_member(other));
     assert!(canvas.fold_selected("canvas:test").is_none());
 
-    // Each stand-in carries its "+N", at its top-right corner.
     let badges = canvas.fold_badges();
     assert_eq!(
         badges
@@ -219,8 +205,6 @@ fn several_folds_stand_in_as_members_with_badges_and_undo_as_a_set() {
         badges[0].at
     );
 
-    // The badge is a hit target that expands its fold; the stand-in's own
-    // body stays an ordinary node.
     assert!(canvas.set_fold_label(&first, Some("Root's contents".into())));
     assert!(!canvas.set_fold_label(&first, Some("  ".into())), "blank");
     let at = badges[1].at;
@@ -230,7 +214,6 @@ fn several_folds_stand_in_as_members_with_badges_and_undo_as_a_set() {
     assert_eq!(canvas.fold_records()[0].id, first);
     assert!(canvas.node_in_scope(key(&canvas, z)));
 
-    // Undo walks the set back: the expand, then the label.
     assert!(canvas.undo_fold());
     assert_eq!(canvas.fold_records().len(), 2);
     assert_eq!(
@@ -243,8 +226,6 @@ fn several_folds_stand_in_as_members_with_badges_and_undo_as_a_set() {
     assert!(canvas.redo_fold());
     assert_eq!(canvas.fold_records().len(), 1);
 
-    // The scene draws one badge element per stand-in, and keeps the one
-    // made for an expanded fold for reuse, hidden.
     assert!(canvas.undo_fold());
     canvas.frame(800, 600);
     assert_eq!(
@@ -457,7 +438,6 @@ fn source_time_canvas_scrubs_every_canvas_arrangement_without_rewriting_live_tru
             .live_canvas_mut()
             .set_selected_members(&[shared_member]);
         let positions = {
-            // The canvas passes its own registry (F87).
             let live = source_canvas.live_canvas_mut();
             let extents = live.strategy_extents();
             let (registry, graph) = live.registry_and_graph();

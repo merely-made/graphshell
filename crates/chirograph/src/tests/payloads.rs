@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -109,13 +103,10 @@ fn editable_text_and_save_payloads_are_versioned_and_strict() {
 
 #[test]
 fn a_resource_larger_than_one_frame_arrives_whole_and_verified() {
-    // Deliberately not a multiple of the window, so the last chunk is short.
     let bytes: Vec<u8> = (0..300_000u32).map(|index| (index % 251) as u8).collect();
     let whole = resource(bytes.clone());
     assert_eq!(pull(&whole, 64 * 1024).unwrap(), bytes);
-    // A window of one proves the loop terminates on the awkward sizes too.
     assert_eq!(pull(&resource(vec![7; 5]), 1).unwrap(), vec![7; 5]);
-    // Zero means "endpoint chooses" rather than an infinite stall.
     assert_eq!(pull(&whole, 0).unwrap(), bytes);
 }
 
@@ -150,10 +141,6 @@ fn base64_keeps_a_full_chunk_inside_the_native_message_frame() {
         body: Ok(CarrierResponseBody::ResourceChunk(Box::new(chunk))),
     })
     .unwrap();
-    // The 1 MiB cap is browser_carrier's MAX_NATIVE_MESSAGE_BYTES. This is
-    // the assertion that keeps the chunk size and the frame cap in step;
-    // raising one without the other should fail here rather than in a
-    // browser.
     assert!(
         framed.len() < 1024 * 1024,
         "a full chunk framed to {} bytes, over the native-messaging cap",
@@ -183,7 +170,6 @@ fn a_damaged_or_misordered_chunk_is_refused_rather_than_assembled() {
         })
     );
 
-    // Intact frames, but the whole they claim to form is another resource.
     let mut first = ResourceChunkResponse::slice(&whole, 0, 8);
     first.resource = ContentHash::of(b"a different resource entirely");
     assert_eq!(

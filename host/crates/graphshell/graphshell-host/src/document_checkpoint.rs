@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! An editable showing is a revocable route, not document identity. Capture
-//! synchronously borrows the producer, then transfers immutable inputs to the
-//! domain. Completion and history navigation never look up the active tile.
 use mere::checkpoint::Context;
 use pandect::document::Part;
 use pandect::document::{
@@ -35,22 +26,17 @@ pub struct Revision {
 
 pub trait Producer {
     fn snapshot(&self) -> Result<Revision, String>;
-    /// True for an unsaved owned facet or asset edit at the same generation.
     fn metadata_dirty(&self) -> bool {
         false
     }
-    /// Interpret the frozen source only; never resolve effects on open.
     type ReadOnly;
     fn historical(&self, kept: &Historical) -> Result<Self::ReadOnly, String>;
 }
 
 pub trait Authority {
-    /// Resolve every domain record at one revision, including evidence
-    /// selection and leases. May not substitute a newer showing.
     fn select(&self, revision: Revision) -> Result<Capture, String>;
     fn current(&self, showing: &Showing) -> bool;
     type Ticket;
-    /// Check authority and the exact route again while persisting the intent.
     fn admit(
         &mut self,
         showing: &Showing,
@@ -101,8 +87,6 @@ pub fn capture<A: Authority>(
 }
 
 impl Revision {
-    /// A producer with no eligible interpretations must still supply the
-    /// actual context and profile, even when the selection has zero rows.
     pub fn with_context(self, context: Context, profile: String) -> Result<Capture, String> {
         let capture = Capture {
             binding: self.showing.binding,

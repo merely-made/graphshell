@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Rule workspace controls. Hosts supply capabilities and acknowledge effects;
-//! this component has no graph, storage, or browser owner.
 use cambium::{AnyView, GenetCtx, GenetElement, el, focusable_if, on_click};
 
 pub type Element = Box<dyn AnyView<PresentationEditor, (), GenetCtx, GenetElement>>;
@@ -25,7 +17,6 @@ pub enum Effect {
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
-    /// A view that stores nothing: it offers only Reconcile, and the notice.
     pub read_only: bool,
     pub available: bool,
     pub editing: bool,
@@ -45,7 +36,6 @@ pub struct PresentationEditor {
 impl PresentationEditor {
     pub fn set_snapshot(&mut self, snapshot: Snapshot) {
         self.snapshot = snapshot;
-        // A host transition may revoke an action before it is drained.
         if self.effect.is_some_and(|effect| !self.permits(effect)) {
             self.effect = None;
         }
@@ -84,7 +74,6 @@ pub fn view(editor: &PresentationEditor) -> Element {
     let s = &editor.snapshot;
     let mut children = Vec::<Element>::new();
     if s.read_only {
-        // Only Reconcile, below, is offered.
     } else if s.editing {
         for (label, effect) in [
             ("Add node rule", Effect::AddNode),

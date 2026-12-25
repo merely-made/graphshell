@@ -1,19 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Arrangement and physics actions a host's controls apply to the canvas.
-//!
-//! A host's forms and panels read their controls into these typed inputs and
-//! call the same actions, so there is one implementation of each Apply.
-//! Graphshell's old page and its tree panel do; this is the reducer Woodshed
-//! wants too. It came out of Graphshell's `canvas_physics` (Graphshell stack
-//! lift plan, P2 and L5) once `ProjectionClock` moved to `scenotime`. The
-//! canvas owns the state; nothing here reads a DOM. Catalogs come from the
-//! canvas (`CANVAS_LAYOUT_STRATEGIES`, `CANVAS_PHYSICS_*`).
-
 use std::collections::HashMap;
 
 use kernel::geometry::PortablePoint;
@@ -30,15 +14,10 @@ use super::{
     PhysicsKindSource, PhysicsOverlay, Role, Speed,
 };
 
-/// The arrangement picker's "no arrangement" choice: physics alone.
 pub const FREE_ARRANGEMENT: &str = "free";
-/// The latest settle's positions, an arrangement like any other (F30).
 pub use super::SETTLED_ARRANGEMENT;
-/// What a profile picker reads when the live pair names no profile.
 pub const CUSTOM_PROFILE: &str = "custom";
 
-/// The arrangement picker's choices, `(id, label)`: the canvas's graph-wide
-/// strategies, then the latest settle, then free.
 pub fn arrangement_choices() -> impl Iterator<Item = (&'static str, &'static str)> {
     CANVAS_LAYOUT_STRATEGIES.iter().copied().chain([
         (SETTLED_ARRANGEMENT, "Settled (last rest)"),
@@ -46,12 +25,10 @@ pub fn arrangement_choices() -> impl Iterator<Item = (&'static str, &'static str
     ])
 }
 
-/// The live profile id, or [`CUSTOM_PROFILE`].
 pub fn profile_id(canvas: &Canvas) -> &'static str {
     let Ok(spec) = canvas.dynamics_spec() else {
         return CUSTOM_PROFILE;
     };
-    // A composed root is not named by its first live law and overlays.
     if matches!(
         spec.root,
         Node::Mix { .. } | Node::Grouped { .. } | Node::Schedule { .. }
@@ -63,7 +40,6 @@ pub fn profile_id(canvas: &Canvas) -> &'static str {
         .unwrap_or(CUSTOM_PROFILE)
 }
 
-/// The overlays a form has ticked, in catalog order.
 pub fn ticked_overlays(ticked: impl Fn(PhysicsOverlay) -> bool) -> Vec<PhysicsOverlay> {
     PhysicsOverlay::ALL
         .into_iter()
@@ -71,18 +47,12 @@ pub fn ticked_overlays(ticked: impl Fn(PhysicsOverlay) -> bool) -> Vec<PhysicsOv
         .collect()
 }
 
-/// What writing a physics choice into a canvas came to: the overlays the law
-/// refused (left out of the write) and the error if the canvas refused the
-/// spec.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PhysicsWrite {
     pub refusal: Option<OverlayRefusal>,
     pub error: Option<String>,
 }
 
-/// Write `choice`, admitted, into the canvas's spec as one change (dynamics
-/// grammar plan, F162). The one write both [`apply_physics`] and
-/// [`edit_physics`] make.
 pub fn write_physics(canvas: &mut Canvas, choice: &PhysicsChoice) -> PhysicsWrite {
     let (choice, refusal) = choice.clone().admitted();
     let running = PhysicsChoice::live(canvas);
@@ -100,20 +70,12 @@ pub fn write_physics(canvas: &mut Canvas, choice: &PhysicsChoice) -> PhysicsWrit
     PhysicsWrite { refusal, error }
 }
 
-/// Change the running flat view and write it back as one spec change, for a
-/// host whose controls edit one field at a time. The camera is left alone;
-/// [`apply_physics`] is the form's Apply, which also follows the layout.
 pub fn edit_physics(canvas: &mut Canvas, edit: impl FnOnce(&mut PhysicsChoice)) -> PhysicsWrite {
     let mut choice = PhysicsChoice::live(canvas);
     edit(&mut choice);
     write_physics(canvas, &choice)
 }
 
-/// Apply physics: the picked law, overlays and sources written into the
-/// canvas's spec and set as one change (dynamics grammar plan, F162), and the
-/// camera follows the layout while it plays (ruled 2026-10-03, "Follow while
-/// playing"). Overlays the law refuses are left out, and the status gives
-/// the law's reason.
 pub fn apply_physics(canvas: &mut Canvas, choice: &PhysicsChoice) -> String {
     let PhysicsWrite { refusal, error } = write_physics(canvas, choice);
     canvas.set_view_follow(true);
@@ -128,8 +90,6 @@ pub fn apply_physics(canvas: &mut Canvas, choice: &PhysicsChoice) -> String {
     }
 }
 
-/// The simulation-speed presets, `(id, label)`: the id is the factor, or
-/// [`MAX_SPEED`] for as fast as the host's step budget allows.
 pub const SPEED_PRESETS: [(&str, &str); 8] = [
     ("0.2", "0.2x"),
     ("0.5", "0.5x"),
@@ -140,13 +100,9 @@ pub const SPEED_PRESETS: [(&str, &str); 8] = [
     ("50", "50x"),
     (MAX_SPEED, "Max"),
 ];
-/// The preset a canvas runs at unless its host says otherwise: 1x.
 pub const DEFAULT_SPEED_PRESET: usize = 2;
-/// The uncapped preset's id.
 pub const MAX_SPEED: &str = "max";
 
-/// The preset showing the canvas's speed; a host may have set any speed, and
-/// the nearest preset answers for it.
 pub fn speed_preset(canvas: &Canvas) -> usize {
     let speed = canvas.physics_speed();
     if speed == Speed::UNCAPPED {
@@ -163,7 +119,6 @@ pub fn speed_preset(canvas: &Canvas) -> usize {
         .map_or(DEFAULT_SPEED_PRESET, |(index, _)| index)
 }
 
-/// A speed as a person reads it: "2x", "0.2x", "3.7x", "Max".
 pub fn speed_label(speed: Speed) -> String {
     if speed == Speed::UNCAPPED {
         return "Max".into();
@@ -172,7 +127,6 @@ pub fn speed_label(speed: Speed) -> String {
     format!("{}x", text.trim_end_matches('0').trim_end_matches('.'))
 }
 
-/// Run the canvas at the preset `id` names; the status line to show.
 pub fn apply_speed(canvas: &mut Canvas, id: &str) -> Result<String, String> {
     let (id, label) = SPEED_PRESETS
         .iter()
@@ -186,9 +140,6 @@ pub fn apply_speed(canvas: &mut Canvas, id: &str) -> Result<String, String> {
     Ok(format!("Speed set to {label}"))
 }
 
-/// A bounded two-law composition with explicit force shares. Shares must be
-/// finite. The dynamics grammar remains responsible for its own admission
-/// rules for force weights.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TwoLawMix {
     pub first: PhysicsLaw,
@@ -197,8 +148,6 @@ pub struct TwoLawMix {
     pub second_share: f64,
 }
 
-/// A bounded two-law grouping: `outer` acts between groups and `inner` acts
-/// within each group. The outer share is a force multiplier, not a percentage.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TwoLawGrouping {
     pub partition: PhysicsKindSource,
@@ -207,7 +156,6 @@ pub struct TwoLawGrouping {
     pub outer_share: f64,
 }
 
-/// The editable parts of one law stage in a two-stage schedule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StageDraft {
     pub law: PhysicsLaw,
@@ -215,9 +163,6 @@ pub struct StageDraft {
     pub capture: Option<Role>,
 }
 
-/// The schedule form this control can read and write canonically. Its shared
-/// overlays are unique and ordered like `PhysicsOverlay::ALL`, as the editor
-/// checkboxes present them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TwoStageSchedule {
     pub first: StageDraft,
@@ -225,9 +170,6 @@ pub struct TwoStageSchedule {
     pub overlays: Vec<PhysicsOverlay>,
 }
 
-/// Replace the spec root with one admitted two-law force mix. The existing
-/// spec remains the authority for channels, target, seed, bars and
-/// realization; root overlays are carried onto the mix.
 pub fn apply_mix(canvas: &mut Canvas, mix: &TwoLawMix) -> Result<String, String> {
     let mut spec = canvas.dynamics_spec()?;
     let overlays = spec.root.overlays().to_vec();
@@ -239,7 +181,6 @@ pub fn apply_mix(canvas: &mut Canvas, mix: &TwoLawMix) -> Result<String, String>
         weight: 1.0,
         overlays,
     };
-    // Canvas owns admission and refuses before changing its live state.
     canvas
         .set_dynamics_spec(&spec)
         .map_err(|error| error.to_string())?;
@@ -251,9 +192,6 @@ pub fn apply_mix(canvas: &mut Canvas, mix: &TwoLawMix) -> Result<String, String>
     ))
 }
 
-/// Replace the spec root with one admitted flat two-law grouping. The current
-/// spec remains the authority for channels, target, seed, bars and realization;
-/// root overlays are carried onto the grouping.
 pub fn apply_grouping(canvas: &mut Canvas, grouping: &TwoLawGrouping) -> Result<String, String> {
     let mut spec = canvas.dynamics_spec()?;
     let overlays = spec.root.overlays().to_vec();
@@ -264,7 +202,6 @@ pub fn apply_grouping(canvas: &mut Canvas, grouping: &TwoLawGrouping) -> Result<
         weight: 1.0,
         overlays,
     };
-    // Canvas owns admission and refuses before changing its live state.
     canvas
         .set_dynamics_spec(&spec)
         .map_err(|error| error.to_string())?;
@@ -276,9 +213,6 @@ pub fn apply_grouping(canvas: &mut Canvas, grouping: &TwoLawGrouping) -> Result<
     ))
 }
 
-/// Replace the spec root with two law stages that share one explicit overlay
-/// list. Canvas binding admits the whole recipe before changing live state.
-/// Applying an already-authored identical schedule restarts it at stage zero.
 pub fn apply_two_stage_schedule(
     canvas: &mut Canvas,
     schedule: &TwoStageSchedule,
@@ -330,8 +264,6 @@ pub fn apply_two_stage_schedule(
     ))
 }
 
-/// A plain law preset a bounded editor can faithfully expose. Per-part
-/// overlays, terms and rungs need richer controls and must not be hidden.
 fn plain_part(node: &Node) -> Option<(PhysicsLaw, f64)> {
     match node {
         Node::Preset {
@@ -347,10 +279,6 @@ fn plain_part(node: &Node) -> Option<(PhysicsLaw, f64)> {
     }
 }
 
-/// Read the authored root when it is exactly the two-law mix
-/// [`apply_mix`] writes. Other roots return `Ok(None)`; a mix with richer
-/// parts returns a reason for the host form to show, as
-/// [`read_two_stage_schedule`] does.
 pub fn read_two_law_mix(canvas: &Canvas) -> Result<Option<TwoLawMix>, String> {
     let spec = canvas.dynamics_spec()?;
     let Node::Mix { parts, weight, .. } = &spec.root else {
@@ -375,8 +303,6 @@ pub fn read_two_law_mix(canvas: &Canvas) -> Result<Option<TwoLawMix>, String> {
     }))
 }
 
-/// Read the authored root when it is exactly the grouped form
-/// [`apply_grouping`] writes; the same three outcomes as [`read_two_law_mix`].
 pub fn read_two_law_grouping(canvas: &Canvas) -> Result<Option<TwoLawGrouping>, String> {
     let spec = canvas.dynamics_spec()?;
     let Node::Grouped {
@@ -411,9 +337,6 @@ pub fn read_two_law_grouping(canvas: &Canvas) -> Result<Option<TwoLawGrouping>, 
     }))
 }
 
-/// Read a full canvas spec when its schedule is exactly the two-stage form
-/// this control edits. Other roots return `Ok(None)`; a richer schedule shape
-/// returns a reason for the host form to show.
 pub fn read_two_stage_schedule(canvas: &Canvas) -> Result<Option<TwoStageSchedule>, String> {
     let spec = canvas.dynamics_spec()?;
     let Node::Schedule {
@@ -512,9 +435,6 @@ pub fn read_two_stage_schedule(canvas: &Canvas) -> Result<Option<TwoStageSchedul
     }))
 }
 
-/// Explicitly replace the root with `choice`'s single law, even when its law
-/// and overlays equal the current flat view. Use [`apply_physics`] for edits
-/// that should retain a running composition when only sources change.
 pub fn apply_single_law(canvas: &mut Canvas, choice: &PhysicsChoice) -> Result<String, String> {
     let (choice, refused) = choice.clone().admitted();
     let mut spec = canvas.dynamics_spec()?;
@@ -539,14 +459,11 @@ pub fn apply_single_law(canvas: &mut Canvas, choice: &PhysicsChoice) -> Result<S
     })
 }
 
-/// Set the target's default arrangement role through the canonical dynamics
-/// record. The Canvas resolves a missing target from its current live state.
 pub fn apply_role(canvas: &mut Canvas, role: Role) -> Result<String, String> {
     edit_role_target(canvas, |target| target.default_role = role)?;
     Ok(format!("Role set to {}", role.id()))
 }
 
-/// Read target group role overrides from the selected groups channel.
 pub fn apply_role_group_source(
     canvas: &mut Canvas,
     source: PhysicsKindSource,
@@ -599,7 +516,6 @@ fn weighted_preset(law: PhysicsLaw, share: f64) -> Node {
     node
 }
 
-/// Apply a named profile's law and overlays. Sources are left as they are.
 pub fn apply_profile(canvas: &mut Canvas, id: &str) -> Result<String, String> {
     if id.is_empty() || id == CUSTOM_PROFILE {
         return Err("choose a profile first".to_string());
@@ -619,9 +535,6 @@ pub fn apply_profile(canvas: &mut Canvas, id: &str) -> Result<String, String> {
     ))
 }
 
-/// The layout's room-by-mass signature where a law was applied, so a
-/// receipt can say what the law did from there: rank above the start's,
-/// density CV under it (Density's qualitative bar, ruled 2026-10-03).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LawStart {
     pub mass_area_rank: f32,
@@ -637,7 +550,6 @@ impl LawStart {
         }
     }
 
-    /// Snapshot fields: the start's values and whether `now` beats them.
     pub fn fields(&self, now: &LayoutStats) -> [(&'static str, String); 4] {
         [
             (
@@ -657,8 +569,6 @@ impl LawStart {
     }
 }
 
-/// A receipt line for `log-layout <label>`: the law, the layout's signature
-/// now, and where the law started.
 pub fn layout_line(label: &str, canvas: &Canvas, start: Option<&LawStart>) -> String {
     let stats = canvas.layout_stats();
     let start = start.map_or_else(
@@ -690,17 +600,12 @@ fn with_overlays(status: String, canvas: &Canvas) -> String {
     format!("{status} with {}", labels.join(", "))
 }
 
-/// An applied arrangement: its id, the status, and a transition when the
-/// layout animates to its slots.
 pub struct ArrangementApplied {
     pub layout_id: String,
     pub status: String,
     pub transition: Option<ArrangementTransition>,
 }
 
-/// Apply arrangement `layout_id` at `viewport`. Free drops the analytic
-/// layout and lets the law alone place the graph; any other id projects its
-/// strategy and animates there when positions change. Selection survives.
 pub fn apply_arrangement(
     canvas: &mut Canvas,
     layout_id: &str,
@@ -711,7 +616,6 @@ pub fn apply_arrangement(
     }
     let selected = canvas.selected_members();
     if layout_id == FREE_ARRANGEMENT {
-        // Reverting resumes a paused sim (the canvas's own rule).
         canvas.set_projection_score(None);
         canvas.set_layout_strategy(None);
         canvas.set_selected_members(&selected);
@@ -727,8 +631,6 @@ pub fn apply_arrangement(
     }
     let previous_score = canvas.projection_score().cloned();
     let extents = canvas.strategy_extents();
-    // The canvas is the binding: the arrangement reads its channel
-    // registry's facts (the cluster partition Kinds and Group pull read).
     let zoom = canvas.camera().zoom;
     let projection = canvas.project_arrangement_for_view(
         layout_id,
@@ -762,8 +664,6 @@ pub fn apply_arrangement(
     })
 }
 
-/// Settled: the latest settle's positions, with no score, animated to like
-/// any analytic arrangement. Refused until the graph has come to rest once.
 fn apply_settled(canvas: &mut Canvas) -> Result<ArrangementApplied, String> {
     let positions = canvas
         .settled_positions()
@@ -787,10 +687,6 @@ fn apply_settled(canvas: &mut Canvas) -> Result<ArrangementApplied, String> {
     })
 }
 
-/// Advance a running arrangement transition at host time `host_ms`. When it
-/// lands, the final slots apply, the transition clears, and the landed
-/// status comes back. A stop that returned anchored items (F24) starts its
-/// own transition here, from where they were to their positions.
 pub fn advance_arrangement(
     canvas: &mut Canvas,
     transition: &mut Option<ArrangementTransition>,
@@ -837,9 +733,6 @@ pub fn advance_arrangement(
     }
 }
 
-/// One playback of an analytic arrangement change, or of a stop's return of
-/// anchored items. Scenotime owns the schedule; the host owns the frame clock
-/// it is advanced with.
 pub struct ArrangementTransition {
     source: super::host_results::LayoutResultSource,
     schedule: scenotime::TransitionSchedule,
@@ -847,13 +740,10 @@ pub struct ArrangementTransition {
     node_of: HashMap<sceno::InstanceId, NodeKey>,
     start_positions: Vec<(NodeKey, PortablePoint)>,
     final_positions: Vec<(NodeKey, PortablePoint)>,
-    /// A stop's return: it lands as the paused placement, not as slots.
     returning: bool,
 }
 
 impl ArrangementTransition {
-    /// A transition from the canvas's current geometry to `final_positions`,
-    /// or `None` when nothing would move.
     pub fn between(
         canvas: &Canvas,
         final_positions: &[(NodeKey, PortablePoint)],
@@ -866,8 +756,6 @@ impl ArrangementTransition {
         Self::from_to(canvas, &old_of, final_positions, false, None)
     }
 
-    /// A stop's return (F24): from where the anchored items were to their
-    /// arrangement positions, everything else holding still.
     pub fn returning(canvas: &Canvas, stop: &super::StopReturn) -> Result<Option<Self>, String> {
         if !stop.source.is_current(canvas) {
             return Err("Stop return belongs to a superseded graph or view".into());
@@ -975,8 +863,6 @@ impl ArrangementTransition {
         }))
     }
 
-    /// Sample positions at host time `host_ms`. This is only schedule sampling;
-    /// hosts install through `advance_arrangement`, which revalidates the source.
     pub fn advance(&mut self, host_ms: f64) -> (Vec<(NodeKey, PortablePoint)>, bool) {
         let frame = self.schedule.sample_at(self.clock.observe(host_ms));
         if frame.complete {
@@ -1008,14 +894,8 @@ impl ArrangementTransition {
     }
 }
 
-/// The framing check's inset: a node's centre must lie inside the visible
-/// canvas itself.
 pub const FRAMING_MARGIN: f32 = 0.0;
 
-/// The framing fields both pages publish, from the canvas's own positions and
-/// camera: nodes whose centre is off the visible canvas, the layout's and the
-/// view's world extents (`min_x,min_y,max_x,max_y`), and whether the camera is
-/// following the layout.
 pub fn framing_fields(canvas: &Canvas) -> [(&'static str, String); 4] {
     let framing = canvas.layout_framing(FRAMING_MARGIN);
     let text = |[a, b, c, d]: [f32; 4]| format!("{a:.0},{b:.0},{c:.0},{d:.0}");
@@ -1184,7 +1064,6 @@ mod tests {
         original
             .channels
             .insert("kind".into(), "kind.degree".into());
-        // Keep a target on the record through the composition write.
         original.target = Some(Target {
             arrangement: "grid.default".into(),
             anchored_pull: 0.3,
@@ -1216,7 +1095,6 @@ mod tests {
         assert_eq!(mixed.realization, original.realization);
         assert_eq!(mixed.channels, original.channels);
 
-        // A source-only edit through the existing picker keeps the mix.
         let mut choice = PhysicsChoice::live(&subject);
         choice.kind = PhysicsKindSource::Component;
         apply_physics(&mut subject, &choice);
@@ -1224,13 +1102,10 @@ mod tests {
         assert_eq!(edited.root, mixed.root);
         assert_eq!(edited.channels["kind"], "kind.component");
 
-        // A save and reopen round trip preserves the authored spec.
         let mut reopened = canvas();
         reopened.set_dynamics_spec(&edited).unwrap();
         assert_eq!(reopened.dynamics_spec().unwrap(), edited);
 
-        // The explicit single-law action clears a composition even though
-        // the flat law picker still shows Springs.
         let choice = PhysicsChoice::live(&subject);
         apply_single_law(&mut subject, &choice).unwrap();
         assert!(matches!(
@@ -1363,9 +1238,6 @@ mod tests {
         assert_eq!(grouped.realization, original.realization);
         assert_eq!(grouped.channels, original.channels);
 
-        // The group's partition, Group pull source and role-group source are
-        // independent. Changing the latter two leaves the authored grouping
-        // and role target intact.
         let mut choice = PhysicsChoice::live(&subject);
         choice.groups = PhysicsKindSource::Component;
         choice.kind = PhysicsKindSource::Component;
@@ -1389,8 +1261,6 @@ mod tests {
         reopened.set_dynamics_spec(&edited).unwrap();
         assert_eq!(reopened.dynamics_spec().unwrap(), edited);
 
-        // The explicit single-law action clears a grouping, even though the
-        // flat law picker continues to show its outer law.
         let choice = PhysicsChoice::live(&subject);
         apply_single_law(&mut subject, &choice).unwrap();
         assert!(matches!(
@@ -1580,8 +1450,6 @@ mod tests {
         use crate::canvas::dynamics_spec::GroupRoles;
 
         let mut subject = canvas();
-        // A missing authored target starts from the Canvas's resolved state
-        // after the setter applies the target-less spec.
         let mut spec = subject.dynamics_spec().unwrap();
         spec.target = None;
         subject.set_dynamics_spec(&spec).unwrap();
@@ -1615,8 +1483,6 @@ mod tests {
         apply_role_group_source(&mut no_op, PhysicsKindSource::Site).unwrap();
         assert!(no_op.dynamics_spec().unwrap().target.is_none());
 
-        // Empty site overrides keep the compact Site representation; every
-        // other source must carry an explicit groups channel.
         let mut empty = canvas();
         assert!(
             empty
@@ -1741,9 +1607,6 @@ mod tests {
         assert_eq!(profile_id(&canvas), "void");
     }
 
-    /// "Follow while playing" (2026-10-03): a law, profile or Free switch
-    /// follows the layout, any pan or zoom stops it, Fit graph resumes it, and
-    /// an analytic arrangement leaves it as it was.
     #[test]
     fn switches_follow_the_layout_a_pan_or_zoom_stops_it_and_fit_resumes_it() {
         use crate::canvas::controls::CanvasCommand;
@@ -1817,10 +1680,6 @@ mod tests {
         );
     }
 
-    /// F24 through the host: a stop with anchored items starts a transition
-    /// on the next advance, its frames move only the anchored items, and it
-    /// lands them on their positions while the seeded item stays. Settled is
-    /// refused until something has settled (G7).
     #[test]
     fn a_stop_returns_anchored_items_by_a_transition() {
         use crate::canvas::Role;
@@ -1877,8 +1736,6 @@ mod tests {
                 .map(|(_, at)| at)
         };
         assert_eq!(seeded_at(&landed), seeded_at(&moved), "seeded stays");
-        // Restore puts every item on its arrangement position: the anchored
-        // ones were already there, the seeded one was not.
         assert!(canvas.restore_arrangement());
         let home = canvas.cartography_geometry();
         let mut returned = 0;
@@ -1898,8 +1755,6 @@ mod tests {
         assert_eq!(returned, keys.len() - 1, "every anchored item landed home");
     }
 
-    /// The law-start fields say "rose" and "fell" only when the layout beats
-    /// the start; the same stats read false on both (the control).
     #[test]
     fn law_start_reads_rose_and_fell_only_past_the_start() {
         let start = LawStart {

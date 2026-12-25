@@ -1,15 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Suggestions on the canvas, paced by the host's settings (graph grammar,
-//! DECISIONS 2026-10-16). Off by default: nothing a scene offers shows until
-//! the person turns suggestions on. Then at most `at_once` show, fewer over
-//! the last tenth of the things they keep track of and as their content
-//! fills the plate.
-
 use std::collections::HashSet;
 
 use kernel::graph::NodeKey;
@@ -23,14 +11,11 @@ impl Canvas {
         &self.grammar.suggestions
     }
 
-    /// Replace the host's suggestion settings and re-admit the last offer.
     pub fn set_suggestion_settings(&mut self, settings: SuggestionSettings) {
         self.grammar.suggestions = settings;
         self.admit_suggestions();
     }
 
-    /// Offer `candidates` (member, source) in the scene's order, replacing
-    /// the last offer. Members not in the graph are skipped.
     pub fn offer_suggestions(
         &mut self,
         candidates: impl IntoIterator<Item = (uuid::Uuid, String)>,
@@ -42,8 +27,6 @@ impl Canvas {
         self.admit_suggestions();
     }
 
-    /// How full the plate is: the faces' area over the viewport's, 0 to 1.
-    /// An unsized canvas has no plate yet, so nothing fills it.
     pub fn plate_fill(&self) -> f32 {
         self.fill_of(self.view.positions().map(|(key, _)| key))
     }
@@ -58,9 +41,6 @@ impl Canvas {
         (faces / viewport).clamp(0.0, 1.0)
     }
 
-    /// What the person keeps: the held nodes neither on offer nor derived,
-    /// counted and measured against the plate. Suggestions are no part of it,
-    /// so minting one never changes what admits it.
     fn kept_content(&self) -> (usize, f32) {
         let offered: HashSet<NodeKey> = self.grammar.offered.iter().map(|(key, _)| *key).collect();
         let kept: HashSet<NodeKey> = self
@@ -78,11 +58,6 @@ impl Canvas {
         (kept.len(), fill)
     }
 
-    /// The one admission. The scene's offers and the links pages carry make a
-    /// single candidate set; the settings admit from it once, by source,
-    /// against the count and fill of what the person keeps. Derived link
-    /// members are minted or removed to match and attention reads the same
-    /// set, so a link is on the canvas exactly when it is admitted.
     pub(crate) fn admit_suggestions(&mut self) {
         self.prune_derived();
         let links = self.link_candidates();

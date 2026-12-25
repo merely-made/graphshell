@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The SSH certificate file Djinn writes on each unlock (custody D20): the
-//! custodian mints a certificate for the operator's public key, and Djinn
-//! writes `<key>-cert.pub` beside it for `CertificateFile`. No agent.
-//!
-//! Only the `.pub` file is read. Terms: every principal the open persona's
-//! face carries and the 12 h maximum, which `ssh-certificate.toml` in
-//! Djinn's app directory may narrow (`principals`) and shorten
-//! (`valid_minutes`); `key` names another public key.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -23,28 +8,21 @@ use serde::Deserialize;
 use crate::resident_status::ResidentStatusSource;
 
 pub const SETTINGS_FILE: &str = "ssh-certificate.toml";
-/// The most the custodian signs.
 const MAX_MINUTES: u64 = 12 * 60;
 const DEADLINE: Duration = Duration::from_secs(30);
 
-/// Where the settings file lives for an app directory.
 pub fn settings_path(app_dir: &Path) -> PathBuf {
     app_dir.join(SETTINGS_FILE)
 }
 
-/// What a person may set; absent means the defaults.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CertificateSettings {
-    /// The public key to certify; default `~/.ssh/id_ed25519.pub`.
     pub key: Option<PathBuf>,
-    /// Ask only for these of the face's principals.
     pub principals: Option<Vec<String>>,
-    /// Ask for less than the 12 h maximum.
     pub valid_minutes: Option<u64>,
 }
 
-/// The settings file; absent is the defaults, malformed is refused by name.
 pub fn load_settings(path: &Path) -> Result<CertificateSettings, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display())),
@@ -54,13 +32,11 @@ pub fn load_settings(path: &Path) -> Result<CertificateSettings, String> {
 }
 
 fn home() -> Option<PathBuf> {
-    // Windows OpenSSH looks under %USERPROFILE%\.ssh.
     let names: [&str; 2] = if cfg!(windows) { ["USERPROFILE", "HOME"] } else { ["HOME", "USERPROFILE"] };
     names.iter().find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty())).map(PathBuf::from)
 }
 
 impl CertificateSettings {
-    /// The public key file to certify.
     pub fn key_path(&self) -> Result<PathBuf, String> {
         let path = match &self.key {
             Some(path) => match path.strip_prefix("~") {
@@ -85,7 +61,6 @@ impl CertificateSettings {
     }
 }
 
-/// `id_ed25519.pub` -> `id_ed25519-cert.pub`, beside it (OpenSSH's naming).
 pub fn certificate_path(key: &Path) -> PathBuf {
     let stem = key.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     key.with_file_name(format!("{stem}-cert.pub"))
@@ -114,7 +89,6 @@ fn call(client: &Client, operation: Operation) -> Result<Answer, String> {
     }
 }
 
-/// What a mint wrote.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Issued {
     pub path: PathBuf,
@@ -122,8 +96,6 @@ pub struct Issued {
     pub valid_minutes: u64,
 }
 
-/// Mint for the settings' key under the open persona's face and write the
-/// certificate file.
 pub fn issue(client: &Client, settings: &CertificateSettings) -> Result<Issued, String> {
     let key = settings.key_path()?;
     if !key.is_file() {
@@ -156,7 +128,6 @@ fn write_certificate(path: &Path, certificate: &str) -> Result<(), String> {
     std::fs::rename(&temp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// [`issue`] as one line of words, for the terminal and the status.
 pub fn issue_text(client: &Client, settings_file: &Path) -> String {
     let outcome = load_settings(settings_file).and_then(|settings| issue(client, &settings));
     match outcome {
@@ -165,13 +136,10 @@ pub fn issue_text(client: &Client, settings_file: &Path) -> String {
     }
 }
 
-/// What the status says when a profile mismatch keeps identity pending: no
-/// mint (the raw wire client would bypass Dramatis's guard).
 fn pending_text(mismatch: &crate::status_profile::ProfileMismatchV1) -> String {
     format!("no certificate written: identity is pending (vault holds {}, wanted {})", mismatch.held, mismatch.wanted)
 }
 
-/// A written line, once the vault locks: it no longer reads as current.
 pub fn locked_text(text: &str) -> String {
     match text.strip_prefix("wrote ") {
         Some(rest) => format!("last wrote {rest} (vault locked since)"),
@@ -179,15 +147,10 @@ pub fn locked_text(text: &str) -> String {
     }
 }
 
-/// The lock: mark what the status says about the certificate as past.
 pub fn on_lock(status: &ResidentStatusSource) {
     status.update(|status| status.ssh_certificate = status.ssh_certificate.as_deref().map(locked_text));
 }
 
-/// An unlock the resident observed: mint on a thread and put the result in
-/// the status, unless a profile mismatch keeps identity pending. The
-/// resident's own session is the principal the unlock consented for. Must
-/// run inside the tokio runtime.
 pub fn on_unlock(status: &ResidentStatusSource, host: &std::sync::Arc<dyn dramatis_resident::custody_host::ResidentCustody>, app_dir: PathBuf) {
     let (status, host) = (status.clone(), std::sync::Arc::clone(host));
     tokio::task::spawn_blocking(move || {

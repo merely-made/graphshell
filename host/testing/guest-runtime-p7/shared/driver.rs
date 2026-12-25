@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! One runtime holding the engines and the loaded guests, and the JSON the
-//! page and the native tool exchange with it (guest runtime plan, P7). The
-//! native control and the wasm-built host run this same file, so a difference
-//! in a result is a difference in where it ran.
-
 use serde_json::{Value, json};
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Config, Engine};
@@ -17,7 +6,6 @@ use crate::document_host::{self, Limits, Outcome, Script, ScriptHost, Turn};
 use crate::projection_host;
 use crate::stubs::StubOutput;
 
-/// The guests a runtime can hold, by slot.
 pub const PROJECTION: u32 = 0;
 pub const DOCUMENT: u32 = 1;
 pub const BOMB: u32 = 2;
@@ -35,9 +23,6 @@ pub struct Runtime {
 }
 
 impl Runtime {
-    /// `plain` is the engine config of the projection guest, `guarded` the one
-    /// of the document guests (fuel and epochs on). The caller sets the target
-    /// and `config::embedded`.
     pub fn new(plain: &Config, guarded: &Config) -> wasmtime::Result<Self> {
         let guarded_engine = Engine::new(guarded)?;
         let (linker, output) = document_host::linker(&guarded_engine)?;
@@ -58,11 +43,6 @@ impl Runtime {
         self.plain.is_pulley() && self.guarded.is_pulley()
     }
 
-    /// Deserializes precompiled bytecode into a slot.
-    ///
-    /// # Safety
-    /// `bytes` must come from `precompile_component` on a matching Wasmtime and
-    /// settings: deserializing trusts them.
     pub unsafe fn load(&mut self, slot: u32, bytes: &[u8]) -> wasmtime::Result<()> {
         let engine = if slot == PROJECTION {
             &self.plain
@@ -79,7 +59,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Links and instantiates the projection guest, ready for `projection_run`.
     pub fn projection_start(&mut self) -> wasmtime::Result<()> {
         let component = self
             .projection
@@ -89,7 +68,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Runs the started guest's script and returns its transcript as JSON.
     pub fn projection_run(&mut self) -> wasmtime::Result<String> {
         let started = self
             .started
@@ -106,7 +84,6 @@ impl Runtime {
         .to_string())
     }
 
-    /// One document turn from a JSON request: attach, deliver, detach.
     pub fn turn(&self, request: &str) -> String {
         let done = (|| {
             let request: Value = serde_json::from_str(request)?;
@@ -130,7 +107,6 @@ impl Runtime {
         }
     }
 
-    /// Attaches a script that persists across `script_deliver` calls.
     pub fn script_attach(&mut self, request: &str) -> String {
         let attached = (|| -> wasmtime::Result<Script> {
             let request: Value = serde_json::from_str(request)?;
@@ -148,7 +124,6 @@ impl Runtime {
         }
     }
 
-    /// One turn on the attached script.
     pub fn script_deliver(&mut self, kind: &str, payload: &str) -> String {
         let Some(script) = self.script.as_mut() else {
             return json!({ "outcome": "error", "message": "no script is attached" }).to_string();
@@ -205,7 +180,6 @@ fn text(request: &Value, key: &str) -> String {
         .to_string()
 }
 
-/// The limits a request names; what it leaves out is `Limits::default()`'s.
 fn limits_of(request: &Value) -> Limits {
     let number = |key: &str| request.get(key).and_then(Value::as_u64);
     let defaults = Limits::default();

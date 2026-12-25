@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::graph::apply::{GraphDelta, GraphDeltaResult, apply_graph_delta};
 use crate::graph::capture::{replay_captured_deltas, replay_captured_deltas_onto};
@@ -107,8 +101,6 @@ fn assert_live_add_captures(deltas: &[CapturedDelta], id: u128, url: &str) {
     );
 }
 
-/// A key-independent view: sorted node ids and sorted (from, to, kind) triples.
-/// Two graphs are equal iff their fingerprints are, regardless of petgraph keys.
 fn fingerprint(graph: &Graph) -> (Vec<String>, Vec<(String, String, String)>) {
     let mut nodes: Vec<String> = graph.nodes().map(|(_, n)| n.id.to_string()).collect();
     nodes.sort();
@@ -130,9 +122,6 @@ fn fingerprint(graph: &Graph) -> (Vec<String>, Vec<(String, String, String)>) {
     (nodes, edges)
 }
 
-/// The envelope: entries carry their author; the default is the trusted
-/// UI's person, a scoped author attributes a participant run, and replay
-/// strips the envelope.
 #[test]
 fn entries_are_attributed_and_author_scoping_works() {
     let mut journal = GraphJournal::new();
@@ -195,8 +184,6 @@ fn source_time_contract_selects_immutable_journal_prefixes() {
     );
 }
 
-/// Every author field is written, so the record reads back through any
-/// codec, positional ones included.
 #[test]
 fn an_author_writes_every_field() {
     let author = Author::rule("promote-on-tag", "3").via("turnstone");
@@ -213,8 +200,6 @@ fn an_author_writes_every_field() {
     );
 }
 
-/// A graph that opted in records its own deltas; a clone of it records
-/// nothing, and neither does a graph that never opted in.
 #[test]
 fn a_graph_records_its_own_deltas_and_a_clone_does_not() {
     let seen = Arc::new(Mutex::new(Vec::new()));
@@ -259,7 +244,6 @@ fn fork_carries_history_then_diverges() {
     assert_eq!(provenance.source, Some(LogId::new("source")));
     assert_eq!(provenance.at, Seq(source.len() as u64));
 
-    // Diverging the fork leaves the source untouched.
     fork.record(add(3, "https://c.test/"));
     assert_eq!(source.replay().node_count(), 2, "source unchanged");
     assert_eq!(fork.replay().node_count(), 3);
@@ -288,8 +272,6 @@ fn journal_round_trips_through_a_muniment_slot() {
 
 #[test]
 fn the_capture_hook_feeds_the_journal_and_replay_matches_live() {
-    // The edit-spine invariant: a graph built by live mutation and one rebuilt
-    // by replaying the journal those mutations produced are identical.
     let (journal, hook) = journal_capture_hook();
     set_captured_delta_hook(Some(hook));
 

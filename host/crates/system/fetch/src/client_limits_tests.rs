@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
@@ -122,7 +116,7 @@ async fn page_and_binary_limits_fail_before_an_unfinished_response_can_be_buffer
             let (url, server) = spartan_reply(expected.clone(), extra != 0).await;
             let result = tokio::time::timeout(Duration::from_secs(1), async {
                 if binary {
-                    fetch_bytes(&url, &Stores::in_memory(), policy, None).await
+                    fetch_bytes(&url, "", &Stores::in_memory(), policy, None).await
                 } else {
                     fetch_page_with_policy(&url, policy)
                         .await
@@ -227,7 +221,7 @@ async fn hop_admission_refuses_redirects_before_page_or_resource_contact() {
         let stores = Stores::in_memory();
         let policy = ClientFetchPolicy::default();
         let error = if binary {
-            fetch_bytes(&url, &stores, policy, Some(&admit))
+            fetch_bytes(&url, "", &stores, policy, Some(&admit))
                 .await
                 .unwrap_err()
         } else {

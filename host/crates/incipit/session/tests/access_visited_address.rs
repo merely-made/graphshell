@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A node's access history keeps the address that was visited (synthesis D39),
-//! not the node's current URL, while the existing writers keep the old rule.
-
 use eidetic::PrivacyClass;
 use incipit_session::access::{
     AccessAction, AccessObservation, AccessTransition, access_history, record_observation,

@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Immutable, source-qualified link readings borne by Resources.
-
 use super::{CoverageNote, Graph, GraphStratum};
 use crate::persistence::{PersistedResourceFacet, PersistedResourceRecord};
 pub(crate) use mere::model::frozen::{FROZEN_LINK, FrozenLink, FrozenLinkEndpoint, FrozenLinkSource};
@@ -76,8 +69,6 @@ impl Graph {
         note
     }
 
-    /// Read a current pair without minting a Resource. An empty pair is a valid
-    /// reading result for drift comparison, but cannot be frozen.
     pub fn read_link_snapshot(
         &self,
         stratum: GraphStratum,
@@ -175,7 +166,6 @@ impl Graph {
         ))
     }
 
-    /// Freeze a link in one graph stratum as a distinct immutable Resource.
     pub fn freeze_link_with_nonce(
         &mut self,
         stratum: GraphStratum,

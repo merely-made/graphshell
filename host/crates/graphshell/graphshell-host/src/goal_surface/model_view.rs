@@ -1,18 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Plain-language reading of Eidetic's model record: what the model said per
-//! source and per selection, and which rule decided. Pure data in, strings out.
-
 use super::model::{ModelPick, ModelVisit};
 use eidetic::models::recall::RecallSourceId;
 use eidetic_search::goal_model::{ModelAssessRule, ModelAssessment, ModelSelection, ModelStatus, SelectionWinner};
 use gather::retained_traversal::SelectionTrace;
 
-/// A cosine in thousandths as a decimal, `0.312`.
 pub fn score(milli: i16) -> String {
     format!("{:.3}", f64::from(milli) / 1000.0)
 }
@@ -24,7 +14,6 @@ fn reason_of(status: &ModelStatus) -> Option<String> {
     }
 }
 
-/// Which side decided a verdict, under the rule in force.
 pub fn decided_by(a: &ModelAssessment) -> String {
     let (lexical, model) = (a.s1_match, a.model_match);
     match (model, a.rule) {
@@ -67,7 +56,6 @@ pub fn model_pick(
     }
 }
 
-/// Why a candidate was chosen when the model ranked beside the lexical rule.
 pub fn model_selection_reason(
     p: &ModelSelection,
     trace: &SelectionTrace,

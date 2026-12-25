@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Ephemeral resident materialization. Hosts retain replay, persistence and
-//! publication authority; a failed read returns no materialized state.
-
 use std::collections::HashMap;
 
 use chirograph::{
@@ -20,15 +11,12 @@ use sceno::InstanceId;
 pub use crate::validate_graph_material;
 use crate::{route, wire};
 
-/// How much of the attached graph to read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GraphRead {
     ProjectionOnly,
     Complete,
 }
 
-/// An already admitted source. Each read opens a fresh descriptor. No method
-/// on this boundary writes domain truth or performs product replay.
 #[allow(async_fn_in_trait)]
 pub trait MaterializationSource {
     async fn open_descriptor(&mut self) -> Result<EndpointDescriptor, String>;
@@ -63,7 +51,6 @@ impl MaterializationSource for AppBrokerClient {
     }
 }
 
-/// One fully checked read; resources remain only in memory.
 #[derive(Clone, Debug)]
 pub struct MaterializedMere {
     pub sessions: ProjectionSnapshot,
@@ -75,8 +62,6 @@ pub struct MaterializedMere {
 }
 
 impl MaterializedMere {
-    /// Replace the disclosed model reading, retaining host layout, status and
-    /// actions. An archive or merge absent from this read clears the old one.
     pub fn fill_model(&self, model: &mut MereViewModel) {
         model.archive = None;
         model.merge = None;
@@ -84,7 +69,6 @@ impl MaterializedMere {
         if let Some(archive) = &self.archive {
             route::fill_archive(model, &self.sessions, archive, &self.cards);
         }
-        // Complete material is the one source; the list derives from it.
         model.source = self.graph_material.as_ref().and_then(|material| {
             let stamp = (material.epoch.0 << 32) ^ material.revision.0;
             let graph = material.clone().into_graph().ok()?;
@@ -163,9 +147,6 @@ async fn cards(
     snapshot: &ProjectionSnapshot,
     result: &mut HashMap<ContentHash, Vec<u8>>,
 ) -> Result<(), String> {
-    // Required cards come from active source items, not the possibly
-    // incomplete presentation sidecar. Graph cards are fetched only for a
-    // Complete read. Keep checking every other advertised binding too.
     let mut instances = route::required_card_instances(snapshot, true);
     for binding in &snapshot.presentation.bindings {
         if !instances.contains(&binding.instance) {
@@ -174,7 +155,6 @@ async fn cards(
     }
     for instance in instances {
         let hash = route::card_hash(snapshot, instance)?;
-        // Fetch in each projection scope, even if another scope offered the same hash.
         let bytes = resource(source, &snapshot.session, hash).await?;
         serde_json::from_slice::<PortableCardV1>(&bytes)
             .map_err(|e| format!("Invalid portable card: {e}"))?;
@@ -183,7 +163,6 @@ async fn cards(
     Ok(())
 }
 
-/// Inspect only the session catalog before an explicit request to switch sessions.
 #[cfg(feature = "saved-views")]
 pub(crate) async fn catalog(
     source: &mut impl MaterializationSource,
@@ -196,9 +175,6 @@ pub(crate) async fn catalog(
     Ok((sessions, material))
 }
 
-/// Read fresh projections and validate every fetched resource before decoding.
-/// Only Complete fetches graph cards and the scoped graph envelope; projection
-/// reads still fetch sessions/archive cards and any advertised pending merge.
 pub async fn read(
     source: &mut impl MaterializationSource,
     application: &str,

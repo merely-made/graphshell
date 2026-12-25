@@ -1,19 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Restoring a canvas from a stored graph (positions included), framing it with
-//! fit-to-content, and the small read-only queries over what was restored.
-
 use super::*;
 
 #[test]
 fn with_graph_restores_nodes_and_positions() {
-    // Positions are no longer graph truth (S2): `with_graph` parks nodes at the
-    // origin and halts, then the host applies the saved layout from the cartography
-    // sidecar via `seed_cartography` — the seam that used to ride the graph snapshot.
     let mut graph = Graph::new();
     let one = graph.add_node(
         "https://one.example".to_string(),
@@ -58,9 +46,6 @@ fn with_graph_restores_nodes_and_positions() {
 
 #[test]
 fn fit_to_content_frames_a_far_restored_graph() {
-    // The restored-session failure: persisted positions settled far from the
-    // world origin, so the boot recenter (which frames the origin) shows
-    // empty ground. fit_to_content must frame the content instead.
     let mut graph = Graph::new();
     let far = graph.add_node(
         "https://far.example".to_string(),
@@ -68,8 +53,6 @@ fn fit_to_content_frames_a_far_restored_graph() {
     );
     let far_id = graph.get_node(far).unwrap().id;
     let mut canvas = Canvas::with_graph(graph);
-    // The host restores the far-settled position from the sidecar (positions no
-    // longer ride the graph snapshot, S2).
     canvas.seed_cartography([(far_id, (4000.0, -2600.0))]);
     canvas.resize(800, 600);
     canvas.recenter();
@@ -100,8 +83,6 @@ fn fit_to_content_uses_a_buffered_layout_before_the_first_frame() {
         (right, PortablePoint::new(6000.0, -2000.0)),
     ]);
     canvas.fit_to_content();
-    // This is what the next render does. Fitting the old view would leave both
-    // nodes outside the viewport once the buffered positions become visible.
     canvas.apply_strategy_to_view();
     for key in [left, right] {
         let (x, y) = canvas.screen_position_of(key).unwrap();
@@ -134,7 +115,7 @@ fn has_nodes_tracks_the_graph() {
 fn select_by_url_selects_existing_or_reports_missing() {
     let mut canvas = Canvas::new();
     canvas.visit("https://one.example");
-    canvas.visit("https://two.example"); // focus moves to two
+    canvas.visit("https://two.example");
     assert!(
         canvas.select_by_url("https://one.example"),
         "an existing url is found + focused"

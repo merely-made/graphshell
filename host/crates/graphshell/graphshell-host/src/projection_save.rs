@@ -1,19 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! What a projection save acknowledgement names.
-//!
-//! The host's completion says only that a write landed. The save recorded what
-//! it sent, so the acknowledgement marks clean that editor and nothing else: a
-//! draft that replaced it during the save stays dirty.
-
 use scenograph::{PublicSourceRevision, SourceBinding};
 use scenomise::projection::ProjectionDataset;
 
-/// What identifies a resolved dataset: its source binding and public revision.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct DatasetId {
     source: SourceBinding,
@@ -29,23 +16,16 @@ impl DatasetId {
     }
 }
 
-/// The dataset and editor generation a save was sent from. The generation
-/// counts editor replacements; the page bumps it whenever it installs a
-/// different editor.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PendingSave {
     dataset: Option<DatasetId>,
     generation: u64,
 }
 
-/// Whether the editor a save acknowledges is the one it was sent from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SaveAck {
-    /// The same editor over the same dataset: it is saved.
     Current,
-    /// A different dataset is loaded now; the saved projection was for the earlier one.
     EarlierDataset,
-    /// The same dataset, but a different editor replaced the one that was sent.
     EarlierDraft,
 }
 
@@ -57,7 +37,6 @@ impl PendingSave {
         }
     }
 
-    /// Compare the save with the dataset and editor generation now current.
     pub fn acknowledge(&self, dataset: Option<&ProjectionDataset>, generation: u64) -> SaveAck {
         if self.dataset != dataset.map(DatasetId::of) {
             SaveAck::EarlierDataset

@@ -1,11 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
 #![cfg(feature = "workbench-editor")]
-//! A second, windowless host embeds the Forme controls over its own owner session.
-//! Persistence acknowledgements stay with this host; there is no Graphshell state.
 use cambium::{el, lens};
 use cambium_genet_winit_host::Harness;
 use mere_view::{
@@ -55,9 +48,6 @@ impl Host {
         });
     }
 
-    /// Route the component's real effect through the host-owned session and
-    /// acknowledge a local byte-store write. A failed write leaves the prior
-    /// bytes untouched and the Forme draft available for another Apply.
     fn accept_control(&mut self) {
         let effect = self
             .editor

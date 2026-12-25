@@ -10,22 +10,15 @@ publish = false
 
 [features]
 default = []
-# The projection client and carrier over the application connection, and the
-# endpoint that forwards over it.
 projection-door = ["dep:ostiary", "ostiary/native", "dep:serde_json", "dep:tokio"]
-# Portable messages for the application projection provider route.
 projection-offer = ["dep:ostiary", "dep:serde", "dep:serde_json"]
-# The client and wire of the resident's blob custody route (cycle breaks P2a).
 blob-door = ["projection-door", "dep:serde", "dep:sceno"]
-# `DoorBlobSource`: a Murm `BlobSource` over a blob door session, so a supervised
-# application that holds no store serves verified streams (cycle breaks P2 step 3).
+domain-door = ["projection-door", "dep:serde", "dep:sceno"]
+log-door = ["domain-door", "dep:muniment", "dep:async-trait"]
 blob-serve = ["blob-door", "dep:transport", "dep:async-trait", "dep:bytes"]
-# The native runner for a projection offer.
 projection-provider = ["projection-offer", "ostiary/native", "dep:tokio"]
-# The Graphshell application's identity: the persona in use, as djinn releases it.
 profile = ["dep:ostiary", "ostiary/native", "dep:castellan-client", "castellan-client/client", "dep:dramatis", "dep:insigne", "dep:personae"]
 
-# Graphshell's declaration on the door hello (moved from the app, engine split S1).
 declaration = ["dep:ostiary"]
 
 [dependencies]
@@ -39,6 +32,7 @@ transport = { workspace = true, optional = true }
 async-trait = { version = "0.1", optional = true }
 bytes = { version = "1", optional = true }
 castellan-client = { workspace = true, optional = true }
+muniment = { workspace = true, optional = true }
 
 [target.'cfg(all(not(target_arch = "wasm32"), any(unix, windows)))'.dependencies]
 tokio = { version = "1", features = ["io-util", "rt", "rt-multi-thread", "net", "time", "sync", "macros"], optional = true }
@@ -48,7 +42,6 @@ personae = { workspace = true, optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["io-util", "macros", "rt", "rt-multi-thread", "time"] }
-# The app-door wire tests read the frame and build a keyframe.
 cbor-core.workspace = true
 sceno.workspace = true
 

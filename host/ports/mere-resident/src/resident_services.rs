@@ -1,18 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resident's services, as its status reports them (long-runs D59, D73):
-//! what it was configured for and which of it opened, so an update that loses
-//! one can be rolled back.
-//!
-//! Names only. A mere's routes carry its domain, so meres are counted and not
-//! named, and why a service did not open stays in the log: a reason can hold
-//! a path. Read from the door's grants as they stand, so a mere or an
-//! application admitted later is counted.
-
 use std::collections::BTreeSet;
 
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
@@ -27,9 +12,7 @@ use crate::resident_status::RESIDENT_APP;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReservoirStateV1 {
-    /// Off by the owner's setting.
     Off,
-    /// On, and it could not open.
     Unavailable,
     Open,
 }
@@ -59,22 +42,15 @@ pub struct ServiceV1 {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServicesV1 {
     pub reservoir: ReservoirStateV1,
-    /// The meres the reservoir holds, and those whose route is served.
     pub meres: MereCountV1,
-    /// The resident's own routes, none of a mere's.
     pub routes: Vec<ServiceV1>,
-    /// The applications the owner granted; opened is one the door lets onto a
-    /// served route.
     pub applications: Vec<ServiceV1>,
 }
 
-/// What the resident composed at start, read against the door's grants.
 pub struct ServiceReport {
     pub grants: AppRouteGrants,
     pub reservoir: ReservoirStateV1,
-    /// The applications the owner's settings granted at start.
     pub applications: Vec<AppId>,
-    /// The domains whose mere route did not open at start.
     pub unopened_meres: BTreeSet<String>,
 }
 
@@ -92,7 +68,6 @@ impl ServiceReport {
             .iter()
             .filter(|domain| !is_served(&mere_route_id(domain)))
             .count();
-        // Every route name with a domain or a peer in it has a slash.
         let mut routes: BTreeSet<&str> = served
             .iter()
             .map(AppRouteId::as_str)
@@ -101,7 +76,6 @@ impl ServiceReport {
         if self.reservoir != ReservoirStateV1::Off {
             routes.insert(RESIDENT_RESERVOIR_ROUTE);
         }
-        // Granted at start and not removed since, and any admitted since.
         let mut applications: BTreeSet<&AppId> = self
             .applications
             .iter()
@@ -137,8 +111,6 @@ impl ServiceReport {
     }
 }
 
-/// Every route the door serves. The grants list routes by application, so a
-/// copy of them is asked as one that may open any.
 fn served(allowed: &AllowedAppRoutes) -> Vec<AppRouteId> {
     let mut asking = allowed.clone();
     let every = AppId::new("the services report");
@@ -201,12 +173,10 @@ mod tests {
             services.routes,
             [service("identity", true), service("reservoir", false)]
         );
-        // Knot's one route is the reservoir's.
         assert_eq!(
             services.applications,
             [service("knot", false), service("turnstone", true)]
         );
-        // Off by the owner's setting, it was not configured.
         let services = report(ReservoirStateV1::Off).current();
         assert_eq!(services.routes, [service("identity", true)]);
     }
@@ -229,7 +199,6 @@ mod tests {
         );
         let text = serde_json::to_string(&services).unwrap();
         assert!(!text.contains("private"), "{text}");
-        // One that opens later leaves the unopened.
         report.grants.update(|routes| routes.serve(route("mere/private-b")));
         assert_eq!(
             report.current().meres,
@@ -240,11 +209,9 @@ mod tests {
     #[test]
     fn applications_follow_the_owners_grants() {
         let report = report(ReservoirStateV1::Off);
-        // Removed while running, as the grant watch empties a grant.
         report
             .grants
             .update(|routes| routes.grant_app(AppGrant::new(AppId::new("knot"))));
-        // A yes to the consent prompt.
         report
             .grants
             .update(|routes| routes.grant_app(granted("cleromancy", &["identity"])));

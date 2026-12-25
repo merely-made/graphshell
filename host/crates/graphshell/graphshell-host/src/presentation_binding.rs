@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Exact held occurrences and disclosed view inputs for presentation decisions.
-//! No source writes, field evaluation, URL identity or synthetic assertions.
 use crate::link_inspection::{LinkTarget, inspect_link_with_source};
 use kernel::graph::{FieldDefinition, FieldExtent, FieldId, Graph};
 use scenograph::presentation::{
@@ -21,7 +13,6 @@ pub enum Occurrence {
     Access {
         member: Uuid,
     },
-    /// One held assertion contributing to this exact displayed access pair.
     Assertion {
         pair: LinkTarget,
         statement: String,
@@ -39,7 +30,6 @@ impl Occurrence {
             Self::Access { member } => format!("access:{member}"),
             Self::Numen { id } => format!("numen:{}", id.as_uuid()),
             Self::Forme { id } => format!("forme:{id}"),
-            // JSON escaping preserves arbitrary assertion handles without collisions.
             Self::Assertion { pair, statement } => format!(
                 "assertion:{}",
                 serde_json::to_string(&(LinkTarget::new(pair.first, pair.second), statement))
@@ -48,7 +38,6 @@ impl Occurrence {
         }
     }
 }
-/// Supplied by this view; None means unavailable, never false.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewInputs {
     pub selected: Option<bool>,
@@ -57,14 +46,11 @@ pub struct ViewInputs {
     pub screen_size: Option<f64>,
     pub hovered: Option<bool>,
     pub visible: Option<bool>,
-    /// The graph grammar's attention (`scenograph::attention`).
     pub foreground_pinned: Option<bool>,
     pub retained: Option<bool>,
     pub suggested: Option<bool>,
 }
 impl ViewInputs {
-    /// Supply attention from the view's book: `None` leaves all three
-    /// unavailable.
     pub fn set_attention(
         &mut self,
         attention: Option<scenograph::attention::Attention>,
@@ -76,7 +62,6 @@ impl ViewInputs {
         self.suggested = attention.map(|a| a == Attention::Suggestion);
     }
 }
-/// Forme's separate arrangement owner, not a Numen scalar field.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormeFacts {
     pub id: Uuid,
@@ -91,8 +76,6 @@ pub struct BoundContext {
     pub context: Context,
     pub available_states: BTreeSet<ViewState>,
     pub notes: Vec<String>,
-    /// Source identity for an assertion occurrence; other occurrence kinds do
-    /// not read link assertions.
     pub link_source: Option<scenograph::link::LinkSource>,
 }
 fn text(facts: &mut BTreeMap<String, Scalar>, key: &str, value: impl Into<String>) {

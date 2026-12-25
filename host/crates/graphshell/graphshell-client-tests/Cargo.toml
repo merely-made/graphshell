@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
-description = "Consumer tests of graphshell-client that need Mere (scenomise, scenograph, incipit, uxtree) or Genet. They moved here when graphshell-client moved to the Graphshell repository, which depends on nothing in Mere."
+description = "Consumer tests of graphshell-client with Cambium scenes and Uxtree, Incipit shelfmarks, and Genet DOM probes."
 
 [dependencies]
 

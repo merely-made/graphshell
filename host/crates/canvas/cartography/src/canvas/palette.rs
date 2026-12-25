@@ -1,36 +1,10 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The node accent palette: the one table every representation of a node tints
-//! from, so a node reads as the same node wherever it appears (canvas gnode,
-//! workbench tab, gloss outline row, status-cluster glyph). The rule is uniform:
-//! **selection wins over activation state**. (Representations carry node
-//! identity.)
-//!
-//! Two consumer shapes, one source:
-//!
-//! - **DOM consumers** paste [`custom_property_declarations`] into whichever
-//!   rule is the root of their document or panel, then reference the colors from
-//!   descendant rules with `var(--node-open-bg)` and friends. The cascade does
-//!   the rest, so a representation inherits node identity without threading a
-//!   color through Rust.
-//! - **Imperative painters** (chisel leaves, paint commands, the tab contract)
-//!   read [`accent`] and convert with [`unit`], since they paint outside the
-//!   cascade and cannot resolve a `var()`.
-
 use crate::canvas::types::NodeState;
 use tincture::{Palette, derive_palette, mix};
 pub use tincture::{Seeds as ThemeSeeds, Srgb as ThemeColor};
 
-/// Number of caller-controlled colors a derived face may address.
 pub const DERIVED_FACE_COLOR_COUNT: usize = 8;
 const _: () = assert!(DERIVED_FACE_COLOR_COUNT == pictograph::PALETTE_SPAN as usize);
 
-/// The seed set behind Canvas's built-in derived-face palette. Hosts can replace it at runtime
-/// with [`DerivedFacePalette::from_seeds`] and [`crate::canvas::Canvas::set_derived_face_palette`].
 pub const DEFAULT_DERIVED_FACE_SEEDS: ThemeSeeds = ThemeSeeds {
     primary: ThemeColor::rgb(0x33, 0x66, 0xC8),
     secondary: ThemeColor::rgb(0x2E, 0x9D, 0xA6),
@@ -43,29 +17,20 @@ pub const DEFAULT_DERIVED_FACE_SEEDS: ThemeSeeds = ThemeSeeds {
     dark: true,
 };
 
-/// Eight straight-alpha sRGB colors supplied to pictograph's palette-indexed fills.
-///
-/// This is live Canvas state, separate from deterministic face bytes. Replacing it recolors every
-/// derived face on the next frame, including already-cached faces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DerivedFacePalette {
     colors: [[u8; 4]; DERIVED_FACE_COLOR_COUNT],
 }
 
 impl DerivedFacePalette {
-    /// A caller-authored palette. Colors are straight-alpha sRGB.
     pub const fn new(colors: [[u8; 4]; DERIVED_FACE_COLOR_COUNT]) -> Self {
         Self { colors }
     }
 
-    /// Derive the face colors from the same seed vocabulary as Mere themes.
     pub fn from_seeds(seeds: &ThemeSeeds) -> Self {
         Self::from_palette(&derive_palette(seeds))
     }
 
-    /// Use an already resolved theme palette, including its selected mode and
-    /// authored role colors. No seed derivation runs here. Node activation
-    /// accents and deterministic face bytes remain separate Canvas state.
     pub fn from_palette(palette: &Palette) -> Self {
         Self::from_roles(
             [palette.primary, palette.secondary, palette.tertiary],
@@ -74,9 +39,6 @@ impl DerivedFacePalette {
         )
     }
 
-    /// The same mapping from individually resolved roles, for hosts whose
-    /// roles come from a cascade rather than a [`Palette`]: the three accents,
-    /// the two statuses, and the `companion` text each accent is mixed toward.
     pub fn from_roles(accents: [ThemeColor; 3], status: [ThemeColor; 2], companion: ThemeColor) -> Self {
         let [primary, secondary, tertiary] = accents;
         let [success, danger] = status;
@@ -92,7 +54,6 @@ impl DerivedFacePalette {
         ])
     }
 
-    /// The straight-alpha sRGB entries, in pictograph slot order.
     pub const fn colors(self) -> [[u8; 4]; DERIVED_FACE_COLOR_COUNT] {
         self.colors
     }
@@ -104,42 +65,31 @@ impl Default for DerivedFacePalette {
     }
 }
 
-/// A node's fill and label color for one activation state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NodeAccent {
-    /// The tile / dot / tab fill.
     pub bg: [u8; 3],
-    /// The label color that reads against `bg`.
     pub fg: [u8; 3],
 }
 
-/// Selected: amber, dark label. Wins over every activation state.
 pub const SELECTED: NodeAccent = NodeAccent {
     bg: [232, 150, 40],
     fg: [28, 22, 10],
 };
-/// Open: a live actor is showing real fetched content.
 pub const OPEN: NodeAccent = NodeAccent {
     bg: [58, 140, 94],
     fg: [238, 250, 243],
 };
-/// Closed: real fetched content, but no actor showing it right now.
 pub const CLOSED: NodeAccent = NodeAccent {
     bg: [166, 72, 72],
     fg: [250, 240, 240],
 };
-/// Idle: local / settings / synthesized / blank / errored. The default fill.
 pub const IDLE: NodeAccent = NodeAccent {
     bg: [54, 92, 156],
     fg: [245, 247, 252],
 };
 
-/// The canvas caption label riding beside a gnode (not a node fill, so it is not
-/// a [`NodeAccent`]): light, for the default dark ground. A theme replaces it
-/// with its text role ([`Canvas::set_caption_color`](crate::canvas::Canvas::set_caption_color)).
 pub const CAPTION_FG: [u8; 3] = [216, 222, 234];
 
-/// The accent for a node, applying the selection-wins rule.
 pub fn accent(selected: bool, state: NodeState) -> NodeAccent {
     if selected {
         return SELECTED;
@@ -169,9 +119,6 @@ static OPEN_BG_HEX: [u8; 7] = rgb_hex_bytes(OPEN.bg);
 static CLOSED_BG_HEX: [u8; 7] = rgb_hex_bytes(CLOSED.bg);
 static IDLE_BG_HEX: [u8; 7] = rgb_hex_bytes(IDLE.bg);
 
-/// The fill color in hexadecimal CSS form, for callers whose public contract
-/// returns a static string. Its bytes are generated at compile time from the
-/// canonical RGB accents above.
 pub(crate) fn bg_hex(selected: bool, state: NodeState) -> &'static str {
     let bytes: &'static [u8; 7] = if selected {
         &SELECTED_BG_HEX
@@ -185,9 +132,6 @@ pub(crate) fn bg_hex(selected: bool, state: NodeState) -> &'static str {
     std::str::from_utf8(bytes).expect("generated hexadecimal CSS colors are UTF-8")
 }
 
-/// The slug naming a node's accent, shared by the CSS custom-property names
-/// (`--node-{slug}-bg`) and by consumers that build a modifier class from it
-/// (`.gloss-outline-dot-{slug}`). Keeps the two vocabularies from drifting.
 pub fn state_slug(selected: bool, state: NodeState) -> &'static str {
     if selected {
         return "selected";
@@ -199,12 +143,10 @@ pub fn state_slug(selected: bool, state: NodeState) -> &'static str {
     }
 }
 
-/// A color as the CSS `rgb(r, g, b)` form.
 pub fn rgb(c: [u8; 3]) -> String {
     format!("rgb({}, {}, {})", c[0], c[1], c[2])
 }
 
-/// A color as 0..1 components, for painters that take floats.
 pub fn unit(c: [u8; 3]) -> [f32; 3] {
     [
         f32::from(c[0]) / 255.0,
@@ -213,9 +155,6 @@ pub fn unit(c: [u8; 3]) -> [f32; 3] {
     ]
 }
 
-/// The `--node-*` custom-property declarations, as a run of `name: value;` pairs
-/// ready to paste inside a rule body. Put them on the root element of a document
-/// (or the root of a panel) and every descendant rule can `var()` them.
 pub fn custom_property_declarations() -> String {
     let mut out = String::new();
     for (slug, a) in [

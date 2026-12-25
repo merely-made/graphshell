@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The canvas's dynamics record (dynamics grammar plan, G4b1; F146, F157):
-//! the spec a host sets and reads. What the canvas runs (the law, overlays,
-//! composition and sources) is the record's root and channels, a schedule
-//! as authored; the seed, bars, damping and the target's arrangement are
-//! carried from the spec it was given; the target's roles are read live. A
-//! spec opened and not edited since reads back as it was given.
-
 use std::collections::HashMap;
 
 use kernel::graph::NodeKey;
@@ -26,18 +13,13 @@ use super::physics_catalog::PhysicsKindSource;
 use super::physics_view::PhysicsChoice;
 use super::schedule::PhysicsStage;
 
-/// The parts of the record the canvas does not run: carried from the spec
-/// it was given (F146).
 #[derive(Clone, Debug)]
 pub(crate) struct DynamicsRecord {
     pub(crate) seed: u64,
     bars: Vec<Bar>,
     arrangement: Option<String>,
     damping: Option<f64>,
-    /// The schedule as authored, kept after its run ends (F157).
     pub(crate) schedule: Option<Vec<PhysicsStage>>,
-    /// The spec as given and as the canvas read it back right after, so an
-    /// unedited record reads back as it was given.
     opened: Option<(DynamicsSpec, DynamicsSpec)>,
 }
 
@@ -54,22 +36,12 @@ impl Default for DynamicsRecord {
     }
 }
 
-/// What applying a spec found: target items the graph does not hold, which
-/// fall to their group or the default (F105's reading).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DynamicsReport {
     pub absent_items: usize,
 }
 
 impl Canvas {
-    /// Run `spec` and hold it as the record: its sources, seed, root, roles
-    /// and damping, each applied only where it differs from what the canvas
-    /// runs (F162), so a picker's edit of the root does not re-apply the
-    /// roles or the damping. A root equal to the record's is left running,
-    /// and earns the settle an apply always has: a schedule already given is
-    /// not restarted by being given again. Nothing
-    /// changes when the spec is refused, and the refusal names where (F97,
-    /// F149).
     pub fn set_dynamics_spec(&mut self, spec: &DynamicsSpec) -> Result<DynamicsReport, BindError> {
         let bound = bind(spec)?;
         let mut report = DynamicsReport::default();
@@ -151,8 +123,6 @@ impl Canvas {
                 BoundRoot::Schedule(stages) => self.run_physics_schedule(stages),
             }
         } else {
-            // The same root: rebuilt only when what it reads moved, and
-            // settled as every apply of a law has been.
             if reread {
                 self.rebuild_law_forces();
             }
@@ -164,7 +134,6 @@ impl Canvas {
         Ok(report)
     }
 
-    /// What the record's root runs, as the binding reads a root.
     fn running_root(&self) -> BoundRoot {
         match (&self.dynamics.schedule, &self.physics_composition) {
             (Some(stages), _) => BoundRoot::Schedule(stages.clone()),
@@ -180,11 +149,6 @@ impl Canvas {
         }
     }
 
-    /// The stage the canvas runs now as a spec: its law or composition with
-    /// overlays, the stage under way when a schedule runs, with the sources,
-    /// seed and damping; no target or bars. What a board mirroring the canvas
-    /// takes ([`PhysicsBoard::set_stage`](crate::canvas::PhysicsBoard::set_stage),
-    /// F150). Refused for a grouping on a partition the host handed in.
     pub fn live_stage_spec(&self) -> Result<DynamicsSpec, String> {
         let mut spec = DynamicsSpec::new(running_node(
             self.physics_law,
@@ -199,10 +163,6 @@ impl Canvas {
         Ok(spec)
     }
 
-    /// The record: what the canvas runs, as a spec (F146), the target's
-    /// roles read live and its arrangement the one the spec named (a host
-    /// writes its own before saving). Refused for a grouping on a partition
-    /// the host handed in, which has no channel id (F157).
     pub fn dynamics_spec(&self) -> Result<DynamicsSpec, String> {
         let live = self.running_spec()?;
         match &self.dynamics.opened {
@@ -211,7 +171,6 @@ impl Canvas {
         }
     }
 
-    /// The bars the record carries (F102), evaluated by nothing here.
     pub fn dynamics_bars(&self) -> &[Bar] {
         &self.dynamics.bars
     }
@@ -257,9 +216,6 @@ impl Canvas {
         }
     }
 
-    /// Note the damping the host set, so the record carries it.
-    /// A damping the record already holds, at the f32 the bodies take, keeps
-    /// the record's own number, so a spec's damping reads back as given.
     pub(crate) fn note_physics_damping(&mut self, damping: f32) {
         if self.dynamics.damping.map(|held| held as f32) != Some(damping) {
             self.dynamics.damping = Some(f64::from(damping));

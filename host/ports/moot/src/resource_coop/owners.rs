@@ -1,14 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Current Gemot reads and local Eidetic verification; action policy stays with the host.
 use super::*;
 use gemot::moot::{CollectionId, MootRoster};
 use servitor::AuthorityProvider;
 
-/// Only facts already disclosed by the content/action owner to this reader.
 pub struct ResourceFacts {
     pub content: ContentRead,
     pub retention: RetentionRead,
@@ -22,11 +15,6 @@ pub trait Disclosures {
     fn activities(&mut self, reader: [u8; 32], moot: [u8; 32]) -> Vec<ActivityRead>;
 }
 
-/// The caller supplies the roster and authority from the same actual Moot owner.
-/// It must first permit this reader to view that Moot's metadata. Gemot's fauna
-/// filter checks contribution authors' current write authority, not reader admission.
-/// A missing selected collection refuses; it never widens to all fauna. Content,
-/// hosting and operation offers come from their own owner rather than membership.
 pub fn snapshot(
     roster: &MootRoster,
     authority: &impl AuthorityProvider,
@@ -94,10 +82,6 @@ pub fn snapshot(
     Ok(read)
 }
 
-/// Call only after the owner permits disclosure. Reads existing local/embedded
-/// bytes through Eidetic's verifier. Never fetches remote sources or promises
-/// durable custody. The byte budget is chosen by the caller; backend `get` still
-/// materializes a stored value before the actual-size check.
 pub async fn local_content(
     store: &mut dyn eidetic::Store,
     manifest: [u8; 32],
@@ -204,8 +188,6 @@ mod tests {
             local_content(&mut store, id, 20).await,
             ContentRead::Unavailable { .. }
         ));
-        // Changing both bytes and their integrity field must not reinterpret
-        // the exact selected local manifest as a different payload.
         record.content_hash = eidetic::Hash::of(b"wrong");
         eidetic::manifest::save_manifest(&mut store, &record)
             .await
@@ -263,6 +245,7 @@ mod tests {
                     collection_id: id,
                     name: "Selected notes".into(),
                     fork: None,
+                    continues: None,
                     at_ms: 0,
                 },
             },

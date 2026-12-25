@@ -1,27 +1,33 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Per-mere reconciliation over the resident's paired transport.
-
+use super::held_edits::{HeldEdits, at_once};
+use super::personal_seals::PersonalGraphSeals;
 use super::personal_sync_host::{PersonalSyncHost, domain_media::DomainProtection};
 use castellan_client::custody::KeySource;
 use catchment::SessionId;
-use catchment::replica::{DomainHeader, DomainLog, DomainOperation, DomainSigner, entry, envelope};
+use catchment::replica::{
+    DomainHeader, DomainLog, DomainOperation, DomainSigner, Refusal, SignedBy, entry, envelope,
+};
 use dramatis_resident::custody_host::ResidentCustody;
+use incipit_session::personal_sync::SyncRoster;
 use kernel::graph::{CapturedDelta, Graph};
+use notochord::permits::Place;
 use muniment::Backend;
 use murm_sync::{JoinedSpace, SyncHooksList};
 use p2panda_core::cbor::{decode_cbor_strict, encode_cbor};
 use pandect::domain_graph::{GraphGrammar, GraphLine, GraphLineEvent, GraphLineRecord};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
 };
-use stickleback::domain::{DomainGrammar, DomainProjection, LineEdit, RevisionId, fold_domain};
+use stickleback::GroupCiphertext;
+use stickleback::domain::{DomainGrammar, DomainProjection, LineEdit, RevisionId};
 use tokio::sync::Mutex;
+
+mod edits;
+mod history;
+mod verdicts;
+use history::History;
+use verdicts::Verdicts;
 
 pub type GraphRecord = GraphLineRecord<CapturedDelta>;
 pub type DomainView = DomainProjection<SessionId, GraphLine<Graph>>;
@@ -33,20 +39,41 @@ struct TimedRecord {
     record: GraphRecord,
 }
 
-struct TimedGrammar(GraphGrammar<Graph>);
+struct TimedGrammar {
+    judging: GraphGrammar<Graph>,
+    judged: GraphGrammar<Graph>,
+}
+
+struct TimedEvent {
+    at_ms: u64,
+    judged: bool,
+    event: GraphLineEvent<CapturedDelta>,
+}
 
 impl DomainGrammar for TimedGrammar {
     type Line = SessionId;
     type State = GraphLine<Graph>;
-    type Event = (u64, GraphLineEvent<CapturedDelta>);
+    type Event = TimedEvent;
     fn apply(
         &self,
         line: &SessionId,
         bases: &[&stickleback::domain::Revision<SessionId, Self::State>],
         event: &Self::Event,
     ) -> Result<Self::State, String> {
-        kernel::time::with_replay_time(event.0, || self.0.apply(line, bases, &event.1))
+        let grammar = if event.judged {
+            &self.judged
+        } else {
+            &self.judging
+        };
+        kernel::time::with_replay_time(event.at_ms, || grammar.apply(line, bases, &event.event))
     }
+}
+
+#[derive(Default)]
+struct Folded {
+    at: Option<(u64, u64)>,
+    view: Arc<DomainView>,
+    history: Arc<History>,
 }
 
 pub(crate) struct CustodyWriter(pub Arc<dyn ResidentCustody>);
@@ -71,12 +98,16 @@ pub struct GraphReplica<B: Backend> {
     log: DomainLog<B>,
     transport: Arc<PersonalSyncHost>,
     protection: DomainProtection,
+    place: Arc<Place>,
     writer: Arc<dyn DomainSigner + Send + Sync>,
     grammar: TimedGrammar,
     author_admission: Option<crate::GraphAdmissionValidator>,
     authoring: Arc<Mutex<()>>,
+    folded: std::sync::Mutex<Folded>,
+    verdicts: Verdicts<B>,
     generation: Arc<AtomicU64>,
     joined: Arc<std::sync::Mutex<Option<JoinedSpace<DomainHeader>>>>,
+    held: Mutex<Option<HeldEdits>>,
 }
 
 impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
@@ -85,9 +116,12 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         transport: Arc<PersonalSyncHost>,
         writer: Arc<dyn DomainSigner + Send + Sync>,
         protection: DomainProtection,
+        place: Place,
         validate: crate::GraphValidator,
         author_admission: Option<crate::GraphAdmissionValidator>,
     ) -> Result<Self, String> {
+        let place = Arc::new(place);
+        let verdicts = Verdicts::new(backend.clone());
         let log = DomainLog::new(protection.record.id, backend);
         let authoring = Arc::new(Mutex::new(()));
         let incoming = authoring.clone();
@@ -99,18 +133,33 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             .ok_or("domain sync requires gossip")?;
         let overlay = murm_sync::sync_overlay_topic(log.topic);
         let receiver_host = Arc::downgrade(&transport);
-        let seals = transport.seals();
-        let roster = transport.roster().await;
-        log.recover(|root, sealed| {
-            if roster.admits(&root) && seals.admits(&root, sealed) {
-                Ok(())
-            } else {
-                Err("domain writer is outside the paired group".into())
+        let lists = transport.seals().lists();
+        judge_held(&transport, &log, &place).await?;
+        let held = HeldEdits::follow(lists, {
+            let (host, log) = (receiver_host.clone(), log.clone());
+            let (queue, received) = (authoring.clone(), generation.clone());
+            let place = place.clone();
+            move || {
+                let (host, log) = (host.clone(), log.clone());
+                let (queue, received) = (queue.clone(), received.clone());
+                let place = place.clone();
+                async move {
+                    let Some(host) = host.upgrade() else {
+                        return false;
+                    };
+                    let _guard = queue.lock().await;
+                    match judge_held(&host, &log, &place).await {
+                        Ok(0) => {},
+                        Ok(_) => {
+                            received.fetch_add(1, Ordering::SeqCst);
+                        },
+                        Err(reason) => tracing::warn!(%reason, "held domain edits not judged"),
+                    }
+                    true
+                }
             }
-        })
-        .await?;
-        // Domain operations have their own writer checks. The peer asking
-        // for the log must also pass the personal graph's door (D57, D64).
+        });
+        let arrives_at = place.clone();
         let joined = JoinedSpace::join_gated::<_, u64, _, _, _>(
             &endpoint,
             &gossip,
@@ -118,7 +167,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             log.store.clone(),
             log.topic,
             move |op| {
-                let received = received.clone();
+                let (received, place) = (received.clone(), arrives_at.clone());
                 let host = receiver_host.clone();
                 let log = receiver.clone();
                 let queue = incoming.clone();
@@ -127,7 +176,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
                         return false;
                     };
                     let _guard = queue.lock().await;
-                    match accept(&host, &log, &op).await {
+                    match accept(&host, &log, &place, &op).await {
                         Ok(inserted) => {
                             received.fetch_add(1, Ordering::SeqCst);
                             inserted
@@ -145,8 +194,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         .await
         .map_err(|e| e.to_string())?;
         let joined = Arc::new(std::sync::Mutex::new(Some(joined)));
-        // A roster change must also close existing sessions. Never keep
-        // the domain store alive through the longer-lived graph host.
         let weak = Arc::downgrade(&joined);
         let rejudge = move || {
             let Some(lane) = weak.upgrade() else { return false };
@@ -156,7 +203,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             true
         };
         transport.follow(rejudge.clone());
-        // A peer can dial between joining and registering the follower.
         rejudge();
         transport
             .register_sibling_topic(overlay)
@@ -166,13 +212,25 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             log,
             transport,
             protection,
+            place,
             writer,
-            grammar: TimedGrammar(GraphGrammar::new(validate)),
+            grammar: TimedGrammar {
+                judging: GraphGrammar::new(validate),
+                judged: GraphGrammar::new(Arc::new(|_, _| Ok(()))),
+            },
             author_admission,
             authoring,
+            folded: Default::default(),
+            verdicts,
             joined,
+            held: Mutex::new(Some(held)),
             generation,
         })
+    }
+
+    pub(crate) async fn judged_by(mut self, judge: Option<[u8; 32]>) -> Result<Self, String> {
+        self.verdicts.recall(judge).await?;
+        Ok(self)
     }
 
     pub async fn media<'a>(
@@ -185,7 +243,6 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         Ok(self.media_from_cache(owner.domain_media_cache().await?))
     }
 
-    /// Media access uses this same registered mere and the live custody gates.
     pub(crate) fn media_from_cache<'a>(
         &'a self,
         cache: &'a super::personal_sync_host::domain_media::DomainMediaCache,
@@ -217,6 +274,9 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
     }
 
     pub(crate) async fn shutdown(&self) -> Result<(), String> {
+        if let Some(held) = self.held.lock().await.take() {
+            held.stop().await;
+        }
         let joined = {
             let _guard = self.authoring.lock().await;
             self.joined
@@ -227,6 +287,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         if let Some(joined) = joined {
             joined.leave_and_wait().await.map_err(|e| e.to_string())?;
         }
+        self.verdicts.keep(1).await;
         Ok(())
     }
 
@@ -235,48 +296,111 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         self.shutdown().await
     }
 
-    fn project(&self, ops: &[DomainOperation]) -> Result<DomainView, String> {
+    fn check_readable(&self) -> Result<(), String> {
         self.check_access()?;
         if !self.transport.seals().can_write() {
             return Err("the domain is waiting for its device group key".into());
         }
-        let history = ops.iter().map(entry).collect::<Vec<_>>();
-        fold_domain(&self.grammar, &history, |i| {
-            let group = envelope(&ops[i])?;
-            let opaque = self.transport.seals().open(&group)?;
-            let clear = self.protection.apply("operation", &opaque, false)?;
-            let timed = decode_cbor_strict::<TimedRecord, _>(clear.as_slice())
-                .or_else(|_| {
-                    decode_cbor_strict::<GraphRecord, _>(clear.as_slice())
-                        .map(|record| TimedRecord { at_ms: 0, record })
-                })
-                .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    fn folded(&self) -> std::sync::MutexGuard<'_, Folded> {
+        self.folded
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn opened(&self, op: &DomainOperation) -> Result<TimedRecord, String> {
+        let opaque = self.transport.seals().open(&envelope(op)?)?;
+        let clear = self.protection.apply("operation", &opaque, false)?;
+        decode_cbor_strict::<TimedRecord, _>(clear.as_slice())
+            .or_else(|_| {
+                decode_cbor_strict::<GraphRecord, _>(clear.as_slice())
+                    .map(|record| TimedRecord { at_ms: 0, record })
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    fn extend(
+        &self,
+        view: &mut DomainView,
+        history: &History,
+        read: &BTreeMap<RevisionId, DomainOperation>,
+    ) -> Result<(), String> {
+        let entries = history.entries();
+        view.extend(&self.grammar, entries, |i| {
+            let id = &entries[i].operation;
+            let op = read.get(id).ok_or("an earlier operation is needed")?;
+            let timed = self.opened(op)?;
             Ok(LineEdit {
                 line: timed.record.line,
                 bases: timed.record.bases,
-                event: (timed.at_ms, timed.record.event),
+                event: TimedEvent {
+                    at_ms: timed.at_ms,
+                    judged: self.verdicts.holds(id),
+                    event: timed.record.event,
+                },
             })
         })
         .map_err(|e| e.to_string())
     }
 
-    pub async fn view(&self) -> Result<DomainView, String> {
+    pub async fn view(&self) -> Result<Arc<DomainView>, String> {
         let _guard = self.authoring.lock().await;
-        self.view_of(&self.log).await
+        self.current().await
     }
 
-    async fn view_of<S: Backend + Clone + Send + Sync + 'static>(
+    async fn current(&self) -> Result<Arc<DomainView>, String> {
+        if let Err(reason) = self.check_readable() {
+            *self.folded() = Folded::default();
+            return Err(reason);
+        }
+        let at = self.generation();
+        let held = {
+            let mut folded = self.folded();
+            if folded.at == Some(at) {
+                return Ok(folded.view.clone());
+            }
+            std::mem::take(&mut *folded)
+        };
+        let same_keys = held.at.is_some_and(|(_, keys)| keys == at.1);
+        let kept = same_keys.then_some((held.view, held.history));
+        let continued = match kept {
+            Some((view, history)) => {
+                let kept = (Arc::unwrap_or_clone(view), Arc::unwrap_or_clone(history));
+                self.fold(&self.log, kept).await.ok()
+            },
+            None => None,
+        };
+        let (view, history) = match continued {
+            Some(folded) => folded,
+            None => self.fold(&self.log, Default::default()).await?,
+        };
+        self.check_readable()?;
+        let view = Arc::new(view);
+        self.verdicts.add(view.accepted.keys());
+        self.verdicts.keep(verdicts::BATCH).await;
+        *self.folded() = Folded {
+            at: Some(at),
+            view: view.clone(),
+            history: Arc::new(history),
+        };
+        Ok(view)
+    }
+
+    async fn fold<S: Backend + Clone + Send + Sync + 'static>(
         &self,
         log: &DomainLog<S>,
-    ) -> Result<DomainView, String> {
-        let ops = log.operations().await?;
-        let mut view = self.project(&ops)?;
+        (mut view, mut history): (DomainView, History),
+    ) -> Result<(DomainView, History), String> {
+        let read = history.read_on(log).await?;
+        self.extend(&mut view, &history, &read)?;
         let parked = log.pending_operations().await?;
         view.pending
-            .extend(parked_dependencies(&ops, &parked, &view.pending));
+            .extend(parked_dependencies(history.entries(), &parked, &view.pending));
         view.pending.sort_by_key(|item| item.operation);
         view.rejected.extend(log.refused_operations().await?);
-        Ok(view)
+        Ok((view, history))
     }
 
     pub async fn author(&self, record: GraphRecord) -> Result<RevisionId, String> {
@@ -292,17 +416,14 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         {
             return Err("this writer is waiting for its predecessor".into());
         }
-        let ops = self.log.operations().await?;
-        let view = self.project(&ops)?;
+        let view = self.current().await?;
+        let known = self.folded().history.clone();
         let pending = view
             .pending
             .iter()
             .map(|op| op.operation)
-            .collect::<std::collections::BTreeSet<_>>();
-        if ops
-            .iter()
-            .any(|op| op.header.extensions.device == device && pending.contains(op.hash.as_bytes()))
-        {
+            .collect::<BTreeSet<_>>();
+        if pending.iter().any(|id| known.device(id) == Some(device)) {
             return Err("this writer is waiting for causal parents".into());
         }
         let bases = record
@@ -313,7 +434,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         if record
             .bases
             .iter()
-            .collect::<std::collections::BTreeSet<_>>()
+            .collect::<BTreeSet<_>>()
             .len()
             != bases.len()
         {
@@ -341,7 +462,7 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
         )
         .map_err(|e| e.to_string())?;
         let state = kernel::time::with_replay_time(at_ms, || {
-            self.grammar.0.apply(&record.line, &bases, &record.event)
+            self.grammar.judging.apply(&record.line, &bases, &record.event)
         })?;
         if let Some(check) = &self.author_admission {
             let empty = Graph::default();
@@ -355,39 +476,50 @@ impl<B: Backend + Clone + Send + Sync + 'static> GraphReplica<B> {
             self.transport
                 .seals()
                 .seal(&self.protection.apply("operation", &clear, true)?)?;
-        let history = ops
+        let history = known
+            .entries()
             .iter()
-            .filter(|op| !pending.contains(op.hash.as_bytes()))
-            .map(entry)
+            .filter(|entry| !pending.contains(&entry.operation))
+            .cloned()
             .collect::<Vec<_>>();
-        let op = self.log.sign(
-            self.writer.as_ref(),
-            self.transport.node_id(),
-            &history,
-            &sealed,
-        )?;
+        let op = self.sign(&self.log, &history, &sealed)?;
         let id = *op.hash.as_bytes();
-        accept(&self.transport, &self.log, &op).await?;
+        let (roster, seals) = (self.transport.roster().await, self.transport.seals());
+        self.log
+            .accept(&op, |by, sealed| {
+                admit(&roster, &seals, &self.place, by, sealed).map_err(at_once)
+            })
+            .await?;
+        self.verdicts.add([&id]);
         self.generation.fetch_add(1, Ordering::SeqCst);
-        // The durable log is authoritative. A subscriber that missed this live
-        // publication can still pull it through the next reconciliation round.
         let joined = self.joined.lock().map_err(|_| "domain sync unavailable")?;
         if let Err(error) = joined.as_ref().ok_or("domain sync closed")?.publish(op) {
             tracing::warn!(%error, "domain revision queued for reconciliation")
         }
         Ok(id)
     }
+
+    /// Signs with this machine's listed key. Only a test host lacks one.
+    fn sign<L: Backend + Clone + Send + Sync + 'static>(
+        &self,
+        log: &DomainLog<L>,
+        history: &[stickleback::CausalEntry<u64>],
+        sealed: &GroupCiphertext,
+    ) -> Result<DomainOperation, String> {
+        let device = self.transport.node_id();
+        match self.transport.listed_writer() {
+            Some(machine) => log.sign_as_machine(machine, device, history, sealed),
+            None => log.sign(self.writer.as_ref(), device, history, sealed),
+        }
+    }
 }
 
-// Only admitted operations have unique writer positions. Walk parked dependencies
-// by signed hash so competing claims remain visible until the log decides their slot.
 fn parked_dependencies(
-    committed: &[DomainOperation],
+    committed: &[stickleback::CausalEntry<u64>],
     parked: &[DomainOperation],
     blocked: &[stickleback::PendingCausalOperation],
 ) -> Vec<stickleback::PendingCausalOperation> {
-    use std::collections::{BTreeMap, BTreeSet};
-    let known: BTreeSet<_> = committed.iter().map(|op| *op.hash.as_bytes()).collect();
+    let known: BTreeSet<_> = committed.iter().map(|entry| entry.operation).collect();
     let mut depends = BTreeMap::new();
     for item in blocked {
         depends.insert(item.operation, item.missing.clone());
@@ -426,18 +558,36 @@ fn parked_dependencies(
 async fn accept<B: Backend + Clone + Send + Sync + 'static>(
     host: &PersonalSyncHost,
     log: &DomainLog<B>,
+    place: &Place,
     op: &DomainOperation,
 ) -> Result<bool, String> {
     let roster = host.roster().await;
     let seals = host.seals();
-    log.accept(op, |root, sealed| {
-        if roster.admits(&root) && seals.admits(&root, sealed) {
-            Ok(())
-        } else {
-            Err("domain writer is outside the paired group".into())
-        }
-    })
-    .await
+    log.accept(op, |signed, sealed| admit(&roster, &seals, place, signed, sealed))
+        .await
+}
+
+async fn judge_held<B: Backend + Clone + Send + Sync + 'static>(
+    host: &PersonalSyncHost,
+    log: &DomainLog<B>,
+    place: &Place,
+) -> Result<usize, String> {
+    let (roster, seals) = (host.roster().await, host.seals());
+    log.recover(|signed, sealed| admit(&roster, &seals, place, signed, sealed))
+        .await
+}
+
+fn admit(
+    roster: &SyncRoster,
+    seals: &PersonalGraphSeals,
+    place: &Place,
+    signed: SignedBy,
+    sealed: &GroupCiphertext,
+) -> Result<(), Refusal> {
+    let root = seals.root_of(signed, place)?;
+    (roster.admits(&root) && seals.admits(&root, sealed))
+        .then_some(())
+        .ok_or_else(|| Refusal::Never("domain writer is outside the paired group".into()))
 }
 
 #[cfg(test)]

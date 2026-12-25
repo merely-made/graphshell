@@ -1,16 +1,8 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use kernel::persistence::EdgeRecord;
 use kernel::persistence::PersistedShownResource;
 use mere::model::coverage::{CoverageLayer, CoverageLimit, CoverageNote};
 use std::collections::btree_map::Entry;
-/// Resident edges by `(from, to)` pair: the pair's edges as its records list
-/// them, and the endpoints whose records listed them.
 type Pairs<E> = BTreeMap<(Uuid, Uuid), (Vec<E>, BTreeSet<Uuid>)>;
 pub(super) async fn materialize<B: Backend>(
     store: &AddressableGraphStore<B>,
@@ -93,9 +85,6 @@ pub(super) async fn materialize<B: Backend>(
     }
     listed_by_both(&surface_edges)?;
     listed_by_both(&resource_edges)?;
-    // `to_snapshot_at`'s order, rebuilt from content (engine split D175):
-    // Surface edges by their JSON bytes, Resource edges by `(from, to)` pair,
-    // each pair's edges as listed.
     let mut keyed = (surface_edges.into_values().flat_map(|(edges, _)| edges))
         .map(|edge| Ok((encode(&edge)?, edge)))
         .collect::<Result<Vec<_>, StoreError>>()?;
@@ -120,8 +109,6 @@ pub(super) async fn materialize<B: Backend>(
     }
     Ok((snapshot, facets, coverage, footprint))
 }
-/// `owner`'s record's resident edges, merged by pair with the other
-/// endpoint's copy, which must list the same edges in the same order.
 fn admit<E: EdgeRecord + Clone + PartialEq>(
     owner: Uuid,
     edges: &[E],
@@ -160,9 +147,6 @@ fn admit<E: EdgeRecord + Clone + PartialEq>(
     }
     Ok(())
 }
-/// Every resident pair was listed by both its endpoints' records (engine
-/// split D176): an edge one record lists and the other omits is a store that
-/// disagrees with itself, refused as disagreeing copies are.
 fn listed_by_both<E>(pairs: &Pairs<E>) -> Result<(), StoreError> {
     for ((a, b), (_, by)) in pairs {
         if *by != BTreeSet::from([*a, *b]) {

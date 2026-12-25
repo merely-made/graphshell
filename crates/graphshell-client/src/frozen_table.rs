@@ -1,79 +1,43 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A table projection frozen (table projection plan, T4): a captioned HTML
-//! table with one column header per field and one row per occurrence.
-//!
-//! The first cell of each row is its row header, so a reader moving down a
-//! column hears which row each value belongs to, with no extra column. The
-//! sorted column says so with `aria-sort`. An empty value is written as words
-//! ("no value") by whoever fills the cells, never left blank.
-//!
-//! A grouped table (T5) puts each innermost group in its own `<tbody>`, led
-//! by a heading row whose `<th scope="rowgroup">` gives the group and its
-//! count. HTML cannot nest a `<tbody>`, so an outer group's heading leads
-//! the body of its first inner group, and each inner heading names the
-//! headings around it with `headers`, so a reader hears the whole path.
-
 use sceno::SourceRef;
 use serde::{Deserialize, Serialize};
 
 use crate::frozen::escape;
 
-/// One row: the occurrence's source identity and its cells in column order.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenTableRow {
     pub source: SourceRef,
     pub cells: Vec<String>,
 }
 
-/// A table: a caption, the fields' names, and the rows in reading order.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrozenTable {
     pub caption: String,
     pub columns: Vec<String>,
-    /// The column the sort leads with, and whether it runs descending.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sorted: Option<(usize, bool)>,
     pub rows: Vec<FrozenTableRow>,
-    /// Group headings in reading order, outer before inner; empty when the
-    /// table is not grouped.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<FrozenTableGroup>,
 }
 
-/// One group heading: where its rows start, its level, its words and count.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrozenTableGroup {
-    /// The index of the group's first row.
     pub position: usize,
-    /// Zero for the outermost key.
     pub level: usize,
-    /// "Shelf: Fiction".
     pub label: String,
     pub count: usize,
 }
 
-/// Why a table cannot be frozen as it stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FrozenTableError {
-    /// The caption is blank.
     Unlabelled,
-    /// No columns, or a column with a blank name.
     BlankColumn { column: usize },
-    /// A row does not have one cell per column.
     Ragged { row: usize, cells: usize },
-    /// A cell is blank.
     BlankCell { row: usize, column: usize },
-    /// A group heading is blank or starts past the last row.
     BadGroup { group: usize },
 }
 
 impl FrozenTable {
-    /// Every name present, every row one cell per column, no blank cell.
     pub fn check(&self) -> Result<(), FrozenTableError> {
         if self.caption.trim().is_empty() {
             return Err(FrozenTableError::Unlabelled);
@@ -105,9 +69,6 @@ impl FrozenTable {
         Ok(())
     }
 
-    /// The table as markup a screen reader announces: the caption, a
-    /// `scope="col"` header per field, and each row's first cell as its
-    /// `scope="row"` header. Rows carry their source identity.
     pub fn to_html(&self, id_prefix: &str) -> String {
         let mut html = format!(
             "<table class=\"frozen-table\"><caption id=\"{}-caption\">{}</caption><thead><tr>",
@@ -126,7 +87,6 @@ impl FrozenTable {
         if self.groups.is_empty() {
             html.push_str("<tbody>");
         }
-        // The heading id open at each level, for an inner heading's `headers`.
         let mut open: Vec<String> = Vec::new();
         let mut next_group = 0;
         for (at, row) in self.rows.iter().enumerate() {
@@ -157,8 +117,6 @@ impl FrozenTable {
                 open.push(id);
                 next_group += 1;
             }
-            // Every group starts an innermost one where it starts, so each
-            // innermost group gets its own body.
             html.push_str(&format!(
                 "<tr data-source-adapter=\"{}\" data-source-id=\"{}\">",
                 escape(&row.source.adapter),
@@ -228,7 +186,6 @@ mod tests {
         assert!(html.contains(
             "<th scope=\"rowgroup\" colspan=\"2\" id=\"t-group-0\">Shelf: art, 2 rows</th>"
         ));
-        // The second inner group's body names its outer heading.
         assert!(html.contains(
             "<tbody><tr class=\"frozen-group\" data-level=\"1\"><th scope=\"rowgroup\" colspan=\"2\" id=\"t-group-2\" headers=\"t-group-0\">Year: 2, 1 row</th></tr>"
         ));

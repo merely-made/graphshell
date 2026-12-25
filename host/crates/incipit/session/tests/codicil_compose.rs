@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! pandect's graph-codicil tests (Mere 675fd8111, `graph_codicil.rs`), second
-//! half: composition, handles, profiles and checked saves (engine split D272).
-
 use eidetic::{ManifestId, ProvenanceOrigin, Timestamp};
 use euclid::default::Point2D;
 use incipit_session::graph_codicil::*;
@@ -19,10 +10,6 @@ use pandect::graph_placement::PlacementProfile;
 mod common;
 use common::*;
 
-/// In-memory `Store` for the round-trip tests — the same shape
-/// `content_store`'s tests and eidetic's own tests use.
-// The in-memory test store is muniment's (2026-07-12): the
-// hand-rolled one was the same map behind the same seam.
 use muniment::MemoryBackend as InMemoryStore;
 
 fn set_pinned(graph: &mut Graph, url: &str, pinned: bool) {
@@ -72,8 +59,6 @@ fn list_graph_codicils_finds_saved_codicils_tagged_with_the_schema() {
 
 #[test]
 fn codicil_survives_a_store_close_and_reopen() {
-    // The faithful "survives restart" proof: save through a real fjall store,
-    // drop it (shutdown), reopen at the same path, and thaw the same graph.
     use muniment::FjallStore;
 
     let dir = std::env::temp_dir().join("mere_graph_codicil_fjall_reopen");
@@ -89,7 +74,6 @@ fn codicil_survives_a_store_close_and_reopen() {
         )
         .await
         .expect("save")
-        // `store` drops here — the keyspace closes, as on shutdown.
     });
 
     let opened = pollster::block_on(async {
@@ -127,7 +111,6 @@ fn open_unknown_id_returns_none() {
 fn compose_unions_two_codicils_and_records_the_upstream_lineage() {
     pollster::block_on(async {
         let mut store = InMemoryStore::default();
-        // Codicil A: x, y. Codicil B: y (shared url), z.
         let mut ga = Graph::new();
         ga.add_node("https://x.example".to_string(), Point2D::new(0.0, 0.0));
         ga.add_node("https://y.example".to_string(), Point2D::new(1.0, 0.0));
@@ -157,7 +140,6 @@ fn compose_unions_two_codicils_and_records_the_upstream_lineage() {
         .expect("compose ok")
         .expect("a non-empty id list composes a codicil");
 
-        // Content may share a URL while each browsing surface stays distinct.
         let graph = open_codicil_as_session(&mut store, composed)
             .await
             .expect("load ok")
@@ -188,8 +170,6 @@ fn compose_unions_two_codicils_and_records_the_upstream_lineage() {
             "facets on an added node are remapped into the union"
         );
 
-        // The lineage: the composed codicil is `Derived` and names both sources —
-        // the `upstream` Vec that is empty on every freeze, finally populated.
         let manifests = list_graph_codicils(&mut store).await.expect("list");
         let m = manifests
             .iter()
@@ -234,7 +214,7 @@ fn codicil_surface_sidecars_cannot_reuse_resource_handles() {
         let mut property = NodeProperty::new("urn:test:predicate".into(), "exact".into())
             .with_metadata(Some("urn:test:source".into()), Some(42));
         property.statement_id = "resource-literal-handle".into();
-        assert!(graph.append_node_properties(surface, vec![property.clone()]));
+        assert!(graph.append_shown_properties(surface, vec![property.clone()]));
         let original = graph.to_snapshot();
         let mut store = InMemoryStore::default();
         for collision in [false, true] {
@@ -461,7 +441,7 @@ fn a_profiled_codicil_save_materializes_with_its_placement() {
         let surface_id = graph.get_node(surface).unwrap().id;
         let mut held = NodeProperty::new("urn:test:predicate".into(), "held".into());
         held.statement_id = "owned-handle".into();
-        assert!(graph.append_node_properties(surface, vec![held.clone()]));
+        assert!(graph.append_shown_properties(surface, vec![held.clone()]));
         let recorded = ProfiledGraphCodicil {
             placement: Some(PlacementProfile::RecordedStrataV1),
             codicil: GraphCodicil {
@@ -489,8 +469,6 @@ fn a_profiled_codicil_save_materializes_with_its_placement() {
             recorded.codicil.snapshot.edges
         );
 
-        // Facets that take a Resource's handle are refused by the save, as
-        // the open that would follow refuses them.
         let mut stolen = recorded;
         stolen
             .codicil

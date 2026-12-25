@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -14,8 +8,6 @@ use chirograph::{
 use sceno::InstanceId;
 use scenotime::{Revision, SceneEpoch};
 
-/// The labels affected by the latest accepted revision transaction. Consumers
-/// can apply this only to a view of the same session and epoch at `base`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AcceptedLabelUpdate {
     pub session: ProjectionSession,
@@ -25,7 +17,6 @@ pub struct AcceptedLabelUpdate {
     pub changes: Vec<AcceptedLabelChange>,
 }
 
-/// The current ordered offer labels for one affected instance.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AcceptedLabelChange {
     pub instance: InstanceId,
@@ -33,12 +24,10 @@ pub struct AcceptedLabelChange {
 }
 
 impl AcceptedLabelChange {
-    /// The board uses the first advertised offer.
     pub fn board_label(&self) -> &str {
         self.offers.first().map_or("", |(_, label)| label)
     }
 
-    /// The semantic tree prefers the first supported offer.
     pub fn card_label(&self, profile: &CapabilityProfile) -> &str {
         self.offers
             .iter()

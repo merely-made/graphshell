@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The triggers running in the resident: the policy, the lock it calls, and
-//! the idle sampler that also watches `lock.toml`.
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -16,11 +7,8 @@ use tokio::sync::watch;
 
 use super::{LockReason, LockSignal, Triggers, load_settings, os};
 
-/// How often idle is read and `lock.toml` checked.
 pub const SAMPLE_EVERY: Duration = Duration::from_secs(15);
 
-/// The policy and what it acts through. Sources call [`Self::signal`]; it
-/// locks before it returns, so a suspend source can hold the sleep until then.
 pub struct TriggerHost {
     triggers: Mutex<Triggers>,
     lock: Box<dyn Fn() -> Result<(), String> + Send + Sync>,
@@ -29,7 +17,6 @@ pub struct TriggerHost {
 }
 
 impl TriggerHost {
-    /// A host locking through `lock`, reporting each trigger to `report`.
     pub fn new(
         triggers: Triggers,
         lock: impl Fn() -> Result<(), String> + Send + Sync + 'static,
@@ -44,8 +31,6 @@ impl TriggerHost {
         }
     }
 
-    /// Act on `signal`: lock when the policy says so. Nothing happens while
-    /// the vault is already locked.
     pub fn signal(&self, signal: LockSignal) -> Option<LockReason> {
         if *self.locked.borrow() == VaultLockView::Locked {
             return None;
@@ -75,7 +60,6 @@ impl TriggerHost {
     }
 }
 
-/// The running triggers; dropping it stops the sampler and the sources.
 pub struct TriggerRun {
     tasks: Vec<tokio::task::JoinHandle<()>>,
     _sources: os::Sources,
@@ -89,8 +73,6 @@ impl Drop for TriggerRun {
     }
 }
 
-/// Start the triggers: the OS sources, the idle sampler (which reloads
-/// `lock.toml` when it changes) and the unlock watch that restarts idle.
 pub fn spawn(
     settings_path: PathBuf,
     lock: impl Fn() -> Result<(), String> + Send + Sync + 'static,
@@ -160,8 +142,6 @@ mod tests {
     use super::super::LockSettings;
     use super::*;
 
-    /// A host over an injected lock: it counts locks and flips the watch,
-    /// as the resident's lock does.
     fn host(
         settings: LockSettings,
     ) -> (Arc<TriggerHost>, Arc<AtomicUsize>, Arc<watch::Sender<VaultLockView>>) {

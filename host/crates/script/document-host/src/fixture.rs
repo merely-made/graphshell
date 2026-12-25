@@ -1,40 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Fixtures for a Wasm mod (mod projects MP3, D6): a TOML file holding a starting
-//! document, a list of `(event kind, payload)` turns, and the DOM and turn log
-//! expected afterwards. A run passes or shows the diff.
-//!
-//! ```toml
-//! name = "set the first paragraph"
-//!
-//! [document]
-//! tree = """
-//! body
-//!   p
-//!     #text "Hello"
-//! """
-//!
-//! [[turn]]
-//! kind = "set"
-//! payload = "Changed"
-//!
-//! [expect]
-//! dom = """
-//! body
-//!   p
-//!     #text "Changed"
-//! """
-//! log = ["1 set: applied, rev 1"]
-//! ```
-//!
-//! A tree is an outline: one node per line, two spaces per level, an element by its
-//! tag and a text node as `#text` followed by a JSON string. The turn log has one
-//! line per turn, `<n> <kind>: <outcome>`; a trapped turn ends the run.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -45,13 +8,11 @@ use serde::Deserialize;
 use crate::mod_loader::InstallRecord;
 use crate::{DocumentScript, Grant, NetFetcher, Quota, TurnOutcome, dom_view, qual};
 
-/// The starting document.
 #[derive(Clone, Debug, Deserialize)]
 pub struct FixtureDocument {
     pub tree: String,
 }
 
-/// One event delivered to the script.
 #[derive(Clone, Debug, Deserialize)]
 pub struct FixtureTurn {
     pub kind: String,
@@ -59,7 +20,6 @@ pub struct FixtureTurn {
     pub payload: String,
 }
 
-/// What the run must leave behind.
 #[derive(Clone, Debug, Deserialize)]
 pub struct FixtureExpect {
     pub dom: String,
@@ -78,9 +38,6 @@ pub struct Fixture {
 }
 
 impl Fixture {
-    /// # Errors
-    ///
-    /// The parser's message, or the tree's first malformed line.
     pub fn from_toml(text: &str) -> Result<Self, String> {
         let fixture: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         parse_tree(&fixture.document.tree)?;
@@ -88,9 +45,6 @@ impl Fixture {
         Ok(fixture)
     }
 
-    /// # Errors
-    ///
-    /// The file could not be read, or as for [`from_toml`](Self::from_toml).
     pub fn from_file(path: &Path) -> Result<Self, String> {
         let text =
             std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -98,22 +52,16 @@ impl Fixture {
     }
 }
 
-/// What a run left behind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FixtureRun {
-    /// The final document as an outline.
     pub dom: String,
-    /// One line per turn run.
     pub log: Vec<String>,
-    /// What the guest logged through `log`.
     pub guest_logs: Vec<String>,
 }
 
-/// The result of a fixture run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FixtureOutcome {
     Pass(FixtureRun),
-    /// The run differed from the expectation: `-` lines were expected, `+` found.
     Mismatch {
         run: FixtureRun,
         dom_diff: Option<String>,
@@ -126,7 +74,6 @@ impl FixtureOutcome {
         matches!(self, Self::Pass(_))
     }
 
-    /// The diffs, or `pass`.
     pub fn words(&self) -> String {
         match self {
             Self::Pass(_) => "pass".into(),
@@ -148,10 +95,8 @@ impl FixtureOutcome {
     }
 }
 
-/// Parse an outline into a document.
 fn parse_tree(tree: &str) -> Result<ScriptedDom, String> {
     let mut dom = ScriptedDom::new();
-    // The open ancestors, shallowest first; depth 0 hangs from the document.
     let mut stack: Vec<NodeId> = vec![dom.document()];
     for (n, line) in tree.lines().enumerate() {
         if line.trim().is_empty() {
@@ -180,7 +125,6 @@ fn parse_tree(tree: &str) -> Result<ScriptedDom, String> {
     Ok(dom)
 }
 
-/// A document as an outline (the form [`parse_tree`] reads).
 fn outline(dom: &ScriptedDom) -> String {
     let view = dom_view::snapshot(dom, 0);
     let mut depth: std::collections::HashMap<u64, usize> = std::collections::HashMap::new();
@@ -200,14 +144,11 @@ fn outline(dom: &ScriptedDom) -> String {
     out
 }
 
-/// A line diff of `expected` against `found`: `-` expected only, `+` found only.
-/// `None` when they match.
 fn diff(expected: &[String], found: &[String]) -> Option<String> {
     if expected == found {
         return None;
     }
     let (n, m) = (expected.len(), found.len());
-    // Longest common subsequence table, suffix-first.
     let mut lcs = vec![vec![0usize; m + 1]; n + 1];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
@@ -236,7 +177,6 @@ fn diff(expected: &[String], found: &[String]) -> Option<String> {
     Some(out)
 }
 
-/// [`diff`] for the other fixture forms (mod-host's parser and viewer fixtures).
 pub fn diff_lines(expected: &[String], found: &[String]) -> Option<String> {
     diff(expected, found)
 }
@@ -245,15 +185,6 @@ fn lines(text: &str) -> Vec<String> {
     text.lines().map(str::to_string).collect()
 }
 
-/// Run `fixture` against the component at `component`: attach it to the starting
-/// document, deliver each turn, and compare the DOM and turn log with what the
-/// fixture expects. A turn that traps ends the run; with a `record` the trap is
-/// kept as its `last_trap`, naming the turn (an attach that fails, naming the
-/// import, likewise).
-///
-/// # Errors
-///
-/// The fixture's document is malformed, or the component would not attach.
 pub fn run_fixture(
     fixture: &Fixture,
     component: &Path,

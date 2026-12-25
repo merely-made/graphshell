@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use chirograph::{IntentInvocation, IntentResult, ProjectionSnapshot};
 use graphshell_endpoint::{
     IntentSink, ProjectionCatalog, ProjectionNoticeSource, ProjectionSource,
@@ -81,7 +78,6 @@ pub(super) fn check(door: &mut ResidentEndpointSession, original: catchment::Ses
     );
 }
 
-/// Reorder two signed edits at one writer position, as can happen on reconciliation.
 pub(super) async fn parked<B: muniment::Backend + Clone + Send + Sync + 'static>(
     live: &super::GraphReplica<B>,
     mint: super::RevisionId,
@@ -92,25 +88,42 @@ pub(super) async fn parked<B: muniment::Backend + Clone + Send + Sync + 'static>
     let ops = live.log.operations().await.unwrap();
     let first = ops.iter().find(|op| op.hash.as_bytes() == &mint).unwrap();
     let second = ops.iter().find(|op| op.hash.as_bytes() == &head).unwrap();
-    let alternate = log
-        .sign(
-            live.writer.as_ref(),
-            live.transport.node_id(),
-            &[entry(first)],
-            &envelope(first).unwrap(),
-        )
+    let alternate = live
+        .sign(&log, &[entry(first)], &envelope(first).unwrap())
         .unwrap();
     for later in [second, &alternate] {
-        assert!(!super::accept(&live.transport, &log, later).await.unwrap());
+        assert!(!super::accept(&live.transport, &log, &live.place, later).await.unwrap());
     }
-    let parked = live.view_of(&log).await.unwrap();
-    assert!(parked.revisions.is_empty());
+    let (parked, _) = live.fold(&log, Default::default()).await.unwrap();
+    assert!(parked.accepted.is_empty());
     assert_eq!(parked.pending.len(), 2);
     assert!(parked.pending.iter().all(|p| p.missing == vec![mint]));
-    assert!(super::accept(&live.transport, &log, first).await.unwrap());
-    let drained = live.view_of(&log).await.unwrap();
+    assert!(super::accept(&live.transport, &log, &live.place, first).await.unwrap());
+    let (drained, _) = live.fold(&log, Default::default()).await.unwrap();
     assert!(drained.pending.is_empty());
-    assert!(drained.revisions.contains_key(&mint));
+    assert!(drained.accepted.contains_key(&mint));
     assert!(!drained.rejected.is_empty());
-    assert_eq!(drained.revisions.len() + drained.rejected.len(), 3);
+    assert_eq!(drained.accepted.len() + drained.rejected.len(), 3);
+}
+
+/// Leaves a machine as it was before any device's documents reached it.
+pub(super) fn forget_lists(host: &super::PersonalSyncHost) {
+    host.seals().0.write().unwrap().writers = Default::default();
+}
+
+/// Waits for one held edit, brings the documents, and waits for the edit to be taken.
+pub(super) async fn held_until_listed<B>(replica: &super::GraphReplica<B>)
+where
+    B: muniment::Backend + Clone + Send + Sync + 'static,
+{
+    use crate::sync::paired_devices::wait;
+    let standing = async || {
+        let waiting = replica.log.pending_operations().await.unwrap().len();
+        (replica.log.operations().await.unwrap().len(), waiting)
+    };
+    wait("an edit ahead of its writer's documents", async || standing().await == (0, 1)).await;
+    let before = replica.generation().0;
+    replica.transport.key_paired_devices().await.unwrap();
+    wait("the held edit once listed", async || standing().await == (1, 0)).await;
+    assert!(replica.generation().0 > before, "readers are told of it");
 }

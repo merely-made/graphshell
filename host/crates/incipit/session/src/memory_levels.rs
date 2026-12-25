@@ -1,28 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The three memory levels' read-model: classifying a node as short-term or
-//! long-term, and computing which short-term nodes an eviction policy would drop.
-//!
-//! Moved back from Alembic 2026-10-31 (distillery-extraction D12). Since engine
-//! split D45 this is the graph adapter: the levels, the policy and the census
-//! are `eidetic::memory::levels`, generic over node records; this module reads
-//! a mere's graph into them. This is the spine of Alembic slice C
-//! (the memory model). It is pure logic over
-//! a graph's persisted nodes plus per-node last-visit timing the host supplies, so
-//! it is fully testable without a live graph, store, or clock. The host wiring (the
-//! Alembic Recent / Saved sections rendering over this, the policy as a setting, the
-//! actual eviction pass) layers on top once it lands.
-//!
-//! The model (Alembic plan, decision #2, confirmed with Mark): **a tag
-//! promotes a node to long-term**, retained and never evicted. A physics position
-//! pin is independent of retention. Everything else is
-//! short-term working memory, subject to the eviction policy. Codicils (slice A) are
-//! the third level and are not nodes, so they are out of scope here.
-
 use std::collections::HashMap;
 
 use kernel::graph::{Graph, NodeKey};
@@ -30,7 +5,6 @@ use kernel::graph::{Graph, NodeKey};
 use eidetic::memory::levels;
 pub use eidetic::memory::levels::{EvictionPolicy, MemoryCensus, MemoryLevel, MemoryRecord};
 
-/// One graph node as the memory program sees it.
 struct GraphNodeMemory<'a> {
     graph: &'a Graph,
     key: NodeKey,
@@ -61,28 +35,16 @@ fn records(graph: &Graph) -> impl Iterator<Item = GraphNodeMemory<'_>> {
         .map(move |(key, _)| GraphNodeMemory { graph, key })
 }
 
-/// Whether a node has been promoted to long-term. Promotion is an affirmative act:
-/// at least one tag (decision #2 — "tagging adds to long-term, retained"). `is_pinned`
-/// is deliberately *not* a promotion signal: it pins a node's physics position, an
-/// orthogonal spatial choice, not a memory-keep. The graph's content-tag projection
-/// reads canonical resource tags and supports unbound legacy nodes.
 pub fn is_promoted(graph: &Graph, key: NodeKey) -> bool {
     graph
         .node_content_tags(key)
         .is_some_and(|tags| !tags.is_empty())
 }
 
-/// The memory level of a node.
 pub fn level_of(graph: &Graph, key: NodeKey) -> MemoryLevel {
     levels::level_of(&GraphNodeMemory { graph, key })
 }
 
-/// The node ids of the short-term nodes `policy` would evict as of `now_ms` /
-/// `current_session`, given each node's last-visit time (`last_visit_ms`, keyed by
-/// `node_id`, supplied by the host from the graph's navigation history) for the
-/// by-time policies, or the node's own `last_session_visited` stamp for
-/// [`KeepSessions`](EvictionPolicy::KeepSessions). See
-/// [`levels::evictable_short_term`].
 pub fn evictable_short_term(
     graph: &Graph,
     last_visit_ms: &HashMap<String, u64>,
@@ -99,7 +61,6 @@ pub fn evictable_short_term(
     )
 }
 
-/// Count a graph's memory levels and how many the `policy` would evict now.
 pub fn census(
     graph: &Graph,
     last_visit_ms: &HashMap<String, u64>,
@@ -184,7 +145,7 @@ mod tests {
         node(&mut graph, "a");
         node(&mut graph, "b");
         let mut times = HashMap::new();
-        times.insert("a".to_string(), 0u64); // ancient, but policy keeps all
+        times.insert("a".to_string(), 0u64);
         let out =
             evictable_short_term(&graph, &times, EvictionPolicy::KeepForever, 100 * DAY_MS, 0);
         assert!(out.is_empty(), "KeepForever never evicts");
@@ -213,7 +174,6 @@ mod tests {
             graph.get_node(promoted).unwrap().id.to_string(),
             now - 90 * DAY_MS,
         );
-        // "undated" has no visit record -> never dropped (we don't drop what we can't date)
 
         let out = evictable_short_term(&graph, &times, EvictionPolicy::KeepDays(30), now, 0);
         assert_eq!(

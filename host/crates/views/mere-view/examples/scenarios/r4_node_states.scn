@@ -1,7 +1,3 @@
-# Knot requirement 4: host-supplied node states (available, unavailable, open,
-# dirty), dimmed and labelled in words, never by colour alone. A side tile
-# cannot hold every label; one it leaves out returns when its node is
-# focused, and every node keeps its state in its accessible name.
 log requirement 4: node states in words as well as paint
 settle 2
 assert text Moon phases, unavailable

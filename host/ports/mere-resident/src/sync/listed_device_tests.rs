@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -17,43 +11,64 @@ use super::*;
 
 const GRAPH: [u8; 32] = [0xa1; 32];
 
-/// An in-process custody host and its wallet under `root`, nothing published.
 pub(crate) fn custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
+    custody_over(root, |_| None)
+}
+
+/// Custody that names its own wallet folder, as an installed resident's does.
+pub(crate) fn rooted_custody(root: &Path) -> (Arc<dyn ResidentCustody>, PathBuf) {
+    custody_over(root, |wallet| Some(wallet.to_path_buf()))
+}
+
+fn custody_over(
+    root: &Path,
+    data_root: impl FnOnce(&Path) -> Option<PathBuf>,
+) -> (Arc<dyn ResidentCustody>, PathBuf) {
     let master = Ed25519Keypair::from_seed([0xa2; 32]);
     let chain = personae::carry::PersonaChainRoot(master.public_key().to_bytes());
     let wallet = root.join("wallet");
     castellan::custody::os_kek::install_memory_os_kek(&wallet);
     castellan::custody::wallet::ensure_wallet_state(&wallet, chain, "listed test").unwrap();
     let profile = Profile::new(ProfileId("listed".into()), "Listed", master);
-    // Sealed, with a passphrase, so the vault can lock.
     let storage = SealedProfileStorage::open_with_key(root.join("vault"), [0xa4; 32]);
-    storage
-        .enroll_passphrase(b"listed test passphrase")
-        .unwrap();
+    storage.enroll_passphrase(PASSPHRASE).unwrap();
     storage.save_profile(&profile).unwrap();
     let host: Arc<dyn ResidentCustody> = Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(storage, profile),
-        None,
+        data_root(&wallet),
         VaultProtectionView::OsProtected,
     ));
     mint_device(&host, &wallet);
     (host, wallet)
 }
 
-/// Custody mints this machine's device identity, publishing nothing, as a
-/// device named once in Knot or pairing has one.
 pub(crate) fn mint_device(host: &Arc<dyn ResidentCustody>, wallet: &Path) {
-    let persona = PersonaId::for_master(&host.master_public_key().to_bytes());
+    let persona = PersonaId::for_master(&host.persona_public_key().to_bytes());
     host.device_carrier_key(wallet, persona, Some("test device"), b"mint")
         .unwrap();
 }
 
-/// Custody for the persona `identity` holds, in process under `root`, with
-/// no passphrase; one per `root` in this process, so a host reopened over
-/// the same store finds the same custody.
+pub(crate) const PASSPHRASE: &[u8] = b"listed test passphrase";
+
 pub(crate) fn custody_for(
     root: &Path,
     identity: &InMemoryProvider,
+) -> (Arc<dyn ResidentCustody>, PathBuf) {
+    held_custody(root, identity, false)
+}
+
+/// As `custody_for`, with a vault that can lock. Call it before anything else opens `root`.
+pub(crate) fn lockable_custody_for(
+    root: &Path,
+    identity: &InMemoryProvider,
+) -> Arc<dyn ResidentCustody> {
+    held_custody(root, identity, true).0
+}
+
+fn held_custody(
+    root: &Path,
+    identity: &InMemoryProvider,
+    lockable: bool,
 ) -> (Arc<dyn ResidentCustody>, PathBuf) {
     type Held = Mutex<HashMap<PathBuf, (Arc<dyn ResidentCustody>, PathBuf)>>;
     static HELD: OnceLock<Held> = OnceLock::new();
@@ -66,6 +81,9 @@ pub(crate) fn custody_for(
         castellan::custody::wallet::ensure_wallet_state(&wallet, chain, "listed test").unwrap();
         let profile = Profile::new(ProfileId("listed".into()), "Listed", master);
         let storage = SealedProfileStorage::open_with_key(root.join("vault"), [0xa4; 32]);
+        if lockable {
+            storage.enroll_passphrase(PASSPHRASE).unwrap();
+        }
         storage.save_profile(&profile).unwrap();
         let host: Arc<dyn ResidentCustody> = Arc::new(PersonaeHost::new(
             IdentityVault::with_profile(storage, profile),
@@ -78,8 +96,6 @@ pub(crate) fn custody_for(
     made.clone()
 }
 
-/// `identity`'s persona as a listed device of `graph`, its custody beside
-/// the store at `store_path` (persona document D58).
 pub(crate) fn listed_for(
     identity: &InMemoryProvider,
     store_path: &Path,
@@ -90,7 +106,6 @@ pub(crate) fn listed_for(
     (custody, device)
 }
 
-/// Custody holds the persona's documents once this device publishes any.
 pub(crate) fn publish_elsewhere(host: &Arc<dyn ResidentCustody>, wallet: &Path) {
     let master = host.master_public_key().to_bytes();
     let entry = DeviceEntry {
@@ -109,8 +124,6 @@ pub(crate) fn publish_elsewhere(host: &Arc<dyn ResidentCustody>, wallet: &Path) 
     .unwrap();
 }
 
-/// Since P5 a graph opens listed with no documents held: its entries are
-/// published, which makes the persona's document too (persona document D58).
 #[test]
 fn a_graph_opens_listed_and_publishes_its_entries_when_none_are_held() {
     let root = tempfile::tempdir().unwrap();
@@ -126,7 +139,6 @@ fn a_graph_opens_listed_and_publishes_its_entries_when_none_are_held() {
     assert!(held(&host).is_some(), "opening published the persona's document");
     assert_eq!(device.master(), host.master_public_key().to_bytes());
 
-    // The documents list this graph's author and carrier keys (D72).
     let presented = device.documents().unwrap();
     let persona = PersonaDocument::parse_signed(&presented.persona).unwrap();
     let listed = DeviceDocument::parse_signed(persona.document(), &presented.device).unwrap();
@@ -141,8 +153,44 @@ fn a_graph_opens_listed_and_publishes_its_entries_when_none_are_held() {
     assert!(author.verify(b"op", &Ed25519Signature::from_bytes(&signature)));
     assert_ne!(carrier, key(Role::Author));
 
-    // Asking again publishes nothing new.
     assert_eq!(device.documents().unwrap(), presented);
+}
+
+#[test]
+fn a_persona_made_with_words_is_named_by_them_and_acts_through_its_root() {
+    use graphshell_host::invitation::Contact;
+    use personae::recovery_phrase::RecoveryPhrase;
+    let root = tempfile::tempdir().unwrap();
+    let wallet = root.path().join("wallet");
+    castellan::custody::os_kek::install_memory_os_kek(&wallet);
+    let master = Ed25519Keypair::from_seed([0xa2; 32]);
+    let chain = personae::carry::PersonaChainRoot(master.public_key().to_bytes());
+    castellan::custody::wallet::ensure_wallet_state(&wallet, chain, "listed test").unwrap();
+    let profile = Profile::new(ProfileId("first".into()), "First", master);
+    let storage = SealedProfileStorage::open_with_key(root.path().join("vault"), [0xa4; 32]);
+    storage.save_profile(&profile).unwrap();
+    let host: Arc<dyn ResidentCustody> = Arc::new(PersonaeHost::new(
+        IdentityVault::with_profile(storage, profile),
+        Some(wallet.clone()),
+        VaultProtectionView::OsProtected,
+    ));
+    let words = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    let phrase = RecoveryPhrase::parse(words).unwrap();
+    let named = host.seat_persona(&ProfileId("words".into()), "Words", &phrase).unwrap();
+    let acting = host.master_public_key().to_bytes();
+    assert_eq!(named, phrase.keypair().public_key().to_bytes());
+    assert_ne!(named, acting);
+
+    mint_device(&host, &wallet);
+    let device = ListedDevice::open(host.clone(), wallet.clone(), GRAPH).unwrap();
+    assert_eq!(device.master(), named);
+    assert_eq!(device.writer().unwrap().persona(), Some(named));
+
+    let party = crate::resident_mere_coop_identity::ResidentParty::new(host, wallet);
+    let contact = Contact::create(&party, &graphshell_host::coop::TERMS).unwrap();
+    assert_eq!((contact.persona_key(), contact.root()), (named, acting));
+    let sent = serde_json::to_string(&contact).unwrap();
+    assert!(contact.same_party(&serde_json::from_str(&sent).unwrap()));
 }
 
 #[test]
@@ -181,8 +229,6 @@ fn each_graph_has_its_own_label_and_keys() {
 }
 
 impl crate::sync::personal_sync_host::PersonalSyncHost {
-    /// A listed host for `identity`'s persona, its custody in process beside
-    /// the store: how a test opens one since P5 (persona document D58).
     pub(crate) async fn open_for(
         identity: &InMemoryProvider,
         config: crate::sync::personal_sync_host::PersonalSyncHostConfig,
@@ -191,7 +237,6 @@ impl crate::sync::personal_sync_host::PersonalSyncHost {
         Self::open_listed(custody.as_ref(), &device, config).await
     }
 
-    /// [`Self::open_for`] against a shared physical blob store.
     pub(crate) async fn open_for_with_blob_custody(
         identity: &InMemoryProvider,
         config: crate::sync::personal_sync_host::PersonalSyncHostConfig,

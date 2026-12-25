@@ -1,14 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Only Focus crosses the application's door. Requests and frames travel
-//! between the resident and its own desktop child over inherited pipes.
 use pandect::{DomainId, MereId, SessionId};
 use serde::{Deserialize, Serialize};
 
-/// The application id the owner window reads a mere's route as. It names no
-/// installed application and holds no grant: the resident serves it to its
-/// own desktop child only, read-only.
 pub const OWNER_APPLICATION: &str = "djinn.owner";
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,7 +12,6 @@ pub struct Focus {
 }
 
 impl Focus {
-    /// Decode the focus passed to the resident command, without opening a store.
     pub fn from_address(address: &str) -> Result<Self, String> {
         if address == "@local" {
             return Ok(Self::default());
@@ -71,14 +62,13 @@ pub enum Request {
     Search { focus: Focus, query: String },
     RemoteSearch { source: String, query: String },
     RemoteControl(RemoteControl),
+    FriendReading(FriendReadingControl),
     RemoteClear,
     OpenTurnstone(Focus),
     OpenRecord { focus: Focus, record: uuid::Uuid },
-    /// One encoded carrier request for the route `generation` opened.
     Route { generation: u64, item: Vec<u8> },
 }
 
-/// Owner-window commands. None of these are exposed on the application door.
 #[derive(Debug, Serialize, Deserialize)]
 pub enum RemoteControl {
     Enable(bool),
@@ -86,6 +76,21 @@ pub enum RemoteControl {
     Invite { focus: Focus, contact: Vec<u8> },
     Import(Vec<u8>),
     Withdraw(String),
+}
+
+/// Reading Gemini pages for friends who hold a permission file.
+#[derive(Debug, Serialize, Deserialize)]
+pub enum FriendReadingControl {
+    Enable(bool),
+    Permit(Vec<u8>),
+    Withdraw(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FriendReadingStatus {
+    pub available: bool,
+    pub enabled: bool,
+    pub issued: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,7 +103,6 @@ pub struct RemoteStatus {
     pub issued: Vec<(String, String)>,
 }
 
-/// Read-only material delivered to the owner's desktop child, never the app door.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedGraph {
     pub sessions: Vec<(SessionId, String)>,
@@ -132,8 +136,6 @@ impl SavedNode {
     }
 }
 
-/// Each record of `graph` with the fields the owner window shows for it: its
-/// address, its properties and its facets' values, sorted by key.
 pub fn graph_records(graph: &kernel::graph::Graph) -> Vec<SavedNode> {
     let mut nodes: Vec<SavedNode> = graph
         .nodes()
@@ -199,6 +201,7 @@ pub enum Frame {
         hits: Result<Vec<SearchHit>, String>,
     },
     RemoteStatus(RemoteStatus),
+    FriendReadingStatus(FriendReadingStatus),
     RemoteLoading {source:String,focus:Focus},
     Export {
         name: String,
@@ -215,15 +218,11 @@ pub enum Frame {
         hits: Result<Vec<(String, SearchHit)>, String>,
     },
     Notice(String),
-    /// The owner route opened for `focus`, its graph the attached session,
-    /// as an encoded endpoint descriptor; or why it did not open. Each opening
-    /// has its own generation; items of another are dropped.
     Route {
         focus: Focus,
         generation: u64,
         descriptor: Result<Vec<u8>, String>,
     },
-    /// One encoded carrier output of the route `generation`.
     RouteItem { generation: u64, item: Vec<u8> },
 }
 

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 #[test]
@@ -20,6 +14,14 @@ fn a_timed_out_waiter_releases_its_pending_reservation_only_after_task_destructi
             Ok(FetchUpdate::Page(outcome)) => format!(
                 "request {} for {} returned {:?}",
                 outcome.request, outcome.url, outcome.result
+            ),
+            Ok(FetchUpdate::ErrorPage(answer)) => format!(
+                "request {} for {} returned an error page ({})",
+                answer.request, answer.url, answer.status
+            ),
+            Ok(FetchUpdate::RefusedPage(answer)) => format!(
+                "request {} for {} was refused at {}",
+                answer.request, answer.url, answer.refused
             ),
             Ok(FetchUpdate::PageProgress(progress)) => format!(
                 "request {} emitted progress for {}",

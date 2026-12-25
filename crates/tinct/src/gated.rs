@@ -1,74 +1,27 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Contrast-gated roles layered on a derived [`Palette`].
-//!
-//! The base palette uses the brand triad as-is, which is right for fills
-//! (`primary` under `on_primary`) and wrong for the same hue as text, a focus
-//! ring or a mark on the canvas: oxblood on a dark surface is under 2:1. These
-//! roles take a palette colour and, only where it misses its floor, mix it
-//! toward white (dark grounds) or black (light grounds) until it holds against
-//! both `bg` and `surface`. The floors follow the Merely design system's
-//! ruling of 2026-10-16: 4.5:1 for anything read as text, 3:1 for marks and
-//! focus rings (WCAG 1.4.3 and 1.4.11).
-//!
-//! This mirrors `tokens/tinct.js` in the Merely design system, so a theme
-//! derives the same hex values in the browser specimens and in the hosts.
-
 use serde::{Deserialize, Serialize};
 
 use crate::oklch::Oklch;
 use crate::{Palette, Srgb, contrast, mix, relative_luminance};
 
-/// Contrast floor for text at body size (WCAG 1.4.3).
 pub const TEXT_FLOOR: f64 = 4.5;
-/// Contrast floor for marks, outlines and focus rings (WCAG 1.4.11).
 pub const MARK_FLOOR: f64 = 3.0;
 
-/// How far `border` mixes the body text toward the surface (decorative).
 const BORDER_BLEND: f64 = 0.78;
-/// How far `border_strong` mixes the body text toward the surface before
-/// gating.
 const BORDER_STRONG_BLEND: f64 = 0.55;
-/// Steps the gate takes toward white or black before giving up.
 const GATE_STEPS: u32 = 50;
 
-/// Roles derived from a [`Palette`] by contrast gating. Each is measured
-/// against both `palette.bg` and `palette.surface`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GatedRoles {
-    /// Primary as text or a mark (4.5:1). `primary` stays the fill.
     pub accent: Srgb,
-    /// The focus ring, from tertiary (3:1). `tertiary` stays the
-    /// current-state fill.
     pub focus: Srgb,
-    /// Status as text (4.5:1), from `palette.success`. Always shown with a
-    /// word or icon.
     pub success: Srgb,
-    /// Status as text (4.5:1), from `palette.danger`. Always shown with a
-    /// word or icon.
     pub danger: Srgb,
-    /// Hairlines between panes, rows and cards: the body text mixed 78%
-    /// toward the surface. Decorative, so not gated.
     pub border: Srgb,
-    /// The outline that identifies a control (a field, a toggle, an
-    /// unselected chip): the body text mixed 55% toward the surface, gated
-    /// to 3:1.
     pub border_strong: Srgb,
-    /// Five category colours for marks on a canvas (3:1): primary, secondary,
-    /// tertiary, an open hue (see [`open_hue`]), then the dim text as a
-    /// neutral fifth. No category takes a status hue.
     pub category: [Srgb; 5],
 }
 
 impl GatedRoles {
-    /// The roles that have no base-palette counterpart, in emission order, as
-    /// CSS custom-property suffixes (`accent`, `focus`, `border`,
-    /// `border-strong`, `category-1` … `category-5`). `success` and `danger`
-    /// replace the base palette's raw seeds instead.
     pub fn named(&self) -> [(&'static str, Srgb); 9] {
         [
             ("accent", self.accent),
@@ -84,8 +37,6 @@ impl GatedRoles {
     }
 }
 
-/// Derive the gated roles for a palette. Needs only the palette, so a host
-/// holding a stored palette (not its seeds) derives the same values.
 pub fn derive_gated_roles(p: &Palette) -> GatedRoles {
     let grounds = [p.bg, p.surface];
     GatedRoles {
@@ -109,17 +60,9 @@ pub fn derive_gated_roles(p: &Palette) -> GatedRoles {
     }
 }
 
-/// Minimum chroma for the open hue, so it reads as a colour, not a grey.
 const OPEN_HUE_MIN_CHROMA: f64 = 0.10;
-/// Lightness candidates for the open hue; it takes the one furthest from the
-/// triad's, so it differs from its neighbours in lightness as well as hue.
 const OPEN_HUE_LIGHTNESS: [f64; 3] = [0.40, 0.55, 0.70];
 
-/// The fourth category colour: the hue at the middle of the widest gap
-/// between the triad and the two status hues on the OKLCH wheel, so it is
-/// neither a brand colour nor a status colour. Lightness is whichever of 0.40,
-/// 0.55 and 0.70 lies furthest from the triad's (the first on a tie); chroma
-/// the triad's mean, at least 0.10. Not yet gated.
 pub fn open_hue(p: &Palette) -> Srgb {
     use std::f64::consts::TAU;
     let triad = [p.primary, p.secondary, p.tertiary].map(Oklch::from_srgb);
@@ -157,10 +100,6 @@ pub fn open_hue(p: &Palette) -> Srgb {
     Oklch { l, c, h: best_mid }.to_srgb()
 }
 
-/// `color` itself if it holds `min` contrast on every ground; otherwise
-/// `color` mixed toward white (when the first ground is dark) or black (when
-/// it is light) in 2% steps until it does. Falls back to pure white or black.
-/// Alpha is taken from `color`.
 pub fn gate(color: Srgb, grounds: &[Srgb], min: f64) -> Srgb {
     let holds = |c: Srgb| grounds.iter().all(|&g| contrast(c, g) >= min);
     if holds(color) {
@@ -256,7 +195,6 @@ mod tests {
     #[test]
     fn a_colour_that_already_holds_is_unchanged() {
         let p = derive_palette_with(&brand(), ModeProfile::LIGHT);
-        // Oxblood on parchment is far above 4.5:1.
         assert_eq!(derive_gated_roles(&p).accent, p.primary);
     }
 
@@ -270,7 +208,6 @@ mod tests {
 
     #[test]
     fn matches_the_design_system_specimen() {
-        // tokens/tinct.js in the Merely design system, light brand theme.
         let p = derive_palette_with(&brand(), ModeProfile::LIGHT);
         let r = derive_gated_roles(&p);
         assert_eq!(crate::color_to_hex(r.border), "#CBC6B9");

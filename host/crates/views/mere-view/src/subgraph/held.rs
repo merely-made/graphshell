@@ -1,26 +1,20 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The indexed query dataset a [`super::SessionSubgraphs`] holds across its
-//! reconcile paths, so saved SPARQL subgraphs at one graph revision share one build.
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
 
 use incipit::forme::{SubgraphKind, SubgraphSpec};
 use kernel::graph::Graph;
-use mere::query::{IndexedDataset, sparql_resource_members_on};
+use kernel::rdf::HeldIndex;
+use mere::dataset::Refresh;
+use mere::query::sparql_resource_members_on;
 
 use super::DerivedMembers;
 
-/// A cache, not content: never serialized, cloned as empty.
+/// The index of a graph, kept between the saved queries that read it.
 #[derive(Default)]
 pub(super) struct HeldDataset {
-    dataset: Mutex<Option<IndexedDataset>>,
-    /// Test-only observable: how many times the dataset was built.
-    #[cfg(test)]
-    pub(super) builds: std::sync::atomic::AtomicUsize,
+    index: Mutex<Option<HeldIndex>>,
+    /// How often the whole graph was read.
+    pub(super) builds: AtomicUsize,
 }
 
 impl Clone for HeldDataset {
@@ -36,8 +30,6 @@ impl std::fmt::Debug for HeldDataset {
 }
 
 impl HeldDataset {
-    /// Derive a `Sparql` spec's members over the held dataset, rebuilding it
-    /// when it is not current for `graph`. `None` for any other kind.
     pub(super) fn derive(
         &self,
         graph: &Graph,
@@ -50,22 +42,25 @@ impl HeldDataset {
         else {
             return None;
         };
-        let mut held = self.dataset.lock().unwrap_or_else(PoisonError::into_inner);
-        if !held.as_ref().is_some_and(|d| d.is_current(graph)) {
-            #[cfg(test)]
-            self.builds
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            *held = Some(IndexedDataset::for_graph(graph));
-        }
-        let dataset = held.as_ref()?;
+        let mut held = self.index.lock().unwrap_or_else(PoisonError::into_inner);
+        let (index, read) = match held.take() {
+            Some(mut index) => {
+                let read = index.follow(graph);
+                (index, read)
+            },
+            None => (HeldIndex::new(graph), Refresh::Rebuilt),
+        };
+        self.builds
+            .fetch_add(usize::from(read == Refresh::Rebuilt), Relaxed);
+        let dataset = held.insert(index).dataset();
         Some(
-            sparql_resource_members_on(dataset, graph, query, member_variable).map(|r| {
-                DerivedMembers {
+            sparql_resource_members_on(dataset, graph, query, member_variable, Default::default())
+                .map(|r| DerivedMembers {
                     members: r.members,
                     missing_resources: r.missing_resources,
                     coverage: r.coverage,
-                }
-            }),
+                })
+                .map_err(String::from),
         )
     }
 }

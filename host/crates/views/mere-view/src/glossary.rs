@@ -1,62 +1,23 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! # glossary
-//!
-//! Graph digest projections — pure `Graph -> human-facing view` for the Mere
-//! browser. The textual / statistical sibling of `cartography` (spatial
-//! projection) and `linked-data` (RDF / JSON-LD interchange): it turns the
-//! kernel's graph into consumer-facing summaries the gloss Navigator, apparatus,
-//! and export render. Host-free, DOM-free, `&Graph`-immutable.
-//!
-//! - [`outline_djot`] — a hierarchical djot outline nested by parsed URL structure.
-//! - [`graph_metrics`] — cheap kernel-sourced summary stats ([`GraphMetrics`]).
-//!
-//! Renamed from `mere-orrery` 2026-06-23; its a11y `project_graph` moved host-side
-//! into meerkat's `orrery_a11y_tree` (unified-document-host slice 4) and was retired.
-
 use std::collections::BTreeMap;
 
 use kernel::graph::Graph;
 use mere::profile::intern::TermId;
 
-/// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Lifecycle stage marker.
 pub const STAGE: &str = "pre-alpha";
 
-// ───────────────────────────── metrics ─────────────────────────────
-
-/// Cheap, kernel-sourced summary statistics over a graph, for the gloss readout
-/// and apparatus diagnostics. Expensive signals (centrality, community) are
-/// deliberately **not** here: they come from `intel/signals` and the outline lens
-/// consumes them separately, never reproduced. (gloss-outline plan P0.)
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GraphMetrics {
-    /// Number of nodes.
     pub node_count: usize,
-    /// Number of node-pair edges (a multi-relation edge between one pair counts once).
     pub edge_count: usize,
-    /// Number of relation rows (each typed relation on a multi-relation edge counts).
     pub relation_count: usize,
-    /// Relation rows bucketed by edge family.
     pub relations_by_family: BTreeMap<TermId, usize>,
-    /// Nodes with no incoming or outgoing edge.
     pub orphan_count: usize,
-    /// Number of weakly-connected components.
     pub component_count: usize,
-    /// Size of the largest weakly-connected component (0 for an empty graph).
     pub largest_component: usize,
 }
 
-/// Project cheap summary metrics from a graph. Consumes the kernel's own queries
-/// (`node_count` / `edge_count` / `relations` / `orphan_node_keys` /
-/// `weakly_connected_components`); never recomputes what the kernel stores.
-/// (gloss-outline plan P0.)
 pub fn graph_metrics(graph: &Graph) -> GraphMetrics {
     let mut relations_by_family: BTreeMap<TermId, usize> = BTreeMap::new();
     let mut relation_count = 0usize;
@@ -76,35 +37,19 @@ pub fn graph_metrics(graph: &Graph) -> GraphMetrics {
     }
 }
 
-// ───────────────────────────── outline ─────────────────────────────
-
-/// One row of the structured outline — the form a host renders as DOM (one bullet /
-/// list-row per entry). `url` is `Some` for a real graph node (a clickable row the host
-/// routes to `SelectNodeByUrl`) and `None` for a structural path segment (plain text).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutlineRow {
-    /// Nesting depth (0 = host / top level).
     pub depth: usize,
-    /// The node title (or URL slug), or the path segment for a structural row.
     pub label: String,
-    /// The node's URL, when this row is a real graph node.
     pub url: Option<String>,
 }
 
-/// One node of the URL-structure outline trie: the graph node (if any) whose
-/// address is exactly this path, plus child path segments (a `BTreeMap` so the
-/// emitted order is deterministic).
 #[derive(Default)]
 struct OutlineTrie {
-    /// `(label, url)` of the graph node living exactly at this path.
     here: Option<(String, String)>,
     children: BTreeMap<String, OutlineTrie>,
 }
 
-/// Build the URL-structure trie + the flat list of non-URL ("loose") nodes. Nested by
-/// URL structure rather than containment edges by design: `UrlPath` containment is not
-/// auto-populated on the live path, so reading it would be flat; the projection derives
-/// the host/path tree from the addresses themselves.
 fn build_trie(graph: &Graph) -> (OutlineTrie, Vec<(String, String)>) {
     let mut root = OutlineTrie::default();
     let mut loose: Vec<(String, String)> = Vec::new();
@@ -126,12 +71,6 @@ fn build_trie(graph: &Graph) -> (OutlineTrie, Vec<(String, String)>) {
     (root, loose)
 }
 
-/// Project a graph into its URL-structure outline as a flat, depth-tagged
-/// [`OutlineRow`] list — the structured form a host renders as DOM. The host is the
-/// top level and each path segment a nested level (`example.com` -> `docs` -> `guide`);
-/// a node lands at its full-path leaf, a path segment with no node renders as a
-/// structural row, and non-URL addresses are listed flat at the end. Deterministic.
-/// (gloss-outline plan P0/P1.)
 pub fn outline_rows(graph: &Graph) -> Vec<OutlineRow> {
     let (root, loose) = build_trie(graph);
     let mut rows = Vec::new();
@@ -166,10 +105,6 @@ fn walk_rows(segment: &str, node: &OutlineTrie, depth: usize, rows: &mut Vec<Out
     }
 }
 
-/// Project a graph into a hierarchical **djot** outline (the same nesting as
-/// [`outline_rows`], formatted as nested bullets: a real node a `[label](url)` link, a
-/// structural segment plain text). The textual form for export / opening as a knot.
-/// Pure, deterministic, no engine dependency (djot is plain text). (gloss-outline P0.)
 pub fn outline_djot(graph: &Graph) -> String {
     let mut out = String::new();
     for row in outline_rows(graph) {
@@ -186,8 +121,6 @@ pub fn outline_djot(graph: &Graph) -> String {
     out
 }
 
-/// A node's outline label: its title, or the URL's last path segment (the readable
-/// slug) when the title is empty or still URL-shaped (seeded to the URL before a load).
 fn node_label(title: &str, url: &str) -> String {
     let title = title.trim();
     if !title.is_empty() && title != url {
@@ -201,9 +134,6 @@ fn node_label(title: &str, url: &str) -> String {
         .to_string()
 }
 
-/// Parse `scheme://host[/seg/seg...]` into `(host, segments)`, dropping any query or
-/// fragment and empty segments. `None` when there is no `scheme://host` (a non-URL
-/// address), which routes the node to the flat loose list.
 fn parse_host_path(url: &str) -> Option<(String, Vec<String>)> {
     let after_scheme = url.split_once("://")?.1;
     let path = after_scheme
@@ -219,7 +149,6 @@ fn parse_host_path(url: &str) -> Option<(String, Vec<String>)> {
     Some((host, segments))
 }
 
-/// Minimal djot link-text escaping: a literal `]` would close the link text early.
 fn escape(s: &str) -> String {
     s.replace(']', "\\]")
 }
@@ -256,7 +185,6 @@ mod tests {
     fn node_label_prefers_title_else_slug() {
         assert_eq!(node_label("Real Title", "https://x.test/a"), "Real Title");
         assert_eq!(node_label("", "https://x.test/wiki/Foo"), "Foo");
-        // title still seeded to the url -> fall back to the slug
         assert_eq!(
             node_label("https://x.test/wiki/Foo", "https://x.test/wiki/Foo"),
             "Foo"

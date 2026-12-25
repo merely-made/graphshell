@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Product policy for a local lifecycle copy, separate from event-file writes.
 use apparatus_core::{Cursor, ObservationMetadata, RetentionLimits};
 use registry::diagnostics::{
     ChannelConfig, ChannelRegistrationPolicy, DiagnosticEvent, DiagnosticSender,
@@ -18,8 +11,6 @@ use std::time::{Duration, Instant};
 
 const CHANNEL: &str = "djinn.resident.lifecycle";
 
-/// Explicit local bounds. A zero in any limit disables its queue/store.
-/// Omitted configuration leaves diagnostics off; no profile or vault IDs enter it.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct DiagnosticsConfig {
@@ -32,7 +23,6 @@ pub struct DiagnosticsConfig {
     pub sample_rate: f32,
 }
 
-/// Owner-observed phases, never inferred from a quiet queue or successful write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LifecyclePhase {
@@ -151,7 +141,6 @@ impl LifecycleDiagnostics {
     pub(super) fn observe(&mut self, phase: Option<LifecyclePhase>) {
         if let Some(phase) = phase {
             if self.policy.should_emit_channel(CHANNEL) {
-                // Fixed phase only. Private event fields are excluded BEFORE queue admission.
                 self.sender.try_send(DiagnosticEvent::Event {
                     target: CHANNEL,
                     level: "INFO",

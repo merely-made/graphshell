@@ -1,25 +1,10 @@
-// Copyright 2026 Mark AB (markik)
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Admitted application client for the shared personal-facts mere.
-//! This owns no files or private authority. Every edit is a revision-checked
-//! candidate on the same resident journal/validation path as other meres.
-
-use chirograph::{
-    CarrierRequestBody, CarrierResponseBody, ContentHash, IntentInvocation, IntentResult,
-    ProjectionSnapshot,
-};
+use crate::domain_client::{DomainClient, ensure_domain};
 use dramatis::{birth::BirthFacts, resources::SubjectResourceAssociation, subject::SubjectRef};
+use graphshell_door::projection::AppBrokerClient;
 use ostiary::app_admission::{AppId, AppRouteId};
 use ostiary::declaration::AppDeclaration;
-use graphshell_door::projection::AppBrokerClient;
-use mere_overmap::wire;
 use personal_facts::{BirthResource, ContactResource};
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SubjectSummary {
@@ -35,63 +20,17 @@ pub struct PersonalFactsCatalog {
 }
 
 pub struct PersonalFactsClient {
-    client: AppBrokerClient,
-    application: String,
+    client: DomainClient<AppBrokerClient>,
     persona: String,
     profiles: Vec<SubjectSummary>,
-    envelope: Option<wire::SessionGraphV1>,
-    graph_projection: Option<ProjectionSnapshot>,
-    sessions: Option<ProjectionSnapshot>,
 }
 impl PersonalFactsClient {
-    /// Connect to an already running admitted resident; never embed or open a
-    /// file. `declaration` is what `app` declares on every hello: the
-    /// reservoir, the identity route and `mere/personal-facts`.
-    pub async fn open(endpoint: &str, app: AppId, declaration: AppDeclaration) -> Result<Self, String> {
-        let mut reservoir = AppBrokerClient::open_declared_route_at(
-            endpoint,
-            app.clone(),
-            AppRouteId::new(crate::resident_reservoir::RESIDENT_RESERVOIR_ROUTE).map_err(err)?,
-            declaration.clone(),
-        )
-        .await
-        .map_err(err)?;
-        let persona = reservoir
-            .read_cards()
-            .await
-            .map_err(err)?
-            .into_iter()
-            .flat_map(|c| c.card.values)
-            .find(|v| v.label == "Persona")
-            .ok_or("resident did not disclose persona")?
-            .value;
-        let opened = reservoir.open_session().await.map_err(err)?;
-        let request = opened
-            .descriptor
-            .projections
-            .first()
-            .ok_or("no reservoir projection")?
-            .request
-            .clone();
-        let snapshot = reservoir.snapshot(request).await.map_err(err)?;
-        let invocation = IntentInvocation {
-            session: snapshot.session,
-            target: sceno::InstanceId(0),
-            observed_epoch: snapshot.scene.epoch,
-            observed_revision: snapshot.scene.revision,
-            intent: crate::resident_reservoir::RESERVOIR_ENSURE_MERE_INTENT.into(),
-            payload: chirograph::wire::encode(&crate::resident_reservoir::EnsureMereV1::new(
-                personal_facts::DOMAIN,
-            ))
-            .map_err(err)?,
-        };
-        accepted(
-            reservoir
-                .request_body(CarrierRequestBody::Intent(invocation))
-                .await
-                .map_err(err)?,
-        )?;
-        reservoir.close().await.map_err(err)?;
+    pub async fn open(
+        endpoint: &str,
+        app: AppId,
+        declaration: AppDeclaration,
+    ) -> Result<Self, String> {
+        let persona = ensure_domain(endpoint, &app, &declaration, personal_facts::DOMAIN).await?;
         let profiles = match AppBrokerClient::open_declared_route_at(
             endpoint,
             app.clone(),
@@ -129,133 +68,24 @@ impl PersonalFactsClient {
                 identity.close().await.map_err(err)?;
                 result
             },
-            Err(_) => Vec::new(), // No invented profile; explicitly created contacts still work.
+            Err(_) => Vec::new(),
         };
-        let application = app.as_str().to_string();
-        let client = AppBrokerClient::open_declared_route_at(
-            endpoint,
-            app,
-            AppRouteId::new("mere/personal-facts").map_err(err)?,
-            declaration,
-        )
-        .await
-        .map_err(err)?;
+        let client = DomainClient::open(endpoint, app, declaration, personal_facts::DOMAIN).await?;
         let mut this = Self {
             client,
-            application,
             persona,
             profiles,
-            envelope: None,
-            graph_projection: None,
-            sessions: None,
         };
         this.refresh().await?;
         Ok(this)
     }
-    async fn resource(&mut self, request: chirograph::ResourceRequest) -> Result<Vec<u8>, String> {
-        let bytes = self
-            .client
-            .resource(request.session, request.resource)
-            .await
-            .map_err(err)?;
-        if ContentHash::of(&bytes) != request.resource {
-            return Err("personal-facts resource hash mismatch".into());
-        }
-        Ok(bytes)
-    }
     pub async fn refresh(&mut self) -> Result<(), String> {
-        // Clear previous material before a read, so denial/revocation cannot leave a usable cache.
-        self.envelope = None;
-        self.graph_projection = None;
-        self.sessions = None;
-        let opened = self.client.open_session().await.map_err(err)?;
-        let request = |name: &str| {
-            opened
-                .descriptor
-                .projections
-                .iter()
-                .find(|p| p.request.session.0 == name)
-                .map(|p| p.request.clone())
-                .ok_or_else(|| format!("missing personal-facts projection {name}"))
-        };
-        let sessions = self
-            .client
-            .snapshot(request(wire::MERE_SESSIONS)?)
-            .await
-            .map_err(err)?;
-        let projection = self
-            .client
-            .snapshot(request(wire::MERE_GRAPH)?)
-            .await
-            .map_err(err)?;
-        let item = projection
-            .scene
-            .active_items_in_order()
-            .into_iter()
-            .find_map(|(instance, item)| {
-                let source = projection
-                    .scene
-                    .tables
-                    .sources
-                    .get(item.source.0 as usize)?
-                    .as_ref()?;
-                (source.adapter == wire::SESSION_ITEM_SOURCE).then(|| (instance, source.id.clone()))
-            });
-        if let Some((instance, session_id)) = item {
-            let binding = projection
-                .presentation
-                .bindings
-                .iter()
-                .find(|b| b.instance == instance)
-                .ok_or("missing personal-facts session binding")?;
-            let offer = projection
-                .presentation
-                .offers
-                .get(&binding.key)
-                .and_then(|offers| offers.first())
-                .ok_or("missing personal-facts session offer")?;
-            let bytes = self
-                .resource(chirograph::ResourceRequest {
-                    session: projection.session.clone(),
-                    resource: offer.resource,
-                })
-                .await?;
-            let card: chirograph::PortableCardV1 = serde_json::from_slice(&bytes).map_err(err)?;
-            let bytes = self
-                .resource(chirograph::ResourceRequest {
-                    session: projection.session.clone(),
-                    resource: *card
-                        .media
-                        .first()
-                        .ok_or("missing personal-facts material")?,
-                })
-                .await?;
-            let envelope: wire::SessionGraphV1 = serde_json::from_slice(&bytes).map_err(err)?;
-            if envelope.schema != wire::SESSION_GRAPH_SCHEMA
-                || envelope.epoch != projection.scene.epoch
-                || envelope.revision != projection.scene.revision
-                || envelope.application != self.application
-                || envelope.session.as_uuid().to_string() != session_id
-            {
-                return Err(
-                    "personal-facts graph belongs to another application/session/revision".into(),
-                );
-            }
-            personal_facts::validate_for_persona(&envelope.clone().into_graph()?, &self.persona)?;
-            self.envelope = Some(envelope);
-        }
-        self.sessions = Some(sessions);
-        self.graph_projection = Some(projection);
-        Ok(())
+        self.client.refresh().await?;
+        personal_facts::validate_for_persona(&self.client.graph()?, &self.persona)
     }
     pub async fn catalog(&mut self) -> Result<PersonalFactsCatalog, String> {
         self.refresh().await?;
-        let graph = self
-            .envelope
-            .clone()
-            .map(|e| e.into_graph())
-            .transpose()?
-            .unwrap_or_default();
+        let graph = self.client.graph()?;
         let mut subjects = self.profiles.clone();
         for ContactResource { subject, contact } in personal_facts::contacts(&graph)? {
             subjects.push(SubjectSummary {
@@ -275,64 +105,14 @@ impl PersonalFactsClient {
         f: impl FnOnce(&mut kernel::graph::Graph) -> Result<T, String>,
     ) -> Result<T, String> {
         self.refresh().await?;
-        if self.envelope.is_none() {
-            let sessions = self.sessions.as_ref().ok_or("no personal-facts sessions")?;
-            let intent = IntentInvocation {
-                session: sessions.session.clone(),
-                target: sceno::InstanceId(0),
-                observed_epoch: sessions.scene.epoch,
-                observed_revision: sessions.scene.revision,
-                intent: wire::MINT_SESSION_INTENT.into(),
-                payload: chirograph::wire::encode(&wire::SessionsActionV1::mint(Some(
-                    "Personal facts".into(),
-                )))
-                .map_err(err)?,
-            };
-            accepted(
-                self.client
-                    .request_body(CarrierRequestBody::Intent(intent))
-                    .await
-                    .map_err(err)?,
-            )?;
-            self.refresh().await?;
-        }
-        let envelope = self.envelope.clone().ok_or("no personal-facts session")?;
-        if envelope.read_only {
-            return Err("attach a writable personal-facts session before editing".into());
-        }
-        let mut graph = envelope.clone().into_graph()?;
-        let edits = Arc::new(Mutex::new(Vec::new()));
-        let captured = edits.clone();
-        graph.set_recorder(Some(Arc::new(move |delta| {
-            captured
-                .lock()
-                .expect("personal-facts candidate")
-                .push(delta.clone())
-        })));
-        let value = f(&mut graph)?;
-        personal_facts::validate(&graph)?;
-        let projection = self
-            .graph_projection
-            .as_ref()
-            .ok_or("no graph projection")?;
-        let steps = std::mem::take(&mut *edits.lock().map_err(err)?);
-        if !steps.is_empty() {
-            let intent = IntentInvocation {
-                session: projection.session.clone(),
-                target: sceno::InstanceId(0),
-                observed_epoch: projection.scene.epoch,
-                observed_revision: projection.scene.revision,
-                intent: wire::APPLY_EDITS_INTENT.into(),
-                payload: chirograph::wire::encode(&wire::ApplyEditsV1::checked(envelope.revision, steps))
-                    .map_err(err)?,
-            };
-            accepted(
-                self.client
-                    .request_body(CarrierRequestBody::Intent(intent))
-                    .await
-                    .map_err(err)?,
-            )?;
-        }
+        let value = self
+            .client
+            .edit("Personal facts", |graph| {
+                let value = f(graph)?;
+                personal_facts::validate(graph)?;
+                Ok(value)
+            })
+            .await?;
         self.refresh().await?;
         Ok(value)
     }
@@ -343,7 +123,7 @@ impl PersonalFactsClient {
             let asserter = graph.write_author().asserter_iri();
             personal_facts::create_contact(graph, &asserter, &scope, id, label)
         })
-            .await
+        .await
     }
     pub async fn save_birth(&mut self, facts: &BirthFacts) -> Result<BirthResource, String> {
         let catalog = self.catalog().await?;
@@ -354,23 +134,17 @@ impl PersonalFactsClient {
             let asserter = graph.write_author().asserter_iri();
             personal_facts::save_birth(graph, &asserter, facts)
         })
-            .await
+        .await
     }
     pub async fn associate(&mut self, value: &SubjectResourceAssociation) -> Result<(), String> {
         self.edit(|graph| {
             let asserter = graph.write_author().asserter_iri();
             personal_facts::save_association(graph, &asserter, value)
         })
-            .await
+        .await
     }
     pub async fn close(self) -> Result<(), String> {
         self.client.close().await.map_err(err)
-    }
-}
-fn accepted(body: CarrierResponseBody) -> Result<(), String> {
-    match body {
-        CarrierResponseBody::Intent(IntentResult::Accepted) => Ok(()),
-        other => Err(format!("personal-facts resident refused: {other:?}")),
     }
 }
 fn err(e: impl std::fmt::Display) -> String {

@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use super::{Logic, State, View};
 use cambium::el;
 use mere_overmap::owner_window::{Focus, SavedGraph, SavedNode, graph_records};
@@ -14,20 +11,16 @@ use pandect::SessionId;
 
 const GRAPH_LEAF: u64 = 1;
 
-/// One reading of a mere's session, from the owner route's hydrated graph or
-/// from an invited reservoir's saved graph.
 pub(super) struct Reading {
     sessions: Vec<(SessionId, String)>,
     selected: Option<SessionId>,
     records: Vec<SavedNode>,
     graph: GraphModel,
     source: Option<GraphSource>,
-    /// The arrangements offered and the one to open on.
     layouts: Option<(Vec<(String, String)>, String)>,
 }
 
 impl Reading {
-    /// An invited reservoir's reading, which carries no graph.
     pub fn saved(saved: SavedGraph) -> Self {
         let graph = GraphModel {
             nodes: saved
@@ -61,7 +54,6 @@ impl Reading {
         }
     }
 
-    /// The owner route's reading of `attached`, once its graph has arrived.
     pub fn route(session: &MereRouteSession, attached: Option<SessionId>) -> Option<Self> {
         let source = session.source()?.clone();
         let model = session.model();

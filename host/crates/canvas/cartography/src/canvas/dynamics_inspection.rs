@@ -1,9 +1,4 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Read current view configuration and topology without advancing its controller.
+use super::hides::{link_key, stratum_of, visible_relations};
 use super::relationship_topology::{PairInputs, inspect_pair_with_link_hides};
 use super::*;
 use scenograph::link::LinkKey;
@@ -13,8 +8,6 @@ use uuid::Uuid;
 
 mod observations;
 
-/// A runtime-only binding to this Canvas owner. Reuses its nonreused reader
-/// keys, whose kernel membership witnesses retire removed/recreated appearances.
 #[derive(Clone, Debug)]
 pub struct DynamicsSubject {
     target: DynamicsTarget,
@@ -98,9 +91,7 @@ pub struct DynamicsInspection {
     pub pair_topology_rows: Option<Vec<DynamicsTopologyRow>>,
     pub controller_edges: usize,
     pub controller_edge_runs: usize,
-    /// Current geometry readback for this displayed pair, separate from physics.
     pub path_response: Option<Value>,
-    /// Latest bounded execution evidence for these exact endpoint bodies.
     pub coupling_observation: Value,
     pub limits: Vec<String>,
 }
@@ -134,6 +125,30 @@ impl Canvas {
             }
         }
         self.inspect_dynamics(subject.target)
+    }
+
+    fn pair_topology_rows(&self, first: Uuid, second: Uuid) -> Vec<DynamicsTopologyRow> {
+        let ends = [first, second].map(|member| self.graph.get_node_key_by_id(member));
+        let rows = visible_relations(&self.graph, self.hides(), |key, ends, held| {
+            (key, ends, held)
+        });
+        rows.into_iter()
+            .filter(|(_, (from, to), _)| {
+                ends == [Some(*from), Some(*to)] || ends == [Some(*to), Some(*from)]
+            })
+            .filter_map(|(key, (from, to), held)| {
+                Some(DynamicsTopologyRow {
+                    key: link_key(&self.graph, stratum_of(key), from, to)?,
+                    displayed_from: self.graph.get_node(from)?.id,
+                    displayed_to: self.graph.get_node(to)?.id,
+                    origin: held.map_or(DynamicsTopologyOrigin::Traversal, |held| {
+                        DynamicsTopologyOrigin::Assertion {
+                            statement_id: held.statement_id.clone(),
+                        }
+                    }),
+                })
+            })
+            .collect()
     }
 
     pub fn inspect_dynamics(&self, target: DynamicsTarget) -> Result<DynamicsInspection, String> {
@@ -172,28 +187,17 @@ impl Canvas {
                 forme_hold,
                 pointer_drag,
                 axis_locks: format!("{:?}", self.arrangement_axis_locks()),
-                face_treatment: self.node_representation_class(key).trim().to_owned(),
+                face_treatment: self.node_rung(key).class().trim().to_owned(),
                 face_screen_size: self.node_presentation_screen_size(member),
                 rule_face: self.node_rule_representation(member).is_some(),
             });
         }
-        let relation_reading = self.controller_topology_reading();
-        let topology_mode = if relation_reading.is_some() {
+        let topology_mode = if self.occurrence_edges.is_none() {
             DynamicsTopologyMode::RelationRows
         } else {
             DynamicsTopologyMode::OccurrenceController
         };
-        let topology = relation_reading
-            .as_ref()
-            .map(|reading| reading.edge_topology())
-            .unwrap_or_else(|| {
-                self.occurrence_edges
-                    .as_ref()
-                    .expect("occurrence topology selected when no relation reading exists")
-                    .iter()
-                    .copied()
-                    .collect()
-            });
+        let topology = self.controller_topology();
         let (pair_inputs, pair_controller_edges) = match target {
             DynamicsTarget::Access { .. } => (None, None),
             DynamicsTarget::Pair { first, second } => {
@@ -213,8 +217,6 @@ impl Canvas {
                             self.hidden_edges.contains(&EdgeCell { from, to, selector })
                         },
                     )?;
-                    // This count comes from the exact source rows that feed the
-                    // controller, including assertion hides and withdrawals.
                     inputs.visible_rows = count;
                     Some(inputs)
                 } else {
@@ -240,37 +242,9 @@ impl Canvas {
                 )
             },
         };
-        let pair_topology_rows = match (&relation_reading, target) {
-            (Some(reading), DynamicsTarget::Pair { first, second }) => {
-                let a = self.graph.get_node_key_by_id(first).unwrap();
-                let b = self.graph.get_node_key_by_id(second).unwrap();
-                Some(
-                    reading
-                        .rows
-                        .iter()
-                        .filter(|row| {
-                            (row.displayed_from == a && row.displayed_to == b)
-                                || (row.displayed_from == b && row.displayed_to == a)
-                        })
-                        .filter_map(|row| {
-                            Some(DynamicsTopologyRow {
-                                key: row.key.clone(),
-                                displayed_from: self.graph.get_node(row.displayed_from)?.id,
-                                displayed_to: self.graph.get_node(row.displayed_to)?.id,
-                                origin: match &row.origin {
-                                    super::seiche_bridge::VisibleRelationOrigin::Assertion {
-                                        statement_id,
-                                    } => DynamicsTopologyOrigin::Assertion {
-                                        statement_id: statement_id.clone(),
-                                    },
-                                    super::seiche_bridge::VisibleRelationOrigin::Traversal => {
-                                        DynamicsTopologyOrigin::Traversal
-                                    },
-                                },
-                            })
-                        })
-                        .collect(),
-                )
+        let pair_topology_rows = match target {
+            DynamicsTarget::Pair { first, second } if self.occurrence_edges.is_none() => {
+                Some(self.pair_topology_rows(first, second))
             },
             _ => None,
         };

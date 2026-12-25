@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The physics composition form both hosts render: what it offers, what it
-//! reads back from the canvas's spec, what it refuses, and that an edit
-//! survives the round trip through the canvas.
-
 use super::*;
 use crate::canvas::physics_controls::{
     self, SPEED_PRESETS, StageDraft, TwoLawGrouping, TwoLawMix, TwoStageSchedule,
@@ -180,8 +170,6 @@ fn a_mix_reads_back_what_the_form_applied() {
     assert!(readback.summary(Section::Mix).contains("0.3"));
     assert_eq!(readback.note(Section::Grouping), "No authored grouping");
 
-    // A new form over the same canvas shows the authored values, the shares
-    // as the canvas holds them.
     let reopened = PhysicsForm::new(&canvas);
     assert_eq!(reopened.value(FieldId::MixShare(Slot::First)), "0.3");
     assert_eq!(reopened.value(FieldId::MixShare(Slot::Second)), "2");
@@ -192,7 +180,6 @@ fn a_mix_reads_back_what_the_form_applied() {
     assert_eq!(reopened.mix(), form_after_roundtrip(&form).mix());
 }
 
-/// The form after its own request was applied and read back.
 fn form_after_roundtrip(form: &PhysicsForm) -> PhysicsForm {
     let mut canvas = canvas();
     let _ = form.action(Command::ApplyMix).unwrap().run(&mut canvas);
@@ -249,7 +236,6 @@ fn a_schedule_round_trips_through_the_canvas() {
         reopened.value(FieldId::ScheduleOverlay(PhysicsOverlay::GravityLocus)),
         "true"
     );
-    // Untick, and the overlay leaves the request.
     let mut form = reopened;
     assert!(form.tick(
         FieldId::ScheduleOverlay(PhysicsOverlay::GravityLocus),
@@ -275,7 +261,6 @@ fn role_role_groups_and_speed_follow_and_apply() {
     assert_eq!(readback.role_groups, PhysicsKindSource::Component);
     assert_eq!(readback.speed_id(), "5");
 
-    // Following the roles leaves the speed pick alone until asked.
     let mut other = PhysicsForm::new(&canvas);
     other.choose(FieldId::Speed, "10");
     other.follow_roles(&readback);
@@ -297,7 +282,6 @@ fn an_unauthored_or_richer_spec_leaves_the_values_and_says_why() {
         "No authored two-stage schedule"
     );
 
-    // A mix with a per-part overlay is not the form's shape.
     let mut spec = canvas.dynamics_spec().unwrap();
     spec.root = crate::canvas::dynamics_spec::Node::Mix {
         parts: vec![
@@ -387,7 +371,6 @@ fn the_canvas_refusing_a_request_is_a_worded_status_and_changes_nothing() {
         outcome.status
     );
 
-    // An unknown speed id is refused by name.
     let outcome = FormAction::Speed("3").run(&mut canvas);
     assert_eq!(outcome.status, "Speed refused · unknown speed 3");
 }
@@ -506,7 +489,6 @@ fn profile_choice_changes_only_law_and_overlays_and_unknown_is_atomic() {
     assert!(form.choose(FieldId::PhysicsKind, PhysicsKindSource::Cluster.id()));
     assert!(form.choose(FieldId::PhysicsMass, PhysicsMassSource::PageRank.id()));
     assert!(form.choose(FieldId::PhysicsDepth, PhysicsDepthSource::Layers.id()));
-    // Without the `meaning` feature the picker has no Meaning row.
     let groups = if cfg!(feature = "meaning") {
         PhysicsKindSource::Meaning
     } else {

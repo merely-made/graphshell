@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A Murm [`BlobSource`] over a blob door session (cycle breaks P2 step 3).
-//!
-//! A supervised application that holds no blob store serves its scope's
-//! blobs to peers by answering the transport's three questions through the
-//! resident's blob custody route: `allows` is the route's `allows` call,
-//! `children` is a verified whole read of the hash sequence, and `export_bao`
-//! is `bao-open` followed by the chunks of the verified read. The design and
-//! its security properties are in the domain contract, "Serving through the
-//! door".
-//!
-//! Give the source its own door session: a verified read holds the session
-//! while its chunks are copied out, and the application's custody calls should
-//! not wait behind a peer's download.
-
 use std::io;
 use std::sync::Arc;
 
@@ -29,22 +9,17 @@ use transport::{BlobHash, BlobScope};
 
 use crate::blob_door::{BaoRead, BlobDoorClient, BlobDoorError, ChunkInterval};
 
-/// Serves one application's scopes from the resident's custody.
 pub struct DoorBlobSource {
     client: Arc<Mutex<BlobDoorClient>>,
 }
 
 impl DoorBlobSource {
-    /// Take a dedicated door session. The source answers for every scope the
-    /// application owns; the provider names the scope it serves.
     pub fn new(client: BlobDoorClient) -> Arc<Self> {
         Arc::new(Self {
             client: Arc::new(Mutex::new(client)),
         })
     }
 
-    /// Bind `scope` on this source's session, so the resident's ownership
-    /// check admits the calls made for it.
     pub async fn bind_scope(&self, scope: BlobScope) -> Result<u64, BlobDoorError> {
         self.client.lock().await.bind_scope(scope.to_bytes()).await
     }

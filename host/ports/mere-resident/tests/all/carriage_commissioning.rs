@@ -1,16 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Graphshell's carriage commissioning through the real wallet.
-//!
-//! Moved from graphshell's `carriage_host_tests` in DR-C (dramatis repo plan,
-//! D15): the wallet's seed and wrapping keys are castellan's custody, so the
-//! resident loads them and hands them to the carriage host, and the story
-//! that exercises both lives where castellan may be linked.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -25,8 +12,6 @@ use sporran::{
     ConfirmedPairing, PairingAnswer, PairingClaims, PairingOffer, RemoteAuthPairingTicketRequest,
 };
 
-/// One whole pairing in memory, the codes compared and confirmed: the first
-/// machine's end, then the second's (persona document D38).
 fn paired(
     request: &RemoteAuthPairingTicketRequest,
     claims: PairingClaims,
@@ -40,15 +25,12 @@ fn paired(
     (first.confirm(), second.confirm())
 }
 
-/// The wrapping keys pairing retained, as the resident loads them.
 fn wrapping_keys(carry_root: &std::path::Path) -> sporran::RemoteAuthWrappingKeyBridge {
     castellan::custody::wallet::load_remote_auth_wrapping_key_bridge(carry_root)
         .unwrap()
         .unwrap_or_default()
 }
 
-/// Custody over a fixture profile whose master is `seed`, holding the wallet
-/// at `wallet`, and that profile's chain root (persona document D21, D23).
 fn custody(seed: [u8; 32], wallet: &Path) -> (Arc<PersonaeHost<InMemoryStorage>>, PersonaChainRoot) {
     let master = Ed25519Keypair::from_seed(seed);
     let owner = PersonaChainRoot(master.public_key().to_bytes());
@@ -63,10 +45,6 @@ fn custody(seed: [u8; 32], wallet: &Path) -> (Arc<PersonaeHost<InMemoryStorage>>
     (Arc::new(host), owner)
 }
 
-/// The commissioning story end to end, through the real machinery at every
-/// step: a wallet pairs a device with a private epoch, leases it onto a
-/// graph, publishes through the roster-driven path, and a peer replica
-/// serves back a record the pairing key can actually open.
 mod commissioning {
     use super::*;
     use castellan::custody::wallet::{
@@ -88,9 +66,6 @@ mod commissioning {
         castellan::custody::os_kek::install_memory_os_kek(&carry_root);
         ensure_wallet_state(&carry_root, owner, "Graphshell workstation").unwrap();
 
-        // Pair a device carrying one private epoch. The pairing path is the
-        // one that retains a wrapping key, which is what makes the slot
-        // addressable at publish time.
         let device_id = DeviceId::new();
         let epoch = KeyEpochId(Uuid::from_u128(0x92));
         let delegatee = Ed25519Keypair::from_seed([0x93; 32]);
@@ -124,8 +99,6 @@ mod commissioning {
         )
         .unwrap();
 
-        // Lease the device onto this graph: the ruled layering's "whether",
-        // decided on the roster where the other posture fields live.
         let mut roster = load_device_roster(&carry_root).unwrap().unwrap();
         let record = roster
             .devices
@@ -138,10 +111,8 @@ mod commissioning {
         };
         save_device_roster(&carry_root, &roster).unwrap();
 
-        // Verifiers hold one trusted root per persona: its lease key.
         let trusted = vec![CustodyLeaseKey { custody: &*host, persona }.public_key().unwrap()];
 
-        // Each device's carriage key is its own, under the persona (D96).
         let wallet_device = InMemoryDeviceKeys::from_seed([0x94; 32]);
         let replica_device = InMemoryDeviceKeys::from_seed([0x95; 32]);
         let host_config = |path: PathBuf, tickets: Vec<String>| CarriageHostConfig {
@@ -172,8 +143,6 @@ mod commissioning {
         .await
         .unwrap();
 
-        // The roster-driven publish. One persona certificate carries epoch
-        // material, so exactly one slot goes onto the lane.
         let report = wallet_host
             .publish_grant_carriage(
                 &carry_root,
@@ -186,8 +155,6 @@ mod commissioning {
         assert!(report.skipped_no_wrapping_key.is_empty());
         assert_eq!(report.skipped_no_record, 0);
 
-        // The device's side of the story: it knows its certificate and its
-        // end of the pairing, so it can compute its slot and ask a peer.
         let set = load_device_grant_set(&carry_root, device_id).unwrap();
         let certificate_id = set.personas.get(&persona).unwrap().certificate.id();
         let slot = blinded_slot_id(certificate_id, device.wrapping_key());
@@ -202,8 +169,6 @@ mod commissioning {
         }
         let bytes = recovered.expect("the replica must serve the commissioned slot");
 
-        // The recovered record is not just bytes: the pairing key opens it,
-        // which is recovery without re-pairing, the lane's whole point.
         let record = decode_epoch_record(&bytes).unwrap();
         assert_eq!(record.certificate, certificate_id);
         let secret =
@@ -216,8 +181,6 @@ mod commissioning {
     }
 }
 
-/// The revocation fast path, end to end through real revocation: material a
-/// peer holds is destroyed by retraction now, not at expiry.
 mod retraction {
     use super::*;
     use castellan::custody::wallet::{
@@ -279,8 +242,6 @@ mod retraction {
             .find(|record| record.device_id == device_id)
             .unwrap()
             .carriage = CarriagePolicy::Leased {
-            // A long lease on purpose: if expiry did the destroying, this
-            // test could not tell retraction from waiting.
             max_ttl_ms: 60 * 60 * 1000,
             graph: GRAPH,
         };
@@ -315,7 +276,6 @@ mod retraction {
         .await
         .unwrap();
 
-        // Slot computed while the wrapping key exists; revocation deletes it.
         let set = load_device_grant_set(&carry_root, device_id).unwrap();
         let certificate_id = set.personas.get(&persona).unwrap().certificate.id();
         let slot = blinded_slot_id(certificate_id, pairing.wrapping_key());
@@ -340,8 +300,6 @@ mod retraction {
         let before = decode_epoch_record(&held.expect("replica must hold the slot")).unwrap();
         assert!(!before.epochs.is_empty(), "the lease carries real material");
 
-        // The real revocation, wrapping-key deletion and all. Then the fast
-        // path, addressable only because the index was written at publish.
         revoke_remote_auth_device(&carry_root, device_id, &*host).unwrap();
         let retract = wallet_host
             .retract_device_carriage(device_id, &*host)
@@ -350,8 +308,6 @@ mod retraction {
         assert_eq!(retract.retracted, vec![slot.0]);
         assert!(retract.skipped_not_held.is_empty());
 
-        // The peer's copy is destroyed by supersession, with the lease still
-        // hours from expiry: the recovered record is now the empty shell.
         let mut after = None;
         for _ in 0..100 {
             if let Some(bytes) = replica_host.recover(slot).await.unwrap() {
@@ -366,7 +322,6 @@ mod retraction {
         let shell = after.expect("the retraction must reach the peer");
         assert_eq!(shell.certificate, certificate_id);
 
-        // Retraction is once: the index is consumed with it.
         let again = wallet_host
             .retract_device_carriage(device_id, &*host)
             .await

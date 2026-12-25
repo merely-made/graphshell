@@ -2,7 +2,6 @@ abi = 1
 mod_id = "notes-pack"
 display_name = "Notes pack"
 mod_type = "lua"
-# Helper modules the command sources require.
 files = ["lib/util.lua"]
 
 [grants]

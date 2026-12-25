@@ -1,13 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Native retained page text over a live mere route (Eidetic S6): the
-//! reservoir-owned store behind the door's bounded read and the two
-//! owner-checked keep intents.
-
 use super::*;
 use chirograph::{
     CarrierRequest, CarrierRequestBody, CarrierResponseBody, RetainedKeeping, RetainedPagesLimits,
@@ -54,8 +44,6 @@ fn keep(pages: &[(&str, &str)]) -> Vec<u8> {
     .unwrap()
 }
 
-/// The reply through the same dispatch the door runs, so the verb itself is
-/// exercised and not only the endpoint method.
 fn read(
     session: &mut ResidentEndpointSession,
     graph: &ProjectionSnapshot,
@@ -159,10 +147,8 @@ async fn kept_pages_come_back_bounded_with_versions_and_omissions_counted() {
                 .unwrap(),
             IntentResult::Accepted
         );
-        // Distinct stored_at so "most recent first" is deterministic.
         tokio::time::sleep(Duration::from_millis(3)).await;
     }
-    // A changed page adds a version; the current one is the new text.
     assert_eq!(
         app.invoke(graph_intent(
             &graph,
@@ -185,7 +171,6 @@ async fn kept_pages_come_back_bounded_with_versions_and_omissions_counted() {
         eidetic::Hash::of(a.versions[0].text.as_bytes()).to_hex(),
         "the version is the BLAKE3 of the text"
     );
-    // Explicit limits, honestly counted.
     let two = read(
         &mut app,
         &graph,
@@ -229,7 +214,6 @@ async fn a_graph_the_client_does_not_hold_is_refused_and_so_is_the_remote_and_am
         let refusal = read(&mut app, &asked, Default::default()).unwrap_err();
         assert!(refusal.contains("attached graph"), "{foreign}: {refusal}");
     }
-    // An application without the route grant never reaches the endpoint.
     let mere = fixture.reservoir.meres().await.unwrap().remove(0);
     fixture
         .routes
@@ -314,14 +298,11 @@ async fn nothing_is_kept_in_plaintext_when_no_custody_is_configured() {
         let refused = app.invoke(graph_intent(&graph, intent.0, intent.1)).unwrap();
         assert!(matches!(refused, IntentResult::Rejected { .. }), "{refused:?}");
     }
-    // Close the stores first: Windows refuses a read of a redb file still open.
     let Fixture { _root, reservoir, catalog, grants, routes, .. } = fixture;
     drop((app, reservoir, catalog, grants, routes));
     assert!(!plaintext_in(_root.path(), "never in plaintext"));
 }
 
-/// The custodian answers "locked" when a persona has no staged sealing key.
-/// An unlocked vault must say what is missing, not that it is locked.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unlocked_vault_without_a_sealing_key_does_not_read_as_locked() {
     let vault_root = tempfile::tempdir().unwrap();
@@ -417,15 +398,12 @@ async fn values_are_sealed_at_rest_and_another_lane_cannot_open_them() {
     drop((app, reservoir, catalog, grants, routes));
     assert!(!plaintext_in(_root.path(), secret), "no plaintext at rest");
     assert!(!plaintext_in(_root.path(), "should read"));
-    // Take a stored envelope and offer it to a different lane's scope.
     let raw = pandect::open_mere_retained_backend(&shared_root, persona, mere.id).unwrap();
     use muniment::Backend;
     let key = raw.list("blob/").await.unwrap().remove(0);
-    let envelope: serde_json::Value =
-        serde_json::from_slice(&raw.get(&key).await.unwrap().unwrap()).unwrap();
-    let hash: eidetic::Hash = serde_json::from_value(envelope["hash"].clone()).unwrap();
-    let marker: eidetic::SealedBlobRef = serde_json::from_value(envelope["seal"].clone()).unwrap();
-    let ciphertext: Vec<u8> = serde_json::from_value(envelope["ciphertext"].clone()).unwrap();
+    let stored = raw.get(&key).await.unwrap().unwrap();
+    let catchment::sealed::Part { hash, seal: marker, ciphertext } =
+        catchment::sealed::parts(&stored).unwrap().remove(0);
     let wallet = crate::resident_mere::fixture::retained_persona();
     let master = host.master_public_key().to_bytes();
     let ask = |lane: &str| {
@@ -462,10 +440,8 @@ async fn sealed_text_and_the_setting_survive_a_cold_reopen_of_the_resident() {
     );
     drop(app);
     let Fixture { _root, reservoir, catalog, grants, routes, retained_host, .. } = fixture;
-    // The resident exits: every owner of the reservoir, its stores and custody goes.
     drop((reservoir, catalog, grants, routes, retained_host));
     let reopened = fixture_inner(0x5336_05, "browsing", None, None, HandlerRegistry::default(), None, Some(_root)).await;
-    // A cold custodian starts locked-or-unlocked per its vault; unlock it.
     let mut app = reopened.attach("graphshell").await;
     let graph = super::graph(&mut app);
     let kept = read(&mut app, &graph, Default::default()).unwrap();
@@ -507,7 +483,6 @@ async fn an_explicit_fetch_is_recorded_beside_the_text_it_produced() {
     let _ = sealing;
     let Fixture { _root, reservoir, catalog, grants, routes, .. } = fixture;
     drop((app, reservoir, catalog, grants, routes));
-    // Reading the record back goes through the same custody: sealed at rest.
     assert!(!plaintext_in(_root.path(), "fetched once"));
     let (_, sealing) = (host, crate::retained_custody::RetainedSealing::unconfigured());
     let _ = sealing;

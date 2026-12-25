@@ -1,10 +1,3 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
-//! The view through the host's own pointer and keyboard routing, without a
-//! window: a press lands where layout painted a node, and the host hears it.
-
 use cambium::GRAPH_CANVAS_SWATCH_CSS;
 use cambium_genet_winit_host::Harness;
 use layout_dom_api::{LayoutDom, LocalName, Namespace};
@@ -42,8 +35,6 @@ fn host() -> Host {
         label: label.into(),
         state: NodeState::Available,
     };
-    // A 2x2 grid with one diagonal relation. A rotated relation cell spans its
-    // whole segment, so it reaches both endpoint nodes' centres.
     let model = MereViewModel {
         title: "notes".into(),
         graph: GraphModel {

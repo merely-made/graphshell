@@ -1,15 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Exact coupling writes use the graph journal, not a second field store.
 use super::*;
 use crate::coupling_edit::StrengthDraft;
 use kernel::graph::{Coupling, CouplingId};
 
-/// The journal channel one coupling's saved strength edits and undo travel on.
 pub(crate) fn channel(id: CouplingId) -> String {
     format!("graphshell.coupling/{}", id.as_uuid())
 }

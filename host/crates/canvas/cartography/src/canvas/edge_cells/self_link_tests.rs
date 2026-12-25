@@ -1,22 +1,16 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::canvas::LinkAppearance;
 use scenograph::link::{LinkKey, LinkMarks, LinkStratum};
 
 fn segment(key: NodeKey, stratum: LinkStratum) -> LinkAppearanceSegment {
     LinkAppearanceSegment {
-        appearance: LinkAppearance {
+        appearance: Arc::new(LinkAppearance {
             key: LinkKey::new(stratum, "self", "self"),
             display_from: key,
             display_to: key,
             marks: LinkMarks::default(),
             strength: 1.0,
-        },
+        }),
         from: Point2D::new(0.0, 0.0),
         to: Point2D::new(0.0, 0.0),
         points: vec![Point2D::new(0.0, 0.0); 2],

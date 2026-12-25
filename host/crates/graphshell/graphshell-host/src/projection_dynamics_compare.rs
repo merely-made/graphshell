@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Arrangement columns and a user-supplied dynamics axis. Scope is an input
-//! to this matrix, not silently substituted for its second axis (SE54).
-
 use cartography::canvas::projection_dynamics::ProjectionDynamics;
 use scenograph::swatch::{
     Axis, AxisKind, AxisScale, Facet, FacetCell, Followed, Scope, Swatch, SwatchMode,
@@ -43,8 +34,6 @@ fn stop_label(report: &cartography::canvas::dynamics_recipe::SettleReport) -> St
     step_label(end_label(report.end), u64::from(report.steps))
 }
 
-/// Retain the existing Scope axis when comparing arrangements with motion.
-/// Only the whole-set working cell continues after its bounded frame.
 pub fn compare_arrangements_dynamics(
     draft: &ProjectionDraft,
     dataset: &ProjectionDataset,
@@ -122,7 +111,6 @@ pub fn compare_arrangements_dynamics(
 
 pub struct DynamicsComparison {
     pub comparison: Comparison,
-    /// Snapshot termination, kept separate from the axis label.
     pub stops: Vec<(String, String)>,
     scenes: Vec<(String, sceno::Scene)>,
     focused: Option<ProjectionDynamics>,
@@ -130,7 +118,6 @@ pub struct DynamicsComparison {
 }
 
 impl DynamicsComparison {
-    /// The working frame's current state replaces its initial snapshot result.
     pub fn working_detail(&self, paused: bool) -> Option<String> {
         let focused = self.focused.as_ref()?;
         let label = focused
@@ -145,8 +132,6 @@ impl DynamicsComparison {
             .as_ref()
             .is_some_and(ProjectionDynamics::is_running)
     }
-    /// Advance only the working cell. Every other cell keeps its bounded
-    /// frame. Recomposition renumbers instances while preserving sources.
     pub fn tick(&mut self) -> Result<bool, String> {
         let Some(focused) = &mut self.focused else {
             return Ok(false);
@@ -155,8 +140,6 @@ impl DynamicsComparison {
         if let Some((_, scene)) = self.scenes.iter_mut().find(|(id, _)| id == WORKING) {
             let frame = scene.bounds;
             *scene = focused.scene().clone();
-            // Keep the initial snapshot's frame and the shared scale. Motion
-            // in one cell must not recenter or rescale every other cell.
             scene.bounds = frame;
         }
         self.comparison.scene = compose_facet(&self.comparison.facet, &self.scenes, &self.layout)
@@ -165,10 +148,6 @@ impl DynamicsComparison {
     }
 }
 
-/// The supplied dynamics choices follow the working recipe as rows. The
-/// caller chooses both the axis contents and the explicit bound. A selected
-/// occurrence narrows the whole matrix, leaving the existing Scope matrix
-/// available through `compare_arrangements`.
 pub fn compare_dynamics(
     draft: &ProjectionDraft,
     dataset: &ProjectionDataset,
@@ -317,7 +296,7 @@ mod tests {
     use crate::local_projection::draft_from_definition;
     use crate::projection_compile::default_definition;
     use cartography::canvas::dynamics_recipe::preset_slot;
-    use scenomise::authoring::{EditorAction, ProjectionEditor};
+    use projection_editor::{DraftEdit, ProjectionEditor};
 
     fn fixture() -> (ProjectionDraft, ProjectionDataset) {
         let data: ProjectionDataset =
@@ -360,7 +339,6 @@ mod tests {
                 .scene
                 .sources
         );
-        // A different cap is the positive control for the exact trajectory.
         let capped =
             compare_dynamics(&draft, &data, None, &choices, 7, &FacetLayout::default()).unwrap();
         assert_ne!(before[0].1.items, capped.scenes[0].1.items);
@@ -372,7 +350,7 @@ mod tests {
         let mut editor = ProjectionEditor::new(draft.clone());
         let arrangement = with_kind(&draft.arrangement, "spiral", practice_compiler().registry());
         editor.reduce(
-            EditorAction::ApplyComparison {
+            DraftEdit::ApplyComparison {
                 arrangement,
                 dynamics: Some(preset_slot("orbit.gravity").unwrap()),
             },
@@ -446,7 +424,6 @@ mod tests {
     #[test]
     fn direct_positions_hold_while_ranked_cells_can_move() {
         let (draft, mut data) = fixture();
-        // Separate coordinates so F47's contact exception cannot mask drift.
         for (i, occurrence) in data.occurrences.iter_mut().enumerate() {
             for field in ["order", "tempo_bpm"] {
                 occurrence
@@ -488,7 +465,6 @@ mod tests {
             }
             assert!(accepted > 0);
         }
-        // Same Field encodings, different placement meaning: ranks are free.
         let definition = draft.to_definition().unwrap();
         let compiled = compiler.compile(&definition, &data).unwrap();
         let slot = preset_slot("orbit.gravity").unwrap();

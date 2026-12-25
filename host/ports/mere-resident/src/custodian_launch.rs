@@ -1,17 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Finding and starting the custodian (custody D20, D21): Djinn starts it on
-//! demand, detached, so it outlives the resident and Djinn's restarts.
-//!
-//! The binary is looked for beside Djinn's own executable, then at
-//! `custody_wire::place::binary` (macOS: place's signed bundle only, for its
-//! signature). There is no PATH search. With no configuration yet, `setup`
-//! runs first.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,27 +6,21 @@ use std::time::{Duration, Instant};
 use dramatis_resident::custodian::InstalledCustodian;
 use dramatis_resident::startup_vault::{OpenedCustody, Prompt, Waiting};
 
-/// How long a started custodian has to accept a connection.
 const READY: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(100);
 
 static FIXTURE: AtomicBool = AtomicBool::new(false);
 
-/// Name a harness custodian's client file (`--custodian`): it is never
-/// launched, only used.
 #[cfg(feature = "passphrase-fd")]
 pub fn use_fixture(path: PathBuf) {
     FIXTURE.store(true, Ordering::SeqCst);
     InstalledCustodian::use_fixture(path);
 }
 
-/// Whether this build launches the custodian: not a build that may hold the
-/// vault itself, and not one handed a harness custodian.
 fn wanted() -> bool {
     !(cfg!(any(feature = "in-process-custody", feature = "passphrase-fd")) || FIXTURE.load(Ordering::SeqCst))
 }
 
-/// The custodian's executable, from the places searched in order.
 #[must_use]
 pub fn find_binary(beside: Option<&Path>, root: Option<&Path>) -> Result<PathBuf, String> {
     let name = if cfg!(windows) { "djinn-custodian.exe" } else { "djinn-custodian" };
@@ -76,18 +56,13 @@ fn setup(binary: &Path) -> Result<(), String> {
     Err(format!("`djinn-custodian setup` failed: {}", String::from_utf8_lossy(&done.stderr).trim()))
 }
 
-/// Start it detached in `root`. A note comes back when it could not be made
-/// to outlive this session.
 fn spawn_detached(binary: &Path, log: &Path, root: &Path) -> Result<(std::process::Child, Option<String>), String> {
-    // Truncated at each launch: the log holds only the current run's output.
     let log = std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
     let mut command = Command::new(binary);
     command.current_dir(root).stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW, and
-        // CREATE_BREAKAWAY_FROM_JOB (refused where the job forbids it).
         let flags = 0x0000_0008 | 0x0000_0200 | 0x0800_0000;
         match command.creation_flags(flags | 0x0100_0000).spawn() {
             Ok(child) => return Ok((child, None)),
@@ -101,16 +76,11 @@ fn spawn_detached(binary: &Path, log: &Path, root: &Path) -> Result<(std::proces
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        // Its own session: a hangup to Djinn's terminal does not reach it.
-        // SAFETY: setsid is async-signal-safe.
         unsafe { command.pre_exec(|| if libc::setsid() == -1 { Err(std::io::Error::last_os_error()) } else { Ok(()) }) };
         command.spawn().map(|child| (child, None)).map_err(|e| format!("{}: {e}", binary.display()))
     }
 }
 
-/// Make sure a custodian answers: nothing to do when one does, else find
-/// the binary, run `setup` if it has not run, and start it detached. A
-/// note comes back when it was started but will not outlive this session.
 pub fn ensure_started() -> Result<Option<String>, String> {
     if !wanted() {
         return Ok(None);
@@ -143,9 +113,6 @@ pub fn ensure_started() -> Result<Option<String>, String> {
     Err(format!("djinn-custodian did not answer within {} s; see {}", READY.as_secs(), log.display()))
 }
 
-/// [`dramatis_resident::startup_vault::open_custody`] after the custodian is
-/// started. A custodian that could not be started is reported, and the open
-/// proceeds to say what it finds.
 pub fn open_custody(
     vault_dir: &Path,
     profile: Option<&personae::ProfileId>,

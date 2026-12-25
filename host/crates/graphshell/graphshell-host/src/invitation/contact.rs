@@ -1,49 +1,29 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A party to an invitation as its device's documents show it (persona
-//! document D94): the persona's signed document, this device's, and the
-//! carrier key the device lists under the invitation's label. A version 1
-//! contact, which bound a persona-wide key by attestation, is refused.
-
 use insigne::document::Role;
 use insigne::document::directory::Directory;
 use serde::{Deserialize, Serialize};
 
-/// What a saved version 1 contact, invitation or card is answered with.
 pub const INVITE_AGAIN: &str =
     "this invitation predates device keys (version 1) and is refused; invite again";
 
-/// The version of contact, invitation and card this build writes and reads.
 pub const VERSION: u16 = 2;
 
-/// One side of an invitation: what it presents and the key it carries with.
 pub trait InvitationParty {
-    /// The persona's signed document and this device's, the device listing
-    /// its carrier under `label`; custody publishes that entry if missing.
     fn documents(&self, label: &str) -> Result<(String, String), String>;
 
-    /// This device's carrier keypair under `label`.
     fn carrier(&self, label: &str) -> Result<personae::DeviceKeypair, String>;
 }
 
-/// A person's device as an invitation names it: its two signed documents
-/// and, read from them, the persona's master and the carrier key listed
-/// under the invitation's label.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "ContactRecord", into = "ContactRecord")]
 pub struct Contact {
     label: String,
     persona: String,
     device: String,
+    named: [u8; 32],
     root: [u8; 32],
     peer: [u8; 32],
 }
 
-/// A contact as saved. A version 1 record is read only to be refused.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ContactRecord {
@@ -82,14 +62,11 @@ impl From<Contact> for ContactRecord {
 }
 
 impl Contact {
-    /// `party`'s contact for invitations listed under `label`.
     pub fn create(party: &dyn InvitationParty, terms: &super::InvitationTerms) -> Result<Self, String> {
         let (persona, device) = party.documents(terms.label)?;
         Self::from_documents(terms.label, persona, device)
     }
 
-    /// Read a contact from its documents: the device must be listed by the
-    /// persona and list exactly one carrier key under `label`.
     pub fn from_documents(label: &str, persona: String, device: String) -> Result<Self, String> {
         let mut directory = Directory::new();
         (directory.take_persona(&persona))
@@ -106,17 +83,17 @@ impl Contact {
         if listed.label() != label {
             return Err(format!("the contact's carrier is not listed under {label}"));
         }
-        let root = *listed.master();
+        let (named, root) = (*listed.master(), *listed.root());
         Ok(Self {
             label: label.into(),
             persona,
             device,
+            named,
             root,
             peer,
         })
     }
 
-    /// Whether this contact is for `terms`' invitations.
     pub fn check(&self, terms: &super::InvitationTerms) -> Result<(), String> {
         if self.label != terms.label {
             return Err("this contact is for another kind of invitation".into());
@@ -124,35 +101,33 @@ impl Contact {
         Ok(())
     }
 
-    /// The persona's master key.
+    pub fn persona_key(&self) -> [u8; 32] {
+        self.named
+    }
+
     pub fn root(&self) -> [u8; 32] {
         self.root
     }
 
-    /// The device's carrier key under this contact's label.
     pub fn peer(&self) -> [u8; 32] {
         self.peer
     }
 
-    /// The persona's document and the device's, as signed.
     pub fn documents(&self) -> (&str, &str) {
         (&self.persona, &self.device)
     }
 
-    /// Whether `other` names the same persona and carrier.
     pub fn same_party(&self, other: &Self) -> bool {
-        self.root == other.root && self.peer == other.peer && self.label == other.label
+        self.named == other.named && self.peer == other.peer && self.label == other.label
     }
 }
 
-/// A party over the holder's custody identity: its open persona's
-/// documents and this device's carrier, from djinn.
 #[cfg(feature = "custody-client")]
 impl InvitationParty for castellan_client::custody_identity::CustodyIdentity {
     fn documents(&self, label: &str) -> Result<(String, String), String> {
         use castellan_client::custody::DeviceEntry;
         use personae::IdentityProvider;
-        let persona = personae::PersonaId::for_master(&self.master_public_key().to_bytes());
+        let persona = personae::PersonaId::for_master(&self.persona_public_key().to_bytes());
         let entry = DeviceEntry {
             label: label.into(),
             author: false,
@@ -167,14 +142,12 @@ impl InvitationParty for castellan_client::custody_identity::CustodyIdentity {
 
     fn carrier(&self, label: &str) -> Result<personae::DeviceKeypair, String> {
         use personae::{DeviceKeyProvider, IdentityProvider};
-        let persona = personae::PersonaId::for_master(&self.master_public_key().to_bytes());
+        let persona = personae::PersonaId::for_master(&self.persona_public_key().to_bytes());
         (self.device_keys(self.device_label()).device_carrier(persona, label.as_bytes()))
             .map_err(|error| format!("this device's carrier: {error}"))
     }
 }
 
-/// The persona document and this machine's device document among those
-/// custody answered, by this machine's tag.
 pub fn this_device(
     persona: Option<String>,
     devices: Vec<String>,

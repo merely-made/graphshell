@@ -1,6 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
 use hodograph::{
     BindingSnapshot, EntrySnapshot, OwnerSnapshot, StemmaSnapshot, TransitionRecord, VisitSnapshot,
 };
@@ -230,8 +227,6 @@ pub(super) fn read(source: &Reader) -> Result<Navigation> {
     })
 }
 
-// Follow each ancestry chain at most once. Invalid references and cycles
-// must fail before the data can become a navigable graph.
 fn check_ancestry(parents: Vec<Option<usize>>) -> Result<()> {
     let mut visited = vec![None; parents.len()];
     for start in 0..parents.len() {

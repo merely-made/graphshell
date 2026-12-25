@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resident's personal mesh admits the owner's own persona and no other.
-//! The resident opens its Distillery lane as Djinn does; two plain Distillery
-//! hosts know its mesh id: a listed device of the owner's persona, admitted,
-//! and an attested device of another persona, refused.
-
 #[path = "../common/mod.rs"]
 mod common;
 
@@ -32,13 +24,11 @@ use personae::{
     Ed25519Signature, IdentityError, InMemoryProvider, PersonaId, ProfileId,
 };
 
-/// The owner's persona, and a stranger's.
 const OWNER: u8 = 70;
 const STRANGER: u8 = 90;
 const SOON: Duration = Duration::from_secs(30);
 const QUIET: Duration = Duration::from_secs(4);
 
-/// A carrier key handed over as custody releases one.
 struct Released(Ed25519Keypair);
 
 impl DeviceKeyProvider for Released {
@@ -56,7 +46,6 @@ impl DeviceKeyProvider for Released {
     }
 }
 
-/// A listed device's custody, in process.
 struct Listed {
     master: [u8; 32],
     author: Ed25519Keypair,
@@ -96,8 +85,6 @@ fn listed_custody(seeds: Seeds, device: &ListedDevice) -> Arc<Listed> {
     })
 }
 
-/// Bind a plain Distillery host on loopback on `mesh_id`, accepting its own
-/// persona and `accepted`.
 async fn host(
     authority: InstalledAuthority,
     mesh_id: [u8; 32],
@@ -151,7 +138,6 @@ async fn introduce(a: &Arc<IrohOverlay>, b: &Arc<IrohOverlay>, mesh_id: [u8; 32]
     }
 }
 
-/// Post a job nobody here can run, by an author of its own.
 async fn post(authority: &Distillery<RedbBackend>, nonce: u64) -> JobId {
     let spec = JobSpec::simple(
         ResourceId::parse("test.unrun/v1").unwrap(),
@@ -201,7 +187,6 @@ async fn the_personal_mesh_admits_the_owners_persona_and_refuses_another() {
     .await
     .expect("open the resident's Distillery lane");
 
-    // A listed device of the owner's persona.
     let own_root = tempfile::tempdir().unwrap();
     configured(own_root.path());
     let seeds = Seeds {
@@ -219,8 +204,6 @@ async fn the_personal_mesh_admits_the_owners_persona_and_refuses_another() {
     )
     .await;
 
-    // An attested device of another persona that knows the mesh id and
-    // accepts the owner's: only the resident's door stands between them.
     let stranger_root = tempfile::tempdir().unwrap();
     configured(stranger_root.path());
     let stranger = host(
@@ -241,10 +224,8 @@ async fn the_personal_mesh_admits_the_owners_persona_and_refuses_another() {
     let theirs = post(stranger.authority(), 2).await;
     let owned = post(own.authority(), 3).await;
 
-    // Positive control: the owner's own device and the resident meet.
     assert!(sees(own.authority(), mine, SOON).await, "the owner's device gets the resident's job");
     assert!(sees(resident.authority(), owned, SOON).await, "the resident gets the owner's device's job");
-    // The other persona gets nothing either way.
     assert!(!sees(stranger.authority(), mine, QUIET).await, "nothing reaches the stranger");
     assert!(!sees(resident.authority(), theirs, QUIET).await, "nothing reaches the resident from the stranger");
     assert!(

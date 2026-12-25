@@ -1,23 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The identity cards: Graphshell's presentation of the resident identity
-//! read model.
-//!
-//! The cards are portable resources. Actions carry only public, typed fields;
-//! authorization and all private key handling stay with the resident
-//! authority behind [`dramatis_resident::identity::IdentityAuthority`]
-//! (the doors' `ResidentIdentity`).
-//!
-//! The cards lived in castellan from the keeper founding (2026-08-14), came
-//! home to Graphshell with the dramatis repo plan's DR-C (ruling D15), since
-//! they are a pure function of the secret-free snapshot, and moved here with
-//! the identity endpoint after the stack lift plan's P5. The intent names and their typed payloads live in
-//! [`dramatis::intents`] (ruling D24) and are re-exported here.
-
 use std::fmt::Write;
 
 use chirograph::{ActionFormV1, CardValueV1, PortableCardV1};
@@ -26,27 +6,18 @@ use uuid::Uuid;
 
 use dramatis::view::{IdentitySurfaceSnapshot, VaultLockView, VaultProtectionView};
 
-// The intent names and payloads the cards offer.
 pub use dramatis::intents::*;
 
-/// One visible local-authority action attached to a portable card.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdentityProjectionAction {
     pub intent: &'static str,
     pub schema: &'static str,
     pub label: &'static str,
-    /// Pre-bound public fields. `None` means the native host must collect the
-    /// schema's user-configurable fields before invocation.
     pub payload: Option<Value>,
-    /// H4b actions are local authority controls, not remote projection grants.
     pub native_only: bool,
-    /// A bounded input contract the admitted browser can render and compose
-    /// against. `None` keeps the opaque-payload path an identity control uses,
-    /// where the native host collects the fields itself.
     pub input_form: Option<ActionFormV1>,
 }
 
-/// One portable card plus the actions Graphshell may place beside it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdentityProjectionCard {
     pub key: String,
@@ -54,8 +25,6 @@ pub struct IdentityProjectionCard {
     pub actions: Vec<IdentityProjectionAction>,
 }
 
-/// The vault card's actions. Locked, it offers only Unlock, which is
-/// native: the credential never rides an intent (ruling 10).
 fn vault_actions(lock: VaultLockView) -> Vec<IdentityProjectionAction> {
     if lock == VaultLockView::Locked {
         return vec![IdentityProjectionAction {
@@ -68,10 +37,6 @@ fn vault_actions(lock: VaultLockView) -> Vec<IdentityProjectionAction> {
         }];
     }
     vec![
-        // On the vault card rather than beside a persona: it belongs to
-        // the vault, not to whoever is in use. `payload: None` is the
-        // established shape for an action whose fields the native host
-        // collects, the same as the two above.
         IdentityProjectionAction {
             intent: PROFILE_CREATE_INTENT,
             schema: PROFILE_CREATE_SCHEMA,
@@ -94,10 +59,6 @@ fn vault_actions(lock: VaultLockView) -> Vec<IdentityProjectionAction> {
     ]
 }
 
-/// Build the portable identity surface from the secret-free host snapshot.
-///
-/// While the vault is locked, only the vault card acts (its Unlock); every
-/// other card is shown without actions, since each would reach a secret.
 pub fn project_identity(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProjectionCard> {
     let mut cards = project_cards(snapshot);
     if snapshot.vault.lock == VaultLockView::Locked {
@@ -114,7 +75,6 @@ fn project_cards(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProjectionCa
         value("State", lock_label(snapshot.vault.lock)),
     ];
     if let Some(found) = &snapshot.vault.profile_mismatch {
-        // The unlock is held; the profile intent below switches it.
         vault_values.push(value(
             "Profile",
             format!(
@@ -183,8 +143,6 @@ fn project_cards(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProjectionCa
                     },
                     media: Vec::new(),
                 },
-                // The selected persona gets no action: the only mutation a
-                // profile card offers is becoming the selected one.
                 actions: if profile.selected {
                     Vec::new()
                 } else {
@@ -294,7 +252,6 @@ fn project_cards(snapshot: &IdentitySurfaceSnapshot) -> Vec<IdentityProjectionCa
     cards
 }
 
-/// Render a responsive headed receipt from the same portable card model.
 pub fn render_identity_surface(snapshot: &IdentitySurfaceSnapshot) -> String {
     let cards = project_identity(snapshot);
     let mut html = String::from(
@@ -431,7 +388,6 @@ mod tests {
             .iter()
             .find(|card| card.key == "identity:vault")
             .unwrap();
-        // Create-persona is native; then Lock, portable and carrying nothing (ruling 10).
         assert_eq!(vault.actions.len(), 2);
         let (native, lock) = vault.actions.split_at(1);
         assert!(native.iter().all(|action| action.native_only));
@@ -441,8 +397,6 @@ mod tests {
         assert_eq!(lock[0].payload, Some(serde_json::json!({})));
     }
 
-    /// Ruling 10: a Locked card offers only the native Unlock, and no other
-    /// card acts while locked.
     #[test]
     fn a_locked_surface_offers_only_the_native_unlock() {
         use dramatis::view::ProfileView;
@@ -464,15 +418,11 @@ mod tests {
         assert!(vault.actions[0].native_only);
         assert!(vault.actions[0].payload.is_none());
         assert!(cards[1..].iter().all(|card| card.actions.is_empty()));
-        // The public view is still shown.
         assert!(cards.iter().any(|c| c.key == "identity:profile:personal"));
     }
 
     #[test]
     fn creating_a_persona_belongs_to_the_vault_not_to_a_persona() {
-        // It is the vault's action, not the action of whoever is in use, so it
-        // rides the vault card beside generate and import rather than being
-        // repeated on every profile.
         let cards = project_identity(&snapshot());
         let vault = cards
             .iter()

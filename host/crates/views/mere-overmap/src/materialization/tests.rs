@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use chirograph::{
     BoundsRelationship, PresentationBinding, PresentationCapability, PresentationCodec,
@@ -21,8 +15,6 @@ use std::{
     task::{Context, Poll, Wake, Waker},
 };
 
-// Fake operations are immediately ready, but this executor also handles a
-// future that yields and wakes without unsafe code or a runtime dependency.
 fn block_on<T>(future: impl Future<Output = T>) -> T {
     struct ThreadWake(std::thread::Thread);
     impl Wake for ThreadWake {
@@ -263,7 +255,6 @@ fn corruption_and_read_failure_return_no_result() {
     let (mut fake, hash) = fixture(&envelope());
     fake.resources.remove(&hash);
     assert_eq!(read_complete(&mut fake).unwrap_err(), "Missing resource");
-    // Earlier cards succeeded, but the later media failure still returns no result.
     assert!(fake.fetched.len() >= 3);
 }
 

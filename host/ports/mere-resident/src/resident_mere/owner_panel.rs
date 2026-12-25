@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! Owner-side reads for the desktop panel. These records are never resources
-//! on the application's reservoir or graph endpoint.
-
 use super::*;
 use djinn::door::app_admission::AllowedAppRoutes;
 
@@ -43,8 +37,6 @@ pub struct GraphAccess {
 }
 
 impl MereRoutes {
-    /// Read the policy for an existing domain, including default routes and live
-    /// owner denials. A registered domain with a locked vault is unavailable.
     pub async fn owner_panel_apps(&self, mere: &MereRecord) -> Result<Vec<AppAccess>, String> {
         if mere.persona != self.persona() || mere.id != MereId::derive(mere.persona, &mere.domain) {
             return Err("The mere belongs to another persona.".into());
@@ -60,8 +52,6 @@ impl MereRoutes {
         apps_with_access(&self.inner.grants.current(), domain)
     }
 
-    /// Inspect an existing session without opening it, starting a co-op
-    /// listener, or minting a graph's first invitation.
     pub async fn owner_panel_graph(
         &self,
         mere: &MereRecord,
@@ -130,18 +120,18 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn owner_panel_reads_live_direct_and_ambient_policy() {
-        let fixture = super::super::fixture::fixture(51, "notes").await;
+        let fixture = super::super::fixture::fixture(51, "scratch").await;
         let mere = fixture
             .reservoir
             .meres()
             .await
             .unwrap()
             .into_iter()
-            .find(|r| r.domain.as_str() == "notes")
+            .find(|r| r.domain.as_str() == "scratch")
             .unwrap();
         let app = AppId::new("knot-editor");
-        let explicit = AppRouteId::new(mere_route_id("notes")).unwrap();
-        let ambient = AppRouteId::new(ambient_mere_route_id("notes")).unwrap();
+        let explicit = AppRouteId::new(mere_route_id("scratch")).unwrap();
+        let ambient = AppRouteId::new(ambient_mere_route_id("scratch")).unwrap();
         fixture.grants.grant(
             app.clone(),
             ResidentEndpointRoute::new(ambient.as_str(), MERE_NOTICE_POLL).unwrap(),

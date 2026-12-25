@@ -1,11 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! A portable catalogue projection over host-disclosed metadata. The guest
-//! never fetches a capsule or owns the community's selection or storage.
 wit_bindgen::generate!({
     path: "../../../../../crates/script/wit",
     world: "app-core",
@@ -76,7 +68,6 @@ impl Guest for Applet {
                 }
             },
             "open" => try_emit("open-address", payload),
-            // Negative controls use the ordinary ABI, not privileged test imports.
             "probe" => {
                 try_emit("confirm-install-participant", String::new());
                 try_emit(

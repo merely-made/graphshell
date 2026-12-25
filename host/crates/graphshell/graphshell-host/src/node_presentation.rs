@@ -1,13 +1,7 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-//! Bounded node face decisions and view/occurrence-local hysteresis.
 use crate::presentation_binding::{BoundContext, Occurrence};
 pub use sceno::Representation;
 #[cfg(any(test, feature = "presentation-editor"))]
-use scenograph::presentation::editor::RuleSetDraft;
+use scenograph::presentation::draft::RuleSetDraft;
 use scenograph::presentation::{Effect, PrimitiveKind, Property, Resolution, RuleSet, ViewState};
 use serde::Serialize;
 #[cfg(any(test, feature = "presentation-editor"))]
@@ -105,7 +99,6 @@ impl NodeRuntime {
                 return Err("Node occurrence identity is inconsistent or duplicated".into());
             }
             let mut bound = input.clone();
-            // The caller cannot seed hidden cross-view matches.
             bound.context.previous_matches = if reuse {
                 self.previous
                     .get(&bound.context.id)
@@ -159,8 +152,6 @@ impl NodeRuntime {
         Ok(true)
     }
 }
-/// Ordinary Canvas face, compact icon, selected attributes, positional-pin guard.
-/// Users can edit all priorities, thresholds and conditions before applying.
 #[cfg(any(test, feature = "presentation-editor"))]
 pub fn add_defaults(draft: &mut RuleSetDraft) -> usize {
     let definitions = [

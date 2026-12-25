@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 use crate::graph::apply::add_node;
 use crate::persistence::PersistedResourceFacet;
@@ -158,7 +152,6 @@ fn transferred_owner_opens_missing_refs_with_coverage_and_refuses_payload_replac
     assert!(!receiver.set_resource_record(owner, Some(cleared)));
     assert_eq!(receiver.resource_record(owner), Some(before));
     assert_eq!(receiver.revision(), revision);
-    // Ordinary Resource annotations may grow without changing the nested value.
     let mut annotated = record;
     annotated.facets.push(PersistedResourceFacet {
         facet: "test.annotation".into(),

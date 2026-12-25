@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::*;
 
 fn form() -> ActionFormV1 {
@@ -19,8 +13,6 @@ fn form() -> ActionFormV1 {
 
 #[test]
 fn a_form_composes_only_the_exact_values_the_endpoint_offered() {
-    // The bound that makes this safe to hand a host: it returns the
-    // endpoint's own opaque value, never something the host composed.
     let values = BTreeMap::from([("digest".to_string(), "facts-b".to_string())]);
     let payload: serde_json::Value =
         crate::wire::decode(&form().compose_payload("fixture.save/v1", &values).unwrap())
@@ -33,8 +25,6 @@ fn a_form_composes_only_the_exact_values_the_endpoint_offered() {
 
 #[test]
 fn a_value_outside_the_offered_choices_is_refused() {
-    // A host that invents a value is the failure this form exists to make
-    // impossible; it must not reach the endpoint as a plausible payload.
     let values = BTreeMap::from([("digest".to_string(), "facts-invented".to_string())]);
     assert!(matches!(
         form().compose_payload("fixture.save/v1", &values),
@@ -100,7 +90,6 @@ fn the_values_schema_is_closed_and_lists_only_the_offered_values() {
             "additionalProperties": false,
         })
     );
-    // A form a host must not expose has no schema either.
     assert_eq!(
         ActionFormV1::new(" ").values_schema(),
         Err(ActionFormError::EmptyFormSchema)
@@ -109,8 +98,6 @@ fn the_values_schema_is_closed_and_lists_only_the_offered_values() {
 
 #[test]
 fn every_value_the_schema_admits_composes_to_the_string_form_s_payload() {
-    // The schema and the composer must agree, or a caller held to the schema
-    // could still be refused, or a refused value could be admitted.
     let form = form_with_optional_note();
     let schema = form.values_schema().unwrap();
     let offered = |name: &str| {

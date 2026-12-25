@@ -1,20 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! How much WIT our generator binds: every interface in the WIT directories
-//! given as arguments, then interfaces from random `wit-smith` packages.
-//! An interface counts as bound when the generator emits code for it; the
-//! first feature it refuses is tallied otherwise.
-//!
-//! With `--compile`, every bound interface (the first 500 random ones) is
-//! written as a module of a scratch crate in the temp directory, against
-//! this tree's script-wire, and `cargo check`ed: bound must mean builds.
-//!
-//! `cargo run -p script-witgen --example coverage -- <wit dir>... [--smith N] [--compile]`
-
 use std::collections::BTreeMap;
 
 use wit_parser::{Resolve, decoding::DecodedWasm};
@@ -70,7 +53,6 @@ impl Tally {
     }
 }
 
-/// The refused feature, without the parser's dump of it.
 fn reason(message: &str) -> String {
     let tail = message.split("`: ").nth(1).unwrap_or(message);
     let tail = tail
@@ -150,7 +132,6 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `cargo check` the emitted bindings as one scratch crate.
 fn check(emitted: &[String]) -> anyhow::Result<()> {
     let dir = std::env::temp_dir().join("script-witgen-corpus");
     std::fs::create_dir_all(dir.join("src"))?;

@@ -5,22 +5,18 @@ This is the canonical index of this repository's active design documents (`DOC_P
 ## Working principles
 
 - Read this file first, then [`DOC_POLICY.md`](DOC_POLICY.md), before starting work (core section 10).
-- The documents below moved here from Mere on 2026-11-11 as they were (engine split D107, D110, D111). The toolkit documentation moved to Cambium on 2026-12-14. The Scenograph and Graphshell areas are still unrevised; their relevance review is pending.
+- The documents below moved here from Mere on 2026-11-11 as they were (engine split D107, D110, D111). The toolkit documentation moved to Cambium on 2026-12-14 and the Scenograph area to Scenograph on 2026-12-21. The Graphshell area is still unrevised; its relevance review is pending.
 - On hosts, guests, endpoints, carriers and nesting, [the hosting contract](graphshell_docs/technical_architecture/2026-12-06_hosting_contract.md) governs; correct a document that disagrees with it rather than the contract.
 - Documents cite Mere's documents by path, in the form `mere/design_docs/...` (core section 5). `PROJECT_DESCRIPTION.md` does not exist yet.
 - Toolkit architecture, controls, tests and licensing: `cambium/design_docs/DOC_README.md` and `cambium/LICENSES.md`. The [completed repository split](archive_docs/2026-12-14/2026-12-13_cambium_split_plan.md) records the ownership boundary.
+- Scene contracts, layout and the shared view: `scenograph/design_docs/DOC_README.md`. The engine plan, the occurrence pins plan and the two scene contract notes live there; cite their decisions as `scenograph:<key>`.
 
 ## Index of active documents
-
-### Scenograph (`scenograph_docs/`)
-
-- [Scene Contract Note — the first sceno slice](scenograph_docs/technical_architecture/2026-07-22_scene_contract_note.md): note, 2026-07-22; the first sceno slice.
-- [Scenotime Epoch and Diff Note](scenograph_docs/technical_architecture/2026-07-22_scenotime_epoch_diff_note.md): note, 2026-07-22; scenotime epochs and diffs.
 
 ### Design (`graphshell_docs/design/`)
 
 - [gloss_navigator_design](graphshell_docs/design/2026-06-07_gloss_navigator_design.md): the Navigator: one summary surface across scope and form factor; the swatch as a portable primitive with a variant library.
-- [graph_roster_and_frame_taxonomy](graphshell_docs/design/2026-06-07_graph_roster_and_frame_taxonomy.md): the graph roster and the surface and frame taxonomy. Section 9 carries what the archived pane UX brief deferred.
+- [graph_roster_and_frame_taxonomy](graphshell_docs/design/2026-06-07_graph_roster_and_frame_taxonomy.md): the graph roster and the surface and frame taxonomy. Section 2.1 describes named collections. Section 9 carries what the archived pane UX brief deferred.
 - [subgraph_derivation_from_selection](graphshell_docs/design/2026-06-13_subgraph_derivation_from_selection.md): select, reveal latent edges, read the shape, crystallize. The shape classifier is unbuilt.
 - [scope_model_reconciliation](graphshell_docs/design/2026-06-27_scope_model_reconciliation.md): decision record reconciling the scope and subgraph model: one Navigator, scoped.
 - [swatch_primitive_design](graphshell_docs/design/2026-06-27_swatch_primitive_design.md): the swatch as the fourth graph primitive: shared truth against per-instance curation, cells as edges, templates.
@@ -30,6 +26,12 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Implementation strategy (`graphshell_docs/implementation_strategy/`)
 
+- [Checking what a save changes](graphshell_docs/implementation_strategy/2026-12-25_domain_change_check_plan.md): **C1, C2 and C4 built, 2026-12-25**. An application's validator is given the records a save changes and those they name, instead of the whole domain, so a shared domain has no 16 MB limit.
+- [Document parts in Map and Co-op](graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md): **plan, 2026-12-24**. Expand documents of different formats, work with parts across documents, and share selected parts and actions with invited participants.
+- [Graphshell applications and the pane workspace](graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md): **in progress, 2026-12-20**. Modular workspace, cheap child identity subject to measurement, source-based views and coordination. Incipit reads and preflights definitions and runs linear workflows. W7–W8 cover pinned installations, linked development, authoring and private draft recovery with Mere. Turnstone is the reference browser.
+
+- [large_maps_plan](graphshell_docs/implementation_strategy/2026-12-23_large_maps_plan.md): **in progress, 2026-12-23**; maps of 10,000 to 100,000 pages: the graph names what changed, the canvas patches what it keeps, a resting map reads no positions, and `gpu-nodes` draws without GPU physics.
+- [shared_mcp_server_plan](graphshell_docs/implementation_strategy/2026-12-23_shared_mcp_server_plan.md): **plan, 2026-12-23**; the MCP server moves here from Turnstone as one shared library, sends form-bearing actions through the form a route publishes, and keeps agents to the routes their owner allows.
 - [virtualized_editor_plan](graphshell_docs/implementation_strategy/2026-07-09_virtualized_editor_plan.md): **partly built**; Knot's editor over Cambium's arrangement and Sprigging's `VirtualWindow`. Editable folds and live editing are open.
 - [appearance_plan](graphshell_docs/implementation_strategy/2026-10-28_appearance_plan.md): **backlog cut 2026-10-28**; Tabard themes and typography.
 - [device_pairing_plan](graphshell_docs/implementation_strategy/2026-10-28_device_pairing_plan.md): **backlog cut 2026-10-28**; pairing by key.
@@ -39,7 +41,10 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [family_update_resident_plan](graphshell_docs/implementation_strategy/2026-10-28_family_update_resident_plan.md): **backlog cut 2026-10-28; update phases withdrawn 2026-12-04 (long-runs D90)**; the resident's remaining acceptance receipts.
 - [meaning_feature_plan](graphshell_docs/implementation_strategy/2026-12-07_meaning_feature_plan.md): **landed 2026-12-07**; the Meaning channel, canvas search and the similarity bridge behind a cartography `meaning` feature, so `canvas` no longer pulls in esp.
 - [mod_projects_plan](graphshell_docs/implementation_strategy/2026-11-25_mod_projects_plan.md): **plan, 2026-11-25**; wasm mod projects: admission, install records, the build adapter, reload, authoring.
-- [Commands, readings and customizable surfaces](graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md): shared operations and observations, context and input bindings, widgets, coordination, mod surfaces and nested programs.
+- [Wasm components and application platform tests](graphshell_docs/implementation_strategy/2026-12-17_wasm_components_plan.md): **W1 to W5 landed; W6 to W10 in progress, 2026-12-23**. [Run a WASI program or service](../host/crates/script/wasi-host/README.md), from the command line or in a native pane. [Run the official WebAssembly, component and WASI suites](../host/crates/script/wasm-tests/README.md) against our hosts. Turnstone registration, HTTP middleware and browser qualification remain open.
+- [Script identity](graphshell_docs/implementation_strategy/2026-12-22_script_identity_plan.md): **landed, 2026-12-23**. Scripts, command packs and Wasm components are identified by checksum, SHA-256 by default, so a change can be traced to what made it; updates and managing what is installed.
+- [Commands, readings and customizable surfaces](graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md): shared operations and observations, context and input bindings, widgets, coordination, mod surfaces, nested programs and the [Turnstone zoom dial acceptance test](graphshell_docs/implementation_strategy/2026-12-14_command_surfaces_plan.md#c6b-zoom-dial-acceptance).
+- [scene_depth_plan](graphshell_docs/implementation_strategy/2026-12-16_scene_depth_plan.md): **plan, 2026-12-16**; flat scenes viewed at an angle with height from a chosen channel, and spatial scenes with real elevation, `.vox` ground tiles and isometer behind a renderer trait.
 - [command_packs_plan](graphshell_docs/implementation_strategy/2026-11-24_command_packs_plan.md): **landed 2026-11-24**; Lua command packs in the host's mod registry.
 - [graph_behaviors_plan](graphshell_docs/implementation_strategy/2026-10-28_graph_behaviors_plan.md): **backlog cut 2026-10-28**; Servitor behaviors and resident runs.
 - [graph_view_curation_plan](graphshell_docs/implementation_strategy/2026-10-28_graph_view_curation_plan.md): **backlog cut 2026-10-28**; folds, relation cells, the time scrubber, share records, swatch visibility and templates.
@@ -79,6 +84,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [Dynamics grammar brief](graphshell_docs/research/2026-10-02_dynamics_grammar_brief.md): brief, 2026-10-02; the dynamics grammar.
 - [arrangement_and_dynamics_brief](graphshell_docs/research/2026-10-03_arrangement_and_dynamics_brief.md): **forks A1 to A8 wait for Mark**; how arrangements and physics meet.
 - [scene_composition_brief](graphshell_docs/research/2026-11-14_scene_composition_brief.md): **F1 to F12 answered**; the ten projections of linked data and a scene as slots.
+- [Graphshell audited code: keepers and cruft](<Graphshell audited code keepers and cruft.md>): audit, 2026-12-20; which flagged code to wire up, keep, merge or delete. **Its calls wait for Mark.**
 
 ### Technical architecture (`graphshell_docs/technical_architecture/`)
 
@@ -89,7 +95,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 - [peripheral_panes_architecture](graphshell_docs/technical_architecture/2026-06-06_peripheral_panes_architecture.md): the peripheral-pane slot: gloss, apparatus, roster.
 - [interaction_model_spine](graphshell_docs/technical_architecture/2026-06-18_interaction_model_spine.md): one fetch, render, represent, arrange, interact and semantic pipeline over the supported formats.
 - [one_node_facets_layer_map](graphshell_docs/technical_architecture/2026-07-18_one_node_facets_layer_map.md): **ruled and executed**; one neutral node with atomic facets.
-- [shelfmark_format_note](graphshell_docs/technical_architecture/2026-08-16_shelfmark_format_note.md): **ruled 2026-08-16**; the scene citation format, housed in incipit.
+- [shelfmark_format_note](graphshell_docs/technical_architecture/2026-08-16_shelfmark_format_note.md): **ruled 2026-08-16**; the scene citation format, housed in chirograph and re-exported by incipit.
 - [resident_host_design](graphshell_docs/technical_architecture/2026-10-09_resident_host_design.md): **approved 2026-10-09**; the initial Graphshell and Djinn resident display.
 - [remote_mere_route_admission](graphshell_docs/technical_architecture/2026-10-15_remote_mere_route_admission.md): **built in Mere 2026-10-15**; paths, grant shapes and the application claim for dialled peers.
 - [remote_mere_route_spec](graphshell_docs/technical_architecture/2026-10-15_remote_mere_route_spec.md): spec for the Codex lanes, 2026-10-15; what remains of the remote mere route.

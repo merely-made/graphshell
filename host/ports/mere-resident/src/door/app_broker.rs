@@ -1,31 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The first-party application door.
-//!
-//! Serves `ostiary::app_admission`'s endpoint: an owner-only socket that a
-//! first-party application — turnstone, today — opens to browse this device's
-//! graph. Everything past the hello is the same machinery the browser door
-//! uses, from `local_session`, so the two doors cannot come to two different
-//! answers about what an admitted local client holds.
-//!
-//! **What is different here, and why.** Two things only:
-//!
-//! - *The wire.* An application speaks [`AppMessage`] (the shared envelope in
-//!   `ostiary::wire`), not the browser's messages, and each frame's body is
-//!   one canonical CBOR item rather than JSON (engine split D225): a snapshot
-//!   reply carries its keyframe envelope and a diffs reply its diff
-//!   envelopes. The envelope is separate so this door can version
-//!   independently of a shipped browser extension.
-//! - *No identity actions.* The browser door carries vault unlock, because a
-//!   browser has no other way to reach the resident identity UI. A first-party
-//!   application runs on this device and can open that UI itself, so the door
-//!   does not forward identity actions at all rather than forwarding them and
-//!   relying on a session check to refuse.
-
 use crate::door::projection_offers::{
     OfferRegistry, ProviderEndpoint, ProviderPermission, ProviderPolicyError,
 };
@@ -39,7 +11,7 @@ use armillary::tasks::spawn_tracked_with_handle;
 use chirograph::{CarrierRequestBody, CarrierResponseBody, ResumeRequest};
 use djinn::door::app_admission::{AllowedAppRoutes, AppRouteGrants};
 use ostiary::app_admission::{APP_IDENTITY_ROUTE, AppAdmissionError, AppHello, AppId, AppRouteId};
-use castellan_client::custody::CUSTODY_ROUTE;
+use castellan_client::custody::{CUSTODY_ROUTE, CustodyCall};
 use ostiary::declaration::AppAuthority;
 use djinn::door::local_endpoint::LocalListener;
 use ostiary::local_endpoint::{LocalStream, connect_local};
@@ -55,7 +27,6 @@ type AppHostMessage = WireHostMessage<
     Result<castellan_client::custody::CustodyAnswer, castellan_client::custody::CustodyRefusal>,
 >;
 
-// The application door frames canonical CBOR (D225); the browser door keeps JSON.
 use ostiary::frame::{read_cbor_message_async, write_cbor_message_async};
 use crate::door::browser_host::BrowserHostError;
 use crate::door::device_broker::{DeviceSurface, DeviceSurfaceHandle};
@@ -92,10 +63,6 @@ pub enum AppBrokerError {
     Io(#[from] std::io::Error),
 }
 
-/// The resident endpoint registrations available to first-party routes.
-///
-/// The mutex protects only factory selection. A session takes ownership of
-/// the endpoint it opens, so product traffic never serializes on the catalog.
 #[derive(Clone)]
 pub struct AppEndpointCatalog {
     inner: Arc<tokio::sync::Mutex<ResidentEndpointCatalog>>,
@@ -109,7 +76,6 @@ impl Default for AppEndpointCatalog {
     }
 }
 
-/// Dynamic registrars must not own the catalog that owns their factories.
 #[derive(Clone)]
 pub struct WeakAppEndpointCatalog {
     inner: std::sync::Weak<tokio::sync::Mutex<ResidentEndpointCatalog>>,
@@ -138,15 +104,10 @@ impl AppEndpointCatalog {
         }
     }
 
-    /// Ask the owner about a declared application nobody has granted
-    /// (capability door D25). Set once, before serving; without it such an
-    /// application is only refused.
     pub fn set_consent(&self, consent: Arc<dyn crate::applications::ApplicationConsent>) {
         let _ = self.consent.set(consent);
     }
 
-    /// Report each admitted connection, and what its label rests on, in
-    /// resident status. Set once, before serving.
     pub fn set_connection_ledger(&self, ledger: crate::resident_status::ConnectionLedger) {
         let _ = self.ledger.set(ledger);
     }
@@ -158,9 +119,6 @@ impl AppEndpointCatalog {
         }
     }
 
-    /// Replace owner-granted provider permissions, withdrawing every live offer.
-    /// Viewer route denials retain their existing next-connection semantics;
-    /// replacing this policy also cancels all active offered sessions.
     pub async fn set_provider_permissions(
         &self,
         permissions: Vec<ProviderPermission>,
@@ -180,17 +138,11 @@ impl AppEndpointCatalog {
         self.inner.lock().await.open(id, context)
     }
 
-    /// Change the registrations while the door serves: a route registered
-    /// here opens for the next session that selects it.
     pub async fn update<R>(&self, change: impl FnOnce(&mut ResidentEndpointCatalog) -> R) -> R {
         change(&mut *self.inner.lock().await)
     }
 }
 
-/// Open a connection to the resident host as `app`.
-///
-/// The application side of the door, for a first-party client that lives in
-/// this workspace.
 pub async fn connect_as_app(
     endpoint: &str,
     app: AppId,
@@ -200,7 +152,6 @@ pub async fn connect_as_app(
     Ok(stream)
 }
 
-/// Open a route-aware connection to the resident host as `app`.
 pub async fn connect_as_app_route(
     endpoint: &str,
     app: AppId,
@@ -211,7 +162,6 @@ pub async fn connect_as_app_route(
     Ok(stream)
 }
 
-/// Serve first-party applications from the resident authority.
 pub async fn serve_app_broker<A>(
     endpoint: &str,
     personae: Arc<A>,
@@ -235,7 +185,6 @@ where
     .await
 }
 
-/// Serve first-party applications on an already bound owner-only listener.
 pub async fn serve_app_broker_on<A>(
     listener: LocalListener,
     personae: Arc<A>,
@@ -280,6 +229,7 @@ where
 #[cfg(test)]
 pub(crate) use serve_app_connection as serve_app_connection_for_tests;
 
+#[cfg(test)]
 pub(crate) async fn serve_app_connection<A, R, W>(
     reader: &mut R,
     writer: &mut W,
@@ -297,9 +247,6 @@ where
     serve_app_connection_from(reader, writer, None, personae, allowed, session_duration_ms, surface, catalog).await
 }
 
-/// [`serve_app_connection`] for a connection whose peer the OS described:
-/// an identity the owner pinned the label to is checked against it, and the
-/// connection is reported with what its label rests on.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn serve_app_connection_from<A, R, W>(
     reader: &mut R,
@@ -345,10 +292,22 @@ where
                 );
             }
             let admitted = allowed.admit(request);
-            if let (Err(AppAdmissionError::NotAllowed(app)), Some(declaration), Some(consent)) =
+            if let (Err(refusal), Some(declaration), Some(consent)) =
                 (&admitted, &request.declaration, catalog.consent.get())
             {
-                consent.ask(app, declaration, peer.as_ref());
+                match refusal {
+                    AppAdmissionError::NotAllowed(app) => {
+                        consent.ask(app, declaration, peer.as_ref());
+                    },
+                    AppAdmissionError::RouteNotGranted { app, route }
+                        if allowed
+                            .app_grant(app)
+                            .is_some_and(|held| !held.agent && !held.grants_route(route)) =>
+                    {
+                        consent.ask_wider(app, declaration);
+                    },
+                    _ => {},
+                }
             }
             admitted
         }
@@ -357,7 +316,6 @@ where
     let admitted = match admitted {
         Ok(admitted) => admitted,
         Err(error) => {
-            // The client learns why before the stream ends (capability door D24).
             let _ = djinn::door::server::refuse(writer, &error).await;
             return Err(error.into());
         }
@@ -378,9 +336,6 @@ where
             peer: peer.as_ref().map(peer_facts::Peer::account),
         })
     });
-    // Read once, at session start, exactly as the browser door does: a
-    // transfer accepted while an application is already connected becomes
-    // visible on its next session rather than mid-stream.
     let surface = match surface {
         Some(surface) => surface.read().await.clone(),
         None => DeviceSurface::default(),
@@ -424,10 +379,6 @@ where
         return serve_provider(reader, writer, app, authority, catalog).await;
     }
 
-    // Custody is calls, not a projection, and it must answer while the vault
-    // is Locked (D12: the app shows the identity pending). So it needs no
-    // door keys and no admitted carrier session: reaching the owner-only
-    // endpoint is the trust root, as for every route.
     if route.id() == CUSTODY_ROUTE {
         return serve_custody(reader, writer, personae, app, authority, &link).await;
     }
@@ -437,10 +388,14 @@ where
         client: mut carrier,
         mut admitted,
         revocations,
+        persona,
     } = admit_local_client(identity.as_ref(), &link, session_duration_ms).await?;
 
     let authority = SessionAuthority::retain_admitted(&admitted);
-    let endpoint_context = authority.endpoint_context().with_application(app.as_str());
+    let endpoint_context = authority
+        .endpoint_context()
+        .with_subject(persona)
+        .with_application(app.as_str());
     let session = endpoint_context.session().0.clone();
     let mut outer_cancel = None;
     let server = if route.id() == APP_IDENTITY_ROUTE {
@@ -461,9 +416,6 @@ where
             .await
         })
     } else {
-        // Grant selection happened before the Graphshell challenge, but the
-        // product factory opens only after Graphshell admission has produced
-        // this narrow context.
         let mut endpoint = catalog.open(route.id(), &endpoint_context).await?;
         let notice_poll_interval = route.notice_poll_interval();
         if endpoint.requires_blocking() {
@@ -564,9 +516,6 @@ where
                         }
                     },
                     AppMessage::TakeNotice => {
-                        // Notices from a quiet endpoint are still in its duplex
-                        // stream until read. Bounded, cancel-safe intake makes idle
-                        // polls receive them without issuing a user command.
                         let notice = carrier
                             .poll_notice(std::time::Duration::from_millis(1))
                             .await?;
@@ -628,8 +577,6 @@ where
     Ok(Some(summary))
 }
 
-/// Serve the custody route: one call at a time, each answered by the
-/// resident authority on behalf of `app`.
 async fn serve_custody<A, R, W>(
     reader: &mut R,
     writer: &mut W,
@@ -652,19 +599,36 @@ where
         },
     )
     .await?;
-    while let Some(message) = read_cbor_message_async::<_, AppMessage>(reader).await? {
+    let mut next = read_cbor_message_async::<_, AppMessage>(reader).await?;
+    while let Some(message) = next {
+        let mut reading = Box::pin(read_cbor_message_async::<_, AppMessage>(reader));
+        let mut early = None;
         let reply = match message {
-            AppMessage::Call { id, call } => AppHostMessage::Answer {
-                id,
-                answer: Arc::clone(&personae)
-                    .custody(app.clone(), authority.clone(), call)
-                    .await,
+            AppMessage::Call { id, call } => {
+                let watching = matches!(call, CustodyCall::WatchLock { .. });
+                let mut answering =
+                    Arc::clone(&personae).custody(app.clone(), authority.clone(), call);
+                let answer = loop {
+                    tokio::select! {
+                        biased;
+                        answer = &mut answering => break answer,
+                        read = &mut reading, if watching && early.is_none() => match read? {
+                            Some(message) => early = Some(message),
+                            None => return Ok(None),
+                        },
+                    }
+                };
+                AppHostMessage::Answer { id, answer }
             },
             _ => AppHostMessage::Failure {
                 message: "the custody route answers custody calls only".to_string(),
             },
         };
         write_cbor_message_async(writer, &reply).await?;
+        next = match early {
+            Some(message) => Some(message),
+            None => reading.await?,
+        };
     }
     Ok(None)
 }
@@ -755,8 +719,6 @@ async fn serve_provider<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     if label.is_empty() || label.len() > 1024 {
         return Ok(None);
     }
-    // A declared provider offers only what it declared; the owner's provider
-    // policy still decides whether it may serve it.
     if let Some(Err(refusal)) = authority.as_ref().map(|authority| authority.offer(&route)) {
         write_cbor_message_async(
             writer,
@@ -949,17 +911,11 @@ mod tests {
         .expect("route removal");
     }
 
-    /// The connect schema is this door's, not the browser's. A client that
-    /// reached the wrong endpoint is refused at the envelope rather than
-    /// admitted into a session it cannot use.
     #[test]
     fn the_app_connect_schema_is_its_own() {
         assert_ne!(APP_CONNECT_SCHEMA, "mere.graphshell/browser-connect/v1");
     }
 
-    /// The wire carries no identity action. This is a shape assertion, not a
-    /// policy check: there is no variant to forward, so the door cannot grow
-    /// one by accident.
     #[test]
     fn the_application_wire_cannot_carry_an_identity_action() {
         fn crossed(message: &impl serde::Serialize) -> Result<Option<AppMessage>, ostiary::frame::FrameError> {
@@ -983,8 +939,6 @@ mod tests {
         );
     }
 
-    /// A hello for an application this device does not admit never reaches
-    /// the challenge.
     #[test]
     fn an_unadmitted_application_is_refused_at_the_hello() {
         let hello = AppHello::new(AppId::new("not-ours"));

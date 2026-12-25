@@ -1,24 +1,16 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 use super::*;
 
 impl MereView<'_> {
-    /// The tier's height across the top of the graph's canvas, in pixels:
-    /// taller while a card is open, zero unless the sessions show as a tier.
     pub fn tier_height(&self) -> u32 {
         tier_height(self.model, self.state.expanded, self.graph_size().1)
     }
 
-    /// The open card, if the tier still shows its node.
     pub(crate) fn open_card(&self) -> Option<TierCard> {
         self.state
             .expanded
             .filter(|card| tier_shown(self.model) && card_listed(self.model, *card))
     }
 
-    /// Add the tier's nodes, relations, open card and attributes to `swatch`.
     pub(crate) fn with_tier(
         &self,
         mut swatch: GraphCanvasSwatch<String, MereNodeKind>,
@@ -27,7 +19,6 @@ impl MereView<'_> {
         let size = (swatch.width as f32, swatch.height as f32);
         let inset = swatch.node_radius + swatch.edge_width;
         let tier = self.tier_height() as f32;
-        // The graph's own nodes were laid out in the area below the tier.
         for node in &mut swatch.graph.nodes {
             node.position = below_tier(node.position, size, tier, inset);
         }
@@ -70,15 +61,12 @@ impl MereView<'_> {
             }
         };
 
-        // Each tier node's visible label: its name alone. The accessible name
-        // keeps the words ("Session", "shown here", "in the archive").
         let mut visible: Vec<(String, String)> = Vec::new();
         for (index, card) in groups.into_iter().enumerate() {
             let key = card_node_key(card);
             let opened = open == Some(card);
             let height = card_height(model, card) as f32;
             let centre = slot * (index as f32 + 0.5);
-            // An open card stands on its node at the top of the grown tier.
             let at = (
                 centre,
                 if opened {
@@ -94,8 +82,6 @@ impl MereView<'_> {
                         continue;
                     };
                     if session.attached {
-                        // The shown session is the tier's mark: emphasis, a
-                        // bold label and `aria-current` on its target.
                         swatch.selected = Some(key.clone());
                     }
                     (
@@ -137,7 +123,6 @@ impl MereView<'_> {
                 swatch = swatch.with_node_footprint(key.clone(), CARD_WIDTH as f32, height);
             }
 
-            // The archives sit under their node, or clear below its open card.
             let archives = card_archives(model, card);
             let (row_y, left, span) = if opened {
                 let width = (CARD_WIDTH as f32).min(size.0);
@@ -219,8 +204,6 @@ impl MereView<'_> {
                 relate(&mut swatch, node, &entry.key, &entry.name);
             }
         }
-        // A label that would run under the tier's controls at its right end
-        // goes to its node's left.
         let room = size.0 - controls;
         let clearance = swatch.node_radius + 7.0;
         let positions: Vec<(String, f32)> = swatch
@@ -238,7 +221,6 @@ impl MereView<'_> {
             }
             swatch = swatch.with_visible_label(key, text);
         }
-        // Every node says what it is, the graph's own included.
         let kinds: Vec<(String, &'static str)> = swatch
             .graph
             .nodes

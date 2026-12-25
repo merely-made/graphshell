@@ -5,17 +5,13 @@ authors = ["@mark-ik"]
 license.workspace = true
 repository.workspace = true
 edition = "2024"
-# Publishable, like incipit-graph.
 publish = true
 
 rust-version = "1.97.1"
 description = "The surface-reading half of Mere's sessions over incipit-graph: the addressable store and incipit's publication and codicil hooks, live edits, access, memory levels, images, the furnace, snapshot merge and the personal-sync fold. Copied from pandect (engine split D256), which keeps the generic session core."
 
 [features]
-# The furnace's graph passes (forgetting, consolidation), as pandect's.
 furnace = []
-# The personal graph's fold for device synchronization (engine split D259);
-# the protocol stays pandect's.
 personal-sync = ["pandect/personal-sync", "dep:stickleback"]
 
 [lib]
@@ -23,9 +19,7 @@ name = "incipit_session"
 path = "src/lib.rs"
 
 [dependencies]
-# The surface graph, named `kernel` as its consumers name it (D211).
 kernel = { package = "incipit-graph", version = "0.1.0", path = "../graph" }
-# The generic session core (D244, D257): sessions, hooks and codicils.
 pandect.workspace = true
 mere.workspace = true
 eidetic.workspace = true
@@ -45,14 +39,12 @@ uuid = { version = "1", features = ["serde", "v4"] }
 [dev-dependencies]
 kernel = { package = "incipit-graph", version = "0.1.0", path = "../graph", features = ["fixtures"] }
 euclid = "0.22"
-# The stores mere-kernel wrote, frozen when Mere retired it (tests/fixtures/kernel_written).
 postcard = { version = "1", features = ["alloc"] }
 pollster = "1"
 tempfile = "3"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 muniment = { workspace = true, features = ["directory", "fjall", "redb"] }
-# The personal-sync tests: identities, a joined space over the transport.
 identity.workspace = true
 murm-sync.workspace = true
 transport = { workspace = true, features = ["test-identity"] }

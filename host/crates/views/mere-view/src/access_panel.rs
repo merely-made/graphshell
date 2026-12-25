@@ -1,14 +1,6 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The compact owner window. Only the owner renders this data. Launching
-//! applications supply a focus hint, never the displayed grants.
-
 use crate::MereViewElement;
 use cambium::{button, el};
 
-/// Each section is read independently. An empty resolved section and a failed
-/// read produce different text, including after a vault lock or disconnection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AccessList {
     Available(Vec<String>),

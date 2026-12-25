@@ -27,7 +27,6 @@ fn viewer() -> InMemoryProvider {
     InMemoryProvider::from_seed([4; 32])
 }
 
-/// A grant to `subject` at `path_prefix`, expiring at [`EXPIRY_MS`].
 fn grant(path_prefix: &str) -> SignedDelegationCertificate {
     SignedDelegationCertificate::issue(
         &owner(),
@@ -119,7 +118,6 @@ fn revoked_ledger(chain: &[SignedDelegationCertificate]) -> RevocationLedger {
     ledger
 }
 
-/// Mount a scene so cache-purge behaviour has something to act on.
 fn mount(client: &mut ClientState, session: &ProjectionSession, policy: CachePolicy) {
     let mut snapshot = ProjectionSnapshot {
         version: ProtocolVersion { major: 1, minor: 0 },
@@ -132,8 +130,6 @@ fn mount(client: &mut ClientState, session: &ProjectionSession, policy: CachePol
     snapshot.cache_policy = policy;
     client.apply_snapshot(snapshot).expect("mount");
 }
-
-// --- reconnect ------------------------------------------------------
 
 fn profile() -> ProfileRef {
     ProfileRef {
@@ -154,7 +150,6 @@ fn policy() -> LocalNetworkPolicy {
     )
 }
 
-/// The viewer's signed hello carrying `nonce`, bound to `link`.
 fn hello_over(link: [u8; 16], nonce: [u8; 32]) -> Vec<u8> {
     let binding = ProofBinding::initiator(PROJECTION_PROTOCOL, None, Some(link));
     open_session(
@@ -171,7 +166,6 @@ fn hello_over(link: [u8; 16], nonce: [u8; 32]) -> Vec<u8> {
     .expect("encode hello")
 }
 
-/// Admit `hello` on a carrier that reports `link`.
 fn admitted_over(hello: &[u8], link: [u8; 16]) -> SessionAuthority {
     let facts = SessionFacts::new(PROJECTION_PROTOCOL, CarrierKind::Other)
         .with_ingress(None, Some(link));
@@ -192,8 +186,6 @@ fn a_reconnect_is_a_new_session_when_the_link_or_the_nonce_is_fresh() {
     let (link, fresh_link) = ([1; 16], [2; 16]);
     let hello = hello_over(link, [5; 32]);
 
-    // Admission keeps no replay state: one hello over one link is one
-    // session, however many times it is admitted.
     let first = admitted_over(&hello, link);
     assert_eq!(
         first.session(),
@@ -201,14 +193,11 @@ fn a_reconnect_is_a_new_session_when_the_link_or_the_nonce_is_fresh() {
         "a reused nonce over a reused link lands on the same session"
     );
 
-    // The proof binds both, so each fresh case is a newly signed hello.
     let relinked = admitted_over(&hello_over(fresh_link, [5; 32]), fresh_link);
     let renonced = admitted_over(&hello_over(link, [6; 32]), link);
     assert_ne!(first.session(), relinked.session());
     assert_ne!(first.session(), renonced.session());
 
-    // The point of deriving the id: state cached under the first session
-    // is unreachable from the second, without anyone enforcing a rule.
     let mut client = ClientState::default();
     mount(&mut client, first.session(), CachePolicy::default());
     assert!(client.mounted(first.session()).is_some());
@@ -234,8 +223,6 @@ fn endpoint_context_carries_only_the_admitted_session_subject_and_action() {
     );
 }
 
-// --- expiry ---------------------------------------------------------
-
 #[test]
 fn authority_holds_until_its_deadline_and_then_reports_when_it_ended() {
     let authority = authority();
@@ -244,7 +231,6 @@ fn authority_holds_until_its_deadline_and_then_reports_when_it_ended() {
     assert_eq!(authority.lapse(&ledger, EXPIRY_MS), None);
     assert_eq!(
         authority.lapse(&ledger, EXPIRY_MS + 1),
-        // The deadline, not the observation time.
         Some(Lapse::Expired { at_ms: EXPIRY_MS })
     );
     assert_eq!(
@@ -252,8 +238,6 @@ fn authority_holds_until_its_deadline_and_then_reports_when_it_ended() {
         SessionStatus::Expired
     );
 }
-
-// --- revocation -----------------------------------------------------
 
 #[test]
 fn a_revoked_grant_lapses_before_its_deadline_and_reports_revocation() {
@@ -285,8 +269,6 @@ fn revocation_outranks_expiry_when_both_are_true() {
         "an owner's withdrawal is the more useful thing to report"
     );
 }
-
-// --- cache purge ----------------------------------------------------
 
 #[test]
 fn a_lapse_purges_the_cache_when_the_policy_says_so() {
@@ -324,8 +306,6 @@ fn a_retaining_policy_keeps_the_scene_under_an_honest_status() {
     );
 }
 
-// --- denied score ---------------------------------------------------
-
 #[test]
 fn a_service_wide_grant_discloses_any_score() {
     let authority = authority();
@@ -357,8 +337,6 @@ fn a_lapsed_session_discloses_no_score_at_all() {
         Err(ScoreDenial::Lapsed(Lapse::Revoked))
     );
 }
-
-// --- stale intent ---------------------------------------------------
 
 fn invocation(
     session: &ProjectionSession,
@@ -406,8 +384,6 @@ fn an_intent_against_a_superseded_revision_is_stale() {
     );
 }
 
-/// The ordering that matters: a lapsed session is refused outright rather
-/// than told what the current revision is.
 #[test]
 fn a_lapsed_session_is_refused_without_being_told_the_current_revision() {
     let chain = vec![grant(PROJECTION_SERVICE)];

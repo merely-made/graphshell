@@ -1,35 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Receipt: switching personas is live, remembered, and visible.
-//!
-//! Three claims were made when the switch intent landed; the SSH agent claim
-//! went with the agent (custody D14), leaving two:
-//!
-//! 1. **Remembered.** The choice is written beside the vault, so the rest of
-//!    the family opens the same persona next time.
-//! 2. **Visible.** The projection offers the switch on every persona except
-//!    the one in use, and the selected marker moves once it is applied.
-//!
-//! Run against a scratch vault directory:
-//!
-//! ```text
-//! cargo run -p djinn --bin persona_switch_receipt -- <output-dir>
-//! ```
-//!
-//! It imports castellan directly, so it lives with djinn, the one crate that
-//! may link it (dramatis repo plan, D4, D15; moved from graphshell in DR-C).
-//! The cards it renders are graphshell's `identity_projection`, where they
-//! went home in the same move.
-//!
-//! The vault is created under the output directory and unlocked by a fixed
-//! passphrase, deliberately: `Unlock::AutoOs` exists on Windows only, and a
-//! receipt that silently skipped elsewhere would print "passed" with no
-//! evidence behind it. Nothing here touches the machine's own vault.
-
 use std::path::PathBuf;
 
 use castellan::authority::{IdentityIntentOutcome, PersonaeHost};
@@ -46,7 +14,6 @@ use serde_json::json;
 
 const PASSPHRASE: &[u8] = b"graphshell-persona-switch-receipt";
 
-/// One persona with a fixed master key.
 fn persona(id: &str, name: &str, seed: u8) -> Profile {
     Profile::new(
         ProfileId(id.to_string()),
@@ -72,7 +39,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     opened.storage.save_profile(&work)?;
     opened.storage.save_profile(&alt)?;
 
-    // The host opens on `work`, exactly as an application would.
     let host = PersonaeHost::new(
         IdentityVault::open(opened.storage, &ProfileId("work".into()))?,
         None,
@@ -80,8 +46,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .with_vault_dir(vault_dir.clone());
 
-    // ── Claim 2: the projection offers the switch, and only where it means
-    // something. The persona in use has nothing to become.
     let before = host.snapshot()?;
     let cards = project_identity(&before);
     let offered: Vec<&str> = cards
@@ -102,8 +66,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(surface_before.contains("Speak as this persona"));
     std::fs::write(out.join("01_before_switch.html"), &surface_before)?;
 
-    // ── The switch itself, through the projected intent rather than a private
-    // method, so what is exercised is what the UI actually invokes.
     let outcome = host.apply_intent(
         PROFILE_SWITCH_INTENT,
         &chirograph::wire::encode(&SwitchProfileIntentV1 {
@@ -116,8 +78,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(receipt.profile, "alt");
     assert!(receipt.remembered, "an on-disk vault records the choice");
 
-    // ── Claim 1: the choice is beside the vault, where the rest of the family
-    // reads it.
     let remembered = roster::chosen_profile(&vault_dir);
     assert_eq!(
         remembered,
@@ -125,8 +85,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "the family's remembered choice names the new persona"
     );
 
-    // ── Claim 2, after: the selected marker moved, and the switch is now
-    // offered on the persona that used to hold it.
     let after = host.snapshot()?;
     let selected: Vec<&str> = after
         .profiles
@@ -151,7 +109,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         render_identity_surface(&after),
     )?;
 
-    // A switch to a persona that is not there must not move anything.
     let missing = host.apply_intent(
         PROFILE_SWITCH_INTENT,
         &chirograph::wire::encode(&SwitchProfileIntentV1 {
@@ -170,9 +127,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "and a refused switch leaves the host where it was"
     );
 
-    // ── Creating: the last thing in the family nothing could do. It joins the
-    // roster without switching, and it refuses an id that would not survive
-    // becoming a filename.
     let created = host.apply_intent(
         PROFILE_CREATE_INTENT,
         &chirograph::wire::encode(&CreateProfileIntentV1 {

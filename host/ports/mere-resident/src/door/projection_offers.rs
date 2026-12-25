@@ -1,10 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! Owner policy and short-lived application projection registrations.
 use castellan_client::custody::CUSTODY_ROUTE;
 use chirograph::{
     CarrierFailure, CarrierNotice, FailureKind, CarrierRequest, CarrierRequestBody, CarrierResponseBody, EndpointDescriptor,
@@ -118,8 +111,6 @@ impl Lease {
         }
         let _ = receiver.changed().await;
     }
-    /// A dead or withdrawn lease is a disconnection, not a refusal: the
-    /// provider is gone and the host should stop asking.
     fn work(&self, session: &str, operation: WorkOperation) -> Result<WorkOutcome, CarrierFailure> {
         if !self.is_live() {
             return Err(gone("projection offer withdrawn"));
@@ -159,8 +150,6 @@ impl Lease {
     }
 }
 
-/// The provider is an app beyond the resident, so its end is a failure from
-/// beyond (hosting contract R5), as is anything it answers.
 fn gone(message: &str) -> CarrierFailure {
     CarrierFailure {
         message: message.to_owned(),
@@ -169,8 +158,6 @@ fn gone(message: &str) -> CarrierFailure {
     }
 }
 
-/// The provider answered out of turn; its lease is withdrawn, so the session
-/// is over rather than refused.
 fn withdrawn(lease: &Lease, message: &str) -> CarrierFailure {
     lease.withdraw();
     gone(message)
@@ -305,7 +292,6 @@ impl ProviderEndpoint {
             _global: global,
         })
     }
-    /// One request to the provider. Its failure keeps its kind.
     fn request(&self, body: CarrierRequestBody) -> Result<CarrierResponseBody, CarrierFailure> {
         let id = 1;
         match self.lease.work(
@@ -697,8 +683,6 @@ mod tests {
             assert!(ProviderPolicy::new(vec![reserved]).is_err());
         }
         assert!(ProviderPolicy::new(vec![permission(), permission()]).is_err());
-        // The resident no longer composes a Knot lane of its own (cycle breaks
-        // P2), so Knot's supervised host may offer `knot` like any provider.
         let mut knot = permission();
         knot.route = AppRouteId::new("knot").unwrap();
         assert!(ProviderPolicy::new(vec![knot]).is_ok());

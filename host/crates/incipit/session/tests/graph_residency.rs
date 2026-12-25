@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use incipit_session::addressable_graph::*;
 use kernel::graph::fixtures::GraphFixtures;
 use kernel::graph::{
@@ -210,7 +204,6 @@ async fn neighborhood_controls<B: ProbeBackend + Clone>(backend: B) {
     );
     assert_eq!(view.graph().facets(), &facets);
     assert!(partial.retained_record_bytes() * 3 < view.footprint().retained_record_bytes());
-    // The persisted Full setting is read by a newly opened view.
     drop(view);
     let view = AddressableGraphStore::new(backend, Uuid::from_u128(700))
         .open(Default::default())
@@ -241,8 +234,6 @@ async fn session_controls<B: ProbeBackend + Clone>(backend: B) {
         .await
         .unwrap();
     drop(session);
-    // Production reader takes the manifest and addressable records, never a full
-    // baseline/replay. Deliberately remove those files to demonstrate the seam.
     let prefix = format!("sessions/{}/", id.as_uuid());
     for key in backend.list(&prefix).await.unwrap() {
         if !key.ends_with("manifest.json") {
@@ -357,8 +348,6 @@ async fn identity_and_refusal_controls<B: ProbeBackend + Clone>(backend: B) {
         )
         .is_some()
     );
-    // Parallel scope/provenance variants and a self relation must retain their
-    // original ordinal copies and handles through individual demand/full reads.
     for (a, b, scope) in [
         (resources[5], resources[6], "parallel"),
         (resources[5], resources[5], "self"),
@@ -477,7 +466,6 @@ async fn identity_and_refusal_controls<B: ProbeBackend + Clone>(backend: B) {
         .await
         .unwrap();
     assert_eq!(view.graph().to_snapshot_at(0).edges, expected.edges);
-    // Reconciliation computes the union of all open projection neighborhoods.
     let mut several = roots(surfaces[2]);
     several.projection_surfaces.insert(surfaces[10]);
     view.reconcile(several).await.unwrap();
@@ -513,8 +501,6 @@ async fn identity_and_refusal_controls<B: ProbeBackend + Clone>(backend: B) {
     );
     assert_eq!(view.graph().revision(), revision);
     let generation = view.generation().to_string();
-    // Missing and damaged addressed payloads are failures, never Absent. Neither
-    // a failed demand nor a failed setting change publishes a candidate view.
     let prefix = format!("graphs/{id}/resident/v1/nodes/resource/{}/", resources[12]);
     let key = backend.list(&prefix).await.unwrap().pop().unwrap();
     let bytes = backend.get(&key).await.unwrap().unwrap();
@@ -567,7 +553,6 @@ async fn identity_and_refusal_controls<B: ProbeBackend + Clone>(backend: B) {
         serde_json::to_value(graph.to_snapshot_at(0)).unwrap()
     );
     assert_eq!(view.graph().facets(), &expected_facets);
-    // A fresh reader uses the persisted Full policy and retains frozen payloads.
     let mut fresh = AddressableGraphStore::new(backend.clone(), id)
         .open(Default::default())
         .await
@@ -584,7 +569,6 @@ async fn identity_and_refusal_controls<B: ProbeBackend + Clone>(backend: B) {
         fresh.status(GraphAddress::Resource(resources[5])),
         ResidencyStatus::NotLoaded
     );
-    // Empty graphs remain a valid Full control.
     let empty = AddressableGraphStore::new(backend, Uuid::from_u128(702));
     empty.write_recorded_graph(&Graph::new()).await.unwrap();
     let empty = empty.open(Default::default()).await.unwrap();
@@ -702,8 +686,6 @@ mod allocation {
         let _ = LIVE.try_with(|live| live.set(live.get() + change));
     }
     pub(super) struct Counting;
-    // Integration-test instrumentation only. System owns every allocation;
-    // thread-local accounting isolates this view from concurrent tests.
     unsafe impl GlobalAlloc for Counting {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
             let p = unsafe { System.alloc(layout) };
@@ -946,7 +928,6 @@ async fn p3_context_and_cache_controls<B: ProbeBackend + Clone>(backend: B) {
     assert_eq!(view.graph().revision(), old_revision);
     assert!(view.graph().semantic_observation_revision() > old_observation);
     assert!(view.graph().pending_links().is_empty());
-    // Default session-only pending inputs remain deliberately ephemeral.
     let mut ephemeral = Graph::new();
     let key = apply::add_node(
         &mut ephemeral,
@@ -1045,12 +1026,9 @@ fn preparation_has_no_writes_and_observations_use_complete_records() {
         assert_eq!(view.shown_resource(surfaces[0]), Some(resources[0]));
         assert_eq!(view.generation(), prepared.generation());
         assert!(view.graph().node_count() < graph.node_count());
-        // A record that is not resident is still observed from the catalog.
         let far = GraphAddress::Surface(surfaces[5]);
         assert_eq!(view.status(far), ResidencyStatus::NotLoaded);
         assert_eq!(view.record_digest(far), prepared.record_digest(far));
-        // An incident edge whose other endpoint is unloaded is part of the
-        // complete record, so the resident digest matches the publication's.
         let resource = GraphAddress::Resource(resources[0]);
         assert_eq!(view.status(resource), ResidencyStatus::Loaded);
         assert_eq!(
@@ -1082,8 +1060,6 @@ fn preparation_matches_publication_and_refuses_limited_views_before_writes() {
         assert_eq!(prepared.generation(), generation);
         backend.apply(prepared.ops()).await.unwrap();
         let mut keys = published.list("").await.unwrap();
-        // The first collecting publication also records its one sweep
-        // (engine split D173); the rest is the prepared publication.
         let swept = format!("graphs/{graph_id}/resident/v1/swept");
         assert_eq!(published.get(&swept).await.unwrap(), Some(b"1".to_vec()));
         keys.retain(|key| *key != swept);
@@ -1097,7 +1073,6 @@ fn preparation_matches_publication_and_refuses_limited_views_before_writes() {
                 published.get(&key).await.unwrap()
             );
         }
-        // A residency-limited view cannot be prepared as complete truth.
         store
             .set_policy(ResidencyPolicy::Neighborhood { hops: 0 })
             .await
@@ -1116,7 +1091,6 @@ fn preparation_matches_publication_and_refuses_limited_views_before_writes() {
 fn surface_and_resource_with_one_uuid_keep_separate_observations() {
     pollster::block_on(async {
         let (mut graph, surfaces, resources) = source(2);
-        // A second Surface takes the first Resource's UUID.
         apply::add_node(
             &mut graph,
             Some(resources[0]),
@@ -1148,8 +1122,6 @@ fn transient_focus_is_kept_with_its_shown_binding_but_does_not_walk() {
             .set_policy(ResidencyPolicy::Neighborhood { hops: 1 })
             .await
             .unwrap();
-        // Rooted only by a pane's transient focus: the Surface and its shown
-        // Resource are resident, and no neighbor is walked in.
         let focus = GraphAddress::Surface(surfaces[4]);
         let mut view = store
             .open(ResidencyRoots {
@@ -1170,7 +1142,6 @@ fn transient_focus_is_kept_with_its_shown_binding_but_does_not_walk() {
                 "focus is not a projection root"
             );
         }
-        // Releasing the focus (no roots) drops it again; nothing was pinned.
         view.reconcile(ResidencyRoots::default()).await.unwrap();
         assert_eq!(view.status(focus), ResidencyStatus::NotLoaded);
     });

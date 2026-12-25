@@ -1,14 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
-//! The resident with a custodian (custody isolation plan, H2): a real
-//! `djinn` with no vault of its own reaches a custodian through the client
-//! file it is handed, unlocks it with the start's passphrase, serves its
-//! doors from custody, and follows a lock taken on the custodian's side.
-
 #![cfg(unix)]
 
 #[path = "../resident_harness/mod.rs"]

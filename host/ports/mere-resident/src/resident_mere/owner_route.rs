@@ -1,12 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// SPDX-License-Identifier: MPL-2.0
-
-//! The owner window's route to one of its meres: the sessions and the attached
-//! session's graph, under the owner's own principal, read-only. It is served
-//! to the resident's desktop child over its inherited pipe and is never
-//! registered on the application door. Custody is checked before and after
-//! every read.
-
 use super::causal_endpoint::CausalEndpoint;
 use super::*;
 use chirograph::{CarrierFailure, CarrierOutput, CarrierRequest, CarrierResponse};
@@ -33,7 +24,6 @@ impl Gate {
     }
 }
 
-/// A read-only route over one mere for the owner window.
 pub struct OwnerRoute {
     reader: Reader,
     gate: Gate,
@@ -60,17 +50,14 @@ macro_rules! read {
 }
 
 impl OwnerRoute {
-    /// The session the graph projection shows.
     pub fn attached(&self) -> SessionId {
         self.attached
     }
 
-    /// The encoded descriptor a client builds its route session from.
     pub fn descriptor(&self) -> Result<Vec<u8>, String> {
         chirograph::wire::encode(&self.describe()).map_err(|e| e.to_string())
     }
 
-    /// Answer one encoded carrier request.
     pub fn answer(&mut self, item: &[u8]) -> Result<Vec<u8>, String> {
         let request: CarrierRequest = chirograph::wire::decode(item).map_err(|e| e.to_string())?;
         let response = graphshell_endpoint::dispatch_common(self, request, &mut |route, request| {
@@ -85,7 +72,6 @@ impl OwnerRoute {
         chirograph::wire::encode(&CarrierOutput::Response(response)).map_err(|e| e.to_string())
     }
 
-    /// Every pending notice, encoded.
     pub fn notices(&mut self) -> Result<Vec<Vec<u8>>, String> {
         let mut items = Vec::new();
         while let Some(notice) = self.poll_notice()? {
@@ -178,9 +164,6 @@ impl ResumableProjectionSource for OwnerRoute {
 }
 
 impl MereRoutes {
-    /// Open the owner window's read-only route over `mere`, attached to
-    /// `selection` or its latest live session. Never mints a session, attaches
-    /// an application or publishes a grant.
     pub async fn owner_route(
         &self,
         mere: &MereRecord,
@@ -239,8 +222,6 @@ impl MereRoutes {
 }
 
 impl MereEndpoint {
-    /// The owner window's endpoint on `attached`, read as
-    /// [`OWNER_APPLICATION`]; no view handoff.
     async fn owner(shared: Arc<MereShared>, attached: SessionId) -> Result<Self, String> {
         let host = shared.host(attached).await?;
         let seen_graph = {

@@ -1,9 +1,3 @@
-// Copyright 2026 Mark Alan Boykin
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
-// SPDX-License-Identifier: MPL-2.0
-
 use super::geometry::alias_graph;
 use super::legibility::{polyline_distance, source_facts};
 use super::*;
@@ -222,8 +216,6 @@ fn billboard_attachment_tracks_camera_shape_grammar_and_lift_without_source_chan
         }));
     }
 
-    // Every path endpoint remains anchored to the declared graph-plane foot
-    // under a lifted billboard; the visual body center is above that foot.
     canvas.set_viewport(Viewport {
         offset: (500.0, 400.0),
         zoom: 1.25,
