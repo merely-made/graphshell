@@ -582,6 +582,103 @@ title = "The window root keeps its native ID across activations (Mark, 2026-11-2
 source = "design_docs/graphshell_docs/implementation_strategy/2026-10-28_diagnostics_and_accessibility_plan.md"
 summary = "The window root keeps one native ID for the window's life; every other native ID still renews on each activation."
 
+[decisions."document-parts D1"]
+title = "Document parts across formats, including Co-op (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Expand and act on document parts across formats in Map and invited Co-op."
+draws_on = ["command-surfaces D10", "pane-workspace D3"]
+plans = ["document-parts"]
+
+[decisions."document-parts D2"]
+title = "Common roles and native detail (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Query across formats by common roles without flattening native parts."
+amends = ["document-parts D1"]
+plans = ["document-parts"]
+
+[decisions."document-parts D3"]
+title = "Pulling out is clipping (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Pulling out an element, screenshot, crop or highlight makes a retained clip linked to its source."
+amends = ["document-parts D1"]
+plans = ["document-parts"]
+
+[decisions."document-parts D4"]
+title = "Fixed and following references (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Follow a stable native identity separately from fixed quotations and review uncertain matches."
+amends = ["document-parts D3"]
+plans = ["document-parts"]
+
+[decisions."document-parts D5"]
+title = "Contributions to one shared collection (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Every permitted participant can bring parts from their own documents into an owner-governed collection."
+amends = ["document-parts D1"]
+plans = ["document-parts"]
+
+[decisions."document-parts D6"]
+title = "One term: set (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Use sets for multiple selections and existing clips, retaining one capture per source edition."
+amends = ["document-parts D3"]
+plans = ["document-parts"]
+
+[decisions."document-parts D7"]
+title = "Visual evidence (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Keep original pixels and private part links; disclose text or structure only by choice."
+amends = ["document-parts D3"]
+plans = ["document-parts"]
+
+[decisions."document-parts D8"]
+title = "Preview before contributing (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Preview material, credit and audience; cancelling a contribution keeps the private clip."
+amends = ["document-parts D3", "document-parts D5"]
+plans = ["document-parts"]
+
+[decisions."document-parts D9"]
+title = "Availability per contribution (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Offer a live view or a deposited selection with explicit retention and export terms."
+amends = ["document-parts D5"]
+plans = ["document-parts"]
+
+[decisions."document-parts D10"]
+title = "Both Map presentations (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Allow bounded and mixed expansions per view, independently of node and context card presentation."
+draws_on = ["primitive-representations D12", "primitive-representations D13"]
+amends = ["document-parts D1"]
+plans = ["document-parts"]
+
+[decisions."document-parts D11"]
+title = "An association need not keep a copy (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Store exact part references on association and retain material on Keep or pull-out."
+amends = ["document-parts D3"]
+plans = ["document-parts"]
+
+[decisions."document-parts D12"]
+title = "Point and follow (Mark, 2026-12-24)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Keep selections private and share deliberate points across layouts with optional following."
+amends = ["document-parts D5"]
+plans = ["document-parts"]
+
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md"

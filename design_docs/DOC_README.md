@@ -26,6 +26,7 @@ This is the canonical index of this repository's active design documents (`DOC_P
 
 ### Implementation strategy (`graphshell_docs/implementation_strategy/`)
 
+- [Document parts in Map and Co-op](graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md): **plan, 2026-12-24**. Expand documents of different formats, work with parts across documents, and share selected parts and actions with invited participants.
 - [Graphshell applications and the pane workspace](graphshell_docs/implementation_strategy/2026-12-19_pane_workspace_plan.md): **in progress, 2026-12-20**. Modular workspace, cheap child identity subject to measurement, source-based views and coordination. Incipit reads and preflights definitions and runs linear workflows. W7–W8 cover pinned installations, linked development, authoring and private draft recovery with Mere. Turnstone is the reference browser.
 
 - [large_maps_plan](graphshell_docs/implementation_strategy/2026-12-23_large_maps_plan.md): **in progress, 2026-12-23**; maps of 10,000 to 100,000 pages: the graph names what changed, the canvas patches what it keeps, a resting map reads no positions, and `gpu-nodes` draws without GPU physics.
