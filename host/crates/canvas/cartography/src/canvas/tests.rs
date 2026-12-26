@@ -61,6 +61,7 @@ mod schedule;
 mod scope_and_cartography;
 mod score_and_physics;
 mod selection;
+mod shifter_matches_board;
 mod sizing;
 mod speed;
 pub(crate) mod through_view;

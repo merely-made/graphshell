@@ -156,6 +156,7 @@ pub mod physics_board;
 pub mod physics_device;
 #[cfg(feature = "gpu")]
 pub use physics_device::{PhysicsDevice, physics_device_for};
+pub mod scene_motion;
 pub mod composition;
 mod dynamics_inspection;
 mod dynamics_record;

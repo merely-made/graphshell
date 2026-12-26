@@ -48,7 +48,7 @@ required-features = ["canvas", "physics-engine"]
 
 [features]
 default = []
-physics-engine = ["seiche?/actor"]
+physics-engine = ["seiche?/actor", "sceneshifter?/actor"]
 image-decode = ["genet-livery?/image-decode"]
 signals = ["dep:fieldbook", "dep:periplus", "dep:libm"]
 gpu-nodes = ["canvas", "dep:wgpu", "netrender/wgpu"]
@@ -77,6 +77,8 @@ canvas = [
     "pictograph/wash",
     "pictograph/livery",
     "dep:sceno-backdrops",
+    "dep:scenery",
+    "dep:sceneshifter",
     "dep:scenotime",
     "dep:seiche",
     "seiche/serde",
@@ -112,6 +114,8 @@ paint_list_render = { workspace = true, optional = true }
 petgraph = { version = "0.8.3", optional = true }
 pictograph = { workspace = true, optional = true }
 sceno-backdrops = { workspace = true, optional = true }
+scenery = { workspace = true, optional = true }
+sceneshifter = { workspace = true, optional = true }
 scenograph = { workspace = true }
 scenotime = { workspace = true, optional = true }
 seiche = { workspace = true, optional = true }
