@@ -7,6 +7,11 @@ pub const INVITE_AGAIN: &str =
 
 pub const VERSION: u16 = 2;
 
+/// The device label whose key signs invitations under `label` on a machine without the main key.
+pub fn signing_label(label: &str) -> String {
+    format!("{label}-signing")
+}
+
 pub trait InvitationParty {
     fn documents(&self, label: &str) -> Result<(String, String), String>;
 
@@ -22,6 +27,7 @@ pub struct Contact {
     named: [u8; 32],
     root: [u8; 32],
     peer: [u8; 32],
+    signs: Option<[u8; 32]>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -78,6 +84,7 @@ impl Contact {
             .ok_or("the contact's persona does not list its device")?;
         let peer = *(held.document().keys(Role::Carrier).get(label))
             .ok_or_else(|| format!("the contact's device lists no carrier under {label}"))?;
+        let signs = held.document().keys(Role::Author).get(&signing_label(label)).copied();
         let listed = (directory.carrier_of(&id, &peer))
             .map_err(|error| format!("the contact's carrier is {error:?}"))?;
         if listed.label() != label {
@@ -91,6 +98,7 @@ impl Contact {
             named,
             root,
             peer,
+            signs,
         })
     }
 
@@ -111,6 +119,27 @@ impl Contact {
 
     pub fn peer(&self) -> [u8; 32] {
         self.peer
+    }
+
+    /// The key this machine signs its own invitations with, if its documents name one.
+    pub fn signing_key(&self) -> Option<[u8; 32]> {
+        self.signs
+    }
+
+    /// Refuses this contact if `list` is a newer list by the same person without this machine.
+    /// Another person's list, an older one and one that doesn't check change nothing.
+    pub fn heard(&self, list: &str) -> Result<(), String> {
+        if list == self.persona {
+            return Ok(());
+        }
+        let mut directory = Directory::new();
+        (directory.take_persona(&self.persona)).map_err(|error| error.to_string())?;
+        (directory.take_device(&self.device)).map_err(|error| error.to_string())?;
+        let id = (directory.personas().next()).ok_or("the contact names no persona")?;
+        let _ = directory.take_persona(list);
+        (directory.carrier_of(&id, &self.peer))
+            .map(|_| ())
+            .map_err(|_| "that machine is no longer on its owner's list".into())
     }
 
     pub fn documents(&self) -> (&str, &str) {

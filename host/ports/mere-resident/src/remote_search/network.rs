@@ -89,7 +89,7 @@ pub(super) async fn listen(service: Weak<RemoteSearch>, transport: Arc<IrohTrans
                 let mut policy =
                     LocalNetworkPolicy::closed(NetworkId(TERMS.network(i.owner.root(), i.session)));
                 policy.trusted_roots = vec![TrustedRoot {
-                    issuer: i.owner.root(),
+                    issuer: i.issuer(),
                     authority: i.owner.root(),
                 }];
                 policy.accepted_profiles = vec![profile()];

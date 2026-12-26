@@ -90,7 +90,7 @@ impl Activities {
             let live_identity = identity.clone();
             let live_shared = Arc::downgrade(shared);
             owner.set_access_guard(Arc::new(move || {
-                if !live_identity.current() {
+                if !live_identity.current() || !live_identity.listed() {
                     return false;
                 }
                 let Some(shared) = live_shared.upgrade() else {
@@ -109,7 +109,8 @@ impl Activities {
                 transport::BindIps::WILDCARD,
             ))?;
             let contact = run(network::card(&*identity, graph, &transport))?;
-            let mut host = network::host(owner.clone())?;
+            let issuers = [identity.master_public_key().to_bytes(), identity.machine_key()?];
+            let mut host = network::host_signed_by(owner.clone(), &issuers)?;
             let ledger = host.revocations().clone();
             let (stop, mut stopped) = tokio::sync::oneshot::channel();
             if !armillary::tasks::spawn_tracked(async move {
@@ -147,6 +148,10 @@ impl Activities {
             .ok_or("graph is no longer available")?;
         if manifest.trashed.is_some() || manifest.codicil_read_only {
             return Err("graph is no longer live and writable".into());
+        }
+        let invites = matches!(request, control::Request::Invite { .. });
+        if invites && !activity.identity.listed() {
+            return Err("this machine is no longer on your list, so it can't invite".into());
         }
         let mut owner = activity.owner.lock().map_err(|_| "co-op owner lock")?;
         match request {

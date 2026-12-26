@@ -94,6 +94,15 @@ pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, Strin
 pub fn host<B: pandect::graph_session::LegacyTransactionBackend + Clone + Send + 'static>(
     owner: SharedOwner<B>,
 ) -> Result<ResidentProjectionHost, String> {
+    let root = owner.lock().map_err(|_| "owner lock")?.owner_root();
+    host_signed_by(owner, &[root])
+}
+
+/// Serves invitations signed by any of `issuers`: the owner's main key and this machine's own.
+pub fn host_signed_by<B: pandect::graph_session::LegacyTransactionBackend + Clone + Send + 'static>(
+    owner: SharedOwner<B>,
+    issuers: &[[u8; 32]],
+) -> Result<ResidentProjectionHost, String> {
     let state = owner.lock().map_err(|_| "owner lock")?;
     let graph = state.graph_id();
     let root = state.owner_root();
@@ -108,10 +117,10 @@ pub fn host<B: pandect::graph_session::LegacyTransactionBackend + Clone + Send +
         .map_err(|e| e.to_string())?;
     let policy = projection_policy(
         NetworkId(network(root, graph)),
-        vec![TrustedRoot {
-            authority: root,
-            issuer: root,
-        }],
+        issuers
+            .iter()
+            .map(|issuer| TrustedRoot { authority: root, issuer: *issuer })
+            .collect(),
         vec![profile()],
         Some(4),
     );

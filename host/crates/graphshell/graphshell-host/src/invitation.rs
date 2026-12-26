@@ -2,7 +2,9 @@ mod contact;
 #[cfg(any(test, feature = "test-signer"))]
 mod test_party;
 
-pub use contact::{Contact, INVITE_AGAIN, InvitationParty, VERSION, this_device};
+pub use contact::{
+    Contact, INVITE_AGAIN, InvitationParty, VERSION, signing_label, this_device,
+};
 
 use crate::admission::open_session_for;
 use chirograph::ContentHash;
@@ -78,6 +80,12 @@ impl InvitationTerms {
 }
 
 pub trait Signer: IdentityProvider + InvitationParty {
+    /// The key that signs a new invitation under `label`: the main key, or this machine's own
+    /// where custody holds no main key. `certificate` and `revocation` sign as the issuer they name.
+    fn issuer(&self, label: &str) -> Result<[u8; 32], String> {
+        let _ = label;
+        Ok(self.master_public_key().to_bytes())
+    }
     fn certificate(
         &self,
         value: DelegationCertificate,
@@ -182,7 +190,7 @@ impl Invitation {
         getrandom::fill(&mut nonce).expect("operating system random source");
         let grant = signer.certificate(DelegationCertificate::new(
             DelegationParent::Root(owner),
-            owner,
+            signer.issuer(terms.label)?,
             guest.peer(),
             terms.invitation_scope(owner, session, write, query.as_ref()),
             now.saturating_sub(30_000),
@@ -218,7 +226,8 @@ impl Invitation {
         if self.version != VERSION {
             return Err(INVITE_AGAIN.into());
         }
-        if c.issuer != self.owner.root()
+        let signs = c.issuer == self.owner.root() || self.owner.signing_key() == Some(c.issuer);
+        if !signs
             || c.subject != self.guest.peer()
             || c.parent != DelegationParent::Root(self.owner.root())
             || c.scope
@@ -229,6 +238,18 @@ impl Invitation {
             return Err("invitation does not bind this owner, graph and guest".into());
         }
         Ok(())
+    }
+
+    /// The owner's main key, or the listed machine of theirs that signed this.
+    pub fn issuer(&self) -> [u8; 32] {
+        self.grant.certificate.issuer
+    }
+
+    /// Refuses an invitation from or to a machine that a newer list in `lists` leaves out.
+    pub fn heard<'a>(&self, lists: impl IntoIterator<Item = &'a String>) -> Result<(), String> {
+        lists
+            .into_iter()
+            .try_for_each(|list| self.owner.heard(list).and_then(|()| self.guest.heard(list)))
     }
 
     pub fn action(&self, terms: &InvitationTerms) -> RequestedAction {
@@ -289,7 +310,7 @@ impl Invitation {
         getrandom::fill(&mut nonce).expect("operating system random source");
         signer.revocation(DelegationRevocation::new(
             self.grant.certificate.id(),
-            self.owner.root(),
+            self.issuer(),
             self.grant.certificate.scope.clone(),
             now,
             nonce,
@@ -313,8 +334,10 @@ impl Invitation {
         profile: ProfileRef,
         binding: &notochord::ProofBinding,
     ) -> Result<SessionHello, String> {
+        // A machine that its own custody no longer lists gets no contact, so it stops here.
+        let own = Contact::create(party, terms)?;
         let key = party.carrier(terms.label)?;
-        if key.public_key().to_bytes() != self.guest.peer() {
+        if own.peer() != self.guest.peer() || key.public_key().to_bytes() != self.guest.peer() {
             return Err("contact or invitation belongs to another graph or person".into());
         }
         let signing = personae::InMemoryProvider::from_seed(key.to_seed());

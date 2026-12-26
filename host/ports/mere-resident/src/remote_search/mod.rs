@@ -6,6 +6,7 @@ use pandect::{DomainId, MereId, MereRecord, SessionId};
 use personae::PersonaId;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeSet,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -136,17 +137,33 @@ impl RemoteSearch {
         }
         Ok(self.root.join(directory).join(key))
     }
+    /// The newest lists of machines held here: this person's own, and those that came with
+    /// invitations. An invitation can bring word that a machine in another one is gone.
+    fn lists(&self) -> BTreeSet<String> {
+        let own = PersonaId::for_master(&self.named);
+        let own = self.custody.documents(&self.wallet, Some(own)).ok().and_then(|held| held.persona);
+        let brought = ["issued", "received"].into_iter().flat_map(|directory| {
+            let files = std::fs::read_dir(self.root.join(directory)).into_iter().flatten().flatten();
+            files.filter_map(|file| {
+                let held: serde_json::Value = serde_json::from_slice(&read_bounded(&file.path()).ok()?).ok()?;
+                let list = |party: &str| {
+                    Some(held.pointer(&format!("/invitation/{party}/persona"))?.as_str()?.to_owned())
+                };
+                Some([list("owner"), list("guest")])
+            })
+        });
+        own.into_iter().chain(brought.flatten().flatten()).collect()
+    }
     fn load(&self, directory: &str, key: &str) -> Result<Handoff, String> {
+        self.load_heard(directory, key, &self.lists())
+    }
+    fn load_heard(&self, directory: &str, key: &str, lists: &BTreeSet<String>) -> Result<Handoff, String> {
         self.current()?;
         let path = self.path(directory, key)?;
-        let file = std::fs::File::open(path).map_err(|_| "Invitation unavailable or withdrawn.")?;
-        use std::io::Read;
-        let mut bytes = Vec::new();
-        file.take(65537)
-            .read_to_end(&mut bytes)
-            .map_err(|e| e.to_string())?;
+        let bytes = read_bounded(&path).map_err(|_| "Invitation unavailable or withdrawn.")?;
         let h: Handoff = decode(&bytes)?;
         h.check()?;
+        h.invitation.heard(lists)?;
         let party = if directory == "issued" {
             h.invitation.owner.persona_key()
         } else {
@@ -174,11 +191,12 @@ impl RemoteSearch {
         let Ok(files) = std::fs::read_dir(self.root.join(directory)) else {
             return Vec::new();
         };
+        let lists = self.lists();
         files
             .flatten()
             .filter_map(|file| {
                 let key = file.file_name().to_str()?.to_owned();
-                let handoff = self.load(directory, &key).ok()?;
+                let handoff = self.load_heard(directory, &key, &lists).ok()?;
                 Some((key, handoff))
             })
             .collect()
@@ -238,6 +256,7 @@ impl RemoteSearch {
         if h.invitation.guest.persona_key() != self.named {
             return Err("Invitation was issued to another persona.".into());
         }
+        h.invitation.heard(&self.lists())?;
         self.put("received", &h)
     }
     pub async fn issue(&self, focus: &Focus, contact: &[u8]) -> Result<Vec<u8>, String> {
@@ -273,6 +292,7 @@ impl RemoteSearch {
             card,
         };
         h.check()?;
+        h.invitation.heard(&self.lists())?;
         if !identity.current() {
             return Err("Custody changed while issuing the invitation.".into());
         }
@@ -387,6 +407,12 @@ impl RemoteSearch {
             _ => Err("The invited session changed.".into()),
         }
     }
+}
+fn read_bounded(path: &Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?.take(65537).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
     if bytes.len() > 65536 {

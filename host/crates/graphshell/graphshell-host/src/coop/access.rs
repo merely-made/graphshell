@@ -40,7 +40,7 @@ pub(super) async fn read_saved<B: muniment::Backend>(
             .invitation
             .as_ref()
             .ok_or("revocation without invitation")?;
-        if r.revocation.issuer != owner
+        if r.revocation.issuer != invitation.issuer()
             || r.revocation.certificate != invitation.grant.certificate.id()
         {
             return Err("stored revocation names another invitation".into());

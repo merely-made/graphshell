@@ -1,6 +1,7 @@
-use castellan_client::custody::{CustodyEpoch, KeySource};
+use castellan_client::custody::{CustodyEpoch, CustodyRefusal, DeviceEntry, KeySource};
 use dramatis_resident::custody_host::ResidentCustody;
 use graphshell_host::coop;
+use graphshell_host::invitation::signing_label;
 use insigne::DerivedKeyAttestation;
 use insigne::delegation::{
     CapabilityScope, DelegationCertificate, DelegationRevocation, SignedDelegationCertificate,
@@ -19,6 +20,8 @@ pub(crate) struct OwnerIdentity {
     allow_edit: bool,
     master: Ed25519PublicKey,
     epoch: Option<CustodyEpoch>,
+    /// Whether the machine may sign with its own key, which its documents then name.
+    machine_signs: bool,
 }
 
 impl OwnerIdentity {
@@ -57,7 +60,9 @@ impl OwnerIdentity {
         allow_edit: bool,
     ) -> Result<Self, String> {
         let permitted = terms.scope(custody.master_public_key().to_bytes(), scope_id);
-        Self::permitting(custody, wallet, terms.label, permitted, allow_edit)
+        let mut identity = Self::permitting(custody, wallet, terms.label, permitted, allow_edit)?;
+        identity.machine_signs = true;
+        Ok(identity)
     }
 
     fn permitting(
@@ -79,6 +84,7 @@ impl OwnerIdentity {
             allow_edit,
             master,
             epoch,
+            machine_signs: false,
         };
         if !identity.current() {
             return Err("Unlock the identity before using invitations".into());
@@ -95,8 +101,55 @@ impl OwnerIdentity {
                 .is_ok_and(|epoch| epoch == self.epoch)
     }
 
+    /// Whether custody still lists this machine.
+    pub(crate) fn listed(&self) -> bool {
+        let party = ResidentParty::new(Arc::clone(&self.custody), self.wallet.clone());
+        self.custody
+            .documents(&self.wallet, Some(party.persona()))
+            .map_err(|refusal| refusal.to_string())
+            .and_then(|held| graphshell_host::invitation::this_device(held.persona, held.devices, held.tag))
+            .is_ok()
+    }
+
+    /// This machine's own key for signing these invitations.
+    pub(crate) fn machine_key(&self) -> Result<[u8; 32], String> {
+        self.with_machine_key(|custody, wallet, persona, device, label| {
+            custody.device_author_key(wallet, persona, device, label)
+        })
+    }
+
+    fn sign_as_machine(&self, message: &[u8]) -> Result<Vec<u8>, String> {
+        self.with_machine_key(|custody, wallet, persona, device, label| {
+            custody.device_author_sign(wallet, persona, device, label, message)
+        })
+        .map(|(_, signature)| signature)
+    }
+
+    fn with_machine_key<T>(
+        &self,
+        ask: impl FnOnce(
+            &dyn ResidentCustody,
+            &std::path::Path,
+            personae::PersonaId,
+            Option<&str>,
+            &[u8],
+        ) -> Result<T, CustodyRefusal>,
+    ) -> Result<T, String> {
+        if !self.machine_signs {
+            return Err("this permission needs the main key".into());
+        }
+        let persona = personae::PersonaId::for_master(&self.custody.persona_public_key().to_bytes());
+        let device = self.custody.device_label();
+        let label = signing_label(self.label);
+        ask(self.custody.as_ref(), &self.wallet, persona, device.as_deref(), label.as_bytes())
+            .map_err(|refusal| format!("this machine's invitation key: {refusal}"))
+    }
+
+    /// Signs as `issuer`: the main key's delegation key, or this machine's own key, which
+    /// vouches for itself here and is vouched for by the owner's documents.
     fn sign(
         &self,
+        issuer: &[u8; 32],
         scope: &CapabilityScope,
         message: &[u8],
     ) -> Result<(DerivedKeyAttestation, Vec<u8>), String> {
@@ -108,6 +161,15 @@ impl OwnerIdentity {
             return Err("invitation signing authority unavailable".into());
         }
         let salt = delegation_signing_salt(scope);
+        if issuer != &self.master.to_bytes() {
+            if issuer != &self.machine_key()? {
+                return Err("another machine signed this invitation".into());
+            }
+            let itself = DerivedKeyAttestation::message(issuer, issuer, &salt);
+            let itself = self.sign_as_machine(&itself)?;
+            let attestation = DerivedKeyAttestation::from_parts(*issuer, *issuer, itself);
+            return Ok((attestation, self.sign_as_machine(message)?));
+        }
         let attestation = self
             .custody
             .attest(KeySource::Persona, None, &salt)
@@ -163,21 +225,29 @@ impl ResidentParty {
     fn persona(&self) -> personae::PersonaId {
         personae::PersonaId::for_master(&self.custody.persona_public_key().to_bytes())
     }
+
+    fn publish(&self, entries: Vec<DeviceEntry>) -> Result<(String, String), String> {
+        let published = (self.custody)
+            .publish_device_entries(&self.wallet(), self.persona(), self.custody.device_label().as_deref(), &entries)
+            .map_err(|refusal| format!("publish this device's carrier: {refusal}"))?;
+        graphshell_host::invitation::this_device(published.persona, published.devices, published.tag)
+    }
+}
+
+/// One label's entry: the key that signs, or the one that carries the connection.
+fn entry(label: String, signs: bool) -> DeviceEntry {
+    DeviceEntry {
+        label,
+        author: signs,
+        carrier: !signs,
+        agree: false,
+        services: Vec::new(),
+    }
 }
 
 impl coop::InvitationParty for ResidentParty {
     fn documents(&self, label: &str) -> Result<(String, String), String> {
-        let entry = castellan_client::custody::DeviceEntry {
-            label: label.into(),
-            author: false,
-            carrier: true,
-            agree: false,
-            services: Vec::new(),
-        };
-        let published = (self.custody)
-            .publish_device_entries(&self.wallet(), self.persona(), self.custody.device_label().as_deref(), &[entry])
-            .map_err(|refusal| format!("publish this device's carrier: {refusal}"))?;
-        graphshell_host::invitation::this_device(published.persona, published.devices, published.tag)
+        self.publish(vec![entry(label.into(), false)])
     }
 
     fn carrier(&self, label: &str) -> Result<personae::DeviceKeypair, String> {
@@ -212,7 +282,9 @@ impl IdentityProvider for OwnerIdentity {
 
 impl coop::InvitationParty for OwnerIdentity {
     fn documents(&self, label: &str) -> Result<(String, String), String> {
-        self.party_for(label)?.documents(label)
+        let party = self.party_for(label)?;
+        let signing = self.machine_signs.then(|| entry(signing_label(label), true));
+        party.publish(std::iter::once(entry(label.into(), false)).chain(signing).collect())
     }
 
     fn carrier(&self, label: &str) -> Result<personae::DeviceKeypair, String> {
@@ -221,11 +293,21 @@ impl coop::InvitationParty for OwnerIdentity {
 }
 
 impl coop::Signer for OwnerIdentity {
+    fn issuer(&self, label: &str) -> Result<[u8; 32], String> {
+        self.party_for(label)?;
+        let salt = delegation_signing_salt(&self.permitted);
+        match self.custody.attest(KeySource::Persona, None, &salt) {
+            Ok(_) => Ok(self.master.to_bytes()),
+            Err(_) if self.machine_signs => self.machine_key(),
+            Err(refusal) => Err(format!("invitation signing key: {refusal:?}")),
+        }
+    }
+
     fn certificate(
         &self,
         value: DelegationCertificate,
     ) -> Result<SignedDelegationCertificate, String> {
-        let (signer, signature) = self.sign(&value.scope, &value.signing_bytes())?;
+        let (signer, signature) = self.sign(&value.issuer, &value.scope, &value.signing_bytes())?;
         Ok(SignedDelegationCertificate::from_parts(
             value, signer, signature,
         ))
@@ -235,7 +317,7 @@ impl coop::Signer for OwnerIdentity {
         &self,
         value: DelegationRevocation,
     ) -> Result<SignedDelegationRevocation, String> {
-        let (signer, signature) = self.sign(&value.scope, &value.signing_bytes())?;
+        let (signer, signature) = self.sign(&value.issuer, &value.scope, &value.signing_bytes())?;
         Ok(SignedDelegationRevocation::from_parts(
             value, signer, signature,
         ))

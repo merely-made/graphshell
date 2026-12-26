@@ -5771,6 +5771,7 @@ mod tests {
         }
     }
 
+    mod joined_invitations;
     mod owner_graph;
     mod owner_route;
     mod retained;

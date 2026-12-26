@@ -150,6 +150,43 @@ pub(super) async fn fixture_inner(
     reopen: Option<tempfile::TempDir>,
 ) -> Fixture {
     let root = reopen.unwrap_or_else(|| tempfile::tempdir().unwrap());
+    let owner = coop_owner(root.path());
+    fixture_owned(persona_n, domain, validator, remote, handlers, custody, (root, owner)).await
+}
+
+/// The custody and wallet that own a fixture's co-op invitations.
+pub(super) type CoopOwner = (Arc<dyn dramatis_resident::custody_host::ResidentCustody>, PathBuf);
+
+fn coop_owner(root: &std::path::Path) -> CoopOwner {
+    let storage = castellan::custody::InMemoryStorage::new();
+    let profile = castellan::custody::Profile::new(
+        personae::ProfileId("fixture-profile".into()),
+        "Public fixture profile",
+        personae::Ed25519Keypair::from_seed([0x33; 32]),
+    );
+    castellan::custody::IdentityStorage::save_profile(&storage, &profile).unwrap();
+    let owner = Arc::new(castellan::authority::PersonaeHost::new(
+        castellan::custody::IdentityVault::with_profile(storage, profile),
+        None,
+        dramatis::view::VaultProtectionView::Ephemeral,
+    ));
+    let wallet = root.join("coop-wallet");
+    if !wallet.exists() {
+        seed_device_wallet(&wallet, personae::IdentityProvider::master_public_key(owner.as_ref()).to_bytes());
+    }
+    (owner, wallet)
+}
+
+/// As `fixture_inner`, over a chosen folder and co-op owner.
+pub(super) async fn fixture_owned(
+    persona_n: u128,
+    domain: &str,
+    validator: Option<crate::GraphValidator>,
+    remote: Option<graphshell_host::projection_host::SharedCatalog>,
+    handlers: HandlerRegistry,
+    custody: Option<crate::retained_custody::RetainedSealing>,
+    (root, (owner, wallet)): (tempfile::TempDir, CoopOwner),
+) -> Fixture {
     let reservoir = ResidentReservoir::open_fixture(root.path(), persona(persona_n))
         .await
         .unwrap();
@@ -170,22 +207,6 @@ pub(super) async fn fixture_inner(
         grants.clone(),
     )
     .with_handlers(handlers);
-    let storage = castellan::custody::InMemoryStorage::new();
-    let profile = castellan::custody::Profile::new(
-        personae::ProfileId("fixture-profile".into()),
-        "Public fixture profile",
-        personae::Ed25519Keypair::from_seed([0x33; 32]),
-    );
-    castellan::custody::IdentityStorage::save_profile(&storage, &profile).unwrap();
-    let owner = Arc::new(castellan::authority::PersonaeHost::new(
-        castellan::custody::IdentityVault::with_profile(storage, profile),
-        None,
-        dramatis::view::VaultProtectionView::Ephemeral,
-    ));
-    let wallet = root.path().join("coop-wallet");
-    if !wallet.exists() {
-        seed_device_wallet(&wallet, personae::IdentityProvider::master_public_key(owner.as_ref()).to_bytes());
-    }
     let routes = routes
         .with_coop_custody(owner.clone(), &wallet)
         .with_profile_subject_authority(owner);
