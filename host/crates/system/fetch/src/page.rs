@@ -91,6 +91,14 @@ where
         #[cfg(feature = "smolweb")]
         if let Some(scheme) = scheme_of(url).and_then(errand::Scheme::parse) {
             {
+                let network = stores.network();
+                if url::Url::parse(url).is_ok_and(|url| !network.reaches(&url)) {
+                    return Ok(PageAnswer::Unreached(WireError::Offline));
+                }
+                let gate = HopGate {
+                    network: &network,
+                    admission: hop_admission,
+                };
                 let log_url = url_without_query(url);
                 tracing::info!(url = %log_url, ?scheme, "smolweb fetch");
                 let mut streamed_bytes = 0_usize;
@@ -99,7 +107,7 @@ where
                     identity,
                     max_bytes,
                     policy,
-                    hop_admission,
+                    gate,
                     |response_url, content_type, bytes| {
                         streamed_bytes = streamed_bytes.saturating_add(bytes.len());
                         if streamed_bytes <= max_bytes {

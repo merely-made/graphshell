@@ -37,6 +37,12 @@ impl HttpsFetcher {
     }
 
     fn fetch_https(&self, url: &str) -> Result<Vec<u8>> {
+        if netfetcher::Network::shared().is_offline() {
+            return Err(Error::new(format!(
+                "https fetch {url}: {}",
+                netfetcher::WireError::Offline
+            )));
+        }
         let response = self
             .agent
             .get(url)

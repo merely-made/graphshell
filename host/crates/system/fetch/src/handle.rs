@@ -9,7 +9,7 @@ use genet_host_api::{
 };
 use netfetcher::{
     AltSvcStore, CacheMode, CachePart, CookieStore, FetchContext, HstsStore, HttpCache,
-    InMemoryAltSvc, InMemoryCookieJar, InMemoryHsts, InMemoryHttpCache, NoFilter, Request,
+    InMemoryAltSvc, InMemoryCookieJar, InMemoryHsts, InMemoryHttpCache, Network, NoFilter, Request,
     RequestFilter, Response, Transport,
 };
 use tokio::runtime::Runtime;
@@ -176,6 +176,10 @@ impl Stores {
         self.alt_svc.forget_site(domain);
     }
 
+    pub fn network(&self) -> Arc<Network> {
+        self.context().transport.network().clone()
+    }
+
     pub fn network_changed(&self) {
         self.alt_svc.network_changed();
         self.context().transport.network_changed();
@@ -230,6 +234,9 @@ impl NetFetch {
             .map_err(|_| FetchError::Unreachable("timed out waiting for a response".into()))?;
         if let Some(refused) = response.filtered {
             return Err(FetchError::Refused(refused.into()));
+        }
+        if let Some(why) = response.unreached {
+            return Err(FetchError::Unreachable(why.to_string()));
         }
         if response.is_network_error() {
             return Err(FetchError::Unreachable("network error".into()));

@@ -23,6 +23,9 @@ impl mere_ipfs_reader::Gateway for RawGateway {
         let request = netfetcher::Request::get(url);
         let cx = netfetcher::FetchContext::permissive().with_redirect_limit(0);
         let response = netfetcher::fetch(request, &cx).await;
+        if let Some(why) = response.unreached {
+            return Err(format!("IPFS gateway: {why}"));
+        }
         if response.is_network_error() || response.status != 200 {
             return Err(format!("IPFS gateway response {}", response.status));
         }

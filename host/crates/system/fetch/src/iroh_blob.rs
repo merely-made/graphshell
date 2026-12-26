@@ -15,6 +15,12 @@ impl IrohFetcher {
 
     async fn fetch_iroh(&self, ticket: &str) -> Result<Vec<u8>> {
         let (peer_id, blob_hash) = parse_ticket(ticket)?;
+        if netfetcher::Network::shared().is_offline() {
+            return Err(Error::new(format!(
+                "iroh fetch {ticket}: {}",
+                netfetcher::WireError::Offline
+            )));
+        }
 
         self.blobs
             .fetch_from(&self.transport, peer_id, blob_hash)

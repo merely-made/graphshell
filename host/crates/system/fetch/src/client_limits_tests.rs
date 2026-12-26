@@ -1,4 +1,5 @@
 use super::*;
+use crate::tests::{open_gate, unplugged};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 #[test]
@@ -152,7 +153,7 @@ async fn explicit_submit_has_independent_request_and_response_budgets() {
                     body: b"sent".to_vec(),
                 },
                 policy,
-                None,
+                open_gate(),
             ),
         )
         .await
@@ -175,7 +176,7 @@ async fn explicit_submit_has_independent_request_and_response_budgets() {
             body: b"extra".to_vec(),
         },
         policy,
-        None,
+        open_gate(),
     )
     .await;
     assert!(
@@ -245,6 +246,39 @@ async fn hop_admission_refuses_redirects_before_page_or_resource_contact() {
             matches!(target.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
         );
     }
+}
+
+#[tokio::test]
+async fn offline_stops_a_redirect_that_leaves_this_computer_and_a_submission() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let source = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut stream = BufReader::new(stream);
+        let mut line = String::new();
+        stream.read_line(&mut line).await.unwrap();
+        let reply = b"3 finger://tree.example/user\r\n";
+        stream.get_mut().write_all(reply).await.unwrap();
+        stream.get_mut().shutdown().await.unwrap();
+    });
+    let network = unplugged();
+    let gate = HopGate {
+        network: &network,
+        admission: None,
+    };
+    let policy = ClientFetchPolicy::default();
+    let url = format!("spartan://{source}/first");
+    let left = smolweb_fetch(&url, None, 1024, policy, gate, |_, _, _| {}).await;
+    let expected = FetchFailure::Failed("offline mode is on".into());
+    assert_eq!(left.unwrap_err(), expected);
+    server.await.unwrap();
+
+    let submission = SmolwebSubmission::Spartan {
+        url: "spartan://tree.example/post".into(),
+        body: b"sent".to_vec(),
+    };
+    let sent = submit_smolweb(submission, policy, gate).await;
+    assert_eq!(sent.unwrap_err(), expected);
 }
 
 #[tokio::test]

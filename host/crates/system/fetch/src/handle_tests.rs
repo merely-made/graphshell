@@ -262,7 +262,7 @@ impl Transport for Recorded {
                 .map(|(start, end)| (start.parse::<u64>().unwrap(), end.parse::<u64>().unwrap()))
                 .unwrap_or((0, 0));
             let body: Vec<u8> = (start..=end).map(|index| (index % 251) as u8).collect();
-            Some(RawResponse::once(
+            Ok(RawResponse::once(
                 206,
                 vec![
                     (
@@ -319,7 +319,7 @@ impl Transport for AsksForHttps {
     fn send(&self, request: WireRequest) -> TransportFuture<'_> {
         self.0.lock().unwrap().push(request.url.to_string());
         Box::pin(async {
-            Some(RawResponse::once(
+            Ok(RawResponse::once(
                 200,
                 vec![(
                     "strict-transport-security".to_owned(),
@@ -490,7 +490,7 @@ impl Transport for DripWire {
                     index + 1,
                 ))
             });
-            Some(RawResponse {
+            Ok(RawResponse {
                 status: 200,
                 headers: Vec::new(),
                 body: Box::pin(body),

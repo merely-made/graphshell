@@ -1,5 +1,19 @@
 use super::*;
 
+pub(super) fn open_gate() -> HopGate<'static> {
+    HopGate {
+        network: Network::shared(),
+        admission: None,
+    }
+}
+
+pub(super) fn unplugged() -> Arc<Network> {
+    Network::chosen(netfetcher::wire::network::NetworkChoice {
+        offline: true,
+        ..Default::default()
+    })
+}
+
 #[test]
 fn page_request_ids_are_unique_and_cancellation_is_typed() {
     let first = next_fetch_request_id();
@@ -480,7 +494,7 @@ mod read_effects {
                 body: body.clone(),
             },
             ClientFetchPolicy::default(),
-            None,
+            open_gate(),
         )
         .await
         .unwrap();
@@ -563,7 +577,7 @@ mod read_effects {
                     identity: Some(identity),
                 },
                 ClientFetchPolicy::default(),
-                None,
+                open_gate(),
             )
             .await
             .unwrap();

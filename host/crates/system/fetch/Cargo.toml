@@ -21,6 +21,8 @@ engine-profiles = ["dep:pandect", "dep:serde"]
 https-blobs = ["dep:eidetic", "dep:ureq"]
 iroh-blobs = ["dep:eidetic", "dep:transport"]
 network-watch = ["dep:netwatch", "dep:n0-watcher"]
+network-choice = ["dep:genet-proxies", "dep:pandect", "netfetcher/private-names"]
+proxy-script = ["network-choice", "genet-proxies/script"]
 filter-lists = ["dep:filter-lists", "dep:serde", "dep:serde_json"]
 fleece-crawl = ["dep:gather", "gather/crawl"]
 kept-page = ["dep:gather", "gather/article", "dep:eidetic"]
@@ -62,6 +64,7 @@ bytes = "1"
 ureq = { version = "3.5", default-features = false, features = ["rustls"], optional = true }
 transport = { workspace = true, optional = true }
 gather = { workspace = true, optional = true }
+genet-proxies = { workspace = true, optional = true, features = ["system"] }
 n0-watcher = { version = "1", optional = true }
 netwatch = { version = ">=0.20.3", optional = true }
 

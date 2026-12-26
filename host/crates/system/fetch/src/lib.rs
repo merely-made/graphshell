@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+pub use netfetcher::{CertificateFault, Network, ProxyFault, WireError};
 use netfetcher::{CookieId, CookieRecord, CookieStore, InMemoryCookieJar, SameSiteContext};
 use page::do_fetch_ua_with_context;
 use page_load::HttpDocumentResponse;
@@ -18,7 +19,7 @@ pub use kept_page::capture_kept_page;
 mod policy;
 pub use policy::{ClientFetchPolicy, SmolwebHopAdmission};
 #[cfg(feature = "smolweb")]
-use policy::admit_smolweb_hop;
+use policy::HopGate;
 
 const PAGE_BODY_CAP: usize = 64 * 1024 * 1024;
 
@@ -231,6 +232,7 @@ pub enum FetchUpdate {
     Page(FetchOutcome),
     ErrorPage(ErrorPage),
     RefusedPage(RefusedPage),
+    UnreachedPage(UnreachedPage),
     Subresource(SubresourceOutcome),
     Favicon(FaviconOutcome),
     Submission(SubmissionOutcome),
@@ -249,6 +251,13 @@ pub struct RefusedPage {
     pub request: FetchRequestId,
     pub url: String,
     pub refused: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreachedPage {
+    pub request: FetchRequestId,
+    pub url: String,
+    pub why: WireError,
 }
 
 pub struct FaviconOutcome {
@@ -298,6 +307,9 @@ pub async fn fetch_page_crawler_with_policy(
     .map_err(|_| request_timeout_message(policy.timeout))?
 }
 
+mod answer;
+use answer::{PageAnswer, do_fetch_ua_with_context_observed, http_answer};
+
 mod cookies;
 pub use cookies::*;
 
@@ -322,6 +334,9 @@ mod network_watch;
 #[cfg(all(feature = "network-watch", not(target_arch = "wasm32")))]
 pub use network_watch::NetworkWatch;
 
+#[cfg(all(feature = "network-choice", not(target_arch = "wasm32")))]
+pub mod network_choice;
+
 mod handle;
 pub use handle::{
     Body, Facts, Fetch, FetchError, NetFetch, NoFallback, Range, RangeReply, Resources, Stores,
@@ -345,112 +360,6 @@ async fn read_capped(
 pub const CRAWLER_USER_AGENT: &str =
     "Mozilla/5.0 (compatible; merebot/0.1; +https://mere.computer/bot)";
 
-enum PageAnswer {
-    Page(Fetched),
-    Error { status: u16, page: Fetched },
-    Refused(url::Url),
-}
-
-impl PageAnswer {
-    fn page(self) -> Result<Fetched, String> {
-        match self {
-            Self::Page(page) => Ok(page),
-            Self::Error { status, .. } => Err(format!("HTTP {status}")),
-            Self::Refused(url) => Err(FetchError::Refused(url.into()).to_string()),
-        }
-    }
-}
-
-async fn do_fetch_ua_with_context_observed<F>(
-    url: &str,
-    max_bytes: usize,
-    user_agent: Option<&str>,
-    cx: &netfetcher::FetchContext,
-    on_complete: F,
-) -> Result<Fetched, String>
-where
-    F: FnMut(&url::Url, Option<&str>, &[u8]),
-{
-    let answer = http_answer(
-        url,
-        Visit::Open,
-        max_bytes,
-        user_agent,
-        cx,
-        false,
-        on_complete,
-    );
-    answer.await?.page()
-}
-
-async fn http_answer<F>(
-    url: &str,
-    visit: Visit,
-    max_bytes: usize,
-    user_agent: Option<&str>,
-    cx: &netfetcher::FetchContext,
-    error_pages: bool,
-    mut on_complete: F,
-) -> Result<PageAnswer, String>
-where
-    F: FnMut(&url::Url, Option<&str>, &[u8]),
-{
-    let parsed = url::Url::parse(url).map_err(|e| format!("bad URL: {e}"))?;
-    let mut request = visit::page_request(parsed, visit);
-    if let Some(ua) = user_agent {
-        request
-            .headers
-            .push(("user-agent".to_owned(), ua.to_owned()));
-    }
-    let response = netfetcher::fetch(request, cx).await;
-    if let Some(refused) = response.filtered {
-        return Ok(PageAnswer::Refused(refused));
-    }
-    if response.is_network_error() {
-        return Err("network error".to_string());
-    }
-    let status = response.status;
-    let error = !(200..300).contains(&status);
-    if error && !error_pages {
-        return Err(format!("HTTP {status}"));
-    }
-    let content_type = response
-        .headers
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-        .map(|(_, v)| v.clone());
-    let content_disposition = response
-        .headers
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("content-disposition"))
-        .map(|(_, v)| v.clone());
-    let final_url = response.url_list.last();
-    let bytes = read_capped(response.body, max_bytes).await?;
-    let body = String::from_utf8_lossy(&bytes).into_owned();
-    let fetched = Fetched {
-        content_type,
-        content_disposition,
-        bytes,
-        body,
-        http_response: final_url
-            .map(|url| HttpDocumentResponse::new(url.as_str(), response.headers)),
-    };
-    let download = page_load::is_download_response(&fetched);
-    if error {
-        if download || fetched.bytes.trim_ascii().is_empty() {
-            return Err(format!("HTTP {status}"));
-        }
-        return Ok(PageAnswer::Error {
-            status,
-            page: fetched,
-        });
-    }
-    if !download && let Some(final_url) = final_url {
-        on_complete(final_url, fetched.content_type.as_deref(), &fetched.bytes);
-    }
-    Ok(PageAnswer::Page(fetched))
-}
-
 #[cfg(feature = "actor")]
 async fn fetch_bytes(
     url: &str,
@@ -466,12 +375,17 @@ async fn fetch_bytes(
         let _ = hop_admission;
         #[cfg(feature = "smolweb")]
         if is_smolweb(url) {
+            let network = stores.network();
+            let gate = HopGate {
+                network: &network,
+                admission: hop_admission,
+            };
             let (_final_url, response) = smolweb_fetch_response(
                 url,
                 None,
                 policy.max_subresource_bytes,
                 policy,
-                hop_admission,
+                gate,
                 &mut |_, _, _| {},
             )
             .await
@@ -490,6 +404,9 @@ async fn fetch_bytes(
             .context()
             .with_redirect_limit(policy.max_http_redirects);
         let response = netfetcher::fetch(request, &cx).await;
+        if let Some(why) = response.unreached {
+            return Err(why.to_string());
+        }
         let status = response.internal_status();
         if response.is_network_error() || !(200..300).contains(&status) {
             return Err(format!("subresource request failed ({status})"));

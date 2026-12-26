@@ -58,6 +58,39 @@ request fails with `FetchError::Refused`.
 What the rules mean is described in Genet's
 [filter lists crate](https://github.com/merely-made/genet/blob/main/components/filter-lists/README.md).
 
+## Network settings
+
+`network_choice` (feature `network-choice`) turns Mere's `NetworkSettings` into the one choice
+that every HTTP request of the process follows, web sockets and downloads included:
+
+- `Network::shared().choose(network_choice(&settings))` puts it into force. Do it before the first
+  request and after every change. It closes the connections that are open.
+- `read_proxy`, `read_proxy_script` and `read_name_service` say whether a typed address can be
+  used. An address in the settings that can't be read stops loads and is named in the reason. It
+  never leads to a direct connection.
+- The feature `proxy-script` adds the script engine that proxy scripts need. `RUNS_SCRIPTS` says
+  whether it is there. Without it a script that someone typed stops loads, and one that the
+  computer's settings name is skipped.
+- `SystemSettings::now()` says what the computer's own settings name, for a line in a settings
+  pane.
+
+Offline mode stops every protocol, except on this computer itself. A page that the cache still
+holds is shown, however old it is.
+
+These protocols follow offline mode but no proxy, because their clients dial by themselves:
+Gemini, Gopher, Finger, Spartan and the other small-web protocols, `https-blobs` and
+`iroh-blobs`. The computer looks up names for them.
+
+The rules behind it are in Genet's
+[network settings plan](https://github.com/merely-made/genet/blob/main/design_docs/2026-12-24_network_settings_plan.md).
+
+## When a page can't be loaded
+
+A page that no server answered for arrives as `FetchUpdate::UnreachedPage`. Its `WireError` says
+why: offline mode, an unknown name, a silent or refusing server, a certificate, a proxy or its
+script. `to_string()` gives a sentence for people. On a handle it is the text of
+`FetchError::Unreachable`.
+
 ## How a page is asked for
 
 `FetchCommand::Page` says what kind of visit it is:

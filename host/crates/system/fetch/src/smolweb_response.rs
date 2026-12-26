@@ -6,21 +6,14 @@ pub(super) async fn smolweb_fetch<F>(
     identity: Option<&GeminiClientIdentity>,
     max_bytes: usize,
     policy: ClientFetchPolicy,
-    hop_admission: Option<&SmolwebHopAdmission>,
+    gate: HopGate<'_>,
     mut on_progress: F,
 ) -> Result<Fetched, FetchFailure>
 where
     F: FnMut(&url::Url, Option<&str>, &[u8]),
 {
-    let (current, response) = smolweb_fetch_response(
-        url,
-        identity,
-        max_bytes,
-        policy,
-        hop_admission,
-        &mut on_progress,
-    )
-    .await?;
+    let (current, response) =
+        smolweb_fetch_response(url, identity, max_bytes, policy, gate, &mut on_progress).await?;
     let content_type = smolweb_content_type(&current, &response);
     let bytes = response.body;
     let body = String::from_utf8_lossy(&bytes).into_owned();
@@ -39,7 +32,7 @@ pub(super) async fn smolweb_fetch_response<F>(
     identity: Option<&GeminiClientIdentity>,
     max_bytes: usize,
     policy: ClientFetchPolicy,
-    hop_admission: Option<&SmolwebHopAdmission>,
+    gate: HopGate<'_>,
     on_progress: &mut F,
 ) -> Result<(url::Url, errand::Response), FetchFailure>
 where
@@ -52,7 +45,7 @@ where
         .ok_or_else(|| FetchFailure::Failed("client request deadline overflow".into()))?;
     for _ in 0..=policy.max_redirects {
         admit_smolweb_read(&current)?;
-        admit_smolweb_hop(hop_admission, &current)?;
+        gate.admit(&current)?;
         let response_url = current.clone();
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         if remaining.is_zero() {

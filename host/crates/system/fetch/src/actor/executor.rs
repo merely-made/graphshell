@@ -56,6 +56,9 @@ fn page_update(
                 refused: refused.into(),
             });
         },
+        Ok(PageAnswer::Unreached(why)) => {
+            return FetchUpdate::UnreachedPage(UnreachedPage { request, url, why });
+        },
         Ok(PageAnswer::Page(page)) => Ok(page),
         Err(failure) => Err(failure),
     };
@@ -136,7 +139,14 @@ pub(super) async fn execute(
         } => {
             let url = submission.url().into();
             #[cfg(feature = "smolweb")]
-            let result = submit_smolweb(submission, policy, hop_admission).await;
+            let result = {
+                let network = stores.network();
+                let gate = HopGate {
+                    network: &network,
+                    admission: hop_admission,
+                };
+                submit_smolweb(submission, policy, gate).await
+            };
             #[cfg(not(feature = "smolweb"))]
             let result = Err(FetchFailure::Failed(
                 "small-web submissions are not built into this host".into(),

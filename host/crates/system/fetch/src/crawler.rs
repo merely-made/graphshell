@@ -109,8 +109,8 @@ pub async fn fetch_crawler_capped_with_transport(
     let mut response = transport
         .send(request)
         .await
-        .ok_or_else(|| CrawlerFetchError::Network {
-            message: "request failed".to_string(),
+        .map_err(|why| CrawlerFetchError::Network {
+            message: why.to_string(),
             received_bytes: 0,
         })?;
     let content_type = header(&response.headers, "content-type").map(str::to_string);
@@ -292,7 +292,7 @@ mod tests {
             let polls = self.polls.clone();
             let status = self.status;
             Box::pin(async move {
-                Some(RawResponse {
+                Ok(RawResponse {
                     status,
                     headers: Vec::new(),
                     body: Box::pin(futures_util::stream::iter(chunks).inspect(move |_| {

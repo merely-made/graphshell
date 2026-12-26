@@ -78,6 +78,43 @@ fn a_page_that_a_filter_refuses_says_which_address_it_was() {
     never.assert();
 }
 
+struct Unplugged(std::sync::Arc<Network>);
+
+impl netfetcher::Transport for Unplugged {
+    fn send(&self, _request: netfetcher::WireRequest) -> netfetcher::TransportFuture<'_> {
+        Box::pin(async { Err(WireError::Offline) })
+    }
+
+    fn network(&self) -> &std::sync::Arc<Network> {
+        &self.0
+    }
+}
+
+#[test]
+fn every_kind_of_page_says_that_it_was_not_loaded_offline() {
+    let stores = Stores {
+        transport: Some(std::sync::Arc::new(Unplugged(crate::tests::unplugged()))),
+        ..Stores::in_memory()
+    };
+    let policy = ClientFetchPolicy::default();
+    let (actor, updates) =
+        spawn_fetcher_with_admission(wake(), stores, policy, bounded(1, 2, WAIT)).unwrap();
+    for (id, url) in [
+        (41, "http://tree.example/"),
+        (42, "gemini://tree.example/"),
+        (43, "gopher://tree.example/"),
+    ] {
+        assert!(actor.command(page(id, url.into())));
+        match next_update(&updates) {
+            FetchUpdate::UnreachedPage(answer) => {
+                assert_eq!((answer.request, answer.url.as_str()), (id, url));
+                assert_eq!(answer.why, WireError::Offline);
+            },
+            _ => panic!("expected the reason"),
+        }
+    }
+}
+
 #[test]
 fn admission_sheds_overflow_without_contacting_the_second_origin() {
     let server = StalledHttp::start();

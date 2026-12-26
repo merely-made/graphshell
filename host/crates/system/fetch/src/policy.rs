@@ -1,16 +1,31 @@
 use std::time::Duration;
 
+#[cfg(feature = "smolweb")]
+use netfetcher::{Network, WireError};
+
+#[cfg(feature = "smolweb")]
+use super::FetchFailure;
+
 pub type SmolwebHopAdmission = dyn Fn(&str) -> Result<(), String> + Send + Sync;
 
 #[cfg(feature = "smolweb")]
-pub(super) fn admit_smolweb_hop(
-    admission: Option<&SmolwebHopAdmission>,
-    target: &url::Url,
-) -> Result<(), super::FetchFailure> {
-    if let Some(admit) = admission {
-        admit(target.scheme()).map_err(super::FetchFailure::Failed)?;
+#[derive(Clone, Copy)]
+pub(super) struct HopGate<'a> {
+    pub(super) network: &'a Network,
+    pub(super) admission: Option<&'a SmolwebHopAdmission>,
+}
+
+#[cfg(feature = "smolweb")]
+impl HopGate<'_> {
+    pub(super) fn admit(&self, target: &url::Url) -> Result<(), FetchFailure> {
+        if !self.network.reaches(target) {
+            return Err(FetchFailure::Failed(WireError::Offline.to_string()));
+        }
+        if let Some(admit) = self.admission {
+            admit(target.scheme()).map_err(FetchFailure::Failed)?;
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

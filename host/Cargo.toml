@@ -134,6 +134,7 @@ gopher-protocol = { version = "0.2.0" }
 scroll-protocol = { version = "0.1.0" }
 netfetcher = { version = "0.1.1", git = "https://github.com/merely-made/genet.git", branch = "main" }
 filter-lists = { version = "0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main" }
+genet-proxies = { version = "0.1.0", git = "https://github.com/merely-made/genet.git", branch = "main", default-features = false }
 tabard = { version = "0.0.2", git = "https://github.com/merely-made/cambium.git", branch = "main" }
 
 genet-host-api = { git = "https://github.com/merely-made/genet.git", branch = "main" }

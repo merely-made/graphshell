@@ -109,6 +109,9 @@ impl Reader {
         }
         let conditional = !request.headers.is_empty();
         let response = netfetcher::fetch(request, &self.context).await;
+        if let Some(why) = response.unreached {
+            return Err(why.to_string());
+        }
         if response.is_network_error() {
             return Err("the site couldn't be reached".to_owned());
         }
