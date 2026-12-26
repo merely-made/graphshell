@@ -1,6 +1,6 @@
 # Commands, readings and customizable surfaces across the stack
 
-**Status: in progress, 2026-12-21.** D1 to D28 record the rulings.
+**Status: in progress, 2026-12-25.** D1 to D28 record the rulings.
 Incipit runs linear entries. C2, C7 and C8 describe the remaining
 application workflow and export work. The contracts
 and tests below describe work to build. A button, menu, shortcut, omnibar
@@ -1488,3 +1488,19 @@ each adopting app's own settings and help at adoption.
   host's tick (`set_tick`) and seeded randomness (`set_seed`) and trap if
   they wait. No world is linked sockets. Passing a frame or circuit tick from
   the panes, and the web worker half, remain to build.
+- 2026-12-25: C6b's dial landed. Sprigging has `Dial`, a stepped leaf
+  (Cambium e5b217e4). The drag, key and assistive handling Rootstock kept to
+  itself is now `cambium::leaf_host`, and contributed panes use the same copy.
+  Turnstone (d288eebe) has the pane, opened by "Open zoom dial", and
+  `Action::PageZoomSet`, which sets a chosen step with the checks in/out and
+  reset get. Tests in `src/zoom_dial/tests.rs` cover the four routes, the
+  cancels, the clamp, the refused step, a stale report and both failing
+  controls. `scenarios/zoom_dial.scn` and `zoom_dial_clamp.scn` run keys, a
+  drag, Escape and the 12.0 restore in the real app. The first run showed that
+  contributed panes never painted keyboard focus; they do now.
+- 2026-12-25: Open in C6b: assistive steps through the platform adapter with
+  a real screen reader; revoked access, a replaced page and an overlay in the
+  real app, which only the unit tests cover; a second page and the graph
+  camera in view during the drag; and the web mirror. The dial follows the
+  page in use and cannot be pinned to one. Contributed panes do not yet pass
+  modifier keys to a leaf with pointer and wheel input.
