@@ -574,6 +574,19 @@ fn a_stale_position_is_answered_as_stale_and_the_bell_still_resumes() {
 }
 
 #[test]
+fn a_bell_heard_before_a_stale_answer_still_resumes() {
+    let (mut remote, mut board) = mounted();
+    remote.invoke_action(index_of(&remote, FORBIDDEN));
+    board.append();
+    let bell = CarrierOutput::Notice(board.notices.pop_front().expect("the board rang"));
+    remote.on_item(&chirograph::wire::encode(&bell).unwrap());
+    pump(&mut remote, &mut board);
+    assert_eq!(remote.form.status, "Stale · host at 2 · reopen the action");
+    assert_eq!(remote.revision(), Some(2));
+    assert!(!remote.in_flight());
+}
+
+#[test]
 fn reconnect_keeps_the_mount_and_resumes_the_missed_change_with_a_snapshot() {
     let (mut remote, mut board) = mounted();
     remote.invoke_action(index_of(&remote, APPEND));

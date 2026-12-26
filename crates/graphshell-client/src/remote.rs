@@ -530,7 +530,10 @@ impl RemoteSession {
     fn carry(&mut self, advance: Result<Advance, String>) {
         match advance {
             Ok(Advance::Send(item)) => self.outbox.push_back(item),
-            Ok(Advance::Done(outcome)) => self.finish(outcome),
+            Ok(Advance::Done(outcome)) => {
+                self.finish(outcome);
+                self.drain_bells();
+            },
             Ok(Advance::Noted) => self.drain_bells(),
             Err(error) => self.fail(error),
         }
@@ -633,9 +636,7 @@ impl RemoteSession {
                     },
                 }
             },
-            (Some(RemoteOp::Poll), Outcome::Changed(_) | Outcome::Descriptor(_)) => {
-                self.drain_bells()
-            },
+            (Some(RemoteOp::Poll), Outcome::Changed(_) | Outcome::Descriptor(_)) => {},
             (Some(RemoteOp::Resume), Outcome::Changed(changed)) => {
                 self.status = "open".to_string();
                 let after = self.revision().unwrap_or_default();
@@ -651,7 +652,6 @@ impl RemoteSession {
                         format!("already current at {after}")
                     };
                 }
-                self.drain_bells();
             },
             (op, outcome) => self.fail(format!("unexpected answer to {op:?}: {outcome:?}")),
         }
