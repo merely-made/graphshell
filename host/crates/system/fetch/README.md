@@ -101,6 +101,13 @@ script. `to_string()` gives a sentence for people. On a handle it is the text of
 | `Reload` | checked with the site first |
 | `Return` | used at any age, as Back and Forward should |
 
+Its `asker` says who wants the page. An `Asker` holds the origin and address of the page with
+the link, that page's referrer policy, and whether a person clicked. The site hears of it in
+`Referer` and the `Sec-Fetch-*` headers, and a link on another site leaves
+`SameSite=Strict` cookies at home. `Asker::default()` stands for a page that nobody linked
+to, such as one opened again at the start, and `Asker::person()` for an address a person
+typed.
+
 `Subresource` and `Favicon` name the page they are for. That page's site decides which part
 of the cache they use.
 

@@ -261,6 +261,7 @@ fn a_page_login_through_the_actor_is_carried_by_a_ranged_read() {
         url: server.url("/page").to_string(),
         identity: None,
         visit: crate::Visit::Open,
+        asker: crate::Asker::default(),
     }));
     wakes
         .recv_timeout(Duration::from_secs(10))

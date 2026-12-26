@@ -1,6 +1,5 @@
-use genet_host_api::PageContext;
-use netfetcher::{CacheMode, Credentials, Destination, Request, RequestMode};
-use url::Url;
+use genet_host_api::{Asker, PageContext};
+use netfetcher::{CacheMode, Destination, Request};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Visit {
@@ -20,13 +19,25 @@ impl Visit {
     }
 }
 
-pub(super) fn page_request(url: Url, visit: Visit) -> Request {
-    let mut request = Request::get(url).with_destination(Destination::Document);
-    request.mode = RequestMode::Navigate;
-    request.credentials = Credentials::Include;
-    request.cache = visit.cache();
-    request
+#[derive(Clone, Copy)]
+pub(super) struct PageAsk<'a> {
+    pub url: &'a str,
+    pub visit: Visit,
+    pub asker: &'a Asker,
 }
+
+impl PageAsk<'_> {
+    pub fn request(self) -> Option<Request> {
+        let request = self.asker.request(self.url, Destination::Document);
+        let mut request = Request::from_host(&request)?;
+        request.cache = self.visit.cache();
+        Some(request)
+    }
+}
+
+#[cfg(test)]
+#[path = "page_asker_tests.rs"]
+mod asker_tests;
 
 pub(super) fn image_request(url: &str, page: &str) -> Option<Request> {
     Request::from_host(&PageContext::visited(page).request(url, Destination::Image))

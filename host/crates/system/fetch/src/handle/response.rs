@@ -30,6 +30,7 @@ impl NetFetch {
         }
         .to_owned();
         let redirected = response.url_list.len() > 1;
+        let referrer = Some(response.shown_referrer());
         let mut bytes = Vec::new();
         self.drain_until(response, Some(limit), Some(deadline), |chunk| {
             bytes.extend_from_slice(chunk);
@@ -44,6 +45,7 @@ impl NetFetch {
             headers,
             response_type,
             redirected,
+            referrer,
         })
     }
 }

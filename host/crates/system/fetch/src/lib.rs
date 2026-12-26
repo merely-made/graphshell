@@ -207,6 +207,7 @@ pub enum FetchCommand {
         url: String,
         identity: Option<GeminiClientIdentity>,
         visit: Visit,
+        asker: Asker,
     },
     CancelPage { request: FetchRequestId },
     Subresource {
@@ -314,7 +315,9 @@ mod cookies;
 pub use cookies::*;
 
 mod visit;
+pub use genet_host_api::Asker;
 pub use visit::Visit;
+use visit::PageAsk;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod page_cache;
