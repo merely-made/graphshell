@@ -679,6 +679,40 @@ summary = "Keep selections private and share deliberate points across layouts wi
 amends = ["document-parts D5"]
 plans = ["document-parts"]
 
+[decisions."document-parts D13"]
+title = "Part or this use (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Target the part by default or one inclusion explicitly, independently of Map placement."
+amends = ["document-parts D11"]
+plans = ["document-parts"]
+
+[decisions."document-parts D14"]
+title = "Readable deposits (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Guests can use approved parts offline without the source reader; native edits still require it."
+draws_on = ["document-parts D2", "document-parts D7"]
+amends = ["document-parts D9"]
+plans = ["document-parts"]
+
+[decisions."document-parts D15"]
+title = "Live delivery, reviewed revisions (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Live delivery serves the approved revision until the contributor reviews and approves an update."
+amends = ["document-parts D4", "document-parts D8", "document-parts D9"]
+plans = ["document-parts"]
+
+[decisions."document-parts D16"]
+title = "Later guests (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Collection admission and each contributor's approval are both required for later access to earlier contributions."
+draws_on = ["mere:document-checkpoints D14"]
+amends = ["document-parts D5", "document-parts D8"]
+plans = ["document-parts"]
+
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md"

@@ -1,7 +1,8 @@
 # Document parts in Map and Co-op
 
-**Status (2026-12-24):** plan. D1–D12 ruled. The proposed contracts and
-acceptance tests below describe work to build.
+**Status (2026-12-26):** D1–D16 ruled. [Implementation handoff](#implementation-handoff)
+ready. The contracts and acceptance tests below are proposed work, not
+claims of shipped behavior.
 
 **What a person can do.** Expand a document where it sits in Map, open any
 part it exposes, and expand again. Select across documents. Link a passage to
@@ -13,9 +14,9 @@ application absent for a deposited selection.
 | Gesture | What changes | What others see |
 | --- | --- | --- |
 | Expand, select or rearrange | This view of the document | Nothing until a shared arrangement is applied |
-| Link, tag or annotate a part | An association to an exact target; the content can remain unkept | The association if made in a shared collection on a disclosed target |
+| Link, tag or annotate a part | Target the part by default or choose **This use** for one inclusion; the content can remain unkept | The association if made in a shared collection on a disclosed target |
 | Pull out of a bounded document, or choose Clip | A private clip with a return reference, grouped in a set for multiple selections | Nothing until contribution is confirmed |
-| Confirm a contribution | An admitted live view or a deposited selection | Only what the preview disclosed to that audience |
+| Confirm a contribution | An admitted live view or a deposited selection | The reviewed version for the approved audience. A later invitation alone reveals nothing from it. |
 | Point | A temporary indication on an already shared target | A pointer resolved in each recipient's layout; following is optional |
 
 ## Decisions
@@ -103,6 +104,35 @@ application absent for a deposited selection.
 
   Links: area The stack · amends document-parts D5 · plans document-parts P5 · summary Keep selections private and share deliberate points across layouts with optional following.
 
+Mark, 2026-12-26: “yeah, let's go with your recommendations on all four.”
+The accepted answers to questions 12–15 follow in order.
+
+- **D13. Part or this use (Mark, 2026-12-26).** “Offer both (Recommended). Target the underlying part by default, with “this use” for a particular inclusion in a document. Moving a Map card changes neither.”
+  Outcome: refines D11. A use belongs to the containing document. A view
+  can show the same use twice without creating another link target.
+
+  Links: area The stack · amends document-parts D11 · plans document-parts P2 · summary Target the part by default or one inclusion explicitly, independently of Map placement.
+
+- **D14. Readable deposits (Mark, 2026-12-26).** “A readable, addressable selection (Recommended). Include approved content, part IDs, order and links so guests can expand, point and annotate offline. Native editing still needs its reader.”
+  Outcome: refines D9. A deposit carries its own readable structure within
+  the approved selection. A pixels-only crop is itself addressable. It
+  does not grant the text or structure behind those pixels.
+
+  Links: area The stack · draws on document-parts D2, document-parts D7 · amends document-parts D9 · plans document-parts P4 · summary Guests can use approved parts offline without the source reader; native edits still require it.
+
+- **D15. Live delivery, reviewed revisions (Mark, 2026-12-26).** “Share the reviewed version until the contributor approves an update (Recommended). Live means served by the contributor. Show that a newer version is available.”
+  Outcome: refines D4, D8 and D9. Following a changing source privately
+  never refreshes a contribution. Review each replacement before serving it.
+
+  Links: area The stack · amends document-parts D4, document-parts D8, document-parts D9 · plans document-parts P4 · summary Live delivery serves the approved revision until the contributor reviews and approves an update.
+
+- **D16. Later guests (Mark, 2026-12-26).** “Contributor approval plus collection admission (Recommended). The owner invites the guest; the contributor approves access to their earlier material, individually or in a batch.”
+  Outcome: refines D5 and D8. Require both decisions for prior material
+  in either mode. A batch enumerates the approved contributions and
+  guests. It grants neither future revisions nor another person's work.
+
+  Links: area The stack · draws on mere:document-checkpoints D14 · amends document-parts D5, document-parts D8 · plans document-parts P4 · summary Collection admission and each contributor's approval are both required for later access to earlier contributions.
+
 ## Existing contracts that carry over
 
 - [Pane workspace W2–W5](2026-12-19_pane_workspace_plan.md#w2-sources-arrangements-and-independent-views)
@@ -127,7 +157,10 @@ application absent for a deposited selection.
   D74, D93–D97: use the session subgraph index for authored memberships. Keep
   and Insert are independent uses of one selection. Preserve current reader,
   Map selection and camera separately. A focus change never reveals a target
-  by itself.
+  by itself. D101 and D104 withhold visits until a guest view needs them,
+  then omit person and device. A clip or Point must not carry visit history.
+  D122–D123 put page-keeping controls in Memory and kept-page search in a
+  separate Omnibar lane. Keep these distinct from searching document parts.
 - The [hosting contract](../technical_architecture/2026-12-06_hosting_contract.md)
   governs admission, resources, notices, resume and mounts. A view grants
   neither source transfer nor execution. Personal device sync is distinct
@@ -136,11 +169,11 @@ application absent for a deposited selection.
 ## Proposed contract
 
 A **part** is something a reader can identify within a particular edition.
-A **selection** can name several parts, part of one, or a range cutting
-across them. An **appearance** is where a view shows the subject. A **clip**
-is retained material with its own identity and source association. A **set**
-collects selected parts or clips. A document can itself occur as a part of
-another document.
+A **use** is one inclusion of that part in a document. An **appearance**
+is where a view shows the subject. A **selection** can name several parts,
+part of one, or a range cutting across them. A **clip** is retained material
+with its own identity and source association. A **set** collects selected
+parts or clips. A document can itself occur as a part of another document.
 
 | Record | Required meaning |
 | --- | --- |
@@ -148,9 +181,10 @@ another document.
 | Part | Edition, owner-issued local key, native kind, common roles and their evidence, available readings, optional label and native identity across revisions. Key uniqueness is within that edition and profile. |
 | Relationship | Typed endpoints, direction, origin and evidence. Containment carries sibling order. Inclusion names the source and its occurrence. References, provenance, layout, observation and user assertions remain distinct. |
 | Selector | Versioned scheme, representation and units, ordered spans or regions, contextual evidence and coverage. Preserve native selectors through round trips. |
-| Target | Whole resource, part, or composite selection. A saved reference records the binding rule and last exact resolution. A quote names fixed evidence even when that evidence is unavailable. |
+| Use | Containing edition, reader-issued inclusion key or path of inclusion edges, and included part. Nested uses distinguish the full path in the document, independently of the view. |
+| Target | Whole resource, part (default), specific use, or composite selection. Bind each member separately. A saved reference records the binding rule and last exact resolution. A quote names fixed evidence even when that evidence is unavailable. |
 | Set | Set ID, member references to clips or parts within clips, and optional authored order. Preserve source order separately. Moving or ungrouping a member does not change its capture. |
-| Appearance | View, occurrence path and target; arrangement, visibility, expansion and any pin. Two placements can cite one part. Device coordinates and temporary hit keys never identify the subject. |
+| Appearance | View, placement key and target; arrangement, visibility, expansion and any pin. Two placements can cite one part. Device coordinates and temporary hit keys never identify the subject. |
 
 A reader advertises which readings, selectors and actions it can supply.
 The host asks for roots, children or relations under a specified edition,
@@ -177,10 +211,13 @@ the structure reading. A partial search says which readings were available.
 
 **Host binding.** Use the existing selection source and target kind/ID to
 resolve a whole resource, part or range through the admitted provider.
-Keep rich descriptors with that owner. Keep a separate occurrence key for
-painting and picking. Resolve action offers anew at dispatch against the
-source, edition, destination and binding generation. Persist neither an
-array index into an offer nor a live document handle. A new reader must
+Keep rich descriptors with that owner. Keep a separate appearance key for
+painting and picking. Never infer a document inclusion from a Map path.
+If a use cannot be identified, explain why **This use** is unavailable.
+An unresolved saved use stays unresolved rather than widening to the part.
+Resolve action offers anew at dispatch against the source, edition,
+destination and binding generation. Persist neither an array index into
+an offer nor a live document handle. A new reader must
 be able to add a native selector and mapped roles without adding format
 branches to Cartography, Roster or the Co-op carrier.
 
@@ -259,6 +296,10 @@ not recurse automatically.
   A link, tag or annotation on an unkept part stores its exact target
   without copying its contents. Show **Reference only** when the material
   has not been kept. Keep document order separate from Map positions.
+- For a reused part, show **Part** and **This use** at association time
+  and name the scope in Inspect. Resolve the same target for links, tags,
+  annotations, return references and Point. A pointing event can name
+  a use only when that inclusion is disclosed.
 
 **Done when:** show one document bounded and mixed simultaneously. Switch
 between an emblem, favicon, snapshot node and two levels of context cards.
@@ -272,6 +313,13 @@ reopen. Verify selection and hit targets after zoom, reflow, duplicate
 appearances, undo, keyboard navigation and restart. Expansion alone makes
 zero content writes. A stale menu or retired occurrence cannot act on its
 replacement.
+
+Include the same figure twice and draw the second use in two views. A
+part annotation appears at both uses. A **This use** annotation on the
+second appears at both of its placements and never at the first use.
+Move, fold, reflow and reopen. Remove the second inclusion in a new
+edition: the fixed record still names it and a following reference cannot
+silently attach to the first.
 
 ### P3. Clip, cite and return to the source
 
@@ -317,6 +365,7 @@ failed, retry the association against the intended graph only. A successful
 reference alone is not a successful pull-out. Undo placement, unlink,
 withdraw a contribution and delete retained material are distinct actions.
 
+Preserve any **This use** qualifier in the clip's private return target.
 Make fixed and following bindings visible. Use a native identity only with
 its owner's continuity guarantee. If the reader has only text, a path or a
 position, present match evidence for review. Keep the prior target when
@@ -347,20 +396,24 @@ rather than applying it to the containing document.
   expiry and revocation. Distinguish reading, pointing, contributing,
   annotating, arranging, editing, retaining and exporting. Access to the
   collection never implies access to a contributor's private document.
+  Preserve joined-machine invitation checks. Distinguish the machine
+  signing an invitation, the person admitted and the contributor who
+  approves disclosure, even if one person fills several roles.
 - Identify each contribution by collection, contributor, contribution ID,
-  disclosed target and edition, permitted readings, credit, availability
-  and terms. Map a private source to a disclosed ID. Check labels, thumbnails,
-  links, surrounding text, embedded resources, local paths and locator data
-  for unintended disclosure. Redact hidden endpoints and counts. Refuse
-  dependencies outside the approved set. Preview what others can see.
+  reviewed revision, disclosed target and edition, permitted readings,
+  credit, availability and terms. Map a private source to a disclosed ID.
+  Check labels, thumbnails, links, surrounding text, embedded resources,
+  local paths and locator data for unintended disclosure. Redact hidden
+  endpoints and counts. Refuse dependencies outside the approved set.
+  Preview what others can see.
   A point, link or annotation cannot extend the disclosed set. To reach
   a private endpoint, contribute that part separately.
 - Route commands to the session owner with participant, request ID,
   collection, observed epoch and revision, target edition and operation.
   Revalidate the grant and target before applying the edit. Attribute each
-  accepted change. A retry returns the prior outcome; a competing change
-  gets a visible conflict and refresh. Source edits require a separate
-  offer from the source owner. Derive the actor from the admitted session,
+  accepted change. An authorized retry returns the prior outcome. Show
+  conflicts and refresh. Source edits require a separate offer from the
+  source owner. Derive the actor from the admitted session,
   never from a name in the command.
 - Publish reading changes through notices and resume. Serve large permitted
   resources in bounded chunks, checking access again on each request.
@@ -368,21 +421,47 @@ rather than applying it to the containing document.
   Withdrawal can end future access; it cannot recall an exported copy.
 
 **Contribution transaction.** A drop on the shared destination first
-completes local retention. Preview the actual selection or set members,
-approved dependencies, credit, audience, live or deposited mode, retention
-and export terms. Bind confirmation to that inventory, audience and graph
-revision. Recheck at commit. A changed audience, stale revision or changed
-material requires a fresh preview. Cancellation creates zero shared
-records, bytes or notices. A refused contribution leaves the local clip
-usable. Do not include excluded set members in the shared membership list.
+completes local retention. Build the outward record from approved fields,
+not by dropping payloads from a private record. Preview the actual selection
+or set members, dependencies, metadata, credit, audience, delivery mode,
+retention and export terms. Bind confirmation to that inventory, contribution
+revision, audience, terms and graph revision. Recheck at commit. A changed
+audience, stale revision or changed material requires a fresh preview.
+Cancellation creates zero shared records, bytes or notices. A refusal
+leaves the local clip usable. Omit excluded members from shared set lists.
 
 | Choice | What the collection gets | When the contributor is offline |
 | --- | --- | --- |
-| Live view | A scoped reference and the right to request the disclosed reading. Cache only as permitted. | Keep the discussion. Identify the material as unavailable or show a permitted cached observation with its age. |
-| Deposited copy | A verified package of approved parts and dependencies with attribution. Acknowledge deposit only after durable acceptance. | Reopen the selection from collection custody without the contributor, original application or a request to the source. |
+| Live view | A scoped reference to the reviewed revision served by the contributor. Cache only as permitted. | Keep the discussion. Identify the material as unavailable or show a permitted cached observation with its age. |
+| Deposited copy | A verified, independently readable selection with attribution. Acknowledge deposit only after durable acceptance. | Reopen the selection from collection custody without the contributor, original application or a request to the source. |
 
-Changing a live view to a deposit is another disclosure. A guest's right
-to export remains separate. A later source edit cannot change a deposit.
+**Readable deposit (D14).** Carry a versioned reading with scoped part and
+use IDs, approved content and dependencies, roles, units, order, internal
+links, credit and terms. Rebase selectors and order onto the disclosed
+material. Every internal endpoint must resolve inside it. A guest must
+be able to expand, read, resolve a Point and anchor an annotation without
+the native reader. Verify this before acknowledging the deposit. For a
+pixels-only crop, use the cropped image's own coordinates. A thumbnail or
+opaque reference cannot stand in for the selected content. Native editing
+requires the source reader and a separate grant.
+
+**Live updates (D15).** Bind each request, chunk, cache entry and notice
+to the admitted contribution revision. When a newer reading is available,
+show **Newer version available** without sending its contents, title,
+selectors or change description. Continue serving the reviewed version
+or report it unavailable. Replacement requires a fresh contributor preview
+and confirmation. Keep prior quotes and annotations bound to their original
+targets. Changing to a deposit is another disclosure. A guest's right to
+export remains separate. A later source edit cannot change a deposit.
+
+**Audience (D16).** Evaluate access per person and action. Require current
+collection admission **and** contributor approval for that person, collection,
+contribution and reviewed revision, subject to its terms. Store the approval
+separately from the invitation. A batch lists exact grants. Filter before
+computing guest search results, counts, links, thumbnails, discussions,
+notices or Point recipients. Recheck on resume, retry and resource reads.
+A prior success must not return a now-forbidden result. Losing access stops
+future delivery, not possession of a copy already exported.
 
 **Done when:** an owner and two independently invited participants contribute
 from different formats. One participant has no access to the other's original.
@@ -392,19 +471,60 @@ one guest. Inspect the actual disclosed inventory and received resources:
 a planted private sibling, control value and private backing must be absent.
 Cancel before confirmation and verify the private clip is still present.
 Change the audience mid-preview and verify zero publication.
-Check the expected outcome when a contributor leaves for each supported
-contribution mode.
+Also pass the [metadata disclosure test](#metadata-disclosure-test) and
+these checks:
+
+- Stop the source and native reader. Reopen a deposit from collection
+  custody. With a permitted local copy, disconnect the guest as well:
+  expand, read in order, follow an internal link, resolve a point locally
+  and anchor an attributed annotation. Recheck authority before submitting
+  it on reconnect. A disconnected Point never becomes queued presence.
+- Edit a live source from A to B. Before approval, peers receive only the
+  availability indication and can still request A. Take A offline: apply
+  its cache terms or show unavailable. Cancel an update, then approve B
+  and verify a late A reply cannot replace B or retarget a quote.
+- Admit a later guest after two contributors have shared material. Check
+  both modes. Admission alone reveals nothing from those contributions.
+  Grant one contributor's named items in a batch and withhold the other's.
+  Grant one more individually. Revoke admission while approvals remain;
+  retry a read and resume after a stale reply. Verify the other guests'
+  access is unchanged.
+
+#### Metadata disclosure test
+
+Add `selected_parts_do_not_disclose_sibling_metadata` beside the dependency
+test in `inker/crates/gather/tests/portable_clip.rs`. Exercise the same
+fixture through Turnstone export and both invited delivery modes.
+
+1. Keep passages A and B from one edition in **one clip**. Approve A, its
+   required asset, an internal link and explicit credit. Give B and the
+   private backing unique markers. Put distinct private markers in the
+   clip label, anchor/context (including the suffix of A), tags,
+   `source_evidence`, source path and IDs, a crossing link and a thumbnail.
+2. Compare the confirmed preview with the serialized and decoded package,
+   admitted graph records, resources actually served, guest search and
+   Point results, resumed view, permitted cache and reopened deposit. Assert
+   the exact approved fields, endpoints, counts and order. Read A, resolve
+   its asset and link, and verify the approved attribution. Expose neither
+   a marker nor the existence of B. Inspect decoded images as well as text.
+   Repeat for a pixels-only crop with hidden text and private geometry.
+3. **Broken control:** keep payload bytes and selected part IDs identical.
+   Restore one private metadata field at a time to an otherwise valid
+   outward record. The disclosure check must fail for each field even
+   though the dependency test still passes. Removing all credit must
+   also fail. Check the original private record remains intact.
 
 ### P5. Work together without forcing a common view
 
 Share links, annotations, tags, groups and explicitly applied arrangements
 on the collection. Keep individual expansion, navigation and camera local.
 Only Point broadcasts attention. Send the participant, scoped target,
-edition, optional range, spatial region or interval, and expiry. Use
-document coordinates or time units rather than screen coordinates. Do not
-send a live selection stream or persist points as graph edits. Resolve the
-point in another layout, mark a collapsed ancestor when needed, and offer
-Reveal or Follow. Follow tracks the person's deliberate points, not their
+reviewed revision, edition, optional disclosed use, range, spatial region
+or interval, and expiry. Use document coordinates or time units rather
+than screen coordinates. Do not send a live selection stream or persist
+points as graph edits. Resolve the point in another layout, mark a
+collapsed ancestor when needed, and offer Reveal or Follow.
+Follow tracks the person's deliberate points, not their
 private navigation. A person who stops following keeps control of their
 view. Expire presence on disconnect. Never broadcast private selections or
 excerpts to fill gaps in another participant's access.
@@ -443,17 +563,76 @@ must survive the full trip from source to Map, clip, contribution, guest
 annotation and return to the exact source. Record native, browser, same-host
 and physical-peer evidence separately.
 
+## Implementation handoff
+
+**Assignment.** Implement [D1–D16](#decisions) across P1–P6. “i want the
+capability to be general to documents, not just web pages.” Carry a selection
+from a real reader through both Map presentations, clipping, contribution
+and a guest's annotation back to the exact source. The [findings](#findings)
+describe the starting code, not an implementation of these contracts.
+
+**Boundaries to preserve.** “the pulling out is the clipping” (D3);
+“a compound clip is a set” (D6). “Target the underlying part by default”
+(D13). “Ordinary selections stay private” (D12). “Live means served by the
+contributor” (D15). “Native editing still needs its reader” (D14). “The
+owner invites the guest; the contributor approves access to their earlier
+material, individually or in a batch” (D16).
+
+| Owner and entry points | Work and acceptance |
+| --- | --- |
+| Graphshell contract root: [Chirograph](../../../crates/chirograph/src/selections.rs) selections and command contracts | P1–P2: bind edition, part, use and range independently of appearance. Resolve, page, cancel and revalidate at dispatch. Exercise a non-browser host. |
+| Inker and owning readers, Genet's LayoutDom, Fleece and Buckram, Turnstone's supplied and observed readings | P1: cover all six reader families and every registered capability. Preserve native selectors and role evidence. Prove expansion of supplied data is inert. |
+| Graphshell host: [Incipit offers](../../../host/crates/incipit/src/application.rs#L46), [Cartography](../../../host/crates/canvas/cartography/src/canvas.rs), folds, Roster and arrangements; Turnstone Read and Map | P2–P3: support bounded and mixed views, accessible actions, crossing links and both target scopes. Verify repeated inclusions, duplicate placements and stale offers. |
+| Inker Gather, Eidetic clip profile, Mere source associations and Turnstone retained clips | P3–P4: capture all three ways, preserve original pixels, partition by edition and index both ways. Replace the fixed export root for selections. Pass the [metadata test](#metadata-disclosure-test) through to the guest. |
+| Graphshell [Co-op](../../../host/crates/graphshell/graphshell-host/src/coop/mod.rs) and [remote client](../../../crates/graphshell-client/src/remote.rs), Turnstone invited view | P4–P5: extend participant grants, contribution review, scoped readings, notices, resume and Point. Test two contributors, a later guest, independent revocations, offline deposit use and reviewed live updates. |
+| Integrating hosts | P6: run the whole trip, including unavailable providers and negative controls. Check existing Map budgets at 10,000 and 100,000 parts. Report native, browser, same-host and physical-peer results separately. |
+
+**Verification.** Extend the existing suites. These commands select the
+current regression tests; passing them alone does not cover the proposed
+behavior. Run the relevant reader and Turnstone integration suites too.
+
+```text
+# Inker root
+cargo test -p mere-gather --features portable-clip --test portable_clip
+# Graphshell root
+cargo test --manifest-path host/Cargo.toml -p graphshell-host --features coop --lib coop::
+cargo test -p graphshell-client --features pump --lib remote::
+```
+
+**Return when** each P1–P6 done-condition has evidence. Identify the
+revisions tested, held pins or approved changes, passing checks, broken
+controls that failed as expected and screenshots of visible changes.
+Distinguish unverified paths. Check current work and resolved dependencies
+before editing. Preserve concurrent changes. Each lane has the same
+three-task cap including background jobs.
+
+**Open questions:** none of the four design forks remain. If a reader,
+custody rule or carrier cannot meet a requirement, bring the specific
+conflict and alternatives back to Mark before changing the behavior.
+A missing producer, a flattened preview or a same-host run cannot stand
+in for a required capability or physical-peer check.
+
 ## Findings
 
-Source inspection, 2026-12-24:
+Source review, 2026-12-26. Graphshell `17a439675` is 42 commits past the
+original plan (`75be2d6a1`). Compared Turnstone `58b86b71`, Inker `a758360`,
+Genet `cf039572038`, Eidetic `e9ecb37` and Mere `4a0c661b2`. Turnstone's
+local resolution used Mere `ed1c6a28f`; the intervening changes were
+documentation. These are review points, not pins or runtime results.
 
 - [Chirograph selection](../../../crates/chirograph/src/selections.rs#L4)
-  has a source and targets with kind and ID. [Canvas](../../../host/crates/canvas/cartography/src/canvas.rs#L344)
+  has a source and targets with kind and ID. [Canvas](../../../host/crates/canvas/cartography/src/canvas.rs#L345)
   tracks selected node keys. [FoldProjection](../../../host/crates/canvas/cartography/src/canvas/fold_projection.rs#L70)
   already counts internal and crossing relations for existing nodes. The
   missing link is a resolvable part target in those interactions.
-- [Co-op](../../../host/crates/graphshell/graphshell-host/src/coop/mod.rs#L189)
-  permits one active guest per graph. Its [edit contract](../../../host/crates/graphshell/graphshell-host/src/coop/mod.rs#L456)
+- **Changed:** a listed machine can issue or accept invitations. The
+  [joined-machine test](../../../host/ports/mere-resident/src/resident_mere/tests/joined_invitations/asked.rs#L123)
+  checks consent per invitation, not per command. Preserve that distinction
+  when adding contributor approval. The [remote client test](../../../crates/graphshell-client/src/remote/tests.rs#L577)
+  covers a notice arriving before a stale answer. Extend that case to
+  recheck access on resume.
+- **Still missing:** multi-guest contributions. [Co-op](../../../host/crates/graphshell/graphshell-host/src/coop/mod.rs#L189)
+  permits one active guest per graph. Its [edit contract](../../../host/crates/graphshell/graphshell-host/src/coop/mod.rs#L464)
   knows Add and Rename. Add refuses at 256 nodes. This is an edit limit,
   not a limit on reading a document. `turnstone/src/graph_coop/worker.rs`
   builds the guest's records and address cards in `guest_reading`.
@@ -472,8 +651,18 @@ Source inspection, 2026-12-24:
   assume arbitrary native payloads round-trip. Gather's
   `inker/crates/gather/src/clip/visual.rs` bounds the crop at 1,024 pixels on a
   side. A thumbnail alone cannot pass an original-resolution test.
+- **Disclosure coverage gap:** `turnstone/src/retained_clip/export.rs`
+  requests `body` and serializes the package. Gather's `export_selected_clip`
+  filters parts and payloads but carries forward clip-level anchors, tags
+  and source evidence. In `inker/crates/gather/tests/portable_clip.rs`,
+  `selected_dependency_closure_is_bounded_and_does_not_traverse_backing`
+  uses empty anchors and tags and null evidence. Its payload assertions
+  cannot establish metadata isolation. This is not an observed guest leak.
 
 ## Progress
 
 - 2026-12-24: recorded the scope, eleven design answers, owner boundaries
-  and proposed tests. Implementation is open.
+  and proposed tests.
+- 2026-12-26: reviewed changes, recorded D13–D16 and added the implementation
+  handoff and metadata disclosure test specification. Implementation and
+  runtime acceptance remain open.
