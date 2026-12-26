@@ -11,6 +11,8 @@ use mere_overmap::owner_window::Focus;
 use pandect::SessionId;
 use personae::{Ed25519Keypair, IdentityProvider, ProfileId};
 
+mod asked;
+
 struct Computer {
     folder: tempfile::TempDir,
     custody: Arc<dyn ResidentCustody>,
@@ -223,13 +225,13 @@ fn ask(
 }
 
 async fn coop_door(
-    owner: &Person,
+    persona: u128,
     computer: &Computer,
     folder: tempfile::TempDir,
 ) -> (Fixture, ResidentEndpointSession) {
     let handlers = HandlerRegistry::default();
     let at = (folder, computer.owner());
-    let fixture = fixture_owned(owner.id(), "scratch", None, None, handlers, None, at).await;
+    let fixture = fixture_owned(persona, "scratch", None, None, handlers, None, at).await;
     let open = |catalog: &mut ResidentEndpointCatalog| {
         catalog.open("coop/scratch", &context("graphshell"))
     };
@@ -268,7 +270,7 @@ async fn a_joined_machine_of_a_persona_with_words_invites_to_coop() {
 
 async fn coop_between(alice: Person, bob: Person) {
     let folder = tempfile::tempdir().unwrap();
-    let (fixture, mut door) = coop_door(&alice, &alice.joined, folder).await;
+    let (fixture, mut door) = coop_door(alice.id(), &alice.joined, folder).await;
     let shared = marsh_wren(&fixture).await.graph.unwrap();
     let mut revision = 0;
     let invite = || control::Request::Invite {
@@ -289,7 +291,7 @@ async fn coop_between(alice: Person, bob: Person) {
     drop(door);
     let Fixture { _root: folder, reservoir, catalog, grants, routes, retained_host, .. } = fixture;
     drop((reservoir, catalog, grants, routes, retained_host));
-    let (_fixture, mut door) = coop_door(&alice, &alice.joined, folder).await;
+    let (_fixture, mut door) = coop_door(alice.id(), &alice.joined, folder).await;
     let mut revision = 0;
     let read = ask(&mut door, &mut revision, control::Request::Read { graph: shared }).unwrap();
     assert_eq!(read.invitation, reply.invitation);
@@ -308,7 +310,7 @@ async fn coop_between(alice: Person, bob: Person) {
 async fn a_removed_guest_machine_stops_using_a_coop_invitation() {
     let (alice, bob) = (Person::new(0x75), Person::new(0x76));
     let folder = tempfile::tempdir().unwrap();
-    let (fixture, mut door) = coop_door(&alice, &alice.main, folder).await;
+    let (fixture, mut door) = coop_door(alice.id(), &alice.main, folder).await;
     let shared = marsh_wren(&fixture).await.graph.unwrap();
     let guest = coop_contact(&bob.joined);
     let invite = control::Request::Invite { graph: shared, guest, write: false };
