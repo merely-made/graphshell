@@ -187,7 +187,30 @@ impl RetainedSealing {
 mod tests {
     use super::*;
     use crate::sync::personal_sync_host::domain_media::WireCustody;
-    use crate::test_custody::{in_memory, start_wallet};
+    use crate::test_custody::{in_memory, in_memory_holding, seat_under, start_wallet};
+    use castellan::custody::ProfileMaster;
+    use personae::Ed25519Keypair;
+
+    #[test]
+    fn a_joined_machine_opens_what_travels_for_a_persona_with_words() {
+        const SEED: [u8; 32] = [0x5f; 32];
+        let dir = tempfile::tempdir().unwrap();
+        let persona = start_wallet(dir.path(), SEED, "desk").unwrap();
+        let (named, root) = (Ed25519Keypair::from_seed(SEED), Ed25519Keypair::from_seed([0x60; 32]));
+        let joined = ProfileMaster::Elsewhere(named.public_key());
+        let main = seat_under(dir.path(), &named, root).unwrap();
+        let [desk, laptop] = [main, joined].map(|master| {
+            let custody = in_memory_holding("person", "Person", master);
+            ReservoirCustody::new(custody, dir.path().into(), persona)
+        });
+        let wire = |custody: &ReservoirCustody| {
+            WireCustody((custody.for_wire)("notes/replication/v1".into()).sealer)
+        };
+        for (from, to) in [(&desk, &laptop), (&laptop, &desk)] {
+            let sent = wire(from).seal("operation", b"edit").unwrap();
+            assert_eq!(wire(to).unseal("operation", &sent).unwrap(), b"edit");
+        }
+    }
 
     #[test]
     fn what_travels_opens_under_another_profile_name() {

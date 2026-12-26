@@ -108,8 +108,11 @@ impl CustodialRetained {
     ) -> eidetic::Result<PayloadResult> {
         self.writable().map_err(eidetic::Error::new)?;
         let master = self.bound_master.unwrap_or_else(|| self.host.master_public_key().to_bytes());
+        // Every machine of a person names this key alike. The main key differs between them once
+        // the persona has recovery words, and a recovery replaces it.
+        let person = self.host.persona_public_key().to_bytes();
         let scope = if travels {
-            serde_json::to_vec(&(&self.lane, &master))
+            serde_json::to_vec(&(&self.lane, &person))
         } else {
             serde_json::to_vec(&(&self.lane, &self.profile.0, &master))
         }

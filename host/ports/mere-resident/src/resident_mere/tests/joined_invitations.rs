@@ -2,7 +2,7 @@
 use super::*;
 use crate::remote_search::{self, RemoteSearch};
 use crate::resident_mere_coop_identity::ResidentParty;
-use crate::test_custody::{enroll_second, list_without, start_wallet};
+use crate::test_custody::{enroll_second, list_without, seat_under, start_wallet};
 use castellan::custody::{IdentityVault, InMemoryStorage, Profile};
 use dramatis_resident::custody_host::ResidentCustody;
 use graphshell_host::coop::{self, control, network};
@@ -18,7 +18,9 @@ struct Computer {
 
 /// One person: a computer with the main key, and one that joined.
 struct Person {
+    /// Signs their list of machines.
     key: Ed25519Keypair,
+    persona: PersonaId,
     main: Computer,
     joined: Computer,
 }
@@ -50,28 +52,41 @@ impl Computer {
 
 impl Person {
     fn new(seed: u8) -> Self {
-        let key = Ed25519Keypair::from_seed([seed; 32]);
+        Self::signing_with(seed, None)
+    }
+    /// Someone whose persona has recovery words, so another key signs for it.
+    fn with_words(seed: u8) -> Self {
+        Self::signing_with(seed, Some([seed ^ 0xff; 32]))
+    }
+    fn signing_with(seed: u8, root: Option<[u8; 32]>) -> Self {
+        let named = Ed25519Keypair::from_seed([seed; 32]);
+        let key = Ed25519Keypair::from_seed(root.unwrap_or([seed; 32]));
         let id = || ProfileId("joined-fixture".into());
-        let holding = || Profile::new(id(), "Fixture", Ed25519Keypair::from_seed([seed; 32]));
         let start = || {
             let folder = tempfile::tempdir().unwrap();
             start_wallet(folder.path(), [seed; 32], "fixture").unwrap();
-            computer(folder, holding())
+            let mut holding = Profile::new(id(), "Fixture", Ed25519Keypair::from_seed([seed; 32]));
+            if let Some(root) = root {
+                let root = Ed25519Keypair::from_seed(root);
+                holding.master = seat_under(folder.path(), &named, root).unwrap();
+            }
+            computer(folder, holding)
         };
         let (main, enrolling) = (start(), start());
         let both = [&main, &enrolling].map(|computer| (&computer.custody, computer.wallet()));
         enroll_second(&key, both, [0x5a; 32]).unwrap();
-        let only_named = Profile::elsewhere(id(), "Fixture", key.public_key());
+        let only_named = Profile::elsewhere(id(), "Fixture", named.public_key());
         let joined = computer(enrolling.folder, only_named);
         assert!(joined.custody.sign_delegation("any", b"any", b"any").is_err());
         assert!(joined.custody.derive_keypair(b"any").is_err());
-        Self { key, main, joined }
+        let persona = PersonaId::for_master(&named.public_key().to_bytes());
+        Self { key, persona, main, joined }
     }
     fn root(&self) -> [u8; 32] {
         self.key.public_key().to_bytes()
     }
     fn id(&self) -> u128 {
-        PersonaId::for_master(&self.root()).as_uuid().as_u128()
+        self.persona.as_uuid().as_u128()
     }
     /// A newer list of their machines, without the one that joined.
     fn list_without_joined(&self) -> String {
@@ -118,7 +133,15 @@ fn read_contact(party: &ResidentParty) -> Vec<u8> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn remote_search_takes_joined_machines_and_refuses_removed_ones() {
-    let (alice, bob) = (Person::new(0x71), Person::new(0x72));
+    search_between(Person::new(0x71), Person::with_words(0x72)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_joined_machine_of_a_persona_with_words_invites_to_remote_search() {
+    search_between(Person::with_words(0x77), Person::new(0x78)).await;
+}
+
+async fn search_between(alice: Person, bob: Person) {
     let from_joined = fixture(alice.id(), "scratch").await;
     let from_main = fixture(alice.id(), "scratch").await;
     let reading = fixture(bob.id(), "scratch").await;
@@ -235,7 +258,15 @@ async fn visit<T: Send + 'static>(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn coop_takes_joined_machines_and_stops_for_removed_ones() {
-    let (alice, bob) = (Person::new(0x73), Person::new(0x74));
+    coop_between(Person::new(0x73), Person::with_words(0x74)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_joined_machine_of_a_persona_with_words_invites_to_coop() {
+    coop_between(Person::with_words(0x79), Person::new(0x7a)).await;
+}
+
+async fn coop_between(alice: Person, bob: Person) {
     let folder = tempfile::tempdir().unwrap();
     let (fixture, mut door) = coop_door(&alice, &alice.joined, folder).await;
     let shared = marsh_wren(&fixture).await.graph.unwrap();

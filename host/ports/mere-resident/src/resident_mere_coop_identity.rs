@@ -3,6 +3,7 @@ use dramatis_resident::custody_host::ResidentCustody;
 use graphshell_host::coop;
 use graphshell_host::invitation::signing_label;
 use insigne::DerivedKeyAttestation;
+use insigne::document::persona::PersonaDocument;
 use insigne::delegation::{
     CapabilityScope, DelegationCertificate, DelegationRevocation, SignedDelegationCertificate,
     SignedDelegationRevocation, delegation_signing_salt,
@@ -19,6 +20,8 @@ pub(crate) struct OwnerIdentity {
     permitted: CapabilityScope,
     allow_edit: bool,
     master: Ed25519PublicKey,
+    /// The key that signs this person's list of machines, which invitations are made out from.
+    root: Ed25519PublicKey,
     epoch: Option<CustodyEpoch>,
     /// Whether the machine may sign with its own key, which its documents then name.
     machine_signs: bool,
@@ -59,8 +62,10 @@ impl OwnerIdentity {
         terms: coop::InvitationTerms,
         allow_edit: bool,
     ) -> Result<Self, String> {
-        let permitted = terms.scope(custody.master_public_key().to_bytes(), scope_id);
+        let root = listed_root(custody.as_ref(), &wallet)?;
+        let permitted = terms.scope(root.to_bytes(), scope_id);
         let mut identity = Self::permitting(custody, wallet, terms.label, permitted, allow_edit)?;
+        identity.root = root;
         identity.machine_signs = true;
         Ok(identity)
     }
@@ -83,6 +88,7 @@ impl OwnerIdentity {
             permitted,
             allow_edit,
             master,
+            root: master,
             epoch,
             machine_signs: false,
         };
@@ -201,6 +207,18 @@ impl OwnerIdentity {
     }
 }
 
+/// The key the newest list in custody is signed with. A joined machine's custody names the
+/// persona's key as its main key, and a persona with recovery words signs with another.
+fn listed_root(custody: &dyn ResidentCustody, wallet: &std::path::Path) -> Result<Ed25519PublicKey, String> {
+    let persona = personae::PersonaId::for_master(&custody.persona_public_key().to_bytes());
+    let held = custody.documents(wallet, Some(persona)).map_err(|refusal| refusal.to_string())?;
+    let Some(list) = held.persona else {
+        return Ok(custody.master_public_key());
+    };
+    let list = PersonaDocument::parse_signed(&list).map_err(|error| error.to_string())?;
+    Ed25519PublicKey::from_bytes(list.document().signing_key()).map_err(|error| error.to_string())
+}
+
 pub(crate) fn wallet_root(
     custody: &dyn ResidentCustody,
     data_root: &std::path::Path,
@@ -264,7 +282,7 @@ impl coop::InvitationParty for ResidentParty {
 
 impl IdentityProvider for OwnerIdentity {
     fn master_public_key(&self) -> Ed25519PublicKey {
-        self.master
+        self.root
     }
 
     fn derive_keypair(&self, _salt: &[u8]) -> Result<Ed25519Keypair, IdentityError> {
@@ -298,7 +316,8 @@ impl coop::Signer for OwnerIdentity {
         let salt = delegation_signing_salt(&self.permitted);
         match self.custody.attest(KeySource::Persona, None, &salt) {
             Ok(_) => Ok(self.master.to_bytes()),
-            Err(_) if self.machine_signs => self.machine_key(),
+            // Only for want of a main key: a person's no to using it stays a no.
+            Err(refusal) if self.machine_signs && refusal.is_no_main_key() => self.machine_key(),
             Err(refusal) => Err(format!("invitation signing key: {refusal:?}")),
         }
     }

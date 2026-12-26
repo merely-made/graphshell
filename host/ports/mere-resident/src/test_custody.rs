@@ -3,13 +3,16 @@ use std::path::Path;
 use std::sync::Arc;
 
 use castellan::authority::PersonaeHost;
-use castellan::custody::{IdentityVault, InMemoryStorage, Profile, os_kek, wallet};
+use castellan::custody::{IdentityVault, InMemoryStorage, Profile, ProfileMaster, os_kek, wallet};
 use dramatis::view::VaultProtectionView;
 use dramatis_resident::custody_host::ResidentCustody;
 use insigne::document::persona::PersonaDocument;
+use insigne::document::root::RootRecord;
 use personae::carry::PersonaChainRoot;
 use personae::{Ed25519Keypair, PersonaId, ProfileId};
-use sporran::wallet_store::{load_persona_wallet, save_persona_wallet};
+use sporran::wallet_store::{
+    load_persona_wallet, root_record_path, save_document, save_persona_wallet,
+};
 
 use crate::sync::listed_device::ListedDevice;
 
@@ -25,13 +28,27 @@ pub fn start_wallet(root: &Path, seed: [u8; 32], device: &str) -> Result<Persona
     Ok(persona)
 }
 
+/// Puts a persona that has recovery words under `root` in this wallet, and gives what its vault holds.
+pub fn seat_under(wallet: &Path, persona: &Ed25519Keypair, root: Ed25519Keypair) -> Result<ProfileMaster, String> {
+    let named = persona.public_key();
+    let record = RootRecord::new(named.to_bytes(), root.public_key().to_bytes()).map_err(told)?;
+    let signed = record
+        .sign("2026-01-01T00:00:00Z", |hash| Ok::<_, Infallible>(persona.sign(hash).to_bytes()))
+        .map_err(told)?;
+    let path = root_record_path(wallet, PersonaId::for_master(&named.to_bytes()));
+    save_document(&path, &serde_json::Value::Object(signed).to_string()).map_err(told)?;
+    Ok(ProfileMaster::Under { root, persona: named })
+}
+
 #[must_use]
 pub fn in_memory(profile: &str, name: &str, seed: [u8; 32]) -> Arc<dyn ResidentCustody> {
-    let profile = Profile::new(
-        ProfileId(profile.into()),
-        name,
-        Ed25519Keypair::from_seed(seed),
-    );
+    in_memory_holding(profile, name, Ed25519Keypair::from_seed(seed).into())
+}
+
+#[must_use]
+pub fn in_memory_holding(profile: &str, name: &str, master: ProfileMaster) -> Arc<dyn ResidentCustody> {
+    let mut profile = Profile::elsewhere(ProfileId(profile.into()), name, master.persona_key());
+    profile.master = master;
     Arc::new(PersonaeHost::new(
         IdentityVault::with_profile(InMemoryStorage::new(), profile),
         None,
@@ -58,7 +75,10 @@ pub fn list_both(master: &Ed25519Keypair, left: &str, right: &str) -> Result<Str
 /// The same person's newer document, without one device.
 pub fn list_without(master: &Ed25519Keypair, held: &str, dropped: &str) -> Result<String, String> {
     let held = PersonaDocument::parse_signed(held).map_err(told)?;
-    let mut listing = PersonaDocument::new(*held.document().controller());
+    let mut listing = match held.document().root() {
+        Some(root) => PersonaDocument::under(root),
+        None => PersonaDocument::new(*held.document().controller()),
+    };
     for (tag, key) in held
         .document()
         .devices()
@@ -89,14 +109,14 @@ fn signed(
 }
 
 /// Gives a person's second device what enrollment does: their wallet, their epoch and one
-/// document naming both devices.
+/// document naming both devices, signed with `master`.
 pub fn enroll_second(
     master: &Ed25519Keypair,
     devices: [(&Arc<dyn ResidentCustody>, &Path); 2],
     graph: [u8; 32],
 ) -> Result<(), String> {
-    let persona = PersonaId::for_master(&master.public_key().to_bytes());
-    let [(_, first), (_, second)] = devices;
+    let [(custody, first), (_, second)] = devices;
+    let persona = PersonaId::for_master(&custody.persona_public_key().to_bytes());
     let epoch = wallet::load_persona_epoch_bridge(first, persona).map_err(told)?;
     let epoch = epoch.ok_or("the first device has no epoch")?;
     wallet::save_persona_epoch_bridge(second, &epoch).map_err(told)?;
