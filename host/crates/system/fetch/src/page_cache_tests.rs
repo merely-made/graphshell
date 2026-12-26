@@ -5,8 +5,8 @@ use netfetcher::{InMemoryCookieJar, InMemoryHsts};
 use tempfile::TempDir;
 
 use super::*;
-use crate::visit::{image_request, page_request};
-use crate::{ClientFetchPolicy, Visit, fetch_page_interactive_capped};
+use crate::visit::{PageAsk, image_request};
+use crate::{Asker, ClientFetchPolicy, Visit, fetch_page_interactive_capped};
 
 fn stores(cache: &PageCache) -> Stores {
     Stores {
@@ -43,7 +43,8 @@ async fn unchanged(server: &mut ServerGuard, path: &str, times: usize) -> Mock {
 }
 
 async fn visit(url: &str, visit: Visit, stores: &Stores) -> String {
-    let request = page_request(url.parse().unwrap(), visit);
+    let asker = &Asker::default();
+    let request = PageAsk { url, visit, asker }.request().unwrap();
     let response = netfetcher::fetch(request, &stores.context()).await;
     assert_eq!(response.status, 200);
     String::from_utf8(response.bytes().await.unwrap().to_vec()).unwrap()

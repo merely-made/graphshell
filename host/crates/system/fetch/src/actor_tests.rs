@@ -400,6 +400,7 @@ fn page(request: FetchRequestId, url: String) -> FetchCommand {
         url,
         identity: None,
         visit: Visit::Open,
+        asker: Asker::default(),
     }
 }
 

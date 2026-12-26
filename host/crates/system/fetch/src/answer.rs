@@ -28,9 +28,13 @@ pub(super) async fn do_fetch_ua_with_context_observed<F>(
 where
     F: FnMut(&url::Url, Option<&str>, &[u8]),
 {
-    let answer = http_answer(
+    let ask = PageAsk {
         url,
-        Visit::Open,
+        visit: Visit::Open,
+        asker: &Asker::default(),
+    };
+    let answer = http_answer(
+        ask,
         max_bytes,
         user_agent,
         cx,
@@ -41,8 +45,7 @@ where
 }
 
 pub(super) async fn http_answer<F>(
-    url: &str,
-    visit: Visit,
+    ask: PageAsk<'_>,
     max_bytes: usize,
     user_agent: Option<&str>,
     cx: &netfetcher::FetchContext,
@@ -52,8 +55,7 @@ pub(super) async fn http_answer<F>(
 where
     F: FnMut(&url::Url, Option<&str>, &[u8]),
 {
-    let parsed = url::Url::parse(url).map_err(|e| format!("bad URL: {e}"))?;
-    let mut request = visit::page_request(parsed, visit);
+    let mut request = ask.request().ok_or("bad URL")?;
     if let Some(ua) = user_agent {
         request
             .headers

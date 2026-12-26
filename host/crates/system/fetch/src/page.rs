@@ -58,9 +58,13 @@ where
         error_pages: false,
         ..policy
     };
-    let answer = fetch_answer(
+    let ask = PageAsk {
         url,
-        Visit::Open,
+        visit: Visit::Open,
+        asker: &Asker::default(),
+    };
+    let answer = fetch_answer(
+        ask,
         identity,
         stores,
         policy,
@@ -71,8 +75,7 @@ where
 }
 
 pub(super) async fn fetch_answer<F>(
-    url: &str,
-    visit: Visit,
+    ask: PageAsk<'_>,
     identity: Option<&GeminiClientIdentity>,
     stores: &Stores,
     policy: ClientFetchPolicy,
@@ -83,6 +86,7 @@ where
     F: FnMut(&url::Url, Option<&str>, &[u8]),
 {
     policy.validate().map_err(FetchFailure::Failed)?;
+    let url = ask.url;
     preflight_read(url)?;
     let max_bytes = policy.max_page_bytes;
     let operation = async {
@@ -138,8 +142,7 @@ where
             }
         }
         http_answer(
-            url,
-            visit,
+            ask,
             max_bytes,
             None,
             &stores

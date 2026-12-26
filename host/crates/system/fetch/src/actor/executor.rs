@@ -82,6 +82,7 @@ pub(super) async fn execute(
             url,
             identity,
             visit,
+            asker,
         } => {
             #[cfg(feature = "peer-editions")]
             if crate::peer::is_address(&url) {
@@ -103,9 +104,13 @@ pub(super) async fn execute(
             }
             let request_url = url.clone();
             let progress = completion.clone();
-            let answer = fetch_answer(
-                &url,
+            let ask = PageAsk {
+                url: &url,
                 visit,
+                asker: &asker,
+            };
+            let answer = fetch_answer(
+                ask,
                 identity.as_ref(),
                 &stores,
                 policy,
