@@ -186,6 +186,7 @@ where
         session: session.clone(),
         subject: base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(endpoint_context.subject()),
+        computer: personae.computer_name(),
     };
     let server = match selected_endpoint {
         BrowserSessionEndpoint::Identity { surface } => {

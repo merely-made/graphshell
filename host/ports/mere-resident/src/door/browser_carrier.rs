@@ -186,6 +186,8 @@ pub enum BrowserHostMessage {
         launcher: BrowserLauncher,
         session: String,
         subject: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        computer: Option<String>,
     },
     Response {
         response: CarrierResponse,

@@ -9,7 +9,7 @@ use site_model::named::{ContentKey, Lock};
 use super::clip_signing::{self, SignedClip};
 use super::link_unlocks;
 use super::local_session::DoorIdentity;
-use super::resident_identity::{CustodyFuture, ResidentIdentity};
+use super::resident_identity::{CustodyFuture, ResidentIdentity, system_name};
 
 impl DoorIdentity for Keeper {
     fn door_persona(&self) -> Result<[u8; 32], IdentityError> {
@@ -20,6 +20,10 @@ impl DoorIdentity for Keeper {
 impl ResidentIdentity for Keeper {
     fn native_action(&self, action: NativeIdentityAction) -> NativeIdentityResult {
         Keeper::native_action(self, action)
+    }
+
+    fn computer_name(&self) -> Option<String> {
+        self.host().device_label().or_else(system_name)
     }
 
     fn unlock_link(&self, lock: &Lock) -> Result<ContentKey, String> {

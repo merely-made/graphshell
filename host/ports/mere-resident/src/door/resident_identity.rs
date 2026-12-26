@@ -23,6 +23,11 @@ pub trait ResidentIdentity: DoorIdentity + IdentityAuthority + Send + Sync + 'st
         }
     }
 
+    /// What the person calls this computer, or else its own name for itself.
+    fn computer_name(&self) -> Option<String> {
+        system_name()
+    }
+
     fn unlock_link(&self, lock: &Lock) -> Result<ContentKey, String> {
         let _ = lock;
         Err("this computer holds no key for links made for you".into())
@@ -42,6 +47,14 @@ pub trait ResidentIdentity: DoorIdentity + IdentityAuthority + Send + Sync + 'st
         let _ = (app, authority, call);
         Box::pin(async { Err(CustodyRefusal::NotServed) })
     }
+}
+
+pub(crate) fn system_name() -> Option<String> {
+    std::env::var("COMPUTERNAME")
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
 }
 
 #[cfg(test)]
@@ -90,7 +103,11 @@ pub(crate) mod test_support {
         }
     }
 
-    impl ResidentIdentity for FixedIdentity {}
+    impl ResidentIdentity for FixedIdentity {
+        fn computer_name(&self) -> Option<String> {
+            Some("study".into())
+        }
+    }
 
     impl IdentityAuthority for FixedIdentity {
         fn snapshot(&self) -> std::io::Result<IdentitySurfaceSnapshot> {

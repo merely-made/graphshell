@@ -100,7 +100,7 @@ async fn admitted_browser_receives_resident_personal_sync_cards() {
                 .await
                 .unwrap()
                 .unwrap(),
-            BrowserHostMessage::Connected { .. }
+            BrowserHostMessage::Connected { computer: Some(name), .. } if name == "study"
         ));
 
         write_native_message_async(
