@@ -381,5 +381,7 @@ mod route_mark;
 pub use route_mark::RouteEmphasis;
 #[path = "frame/labels.rs"]
 pub(crate) mod labels;
+#[path = "frame/stack.rs"]
+mod stack;
 #[path = "frame/render_loop.rs"]
 mod render_loop;

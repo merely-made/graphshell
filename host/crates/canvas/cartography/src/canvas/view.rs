@@ -175,6 +175,9 @@ impl Canvas {
     }
 
     pub fn world_position_of(&self, node: NodeKey) -> Option<PortablePoint> {
+        if let Some(at)=self.map_scene.focus_position(node) {
+            return Some(PortablePoint::new(at.x,at.y));
+        }
         self.view
             .position_of(node)
             .map(|p| PortablePoint::new(p.x, p.y))

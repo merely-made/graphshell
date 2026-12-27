@@ -21,6 +21,7 @@ pub(crate) mod marks {
     pub const LABELLED: u16 = 1 << 8;
     pub const SEATED: u16 = 1 << 9;
     pub const ROUTE: u16 = 1 << 10;
+    pub const DIRECT: u16 = 1 << 11;
 
     pub const FORWARD: u16 = SELECTED | KEPT;
     pub const LOUD: u16 = FORWARD | HOVERED;
@@ -153,10 +154,6 @@ impl LookTable {
         self.edited.clear();
     }
 
-    pub(crate) fn rows(&self) -> &[Option<NodeLook>] {
-        &self.rows
-    }
-
     pub(crate) fn marks_at(&self, index: usize) -> u16 {
         self.marks.get(index).copied().unwrap_or(0)
     }
@@ -215,10 +212,6 @@ impl Canvas {
             ],
             metric: self.importance_metric,
         }
-    }
-
-    pub(crate) fn fresh_looks(&self) -> Option<&LookTable> {
-        (self.looks.key == Some(self.look_key())).then_some(&self.looks)
     }
 
     pub(crate) fn node_look(&self, key: NodeKey) -> NodeLook {

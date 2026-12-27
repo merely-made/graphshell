@@ -41,6 +41,7 @@ impl Canvas {
 
     fn apply_fold_view_state(&mut self, state: FoldViewState) {
         self.folds = state.folds;
+        self.sync_fold_motion();
         self.fold_press = None;
         self.sync_attention();
         self.selected = state.selected;
@@ -86,6 +87,7 @@ impl Canvas {
             self.folds.remove(index);
         }
         self.folds.push(record);
+        self.sync_fold_motion();
         self.fold_press = None;
         self.sync_attention();
         self.selected.clear();
@@ -140,8 +142,12 @@ impl Canvas {
         let Some(projection) = project_fold(&self.graph, &self.folds[index]) else {
             return false;
         };
+        if !self.clear_fold_corridor(&projection) {
+            return false;
+        }
         self.push_fold_undo();
         self.folds.remove(index);
+        self.sync_fold_motion();
         self.fold_press = None;
         self.sync_attention();
         self.selected = projection.members.into_iter().collect();
@@ -264,6 +270,7 @@ impl Canvas {
             self.selected_link_appearances.clear();
         }
         self.folds = kept;
+        self.sync_fold_motion();
         self.fold_press = None;
         refused
     }

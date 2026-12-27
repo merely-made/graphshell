@@ -56,21 +56,20 @@ impl Canvas {
         (at(edge + REACH * std::f32::consts::FRAC_1_SQRT_2), at(edge))
     }
 
-    pub(super) fn pin_mark_cmds(&self, bodies: &[ScreenBody]) -> Vec<PaintCmd> {
+    pub(super) fn pin_mark_cmds<'a>(
+        &self,
+        bodies: &'a [ScreenBody],
+    ) -> impl Iterator<Item = PaintCmd> + 'a {
         let rgb = |c: [u8; 3]| {
             let [r, g, b] = palette::unit(c);
             ColorF::new(r, g, b, 1.0)
         };
         let (ink, light) = (rgb(INK), rgb(palette::CAPTION_FG));
-        let mut pinned: Vec<&ScreenBody> = bodies
+        bodies
             .iter()
             .filter(|body| body.has(marks::KEPT))
-            .collect();
-        pinned.sort_unstable_by_key(|body| body.instance);
-        pinned
-            .into_iter()
             .map(|body| Self::pin_mark_at(body.body))
-            .flat_map(|(head, foot)| {
+            .flat_map(move |(head, foot)| {
                 [
                     path_item(line(head, foot), None, Some((ink, 5.0))),
                     path_item(circle_path(head, HEAD_RADIUS + 1.5, 20), Some(ink), None),
@@ -78,6 +77,5 @@ impl Canvas {
                     path_item(circle_path(head, HEAD_RADIUS, 20), Some(light), None),
                 ]
             })
-            .collect()
     }
 }

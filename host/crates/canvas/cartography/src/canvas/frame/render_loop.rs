@@ -47,11 +47,12 @@ impl Canvas {
             .map_or(Duration::from_secs_f32(seiche::TICK_DT), |elapsed| elapsed.presentation);
 
         self.update_node_document();
-        let tiered = self.gpu_node_tier_active() && !self.map_scene.has_projections();
+        let returning = self.advance_focus_return(dt);
+        let tiered = self.gpu_node_tier_active() && !self.map_scene.has_projections() && !self.map_focus_active() && !returning;
         self.apply_forme_region();
         self.sync_attention();
         self.tend_link_suggestions();
-        let settling = self.step_physics(elapsed.as_ref());
+        let settling = !self.map_focus_active() && !returning && self.step_physics(elapsed.as_ref());
         observer.mark(0);
         if let Some(sim) = self.ambient.as_mut() {
             sim.advance(1.0 / 60.0);
@@ -74,7 +75,7 @@ impl Canvas {
         if let Some(d) = self.drag {
             if d.moved {
                 let at = self.screen_to_world(self.cursor);
-                if !self.map_scene.move_copy(d.instance, at) {
+                if !self.move_presented_item(d.instance, at) {
                     self.view.set_position(d.node, at);
                 }
             }
@@ -125,11 +126,10 @@ impl Canvas {
         ));
         underlay.splice_world_underlay(self.forme_overlay());
         let region = self.world_viewport();
-        let (link_cmds, tier_cmds) = if tiered {
-            let links = self.tier_link_cmds(region, &shown);
-            (links, self.tier_render_pass(w, h, &shown))
+        let link_cmds = if tiered {
+            self.tier_link_cmds(region, &shown)
         } else {
-            (self.link_cmds(region, &shown), Vec::new())
+            self.link_cmds(region, &shown)
         };
         underlay.splice_world_overlays(link_cmds);
         underlay.splice_world_overlays(self.fold_overlay(&folds, |key| self.world_position_of(key)));
@@ -196,37 +196,16 @@ impl Canvas {
             .expect("canvas Livery/Buckram node frame");
         observer.mark(5);
 
-        // Directly painted cards share one image table and one depth-ordered
-        // command stream. The pooled document still supplies seated bodies.
-        use crate::canvas::node_looks::marks;
-        let (mut direct, mut direct_images) = (Vec::new(), Vec::new());
-        let (mut over, mut over_images) = (Vec::new(), Vec::new());
-        if !self.render_gnodes_as_dom {
-            let order = &bodies;
-            // The pooled document is still a single layer. Cards nearer
-            // than its frontmost seat must cover that seat's face and pin.
-            let front = order.iter().rposition(|body| body.has(marks::SEATED));
-            for (index, item) in order.iter().enumerate() {
-                let seated = item.has(marks::SEATED);
-                let above = tiered || seated || front.is_some_and(|last| index > last);
-                if seated || tiered {
-                    Self::append_stem(item, &mut direct);
-                }
-                let (commands, images) = if above {
-                    (&mut over, &mut over_images)
-                } else {
-                    (&mut direct, &mut direct_images)
-                };
-                if !tiered && !seated {
-                    Self::append_stem(item, commands);
-                    self.append_body(item, commands);
-                }
-                self.append_face(item, commands, images);
-                if item.has(marks::KEPT) {
-                    commands.extend(self.pin_mark_cmds(std::slice::from_ref(item)));
-                }
-            }
-        }
+        let viewport_bounds =
+            LayoutRect::new(LayoutPoint::zero(), LayoutPoint::new(w as f32, h as f32));
+        let node_commands =
+            super::super::cull::visible_commands(nodes_plist.commands(), viewport_bounds);
+        let stack = self.item_stack(&mut bodies, &node_commands, badges.len(), tiered);
+        let tier_cmds = if tiered {
+            self.tier_render_pass(w, h, &shown)
+        } else {
+            Vec::new()
+        };
         observer.mark(6);
 
         let route_cmds = self.route_cmds(&folds, &bodies);
@@ -250,12 +229,8 @@ impl Canvas {
         let fluid_cmds = self.fluid_cmds();
         observer.mark(7);
 
-        let viewport_bounds =
-            LayoutRect::new(LayoutPoint::zero(), LayoutPoint::new(w as f32, h as f32));
         let underlay_commands =
             super::super::cull::visible_commands(underlay.commands(), viewport_bounds);
-        let node_commands =
-            super::super::cull::visible_commands(nodes_plist.commands(), viewport_bounds);
         observer.mark(8);
         let mut layers = vec![CompositeLayer::commands_only(&bg_cmds)];
         if !wash_cmds.is_empty() {
@@ -293,23 +268,7 @@ impl Canvas {
         if !tier_cmds.is_empty() {
             layers.push(CompositeLayer::commands_only(&tier_cmds));
         }
-        if !self.render_gnodes_as_dom {
-            if !direct.is_empty() {
-                layers.push(CompositeLayer {
-                    commands: &direct, fonts: &[], images: &direct_images,
-                });
-            }
-            layers.push(CompositeLayer {
-                commands: &node_commands,
-                fonts: nodes_plist.fonts(),
-                images: nodes_plist.images(),
-            });
-            if !over.is_empty() {
-                layers.push(CompositeLayer {
-                    commands: &over, fonts: &[], images: &over_images,
-                });
-            }
-        }
+        stack.layers(&node_commands, &nodes_plist, &mut layers);
         if let Some(cmds) = marquee_cmds.as_ref() {
             layers.push(CompositeLayer::commands_only(cmds));
         }
@@ -332,7 +291,7 @@ impl Canvas {
             after_cull,
         );
 
-        let needs_redraw = settling
+        let needs_redraw = settling || returning
             || gliding
             || dragging
             || following

@@ -38,6 +38,21 @@ mod peer {
         }
     }
 
+    // Long-running UI exercises can explicitly extend these disposable
+    // fixture invitations. Real graph grants are never involved.
+    fn expiry() -> Result<u64, String> {
+        let secs = match std::env::var("COOP_FIXTURE_SECONDS") {
+            Ok(s) => s
+                .parse::<u64>()
+                .ok()
+                .filter(|n| (1..=1800).contains(n))
+                .ok_or("Expected 1–1800 seconds for the fixture")?,
+            Err(std::env::VarError::NotPresent) => 300,
+            Err(_) => return Err("Invalid fixture lifetime".into()),
+        };
+        Ok(coop::now_ms() + secs * 1000)
+    }
+
     fn owner(runtime: &Runtime, local: bool) -> Result<(), String> {
         let id = identity();
         let root = id.master_public_key().to_bytes();
@@ -96,12 +111,12 @@ mod peer {
             let mut owner = shared.lock().map_err(|_| "owner lock")?;
             match cmd["do"].as_str() {
                 #[cfg(feature = "webrtc-session")]
-                Some("browser") if local => {
+                Some("browser") if browser.is_none() => {
                     browser = Some(runtime.block_on(coop::browser::temporary(
                         shared.clone(),
                         graph,
                         cmd["editor"] == true,
-                        coop::now_ms() + 300_000,
+                        expiry()?,
                     ))?);
                     Ok(json!(browser.as_ref().unwrap().fragment))
                 },
@@ -113,7 +128,7 @@ mod peer {
                         &id,
                         contact,
                         cmd["editor"] == true,
-                        coop::now_ms() + 300_000,
+                        expiry()?,
                     ))?;
                     drop(owner);
                     let admitted = network::Guest::connect(runtime, &actor, invite, card.clone())?;
@@ -121,7 +136,7 @@ mod peer {
                     Ok(json!(browser.as_ref().unwrap().fragment))
                 },
                 #[cfg(feature = "webrtc-session")]
-                Some("end-browser") if local => {
+                Some("end-browser") => {
                     browser = None;
                     owner.end_browsers();
                     summary(&owner.owner_data())
@@ -159,12 +174,8 @@ mod peer {
                     let user: Contact = serde_json::from_value(cmd["contact"].clone())
                         .map_err(|e| e.to_string())?;
                     let writer = cmd["editor"] == true;
-                    let invited = runtime.block_on(owner.invite(
-                        &id,
-                        user.clone(),
-                        writer,
-                        coop::now_ms() + 300_000,
-                    ))?;
+                    let invited =
+                        runtime.block_on(owner.invite(&id, user.clone(), writer, expiry()?))?;
                     let grants = Permissions {
                         point: true,
                         retain: true,
@@ -176,13 +187,23 @@ mod peer {
                     runtime.block_on(owner.set_permissions(&id, user.root(), grants))?;
                     Ok(json!({"invitation":invited,"card":card}))
                 },
+                // Explicit per-participant grants for the mixed browser/physical
+                // harness. Never manufacture items or attribute actions here.
+                Some("permissions") => {
+                    let actor: Person =
+                        serde_json::from_value(cmd["person"].clone()).map_err(|e| e.to_string())?;
+                    let permissions: Permissions =
+                        serde_json::from_value(cmd["rights"].clone()).map_err(|e| e.to_string())?;
+                    runtime.block_on(owner.set_permissions(&id, actor, permissions))?;
+                    summary(&owner.owner_data())
+                },
                 Some("revoke") => {
                     let p: Person =
                         serde_json::from_value(cmd["person"].clone()).map_err(|e| e.to_string())?;
                     runtime.block_on(owner.revoke_guest(&id, p))?;
                     Ok(json!(true))
                 },
-                Some("restart") if local => {
+                Some("restart") => {
                     #[cfg(feature = "webrtc-session")]
                     {
                         browser = None;
@@ -205,6 +226,9 @@ mod peer {
         "notes":v.associations.len(),"points":v.points.len(),"nodes":data.nodes.len(),
         "members":v.participants.iter().map(|m|m.person).collect::<Vec<_>>(),
         "authors":v.items.iter().map(|i|i.contributor).collect::<std::collections::BTreeSet<_>>(),
+        "annotations":v.associations.iter().filter(|a|matches!(a.kind, Relation::Annotation(_))).map(|a|a.actor).collect::<Vec<_>>(),
+        "pointTargets":v.points.iter().map(|p|(&p.actor,&p.anchor.key,&p.anchor.target.part)).collect::<Vec<_>>(),
+        "disclosed":v.items.iter().map(|i|(&i.key,i.available,i.terms.mode)).collect::<Vec<_>>(),
         "deposits":v.items.iter().filter(|i| i.terms.mode==Mode::Deposit).count(),
         "newer":v.items.iter().filter(|i|i.newer).count()}),
         )
@@ -234,10 +258,33 @@ mod peer {
     fn guest(runtime: &Runtime) -> Result<(), String> {
         let id = identity();
         let mut connected = None;
+        #[cfg(feature = "webrtc-session")]
+        let mut browser = None;
         serve(|cmd| {
             match cmd["do"].as_str() {
                 Some("contact") => return Ok(json!(Contact::create(&id, &TERMS)?)),
+                // Exactly the same dedicated, locally scoped bridge as an
+                // invited resident. Browser signaling never leaves loopback.
+                #[cfg(feature = "webrtc-session")]
+                Some("lend") if connected.is_some() && browser.is_none() => {
+                    let native: &network::Guest = connected.as_ref().unwrap();
+                    let card =
+                        serde_json::from_value(cmd["card"].clone()).map_err(|e| e.to_string())?;
+                    let guest =
+                        network::Guest::connect(runtime, &id, native.invitation.clone(), card)?;
+                    browser = Some(runtime.block_on(coop::browser::resident(guest))?);
+                    return Ok(json!(browser.as_ref().unwrap().fragment));
+                },
+                #[cfg(feature = "webrtc-session")]
+                Some("end-browser") => {
+                    browser = None;
+                    return Ok(json!(true));
+                },
                 Some("join") => {
+                    #[cfg(feature = "webrtc-session")]
+                    {
+                        browser = None;
+                    }
                     let invite = serde_json::from_value(cmd["handoff"]["invitation"].clone())
                         .map_err(|e| e.to_string())?;
                     let card = serde_json::from_value(cmd["handoff"]["card"].clone())
@@ -245,6 +292,10 @@ mod peer {
                     connected = Some(network::Guest::connect(runtime, &id, invite, card)?);
                 },
                 Some("disconnect") => {
+                    #[cfg(feature = "webrtc-session")]
+                    {
+                        browser = None;
+                    }
                     connected = None;
                     return Ok(json!(true));
                 },

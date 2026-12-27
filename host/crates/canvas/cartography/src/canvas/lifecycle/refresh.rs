@@ -21,30 +21,8 @@ impl Canvas {
             }
             return true;
         }
-        let anchor = self
-            .selected
-            .iter()
-            .copied()
-            .next()
-            .and_then(|k| self.view.position_of(k))
-            .unwrap_or(Point2D::new(0.0, 0.0));
-        let seeds: Vec<_> = arrived
-            .into_iter()
-            .enumerate()
-            .map(|(i, k)| {
-                let col = (i % 6) as f32;
-                let row = (i / 6) as f32;
-                (
-                    k,
-                    Point2D::new(anchor.x + 12.0 + col * 16.0, anchor.y + 12.0 + row * 16.0),
-                )
-            })
-            .collect();
-        for &(key, pos) in &seeds {
-            self.view.set_position(key, pos);
-        }
+        self.place_arrivals(None,&arrived);
         self.reset_frame_time();
-        self.physics.seed(seeds);
         self.settle_physics(SETTLE_TICKS);
         true
     }

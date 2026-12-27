@@ -172,6 +172,12 @@ impl MapScene {
 }
 
 impl Occurrence {
+    pub(super) fn key(&self) -> Option<&OccurrenceKey> {
+        self.key.as_ref()
+    }
+    pub(super) fn hold(&self) -> Hold {
+        self.hold
+    }
     pub(super) fn label(&self) -> Option<&str> {
         self.label.as_deref()
     }

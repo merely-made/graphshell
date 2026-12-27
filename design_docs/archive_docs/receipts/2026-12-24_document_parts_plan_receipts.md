@@ -239,3 +239,122 @@ They separate host input and rendering from protocol checks.
   `05_origin.png` shows the 1,500 by 990 original beside it after
   explicit Source. These measurements are not a release performance
   result for the newer Graphshell revision.
+
+## Detached references, 2026-12-27
+
+- Turnstone base `79185711`, Graphshell `2a5dbe5d7`, Mere `4a0c661b2`,
+  Cambium `cf1a8085`, Genet `e7b093482`. A build that crossed a source
+  edit used stale Turnstone metadata for the web host. Rebuilding both
+  crates and binding the WASM with wasm-bindgen 0.2.129 succeeded.
+- O-PC, Chrome, `support/graphshell-coop/document_map.cjs`, mode
+  `references`, private origin and disposable browser profile. The first
+  drive opened Document tools instead of Inspector. Its Refs footer
+  showed the tag but the accessibility check timed out. In the second
+  drive Refs named the tag on the first passage before reload. After
+  reload Inspector → Next private reference named `dom:12`, Fixed,
+  `document/1`, supplied, the original edition and resource ID. The
+  record did not contain the passage text. The script and missing image
+  endpoints saw zero requests. See
+  `Code/testing/turnstone/document-parts/continuation/d27-chrome2/`,
+  `reference.png` and `replayed.png`. This checks reload with the page
+  still in the graph, distinct from deleting the page.
+
+- `continuation/d27-native.log`, Turnstone with `endpoint-process`: 104
+  passed, six ignored. This predates contributor source navigation and
+  member invalidation. A checked journal replay plus snapshot reopen
+  kept the exact tag after removing its source, without quoted text or
+  context. A data URL can be the document itself. The same check for
+  both ends of a link kept content identifiers, not embedded bodies.
+  Re-adding different bytes failed to bind. An edited filter, paging,
+  placement, nested contexts, occurrence selection and edition
+  replacement were compared against a fresh Map projection.
+- Native O-PC, `scenarios/document_parts.scn`: `native-131928` rendered
+  all eight captures but missed the last accessibility check. The tagged
+  cell now has a count in its accessible name. The second drive asserted
+  both `[1] Part` and the resolved target after closing and reopening,
+  then removed the tag with Undo. `native-132221/captures/scenario.done`
+  passed, 465 frames, eight nonblank captures. See `07_document_reference.png`
+  and `08_document_reveal.png` for the CSV case. This checks the Map
+  selection, not a native spreadsheet reader's cell focus.
+
+## Local editor and invited interfaces, 2026-12-27
+
+- O-PC, headed Chrome and native Turnstone with authoring, separate
+  personal graphs. A one-use invitation offered by `field.djot` brought
+  the reviewed quotation and exact edition to the native dialog. No
+  left the file unchanged and replay failed. A second invitation and
+  native Yes produced an evidence URI for the original supplied
+  `dom:12`. The saved note reopened with its citation. The original
+  was on the browser side only: native Reveal reported it missing
+  rather than selecting similar text. Waiting out the real invitation
+  and changing the destination to `other.djot` both prevented insertion.
+  See `d26/pair2/{review-no,declined,review-yes,saved,exact,unavailable,expired,changed}.png`.
+  The last check also showed stale expanded rows on navigation.
+- `d26/restore3/restored.png`: a fresh native process reopened the
+  retained quote and exact address. `old.png`, `changed.png` and
+  `fresh.png` show the lifetime fix: navigation retired the original
+  rows and the next expansion used the replacement note. The four
+  external endpoint tests passed in `d26/endpoint-d26.log`, but a
+  child reported that its watched directory vanished during teardown.
+  Release the engine and handle before removing that directory.
+- The browser retained an approved selection, reloaded in the same tab,
+  reopened it offline and wrote a private annotation. Reconnection
+  did not publish the draft. Decline kept it private; manual approval
+  admitted one annotation and suppressed the duplicate.
+  See `guest-draft-3/recipient-{offline-parts,offline-draft,resubmitted}.png`.
+- Separate hosts, Live CSV: Chrome on Windows O-PC used the admitted
+  native resident over WebRTC. The resident reached the T-PC Linux owner
+  over Iroh. A temporary Editor joined from Chromium on T-PC over WebRTC.
+  Springwatch remained readable after the update notice. Approval replaced
+  it with Autumnwatch at a new revision of the same item. Withdrawing
+  and restoring approval hid and restored the item. Stopping the resident
+  made Live unavailable. See `physical-live-1/`, `contributor-replacement-review.png`
+  and `recipient-{reviewed-version,approved-replacement,live-offline}.png`.
+- `continuation/d27-native2.log`: 113 passed including all four actual
+  endpoint checks, with no child teardown panic. The two release-only
+  measurements were excluded. This was before the concurrent Hocket
+  fast-forward. Changed-member invalidation, adjacent expansion badges,
+  exact text and timed offsets and pixel translations passed. The private
+  source test used two identical quotes, selected the second inclusion,
+  restarted the graph and translated a guest scalar range back to UTF-16.
+  A changed asset, guest, association or missing personal record failed.
+- `physical-source-1`, same two machines as the CSV test, separate
+  temporary identities. `contributor-mixed-preview.png` and
+  `recipient-approved.png` cover a deposited 1,120 by 280 crop, two
+  opt-in HTML passages and two links. The late Editor saw zero items
+  before approval. Private selection sent zero Points. The approved
+  writer received the Editor's attributed annotation on part-2.
+  Reveal landed on the second shared passage. **My source** selected
+  the original `dom:14` and matched the pre-contribution edition and
+  target. The guest had neither the source address nor that action.
+  The owner still had one annotation and zero Points after the return.
+  See `contributor-{returned,original-selection,original-target}.png`.
+  The first Follow drive could see presence but could not scroll to its
+  transient action in time. The guest Keep drive timed out during save.
+  These failures are independent of the verified source return.
+- Turnstone merged with `4ac0e348`: the newly added Hocket dependency
+  required a newer Woodshed. An unconstrained dependency refresh hit
+  the parallel Welding feature migration. The native resolution recorded
+  on that commit changed only Woodshed among the git sources, to
+  `2bee48c81`. `continuation/merged-suite.log`: 113 passed again, all
+  four actual Knot endpoint tests included. `d27-web4.log`: browser
+  build and binding succeeded with the same Graphshell, Inker and Genet
+  as above. Follow and Reveal are now beside the collapsed indication,
+  a changed or expired Point fails on dispatch, and Stop following has
+  one control independent of Point lifetime.
+- O-PC Chrome on the merged build: `continuation/d27-chrome3/replayed.png`
+  passed the private tag reload. `continuation/read-visible.log` failed
+  the visible highlight check on the first paragraph. The semantic
+  result was “Shown in Read · dom:12”, but WebGL rejected primitive 7
+  and kept its previous frame. On the earlier two-way drive the second
+  paragraph reached Map as `dom:14`, UTF-8 0..26
+  (`continuation/reveal-a/exact-range.png`). This is a selection address,
+  not a successful paint. Genet `e7b093482` hands the renderer selection
+  colors with channels above alpha. The Read check must fail until the
+  visible pixels change.
+- `physical-source-2/contributor-following.png`: after moving Follow,
+  two machines with different viewport heights showed the approved
+  actor, item, revision and `part-1` of a collapsed document. Follow
+  marked the first passage while the contributor's local Map stayed on
+  the second. Stop following worked independently. The annotated
+  second passage again returned to the exact original private target.
