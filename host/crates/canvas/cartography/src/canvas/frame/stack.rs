@@ -5,6 +5,9 @@
 use super::*;
 use crate::canvas::node_looks::marks;
 use std::ops::Range;
+#[path = "stack/fronts.rs"]
+mod fronts;
+use fronts::Fronts;
 
 enum Run {
     Pooled(Range<usize>),
@@ -71,7 +74,7 @@ impl Canvas {
     /// Promote a body only where it would cover earlier content or its
     /// own stem. Track the emitted face, not the whole GPU body: adjacent
     /// cards can touch and still be drawn together on the GPU.
-    fn needs_direct_body(&self, item: &ScreenBody, fronts: &[LayoutRect]) -> bool {
+    fn needs_direct_body(&self, item: &ScreenBody, fronts: &Fronts) -> bool {
         if fronts.is_empty() {
             return false;
         }
@@ -81,7 +84,7 @@ impl Canvas {
             let reach = self.body_ink(&item.look, item.marks).ring_out * item.body.zoom;
             rect = rect.inflate(reach, reach);
         }
-        fronts.iter().rev().any(|earlier| earlier.intersects(&rect))
+        fronts.intersects(rect)
     }
 
     pub(super) fn item_stack(
@@ -100,7 +103,11 @@ impl Canvas {
         let badges = ranges.split_off(tail);
         let mut seats = ranges.into_iter();
         let mut start = 0;
-        let mut fronts = Vec::new();
+        let mut fronts = Fronts::new(self.view_w, self.view_h);
+        let crowded = bodies.len() > self.max_dom_gnodes();
+        if !tiered {
+            stack.commands.reserve(bodies.len());
+        }
         for item in bodies {
             let first = stack.commands.len();
             Self::append_stem(item, &mut stack.commands);
@@ -135,7 +142,7 @@ impl Canvas {
                 }
                 self.append_body(item, &mut stack.commands);
             }
-            self.append_face(item, &mut stack.commands, &mut stack.images);
+            self.append_face(item, crowded, &mut stack.commands, &mut stack.images);
             if item.has(marks::KEPT) {
                 stack
                     .commands

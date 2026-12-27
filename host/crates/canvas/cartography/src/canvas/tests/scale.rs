@@ -269,10 +269,22 @@ fn repeat_one_step() {
 #[test]
 #[ignore = "a release table; CARTOGRAPHY_SCALE_SIZES names the sizes"]
 fn frame_cost_by_map_size() {
+    measure_maps(false);
+}
+
+#[test]
+#[ignore = "same release table with adaptive detail enabled"]
+fn adaptive_frame_cost_by_map_size() {
+    measure_maps(true);
+}
+
+fn measure_maps(adaptive: bool) {
+    println!("adaptive_detail={adaptive}");
     for pages in sizes() {
         let started = Instant::now();
         let (mut canvas, keys) = linked_grid(pages, 3);
         canvas.set_graph_grammar(true);
+        canvas.set_adaptive_detail(adaptive);
         println!("{pages:>7} built in {:.0} ms", started.elapsed().as_secs_f64() * 1e3);
         table(&mut canvas, &keys, "paint");
         edits(&mut canvas, &keys, "paint");
@@ -281,6 +293,7 @@ fn frame_cost_by_map_size() {
             // Edits add pages. Repeat the same input on a pristine map.
             let (mut canvas, keys) = linked_grid(pages, 3);
             canvas.set_graph_grammar(true);
+            canvas.set_adaptive_detail(adaptive);
             canvas.set_gpu_node_device(Some(crate::canvas::gpu_node_device_for(&handles)));
             canvas.set_gpu_node_tier(true);
             canvas.fit_visible();
@@ -288,4 +301,99 @@ fn frame_cost_by_map_size() {
             edits(&mut canvas, &keys, "gpu");
         }
     }
+}
+
+#[test]
+fn adaptive_detail_keeps_individual_picks_links_and_full_faces_for_focus() {
+    for tiered in [false, true] {
+        let (mut canvas, keys) = linked_grid(100, 3);
+        canvas.node_tier.forced = tiered;
+        canvas.set_graph_grammar(true);
+        let color = [249, 3, 47, 255];
+        canvas.set_derived_face_palette(DerivedFacePalette::new([color; 8]));
+        let face = color.map(|c| f32::from(c) / 255.0);
+        let icons = |canvas: &mut Canvas| {
+            let (scene, _) = canvas.frame(VIEW.0, VIEW.1);
+            scene.iter_shapes().filter(|s| s.fill_color == Some(face)).count()
+        };
+        let zoom = canvas.min_face_side_px() * 1.1 / canvas.node_size(keys[0]);
+        look_from(&mut canvas, zoom);
+        assert!(!canvas.adaptive_detail());
+        let full = icons(&mut canvas);
+        assert!(full >= keys.len());
+        let links = canvas.held_links();
+        canvas.set_adaptive_detail(true);
+        assert_eq!(icons(&mut canvas), 0);
+        assert_eq!(on_screen(&canvas), keys.len());
+        assert!(std::sync::Arc::ptr_eq(&links, &canvas.held_links()));
+        for &key in &keys {
+            let point = canvas.screen_position_of(key).unwrap();
+            assert_eq!(canvas.pick_at(point), Some(key));
+        }
+        let key = keys[44];
+        let (x, y) = canvas.screen_position_of(key).unwrap();
+        canvas.cursor_moved(x, y);
+        let one = icons(&mut canvas);
+        assert!(one > 0 && one < full);
+        canvas.pointer_down(PointerButton::Left, x, y);
+        canvas.pointer_up(PointerButton::Left, x, y);
+        assert_eq!(canvas.first_selected(), Some(key));
+        canvas.cursor_moved(-100., -100.);
+        look_from(&mut canvas, zoom * 0.5);
+        assert_eq!(icons(&mut canvas), one, "focus survives the icon cutoff");
+        let other = canvas.member_of(keys[45]).unwrap();
+        canvas.set_member_foreground_pin(other, true);
+        assert!(icons(&mut canvas) > one, "a second pinned item keeps its own face");
+        canvas.set_member_foreground_pin(other, false);
+        assert!(std::sync::Arc::ptr_eq(&links, &canvas.held_links()));
+        look_from(&mut canvas, zoom * 2.0);
+        assert!(icons(&mut canvas) >= keys.len());
+        look_from(&mut canvas, zoom);
+        canvas.set_adaptive_detail(false);
+        assert_eq!(icons(&mut canvas), full);
+    }
+}
+
+#[test]
+fn simplifying_a_favicon_defers_only_its_pixels_until_the_item_has_focus() {
+    use kernel::types::{ImageRef, ImageRole};
+    let (mut canvas, keys) = linked_grid(100, 3);
+    let key = keys[50];
+    let icon = ImageRef::new([92; 32], 2, 2);
+    assert!(canvas.ingest_graph(|graph| graph.set_node_image(key, ImageRole::Favicon, icon)));
+    canvas.park_physics();
+    canvas.set_adaptive_detail(true);
+    let zoom = canvas.min_face_side_px() * 1.1 / canvas.node_size(key);
+    look_from(&mut canvas, zoom);
+    canvas.frame(VIEW.0, VIEW.1);
+    assert!(canvas.take_image_requests().is_empty());
+    assert_eq!(canvas.node_face(key), Face::Favicon);
+    let target = canvas.map_scene.primary(key).unwrap();
+    canvas.map_scene.focus_item(target);
+    canvas.frame(VIEW.0, VIEW.1);
+    assert_eq!(canvas.take_image_requests(), vec![icon]);
+    canvas.register_resolved_image(icon.digest, vec![230; 16], 2, 2);
+    let (scene, _) = canvas.frame(VIEW.0, VIEW.1);
+    assert!(scene.ops.iter().any(|op| matches!(op, netrender::SceneOp::Image(_))));
+}
+
+#[test]
+fn adaptive_detail_respects_the_existing_size_and_crowding_controls() {
+    let (mut canvas, keys) = linked_grid(25, 1);
+    let zoom = canvas.min_face_side_px() * 1.1 / canvas.node_size(keys[0]);
+    canvas.set_adaptive_detail(true);
+    canvas.set_derived_face_palette(DerivedFacePalette::new([[255, 0, 0, 255]; 8]));
+    look_from(&mut canvas, zoom);
+    let count = |canvas: &mut Canvas| {
+        let (scene, _) = canvas.frame(VIEW.0, VIEW.1);
+        scene.iter_shapes().filter(|s| s.fill_color == Some([1., 0., 0., 1.])).count()
+    };
+    let roomy = count(&mut canvas);
+    canvas.set_max_dom_gnodes(4);
+    let crowded = count(&mut canvas);
+    canvas.set_min_dom_side_px(canvas.min_face_side_px());
+    let detailed = count(&mut canvas);
+    assert!(roomy >= keys.len());
+    assert_eq!(crowded, 0);
+    assert_eq!(detailed, roomy);
 }

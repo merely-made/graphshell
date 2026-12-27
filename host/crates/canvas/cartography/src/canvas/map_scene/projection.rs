@@ -148,6 +148,10 @@ impl MapScene {
         self.focus = Some(id);
     }
 
+    pub(in crate::canvas) fn has_focus(&self, id: InstanceId) -> bool {
+        self.focus == Some(id)
+    }
+
     pub(in crate::canvas) fn move_copy(
         &mut self,
         id: InstanceId,

@@ -5,6 +5,10 @@ use super::super::elapsed::FrameElapsed;
 use super::super::node_tier::ShownPages;
 use super::*;
 
+#[path = "render_loop/straight.rs"]
+mod straight;
+use straight::Straight;
+
 impl Canvas {
     pub(in super::super) fn frame_observed(
         &mut self,
@@ -13,9 +17,9 @@ impl Canvas {
         elapsed: Option<FrameElapsed>,
         observer: &mut impl super::super::frame_profile::Observer,
     ) -> (Scene, bool) {
-        let (result, moving) = self.frame_layers(w, h, elapsed, observer, |viewport, layers| {
-            composite_paint_layers(viewport, layers).map(|translated| translated.scene)
-        });
+        let (result, moving) = self.frame_layers(
+            w, h, elapsed, observer, true, straight::compose,
+        );
         match result {
             Ok(scene) => { self.last_translation_error = None; (scene, moving) }
             Err(error) => { self.last_translation_error = Some(error); (Scene::new(w.max(1),h.max(1)), moving) }
@@ -24,7 +28,7 @@ impl Canvas {
 
     pub fn embedded_graph_paint(&mut self, w: u32, h: u32) -> Vec<PaintCmd> {
         self.reset_frame_time();
-        self.frame_layers(w, h, None, &mut super::super::frame_profile::Unprofiled, |_, layers| {
+        self.frame_layers(w, h, None, &mut super::super::frame_profile::Unprofiled, false, |_, layers, _| {
             layers.iter().flat_map(|layer| layer.commands.iter())
                 .filter(|cmd| !matches!(cmd, PaintCmd::DrawText(_)))
                 .cloned().collect()
@@ -33,7 +37,8 @@ impl Canvas {
 
     fn frame_layers<R>(&mut self, w: u32, h: u32, elapsed: Option<FrameElapsed>,
         observer: &mut impl super::super::frame_profile::Observer,
-        finish: impl FnOnce(DeviceIntSize, &[CompositeLayer<'_>]) -> R,
+        direct_scene: bool,
+        finish: impl FnOnce(DeviceIntSize, &[CompositeLayer<'_>], Vec<Straight>) -> R,
     ) -> (R, bool) {
         let (w, h) = (w.max(1), h.max(1));
         self.view_w = w;
@@ -108,12 +113,16 @@ impl Canvas {
         ));
         underlay.splice_world_underlay(self.forme_overlay());
         let region = self.world_viewport();
-        let link_cmds = if tiered {
-            self.tier_link_cmds(region, &shown)
+        let mut straight = Vec::new();
+        if tiered {
+            underlay.splice_world_overlays(self.tier_link_cmds(region, &shown));
+        } else if direct_scene && underlay.commands().len() == 2
+            && let Some(rows) = self.straight_links(region, &shown)
+        {
+            straight = rows;
         } else {
-            self.link_cmds(region, &shown)
-        };
-        underlay.splice_world_overlays(link_cmds);
+            underlay.splice_world_overlays(self.link_cmds(region, &shown));
+        }
         underlay.splice_world_overlays(self.fold_overlay(&folds, |key| self.world_position_of(key)));
         if self.show_community_rings
             && let Some(community) = self.channels.community_held()
@@ -211,9 +220,6 @@ impl Canvas {
         let fluid_cmds = self.fluid_cmds();
         observer.mark(7);
 
-        let underlay_commands =
-            super::super::cull::visible_commands(underlay.commands(), viewport_bounds);
-        observer.mark(8);
         let mut layers = vec![CompositeLayer::commands_only(&bg_cmds)];
         if !wash_cmds.is_empty() {
             layers.push(CompositeLayer::commands_only(&wash_cmds));
@@ -243,6 +249,14 @@ impl Canvas {
         if !fluid_cmds.is_empty() {
             layers.push(CompositeLayer::commands_only(&fluid_cmds));
         }
+        // A rich background can contribute arbitrary transforms and paint
+        // before the link layer. Let the regular compositor place those.
+        if !straight.is_empty() && layers.len() != 1 {
+            underlay.splice_world_underlay(straight.drain(..).filter_map(Straight::paint));
+        }
+        let underlay_commands =
+            super::super::cull::visible_commands(underlay.commands(), viewport_bounds);
+        observer.mark(8);
         layers.push(CompositeLayer::commands_only(&underlay_commands));
         if !route_cmds.is_empty() {
             layers.push(CompositeLayer::commands_only(&route_cmds));
@@ -254,9 +268,10 @@ impl Canvas {
         if let Some(cmds) = marquee_cmds.as_ref() {
             layers.push(CompositeLayer::commands_only(cmds));
         }
-        let scene = finish(viewport, &layers);
+        let direct = straight.len();
+        let scene = finish(viewport, &layers, straight);
 
-        let after_cull = layers
+        let after_cull = direct + layers
             .iter()
             .map(|layer| layer.commands.len())
             .sum::<usize>();

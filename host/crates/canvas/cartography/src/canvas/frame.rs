@@ -83,10 +83,19 @@ impl Canvas {
     }
 
     fn append_face(
-        &mut self, item: &ScreenBody, face_cmds: &mut Vec<PaintCmd>,
+        &mut self, item: &ScreenBody, crowded: bool, face_cmds: &mut Vec<PaintCmd>,
         face_images: &mut Vec<ImageResource>,
     ) {
-        if item.side_px() < self.node_tier.min_face_side {
+        use super::node_looks::marks;
+        let mut minimum = self.min_face_side_px();
+        if self.adaptive_detail() {
+            if item.has(marks::FIRST) || self.map_scene.has_focus(item.instance) {
+                minimum = 0.0;
+            } else if crowded {
+                minimum = minimum.max(self.min_dom_side_px());
+            }
+        }
+        if item.side_px() < minimum {
             return;
         }
 ;
@@ -94,19 +103,21 @@ impl Canvas {
         let inset = (1.0 - FACE_INSET) * 0.5;
         let bounds = item.bounds.inflate(-item.bounds.width()*inset, -item.bounds.height()*inset);
         if face == Face::Derived {
-            let Some(address) = self.map_node(item.instance).map(|node| node.url().to_owned())
-            else {
+            let Some(node) = self.map_scene.page(item.instance).and_then(|row| self.graph.get_node(row)) else {
                 return;
             };
-            let file = self
-                .derived_face_cache
-                .entry(pictograph::FaceKey::address(address))
-                .or_insert_with_key(|face| {
-                    let file = face
+            let address = node.url();
+            let file = match self.derived_face_cache.get_mut(address) {
+                Some(file) => file,
+                None => {
+                    let bytes = pictograph::FaceKey::address(address)
                         .derive()
                         .expect("pictograph must encode every canonical node address");
-                    (file, DecodedIcon::default())
-                });
+                    self.derived_face_cache
+                        .entry(address.to_owned())
+                        .or_insert((bytes, DecodedIcon::default()))
+                }
+            };
             file.1
                 .draw(&file.0, self.derived_face_palette, bounds, face_cmds);
             return;
