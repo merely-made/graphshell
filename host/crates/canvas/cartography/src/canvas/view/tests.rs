@@ -86,6 +86,8 @@ fn following_eases_the_camera_onto_the_layout_and_a_pan_stops_it() {
     );
 
     canvas.fit_to_content();
+    // Input targets what was actually presented, not a pending fit.
+    canvas.frame(800, 600);
     canvas.set_view_follow(true);
     let (key, _) = canvas.graph.nodes().next().unwrap();
     let (x, y) = canvas.screen_position_of(key).unwrap();

@@ -150,7 +150,7 @@ impl Canvas {
     #[cfg(test)]
     pub(super) fn body_cmds(&self, bodies: &[ScreenBody]) -> Vec<PaintCmd> {
         let mut cmds = Vec::new();
-        for item in Self::paint_order(bodies) {
+        for item in bodies {
             if !item.has(marks::SEATED) {
                 self.append_body(item, &mut cmds);
             }
@@ -158,24 +158,11 @@ impl Canvas {
         cmds
     }
 
-    pub(super) fn paint_order(bodies: &[ScreenBody]) -> Vec<&ScreenBody> {
-        let mut order: Vec<_> = bodies.iter().collect();
-        order.sort_unstable_by(|a, b| {
-            a.body.depth.partial_cmp(&b.body.depth).expect("valid billboard depths")
-                .then(a.key.cmp(&b.key))
-        });
-        order
-    }
-
     pub(super) fn append_body(&self, item: &ScreenBody, cmds: &mut Vec<PaintCmd>) {
         let caption = self.caption_ink();
         let body = item.body;
         let look = self.body_ink(&item.look, item.marks);
-        let rect = body.screen_rect();
-        let rect = LayoutRect::new(
-            LayoutPoint::new(rect.min.x, rect.min.y),
-            LayoutPoint::new(rect.max.x, rect.max.y),
-        );
+        let rect = item.bounds;
         let (shape, zoom) = (body.silhouette, body.zoom);
         let boxed = shape.outline().is_none();
         let radius = body.corner_radius * zoom;

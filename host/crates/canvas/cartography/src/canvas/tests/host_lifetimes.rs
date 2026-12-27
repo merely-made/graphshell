@@ -115,7 +115,7 @@ fn ordinary_title_edit_keeps_transition_and_topology_cache_identity() {
     canvas.set_physics_paused(true);
     let key = nodes[0];
     let id = canvas.graph.get_node(key).unwrap().id;
-    let action = canvas.described_keys.by_member[&id];
+    let action = canvas.member_actions()[&id];
     let mut pending = transition(&canvas, key);
     let mut registry = crate::signals::ChannelRegistry::new();
     registry.degree_weights(&canvas.graph);
@@ -125,7 +125,7 @@ fn ordinary_title_edit_keeps_transition_and_topology_cache_identity() {
     canvas.refresh_same_topology_graph(&edited).unwrap();
     registry.degree_weights(&canvas.graph);
     assert_eq!(registry.runs(), runs);
-    assert_eq!(canvas.described_keys.by_member[&id], action);
+    assert_eq!(canvas.member_actions()[&id], action);
     advance_arrangement(&mut canvas, &mut pending, "grid.default", 0.);
     assert!(pending.is_some());
     assert!(advance_arrangement(&mut canvas, &mut pending, "grid.default", 10000.).is_some());

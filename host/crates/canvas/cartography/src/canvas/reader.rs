@@ -6,38 +6,6 @@ use super::actions::{AdvertisedAction, ArrangementAction};
 
 pub const DESCRIBED_ITEMS: usize = 200;
 
-#[derive(Default)]
-pub(super) struct DescribedKeyRegistry {
-    pub(super) by_member: std::collections::HashMap<uuid::Uuid, u64>,
-    by_key: std::collections::HashMap<u64, (uuid::Uuid, kernel::graph::SurfaceNodeLifetime)>,
-}
-
-impl DescribedKeyRegistry {
-    pub(super) fn admit(&mut self, member: uuid::Uuid, life: kernel::graph::SurfaceNodeLifetime) {
-        if let Some(key) = self.by_member.get(&member) {
-            if self.by_key.get(key) == Some(&(member, life)) {
-                return;
-            }
-            self.by_key.remove(key);
-        }
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT_KEY: AtomicU64 = AtomicU64::new(1);
-        let key = NEXT_KEY
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |key| {
-                key.checked_add(1)
-            })
-            .expect("described action key space exhausted");
-        self.by_member.insert(member, key);
-        self.by_key.insert(key, (member, life));
-    }
-
-    pub(super) fn retire(&mut self, member: uuid::Uuid) {
-        if let Some(key) = self.by_member.remove(&member) {
-            self.by_key.remove(&key);
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct DescribedItem {
     pub key: u64,
@@ -68,60 +36,49 @@ pub(crate) struct KeyMove {
 
 impl Canvas {
     pub fn describe_items(&self, cap: usize) -> CanvasDescription {
-        let focused = self.focused_key();
+        let focused = self.focused_key().and_then(|key| self.map_scene.focused(key));
         let (width, height) = (self.view_w as f32, self.view_h as f32);
         let mut total = 0;
-        let mut shown = Vec::new();
-        let mut focused_shown = false;
-        for (key, _) in self.graph.nodes() {
-            if !self.node_visible_in_canvas(key) {
+        let mut items = Vec::new();
+        let displayed = self.map_frame().is_some();
+        for (instance, page, action) in self.map_scene.described_items() {
+            if !self.node_visible_in_canvas(page) {
                 continue;
             }
-            total += 1;
-            let Some(rect) = self.item_rect(key) else {
-                continue;
+            let rect = if displayed {
+                let Some(item) = self.map_scene.view().item(instance) else { continue };
+                let bounds = item.bounds;
+                [bounds.origin.x, bounds.origin.y, bounds.size.w, bounds.size.h]
+            } else {
+                let Some(body) = self.node_billboard(page) else { continue };
+                let r = body.screen_rect();
+                [r.min.x, r.min.y, r.width(), r.height()]
             };
+            total += 1;
             let [x, y, w, h] = rect;
             let on_screen = x + w > 0.0 && y + h > 0.0 && x < width && y < height;
-            let is_focused = focused == Some(key);
-            if (on_screen && shown.len() < cap) || is_focused {
-                focused_shown |= is_focused;
-                shown.push((key, rect));
-            }
-        }
-        if shown.len() > cap && focused_shown {
-            let last_other = shown.iter().rposition(|(key, _)| Some(*key) != focused);
-            if let Some(index) = last_other {
-                shown.remove(index);
-            }
-        }
-        let items = shown
-            .into_iter()
-            .filter_map(|(key, rect)| {
-                let node = self.graph.get_node(key)?;
-                let action_key = *self.described_keys.by_member.get(&node.id)?;
-                self.member_of_described(action_key)?;
-                Some(DescribedItem {
-                    key: action_key,
-                    member: node.id,
-                    name: self.graph.node_display_label(key),
+            let is_focused = focused == Some(instance);
+            if is_focused || (on_screen && items.len() < cap) {
+                let Some(member) = self.member_of_described(action) else { continue };
+                if items.len() == cap && is_focused {
+                    items.pop();
+                }
+                items.push(DescribedItem {
+                    key: action,
+                    member,
+                    name: self.map_label(instance),
                     rect,
-                    actions: self.actions_of(key),
-                    focused: focused == Some(key),
-                })
-            })
-            .collect();
+                    actions: self.actions_of(page),
+                    focused: is_focused,
+                });
+            }
+        }
         CanvasDescription { items, total }
     }
 
     pub fn member_of_described(&self, key: u64) -> Option<uuid::Uuid> {
-        let (member, life) = *self.described_keys.by_key.get(&key)?;
+        let (member, life) = self.map_scene.described(key)?;
         (self.graph.surface_node_lifetime(member) == Some(life)).then_some(member)
-    }
-
-    fn item_rect(&self, key: NodeKey) -> Option<[f32; 4]> {
-        let rect = self.node_billboard(key)?.screen_rect();
-        Some([rect.min.x, rect.min.y, rect.width(), rect.height()])
     }
 
     pub fn pin_member(&mut self, member: uuid::Uuid) -> bool {

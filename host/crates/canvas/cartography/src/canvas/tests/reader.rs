@@ -36,14 +36,14 @@ fn member(canvas: &Canvas, key: NodeKey) -> uuid::Uuid {
 fn child_lifetimes_are_authored_before_reads_and_withdrawn_between_reads() {
     let (mut canvas, keys, _) = row(2);
     let id = member(&canvas, keys[0]);
-    let original = canvas.described_keys.by_member[&id];
-    let untouched = canvas.described_keys.by_member[&member(&canvas, keys[1])];
-    let before = canvas.described_keys.by_member.clone();
+    let original = canvas.member_actions()[&id];
+    let untouched = canvas.member_actions()[&member(&canvas, keys[1])];
+    let before = canvas.member_actions();
     let description = canvas.describe_items(DESCRIBED_ITEMS);
     canvas.describe_items(1);
     canvas.describe_items(DESCRIBED_ITEMS);
     assert_eq!(
-        canvas.described_keys.by_member, before,
+        canvas.member_actions(), before,
         "reads never author routes"
     );
     assert!(description.items.iter().any(|item| item.key == original));
@@ -54,19 +54,19 @@ fn child_lifetimes_are_authored_before_reads_and_withdrawn_between_reads() {
         graph.add_node_with_id(id, "https://restored.example".into(), PortablePoint::zero());
         true
     }));
-    let restored = canvas.described_keys.by_member[&id];
+    let restored = canvas.member_actions()[&id];
     assert_ne!(restored, original);
     assert_eq!(canvas.member_of_described(original), None);
     assert_eq!(canvas.member_of_described(restored), Some(id));
     assert_eq!(
-        canvas.described_keys.by_member[&member(&canvas, keys[1])],
+        canvas.member_actions()[&member(&canvas, keys[1])],
         untouched
     );
 
     let same_graph = canvas.graph().clone();
     assert!(canvas.refresh_same_topology_graph(&same_graph).is_ok());
     assert_eq!(
-        canvas.described_keys.by_member[&id], restored,
+        canvas.member_actions()[&id], restored,
         "metadata refresh keeps the life"
     );
     canvas.set_graph(same_graph.clone());
@@ -75,11 +75,11 @@ fn child_lifetimes_are_authored_before_reads_and_withdrawn_between_reads() {
         None,
         "graph switch ends the life"
     );
-    assert_ne!(canvas.described_keys.by_member[&id], restored);
+    assert_ne!(canvas.member_actions()[&id], restored);
     let other = Canvas::with_graph(same_graph);
     assert_ne!(
-        other.described_keys.by_member[&id],
-        canvas.described_keys.by_member[&id]
+        other.member_actions()[&id],
+        canvas.member_actions()[&id]
     );
 }
 
@@ -256,7 +256,7 @@ fn the_boards_keyboard_move_nudges_drops_and_escapes_back() {
 fn same_call_recreation_retires_only_that_members_actions_and_ordinary_edits_keep_keys() {
     let (mut canvas, keys, _) = row(3);
     let ids: Vec<_> = keys.iter().map(|key| member(&canvas, *key)).collect();
-    let old = canvas.described_keys.by_member.clone();
+    let old = canvas.member_actions();
     assert!(canvas.ingest_graph(|graph| {
         graph.set_node_title(keys[1], "Ordinary title edit".into());
         graph.assert_relation(keys[1], keys[2], crate::canvas::build::hyperlink());
@@ -268,11 +268,11 @@ fn same_call_recreation_retires_only_that_members_actions_and_ordinary_edits_kee
         );
         true
     }));
-    let recreated = canvas.described_keys.by_member[&ids[0]];
+    let recreated = canvas.member_actions()[&ids[0]];
     assert_ne!(recreated, old[&ids[0]]);
     assert_eq!(canvas.member_of_described(old[&ids[0]]), None);
     for id in &ids[1..] {
-        assert_eq!(canvas.described_keys.by_member[id], old[id]);
+        assert_eq!(canvas.member_actions()[id], old[id]);
     }
     assert!(canvas.ingest_graph(|graph| {
         graph.add_node_with_id(
@@ -283,22 +283,22 @@ fn same_call_recreation_retires_only_that_members_actions_and_ordinary_edits_kee
         true
     }));
     assert_eq!(
-        canvas.described_keys.by_member[&ids[0]], recreated,
+        canvas.member_actions()[&ids[0]], recreated,
         "upserts keep live membership"
     );
     let mut owner = canvas.graph().clone();
     owner.set_node_title(keys[1], "Accepted owner metadata".into());
     assert!(canvas.refresh_same_topology_graph(&owner).is_ok());
-    assert_eq!(canvas.described_keys.by_member[&ids[0]], recreated);
+    assert_eq!(canvas.member_actions()[&ids[0]], recreated);
     for id in &ids[1..] {
-        assert_eq!(canvas.described_keys.by_member[id], old[id]);
+        assert_eq!(canvas.member_actions()[id], old[id]);
     }
-    let stable = canvas.described_keys.by_member.clone();
+    let stable = canvas.member_actions();
     for _ in 0..3 {
         canvas.describe_items(DESCRIBED_ITEMS);
     }
     assert_eq!(
-        canvas.described_keys.by_member, stable,
+        canvas.member_actions(), stable,
         "reads cannot mint lives"
     );
 }
@@ -307,7 +307,7 @@ fn same_call_recreation_retires_only_that_members_actions_and_ordinary_edits_kee
 fn false_mutation_report_cannot_hide_same_call_recreation() {
     let (mut canvas, keys, _) = row(2);
     let id = member(&canvas, keys[0]);
-    let old = canvas.described_keys.by_member[&id];
+    let old = canvas.member_actions()[&id];
     assert!(
         canvas.ingest_graph(|graph| {
             assert!(graph.remove_node(keys[0]));
@@ -321,7 +321,7 @@ fn false_mutation_report_cannot_hide_same_call_recreation() {
         "kernel mutation wins over the callback's report"
     );
     assert_eq!(canvas.member_of_described(old), None);
-    assert_ne!(canvas.described_keys.by_member[&id], old);
+    assert_ne!(canvas.member_actions()[&id], old);
     assert!(!canvas.ingest_graph(|_| false));
 }
 
@@ -330,8 +330,8 @@ fn same_topology_refresh_refuses_recreated_members_and_structural_ingest_receive
     let (mut canvas, keys, _) = row(2);
     let id = member(&canvas, keys[0]);
     let other = member(&canvas, keys[1]);
-    let old = canvas.described_keys.by_member[&id];
-    let untouched = canvas.described_keys.by_member[&other];
+    let old = canvas.member_actions()[&id];
+    let untouched = canvas.member_actions()[&other];
     let mut owner = canvas.graph().clone();
     assert!(owner.remove_node(keys[0]));
     let reused = owner.add_node_with_id(
@@ -345,7 +345,7 @@ fn same_topology_refresh_refuses_recreated_members_and_structural_ingest_receive
         "same UUID/slot cannot claim metadata-only continuity"
     );
     assert_eq!(
-        canvas.described_keys.by_member[&id], old,
+        canvas.member_actions()[&id], old,
         "refusal is atomic"
     );
     assert!(canvas.ingest_graph(|graph| {
@@ -353,6 +353,6 @@ fn same_topology_refresh_refuses_recreated_members_and_structural_ingest_receive
         true
     }));
     assert_eq!(canvas.member_of_described(old), None);
-    assert_ne!(canvas.described_keys.by_member[&id], old);
-    assert_eq!(canvas.described_keys.by_member[&other], untouched);
+    assert_ne!(canvas.member_actions()[&id], old);
+    assert_eq!(canvas.member_actions()[&other], untouched);
 }

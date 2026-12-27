@@ -90,13 +90,10 @@ impl Canvas {
         if item.side_px() < self.node_tier.min_face_side {
             return;
         }
-        let key = item.key;
-        let face = self.node_face(key);
-        let bounds = item.body.inset_screen_rect(FACE_INSET);
-        let bounds = LayoutRect::new(
-            LayoutPoint::new(bounds.min.x, bounds.min.y),
-            LayoutPoint::new(bounds.max.x, bounds.max.y),
-        );
+        let Some(key) = self.map_scene.page(item.instance) else { return };
+        let Some(face) = self.map_face(item.instance) else {return};
+        let inset = (1.0 - FACE_INSET) * 0.5;
+        let bounds = item.bounds.inflate(-item.bounds.width()*inset, -item.bounds.height()*inset);
         if face == Face::Derived {
             let Some(address) = self.graph.get_node(key).map(|node| node.url().to_owned())
             else {

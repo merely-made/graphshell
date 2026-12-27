@@ -25,7 +25,9 @@ impl Canvas {
             resolved.validate()?;
             marks.entry(key).or_insert_with(|| resolved.clone());
         }
-        self.set_projection_score(Some(projection.score.clone()));
+        if projection.scene.items.len()!=projection.score.items.len() {return Err("Unpaired Map scene and score".into());}
+        self.bind_occurrences(Some(&projection.scene),Some(projection))?;
+        self.store_projection_score(Some(projection.score.clone()));
         *self.projection_marks = marks;
         self.refresh_projection_bodies();
         Ok(())

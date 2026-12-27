@@ -135,6 +135,7 @@ pub use seiche::{
 mod cull;
 mod host_results;
 mod input;
+mod map_scene;
 mod member_lifetimes;
 mod resolved_image_cache;
 pub use resolved_image_cache::DEFAULT_RESOLVED_IMAGE_CACHE_BYTES;
@@ -257,6 +258,7 @@ const FACE_INSET: f32 = 0.72;
 #[derive(Clone, Copy)]
 struct Drag {
     node: NodeKey,
+    instance: sceno::InstanceId,
     press: (f32, f32),
     moved: bool,
 }
@@ -290,8 +292,7 @@ pub struct Canvas {
     reconciled: Option<kernel::graph::GraphInputKey>,
     sizes_sent: bool,
     laws_built_from: Option<physics_catalog::LawKey>,
-    described_keys: reader::DescribedKeyRegistry,
-    cache_memberships: HashMap<NodeKey, (uuid::Uuid, kernel::graph::SurfaceNodeLifetime)>,
+    map_scene: map_scene::MapScene,
     result_owner: Arc<()>,
     physics: Tracked<Physics>,
     stepping: stepping::Stepping,

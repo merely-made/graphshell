@@ -253,7 +253,7 @@ impl Canvas {
             .iter()
             .filter(|body| body.has(marks::LABELLED))
             .filter_map(|body| {
-                let label = labels::caption_text(&self.graph.node_display_label(body.key));
+                let label = labels::caption_text(&self.map_label(body.instance));
                 let rect = labels::caption_rect(body.body, label.chars().count(), scale);
                 let near = rect.inflate(CASING * 0.5, CASING * 0.5);
                 lines

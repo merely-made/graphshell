@@ -123,12 +123,12 @@ fn assert_as_rebuilt(canvas: &mut Canvas, step: usize) {
         .collect();
     assert_eq!(canvas.strategy_footprints, sizes, "sizes after edit {step}");
     let members: HashMap<NodeKey, uuid::Uuid> = canvas
-        .cache_memberships
-        .iter()
-        .map(|(key, (id, _))| (*key, *id))
+        .map_scene
+        .members()
+        .map(|(key, (id, _))| (key, id))
         .collect();
     assert_eq!(members, live, "members after edit {step}");
-    let mut described: Vec<_> = canvas.described_keys.by_member.keys().copied().collect();
+    let mut described: Vec<_> = canvas.member_actions().keys().copied().collect();
     let mut ids: Vec<_> = live.values().copied().collect();
     described.sort_unstable();
     ids.sort_unstable();

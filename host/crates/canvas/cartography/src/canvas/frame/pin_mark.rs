@@ -66,7 +66,7 @@ impl Canvas {
             .iter()
             .filter(|body| body.has(marks::KEPT))
             .collect();
-        pinned.sort_unstable_by_key(|body| body.key);
+        pinned.sort_unstable_by_key(|body| body.instance);
         pinned
             .into_iter()
             .map(|body| Self::pin_mark_at(body.body))

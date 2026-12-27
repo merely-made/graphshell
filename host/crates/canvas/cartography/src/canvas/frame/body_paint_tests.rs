@@ -43,7 +43,7 @@ fn bodies_of(canvas: &mut Canvas) -> Vec<ScreenBody> {
 
 fn painted(canvas: &mut Canvas, key: NodeKey) -> Vec<([u8; 3], f32, LayoutRect, bool)> {
     let bodies = bodies_of(canvas);
-    let body: Vec<_> = bodies.into_iter().filter(|body| body.key == key).collect();
+    let body: Vec<_> = bodies.into_iter().filter(|body| canvas.map_scene.page(body.instance) == Some(key)).collect();
     assert_eq!(body.len(), 1, "the page is on screen");
     canvas
         .body_cmds(&body)
@@ -95,7 +95,7 @@ fn every_shape_paints_inside_its_own_box() {
     ] {
         canvas.set_node_shapes(HashMap::from([(id(&canvas, keys[3]), shape)]));
         let shapes = bodies_of(&mut canvas);
-        let body = shapes.iter().find(|body| body.key == keys[3]).unwrap();
+        let body = shapes.iter().find(|body| canvas.map_scene.page(body.instance) == Some(keys[3])).unwrap();
         let cmds = canvas.body_cmds(std::slice::from_ref(body));
         assert_eq!(cmds.len(), 1, "{shape:?}");
         match &cmds[0] {
@@ -188,7 +188,7 @@ fn a_full_view_seats_the_marked_then_the_captioned_then_the_near() {
     assert_eq!(labelled, 3);
     let chosen = canvas.seat_bodies(&mut bodies);
     assert_eq!(chosen.len(), 12);
-    assert_eq!(bodies[chosen[0]].key, keys[299], "the selected page is first");
+    assert_eq!(canvas.map_scene.page(bodies[chosen[0]].instance), Some(keys[299]), "the selected page is first");
     assert!(
         bodies
             .iter()

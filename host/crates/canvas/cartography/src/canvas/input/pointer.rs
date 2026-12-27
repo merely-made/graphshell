@@ -63,7 +63,9 @@ impl Canvas {
                     self.follow = false;
                 }
                 let world = self.screen_to_world(new);
-                self.place_pinned_node(d.node, world);
+                if !self.map_scene.move_copy(d.instance, world) {
+                    self.place_pinned_node(d.node, world);
+                }
                 redraw = true;
             }
             self.drag = Some(d);
@@ -91,29 +93,6 @@ impl Canvas {
             self.pan_velocity.1 += dy;
         }
         true
-    }
-
-    pub(crate) fn pick_at(&self, cursor: (f32, f32)) -> Option<NodeKey> {
-        let point = Point2D::new(cursor.0, cursor.1);
-        let projector = Projector::new(self.camera)?;
-        let table = self.fresh_looks();
-        self.view
-            .positions()
-            .filter_map(|(key, pos)| {
-                let look = match table {
-                    Some(table) => *table.look(key)?,
-                    None => {
-                        self.graph.get_node(key)?;
-                        self.node_look(key)
-                    },
-                };
-                let solid = look.solid(self.graph_grammar, self.attention_of_key(key));
-                let body = projector.place(PortablePoint::new(pos.x, pos.y), solid)?;
-                (body.contains_screen(point) && self.node_visible_in_canvas(key))
-                    .then_some((key, body.depth))
-            })
-            .max_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
-            .map(|(key, _)| key)
     }
 
     pub fn pointer_down(&mut self, button: PointerButton, x: f32, y: f32) -> bool {
@@ -144,9 +123,9 @@ impl Canvas {
                     )
                 } {
                     self.self_link_press = Some((appearance, self.cursor));
-                } else if let Some(node) = self.pick_at(self.cursor) {
+                } else if let Some((node, instance)) = self.pick_page(self.cursor) {
                     self.drag = Some(Drag {
-                        node,
+                        node, instance,
                         press: self.cursor,
                         moved: false,
                     });
@@ -238,10 +217,13 @@ impl Canvas {
                     return true;
                 }
                 if let Some(d) = self.drag.take() {
+                    self.map_scene.focus_item(d.instance);
                     if d.moved {
                         self.physics.set_dragging(false);
-                        self.release_dragged(d.node);
-                        self.mosaic_drop(d.node);
+                        if !self.map_scene.projected(d.instance) {
+                            self.release_dragged(d.node);
+                            self.mosaic_drop(d.node);
+                        }
                     } else if self.shift {
                         self.sync_attention();
                         self.toggle_selected(d.node);

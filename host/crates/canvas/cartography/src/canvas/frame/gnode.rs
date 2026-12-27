@@ -73,18 +73,19 @@ impl Canvas {
         bodies: &[ScreenBody],
         chosen: &[usize],
     ) -> ElementUpdates {
-        let keys: Vec<NodeKey> = chosen.iter().map(|&index| bodies[index].key).collect();
+        let keys: Vec<_> = chosen.iter().filter_map(|&i| self.map_scene.page(bodies[i].instance)).collect();
         self.tier_seat(&keys);
         let mut updates = ElementUpdates::default();
         let mut held = vec![false; self.node_tier.dom.len()];
         for &index in chosen {
             let item = &bodies[index];
-            let Some(slot) = self.node_tier.assigner.slot(item.key) else {
+            let Some(page) = self.map_scene.page(item.instance) else { continue };
+            let Some(slot) = self.node_tier.assigner.slot(page) else {
                 continue;
             };
             held[slot] = true;
             let (style, class) = (self.gnode_style(item), self.gnode_class(item));
-            let label = labels::caption_text(&self.graph.node_display_label(item.key));
+            let label = labels::caption_text(&self.map_label(item.instance));
             let element = &mut self.node_tier.dom[slot];
             element.hidden = false;
             updates.shown.push((element.gnode, style, class));

@@ -108,10 +108,10 @@ impl Canvas {
         nearest(&mut waiting, budget.saturating_mul(LOOK_PAST_BUDGET), |a, b| {
             a.0.cmp(&b.0)
                 .then(a.1.total_cmp(&b.1))
-                .then(bodies[a.2].key.cmp(&bodies[b.2].key))
+                .then(bodies[a.2].instance.cmp(&bodies[b.2].instance))
         });
         let captions = waiting.iter().map(|&(_, _, index)| {
-            let label = self.graph.node_display_label(bodies[index].key);
+            let label = self.map_label(bodies[index].instance);
             let chars = label.chars().take(CAPTION_MAX_CHARS).count();
             (index, caption_rect(bodies[index].body, chars, scale))
         });

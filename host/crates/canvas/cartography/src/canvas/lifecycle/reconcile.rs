@@ -53,9 +53,10 @@ impl Canvas {
     fn reconcile_everything(&mut self) -> Vec<NodeKey> {
         let mut pages: Vec<NodeKey> = self.graph.nodes().map(|(key, _)| key).collect();
         let gone = self
-            .cache_memberships
-            .keys()
-            .filter(|key| self.graph.get_node(**key).is_none());
+            .map_scene
+            .members()
+            .map(|(key, _)| key)
+            .filter(|key| self.graph.get_node(*key).is_none());
         pages.extend(gone);
         let moves = self.reconcile_members(&pages);
         let left = !moves.retired.is_empty();

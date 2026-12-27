@@ -39,7 +39,8 @@ impl Canvas {
                 .filter_map(|key| self.graph.get_node(*key).map(|node| node.id))
                 .collect()
         });
-        let retired = std::mem::take(&mut self.cache_memberships);
+        let retired = self.map_scene.members().collect();
+        self.map_scene = Default::default();
         self.retire_member_caches(&retired);
         self.physics
             .sync_nodes_retiring(Vec::new(), retired.keys().copied().collect());
@@ -51,7 +52,6 @@ impl Canvas {
         self.sizes_sent = false;
         self.laws_built_from = None;
         self.wash = Default::default();
-        self.described_keys = Default::default();
         if let Some(roster) = self.exact_scope.clone() {
             self.scope = Some(self.resolve_exact_scope(&roster));
         } else if let Some(members) = scope_members {
@@ -165,8 +165,7 @@ impl Canvas {
         );
         let mut canvas = Self {
             graph,
-            described_keys: Default::default(),
-            cache_memberships: Default::default(),
+            map_scene: Default::default(),
             reconciled: None,
             sizes_sent: false,
             laws_built_from: None,

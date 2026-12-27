@@ -41,29 +41,30 @@ impl Canvas {
                 .graph
                 .get_node(page)
                 .and_then(|node| Some((node.id, self.graph.surface_node_lifetime(node.id)?)));
-            let was = self.cache_memberships.get(&page).copied();
+            let was = self.map_scene.membership(page);
             if now == was {
                 continue;
             }
             if let Some(was) = was {
-                self.cache_memberships.remove(&page);
+                self.map_scene.retire(page);
                 retired.insert(page, was);
             }
             if let Some(now) = now {
-                self.cache_memberships.insert(page, now);
-                arrived.push(page);
+                arrived.push((page, now));
             }
         }
         self.retire_member_caches(&retired);
-        for (member, _) in retired.values() {
-            self.described_keys.retire(*member);
-        }
-        for page in &arrived {
-            let (member, life) = self.cache_memberships[page];
-            self.described_keys.admit(member, life);
+        // Retire every old row before admitting a member at a new row.
+        // A page can move while another page takes its previous index.
+        let mut admitted = Vec::with_capacity(arrived.len());
+        for (page, member) in arrived {
+            if self.map_scene.membership(page).is_none() {
+                self.map_scene.admit(page, member);
+                admitted.push(page);
+            }
         }
         MemberMoves {
-            arrived,
+            arrived: admitted,
             retired: retired.into_keys().collect(),
         }
     }

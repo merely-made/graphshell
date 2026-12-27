@@ -146,6 +146,15 @@ impl Canvas {
     }
 
     pub fn set_projection_score(&mut self, score: Option<sceno::Score>) {
+        let scene = score.as_ref().and_then(|score| {
+            let mut seen=std::collections::HashSet::new();
+            score.items.iter().any(|item| item.source.adapter==crate::MERE_GRAPH_ADAPTER && !seen.insert(&item.source))
+                .then(||scenomise::solve(score))
+        });
+        if self.bind_occurrences(scene.as_ref(),None).is_ok() {self.store_projection_score(score);}
+    }
+
+    pub(super) fn store_projection_score(&mut self, score: Option<sceno::Score>) {
         let had_marks = !self.projection_marks.is_empty();
         self.projection_marks.clear();
         self.projection_representations.clear();

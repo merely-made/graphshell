@@ -47,7 +47,7 @@ impl Canvas {
             .map_or(Duration::from_secs_f32(seiche::TICK_DT), |elapsed| elapsed.presentation);
 
         self.update_node_document();
-        let tiered = self.gpu_node_tier_active();
+        let tiered = self.gpu_node_tier_active() && !self.map_scene.has_projections();
         self.apply_forme_region();
         self.sync_attention();
         self.tend_link_suggestions();
@@ -74,7 +74,9 @@ impl Canvas {
         if let Some(d) = self.drag {
             if d.moved {
                 let at = self.screen_to_world(self.cursor);
-                self.view.set_position(d.node, at);
+                if !self.map_scene.move_copy(d.instance, at) {
+                    self.view.set_position(d.node, at);
+                }
             }
         }
         if std::mem::take(&mut self.fit_visible_on_next_frame) {
@@ -200,11 +202,11 @@ impl Canvas {
         let (mut direct, mut direct_images) = (Vec::new(), Vec::new());
         let (mut over, mut over_images) = (Vec::new(), Vec::new());
         if !self.render_gnodes_as_dom {
-            let order = Self::paint_order(&bodies);
+            let order = &bodies;
             // The pooled document is still a single layer. Cards nearer
             // than its frontmost seat must cover that seat's face and pin.
             let front = order.iter().rposition(|body| body.has(marks::SEATED));
-            for (index, item) in order.into_iter().enumerate() {
+            for (index, item) in order.iter().enumerate() {
                 let seated = item.has(marks::SEATED);
                 let above = tiered || seated || front.is_some_and(|last| index > last);
                 if seated || tiered {
@@ -352,7 +354,7 @@ impl Canvas {
             nodes: bodies
                 .iter()
                 .map(|item| crate::projection::PositionedNode {
-                    node: item.key,
+                    node: self.map_scene.page(item.instance).expect("mounted page"),
                     position: item.at,
                     radius: item.look.side * 0.5,
                 })

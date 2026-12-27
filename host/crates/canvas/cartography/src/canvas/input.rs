@@ -11,7 +11,6 @@ use super::build::hyperlink;
 use super::edge_cells::{
     LinkAppearanceSegment, link_hit_test_segments_mapped, links_in_rect_segments_mapped,
 };
-use super::node_billboard::Projector;
 use super::seiche_bridge::seed_cluster;
 use super::{
     CLICK_SLOP, Canvas, ContextRequest, Drag, EDGE_PICK_TOL, EmptyPress, ORBIT_TILT_PER_PX,
