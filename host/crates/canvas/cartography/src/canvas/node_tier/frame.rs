@@ -1,5 +1,6 @@
 use euclid::default::Box2D;
 use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
+#[cfg(test)]
 use kernel::graph::NodeKey;
 use paint_list_api::PaintCmd;
 use scenograph::link::LinkStratum;
@@ -200,20 +201,16 @@ impl Canvas {
     }
 
     fn tier_row(&self, index: usize, shown: &ShownPages) -> [u32; 4] {
-        let key = NodeKey::new(index);
-        let (Some(look), Some(_)) = (self.looks.look(key), self.places.get(key)) else {
+        let Some(body) = self.map_scene.upload_body(index, &self.looks, shown) else {
             return [0; 4];
         };
-        if !shown.page(key) {
-            return [0; 4];
-        }
-        let marked = self.looks.marks_at(index);
-        let solid = look.solid(self.graph_grammar, marks::attention(marked));
+        let marked = body.marks;
+        let solid = body.solid;
         let half = solid.side * 0.5;
         if !(half.is_finite() && half > 0.0 && solid.height.is_finite()) {
             return [0; 4];
         }
-        let ink = self.body_ink(look, marked);
+        let ink = self.body_ink(body.look, marked);
         let shape = match solid.shape {
             NodeShape::Diamond => shape::DIAMOND,
             NodeShape::Hexagon => shape::HEXAGON,
@@ -223,7 +220,7 @@ impl Canvas {
         let mut bits = flags::VISIBLE;
         for (on, bit) in [
             (marked & (marks::SEATED | marks::DIRECT) == 0, flags::BODY),
-            (shown.links_of(key), flags::LINKED),
+            (body.linked, flags::LINKED),
             (marked & marks::LOUD != 0, flags::LOUD),
             (ink.fill.is_none(), flags::HOLLOW),
             (boxed && ink.underline, flags::UNDERLINE),
@@ -250,11 +247,7 @@ impl Canvas {
         let moved = cpu.places != Some(self.places.revision());
         if moved {
             cpu.positions.clear();
-            cpu.positions
-                .extend(self.places.rows().iter().flat_map(|point| {
-                    let shown = |value: f32| if value.is_finite() { value } else { 0.0 };
-                    [shown(point.x).to_bits(), shown(point.y).to_bits(), 0, 0]
-                }));
+            cpu.positions.extend(self.map_scene.upload_positions(&self.places));
             cpu.places = Some(self.places.revision());
             cpu.positions_changed = true;
         }

@@ -153,10 +153,6 @@ impl LookTable {
         self.edited.clear();
     }
 
-    pub(crate) fn marks_at(&self, index: usize) -> u16 {
-        self.marks.get(index).copied().unwrap_or(0)
-    }
-
     pub(crate) fn marked(&self) -> &[u32] {
         &self.marked
     }

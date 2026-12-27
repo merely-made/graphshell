@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 mod endpoints;
+mod upload;
 pub(super) use endpoints::RouteEndpoint;
 mod focus;
 mod fold_motion;

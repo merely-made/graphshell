@@ -269,3 +269,30 @@ fn swapping_one_hidden_link_for_another_rebuilds_the_link_list() {
     canvas.frame(1000, 800);
     assert!(drawn(&canvas, 0, 1) && !drawn(&canvas, 30, 31));
 }
+
+#[test]
+fn a_retired_instance_cannot_upload_the_pages_old_look_or_location() {
+    let (mut canvas, keys) = grid_canvas();
+    canvas.frame(1000, 800);
+    let key = keys[5];
+    let row = key.index();
+    let shown = super::ShownPages::default();
+    let position = |canvas: &Canvas| {
+        canvas.map_scene.upload_positions(&canvas.places)
+            .skip(4 * row).take(4).collect::<Vec<_>>()
+    };
+    let body = |canvas: &Canvas| {
+        canvas.map_scene.upload_body(row, &canvas.looks, &shown)
+            .map(|body| body.solid.side)
+    };
+    let id = canvas.map_scene.primary(key).unwrap();
+    assert_eq!(body(&canvas), Some(canvas.map_scene.solid(id).unwrap().side));
+    assert_ne!(position(&canvas), [0; 4]);
+
+    // A graph row and its cached look alone no longer suffice.
+    canvas.map_scene.retire(key);
+    assert!(canvas.looks.look(key).is_some());
+    assert!(canvas.places.get(key).is_some());
+    assert_eq!(body(&canvas), None);
+    assert_eq!(position(&canvas), [0; 4]);
+}
