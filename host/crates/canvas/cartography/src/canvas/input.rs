@@ -361,12 +361,11 @@ impl Canvas {
         let anchor = origin
             .and_then(|k| self.view.position_of(k))
             .unwrap_or(Point2D::new(0.0, 0.0));
-        let seed = Point2D::new(anchor.x + 12.0, anchor.y + 12.0);
         let key = graph_apply::add_node(
             &mut self.graph,
             Some(id),
             url.to_string(),
-            PortablePoint::new(seed.x, seed.y),
+            PortablePoint::new(anchor.x, anchor.y),
         );
         if let Some(origin) = origin {
             let _ = apply_graph_delta(
@@ -390,9 +389,8 @@ impl Canvas {
         }
         self.graph.derive_containment_for(key);
         self.reconcile_derived();
-        self.view.set_position(key, seed);
+        self.place_arrivals(origin, &[key]);
         self.reset_frame_time();
-        self.physics.seed(vec![(key, seed)]);
         self.select_only(key);
         self.settle_physics(SETTLE_TICKS);
         key

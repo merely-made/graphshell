@@ -153,10 +153,6 @@ impl LookTable {
         self.edited.clear();
     }
 
-    pub(crate) fn rows(&self) -> &[Option<NodeLook>] {
-        &self.rows
-    }
-
     pub(crate) fn marks_at(&self, index: usize) -> u16 {
         self.marks.get(index).copied().unwrap_or(0)
     }
@@ -215,10 +211,6 @@ impl Canvas {
             ],
             metric: self.importance_metric,
         }
-    }
-
-    pub(crate) fn fresh_looks(&self) -> Option<&LookTable> {
-        (self.looks.key == Some(self.look_key())).then_some(&self.looks)
     }
 
     pub(crate) fn node_look(&self, key: NodeKey) -> NodeLook {

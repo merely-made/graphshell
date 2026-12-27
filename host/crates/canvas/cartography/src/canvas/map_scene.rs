@@ -12,7 +12,12 @@ use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use std::collections::HashMap;
 use uuid::Uuid;
 
+mod focus;
+mod fold_motion;
 mod projection;
+mod stability;
+#[cfg(test)]
+mod tests;
 use projection::Occurrence;
 
 type Membership = (Uuid, SurfaceNodeLifetime);
@@ -31,6 +36,9 @@ struct Binding {
 
 pub(super) struct MapScene {
     snapshot: SceneSnapshot,
+    settings: stability::Settings,
+    spatial: focus::Focus,
+    fold_motion: fold_motion::FoldMotion,
     view: SceneView,
     focus: Option<InstanceId>,
     projected_pages: std::collections::HashSet<NodeKey>,
@@ -52,6 +60,9 @@ impl Default for MapScene {
             ..Default::default()
         };
         Self {
+            settings: Default::default(),
+            spatial: Default::default(),
+            fold_motion: Default::default(),
             snapshot: SceneSnapshot::from_dense(SceneEpoch(id.0), Revision(0), Scene::new())
                 .expect("empty map"),
             view: SceneView::new(id, Size2::default(), settings),
@@ -233,11 +244,15 @@ impl scenery::LiftSource for Marks<'_> {
 }
 
 struct Positions<'a> {
+    focus: &'a focus::Focus,
     slots: &'a [Option<Binding>],
     places: &'a super::node_places::Places,
 }
 impl scenery::PositionSource for Positions<'_> {
     fn position(&self, id: InstanceId) -> Option<sceno::Vec2> {
+        if let Some(at) = self.focus.positions.get(&id) {
+            return Some(*at);
+        }
         let slot = self.slots[id.0 as usize].as_ref()?;
         if let Some(o) = slot.occurrence.as_deref() {
             return o.position();
@@ -290,6 +305,7 @@ impl MapScene {
             }
         }
         let positions = Positions {
+            focus: &self.spatial,
             slots: &self.slots,
             places,
         };

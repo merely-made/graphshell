@@ -96,6 +96,7 @@ impl Canvas {
             .map(|(key, _)| (key, Point2D::zero()))
             .collect();
         self.physics.sync_nodes_retiring(nodes, retired);
+        self.sync_fold_motion();
     }
 
     fn rebuild_moved_forces(&mut self) {

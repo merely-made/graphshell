@@ -102,13 +102,14 @@ fn fold_selection_projects_a_summary_and_click_expands_without_mutating_graph() 
         source_truth,
         "folding remains a byte-for-byte view action"
     );
-    for (key, expected) in folded_member_positions {
-        assert_eq!(
-            canvas.view.position_of(key),
-            Some(expected),
-            "expanding restores the member's source-owned placement"
-        );
+    // D8 changes only the view: the two revealed cards clear a corridor.
+    // The byte comparison above covers persisted source coordinates.
+    let [a,b] = folded_member_positions.map(|(key,_)| canvas.view.position_of(key).unwrap());
+    let outside = canvas.view.position_of(outside_key).unwrap();
+    for (p,q) in [(a,b),(a,outside),(b,outside)] {
+        assert!((p-q).length() >= canvas.node_size(ak), "{p:?} overlaps {q:?}");
     }
+    assert!(folded_member_positions.iter().any(|&(page,old)| canvas.view.position_of(page)!=Some(old)));
     assert!(
         !canvas.expand_fold(&fold_id),
         "the summary is already expanded"

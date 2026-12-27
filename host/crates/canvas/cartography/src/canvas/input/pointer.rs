@@ -63,7 +63,7 @@ impl Canvas {
                     self.follow = false;
                 }
                 let world = self.screen_to_world(new);
-                if !self.map_scene.move_copy(d.instance, world) {
+                if !self.move_presented_item(d.instance, world) {
                     self.place_pinned_node(d.node, world);
                 }
                 redraw = true;
@@ -159,7 +159,7 @@ impl Canvas {
         let mut changed = drag.is_some();
         if let Some(drag) = drag.filter(|drag| drag.moved) {
             self.physics.set_dragging(false);
-            self.release_dragged(drag.node);
+            if !self.map_focus_active() && !self.map_scene.projected(drag.instance) {self.release_dragged(drag.node);}
         }
         changed |= self.middle_drag.take().is_some();
         changed |= self.orbit_drag.take().is_some();
@@ -220,7 +220,7 @@ impl Canvas {
                     self.map_scene.focus_item(d.instance);
                     if d.moved {
                         self.physics.set_dragging(false);
-                        if !self.map_scene.projected(d.instance) {
+                        if !self.map_focus_active() && !self.map_scene.projected(d.instance) {
                             self.release_dragged(d.node);
                             self.mosaic_drop(d.node);
                         }

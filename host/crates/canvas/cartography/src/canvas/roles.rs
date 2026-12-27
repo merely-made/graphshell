@@ -218,7 +218,7 @@ impl Canvas {
             .role(key, self.role_group_in(key, labels).as_deref())
     }
 
-    fn roles_of(&self, keys: impl IntoIterator<Item = NodeKey>) -> HashMap<NodeKey, Role> {
+    pub(super) fn roles_of(&self, keys: impl IntoIterator<Item = NodeKey>) -> HashMap<NodeKey, Role> {
         let labels = self.role_group_labels();
         keys.into_iter()
             .map(|key| (key, self.role_in(key, &labels)))

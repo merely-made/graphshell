@@ -47,11 +47,12 @@ impl Canvas {
             .map_or(Duration::from_secs_f32(seiche::TICK_DT), |elapsed| elapsed.presentation);
 
         self.update_node_document();
-        let tiered = self.gpu_node_tier_active() && !self.map_scene.has_projections();
+        let returning = self.advance_focus_return(dt);
+        let tiered = self.gpu_node_tier_active() && !self.map_scene.has_projections() && !self.map_focus_active() && !returning;
         self.apply_forme_region();
         self.sync_attention();
         self.tend_link_suggestions();
-        let settling = self.step_physics(elapsed.as_ref());
+        let settling = !self.map_focus_active() && !returning && self.step_physics(elapsed.as_ref());
         observer.mark(0);
         if let Some(sim) = self.ambient.as_mut() {
             sim.advance(1.0 / 60.0);
@@ -74,7 +75,7 @@ impl Canvas {
         if let Some(d) = self.drag {
             if d.moved {
                 let at = self.screen_to_world(self.cursor);
-                if !self.map_scene.move_copy(d.instance, at) {
+                if !self.move_presented_item(d.instance, at) {
                     self.view.set_position(d.node, at);
                 }
             }
@@ -332,7 +333,7 @@ impl Canvas {
             after_cull,
         );
 
-        let needs_redraw = settling
+        let needs_redraw = settling || returning
             || gliding
             || dragging
             || following

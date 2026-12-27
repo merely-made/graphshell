@@ -81,7 +81,7 @@ impl Canvas {
                 body,
                 look: *look,
                 marks: marked,
-                from_centre: (centre.x - size.w * 0.5).powi(2) + (centre.y - size.h * 0.5).powi(2),
+                from_centre: scenery::cull::from_middle(item.bounds, size),
             });
         }
         if let Some(key) = hovered.and_then(|id| self.map_scene.page(id)) {
@@ -124,7 +124,7 @@ impl Canvas {
             .enumerate()
             .filter_map(|(index, body)| Some((rank(body)?, body.from_centre, index)))
             .collect();
-        nearest(&mut wanted, seats, |a, b| {
+        scenery::cull::keep_first(&mut wanted, seats, |a, b| {
             a.0.cmp(&b.0)
                 .then(a.1.total_cmp(&b.1))
                 .then(bodies[a.2].instance.cmp(&bodies[b.2].instance))
@@ -135,20 +135,4 @@ impl Canvas {
         }
         chosen
     }
-}
-
-pub(super) fn nearest<T>(
-    items: &mut Vec<T>,
-    count: usize,
-    order: impl Fn(&T, &T) -> std::cmp::Ordering,
-) {
-    if count == 0 {
-        items.clear();
-        return;
-    }
-    if items.len() > count {
-        items.select_nth_unstable_by(count - 1, &order);
-        items.truncate(count);
-    }
-    items.sort_unstable_by(order);
 }

@@ -2,7 +2,7 @@ use euclid::default::{Box2D, Point2D};
 use genet_scripted_dom::{NodeId as DomNodeId, ScriptedDom};
 use layout_dom_api::LayoutDom;
 
-use super::bodies::{ScreenBody, nearest};
+use super::bodies::ScreenBody;
 use crate::canvas::Canvas;
 use crate::canvas::node_billboard::NodeBillboard;
 use crate::canvas::node_looks::{Rung, marks};
@@ -105,7 +105,7 @@ impl Canvas {
             })
             .map(|(index, body)| (!body.has(marks::FIRST), body.from_centre, index))
             .collect();
-        nearest(&mut waiting, budget.saturating_mul(LOOK_PAST_BUDGET), |a, b| {
+        scenery::cull::keep_first(&mut waiting, budget.saturating_mul(LOOK_PAST_BUDGET), |a, b| {
             a.0.cmp(&b.0)
                 .then(a.1.total_cmp(&b.1))
                 .then(bodies[a.2].instance.cmp(&bodies[b.2].instance))
