@@ -176,6 +176,27 @@ The accepted answers to questions 12–15 follow in order.
 
   Links: area The stack · amends document-parts D10 · plans document-parts P2 · summary Use P for document parts on both Maps and keep F4 as a native alias.
 
+- **D23. Insert in a browser (Mark, 2026-12-26).** “Offer both a private editable note in the current personal graph and insertion through an available authorized native editor. Keep exact citations in either case. (Recommended)”
+  Outcome: refines D3 and D11. Insert chooses an editing destination.
+  Record the quoted edition and extent separately from editable prose.
+  A Co-op grant does not authorize a resident editor or publish the note.
+
+  Links: area The stack · amends document-parts D3, document-parts D11 · plans document-parts P3 · summary Insert exact citations in an editable private graph note or through an authorized native editor.
+
+- **D24. Video clips (Mark, 2026-12-26).** “Use available platform codecs: installed FFmpeg on desktop, browser media codecs in the tab. Show availability per file and refuse an unsafe or unsupported cut. (Recommended)”
+  Outcome: refines D3 and D7. Keep the selected track and time interval.
+  Reject a cut that would disclose any other material. Codec availability
+  does not authorize a network fetch or delegation to another device.
+
+  Links: area The stack · amends document-parts D3, document-parts D7 · plans document-parts P3 · summary Use installed platform codecs for safe video selections with per-file availability.
+
+- **D25. One-use local editor pairing (Mark, 2026-12-26).** “One-use local pairing (Recommended). An open Knot note offers a short-lived invitation. Review the quote and destination in Turnstone before insertion. Both apps must be on the same machine.”
+  Outcome: refines D23. The invitation names one editor admission. Decline,
+  expiry, use or a change of destination ends it. Never derive editor
+  authority from an invitation to a shared collection.
+
+  Links: area The stack · amends document-parts D23 · plans document-parts P3 · summary Review one locally paired insertion against the open native note.
+
 ## Existing contracts that carry over
 
 - [Pane workspace W2–W5](2026-12-19_pane_workspace_plan.md#w2-sources-arrangements-and-independent-views)

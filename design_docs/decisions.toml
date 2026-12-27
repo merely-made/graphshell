@@ -761,6 +761,30 @@ summary = "Use P for document parts on both Maps and keep F4 as a native alias."
 amends = ["document-parts D10"]
 plans = ["document-parts"]
 
+[decisions."document-parts D23"]
+title = "Insert in a browser (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Insert exact citations in an editable private graph note or through an authorized native editor."
+amends = ["document-parts D3", "document-parts D11"]
+plans = ["document-parts"]
+
+[decisions."document-parts D24"]
+title = "Video clips (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Use installed platform codecs for safe video selections with per-file availability."
+amends = ["document-parts D3", "document-parts D7"]
+plans = ["document-parts"]
+
+[decisions."document-parts D25"]
+title = "One-use local editor pairing (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Review one locally paired insertion against the open native note."
+amends = ["document-parts D23"]
+plans = ["document-parts"]
+
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md"
