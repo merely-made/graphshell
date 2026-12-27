@@ -49,12 +49,26 @@ mod peer {
             .map_err(|e| e.to_string())?;
         let graph = session.id();
         drop(session);
-        let shared = Arc::new(Mutex::new(
-            runtime.block_on(Owner::open(backend, graph, root))?,
-        ));
+        let shared = Arc::new(Mutex::new(runtime.block_on(Owner::open(
+            backend.clone(),
+            graph,
+            root,
+        ))?));
+        // Optional port of the harness's loopback-only private relay. Never
+        // accept arbitrary URLs, credentials or ambient production settings.
+        let mut relays = Vec::new();
+        if !local && let Some(port) = std::env::args().nth(2) {
+            let port = port
+                .parse::<std::num::NonZeroU16>()
+                .map_err(|_| "Expected a nonzero local test relay port")?;
+            let relay: transport::RelayUrl = format!("http://127.0.0.1:{port}/")
+                .parse()
+                .map_err(|_| "invalid local relay")?;
+            relays.push(relay);
+        }
         let transport = runtime.block_on(network::bind_with_relays(
             &id,
-            &[],
+            &relays,
             if local {
                 transport::BindIps::LOOPBACK
             } else {
@@ -92,9 +106,28 @@ mod peer {
                     Ok(json!(browser.as_ref().unwrap().fragment))
                 },
                 #[cfg(feature = "webrtc-session")]
-                Some("grant-browser")
-                    if local && browser.is_some() && owner.invitation().is_none() =>
-                {
+                Some("resident") if local && browser.is_none() => {
+                    let actor = identity();
+                    let contact = Contact::create(&actor, &TERMS)?;
+                    let invite = runtime.block_on(owner.invite(
+                        &id,
+                        contact,
+                        cmd["editor"] == true,
+                        coop::now_ms() + 300_000,
+                    ))?;
+                    drop(owner);
+                    let admitted = network::Guest::connect(runtime, &actor, invite, card.clone())?;
+                    browser = Some(runtime.block_on(coop::browser::resident(admitted))?);
+                    Ok(json!(browser.as_ref().unwrap().fragment))
+                },
+                #[cfg(feature = "webrtc-session")]
+                Some("end-browser") if local => {
+                    browser = None;
+                    owner.end_browsers();
+                    summary(&owner.owner_data())
+                },
+                #[cfg(feature = "webrtc-session")]
+                Some("grant-browser") if local && browser.is_some() => {
                     let data = owner.owner_data();
                     let [member] = data.parts()?.participants.as_slice() else {
                         return Err("Expected one isolated browser identity".into());
@@ -149,6 +182,14 @@ mod peer {
                     runtime.block_on(owner.revoke_guest(&id, p))?;
                     Ok(json!(true))
                 },
+                Some("restart") if local => {
+                    #[cfg(feature = "webrtc-session")]
+                    {
+                        browser = None;
+                    }
+                    *owner = runtime.block_on(Owner::open(backend.clone(), graph, root))?;
+                    summary(&owner.owner_data())
+                },
                 Some("view") => summary(&owner.owner_data()),
                 _ => Err("unknown owner operation".into()),
             }
@@ -161,7 +202,11 @@ mod peer {
         let v = data.parts()?;
         Ok(
             json!({"graph":data.graph,"actor":v.actor,"items":v.items.len(),"available":v.items.iter().filter(|i|i.available).count(),
-        "notes":v.associations.len(),"points":v.points.len(),"nodes":data.nodes.len()}),
+        "notes":v.associations.len(),"points":v.points.len(),"nodes":data.nodes.len(),
+        "members":v.participants.iter().map(|m|m.person).collect::<Vec<_>>(),
+        "authors":v.items.iter().map(|i|i.contributor).collect::<std::collections::BTreeSet<_>>(),
+        "deposits":v.items.iter().filter(|i| i.terms.mode==Mode::Deposit).count(),
+        "newer":v.items.iter().filter(|i|i.newer).count()}),
         )
     }
 

@@ -1,6 +1,6 @@
 # Document parts in Map and Co-op
 
-**Status (2026-12-26):** D1–D21 ruled. [Implementation handoff](#implementation-handoff)
+**Status (2026-12-26):** D1–D22 ruled. [Implementation handoff](#implementation-handoff)
 in progress. See Progress for verified behavior. Acceptance criteria are
 not claims of shipped behavior.
 
@@ -168,6 +168,13 @@ The accepted answers to questions 12–15 follow in order.
   access. A deposit does not become a live contribution or an owner grant.
 
   Links: area The stack · amends document-parts D9, document-parts D16, document-parts D19 · plans document-parts P4 · summary Warn that temporary deposits retain attribution and cannot gain recipients once their contributor identity ends.
+
+- **D22. Map keyboard shortcut (Mark, 2026-12-26).** “yeah, P on both and F4 as a native alias.”
+  Outcome: refines D10. In Map, P opens parts for the focused document on
+  native and browser hosts. F4 stays an alias on native. Text entry and
+  modified application shortcuts retain their normal behavior.
+
+  Links: area The stack · amends document-parts D10 · plans document-parts P2 · summary Use P for document parts on both Maps and keep F4 as a native alias.
 
 ## Existing contracts that carry over
 
@@ -605,7 +612,7 @@ and physical-peer evidence separately.
 
 ## Implementation handoff
 
-**Assignment.** Implement [D1–D21](#decisions) across P1–P6. “i want the
+**Assignment.** Implement [D1–D22](#decisions) across P1–P6. “i want the
 capability to be general to documents, not just web pages.” Carry a selection
 from a real reader through both Map presentations, clipping, contribution
 and a guest's annotation back to the exact source. The [findings](#findings)
@@ -674,10 +681,7 @@ before repeating a gate. The following remain open:
   hosting directions, and release-scale frame, input, memory, cancellation
   and transfer budgets. A protocol fixture is not a full UI run.
 
-**Open question:** both hosts expose the Parts button. Native Map uses F4.
-The browser host's key vocabulary does not carry F4. The shared shortcut
-choice (P with a native F4 alias, P alone, or extend the host key vocabulary)
-is awaiting Mark; do not widen the change to Cambium implicitly. If a reader,
+**Design questions:** the shared shortcut is settled by D22. If a reader,
 custody rule or carrier cannot meet a requirement, bring the specific
 conflict and alternatives back to Mark before changing the behavior.
 A missing producer, a flattened preview or a same-host run cannot stand

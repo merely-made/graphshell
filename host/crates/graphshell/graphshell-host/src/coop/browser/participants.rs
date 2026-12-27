@@ -75,9 +75,19 @@ impl Relay {
         self.0
             .send(make(send))
             .map_err(|_| "Resident disconnected")?;
-        receive
-            .recv_timeout(Duration::from_secs(45))
-            .map_err(|_| "Resident unavailable")?
+        // A projection callback can be running on the very worker driving
+        // Iroh and its timeout clock. Yield that worker before waiting for
+        // the scoped participant's reply. In particular the initial notice
+        // poll must not starve discovery of this browser's first session.
+        let wait = || receive.recv_timeout(Duration::from_secs(45));
+        let reply = if tokio::runtime::Handle::try_current().is_ok_and(|handle| {
+            handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread
+        }) {
+            tokio::task::block_in_place(wait)
+        } else {
+            wait()
+        };
+        reply.map_err(|_| "Resident unavailable")?
     }
 }
 impl Scoped for Relay {
@@ -178,6 +188,36 @@ mod tests {
     use crate::coop::parts::{Permissions, remote_tests::pump};
     use crate::coop::tests::fixture;
     use graphshell_client::RemoteSession;
+    #[tokio::test(flavor = "current_thread")]
+    async fn current_thread_callback_can_receive_an_external_worker_reply() {
+        // A current-thread host must not call block_in_place. Its participant
+        // runs independently, as it does for the native browser transport.
+        let (tx, rx) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let GuestCall::Data(reply) = rx.recv().unwrap() else {
+                panic!("expected read")
+            };
+            reply.send(Err("independent reply".into())).unwrap();
+        });
+        assert!(matches!(Relay(tx).data(), Err(e) if e == "independent reply"));
+        worker.join().unwrap();
+    }
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn a_single_timing_worker_can_service_its_own_resident_projection() {
+        let (tx, rx) = mpsc::channel();
+        let call = tokio::spawn(async move { Relay(tx).data() });
+        let GuestCall::Data(reply) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else {
+            panic!("expected read")
+        };
+        // Exercise progress on the very runtime that is waiting for the
+        // projection response, including its timer and task scheduler.
+        let reply = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            reply.send(Err("worker reply".into())).unwrap();
+        });
+        reply.await.unwrap();
+        assert!(matches!(call.await.unwrap(),Err(e) if e=="worker reply"));
+    }
     #[test]
     fn browser_scope_advertises_only_parts_and_tracks_owner_grants() {
         let (mut owner, identity, _, _) =
