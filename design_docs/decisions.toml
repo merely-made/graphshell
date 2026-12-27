@@ -801,6 +801,38 @@ summary = "Journal private references and retained guest origins independently o
 amends = ["document-parts D11", "document-parts D14"]
 plans = ["document-parts"]
 
+[decisions."document-parts D28"]
+title = "Exact selection in Read (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Prefer native reveal and otherwise give the exact selection its own labeled Read view."
+amends = ["document-parts D2"]
+plans = ["document-parts"]
+
+[decisions."document-parts D29"]
+title = "Paint the actual selection (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Verify visible text selection on both updated Genet consumers."
+draws_on = ["document-parts D28"]
+plans = ["document-parts"]
+
+[decisions."document-parts D30"]
+title = "Adaptive Map detail (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Offer simpler distant marks on crowded Maps while retaining full detail at focus."
+amends = ["document-parts D10"]
+plans = ["document-parts"]
+
+[decisions."document-parts D31"]
+title = "Detail per Map (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Store a private default and permit local overrides per Map."
+amends = ["document-parts D30"]
+plans = ["document-parts"]
+
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md"

@@ -358,3 +358,92 @@ They separate host input and rendering from protocol checks.
   marked the first passage while the contributor's local Map stayed on
   the second. Stop following worked independently. The annotated
   second passage again returned to the exact original private target.
+- `physical-point-2/contributor-following.png`: with **Reader** and
+  explicit Point permission, a deliberate Point on a reviewed passage
+  identified its sender and target on the other machine's collapsed
+  item. Follow, Stop following and Stop pointing succeeded. This test
+  did not require an annotation grant.
+- Physical controls: the reverse direct Iroh join from Linux to Windows
+  timed out in `physical-source-3`. In `physical-source-4` all three
+  retained parts reopened offline, but the driver waited for a private
+  note status absent from the accessibility tree. Seeing a count by
+  itself does not prove either the target or the text survived.
+- `physical-source-5`, Turnstone `f996736b` with Graphshell's
+  `ff0544d7c` peer fixture. O-PC Chrome contributed through its
+  resident. T-PC ran the owner and separately admitted a temporary
+  Chromium Editor. The browser legs used WebRTC and the residents
+  used Iroh. The Editor saw zero items until the contributor approved
+  access to the crop, two passages and two links. The driver checked
+  quiet private selection, Point, Follow and Stop, an attributed
+  annotation on part-2, Reveal and **My source** back to `dom:14` in
+  the original edition. The private address stayed on the contributor.
+  See `contributor-{original-selection,original-target}.png`.
+- Same run: the contributor's browser closed and its resident left.
+  The deposit was still readable. The Editor reopened the retained
+  selection offline after reload, wrote a private note on part-1,
+  reloaded again and rejoined as the same guest. The second review
+  checked the actual author, target and text. Reconnect and decline
+  sent zero edits; confirmation sent one. There was nothing left to
+  resubmit. See `recipient-{without-contributor,offline-parts,offline-draft,resubmitted}.png`.
+  The test saw no unexpected private, script or image requests and no
+  page errors. This was a mixed pixels-and-text contribution from
+  HTML, distinct from the CSV Live test and the cross-reader tests.
+
+## Whole Map comparison before D30, 2026-12-27
+
+O-PC release, 1280 by 800. All files below are in `continuation/`.
+Turnstone's release build started before the Hocket fast-forward, with
+Woodshed `04825c7a`, Graphshell `2a5dbe5d7`, Genet `e7b093482` and audio
+off. The standalone Map tests used Graphshell `ff0544d7c`, not the older
+Turnstone dependency. `graph-scale.log` failed to compile with only
+`gpu-nodes` (physics implementation missing). `graph-scale2.log` with
+`gpu` ran both drawing paths and the incremental edit checks, six passed.
+`d27-scale.log` passed all four measurement tests; that does not assert
+whole-frame timing. The settled grid and the coincident-points stress
+case are now separate tests. For a loaded control, `d27-scale-repeat.log`
+measured a settled 39.16 ms baseline during six compilers. The first
+compiler-free repeat overlapped another test for its first 30 seconds.
+`adjacent-readers.log` passed 59 additional native reader, retention and
+export checks, excluding two child-process fixtures.
+
+`d27-scale-counter.log`: 36% and 5% sampled processor time at start
+and end, zero compilers at both. At 10,000 pages the ordinary resting
+frame was 24.56 ms, panning 26.06, Roster scrolling 46.05, preparing a
+save 17.06 and opening plus frame 16.70. At 100,000 pages resting and
+panning took 244.85 and 250.09 ms. In the separate full-pane test below,
+18 rows were visible. Layer is a direct draw into a fresh scene, not
+the difference of two frame medians. Close measures teardown alone.
+The graph still had exactly 10,000 pages after collapse.
+
+| Layout | Available | Closed baseline ms | Install + frame ms | Median ms | Layer ms | Close ms | Next frame ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Settled | 10,000 | 24.93 | 32.61 | 24.14 | 4.34 | 3.64 | 26.82 |
+| Settled | 100,000 | 24.93 | 202.04 | 28.55 | 4.28 | 52.79 | 28.56 |
+| Stacked | 10,000 | 51.75 | 79.84 | 54.61 | 4.59 | 5.29 | 53.11 |
+| Stacked | 100,000 | 51.75 | 231.41 | 49.09 | 4.22 | 47.09 | 56.44 |
+
+Same run, 6, 32 and 64 projected. At every size: zero retained,
+disclosed and served. These are projections, not a transfer test.
+Values below use the 64-row window. RSS is for the entire process.
+
+| Shape | Available | Cold ms | Median µs | Input µs | Cancel µs | Close ms | RSS before / held / closed KiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Deep | 10,000 | 28.49 | 268 | 11.9 | 4.8 | 8.13 | 405608 / 428700 / 425920 |
+| Wide | 10,000 | 13.87 | 58 | 5.6 | 1.8 | 4.26 | 431704 / 435484 / 437188 |
+| Repeated | 10,000 | 18.92 | 89 | 15.3 | 5.2 | 7.27 | 444544 / 447920 / 456568 |
+| Deep | 100,000 | 313.61 | 237 | 9.5 | 3.8 | 69.01 | 459780 / 562984 / 526616 |
+| Wide | 100,000 | 169.15 | 66 | 11.0 | 4.6 | 52.39 | 538184 / 581508 / 542864 |
+| Repeated | 100,000 | 241.06 | 72 | 6.8 | 2.0 | 81.09 | 557532 / 628032 / 543320 |
+
+`graph-scale2-counter.log`: 16% processor time at start, 63% with
+six compilers by the end. Milliseconds, three links per page. Zooming
+4,264 GPU icons took 25.97 ms, of which faces cost 22.53 ms. The fitted
+paint path spent 7.69 ms on the underlay and 4.68 ms lowering commands
+even at rest. Neither Map budget can be inferred from projection speed.
+
+| Pages | Path | Rest | Pan | Zoom | Select | Busy rest / pan / zoom | New title + frame | New page + frame |
+| ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| 10,000 | Paint | 14.90 | 14.56 | 14.60 | 19.14 | 13.76 / 14.49 / 22.25 | 3.33 | 10.18 |
+| 10,000 | GPU | 1.82 | 1.79 | 1.89 | 8.48 | 17.84 / 20.07 / 25.97 | 2.62 | 13.84 |
+| 100,000 | Paint | 273.63 | 230.43 | 232.59 | 236.58 | 39.86 / 46.21 / 54.39 | 39.35 | 122.09 |
+| 100,000 | GPU | 21.07 | 24.86 | 22.19 | 37.77 | 34.02 / 36.48 / 42.44 | 32.53 | 152.53 |

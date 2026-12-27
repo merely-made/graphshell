@@ -1,6 +1,6 @@
 # Document parts in Map and Co-op
 
-**Status (2026-12-27):** D1–D27 ruled. [Implementation handoff](#implementation-handoff)
+**Status (2026-12-27):** D1–D31 ruled. [Implementation handoff](#implementation-handoff)
 in progress. See Progress for verified behavior. Acceptance criteria are
 not claims of shipped behavior.
 
@@ -215,6 +215,36 @@ The two accepted recommendations from the handoff follow in order.
   Reopening a private origin confers no permission to publish a draft.
 
   Links: area The stack · amends document-parts D11, document-parts D14 · plans document-parts P2, document-parts P4 · summary Journal private references and retained guest origins independently of surface membership.
+
+- **D28. Exact selection in Read (Mark, 2026-12-27).** “Reveal natively where possible, otherwise show the exact selection in a labeled Read view with a return to Map. Don’t start playback or fetch missing bytes.”
+  Outcome: refines D2. Distinguish showing a selection in isolation
+  from a native reveal in context. When bytes are unavailable keep the
+  address and report the limitation. The return names the same edition,
+  occurrence and extent.
+
+  Links: area The stack · amends document-parts D2 · plans document-parts P2 · summary Prefer native reveal and otherwise give the exact selection its own labeled Read view.
+
+- **D29. Paint the actual selection (Mark, 2026-12-27).** “Fix the three paints in Genet, add the regression test and refresh native and browser resolutions.”
+  Outcome: applies D28. Use premultiplied color at the shared scene
+  boundary and check the rendered selection in the browser in addition
+  to the reported address.
+
+  Links: area The stack · draws on document-parts D28 · plans document-parts P2 · summary Verify visible text selection on both updated Genet consumers.
+
+- **D30. Adaptive Map detail (Mark, 2026-12-27).** “Also offer adaptive detail. Let users trade distant icons for simpler marks on crowded Maps, while keeping each target selectable and preserving full detail for focus.”
+  Outcome: refines D10. Adapt what is drawn, not the set of addresses,
+  the chosen presentation, the graph, or what another person sees.
+  Preserve each pick target and the focused representation. Measure
+  full and adaptive detail separately against the same Map budgets.
+
+  Links: area The stack · amends document-parts D10 · plans document-parts P6 · summary Offer simpler distant marks on crowded Maps while retaining full detail at focus.
+
+- **D31. Detail per Map (Mark, 2026-12-27).** “Per Map, with a saved default (Recommended). Add the default alongside GPU Map in Pandect and a browser-local preference; each view can override it without changing another person’s Map.”
+  Outcome: refines D30. A view can return to the default. The setting
+  belongs to the local application, not a contribution, arrangement
+  or Point. Old preferences retain their existing level of detail.
+
+  Links: area The stack · amends document-parts D30 · plans document-parts P6 · summary Store a private default and permit local overrides per Map.
 
 ## Existing contracts that carry over
 
@@ -719,12 +749,13 @@ from the open checks below.
   Re-exercise offline annotation, individual
   follow, revision and audience changes in both real interfaces. Preserve
   the metadata disclosure controls, including the broken examples.
-- **P6.** Release-scale whole Map frames exceeded budget on the loaded
-  O-PC even with parts closed. Repeat on a quiet machine and isolate
-  frame costs against the same baseline and pins. Measure cold expansion
-  and collapse separately. Keep the physical CLI checks distinct from
-  a full two-host UI run. Verify the complete mixed selection through
-  those interfaces with the original reader stopped.
+- **P6.** Whole Map frames exceeded budget even with parts closed.
+  Compare the same grid and resolutions with Parts closed and open.
+  Exercise both drawing paths, both detail modes and changing focus.
+  Keep the two-host browser test separate from the physical CLI checks.
+  The complete mixed HTML selection passed with the original reader
+  stopped, including an explicit post after rejoining. The separate
+  Live CSV revision test does not make this a multi-source deposit.
 
 **Checks on D26–D27.** Do not infer success from matching text or from
 an in-memory graph. Check the reopened evidence and the replayed graph.
@@ -735,12 +766,11 @@ can name different inclusions. A return action never authorizes the
 recipient to open the contributor's original. Verify the source entry
 and the reviewed item separately.
 
-**Open Read choices (2026-12-27).** The shared reader API cannot
+**Read checks (2026-12-27, D28–D29).** The shared reader API cannot
 universally focus a spreadsheet cell, a pixel rectangle or a time
-interval. Decide whether to offer a labeled, separate selection view
-when native reveal is unavailable. Independently, the browser's current
-Genet dependency produces invalid selection colors. Decide whether to
-change that shared renderer and refresh both host resolutions. A status
+interval. Verify a labeled, separate selection view when native reveal
+is unavailable. Check the shared renderer after refreshing both host
+resolutions. A status
 line, correct accessibility tree or valid reverse mapping cannot stand
 in for a visible highlight. See the negative Chrome check in the
 [verification notes](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md).
@@ -863,3 +893,9 @@ read the ledger without a held document.
 - 2026-12-27: D26–D27 recorded. Browser and native private associations
   and retained guest origins use detached resource records. The browser
   Inspector can recover a tagged address after reopening the graph.
+- 2026-12-27: Turnstone `f996736b` and Graphshell `ff0544d7c` passed
+  the two-machine mixed browser test through return to the original,
+  offline reopen and explicit submission after a second reload. A Reader
+  exercised Point independently. The release run isolated parts paint,
+  cold expansion and teardown. D30 records the choice to offer adaptive
+  detail after measuring slow frames even without parts.
