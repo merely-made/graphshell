@@ -785,6 +785,22 @@ summary = "Review one locally paired insertion against the open native note."
 amends = ["document-parts D23"]
 plans = ["document-parts"]
 
+[decisions."document-parts D26"]
+title = "Exact original address in Knot (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Reopen exact source targets from versioned Knot evidence URIs."
+amends = ["document-parts D23", "document-parts D25"]
+plans = ["document-parts"]
+
+[decisions."document-parts D27"]
+title = "Detached private records (Mark, 2026-12-27)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Journal private references and retained guest origins independently of surface membership."
+amends = ["document-parts D11", "document-parts D14"]
+plans = ["document-parts"]
+
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md"

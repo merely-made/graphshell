@@ -1,6 +1,6 @@
 # Document parts in Map and Co-op
 
-**Status (2026-12-27):** D1–D25 ruled. [Implementation handoff](#implementation-handoff)
+**Status (2026-12-27):** D1–D27 ruled. [Implementation handoff](#implementation-handoff)
 in progress. See Progress for verified behavior. Acceptance criteria are
 not claims of shipped behavior.
 
@@ -196,6 +196,25 @@ The accepted answers to questions 12–15 follow in order.
   authority from an invitation to a shared collection.
 
   Links: area The stack · amends document-parts D23 · plans document-parts P3 · summary Review one locally paired insertion against the open native note.
+
+Mark, 2026-12-27: “yeah, let's go with your recommendations on both.”
+The two accepted recommendations from the handoff follow in order.
+
+- **D26. Exact original address in Knot (Mark, 2026-12-27).** “I recommend preserving the complete original part address in a versioned citation URI.”
+  Outcome: refines D23 and D25. Use the existing V2 evidence URI. Preserve
+  edition, part, inclusion path and original selectors separately from
+  positions in the retained quote. Refuse an address over 8 KiB rather
+  than abbreviating it or dropping any part of the target.
+
+  Links: area The stack · amends document-parts D23, document-parts D25 · plans document-parts P3 · summary Reopen exact source targets from versioned Knot evidence URIs.
+
+- **D27. Detached private records (Mark, 2026-12-27).** “I recommend extending Graphshell’s journal to preserve detached references independently of their source pages.”
+  Outcome: refines D11 and D14. Journal private associations and the
+  origins of retained guest selections in the personal graph. Removing
+  a source page must neither remove its references nor retain its text.
+  Reopening a private origin confers no permission to publish a draft.
+
+  Links: area The stack · amends document-parts D11, document-parts D14 · plans document-parts P2, document-parts P4 · summary Journal private references and retained guest origins independently of surface membership.
 
 ## Existing contracts that carry over
 
@@ -633,7 +652,7 @@ and physical-peer evidence separately.
 
 ## Implementation handoff
 
-**Assignment.** Implement [D1–D25](#decisions) across P1–P6. “i want the
+**Assignment.** Implement [D1–D27](#decisions) across P1–P6. “i want the
 capability to be general to documents, not just web pages.” Carry a selection
 from a real reader through both Map presentations, clipping, contribution
 and a guest's annotation back to the exact source. The [findings](#findings)
@@ -690,14 +709,14 @@ from the open checks below.
   action. Keep the adjacent-panel and retained-first regression checks.
 - **P3.** The browser private-note write, native reviewed insertion, and
   exact source return are separate checks. V2's position selectors name
-  the selected artifact, not the original inclusion. Decide how to retain
-  and reopen the complete source target before claiming D23. Verify the
+  the selected artifact, not the original inclusion. Check the original
+  target through the V2 evidence URI (D26) before claiming D23. Verify the
   two interfaces together, including decline, expiry and changed note.
   Keep original-pixel, regroup, retry and offline controls.
 - **P4–P5.** Check persistence of the browser's private reference ledger
   and retained guest origins. A write that bypasses the Mere journal is
-  refused. Decide how to journal these records without silently dropping
-  an association on removal. Re-exercise offline annotation, individual
+  refused. Verify journal replay after source removal (D27).
+  Re-exercise offline annotation, individual
   follow, revision and audience changes in both real interfaces. Preserve
   the metadata disclosure controls, including the broken examples.
 - **P6.** Release-scale whole Map frames exceeded budget on the loaded
@@ -707,10 +726,24 @@ from the open checks below.
   a full two-host UI run. Verify the complete mixed selection through
   those interfaces with the original reader stopped.
 
-**Open decisions.** Which representation should preserve the original
-part address in Knot? Where should private browser references live
-independently of the originating page? These are not yet rulings.
-Do not infer success from matching text or from an in-memory graph.
+**Checks on D26–D27.** Do not infer success from matching text or from
+an in-memory graph. Check the reopened evidence and the replayed graph.
+For **My source** on a received annotation, recheck the admitted item,
+contributor, association, revision and disclosed bytes. Use the private
+return addresses in pull order. Two quotations with identical wording
+can name different inclusions. A return action never authorizes the
+recipient to open the contributor's original. Verify the source entry
+and the reviewed item separately.
+
+**Open Read choices (2026-12-27).** The shared reader API cannot
+universally focus a spreadsheet cell, a pixel rectangle or a time
+interval. Decide whether to offer a labeled, separate selection view
+when native reveal is unavailable. Independently, the browser's current
+Genet dependency produces invalid selection colors. Decide whether to
+change that shared renderer and refresh both host resolutions. A status
+line, correct accessibility tree or valid reverse mapping cannot stand
+in for a visible highlight. See the negative Chrome check in the
+[verification notes](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md).
 
 ## Findings
 
@@ -784,6 +817,19 @@ Implementation findings, 2026-12-26:
   tests in `turnstone/src/retained_clip/parts/tests/invited.rs` must stay
   separate from tests of portable clip dependency closure.
 
+**2026-12-27, after the handoff.** Incipit's
+[resource records](../../../host/crates/incipit/graph/src/graph/resource.rs)
+already have checked journal replay independently of shown surfaces.
+The missing part was a write path for these two detached records. Writing
+a surface facet against a nonexistent page would still be ignored on
+replay. Turnstone's `src/document_parts/associations/ledger.rs` uses a
+private, unshown resource and the existing resource record delta instead.
+An old detached facet is the fallback only until that field's first edit.
+Even the empty ledger overrides it. Registering a surface for the ledger,
+relaxing ordinary missing-page replay and changing the wire enum are
+unnecessary. **Next private reference** in the browser Inspector can
+read the ledger without a held document.
+
 ## Progress
 
 - 2026-12-24: recorded the scope, eleven design answers, owner boundaries
@@ -807,3 +853,13 @@ Implementation findings, 2026-12-26:
   disclosure and cross-format tests passed. The release-scale whole
   Map check still exceeds its budget. See the verification notes for
   revisions, negative controls and host-specific evidence.
+- 2026-12-27: D26–D27 recorded. A real browser invitation reached native
+  review, then saved and reopened the original citation. Decline, replay,
+  expiry and a changed destination prevented insertion. A browser guest
+  reopened a deposit offline and reviewed a private note on reconnect.
+  Two physical machines exercised a reviewed Live revision and withdrawal.
+  See the [host checks](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md)
+  for the distinct journeys and remaining limits.
+- 2026-12-27: D26–D27 recorded. Browser and native private associations
+  and retained guest origins use detached resource records. The browser
+  Inspector can recover a tagged address after reopening the graph.
