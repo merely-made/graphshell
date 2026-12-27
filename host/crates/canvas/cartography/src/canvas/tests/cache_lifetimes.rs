@@ -124,7 +124,6 @@ fn recreated_member_cannot_continue_keyboard_or_pointer_move() {
             c.drag = Some(Drag {
                 node: a,
                 instance: c.map_scene.primary(a).unwrap(),
-                press: (0., 0.),
                 moved: true,
             });
             c.physics.set_dragging(true);

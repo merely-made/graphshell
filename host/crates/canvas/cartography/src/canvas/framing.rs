@@ -8,9 +8,16 @@ impl Canvas {
     pub fn fit_visible(&mut self) -> bool {
         let mut points = self.framing_points(false);
         points.extend(self.fold_summary_centers());
-        if let Some(region)=self.forme_region.as_ref().filter(|r|r.visible && r.cells.iter().any(|cell|self.graph.get_node_by_id(cell.member).is_some_and(|(key,_)|self.node_in_scope(key)))) {
-            let [x,y,r,b]=region.bounds;
-            points.extend([(x,y),(r,y),(r,b),(x,b)].map(|(x,y)|PortablePoint::new(x,y)));
+        if let Some(region) = self.forme_region.as_ref().filter(|r| {
+            r.visible
+                && r.cells.iter().any(|cell| {
+                    self.graph
+                        .get_node_by_id(cell.member)
+                        .is_some_and(|(key, _)| self.node_in_scope(key))
+                })
+        }) {
+            let [x, y, r, b] = region.bounds;
+            points.extend([(x, y), (r, y), (r, b), (x, b)].map(|(x, y)| PortablePoint::new(x, y)));
         }
         self.frame_points(points)
     }
@@ -22,15 +29,12 @@ impl Canvas {
     pub fn fit_route(&mut self) -> bool {
         let folds = self.fold_projections();
         let points = self
-            .route_keys()
-            .into_iter()
-            .filter(|key| self.scope_holds(*key))
-            .filter_map(|key| match folds.iter().find(|fold| fold.hides(key)) {
-                Some(fold) => fold
-                    .stand_in
-                    .and_then(|key| self.world_position_of(key))
-                    .or_else(|| fold.summary_center(|key| self.world_position_of(key))),
-                None => self.world_position_of(key),
+            .route
+            .iter()
+            .flat_map(|r| &r.members)
+            .filter_map(|&member| match self.route_endpoint(member, &folds)? {
+                map_scene::RouteEndpoint::Item(id) => self.map_position(id),
+                map_scene::RouteEndpoint::Summary(summary) => Some(summary),
             })
             .collect();
         self.frame_points(points)
@@ -47,13 +51,14 @@ impl Canvas {
 
     fn framing_points(&self, selected_only: bool) -> Vec<PortablePoint> {
         let hidden = self.fold_hidden_keys();
-        self.graph
-            .nodes()
-            .filter_map(|(key, _)| {
+        self.map_scene
+            .described_items()
+            .filter_map(|(id, key, _)| {
                 (self.scope_holds(key)
                     && !hidden.contains(&key)
-                    && (!selected_only || self.selected.contains(&key)))
-                .then(|| self.world_position_of(key))
+                    && (!selected_only
+                        || self.selected.contains(&key) && self.map_scene.focused(key) == Some(id)))
+                .then(|| self.map_position(id))
                 .flatten()
             })
             .collect()
@@ -81,7 +86,7 @@ impl Canvas {
         self.follow = false;
         self.camera.zoom = fit.zoom;
         self.camera.offset = fit.offset;
-        self.pan_velocity = (0.0, 0.0);
+        self.map_gestures.stop_glide();
         true
     }
 

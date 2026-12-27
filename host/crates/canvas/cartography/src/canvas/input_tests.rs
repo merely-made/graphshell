@@ -127,6 +127,12 @@ fn top_down_node_pick_uses_visible_square_and_rounded_billboards() {
         None,
         "Glyph's visible circle overrides the square physics body for picking"
     );
+    canvas.set_physics_paused(true);
+    canvas.frame(800,600);
+    let row = canvas.describe_items(100).items.into_iter().find(|r| r.member == id).unwrap();
+    let [x,y,w,h] = row.rect;
+    assert_eq!(canvas.pick_at((x+w*0.5,y+h*0.5)),Some(target));
+    assert_eq!(canvas.pick_at((x+w*0.97,y+h*0.97)),None);
 }
 
 #[test]

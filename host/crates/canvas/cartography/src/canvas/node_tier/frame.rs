@@ -47,18 +47,16 @@ impl Canvas {
         let Self {
             node_document,
             node_tier,
-            graph,
-            gnode_of,
+            map_scene,
             stage_node,
             fold_badge_nodes,
             caption_scale,
             ..
         } = self;
-        gnode_of.retain(|key, _| graph.get_node(*key).is_some());
         node_tier
             .assigner
-            .release(|key| graph.get_node(key).is_none());
-        let want = node_tier.wanted_elements(graph.node_count());
+            .release(|id| map_scene.page(id).is_none());
+        let want = node_tier.wanted_elements(map_scene.item_count());
         let held = node_tier.dom.len();
         if want <= held {
             return;
@@ -85,19 +83,28 @@ impl Canvas {
             genet_livery::StyleSet::cambium(&crate::canvas::build::NODE_SHEET),
             genet_livery::Device::screen(1.0, 1.0),
         );
-        self.gnode_of.clear();
         self.stage_node = stage;
         self.fold_badge_nodes.clear();
         self.caption_scale = 1.0;
         self.apply_node_font();
     }
 
-    pub(crate) fn tier_seat(&mut self, chosen: &[NodeKey]) {
+    pub(crate) fn seated_node(&self, id: sceno::InstanceId) -> Option<DomNodeId> {
+        let slot = self.node_tier.assigner.seat(id)?;
+        Some(self.node_tier.dom[slot].gnode)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn page_element(&self, key: NodeKey) -> Option<DomNodeId> {
+        self.seated_node(self.map_scene.primary(key)?)
+    }
+
+    pub(crate) fn tier_seat(&mut self, chosen: &[sceno::InstanceId]) {
         self.node_tier.assigner.assign(chosen);
-        self.gnode_of.clear();
-        for (key, slot) in self.node_tier.assigner.holders() {
-            self.gnode_of.insert(key, self.node_tier.dom[slot].gnode);
-            self.looks.mark(key, marks::SEATED);
+        for &id in chosen {
+            if let Some(key) = self.map_scene.page(id) {
+                self.looks.mark(key, marks::SEATED);
+            }
         }
         self.node_tier.stats.dom_nodes = self.node_tier.assigner.len();
     }

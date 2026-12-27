@@ -113,11 +113,37 @@ impl Canvas {
         self.map_scene.spatial.active()
     }
 
+    pub fn can_focus_neighbors(&self) -> bool {
+        self.focus_root().is_some() && self.drag.is_none() && self.roles.key_move.is_none()
+    }
+
+    fn focus_root(&self) -> Option<ItemRef> {
+        let page = self.focused_key()?;
+        let id = self.map_scene.focused(page)?;
+        let item = self.map_scene.reference(id);
+        (self.node_visible_in_canvas(page)
+            && self.map_position(id).is_some()
+            && self.member_of_map_item(item).is_some())
+        .then_some(item)
+    }
+
+    pub fn focus_neighbors(&mut self) -> bool {
+        self.focus_root()
+            .is_some_and(|root| self.begin_map_focus(root))
+    }
+
     pub fn begin_map_focus(&mut self, root: ItemRef) -> bool {
-        if self.map_focus_active() || self.member_of_map_item(root).is_none() || self.drag.is_some()
+        if self.map_focus_active()
+            || self.member_of_map_item(root).is_none()
+            || self.drag.is_some()
+            || self.roles.key_move.is_some()
         {
             return false;
         }
+        self.open_focus(root)
+    }
+
+    fn open_focus(&mut self, root: ItemRef) -> bool {
         let folds = self.fold_projections();
         let mut layout = self.edit_layout(None, &folds);
         let map = &mut self.map_scene;
@@ -214,6 +240,40 @@ impl Canvas {
         map.focus_item(root.id);
         self.reset_frame_time();
         true
+    }
+
+    pub(in crate::canvas) fn rebind_map_focus(&mut self) {
+        let map = &mut self.map_scene;
+        if !map.spatial.active() && map.spatial.returning.is_none() {
+            return;
+        }
+        let mut previous = std::mem::take(&mut map.spatial);
+        map.spatial.attention = std::mem::take(&mut previous.attention);
+        map.spatial.reduced = previous.reduced;
+        let Some(old) = previous.session else { return };
+        let root = previous.keys.iter().find_map(|(&id, key)| {
+            (old.roots.contains(key) && map.occurrence_key(id).as_ref() == Some(key))
+                .then(|| map.reference(id))
+        });
+        let Some(root) = root.filter(|r| self.map_position(r.id).is_some()) else {
+            return;
+        };
+        if !self.open_focus(root) {
+            return;
+        }
+        let focus = &mut self.map_scene.spatial;
+        let session = focus.session.as_mut().unwrap();
+        for (key, touch) in &old.touches {
+            if matches!(touch, scenery::FocusTouch::Untouched) {
+                continue;
+            }
+            if let Some(at) = old.transient_position(key)
+                && session.drag(key, at, scenery::EncodedAxes::NONE).is_ok()
+            {
+                session.touches.insert(key.clone(), touch.clone());
+            }
+        }
+        focus.refresh();
     }
 
     pub fn set_focus_pin(

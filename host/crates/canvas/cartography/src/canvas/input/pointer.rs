@@ -1,4 +1,6 @@
 use super::*;
+use scenery::{Button, Input, Modifiers, Phase, SelectMode, Target, ViewRequest};
+use sceno::Vec2;
 
 impl Canvas {
     pub fn set_ctrl(&mut self, ctrl: bool) {
@@ -13,71 +15,38 @@ impl Canvas {
         self.alt = alt;
     }
 
+    pub fn map_gesture_defaults() -> scenery::GestureSettings {
+        let mut settings = scenery::GestureSettings::default();
+        settings.wheel.plain = scenery::gesture::WheelUse::Pan;
+        settings
+    }
+
+    pub fn set_map_gestures(&mut self, settings: scenery::GestureSettings) {
+        self.pointer_cancel();
+        self.map_gestures.set_settings(settings);
+    }
+
+    fn held(&self) -> Modifiers {
+        Modifiers {
+            ctrl: self.ctrl,
+            shift: self.shift,
+            alt: self.alt,
+            meta: false,
+        }
+    }
+
     pub fn cursor_moved(&mut self, x: f32, y: f32) -> bool {
-        let new = (x, y);
-        let mut redraw = false;
-        if let Some(prev) = self.middle_drag {
-            let d = (new.0 - prev.0, new.1 - prev.1);
-            self.camera.offset.0 += d.0;
-            self.camera.offset.1 += d.1;
-            self.pan_velocity = d;
-            self.middle_drag = Some(new);
-            redraw = true;
-        }
-        if let Some(mut press) = self.empty_press {
-            if !press.panning && (new.0 - press.press.0).hypot(new.1 - press.press.1) > CLICK_SLOP {
-                press.panning = true;
-                self.follow = false;
-                self.pan_velocity = (0.0, 0.0);
-            }
-            if press.panning {
-                let d = (new.0 - press.last.0, new.1 - press.last.1);
-                self.camera.offset.0 += d.0;
-                self.camera.offset.1 += d.1;
-                self.pan_velocity = d;
-                press.last = new;
-                redraw = true;
-            }
-            self.empty_press = Some(press);
-        }
-        if let Some(prev) = self.orbit_drag {
-            let (dx, dy) = (new.0 - prev.0, new.1 - prev.1);
-            self.orbit_by(dx * ORBIT_YAW_PER_PX);
-            self.set_tilt(self.camera.tilt - dy * ORBIT_TILT_PER_PX);
-            self.orbit_drag = Some(new);
-            self.cursor = new;
-            return true;
-        }
-        if let Some(mut d) = self.drag {
-            let was_moved = d.moved;
-            if !d.moved
-                && (new.0 - d.press.0).hypot(new.1 - d.press.1) > CLICK_SLOP
-                && self.permits(d.node, ArrangementAction::Drag)
-            {
-                d.moved = true;
-            }
-            if d.moved {
-                if !was_moved {
-                    self.unpark();
-                    self.physics.set_dragging(true);
-                    self.follow = false;
-                }
-                let world = self.screen_to_world(new);
-                if !self.move_presented_item(d.instance, world) {
-                    self.place_pinned_node(d.node, world);
-                }
-                redraw = true;
-            }
-            self.drag = Some(d);
-        }
-        self.cursor = new;
+        self.cursor = (x, y);
+        let mut redraw = self.map_gestures.is_pressed()
+            && self.gesture(Input::Move {
+                pointer: 1,
+                at: Vec2::new(x, y),
+                held: self.held(),
+            });
         if self.dragging_field() {
-            self.drag_field_to(new);
+            self.drag_field_to(self.cursor);
             redraw = true;
-        } else if self.update_active_field(new) {
-            redraw = true;
-        }
-        if self.marquee.is_some() {
+        } else if self.update_active_field(self.cursor) {
             redraw = true;
         }
         redraw
@@ -85,69 +54,76 @@ impl Canvas {
 
     pub fn wheel(&mut self, dx: f32, dy: f32) -> bool {
         self.follow = false;
-        if self.ctrl {
-            let factor = ZOOM_STEP.powf(dy / WHEEL_PAN_SCALE);
-            self.zoom_at(self.cursor, factor);
-        } else {
-            self.pan_velocity.0 += dx;
-            self.pan_velocity.1 += dy;
-        }
-        true
+        self.map_gestures.set_fitted_zoom(Some(self.min_zoom()));
+        self.gesture(Input::Wheel {
+            at: Vec2::new(self.cursor.0, self.cursor.1),
+            delta: Vec2::new(-dx, -dy),
+            held: self.held(),
+        })
     }
 
     pub fn pointer_down(&mut self, button: PointerButton, x: f32, y: f32) -> bool {
         self.cursor = (x, y);
         self.self_link_press = None;
-        match button {
-            PointerButton::Middle => {
-                self.follow = false;
-                self.middle_drag = Some(self.cursor);
-                self.pan_velocity = (0.0, 0.0);
-            },
-            PointerButton::Left => {
-                if self.alt {
-                    self.follow = false;
-                    self.orbit_drag = Some(self.cursor);
-                } else if let Some(fold) = self.fold_stand_in_at_screen(self.cursor) {
-                    self.fold_press = Some((fold, self.cursor));
-                } else if let Some(appearance) = if self.shift {
-                    None
-                } else {
-                    link_hit_test_segments_mapped(
-                        self.link_segments_at_cursor(),
-                        Point2D::new(self.cursor.0, self.cursor.1),
-                        EDGE_PICK_TOL,
-                        |key| self.node_visible_in_canvas(key),
-                        |segment| segment.appearance.display_from == segment.appearance.display_to,
-                        |point| self.project_link_point(point),
-                    )
-                } {
-                    self.self_link_press = Some((appearance, self.cursor));
-                } else if let Some((node, instance)) = self.pick_page(self.cursor) {
-                    self.drag = Some(Drag {
-                        node, instance,
-                        press: self.cursor,
-                        moved: false,
-                    });
-                } else if self.begin_mosaic_group_press() {
-                } else if self.begin_field_drag(self.screen_to_world(self.cursor)) {
-                } else {
-                    self.empty_press = Some(EmptyPress {
-                        press: self.cursor,
-                        last: self.cursor,
-                        panning: false,
-                    });
-                }
-            },
-            PointerButton::Right => {
-                self.marquee = Some(self.cursor);
-            },
+        // Graph decorations intercept only the presses they own.
+        if button == PointerButton::Left && !self.alt {
+            if let Some(fold) = self.fold_stand_in_at_screen(self.cursor) {
+                self.fold_press = Some((fold, self.cursor));
+                return false;
+            } else if let Some(appearance) = if self.shift {
+                None
+            } else {
+                link_hit_test_segments_mapped(
+                    self.link_segments_at_cursor(),
+                    Point2D::new(self.cursor.0, self.cursor.1),
+                    EDGE_PICK_TOL,
+                    |key| self.node_visible_in_canvas(key),
+                    |segment| segment.appearance.display_from == segment.appearance.display_to,
+                    |point| self.project_link_point(point),
+                )
+            } {
+                self.self_link_press = Some((appearance, self.cursor));
+                return false;
+            }
+        }
+        let button = match button {
+            PointerButton::Left => Button::Left,
+            PointerButton::Middle => Button::Middle,
+            PointerButton::Right => Button::Right,
+        };
+        self.gesture(Input::Down {
+            pointer: 1,
+            kind: scenery::PointerKind::Mouse,
+            button,
+            at: Vec2::new(x, y),
+            held: self.held(),
+            time: 0,
+        });
+        if button == Button::Left && !self.alt {
+            match self.map_gestures.pressed_target() {
+                Some(Target::Item(item)) => {
+                    if let Some(node) = self.current_page(item) {
+                        self.drag = Some(Drag {
+                            node,
+                            instance: item.id,
+                            moved: false,
+                        });
+                    }
+                },
+                Some(Target::Ground(_))
+                    if self.begin_mosaic_group_press()
+                        || self.begin_field_drag(self.screen_to_world(self.cursor)) =>
+                {
+                    self.map_gestures.cancel();
+                },
+                _ => {},
+            }
         }
         false
     }
 
     pub fn left_panning(&self) -> bool {
-        self.empty_press.is_some_and(|press| press.panning)
+        self.map_gestures.is_panning(1)
     }
 
     pub fn take_context_request(&mut self) -> Option<ContextRequest> {
@@ -155,24 +131,17 @@ impl Canvas {
     }
 
     pub fn pointer_cancel(&mut self) -> bool {
-        let drag = self.drag.take();
-        let mut changed = drag.is_some();
-        if let Some(drag) = drag.filter(|drag| drag.moved) {
-            self.physics.set_dragging(false);
-            if !self.map_focus_active() && !self.map_scene.projected(drag.instance) {self.release_dragged(drag.node);}
-        }
-        changed |= self.middle_drag.take().is_some();
-        changed |= self.orbit_drag.take().is_some();
-        changed |= self.empty_press.take().is_some();
+        let mut changed = self.map_gestures.is_pressed() || self.map_gestures.is_gliding();
+        self.map_gestures.cancel();
+        changed |= self.finish_pointer_move(false);
         changed |= self.marquee.take().is_some();
         changed |= self.fold_press.take().is_some();
+        changed |= self.self_link_press.take().is_some();
         changed |= self.mosaic.group_press.take().is_some();
         if self.end_field_drag() {
             self.settle_physics(SETTLE_TICKS / 3);
             changed = true;
         }
-        changed |= self.pan_velocity != (0.0, 0.0);
-        self.pan_velocity = (0.0, 0.0);
         self.ctrl = false;
         self.shift = false;
         self.alt = false;
@@ -181,102 +150,234 @@ impl Canvas {
 
     pub fn pointer_up(&mut self, button: PointerButton, x: f32, y: f32) -> bool {
         self.cursor = (x, y);
-        match button {
-            PointerButton::Middle => {
-                self.middle_drag = None;
-                false
-            },
-            PointerButton::Left => {
-                if self.orbit_drag.take().is_some() {
-                    return true;
+        if button == PointerButton::Left {
+            if let Some((fold, press)) = self.fold_press.take() {
+                if (self.cursor.0 - press.0).hypot(self.cursor.1 - press.1)
+                    <= self.map_gestures.settings().click_slop
+                {
+                    return self.expand_fold(&fold);
                 }
-                if let Some((fold, press)) = self.fold_press.take() {
-                    if (self.cursor.0 - press.0).hypot(self.cursor.1 - press.1) <= CLICK_SLOP {
-                        return self.expand_fold(&fold);
-                    }
-                    return true;
+                return true;
+            }
+            if let Some((appearance, press)) = self.self_link_press.take() {
+                if (self.cursor.0 - press.0).hypot(self.cursor.1 - press.1)
+                    <= self.map_gestures.settings().click_slop
+                {
+                    self.selected.clear();
+                    self.selected_links.clear();
+                    self.selected_link_appearances.clear();
+                    self.selected_links.insert(appearance.key.clone());
+                    self.selected_link_appearances.insert(
+                        appearance.key,
+                        (appearance.display_from, appearance.display_to),
+                    );
                 }
-                if let Some((appearance, press)) = self.self_link_press.take() {
-                    if (self.cursor.0 - press.0).hypot(self.cursor.1 - press.1) <= CLICK_SLOP {
-                        self.selected.clear();
-                        self.selected_links.clear();
-                        self.selected_link_appearances.clear();
-                        self.selected_links.insert(appearance.key.clone());
-                        self.selected_link_appearances.insert(
-                            appearance.key,
-                            (appearance.display_from, appearance.display_to),
-                        );
-                    }
-                    return true;
-                }
-                if self.end_field_drag() {
-                    self.settle_physics(SETTLE_TICKS / 3);
-                    return true;
-                }
-                if self.end_mosaic_group_press() {
-                    return true;
-                }
-                if let Some(d) = self.drag.take() {
-                    self.map_scene.focus_item(d.instance);
-                    if d.moved {
-                        self.physics.set_dragging(false);
-                        if !self.map_focus_active() && !self.map_scene.projected(d.instance) {
-                            self.release_dragged(d.node);
-                            self.mosaic_drop(d.node);
-                        }
-                    } else if self.shift {
-                        self.sync_attention();
-                        self.toggle_selected(d.node);
-                        self.selected_links.clear();
-                        self.selected_link_appearances.clear();
-                    } else {
-                        self.select_only(d.node);
-                    }
-                    true
-                } else if let Some(press) = self.empty_press.take() {
-                    if !press.panning && !self.shift {
-                        self.bare_empty_click();
-                    }
-                    true
+                return true;
+            }
+            if self.end_field_drag() {
+                self.settle_physics(SETTLE_TICKS / 3);
+                return true;
+            }
+            if self.end_mosaic_group_press() {
+                return true;
+            }
+        }
+        let used = self.gesture(Input::Up {
+            pointer: 1,
+            at: Vec2::new(x, y),
+            held: self.held(),
+            time: 0,
+        });
+        // Map permits selection even where its move action is withdrawn.
+        // A refused drag remains a click on the original live occurrence.
+        if let Some(d) = self
+            .drag
+            .filter(|d| !d.moved && !self.permits(d.node, ArrangementAction::Drag))
+        {
+            self.apply_map_request(ViewRequest::Select {
+                target: Target::Item(self.map_scene.reference(d.instance)),
+                mode: if self.shift {
+                    SelectMode::Toggle
                 } else {
-                    false
+                    SelectMode::Replace
+                },
+            });
+        }
+        self.finish_pointer_move(false);
+        self.marquee = None;
+        used && button != PointerButton::Middle && self.context_request.is_none()
+    }
+
+    pub(in crate::canvas) fn finish_pointer_move(&mut self, drop: bool) -> bool {
+        let Some(drag) = self.drag.take() else {
+            return false;
+        };
+        if drag.moved {
+            self.physics.set_dragging(false);
+            if !self.map_focus_active() && !self.map_scene.projected(drag.instance) {
+                self.release_dragged(drag.node);
+                if drop {
+                    self.mosaic_drop(drag.node);
                 }
+            }
+        }
+        true
+    }
+
+    fn gesture(&mut self, input: Input) -> bool {
+        let preview = self.map_preview();
+        let view = preview
+            .as_ref()
+            .unwrap_or_else(|| self.map_scene.input_view(self.camera.shared()));
+        let Ok(handled) = self
+            .map_gestures
+            .handle(view.stamp(), &input, view, &scenery::NoSlots)
+        else {
+            return false;
+        };
+        for request in handled.requests {
+            self.apply_map_request(request);
+        }
+        handled.used
+    }
+
+    pub(in crate::canvas) fn advance_map_glide(&mut self) -> bool {
+        if !self.map_gestures.is_gliding() {
+            return false;
+        }
+        let view = self.map_scene.input_view(self.camera.shared());
+        if let Some(request) = self.map_gestures.step(view) {
+            self.apply_map_request(request);
+            return true;
+        }
+        false
+    }
+
+    fn apply_map_request(&mut self, request: ViewRequest) {
+        match request {
+            ViewRequest::Camera(camera) => {
+                self.follow = false;
+                self.camera.offset = (camera.offset.x, camera.offset.y);
+                self.camera.zoom = camera.zoom;
+                self.camera.yaw = camera.yaw;
+                self.camera.tilt = camera.tilt;
             },
-            PointerButton::Right => {
-                let Some(origin) = self.marquee.take() else {
-                    return false;
+            ViewRequest::BeginMove(item) => {
+                let Some(node) = self
+                    .current_page(item)
+                    .filter(|&node| self.permits(node, ArrangementAction::Drag))
+                else {
+                    self.map_gestures.refuse_move();
+                    return;
                 };
-                if (self.cursor.0 - origin.0).hypot(self.cursor.1 - origin.1) > CLICK_SLOP {
-                    self.rect_select(origin);
-                    true
-                } else {
-                    self.context_request = Some(ContextRequest {
-                        at: self.cursor,
-                        node: self
-                            .pick_at(self.cursor)
-                            .and_then(|key| self.graph.get_node(key))
-                            .map(|node| node.id),
-                    });
-                    false
+                self.drag = Some(Drag {
+                    node,
+                    instance: item.id,
+                    moved: true,
+                });
+                self.map_scene.focus_item(item.id);
+                self.unpark();
+                self.physics.set_dragging(true);
+                self.follow = false;
+            },
+            ViewRequest::Move { item, to } => {
+                if let Some(d) = self.drag.filter(|d| {
+                    d.moved && d.instance == item.id && self.current_page(item) == Some(d.node)
+                }) {
+                    let world = PortablePoint::new(to.x, to.y);
+                    if !self.move_presented_item(item.id, world) {
+                        self.place_pinned_node(d.node, world)
+                    }
                 }
             },
+            ViewRequest::EndMove(_) if self.drag.is_some_and(|d| d.moved) => {
+                self.finish_pointer_move(true);
+            },
+            ViewRequest::CancelMove(_) => {
+                self.finish_pointer_move(false);
+            },
+            ViewRequest::Select {
+                target: Target::Item(item),
+                mode,
+            } => {
+                let Some(node) = self.current_page(item) else {
+                    return;
+                };
+                self.drag = None;
+                self.map_scene.focus_item(item.id);
+                if mode == SelectMode::Toggle {
+                    self.sync_attention();
+                    self.toggle_selected(node);
+                    self.selected_links.clear();
+                    self.selected_link_appearances.clear();
+                } else {
+                    self.select_only(node);
+                }
+            },
+            ViewRequest::Select {
+                target: Target::Ground(_),
+                mode: SelectMode::Replace,
+            } => self.bare_empty_click(),
+            ViewRequest::Context { target, at } => {
+                self.context_request = Some(ContextRequest {
+                    at: (at.x, at.y),
+                    node: target.item().and_then(|item| self.member_of_map_item(item)),
+                });
+            },
+            ViewRequest::Marquee { rect, phase, mode } => {
+                let far = Vec2::new(rect.origin.x + rect.size.w, rect.origin.y + rect.size.h);
+                let other = |p: f32, lo: f32, hi: f32| {
+                    if (p - hi).abs() < (p - lo).abs() {
+                        lo
+                    } else {
+                        hi
+                    }
+                };
+                match phase {
+                    Phase::Going => {
+                        self.marquee = Some((
+                            other(self.cursor.0, rect.origin.x, far.x),
+                            other(self.cursor.1, rect.origin.y, far.y),
+                        ))
+                    },
+                    Phase::Done => self.select_region(rect, mode),
+                    Phase::Cancelled => self.marquee = None,
+                }
+            },
+            _ => {},
         }
     }
 
+    #[cfg(test)]
     pub(super) fn rect_select(&mut self, origin: (f32, f32)) {
         let region = Box2D::from_points([
             Point2D::new(origin.0, origin.1),
             Point2D::new(self.cursor.0, self.cursor.1),
         ]);
-        let sel: std::collections::HashSet<_> = self
-            .view
-            .positions()
-            .filter(|(key, _)| self.node_visible_in_canvas(*key))
-            .filter_map(|(key, pos)| {
-                let body = self.node_billboard_at(key, PortablePoint::new(pos.x, pos.y))?;
-                region.contains(body.center).then_some(key)
-            })
+        self.select_region(
+            sceno::Rect::new(
+                Vec2::new(region.min.x, region.min.y),
+                sceno::Size2::new(region.width(), region.height()),
+            ),
+            SelectMode::Replace,
+        )
+    }
+
+    fn select_region(&mut self, rect: sceno::Rect, mode: SelectMode) {
+        let region = Box2D::new(
+            Point2D::new(rect.origin.x, rect.origin.y),
+            Point2D::new(rect.origin.x + rect.size.w, rect.origin.y + rect.size.h),
+        );
+        let preview = self.map_preview();
+        let view = preview.as_ref().unwrap_or(self.map_scene.view());
+        let mut sel: std::collections::HashSet<_> = view
+            .items_within(rect, self.map_gestures.settings().marquee)
+            .into_iter()
+            .filter_map(|id| self.current_page(view.item_ref(id)))
             .collect();
+        if mode == SelectMode::Toggle {
+            sel = sel.symmetric_difference(&self.selected).copied().collect();
+        }
         self.sync_attention();
         self.selected = sel;
         let appearances = links_in_rect_segments_mapped(

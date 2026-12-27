@@ -42,6 +42,7 @@ impl Canvas {
     fn apply_fold_view_state(&mut self, state: FoldViewState) {
         self.folds = state.folds;
         self.sync_fold_motion();
+        self.rebind_map_focus();
         self.fold_press = None;
         self.sync_attention();
         self.selected = state.selected;
@@ -88,6 +89,7 @@ impl Canvas {
         }
         self.folds.push(record);
         self.sync_fold_motion();
+        self.rebind_map_focus();
         self.fold_press = None;
         self.sync_attention();
         self.selected.clear();

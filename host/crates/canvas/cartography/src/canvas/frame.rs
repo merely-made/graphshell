@@ -2,7 +2,6 @@ use crate::canvas::underlay::canvas_paint_list_empty;
 use euclid::default::Point2D;
 use genet_scripted_dom::NodeId as DomNodeId;
 use kernel::geometry::PortablePoint;
-use kernel::graph::NodeKey;
 use layout_dom_api::LayoutDomMut;
 use netrender::Scene;
 use paint_list_api::{
@@ -21,7 +20,7 @@ use super::build::{
 };
 use super::face_icon::DecodedIcon;
 use super::fold_projection::FoldProjection;
-use super::{Canvas, FACE_INSET, Face, NodeShape, NodeState, PAN_DECAY};
+use super::{Canvas, FACE_INSET, Face, NodeShape, NodeState};
 use bodies::ScreenBody;
 
 fn place_fold_badges(
@@ -90,12 +89,12 @@ impl Canvas {
         if item.side_px() < self.node_tier.min_face_side {
             return;
         }
-        let Some(key) = self.map_scene.page(item.instance) else { return };
+;
         let Some(face) = self.map_face(item.instance) else {return};
         let inset = (1.0 - FACE_INSET) * 0.5;
         let bounds = item.bounds.inflate(-item.bounds.width()*inset, -item.bounds.height()*inset);
         if face == Face::Derived {
-            let Some(address) = self.graph.get_node(key).map(|node| node.url().to_owned())
+            let Some(address) = self.map_node(item.instance).map(|node| node.url().to_owned())
             else {
                 return;
             };
@@ -116,8 +115,7 @@ impl Canvas {
             return;
         }
         let Some(favicon) = self
-            .graph
-            .get_node(key)
+            .map_node(item.instance)
             .and_then(|node| node.favicon().copied())
         else {
             return;

@@ -23,8 +23,8 @@ impl Canvas {
             ("px, ", bounds.min.y, 4),
             ("px) scale(", body.zoom, 6),
             ("); z-index: ", (rank + 1) as f32, 0),
-            ("; width: ", body.local_side, 4),
-            ("px; height: ", body.local_side, 4),
+            ("; width: ", bounds.width() / body.zoom, 4),
+            ("px; height: ", bounds.height() / body.zoom, 4),
             ("px; border-radius: ", body.corner_radius, 4),
         ] {
             style.push_str(before);
@@ -75,17 +75,14 @@ impl Canvas {
     ) -> ElementUpdates {
         let keys: Vec<_> = chosen
             .iter()
-            .filter_map(|&i| self.map_scene.page(bodies[i].instance))
+            .map(|&i| bodies[i].instance)
             .collect();
         self.tier_seat(&keys);
         let mut updates = ElementUpdates::default();
         let mut held = vec![false; self.node_tier.dom.len()];
         for &index in chosen {
             let item = &bodies[index];
-            let Some(page) = self.map_scene.page(item.instance) else {
-                continue;
-            };
-            let Some(slot) = self.node_tier.assigner.slot(page) else {
+            let Some(slot) = self.node_tier.assigner.seat(item.instance) else {
                 continue;
             };
             held[slot] = true;

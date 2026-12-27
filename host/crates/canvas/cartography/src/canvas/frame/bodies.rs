@@ -27,7 +27,7 @@ impl Canvas {
     pub(super) fn screen_bodies(
         &mut self,
         (w, h): (u32, u32),
-        visible: impl Fn(NodeKey) -> bool,
+        shown: &crate::canvas::node_tier::ShownPages,
     ) -> Vec<ScreenBody> {
         let mut bodies = std::mem::take(&mut self.body_scratch);
         bodies.clear();
@@ -38,7 +38,7 @@ impl Canvas {
             &self.looks,
             &self.places,
             self.graph_grammar,
-            visible,
+            |page| shown.page(page),
         );
         let view = self.map_scene.view();
         let Some(projector) = view.projector() else {
@@ -48,11 +48,7 @@ impl Canvas {
         let cursor = sceno::Vec2::new(self.cursor.0, self.cursor.1);
         let hovered = view.item_at(cursor);
         for item in view.items_in_view() {
-            let key = self.map_scene.page(item.instance).expect("mounted page");
-            let look = self.looks.look(key).expect("presented look");
-            let mut marked = self
-                .map_scene
-                .item_marks(item.instance, self.looks.marks(key));
+            let (look, mut marked) = self.map_scene.appearance(item.instance, &self.looks);
             let solid = self
                 .map_scene
                 .solid(item.instance)
@@ -79,14 +75,12 @@ impl Canvas {
                 ),
                 at: PortablePoint::new(item.ground.x, item.ground.y),
                 body,
-                look: *look,
+                look,
                 marks: marked,
                 from_centre: scenery::cull::from_middle(item.bounds, size),
             });
         }
-        if let Some(key) = hovered.and_then(|id| self.map_scene.page(id)) {
-            self.looks.mark(key, marks::HOVERED);
-        }
+        self.map_scene.mark_hovered(hovered, &mut self.looks);
         bodies
     }
 
@@ -98,22 +92,13 @@ impl Canvas {
             .min(self.node_tier.max_dom);
         let roomy = bodies.len() <= seats;
         let rank = |body: &ScreenBody| {
-            // Repeated items have different faces and sizes. A pooled DOM
-            // element addressed by page cannot represent both.
-            if self.map_scene.projected(body.instance)
-                && (self.map_scene.primary(self.map_scene.page(body.instance)?)
-                    != Some(body.instance)
-                    || (body.bounds.width() - body.bounds.height()).abs() > 0.001)
-            {
-                return None;
-            }
             if body.has(marks::FIRST) {
                 Some(0)
             } else if body.has(marks::LABELLED) {
                 Some(1)
             } else if !roomy && body.side_px() < self.node_tier.min_dom_side {
                 None
-            } else if body.has(marks::HELD) {
+            } else if self.node_tier.assigner.seat(body.instance).is_some() {
                 Some(2)
             } else {
                 Some(3)

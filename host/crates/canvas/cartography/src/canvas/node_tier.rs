@@ -1,6 +1,5 @@
 mod data;
 mod frame;
-mod lod;
 mod pool;
 
 #[cfg(feature = "gpu-nodes")]
@@ -12,7 +11,7 @@ mod gpu_tests;
 mod tests;
 
 pub(crate) use data::{NodeCpuData, ShownPages};
-pub(crate) use lod::SlotAssigner;
+type SlotAssigner = scenery::choice::Seats<sceno::InstanceId>;
 pub(crate) use pool::PoolDom;
 
 use super::Canvas;

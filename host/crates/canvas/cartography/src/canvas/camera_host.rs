@@ -17,7 +17,8 @@ pub trait CameraHost {
         let (low, high) = self.zoom_range();
         let zoom = (before.zoom * factor).clamp(low, high);
         let mut camera = scenery::Camera::flat(
-            sceno::Vec2::new(before.offset.0, before.offset.1), before.zoom,
+            sceno::Vec2::new(before.offset.0, before.offset.1),
+            before.zoom,
         );
         camera.zoom_about(sceno::Vec2::new(at.0, at.1), zoom);
         self.set_camera(CameraView {
@@ -39,6 +40,7 @@ pub trait FitHost: CameraHost {
     fn fit_to_content(&mut self) {}
     fn fit_visible(&mut self) {}
     fn fit_selection(&mut self) {}
+    fn set_map_focus(&mut self, _active: bool) {}
     fn restore_arrangement(&mut self) {}
     fn physics_paused(&self) -> bool {
         false
@@ -102,6 +104,14 @@ impl FitHost for Canvas {
         Canvas::fit_selection(self);
     }
 
+    fn set_map_focus(&mut self, active: bool) {
+        if active {
+            self.focus_neighbors();
+        } else {
+            self.end_map_focus();
+        }
+    }
+
     fn restore_arrangement(&mut self) {
         Canvas::restore_arrangement(self);
     }
@@ -156,11 +166,15 @@ impl FaceGeometry for Canvas {
     }
 
     fn faces(&self) -> Vec<(ScreenRect, Option<ScreenRect>)> {
-        self.graph()
-            .nodes()
-            .filter_map(|(key, _)| {
-                let face = self.node_face_rect(key)?;
-                Some((face, self.node_body_rect(key)))
+        let preview = self.map_preview();
+        let view = preview.as_ref().unwrap_or(self.map_scene.view());
+        view.items()
+            .filter_map(|item| {
+                let face = self.map_face_rect(view, item.instance)?;
+                Some((
+                    face,
+                    self.map_body_rect(view.stamp(), view.item_ref(item.instance)),
+                ))
             })
             .collect()
     }

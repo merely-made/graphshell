@@ -112,7 +112,8 @@ impl Canvas {
         self.mosaic = Default::default();
         self.field_drag = None;
         self.marquee = None;
-        self.middle_drag = None;
+        self.map_gestures.cancel();
+        self.map_gestures.set_focus(None);
         self.folds.clear();
         self.fold_press = None;
         self.fold_undo.clear();
@@ -179,7 +180,6 @@ impl Canvas {
             physics_paused: false,
             view: view.into(),
             node_document,
-            gnode_of: HashMap::new(),
             stage_node,
             stage_style: crate::canvas::build::stage_style(None),
             caption_color: None,
@@ -193,11 +193,9 @@ impl Canvas {
             generation: 0,
             last_translation_error: None,
             cursor: (0.0, 0.0),
-            pan_velocity: (0.0, 0.0),
+            map_gestures: scenery::Gestures::new(Self::map_gesture_defaults()),
             fit_visible_on_next_frame: false,
             follow: false,
-            middle_drag: None,
-            orbit_drag: None,
             drag: None,
             pinned_nodes: HashSet::new(),
             node_tier,
@@ -278,7 +276,6 @@ impl Canvas {
             weighted_edges: Default::default(),
             height_by_degree: false,
             marquee: None,
-            empty_press: None,
             self_link_press: None,
             context_request: None,
             ctrl: false,

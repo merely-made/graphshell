@@ -148,7 +148,7 @@ impl Canvas {
         if lost_drag {
             self.drag = None;
         }
-        let lost_move = self.roles.retain_members(keep);
+        let lost_move = self.roles.retain_members(keep, &self.map_scene);
         if (lost_drag || lost_move)
             && self.drag.is_none()
             && self.roles.key_move.is_none()

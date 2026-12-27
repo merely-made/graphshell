@@ -87,7 +87,7 @@ fn element_and_table_work_is_bounded_by_what_is_on_screen() {
     let near = scene.ops.len();
     assert_eq!(canvas.looks.builds(), builds);
     assert_eq!(canvas.node_tier.dom.len(), elements);
-    assert!(canvas.gnode_of.len() <= canvas.max_dom_gnodes());
+    assert!(canvas.node_tier.assigner.len() <= canvas.max_dom_gnodes());
     assert!(near < 4_000, "{near} operations for a close view");
     canvas.select_only(keys[1_000]);
     canvas.frame(VIEW.0, VIEW.1);

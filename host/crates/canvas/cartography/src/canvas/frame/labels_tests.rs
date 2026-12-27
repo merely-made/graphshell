@@ -21,7 +21,11 @@ fn a_caption_is_cut_to_one_short_line() {
 #[test]
 fn overlap_drops_the_worse_caption_and_the_budget_caps_the_rest() {
     let captions = [0.0, 50.0, 200.0, 400.0].map(caption_at);
-    let choose = |budget| choose_labels(captions.iter().copied().enumerate(), budget);
+    let choose = |budget| choose_labels(captions.iter().enumerate().map(|(i, r)| LabelWish {
+        instance: sceno::InstanceId(i as u32),
+        body: Rect::new(Vec2::new(r.min.x, r.min.y), Size2::new(r.width(), r.height())),
+        text: Size2::new(r.width(),r.height()), gap: 0., sides: Sides::only(LabelSide::Below), squeeze: false,
+    }), budget).into_iter().map(|l|l.instance.0).collect::<Vec<_>>();
     assert_eq!(choose(40), vec![0, 2, 3]);
     assert_eq!(choose(2), vec![0, 2]);
     assert!(choose(0).is_empty());
@@ -94,7 +98,7 @@ fn crowded_nodes_keep_one_caption_where_they_would_overlap() {
     let shown = shown(&canvas);
     assert!(shown.iter().any(|shown| *shown));
     assert!(shown.iter().any(|shown| !*shown), "{shown:?}");
-    let slot = canvas.node_tier.assigner.slot(keys[11]).unwrap();
+    let slot = canvas.node_tier.assigner.seat(canvas.map_scene.primary(keys[11]).unwrap()).unwrap();
     assert!(
         canvas
             .node_document
@@ -145,7 +149,7 @@ fn grammar_labels_at_rest_without_the_tier() {
     canvas.frame(1000, 800);
     let mut shown = Vec::new();
     for key in &keys {
-        let gnode = canvas.gnode_of[key];
+        let gnode = canvas.page_element(*key).unwrap();
         let caption = canvas
             .node_document
             .dom()
@@ -182,7 +186,7 @@ fn zoomed_out_captions_counter_scale_to_a_readable_size() {
     canvas.set_camera(crate::canvas::CameraView { offset, zoom: 0.3 });
     canvas.select_only(keys[0]);
     canvas.frame(1000, 800);
-    let gnode = canvas.gnode_of[&keys[0]];
+    let gnode = canvas.page_element(keys[0]).unwrap();
     let caption = canvas
         .node_document
         .dom()
@@ -216,10 +220,7 @@ fn hiding_a_label_that_now_overlaps_keeps_the_layout() {
         let visible = |canvas: &Canvas| {
             let dom = canvas.node_document.dom();
             let captions = keys.iter().map(|key| {
-                let gnode = match canvas.node_tier.assigner.slot(*key) {
-                    Some(slot) if forced => canvas.node_tier.dom[slot].gnode,
-                    _ => canvas.gnode_of[key],
-                };
+                let gnode = canvas.page_element(*key).unwrap();
                 dom.dom_children(gnode).next().unwrap()
             });
             captions

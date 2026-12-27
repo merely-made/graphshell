@@ -16,7 +16,6 @@ pub(crate) mod marks {
     pub const RETAINED: u16 = 1 << 3;
     pub const SUGGESTED: u16 = 1 << 4;
     pub const NEAR: u16 = 1 << 5;
-    pub const HELD: u16 = 1 << 6;
     pub const HOVERED: u16 = 1 << 7;
     pub const LABELLED: u16 = 1 << 8;
     pub const SEATED: u16 = 1 << 9;
@@ -366,7 +365,6 @@ impl Canvas {
             selected,
             pinned_nodes,
             grammar,
-            node_tier,
             graph_grammar,
             ..
         } = self;
@@ -396,9 +394,6 @@ impl Canvas {
                     looks.mark(neighbour, marks::NEAR);
                 }
             }
-        }
-        for (key, _) in node_tier.assigner.holders() {
-            looks.mark(key, marks::HELD);
         }
     }
 }

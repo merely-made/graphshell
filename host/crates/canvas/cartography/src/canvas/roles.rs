@@ -73,7 +73,7 @@ impl Default for ArrangementRoles {
 }
 
 impl ArrangementRoles {
-    pub(super) fn retain_members(&mut self, keep: impl Fn(&NodeKey) -> bool) -> bool {
+    pub(super) fn retain_members(&mut self, keep: impl Fn(&NodeKey) -> bool, map: &super::map_scene::MapScene) -> bool {
         self.table.items.retain(|key, _| keep(key));
         self.pinned.retain(&keep);
         if let Some(settled) = &mut self.settled {
@@ -84,11 +84,12 @@ impl ArrangementRoles {
             ret.to.retain(|(key, _)| keep(key));
         }
         self.rest.retain(&keep);
-        let cancelled = self.key_move.is_some_and(|move_| !keep(&move_.node));
+        let gone = |m: KeyMove| map.page(m.item.id).is_none_or(|key| !keep(&key));
+        let cancelled = self.key_move.is_some_and(gone);
         if cancelled {
             self.key_move = None;
         }
-        if self.last_key_move.is_some_and(|move_| !keep(&move_.node)) {
+        if self.last_key_move.is_some_and(gone) {
             self.last_key_move = None;
         }
         cancelled

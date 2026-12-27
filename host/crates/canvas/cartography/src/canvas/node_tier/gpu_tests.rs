@@ -111,7 +111,7 @@ fn the_node_pass_draws_bodies_links_and_leaves_the_background_clear() {
         }
     }
     assert!(canvas.gpu_node_tier_active());
-    assert!(canvas.node_tier.assigner.holds(keys[0]));
+    assert!(canvas.page_element(keys[0]).is_some());
     let target = canvas.gpu_node_target().unwrap();
     assert_eq!((target.key, target.size), (9, [w, h]));
     let (pixels, size) = read_back(&handles, &canvas);

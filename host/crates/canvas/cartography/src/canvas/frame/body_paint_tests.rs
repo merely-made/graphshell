@@ -38,7 +38,7 @@ fn id(canvas: &Canvas, key: NodeKey) -> uuid::Uuid {
 
 fn bodies_of(canvas: &mut Canvas) -> Vec<ScreenBody> {
     canvas.refresh_looks();
-    canvas.screen_bodies((800, 600), |_| true)
+    canvas.screen_bodies((800, 600), &Default::default())
 }
 
 fn painted(canvas: &mut Canvas, key: NodeKey) -> Vec<([u8; 3], f32, LayoutRect, bool)> {
@@ -193,7 +193,7 @@ fn a_full_view_seats_the_marked_then_the_captioned_then_the_near() {
     canvas.select_only(keys[299]);
     canvas.refresh_looks();
     canvas.update_node_document();
-    let mut bodies = canvas.screen_bodies((800, 600), |_| true);
+    let mut bodies = canvas.screen_bodies((800, 600), &Default::default());
     canvas.label_bodies(&mut bodies);
     let labelled = bodies.iter().filter(|b| b.has(marks::LABELLED)).count();
     assert_eq!(labelled, 3);
@@ -214,7 +214,7 @@ fn a_full_view_seats_the_marked_then_the_captioned_then_the_near() {
     canvas.camera.zoom = 0.2;
     canvas.refresh_looks();
     canvas.update_node_document();
-    let mut bodies = canvas.screen_bodies((800, 600), |_| true);
+    let mut bodies = canvas.screen_bodies((800, 600), &Default::default());
     let chosen = canvas.seat_bodies(&mut bodies);
     assert_eq!(chosen.len(), 1, "tiny pages need no element");
 }

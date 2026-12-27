@@ -12,8 +12,11 @@ use scenotime::{Revision, SceneEpoch, SceneSnapshot};
 use std::collections::HashMap;
 use uuid::Uuid;
 
+mod endpoints;
+pub(super) use endpoints::RouteEndpoint;
 mod focus;
 mod fold_motion;
+mod preview;
 mod projection;
 mod stability;
 #[cfg(test)]
@@ -27,6 +30,7 @@ struct Page {
     instances: Vec<InstanceId>,
 }
 
+#[derive(Clone)]
 struct Binding {
     page: NodeKey,
     action: u64,
@@ -165,11 +169,53 @@ impl MapScene {
         }
     }
 
+    pub(super) fn item_count(&self) -> usize {
+        self.by_action.len()
+    }
+
+    pub(super) fn reference(&self, id: InstanceId) -> ItemRef {
+        ItemRef {
+            view: self.view.id(),
+            epoch: self.snapshot.epoch,
+            id,
+        }
+    }
+
+    pub(super) fn described_ref(&self, action: u64) -> Option<ItemRef> {
+        Some(self.reference(*self.by_action.get(&action)?))
+    }
+
     pub(super) fn described_items(&self) -> impl Iterator<Item = (InstanceId, NodeKey, u64)> + '_ {
         self.slots.iter().enumerate().filter_map(|(i, binding)| {
             let binding = binding.as_ref()?;
             Some((InstanceId(i as u32), binding.page, binding.action))
         })
+    }
+
+    pub(super) fn appearance(
+        &self,
+        id: InstanceId,
+        looks: &super::node_looks::LookTable,
+    ) -> (super::node_looks::NodeLook, u16) {
+        let page = self.page(id).expect("mounted page");
+        let look = *looks.look(page).expect("presented look");
+        let look = self.occurrence(id).map_or(look, |o| {
+            o.look(
+                self.snapshot.tables.items[id.0 as usize].as_ref().unwrap(),
+                look,
+            )
+        });
+        (look, self.item_marks(id, looks.marks(page)))
+    }
+
+    pub(super) fn mark_hovered(
+        &self,
+        hovered: Option<InstanceId>,
+        looks: &mut super::node_looks::LookTable,
+    ) {
+        if let Some(key) = hovered.and_then(|id| self.page(id)) {
+            looks.mark(key, super::node_looks::marks::HOVERED);
+        }
     }
 
     pub(super) fn solid(&self, id: InstanceId) -> Option<super::node_billboard::Solid> {
@@ -197,11 +243,14 @@ impl Canvas {
             })
             .into_iter()
             .flat_map(|page| page.instances.iter())
-            .map(|&instance| ItemRef {
-                view: self.map_scene.view.id(),
-                epoch: self.map_scene.snapshot.epoch,
-                id: instance,
-            })
+            .map(|&instance| self.map_scene.reference(instance))
+    }
+
+    pub(super) fn current_page(&self, item: ItemRef) -> Option<NodeKey> {
+        self.member_of_map_item(item)?;
+        self.map_scene
+            .page(item.id)
+            .filter(|&page| self.node_visible_in_canvas(page))
     }
 
     pub fn member_of_map_item(&self, item: ItemRef) -> Option<Uuid> {
@@ -225,8 +274,13 @@ impl Marks<'_> {
 
 impl scenery::MarkSource for Marks<'_> {
     fn body(&self, id: InstanceId, _: &ProjectedItem) -> scenograph::presentation::Body {
+        use scenograph::presentation::{Body, Silhouette};
         self.solid(id).map_or(Default::default(), |s| {
-            scenograph::presentation::Body::Silhouette(s.shape)
+            let shape = match s.shape {
+                Silhouette::Square if s.corner_radius > 0. => Silhouette::RoundedSquare,
+                shape => shape,
+            };
+            Body::Silhouette(shape)
         })
     }
     fn pose(&self, id: InstanceId, _: &ProjectedItem) -> Option<scenery::Pose> {
@@ -278,29 +332,10 @@ impl MapScene {
             let Some(binding) = binding else { continue };
             let item = tables.items[index].as_mut().unwrap();
             let key = binding.page;
-            let projection = binding.occurrence.as_deref();
-            let show = visible(key)
-                && looks.look(key).is_some()
-                && match projection {
-                    Some(o) => o.visible(),
-                    None => places
-                        .get(key)
-                        .is_some_and(|p| p.x.is_finite() && p.y.is_finite()),
-                };
-            let solid = looks.look(key).map(|&look| {
-                let look = projection.map_or(look, |o| o.look(item, look));
-                look.solid(grammar, marks::attention(looks.marks(key)))
-            });
-            if binding.solid != solid || item.visible != show {
-                item.visible = show;
-                binding.solid = solid;
-                if let Some(solid) = solid
-                    && (projection.is_none() || matches!(item.footprint, Footprint::Point))
-                {
-                    item.footprint = Footprint::Rect {
-                        size: Size2::new(solid.side, solid.side),
-                    };
-                }
+            let look = looks
+                .look(key)
+                .map(|&look| (look, marks::attention(looks.marks(key))));
+            if binding.prepare(item, grammar, visible(key), places.get(key), look) {
                 self.changes.items.push(InstanceId(index as u32));
             }
         }
@@ -324,6 +359,12 @@ impl MapScene {
         input.marks = &marks;
         self.view.present(&input);
         self.changes.items.clear();
+    }
+
+    pub(super) fn input_view(&mut self, camera: scenery::Camera) -> &SceneView {
+        // The camera can have moved between events. Picks still use presented geometry.
+        self.view.set_camera(camera);
+        &self.view
     }
 
     pub(super) fn view(&self) -> &SceneView {
@@ -355,29 +396,17 @@ impl Canvas {
             .collect()
     }
 
-    /// Until the first paint there is no event frame. Keyboard hosts may
-    /// still need to query a newly opened Map before a window is attached.
     pub(crate) fn pick_at(&self, point: (f32, f32)) -> Option<NodeKey> {
         self.pick_page(point).map(|(page, _)| page)
     }
 
     pub(super) fn pick_page(&self, point: (f32, f32)) -> Option<(NodeKey, InstanceId)> {
-        if let Some(stamp) = self.map_frame() {
-            let item = self.map_item_at(stamp, point)?;
-            let page = self.map_scene.page(item.id)?;
-            return self.node_visible_in_canvas(page).then_some((page, item.id));
-        }
-        self.map_scene
-            .described_items()
-            .filter_map(|(_, page, action)| {
-                let body = self.node_billboard(page)?;
-                (body.contains_screen(euclid::default::Point2D::new(point.0, point.1))
-                    && self.node_visible_in_canvas(page)
-                    && self.member_of_described(action).is_some())
-                .then_some((page, body.depth))
-            })
-            .max_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
-            .and_then(|(page, _)| Some((page, self.map_scene.primary(page)?)))
+        let preview = self.map_preview();
+        let view = preview.as_ref().unwrap_or(&self.map_scene.view);
+        let id = view.item_at(sceno::Vec2::new(point.0, point.1))?;
+        self.member_of_map_item(view.item_ref(id))?;
+        let page = self.map_scene.page(id)?;
+        self.node_visible_in_canvas(page).then_some((page, id))
     }
 
     pub(super) fn map_label(&self, instance: InstanceId) -> String {

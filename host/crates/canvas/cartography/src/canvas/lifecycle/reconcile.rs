@@ -41,6 +41,7 @@ impl Canvas {
         }
         if left {
             self.sync_arrangement_roles();
+            self.rebind_map_focus();
         }
         if self.size_by_importance || self.size_by_recency {
             self.push_node_geometry();
@@ -79,6 +80,7 @@ impl Canvas {
         self.resync_view_to_graph();
         if left {
             self.sync_arrangement_roles();
+            self.rebind_map_focus();
         }
         self.push_node_geometry();
         moves.arrived

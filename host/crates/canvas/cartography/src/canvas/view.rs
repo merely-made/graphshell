@@ -46,7 +46,10 @@ impl Canvas {
             zoom: self.camera.zoom,
             yaw: self.camera.yaw,
             tilt: self.camera.tilt,
-            pan_velocity: self.pan_velocity,
+            pan_velocity: {
+                let v = self.map_gestures.glide_velocity();
+                (v.x, v.y)
+            },
             view: (self.view_w, self.view_h),
         }
     }
@@ -60,7 +63,8 @@ impl Canvas {
         };
         self.camera.yaw = v.yaw;
         self.camera.tilt = v.tilt.clamp(0.05, 1.0);
-        self.pan_velocity = v.pan_velocity;
+        self.map_gestures
+            .restore_glide(sceno::Vec2::new(v.pan_velocity.0, v.pan_velocity.1));
         self.view_w = v.view.0.max(1);
         self.view_h = v.view.1.max(1);
     }
@@ -129,7 +133,9 @@ impl Canvas {
         &self,
         roster: &std::collections::BTreeSet<uuid::Uuid>,
     ) -> Vec<NodeKey> {
-        let keys = roster.iter().filter_map(|id| self.graph.get_node_key_by_id(*id));
+        let keys = roster
+            .iter()
+            .filter_map(|id| self.graph.get_node_key_by_id(*id));
         in_order(keys)
     }
 
@@ -158,6 +164,7 @@ impl Canvas {
         scope.is_none_or(|scope| scope.binary_search(&key).is_ok())
     }
 
+    #[cfg(test)]
     pub(crate) fn zoom_at(&mut self, anchor: (f32, f32), factor: f32) {
         let mut camera = self.camera.shared();
         let zoom = self.clamp_zoom(camera.zoom * factor);
@@ -167,7 +174,7 @@ impl Canvas {
     }
 
     pub fn screen_position_of(&self, node: NodeKey) -> Option<(f32, f32)> {
-        let world = self.view.position_of(node)?;
+        let world = self.map_position(self.map_scene.focused(node)?)?;
         Some(
             self.camera
                 .to_screen(kernel::geometry::PortablePoint::new(world.x, world.y)),
@@ -175,8 +182,8 @@ impl Canvas {
     }
 
     pub fn world_position_of(&self, node: NodeKey) -> Option<PortablePoint> {
-        if let Some(at)=self.map_scene.focus_position(node) {
-            return Some(PortablePoint::new(at.x,at.y));
+        if let Some(at) = self.map_scene.focus_position(node) {
+            return Some(PortablePoint::new(at.x, at.y));
         }
         self.view
             .position_of(node)
@@ -188,7 +195,7 @@ impl Canvas {
     }
 
     pub fn focused_world_position(&self) -> Option<(f32, f32)> {
-        let p = self.view.position_of(self.focused_key()?)?;
+        let p = self.map_position(self.map_scene.focused(self.focused_key()?)?)?;
         Some((p.x, p.y))
     }
 
@@ -203,35 +210,45 @@ impl Canvas {
     }
 
     pub fn node_body_rect(&self, key: NodeKey) -> Option<(f32, f32, f32, f32)> {
-        if self.render_gnodes_as_dom {
+        let item = self.map_scene.reference(self.map_scene.focused(key)?);
+        self.map_body_rect(self.map_frame()?, item)
+    }
+
+    /// Read the mounted body only while the requested item and frame still
+    /// own it. A pool element may already have been lent to another item.
+    pub fn map_body_rect(
+        &self,
+        stamp: scenery::FrameStamp,
+        item: scenery::ItemRef,
+    ) -> Option<super::camera_host::ScreenRect> {
+        if self.render_gnodes_as_dom || self.map_frame()? != stamp {
             return None;
         }
-        if !self.gnode_of.contains_key(&key) {
-            if !self.node_visible_in_canvas(key) {
-                return None;
-            }
-            let rect = self.node_billboard(key)?.screen_rect();
-            let on_screen = rect.max.x > 0.0
-                && rect.max.y > 0.0
-                && rect.min.x < self.view_w as f32
-                && rect.min.y < self.view_h as f32;
-            return on_screen.then_some((rect.min.x, rect.min.y, rect.max.x, rect.max.y));
-        }
-        let gnode = *self.gnode_of.get(&key)?;
-        let body = self.node_billboard(key)?;
-        let zoom = body.zoom;
-        let size = body.local_side;
-        let anchor = (body.center.x, body.center.y);
+        self.current_page(item)?;
+        let id = item.id;
+        let bounds = self.map_scene.view().item(id)?.bounds;
+        let [x, y, w, h] = [
+            bounds.origin.x,
+            bounds.origin.y,
+            bounds.size.w,
+            bounds.size.h,
+        ];
+        let Some(gnode) = self.seated_node(id) else {
+            let on_screen =
+                x + w > 0. && y + h > 0. && x < self.view_w as f32 && y < self.view_h as f32;
+            return on_screen.then_some((x, y, x + w, y + h));
+        };
+        let anchor = (x + w * 0.5, y + h * 0.5);
         let hits = |x: f32, y: f32| self.node_document.hit_test(x, y) == Some(gnode);
-        let step = (size * zoom * 0.25).max(0.25);
-        let rings = (size * zoom.max(1.0) / step).ceil() as i32;
+        let step = (w.min(h) * 0.25).max(0.25);
+        let rings = (w.max(h) / step).ceil() as i32;
         let seed = (0..=rings).find_map(|r| {
             (-r..=r)
                 .flat_map(move |i| [(i, -r), (i, r), (-r, i), (r, i)])
                 .map(|(i, j)| (anchor.0 + i as f32 * step, anchor.1 + j as f32 * step))
                 .find(|&(x, y)| hits(x, y))
         })?;
-        let reach = 2.0 * size * zoom.max(1.0) + step;
+        let reach = 2.0 * w.max(h) + step;
         let edge = |inside: f32, outside: f32, hit: &dyn Fn(f32) -> bool| {
             let (mut a, mut b) = (inside, outside);
             for _ in 0..32 {
@@ -253,26 +270,32 @@ impl Canvas {
     }
 
     pub fn node_face_rect(&self, key: NodeKey) -> Option<(f32, f32, f32, f32)> {
-        if !matches!(self.node_face(key), Face::Derived | Face::Favicon) {
-            return None;
-        }
-        let world = self.view.position_of(key)?;
-        let rect = self.face_rect_at(key, PortablePoint::new(world.x, world.y))?;
-        Some((rect.min.x, rect.min.y, rect.max.x, rect.max.y))
+        let id = self.map_scene.focused(key)?;
+        let preview = self.map_preview();
+        self.map_face_rect(preview.as_ref().unwrap_or(self.map_scene.view()), id)
     }
 
-    pub(crate) fn face_rect_at(
+    pub(super) fn map_face_rect(
         &self,
-        key: NodeKey,
-        pos: PortablePoint,
-    ) -> Option<paint_list_api::LayoutRect> {
-        use paint_list_api::{LayoutPoint, LayoutRect};
-        let rect = self
-            .node_billboard_at(key, pos)?
-            .inset_screen_rect(FACE_INSET);
-        Some(LayoutRect::new(
-            LayoutPoint::new(rect.min.x, rect.min.y),
-            LayoutPoint::new(rect.max.x, rect.max.y),
+        view: &scenery::SceneView,
+        id: sceno::InstanceId,
+    ) -> Option<super::camera_host::ScreenRect> {
+        if !matches!(self.map_face(id)?, Face::Derived | Face::Favicon) {
+            return None;
+        }
+        let bounds = view.item(id)?.bounds;
+        let (x, y, w, h) = (
+            bounds.origin.x,
+            bounds.origin.y,
+            bounds.size.w,
+            bounds.size.h,
+        );
+        let inset = (1. - FACE_INSET) * 0.5;
+        Some((
+            x + w * inset,
+            y + h * inset,
+            x + w - w * inset,
+            y + h - h * inset,
         ))
     }
 
@@ -319,8 +342,7 @@ impl Canvas {
         if !self.follow
             || self.physics_paused
             || self.drag.is_some()
-            || self.middle_drag.is_some()
-            || self.orbit_drag.is_some()
+            || self.map_gestures.is_pressed()
         {
             return false;
         }

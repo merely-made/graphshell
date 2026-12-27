@@ -72,28 +72,10 @@ impl Canvas {
             self.recompute_importance();
         }
         let dragging = self.drag.is_some_and(|d| d.moved);
-        if let Some(d) = self.drag {
-            if d.moved {
-                let at = self.screen_to_world(self.cursor);
-                if !self.move_presented_item(d.instance, at) {
-                    self.view.set_position(d.node, at);
-                }
-            }
-        }
         if std::mem::take(&mut self.fit_visible_on_next_frame) {
             self.fit_visible();
         }
-        let hand_panning = self.middle_drag.is_some() || self.left_panning();
-        let gliding =
-            !hand_panning && (self.pan_velocity.0.abs() > 0.05 || self.pan_velocity.1.abs() > 0.05);
-        if gliding {
-            self.camera.offset.0 += self.pan_velocity.0;
-            self.camera.offset.1 += self.pan_velocity.1;
-            self.pan_velocity.0 *= PAN_DECAY;
-            self.pan_velocity.1 *= PAN_DECAY;
-        } else if !hand_panning {
-            self.pan_velocity = (0.0, 0.0);
-        }
+        let gliding = self.advance_map_glide();
         let following = self.follow_step(dt);
         self.generation = self.generation.wrapping_add(1);
 
@@ -107,7 +89,7 @@ impl Canvas {
                 .flat_map(|fold| fold.members.iter().copied())
                 .collect(),
         };
-        let mut bodies = self.screen_bodies((w, h), |key| shown.page(key));
+        let mut bodies = self.screen_bodies((w, h), &shown);
         let mut updates = gnode::ElementUpdates::default();
         if !self.render_gnodes_as_dom {
             self.label_bodies(&mut bodies);

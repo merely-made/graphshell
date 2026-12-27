@@ -9,6 +9,7 @@ use scenograph::{
 };
 use scenomise::projection::CompiledProjection;
 
+#[derive(Clone)]
 pub(super) struct Occurrence {
     key: Option<OccurrenceKey>,
     label: Option<String>,
@@ -68,7 +69,7 @@ impl MapScene {
                 .and_then(|k| qualified.get(k))
                 .copied()
                 .or_else(|| {
-                    (unique && (occurrence.key.is_none() || qualified.is_empty())).then_some(old[0])
+                    (unique && occurrence.key.is_none() && qualified.is_empty()).then_some(old[0])
                 });
             let id = if let Some(id) = existing {
                 let i = id.0 as usize;
@@ -101,7 +102,11 @@ impl MapScene {
             .unwrap()
             .source;
         let item = Self::plain_item(source);
-        if page.instances.len() == 1 {
+        if page.instances.len() == 1
+            && self
+                .occurrence(page.instances[0])
+                .is_none_or(|o| o.key.is_none())
+        {
             let id = page.instances[0];
             let i = id.0 as usize;
             let slot = self.slots[i].as_mut().unwrap();
@@ -297,6 +302,8 @@ impl Canvas {
             }
             self.drag = None;
         }
+        self.end_withdrawn_key_move();
+        self.rebind_map_focus();
         Ok(())
     }
 

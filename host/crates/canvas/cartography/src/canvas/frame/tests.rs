@@ -201,7 +201,7 @@ fn a_kept_page_carries_a_pin_whether_or_not_it_is_selected() {
     let [a, b] = keys.map(|key| canvas.graph().get_node(key).unwrap().id);
     let marks = |canvas: &mut Canvas| {
         canvas.refresh_looks();
-        let bodies = canvas.screen_bodies((800, 600), |_| true);
+        let bodies = canvas.screen_bodies((800, 600), &Default::default());
         assert_eq!(bodies.len(), 2);
         canvas.pin_mark_cmds(&bodies).count()
     };
@@ -217,7 +217,9 @@ fn a_kept_page_carries_a_pin_whether_or_not_it_is_selected() {
     assert_eq!(canvas.last_translation_error(), None);
 
     canvas.refresh_looks();
-    let hidden = canvas.screen_bodies((800, 600), |key| key == keys[1]);
+    let mut shown = crate::canvas::node_tier::ShownPages::default();
+    shown.scope = Some([keys[1]].into());
+    let hidden = canvas.screen_bodies((800, 600), &shown);
     assert!(canvas.pin_mark_cmds(&hidden).next().is_none());
 
     let body = canvas.node_billboard(keys[0]).unwrap();

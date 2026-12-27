@@ -243,14 +243,10 @@ const GLOSS_CLUSTER_RING_ALPHA: f32 = 0.9;
 const GLOSS_BRIDGE_RING_RGBA: [f32; 4] = [0.95, 0.96, 1.0, 0.92];
 pub const WHEEL_PAN_SCALE: f32 = 40.0;
 const ZOOM_STEP: f32 = 1.15;
-const PAN_DECAY: f32 = 0.85;
 const FOLLOW_EASE_SECONDS: f32 = 0.25;
 const MIN_ZOOM: f32 = 0.1;
 const SMALLEST_ZOOM: f32 = 0.001;
 const MAX_ZOOM: f32 = 8.0;
-const CLICK_SLOP: f32 = 4.0;
-const ORBIT_YAW_PER_PX: f32 = 0.005;
-const ORBIT_TILT_PER_PX: f32 = 0.004;
 const EDGE_PICK_TOL: f32 = 6.0;
 const NODE_HALF: f32 = 18.0;
 const FACE_INSET: f32 = 0.72;
@@ -259,15 +255,7 @@ const FACE_INSET: f32 = 0.72;
 struct Drag {
     node: NodeKey,
     instance: sceno::InstanceId,
-    press: (f32, f32),
     moved: bool,
-}
-
-#[derive(Clone, Copy)]
-struct EmptyPress {
-    press: (f32, f32),
-    last: (f32, f32),
-    panning: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -303,7 +291,6 @@ pub struct Canvas {
     physics_paused: bool,
     view: Tracked<LayoutView>,
     node_document: LiveryDocument<ScriptedDom>,
-    gnode_of: HashMap<NodeKey, DomNodeId>,
     stage_node: DomNodeId,
     stage_style: String,
     caption_color: Option<[u8; 3]>,
@@ -316,11 +303,9 @@ pub struct Canvas {
     projection_backdrops: Vec<projection_backdrops::ResolvedBackdrop>,
     generation: u64,
     cursor: (f32, f32),
-    pan_velocity: (f32, f32),
+    map_gestures: scenery::Gestures,
     fit_visible_on_next_frame: bool,
     follow: bool,
-    middle_drag: Option<(f32, f32)>,
-    orbit_drag: Option<(f32, f32)>,
     drag: Option<Drag>,
     pinned_nodes: HashSet<NodeKey>,
     node_tier: node_tier::NodeTier,
@@ -410,7 +395,6 @@ pub struct Canvas {
     weighted_edges: std::cell::RefCell<gloss::WeightedEdges>,
     height_by_degree: bool,
     marquee: Option<(f32, f32)>,
-    empty_press: Option<EmptyPress>,
     self_link_press: Option<(LinkAppearance, (f32, f32))>,
     context_request: Option<ContextRequest>,
     ctrl: bool,

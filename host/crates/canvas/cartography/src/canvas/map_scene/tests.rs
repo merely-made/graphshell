@@ -74,6 +74,33 @@ fn reversible_focus_keeps_homes_then_commits_one_drag_without_a_pin() {
 }
 
 #[test]
+fn focus_commands_are_separate_from_fit_and_seed_checkpoints() {
+    use crate::canvas::controls::CanvasCommand;
+    let (mut c, k) = grid(12);
+    let size = (1000, 800);
+    c.configure_map_focus(Default::default(), Default::default(), true);
+    c.select_only(k[0]);
+    c.set_seed();
+    let before = locations(&c, &k);
+    let camera = c.camera();
+    CanvasCommand::SetMapFocus(true).apply(&mut c, size);
+    assert!(c.map_focus_active());
+    assert_eq!(c.camera(), camera);
+    CanvasCommand::FitSelection.apply(&mut c, size);
+    assert!(c.map_focus_active());
+    let action = c.action_of_member(c.member_of(k[1]).unwrap()).unwrap();
+    assert!(c.begin_described_move(action));
+    assert!(c.key_move_by(18., 7.));
+    assert!(c.end_key_move(true));
+    c.clear_selection();
+    CanvasCommand::SetMapFocus(false).apply(&mut c, size);
+    assert!(!c.map_focus_active());
+    assert_ne!(c.view.position_of(k[1]), Some(before[1]));
+    c.reset_to_seed();
+    assert_eq!(locations(&c, &k), before);
+}
+
+#[test]
 fn hidden_pages_ride_one_summary_then_rejoin_on_explicit_expansion() {
     let (mut c, k) = grid(12);
     c.select_only(k[1]);
@@ -106,6 +133,10 @@ fn hidden_pages_ride_one_summary_then_rejoin_on_explicit_expansion() {
     assert!(c.end_map_focus());
     assert!(c.undo_fold());
     assert_eq!(c.fold_projections()[0].members.len(), 8);
+    assert!(c.redo_fold());
+    assert!(c.fold_projections().is_empty());
+    assert!(c.map_scene.fold_motion.body_of.is_empty());
+    assert_eq!(c.controller_edges().len(), 11);
 }
 
 #[test]

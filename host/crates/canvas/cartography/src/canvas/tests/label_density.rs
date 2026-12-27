@@ -4,7 +4,7 @@ fn class_of(canvas: &Canvas, key: NodeKey) -> String {
     canvas
         .node_document
         .dom()
-        .attribute(canvas.gnode_of[&key], &Namespace::from(""), &LocalName::from("class"))
+        .attribute(canvas.page_element(key).unwrap(), &Namespace::from(""), &LocalName::from("class"))
         .unwrap()
         .to_owned()
 }

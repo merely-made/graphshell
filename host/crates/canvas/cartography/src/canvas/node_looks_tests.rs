@@ -143,7 +143,7 @@ fn a_removed_page_leaves_no_row_position_or_mark() {
     assert!(canvas.looks.look(keys[5]).is_none());
     assert!(canvas.places.get(keys[5]).is_none());
     assert_eq!(canvas.looks.marks(keys[5]), 0);
-    assert!(!canvas.gnode_of.contains_key(&keys[5]));
+    assert!(canvas.page_element(keys[5]).is_none());
 }
 
 #[test]

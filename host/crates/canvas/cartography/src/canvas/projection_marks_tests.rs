@@ -129,7 +129,7 @@ fn compiled_recipe_marks_reach_paint_picking_colliders_and_material() {
     let corner = body.center + euclid::default::Vector2D::new(0.44 * side, 0.44 * side);
     assert!(!body.contains_screen(corner));
     assert!(body.contains_screen(body.center));
-    let node = canvas.gnode_of[&key];
+    let node = canvas.page_element(key).unwrap();
     let classes = canvas
         .node_document
         .dom()
@@ -253,7 +253,7 @@ fn explicit_mark_silhouettes_control_rounding_in_both_grammars() {
                 Silhouette::Circle => body.local_side * 0.5,
             };
             assert_eq!(body.corner_radius, radius, "{grammar} {shape:?}");
-            let node = canvas.gnode_of[&key];
+            let node = canvas.page_element(key).unwrap();
             let style = canvas
                 .node_document
                 .dom()
@@ -323,6 +323,15 @@ fn repeated_page_uses_the_presented_marks_bounds_and_occurrence_lifetime() {
         .unwrap();
     let items = canvas.map_items(member).collect::<Vec<_>>();
     assert_eq!(items.len(), 2);
+    canvas.resize(800, 600);
+    let before_paint = canvas.describe_items(10);
+    assert_eq!(before_paint.total, 2);
+    assert!(canvas.map_frame().is_none());
+    for row in &before_paint.items {
+        let [x, y, w, h] = row.rect;
+        let id = canvas.pick_page((x + w * 0.5, y + h * 0.5)).unwrap().1;
+        assert_eq!(canvas.map_label(id), row.name);
+    }
     canvas.frame(800, 600);
     let stamp = canvas.map_frame().unwrap();
     let described = canvas.describe_items(10);
@@ -339,8 +348,17 @@ fn repeated_page_uses_the_presented_marks_bounds_and_occurrence_lifetime() {
     let first = canvas.map_item_at(stamp, a).unwrap();
     let second = canvas.map_item_at(stamp, b).unwrap();
     assert_ne!(first, second);
+    let first_seat = canvas.seated_node(first.id).unwrap();
+    let second_seat = canvas.seated_node(second.id).unwrap();
+    assert_ne!(first_seat, second_seat);
     assert_eq!(canvas.map_item_hold(second), Some(sceno::Hold::Pinned));
     assert_eq!(canvas.map_item_hold(first), Some(sceno::Hold::Seeded));
+    assert!(canvas.begin_described_move(one.key));
+    let sibling = canvas.map_position(second.id);
+    assert!(canvas.key_move_by(12., 3.));
+    assert_eq!(canvas.key_move_offset(), Some((12., 3.)));
+    assert_eq!(canvas.map_position(second.id), sibling);
+    assert!(canvas.end_key_move(false));
     assert_eq!(canvas.map_item_at(stamp, (a.0 + 38., a.1 + 12.)), None);
     assert_eq!(
         canvas.map_item_at(stamp, (b.0 + 18., b.1 + 25.)),
@@ -353,6 +371,7 @@ fn repeated_page_uses_the_presented_marks_bounds_and_occurrence_lifetime() {
     canvas.pointer_up(PointerButton::Left, b.0, b.1);
     canvas.frame(800, 600);
     assert_eq!(canvas.map_item_at(stamp, b), None);
+    assert!(canvas.map_body_rect(stamp, second).is_none());
     assert_eq!(
         canvas.map_item_at(canvas.map_frame().unwrap(), b),
         Some(second)
@@ -365,13 +384,65 @@ fn repeated_page_uses_the_presented_marks_bounds_and_occurrence_lifetime() {
         .map(|r| r.key)
         .collect::<Vec<_>>();
     assert_eq!(focused, [other.key]);
+    assert_eq!(canvas.seated_node(first.id), Some(first_seat));
+    assert_eq!(canvas.seated_node(second.id), Some(second_seat));
+    let current = canvas.map_frame().unwrap();
+    let measured = canvas.node_body_rect(key).unwrap();
+    assert_eq!(Some(measured), canvas.map_body_rect(current, second));
+    let wide = canvas.map_body_rect(current, first).unwrap();
+    assert!((wide.2 - wide.0 - 84.).abs() < 1. && (wide.3 - wide.1 - 32.).abs() < 1.);
+    assert!(
+        (measured.2 - measured.0 - 40.).abs() < 1. && (measured.3 - measured.1 - 60.).abs() < 1.,
+        "{measured:?}"
+    );
     canvas.pointer_down(PointerButton::Left, a.0, a.1);
     canvas
         .set_compiled_projection(&two(&canvas, &["two"]))
         .unwrap();
     assert!(canvas.drag.is_none());
     assert_eq!(canvas.member_of_described(one.key), None);
+    assert!(!canvas.begin_described_move(one.key));
     assert_eq!(canvas.member_of_map_item(first), None);
+    assert!(canvas.map_body_rect(current, first).is_none());
+    canvas.pointer_up(PointerButton::Left, a.0, a.1);
+    canvas.frame(800, 600);
+    assert!(
+        canvas
+            .map_body_rect(canvas.map_frame().unwrap(), first)
+            .is_none()
+    );
     assert_eq!(canvas.member_of_described(other.key), Some(member));
     assert_eq!(canvas.member_of_map_item(second), Some(member));
+}
+
+#[test]
+fn focus_returns_to_recompiled_homes_and_never_follows_a_sibling() {
+    let mut c = Canvas::new();
+    let page = c.visit("https://focus.example");
+    let member = c.member_of(page).unwrap();
+    c.set_physics_paused(true);
+    c.configure_map_focus(Default::default(), Default::default(), true);
+    let bind = |c: &mut Canvas, names: &[&str], x: f32| {
+        let mut p = compile_rows(c, page, names);
+        for (&id, name) in &p.occurrence_by_instance {
+            p.scene.items[id.0 as usize].transform =
+                sceno::Transform2::translation(if name == "one" { x } else { 200. }, 0.);
+        }
+        c.set_compiled_projection(&p).unwrap();
+    };
+    bind(&mut c, &["one", "two"], 0.);
+    c.select_member(member);
+    let first = c.map_items(member).next().unwrap();
+    assert!(c.can_focus_neighbors() && c.focus_neighbors());
+    bind(&mut c, &["two", "one"], 70.);
+    assert!(c.map_focus_active());
+    assert_eq!(c.map_scene.focused(page), Some(first.id));
+    assert!(c.end_map_focus());
+    assert_eq!(c.map_position(first.id).unwrap().x, 70.);
+    assert!(c.focus_neighbors());
+    bind(&mut c, &["two"], 120.);
+    assert!(!c.map_focus_active());
+    assert!(c.member_of_map_item(first).is_none());
+    let other = c.map_items(member).next().unwrap();
+    assert_eq!(c.map_position(other.id).unwrap().x, 200.);
 }

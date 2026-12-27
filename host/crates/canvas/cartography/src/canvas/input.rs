@@ -13,8 +13,7 @@ use super::edge_cells::{
 };
 use super::seiche_bridge::seed_cluster;
 use super::{
-    CLICK_SLOP, Canvas, ContextRequest, Drag, EDGE_PICK_TOL, EmptyPress, ORBIT_TILT_PER_PX,
-    ORBIT_YAW_PER_PX, PointerButton, SETTLE_TICKS, WHEEL_PAN_SCALE, ZOOM_STEP,
+    Canvas, ContextRequest, Drag, EDGE_PICK_TOL, PointerButton, SETTLE_TICKS,
 };
 use seiche::Role;
 
@@ -64,10 +63,10 @@ impl Canvas {
         if !self.permits(key, ArrangementAction::Drag) {
             return false;
         }
-        let Some(position) = self.view.position_of(key) else {
-            return false;
-        };
+        let Some(id) = self.map_scene.focused(key) else {return false};
+        let Some(position) = self.map_position(id) else {return false};
         let next = Point2D::new(position.x + dx, position.y + dy);
+        if self.move_presented_item(id,next) {return true}
         self.pinned_nodes.insert(key);
         self.place_pinned_node(key, next);
         self.settle_physics(SETTLE_TICKS / 3);

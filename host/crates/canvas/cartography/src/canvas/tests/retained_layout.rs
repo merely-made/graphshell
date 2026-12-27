@@ -20,7 +20,7 @@ fn node_attr(canvas: &Canvas, key: NodeKey, attribute: &str) -> String {
         .node_document
         .dom()
         .attribute(
-            canvas.gnode_of[&key],
+            canvas.page_element(key).unwrap(),
             &Namespace::from(""),
             &LocalName::from(attribute),
         )
@@ -108,12 +108,12 @@ fn real_camera_size_and_class_changes_invalidate_retained_paint() {
 fn rows(canvas: &Canvas) -> std::collections::BTreeMap<String, String> {
     let dom = canvas.node_document.dom();
     canvas
-        .gnode_of
-        .iter()
-        .map(|(key, gnode)| {
-            let caption = dom.dom_children(*gnode).next().unwrap();
+        .node_tier.assigner
+        .holders()
+        .map(|(id, slot)| {
+            let caption = dom.dom_children(canvas.node_tier.dom[slot].gnode).next().unwrap();
             let label = dom.dom_children(caption).next().unwrap();
-            let name = canvas.graph.node_display_label(*key);
+            let name = canvas.map_label(id);
             (name, dom.text(label).unwrap_or_default().to_owned())
         })
         .collect()
@@ -124,11 +124,11 @@ fn an_unchanged_graph_keeps_its_node_layout_and_a_changed_one_matches_a_rebuild(
     let (mut canvas, first) = paused_canvas();
     let _ = canvas.frame(800, 600);
     let layout = canvas.node_document.layout_generation();
-    let kept = canvas.gnode_of[&first];
+    let kept = canvas.page_element(first).unwrap();
     canvas.reconcile_derived();
     let _ = canvas.frame(800, 600);
     assert_eq!(canvas.node_document.layout_generation(), layout);
-    assert_eq!(canvas.gnode_of[&first], kept);
+    assert_eq!(canvas.page_element(first).unwrap(), kept);
 
     let add = |canvas: &mut Canvas, url: &str| {
         let at = PortablePoint::new(40.0, 0.0);
@@ -143,7 +143,7 @@ fn an_unchanged_graph_keeps_its_node_layout_and_a_changed_one_matches_a_rebuild(
     canvas.reconcile_derived();
     let _ = canvas.frame(800, 600);
     let synced = rows(&canvas);
-    assert_eq!(canvas.gnode_of[&first], kept);
+    assert_eq!(canvas.page_element(first).unwrap(), kept);
     assert_eq!(synced.len(), 3);
 
     canvas.rebuild_node_document();
