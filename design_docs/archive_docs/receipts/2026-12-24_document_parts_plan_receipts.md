@@ -113,3 +113,129 @@ Detailed captures stay local in `Code/testing/turnstone/document-parts`.
 - Rebuilt the native application on those converged dependencies. The
   local-file scenario passed again: `native-223835/captures/04_document_cell.png`
   shows the first cell selected and `table.cell · csv/0/0` in the status line.
+
+## Continuation, 2026-12-27
+
+The paths below are relative to `Code/testing/turnstone/document-parts/` on O-PC.
+They separate host input and rendering from protocol checks.
+
+- **Physical peers.** Turnstone's `support/graphshell-coop/document_peers.py`
+  drove the native Graphshell example on O-PC (Windows) and T-PC (Linux).
+  Two writers contributed Live and Deposit selections. The late Reader
+  received only approved items. Stopping one provider took its Live item
+  offline. Narrowing one audience did not revoke the other writer.
+  Linux hosting passed directly. Windows hosting timed out directly and
+  passed via `document_relay.py` over a loopback-only SSH forward to T-PC.
+  The relay recorded four accepts, 70,970 / 71,072 bytes and 113 / 115
+  packets. These were CLI peers with distinct identities, not two GUIs.
+- **Carrier regressions.** A WebRTC resident could starve its callback
+  executor during an Iroh request. Graphshell `3877b6b6b` releases that
+  worker while waiting. A dropped native guest could also leave an online
+  provider until transport timeout. The invited audio and disclosure tests
+  failed at the disconnect assertion (250 passed, two failed).
+  Graphshell `3c579e056` closes the paired endpoint on final guest drop.
+  The focused Graphshell run passed 23 tests, including disconnect. The
+  earlier failure did not justify relaxing the six-second check.
+- **Native UI.** The debug binary on Graphshell `3877b6b6b` passed
+  `scenarios/document_parts.scn` in `native-005204`, captures 01–06.
+  F4 and P, expanding a row, keyboard selection, Mix, Context, Find and
+  Inspect used the live Map and accessibility routes. Inspect identified
+  `csv/0/1`; long source URLs crowded out selector details. The updated
+  label puts selectors and role evidence before the URL.
+- **Browser UI.** Headed Chrome, `continuation/map-second`: picked HTML,
+  P, mixed and bounded layouts, find, selection and Clip. The fixture's
+  absent image and script callback received zero requests.
+  `continuation/share-second` used the same real reader and a temporary
+  Editor. The selected passage and credit appeared in the review. The
+  owner still had only its own item before confirmation, then had two
+  deposits after Forget and owner restart. `continuation/p3-crop-2`
+  retained a 1,120 by 280 crop, refused a width of 1,121 and accepted
+  the last pixel at (1119, 279). `continuation/p3-video-map-1` selected
+  80–200 ms of a local AVC file and attached the cut to the graph.
+- **Broken browser control.** `continuation/insert-second/note.png`
+  captured Mere's refusal of an unjournaled facet-store replacement.
+  Direct in-memory facet installation was insufficient evidence of a
+  working personal-note edit. The journal must replay the node, title
+  and citation ledger together. The same issue applies to detached
+  references and retained guest origins.
+- **Reader tests.** Ten passed with Graphshell `3c579e056`, Genet
+  `e7b093482` and Inker `b16be1848`. The workbook fixture includes a merge,
+  an uncached formula and a hidden sheet.
+- **Browser Insert and replay.** Moving the edit inside a recorded
+  mutation first exposed a second failure in `insert-third`: the graph
+  temporarily adopts the journal writer. A note now checks the durable
+  graph ID and selected persona, with a stale-revision guard. Chrome
+  `insert-fourth/note-attached.png` showed the saved note and the test
+  found its title in the graph. Browser `share-fourth` passed again.
+- **Invited browser.** `memory-second`, `resident-second` and
+  `reload-second` passed with a real WebRTC host. Chrome permission was
+  explicitly denied or granted for the test origin; the Reload case
+  rejoined with one original participant. The checked identity, grants,
+  private selection, explicit Point, annotation where permitted, session
+  end, credential forgetting and deposit after restart are distinct from
+  the physical Iroh checks.
+- **Review and restart.** `p3-extras-3` displayed the original-size PNG,
+  two explicitly included passages and two approved links. Cancelling
+  kept the private clip and left the owner's count at one.
+  `p3-set-1/after-second.png` shows the saved second member after reload;
+  Ungroup left the individual selection accessible. Source returned to
+  the second passage before reload and did not re-fetch the no-longer-held
+  input afterwards. The initial pair of bounded headers overlapped; the
+  new packing test checks both narrow and wide viewports and focus order.
+- **Native tests.** `p3-authoring2.log`: 301 passed and one failed.
+  Knot interprets artifact positions as Unicode scalars, not UTF-8 bytes.
+  `p3-authoring3.log`: 303 passed, eight ignored. The non-BMP quote now
+  reopens through the hosted Knot evidence index. The one-use listener
+  and admitted editor were tested separately. This does not verify a
+  browser-to-native UI review or recovery of the full original part address.
+  Both invited delivery modes passed the metadata and selected audio
+  and video tests. The interleaved HTML/CSV set passed guest annotation,
+  worker restart and exact return, including the selected UTF-16 range.
+  Text to region, cell to passage and time to figure were checked from
+  both ends with readers closed and with the destination removed.
+- **Release measurements.** O-PC, `release2.log`, Graphshell `3877b6b6b`,
+  Genet `e249984df`, three tests passed. These measurements precede the
+  later label and panel packing changes. The repeat in `scale-comparison.log`
+  used the same executable. Windowing tested 6, 32 and 64 rows, deep,
+  wide and repeated documents and 10,000 and 100,000 parts. No selection
+  was retained or disclosed and no bytes served in the projection tests.
+  At 100,000 parts and 64 projected, the repeat gave:
+
+  | Shape | Cold | Median projection | Input | Cancel | Collapse | RSS before / held / closed (KiB) |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Deep | 425.6 ms | 490 µs | 14.2 µs | 5.2 µs | 165.3 ms | 105756 / 210628 / 115452 |
+  | Wide | 253.8 ms | 91 µs | 15.3 µs | 5.2 µs | 96.3 ms | 116176 / 204672 / 123032 |
+  | Repeated | 327.3 ms | 89 µs | 13.0 µs | 3.9 µs | 121.4 ms | 123764 / 233460 / 125268 |
+
+  **Whole Map gate failed.** On the repeat, 10,000 pages gave 39.4 ms
+  resting and 36.5 ms panning. In the full pane check the baseline was
+  84.1 ms, compared with 84.4 and 91.5 ms for 18 visible of 10,000
+  and 100,000 parts. The first run measured 149.6, 195.2 and 407.5 ms
+  respectively. The processor was at 100% under simultaneous builds.
+  Passing the window assertions does not establish the whole Map budget.
+- **Publication and verification boundaries.** Turnstone `7483b8ed`
+  (tree `2bc5b2dd`) passed both Clippy hooks and all four convergence
+  checks. Native and browser resolutions recorded Graphshell `3c579e056`,
+  Genet `e7b093482`, Inker `b16be1848`, Mere `4a0c661b2`, Cambium
+  `9a958ff72` and Scenograph `f4d9e4c25`. `web-build5.log` built
+  that exact tree from an archive, separating it from concurrent work.
+  The default authoring suite does not enable external processes. Four
+  tests explicitly requesting the Knot endpoint refused that configuration
+  and all four passed on `endpoint-process` with the actual executable
+  (`external-endpoint.log`).
+- **Native crop and return.** Early drives included a failed startup
+  (`native-005433`) and no private identity. `native-010624` confirmed
+  rejection of an invalid rectangle and of private storage without an
+  admitted profile. With the synthetic private-workshop broker,
+  `native-022606/captures/04_retained.png` shows a 1,300 by 700 raster
+  member and `05_origin.png` shows the 1,500 by 990 original after Source.
+  This run needed P twice: initial expansion switched to the original.
+  The follow-up makes expansion and Members stay on the retained reading,
+  with Source explicit. `members-test.log`: 127 passed, seven ignored,
+  including a passing retained-member focus regression.
+  The follow-up native binary built against Graphshell `bed9b4b96`,
+  after the concurrent Map update. `native-024846` passed the single-P
+  drive: `04_retained.png` shows the 1,300 by 700 clip, while
+  `05_origin.png` shows the 1,500 by 990 original beside it after
+  explicit Source. These measurements are not a release performance
+  result for the newer Graphshell revision.

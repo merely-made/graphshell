@@ -1,6 +1,6 @@
 # Document parts in Map and Co-op
 
-**Status (2026-12-26):** D1–D22 ruled. [Implementation handoff](#implementation-handoff)
+**Status (2026-12-27):** D1–D25 ruled. [Implementation handoff](#implementation-handoff)
 in progress. See Progress for verified behavior. Acceptance criteria are
 not claims of shipped behavior.
 
@@ -633,7 +633,7 @@ and physical-peer evidence separately.
 
 ## Implementation handoff
 
-**Assignment.** Implement [D1–D22](#decisions) across P1–P6. “i want the
+**Assignment.** Implement [D1–D25](#decisions) across P1–P6. “i want the
 capability to be general to documents, not just web pages.” Carry a selection
 from a real reader through both Map presentations, clipping, contribution
 and a guest's annotation back to the exact source. The [findings](#findings)
@@ -674,39 +674,43 @@ Distinguish unverified paths. Check current work and resolved dependencies
 before editing. Preserve concurrent changes. Each lane has the same
 three-task cap including background jobs.
 
-**Continuation (2026-12-26).** Keep the assignment and the done-conditions
-above. D17: “Existing guests gain nothing automatically.” D20 offers a
-storage request at guest open; on rejection the identity stays in memory.
-D21: “Keep earlier attribution and freeze each approved audience when the
-identity ends. Live delivery stops.” Check the [verification notes](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md)
-before repeating a gate. The following remain open:
+**Continuation (2026-12-27).** Keep the assignment and all six
+done-conditions. “P on both and F4 as a native alias” (D22). “Keep
+exact citations in either case” (D23). D24 requires per-file video
+availability and refusal of unsafe cuts. D25 authorizes a one-use local
+proposal, never direct editing by the tab. D17–D21 still apply: existing
+guests gain nothing automatically and losing a temporary guest freezes
+the audience of earlier deposits. Separate the [verification notes](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md)
+from the open checks below.
 
-- **P1–P2:** Verify capabilities against every registered reader, including
-  native spans and non-text selections. Complete exact two-way reveal
-  beyond unique text, browser Read selection and observed content,
-  per-reader actions, and offer parity across Map, Roster and accessibility.
-  Check simultaneous views, crossing links, use-specific annotations,
-  chained context cards, reflow and stale actions in the actual hosts.
-- **P3:** Finish browser Insert and remaining native edit routes, capture
-  beyond held browser images and time selections beyond supported audio.
-  Verify crops at original resolution through each host, including explicit
-  optional structure. Do not substitute a whole source for an unavailable
-  selection. Exercise the complete set and reference lifecycle after restart.
-- **P4–P5:** Check the full producer-to-guest metadata negative controls
-  over the real carriers, including later audience changes, contributed
-  revisions and offline annotated deposits. Verify continuity after
-  affirmative browser persistence, Forget, owner restart, multiple actual
-  contributors, revocation and optional follow in independent layouts.
-- **P6:** Run both hosts against the same published dependency set. Verify
-  the complete cross-format trip with a stopped producer, both physical
-  hosting directions, and release-scale frame, input, memory, cancellation
-  and transfer budgets. A protocol fixture is not a full UI run.
+- **P1–P2.** Keep the reader catalogue and scoped native selectors. Exercise
+  both directions of Read reveal, repeated uses, crossing links and changes
+  of edition in the native and browser UIs, including non-text readers.
+  The real-reader graph tests are not end-to-end checks of every host
+  action. Keep the adjacent-panel and retained-first regression checks.
+- **P3.** The browser private-note write, native reviewed insertion, and
+  exact source return are separate checks. V2's position selectors name
+  the selected artifact, not the original inclusion. Decide how to retain
+  and reopen the complete source target before claiming D23. Verify the
+  two interfaces together, including decline, expiry and changed note.
+  Keep original-pixel, regroup, retry and offline controls.
+- **P4–P5.** Check persistence of the browser's private reference ledger
+  and retained guest origins. A write that bypasses the Mere journal is
+  refused. Decide how to journal these records without silently dropping
+  an association on removal. Re-exercise offline annotation, individual
+  follow, revision and audience changes in both real interfaces. Preserve
+  the metadata disclosure controls, including the broken examples.
+- **P6.** Release-scale whole Map frames exceeded budget on the loaded
+  O-PC even with parts closed. Repeat on a quiet machine and isolate
+  frame costs against the same baseline and pins. Measure cold expansion
+  and collapse separately. Keep the physical CLI checks distinct from
+  a full two-host UI run. Verify the complete mixed selection through
+  those interfaces with the original reader stopped.
 
-**Design questions:** the shared shortcut is settled by D22. If a reader,
-custody rule or carrier cannot meet a requirement, bring the specific
-conflict and alternatives back to Mark before changing the behavior.
-A missing producer, a flattened preview or a same-host run cannot stand
-in for a required capability or physical-peer check.
+**Open decisions.** Which representation should preserve the original
+part address in Knot? Where should private browser references live
+independently of the originating page? These are not yet rulings.
+Do not infer success from matching text or from an in-memory graph.
 
 ## Findings
 
@@ -796,3 +800,10 @@ Implementation findings, 2026-12-26:
   local-file expansion, keyboard focus across expansion and offline
   retention lookup. See the continuation under Implementation handoff for
   open work. The feature has not passed all P1–P6 done-conditions.
+- 2026-12-27: D22–D25 recorded. P and F4 now open the retained item,
+  with return to the original through Source. Corrected WebRTC
+  starvation, paired-guest shutdown, private note journaling, scalar
+  extents in Knot, and the positioning of adjacent expansions. The
+  disclosure and cross-format tests passed. The release-scale whole
+  Map check still exceeds its budget. See the verification notes for
+  revisions, negative controls and host-specific evidence.
