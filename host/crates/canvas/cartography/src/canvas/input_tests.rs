@@ -195,6 +195,12 @@ fn lifted_billboard_center_remains_marquee_selectable() {
     });
     let body = canvas.node_billboard(key).unwrap();
     assert!(body.center.y < body.ground_anchor.y);
+    let member = canvas.graph.get_node(key).unwrap().id;
+    let item = canvas.describe_items(100).items.into_iter()
+        .find(|item| item.member == member).unwrap();
+    let [x, y, w, h] = item.rect;
+    assert_eq!(canvas.pick_at((body.center.x, body.center.y)), Some(key));
+    assert_eq!((x + w * 0.5, y + h * 0.5), (body.center.x, body.center.y));
 
     let origin = (body.center.x - 2.0, body.center.y - 2.0);
     canvas.cursor = (body.center.x + 2.0, body.center.y + 2.0);

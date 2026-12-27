@@ -120,9 +120,8 @@ impl Canvas {
     }
 
     fn item_rect(&self, key: NodeKey) -> Option<[f32; 4]> {
-        let (x, y) = self.screen_position_of(key)?;
-        let side = self.node_size(key) * self.camera.zoom;
-        Some([x - side / 2.0, y - side / 2.0, side, side])
+        let rect = self.node_billboard(key)?.screen_rect();
+        Some([rect.min.x, rect.min.y, rect.width(), rect.height()])
     }
 
     pub fn pin_member(&mut self, member: uuid::Uuid) -> bool {
