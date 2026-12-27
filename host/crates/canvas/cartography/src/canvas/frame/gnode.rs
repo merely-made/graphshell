@@ -14,15 +14,15 @@ pub(super) struct ElementUpdates {
 }
 
 impl Canvas {
-    fn gnode_style(&self, item: &ScreenBody) -> String {
+    fn gnode_style(&self, item: &ScreenBody, rank: usize) -> String {
         let body = item.body;
-        let bounds = body.screen_rect();
+        let bounds = item.bounds;
         let mut style = String::with_capacity(192);
         for (before, value, places) in [
             ("transform: translate(", bounds.min.x, 4),
             ("px, ", bounds.min.y, 4),
             ("px) scale(", body.zoom, 6),
-            ("); z-index: ", body.depth.trunc(), 0),
+            ("); z-index: ", (rank + 1) as f32, 0),
             ("; width: ", body.local_side, 4),
             ("px; height: ", body.local_side, 4),
             ("px; border-radius: ", body.corner_radius, 4),
@@ -73,18 +73,23 @@ impl Canvas {
         bodies: &[ScreenBody],
         chosen: &[usize],
     ) -> ElementUpdates {
-        let keys: Vec<_> = chosen.iter().filter_map(|&i| self.map_scene.page(bodies[i].instance)).collect();
+        let keys: Vec<_> = chosen
+            .iter()
+            .filter_map(|&i| self.map_scene.page(bodies[i].instance))
+            .collect();
         self.tier_seat(&keys);
         let mut updates = ElementUpdates::default();
         let mut held = vec![false; self.node_tier.dom.len()];
         for &index in chosen {
             let item = &bodies[index];
-            let Some(page) = self.map_scene.page(item.instance) else { continue };
+            let Some(page) = self.map_scene.page(item.instance) else {
+                continue;
+            };
             let Some(slot) = self.node_tier.assigner.slot(page) else {
                 continue;
             };
             held[slot] = true;
-            let (style, class) = (self.gnode_style(item), self.gnode_class(item));
+            let (style, class) = (self.gnode_style(item, index), self.gnode_class(item));
             let label = labels::caption_text(&self.map_label(item.instance));
             let element = &mut self.node_tier.dom[slot];
             element.hidden = false;

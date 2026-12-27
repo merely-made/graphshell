@@ -130,13 +130,12 @@ pub(crate) struct NodeCpuData {
     pub links_changed: bool,
     pub rows_key: Option<RowsKey>,
     pub places: Option<u64>,
-    pub yaw: f32,
     pub patched: Vec<u32>,
     pub edits_read: usize,
     pub held_links: Option<Option<u64>>,
     pub selected_links: HashSet<LinkKey>,
     pub painted_links: Vec<HeldLink>,
-    sort_scratch: Vec<u64>,
+    next_order: Vec<u32>,
 }
 
 impl NodeCpuData {
@@ -169,33 +168,21 @@ impl NodeCpuData {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn flags_of(&self, row: usize) -> u32 {
         self.attrs
             .get(row * 4 + 3)
             .map_or(0, |word| (word >> 2) & 0xff)
     }
 
-    pub(crate) fn sort_bodies(&mut self, yaw: f32) {
-        let (s, c) = yaw.sin_cos();
-        self.sort_scratch.clear();
-        for row in 0..self.rows() {
-            if self.flags_of(row) & flags::VISIBLE == 0 {
-                continue;
-            }
-            let x = f32::from_bits(self.positions[row * 4]);
-            let y = f32::from_bits(self.positions[row * 4 + 1]);
-            let depth = (x * s + y * c).round().clamp(-2.0e9, 2.0e9) as i64;
-            let biased = (depth + (1 << 31)) as u64;
-            self.sort_scratch.push(biased << 32 | row as u64);
+    /// SceneView has already ordered these rows, including depth ties.
+    pub(crate) fn set_order(&mut self, order: impl Iterator<Item = u32>) {
+        self.next_order.clear();
+        self.next_order.extend(order);
+        if self.next_order != self.order {
+            std::mem::swap(&mut self.next_order, &mut self.order);
+            self.order_changed = true;
         }
-        self.sort_scratch.sort_unstable();
-        self.order.clear();
-        self.order.extend(
-            self.sort_scratch
-                .iter()
-                .map(|word| (word & 0xffff_ffff) as u32),
-        );
-        self.order_changed = true;
     }
 }
 
@@ -226,21 +213,15 @@ mod tests {
     }
 
     #[test]
-    fn bodies_sort_back_to_front_and_leave_out_hidden_pages() {
+    fn the_view_supplies_order_and_identical_frames_need_no_upload() {
         let mut data = NodeCpuData::default();
-        for (y, shown) in [(30.0f32, true), (-5.0, true), (10.0, false), (10.0, true)] {
-            data.positions.extend([0, y.to_bits(), 0, 0]);
-            let flags = if shown { flags::VISIBLE | flags::BODY } else { 0 };
-            data.attrs.extend(
-                NodeRow {
-                    flags,
-                    ..NodeRow::default()
-                }
-                .words(),
-            );
-        }
-        data.sort_bodies(0.0);
+        data.set_order([1, 3, 0].into_iter());
         assert_eq!(data.order, vec![1, 3, 0]);
+        data.order_changed = false;
+        data.set_order([1, 3, 0].into_iter());
+        assert!(!data.order_changed);
+        data.set_order([3, 1, 0].into_iter());
+        assert!(data.order_changed);
     }
 
     #[test]

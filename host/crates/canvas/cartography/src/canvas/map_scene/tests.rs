@@ -145,7 +145,7 @@ fn graph_arrivals_and_expansion_stay_local_on_both_map_sizes() {
                         }
                         let delta = at - c.view.position_of(b).unwrap();
                         let size = (c.node_size(a) + c.node_size(b)) * 0.5;
-                        if linked.contains(&(a,b)) || linked.contains(&(b,a)) {
+                        if linked.contains(&(a, b)) || linked.contains(&(b, a)) {
                             if delta.x.abs().max(delta.y.abs()) + 0.01 < size {
                                 eprintln!("linked overlap {n}/{count} {a:?} {b:?} {delta:?}");
                             }

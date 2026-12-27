@@ -215,7 +215,7 @@ impl Canvas {
         let boxed = shape == shape::ROUNDED;
         let mut bits = flags::VISIBLE;
         for (on, bit) in [
-            (marked & marks::SEATED == 0, flags::BODY),
+            (marked & (marks::SEATED | marks::DIRECT) == 0, flags::BODY),
             (shown.links_of(key), flags::LINKED),
             (marked & marks::LOUD != 0, flags::LOUD),
             (ink.fill.is_none(), flags::HOLLOW),
@@ -282,10 +282,12 @@ impl Canvas {
         cpu.edits_read = self.looks.edited().len();
         cpu.patched.clear();
         cpu.patched.extend_from_slice(self.looks.marked());
-        if moved || !same_rows || cpu.yaw.to_bits() != self.camera.yaw.to_bits() {
-            cpu.yaw = self.camera.yaw;
-            cpu.sort_bodies(self.camera.yaw);
-        }
+        let view = self.map_scene.view();
+        let order = view.items().filter_map(|item| {
+            let page = self.map_scene.page(item.instance)?;
+            Some(page.index() as u32)
+        });
+        cpu.set_order(order);
         self.node_tier.stats.nodes = cpu.order.len();
         self.node_tier.stats.links = cpu.links.len() / 4;
         self.node_tier.cpu = cpu;

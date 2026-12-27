@@ -203,7 +203,7 @@ fn a_kept_page_carries_a_pin_whether_or_not_it_is_selected() {
         canvas.refresh_looks();
         let bodies = canvas.screen_bodies((800, 600), |_| true);
         assert_eq!(bodies.len(), 2);
-        canvas.pin_mark_cmds(&bodies).len()
+        canvas.pin_mark_cmds(&bodies).count()
     };
 
     canvas.select_member(a);
@@ -218,7 +218,7 @@ fn a_kept_page_carries_a_pin_whether_or_not_it_is_selected() {
 
     canvas.refresh_looks();
     let hidden = canvas.screen_bodies((800, 600), |key| key == keys[1]);
-    assert!(canvas.pin_mark_cmds(&hidden).is_empty());
+    assert!(canvas.pin_mark_cmds(&hidden).next().is_none());
 
     let body = canvas.node_billboard(keys[0]).unwrap();
     let (head, foot) = Canvas::pin_mark_at(body);

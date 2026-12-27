@@ -126,12 +126,17 @@ fn rows_carry_shape_state_and_flags_and_links_name_both_ends() {
     let bits = |key: NodeKey| cpu.flags_of(key.index());
     let seen = flags::VISIBLE | flags::LINKED;
     assert_eq!(bits(far), seen | flags::LOUD, "its element draws the body");
-    let drawn = keys
-        .iter()
-        .copied()
-        .find(|key| !canvas.node_tier.assigner.holds(*key))
-        .unwrap();
-    assert_eq!(bits(drawn), seen | flags::BODY);
+    // The packed grid includes cards above visible faces. They belong
+    // to the ordered paint list instead of the texture behind that list.
+    let mut gpu = 0;
+    for &key in &keys {
+        let direct = canvas.looks.marks(key) & crate::canvas::node_looks::marks::DIRECT != 0;
+        let texture = !canvas.node_tier.assigner.holds(key) && !direct;
+        let expected = if texture { seen | flags::BODY } else { seen };
+        assert_eq!(bits(key) & !flags::LOUD, expected, "{key:?}");
+        gpu += usize::from(texture);
+    }
+    assert!(gpu > 0);
     assert_eq!(attr(keys[5])[3] & 3, super::data::shape::HEXAGON);
     assert_eq!(attr(far)[2] & 0xffffff, 232 | 150 << 8 | 40 << 16);
     assert_eq!(cpu.order.len(), keys.len());

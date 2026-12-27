@@ -90,6 +90,12 @@ impl Canvas {
         self.node_tier.labels_all_when_few && in_view <= self.node_tier.label_budget
     }
 
+    pub(super) fn map_caption_rect(&self, item:&ScreenBody, scale:f32) -> Box2D<f32> {
+        let label = self.map_label(item.instance);
+        let chars = label.chars().take(CAPTION_MAX_CHARS).count();
+        caption_rect(item.body, chars, scale)
+    }
+
     pub(super) fn label_bodies(&self, bodies: &mut [ScreenBody]) {
         let budget = self.node_tier.label_budget;
         let scale = caption_scale(self.camera.zoom, self.caption_min_px);
@@ -111,9 +117,7 @@ impl Canvas {
                 .then(bodies[a.2].instance.cmp(&bodies[b.2].instance))
         });
         let captions = waiting.iter().map(|&(_, _, index)| {
-            let label = self.map_label(bodies[index].instance);
-            let chars = label.chars().take(CAPTION_MAX_CHARS).count();
-            (index, caption_rect(bodies[index].body, chars, scale))
+            (index, self.map_caption_rect(&bodies[index], scale))
         });
         for index in choose_labels(captions, budget) {
             bodies[index].marks |= marks::LABELLED;

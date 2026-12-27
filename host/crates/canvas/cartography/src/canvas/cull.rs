@@ -57,7 +57,7 @@ pub(super) fn visible_commands(commands: &[PaintCmd], viewport: LayoutRect) -> C
     kept.map(Cow::Owned).unwrap_or(Cow::Borrowed(commands))
 }
 
-fn paint_bounds(command: &PaintCmd) -> Option<LayoutRect> {
+pub(super) fn paint_bounds(command: &PaintCmd) -> Option<LayoutRect> {
     Some(match command {
         PaintCmd::DrawRect(item) => item.placement.bounds,
         PaintCmd::DrawText(item) => item.placement.bounds,

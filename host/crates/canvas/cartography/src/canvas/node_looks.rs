@@ -21,6 +21,7 @@ pub(crate) mod marks {
     pub const LABELLED: u16 = 1 << 8;
     pub const SEATED: u16 = 1 << 9;
     pub const ROUTE: u16 = 1 << 10;
+    pub const DIRECT: u16 = 1 << 11;
 
     pub const FORWARD: u16 = SELECTED | KEPT;
     pub const LOUD: u16 = FORWARD | HOVERED;
