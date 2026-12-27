@@ -64,60 +64,39 @@ impl Default for Camera {
 }
 
 impl Camera {
+    pub(crate) fn shared(self) -> scenery::Camera {
+        scenery::Camera {
+            offset: sceno::Vec2::new(self.offset.0, self.offset.1),
+            zoom: self.zoom,
+            yaw: self.yaw,
+            tilt: self.tilt,
+        }
+    }
+
     pub fn is_valid(&self) -> bool {
-        let determinant = self.zoom * self.zoom * self.tilt;
-        self.offset.0.is_finite()
-            && self.offset.1.is_finite()
-            && self.zoom.is_finite()
-            && self.zoom >= f32::EPSILON
-            && self.yaw.is_finite()
-            && self.tilt.is_finite()
-            && self.tilt >= f32::EPSILON
-            && self.tilt <= 1.0
-            && determinant.is_finite()
-            && determinant > 0.0
+        self.shared().is_valid()
     }
 
     pub fn to_screen(&self, world: PortablePoint) -> (f32, f32) {
-        let (s, c) = self.yaw.sin_cos();
-        let rx = world.x * c - world.y * s;
-        let ry = world.x * s + world.y * c;
-        (
-            rx * self.zoom + self.offset.0,
-            ry * self.tilt * self.zoom + self.offset.1,
-        )
+        let p = self.shared().to_screen(sceno::Vec2::new(world.x, world.y));
+        (p.x, p.y)
     }
 
     pub fn to_world(&self, screen: (f32, f32)) -> PortablePoint {
-        let z = self.zoom.max(f32::EPSILON);
-        let t = self.tilt.max(f32::EPSILON);
-        let px = (screen.0 - self.offset.0) / z;
-        let py = (screen.1 - self.offset.1) / (z * t);
-        let (s, c) = self.yaw.sin_cos();
-        PortablePoint::new(px * c + py * s, -px * s + py * c)
+        let p = self.shared().to_world(sceno::Vec2::new(screen.0, screen.1));
+        PortablePoint::new(p.x, p.y)
     }
 
     pub fn ground_transform(&self) -> LayoutTransform {
-        let (s, c) = self.yaw.sin_cos();
-        let z = self.zoom;
-        let tz = self.tilt * self.zoom;
+        let Some(projection) = self.shared().projector() else {
+            return LayoutTransform::identity();
+        };
+        let map = projection.ground_affine();
         LayoutTransform::new(
-            c * z,
-            s * tz,
-            0.0,
-            0.0,
-            -s * z,
-            c * tz,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            1.0,
-            0.0,
-            self.offset.0,
-            self.offset.1,
-            0.0,
-            1.0,
+            map.x.x, map.x.y, 0.0, 0.0,
+            map.y.x, map.y.y, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            map.translate.x, map.translate.y, 0.0, 1.0,
         )
     }
 }

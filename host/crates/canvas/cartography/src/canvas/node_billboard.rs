@@ -225,40 +225,31 @@ pub(crate) struct Solid {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Projector {
-    camera: Camera,
-    sin: f32,
-    cos: f32,
-}
+pub(crate) struct Projector(scenery::Projector);
 
 impl Projector {
     pub(crate) fn new(camera: Camera) -> Option<Self> {
-        let (sin, cos) = camera.yaw.sin_cos();
-        camera.is_valid().then_some(Self { camera, sin, cos })
+        camera.shared().projector().map(Self)
     }
 
     pub(crate) fn zoom(&self) -> f32 {
-        self.camera.zoom
+        self.0.zoom()
     }
 
     pub(crate) fn to_screen(&self, x: f32, y: f32) -> (f32, f32) {
-        let across = x * self.cos - y * self.sin;
-        let down = x * self.sin + y * self.cos;
-        (
-            across * self.camera.zoom + self.camera.offset.0,
-            down * self.camera.tilt * self.camera.zoom + self.camera.offset.1,
-        )
+        let p = self.0.ground(sceno::Vec2::new(x, y));
+        (p.x, p.y)
     }
 
     pub(crate) fn place(&self, pos: PortablePoint, solid: Solid) -> Option<NodeBillboard> {
-        let zoom = self.camera.zoom;
+        let zoom = self.zoom();
         let (x, y) = self.to_screen(pos.x, pos.y);
         let billboard = NodeBillboard {
             ground_anchor: Point2D::new(x, y),
             center: Point2D::new(x, y - solid.height * zoom),
             local_side: solid.side,
             zoom,
-            depth: (pos.x * self.sin + pos.y * self.cos).round(),
+            depth: self.0.depth(sceno::Vec2::new(pos.x, pos.y)) as f32,
             silhouette: solid.shape,
             corner_radius: solid.corner_radius.clamp(0.0, (solid.side * 0.5).max(0.0)),
         };

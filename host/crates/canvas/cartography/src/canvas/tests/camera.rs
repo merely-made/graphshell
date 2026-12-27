@@ -67,3 +67,27 @@ fn resize_keeps_the_viewport_center_world_point_fixed() {
     );
     assert_eq!(canvas.camera.zoom, 1.5, "resize leaves zoom untouched");
 }
+
+#[test]
+fn fitting_all_pages_agrees_with_visible_fit_after_orbit() {
+    let mut graph = Graph::new();
+    let a = graph.add_node("https://first.test".to_string(), PortablePoint::zero());
+    let b = graph.add_node("https://second.test".to_string(), PortablePoint::zero());
+    let mut canvas = Canvas::with_graph(graph);
+    canvas.resize(950, 320);
+    canvas.camera.yaw = std::f32::consts::FRAC_PI_2;
+    canvas.camera.tilt = 0.5;
+    canvas.set_physics_paused(true);
+    canvas.land_paused_positions(&[
+        (a, PortablePoint::new(-1100., 140.)),
+        (b, PortablePoint::new(1700., 140.)),
+    ]);
+    canvas.fit_to_content();
+    let all = canvas.camera();
+    assert!(canvas.fit_visible());
+    assert_eq!(canvas.camera(), all);
+    for page in [a, b] {
+        let (x, y) = canvas.screen_position_of(page).unwrap();
+        assert!((0.0..=950.).contains(&x) && (0.0..=320.).contains(&y));
+    }
+}

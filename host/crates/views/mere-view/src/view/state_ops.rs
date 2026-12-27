@@ -133,6 +133,10 @@ impl MereViewState {
             && laid.nodes == nodes
             && laid.relations == relations
         {
+            #[cfg(feature = "front-physics")]
+            if model.physics {
+                self.front.advance();
+            }
             return;
         }
         let positions = lay_out(&model.graph, &model.layout, size.0, size.1);

@@ -12,11 +12,11 @@ categories = ["gui"]
 publish = true
 
 [features]
-front-canvas = ["cartography/canvas", "cartography/meaning"]
+front-canvas = ["cartography/canvas", "cartography/meaning", "scenery/paint", "dep:scenotime"]
 front-physics = ["front-canvas", "cartography/physics-engine"]
 front-images = ["front-canvas", "cartography/image-decode"]
 subgraph = ["incipit/arrangement", "dep:serde", "dep:serde_json"]
-query = ["subgraph", "mere/query", "mere/bundled-contexts", "dep:sceno"]
+query = ["subgraph", "mere/query", "mere/bundled-contexts"]
 query-editor = ["query"]
 workbench-editor = ["dep:platen", "platen/workspace-editor"]
 presentation-editor = []
@@ -39,7 +39,9 @@ mere.workspace = true
 sprigging = { workspace = true }
 uuid = { workspace = true }
 serde = { workspace = true, optional = true }
-sceno = { workspace = true, optional = true }
+sceno.workspace = true
+scenery.workspace = true
+scenotime = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 accesskit = { workspace = true, optional = true }
 inker = { workspace = true, optional = true }

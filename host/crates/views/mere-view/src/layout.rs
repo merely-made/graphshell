@@ -7,6 +7,8 @@ use kernel::geometry::PortablePoint;
 use kernel::graph::Graph;
 use kernel::graph::RelationClaim;
 use kernel::graph::apply::{add_node, assert_relation};
+use scenery::unit::{Disc, Leaf, UnitFrame, part_discs};
+use sceno::{Size2, Vec2};
 use uuid::Uuid;
 
 use crate::model::GraphModel;
@@ -69,94 +71,45 @@ pub fn lay_out(
         .or_else(|| project_graph_only(DEFAULT_LAYOUT, &request))
         .unwrap_or_else(Projection::empty);
 
-    let placed: HashMap<&str, (f32, f32)> = projection
+    let placed: HashMap<&str, Vec2> = projection
         .nodes
         .iter()
         .filter_map(|node| {
             let key = key_of.get(&node.node)?;
-            Some((*key, (node.position.x, node.position.y)))
+            Some((*key, Vec2::new(node.position.x, node.position.y)))
         })
         .collect();
-    let span = |axis: fn(&(f32, f32)) -> f32| {
-        placed
-            .values()
-            .map(axis)
-            .fold(None, |range, value| match range {
-                None => Some((value, value)),
-                Some((low, high)) => Some((f32::min(low, value), f32::max(high, value))),
-            })
+    let frame = UnitFrame::enclosing(placed.values().copied(), Size2::default(), MARGIN);
+    let size = Size2::new(width.max(1) as f32, height.max(1) as f32);
+    let leaf = Leaf {
+        inner: size,
+        inset: 0.,
     };
-    let fit = |value: f32, range: Option<(f32, f32)>| match range {
-        Some((low, high)) if high - low > f32::EPSILON => {
-            MARGIN + (value - low) / (high - low) * (1.0 - 2.0 * MARGIN)
-        },
-        _ => 0.5,
-    };
-    let (xs, ys) = (span(|at| at.0), span(|at| at.1));
-    let (width, height) = (width.max(1) as f32, height.max(1) as f32);
-    let mut points: Vec<(f32, f32)> = graph
+    let mut targets: Vec<_> = graph
         .nodes
         .iter()
         .map(|node| {
-            let (x, y) = placed
-                .get(node.key.as_str())
-                .map_or((0.5, 0.5), |&(x, y)| (fit(x, xs), fit(y, ys)));
-            (x * width, y * height)
+            let unit = frame
+                .zip(placed.get(node.key.as_str()))
+                .map_or(Vec2::new(0.5, 0.5), |(frame, &at)| frame.project(at));
+            Disc {
+                centre: leaf.pixels(unit),
+                radius: SEPARATION / 2.,
+            }
         })
         .collect();
-    separate(&mut points, width, height);
+    if targets.len() <= SEPARATE_UP_TO {
+        part_discs(&mut targets, size, MARGIN, 96);
+    }
     graph
         .nodes
         .iter()
-        .zip(points)
-        .map(|(node, (x, y))| (node.key.clone(), (x / width, y / height)))
+        .zip(targets)
+        .map(|(node, disc)| {
+            (
+                node.key.clone(),
+                (disc.centre.x / size.w, disc.centre.y / size.h),
+            )
+        })
         .collect()
-}
-
-fn separate(points: &mut [(f32, f32)], width: f32, height: f32) {
-    if points.len() > SEPARATE_UP_TO {
-        return;
-    }
-    const GOLDEN_ANGLE: f32 = 2.399_963;
-    let (left, right) = (width * MARGIN, (width * (1.0 - MARGIN)).max(width * MARGIN));
-    let (top, bottom) = (
-        height * MARGIN,
-        (height * (1.0 - MARGIN)).max(height * MARGIN),
-    );
-    let inside = |point: &mut (f32, f32)| {
-        point.0 = point.0.clamp(left, right);
-        point.1 = point.1.clamp(top, bottom);
-    };
-    for _ in 0..96 {
-        let mut moved = false;
-        for i in 0..points.len() {
-            for j in (i + 1)..points.len() {
-                let (dx, dy) = (points[j].0 - points[i].0, points[j].1 - points[i].1);
-                let distance = (dx * dx + dy * dy).sqrt();
-                if distance >= SEPARATION {
-                    continue;
-                }
-                let (ux, uy) = if distance > 0.01 {
-                    (dx / distance, dy / distance)
-                } else {
-                    let angle = j as f32 * GOLDEN_ANGLE;
-                    (angle.cos(), angle.sin())
-                };
-                let push = (SEPARATION - distance) / 2.0 + 0.25;
-                points[i].0 -= ux * push;
-                points[i].1 -= uy * push;
-                points[j].0 += ux * push;
-                points[j].1 += uy * push;
-                inside(&mut points[i]);
-                inside(&mut points[j]);
-                moved = true;
-            }
-        }
-        if !moved {
-            break;
-        }
-    }
-    for point in points {
-        inside(point);
-    }
 }

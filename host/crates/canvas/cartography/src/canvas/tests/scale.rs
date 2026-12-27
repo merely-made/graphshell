@@ -187,13 +187,13 @@ fn table(canvas: &mut Canvas, keys: &[NodeKey], path: &str) {
     report(&named("near all moving"), pages, moves);
 }
 
-fn edits(canvas: &mut Canvas, keys: &[NodeKey]) {
+fn edits(canvas: &mut Canvas, keys: &[NodeKey], path: &str) {
     let clock = Instant::now();
     let mut step = 1_000_000;
     let pages = keys.len();
     let mut round = 0;
     let mut timed = |label: &str, edit: &mut dyn FnMut(&mut Canvas, usize)| {
-        let (mut costs, mut frames) = (Vec::new(), Vec::new());
+        let (mut costs, mut frames, mut totals) = (Vec::new(), Vec::new(), Vec::new());
         for _ in 0..3 {
             round += 1;
             let started = Instant::now();
@@ -201,8 +201,14 @@ fn edits(canvas: &mut Canvas, keys: &[NodeKey]) {
             canvas.park_physics();
             costs.push(started.elapsed().as_secs_f64() * 1e3);
             frames.push(profiled(canvas, clock, &mut step));
+            // Keep each edit and its own frame paired. The sum of two
+            // independent medians need not be the median interaction.
+            totals.push(started.elapsed().as_secs_f64() * 1e3);
         }
         costs.sort_by(f64::total_cmp);
+        totals.sort_by(f64::total_cmp);
+        let label = format!("{path} {label}");
+        println!("{pages:>7} {:<22} {:>9.3} ms", format!("{label} + frame"), totals[1]);
         println!("{pages:>7} {label:<22} {:>9.3} ms", costs[1]);
         report(&format!("{label}, frame"), pages, frames);
     };
@@ -269,13 +275,17 @@ fn frame_cost_by_map_size() {
         canvas.set_graph_grammar(true);
         println!("{pages:>7} built in {:.0} ms", started.elapsed().as_secs_f64() * 1e3);
         table(&mut canvas, &keys, "paint");
+        edits(&mut canvas, &keys, "paint");
         #[cfg(feature = "gpu-nodes")]
         if let Ok(handles) = netrender::boot() {
+            // Edits add pages. Repeat the same input on a pristine map.
+            let (mut canvas, keys) = linked_grid(pages, 3);
+            canvas.set_graph_grammar(true);
             canvas.set_gpu_node_device(Some(crate::canvas::gpu_node_device_for(&handles)));
             canvas.set_gpu_node_tier(true);
             canvas.fit_visible();
             table(&mut canvas, &keys, "gpu");
+            edits(&mut canvas, &keys, "gpu");
         }
-        edits(&mut canvas, &keys);
     }
 }

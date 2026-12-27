@@ -159,11 +159,11 @@ impl Canvas {
     }
 
     pub(crate) fn zoom_at(&mut self, anchor: (f32, f32), factor: f32) {
-        let world_under = self.camera.to_world(anchor);
-        self.camera.zoom = self.clamp_zoom(self.camera.zoom * factor);
-        let landed = self.camera.to_screen(world_under);
-        self.camera.offset.0 += anchor.0 - landed.0;
-        self.camera.offset.1 += anchor.1 - landed.1;
+        let mut camera = self.camera.shared();
+        let zoom = self.clamp_zoom(camera.zoom * factor);
+        camera.zoom_about(sceno::Vec2::new(anchor.0, anchor.1), zoom);
+        self.camera.offset = (camera.offset.x, camera.offset.y);
+        self.camera.zoom = camera.zoom;
     }
 
     pub fn screen_position_of(&self, node: NodeKey) -> Option<(f32, f32)> {

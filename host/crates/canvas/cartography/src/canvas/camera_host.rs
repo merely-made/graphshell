@@ -16,13 +16,13 @@ pub trait CameraHost {
         let before = self.camera();
         let (low, high) = self.zoom_range();
         let zoom = (before.zoom * factor).clamp(low, high);
-        let scale = zoom / before.zoom;
+        let mut camera = scenery::Camera::flat(
+            sceno::Vec2::new(before.offset.0, before.offset.1), before.zoom,
+        );
+        camera.zoom_about(sceno::Vec2::new(at.0, at.1), zoom);
         self.set_camera(CameraView {
-            offset: (
-                at.0 - (at.0 - before.offset.0) * scale,
-                at.1 - (at.1 - before.offset.1) * scale,
-            ),
-            zoom,
+            offset: (camera.offset.x, camera.offset.y),
+            zoom: camera.zoom,
         });
         self.set_view_follow(false);
     }
