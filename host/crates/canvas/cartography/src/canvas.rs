@@ -198,8 +198,6 @@ pub use board_scene::{
 pub use composition::{CompositionRefusal, GroupSource, PhysicsComposition, PhysicsGrouping};
 pub use dynamics_record::DynamicsReport;
 pub use card_motion::{BoardItem, CardMotion};
-// Keep existing git consumers buildable until both application branches use CardMotion.
-pub use card_motion::CardMotion as PhysicsBoard;
 pub use physics_catalog::{
     CANVAS_PHYSICS_DEPTH_SOURCES, CANVAS_PHYSICS_KIND_SOURCES, CANVAS_PHYSICS_LAWS,
     CANVAS_PHYSICS_MASS_SOURCES, CANVAS_PHYSICS_OVERLAYS, CANVAS_PHYSICS_PROFILES, LayoutStats,
