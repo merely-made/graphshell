@@ -1,13 +1,15 @@
 use super::*;
-use castellan_client::custody_identity::CustodyIdentity;
-use ostiary::route::ResidentEndpointRoute;
+
+mod parts_protocol;
 use crate::{
     carrier::{projection_alpn, projection_policy},
     endpoint_catalog::ResidentEndpointCatalog,
     network_carrier::dial_projection_session,
     projection_host::{ResidentProjectionHost, SelectedRoute},
 };
+use castellan_client::custody_identity::CustodyIdentity;
 use notochord::{NetworkId, ProfileRef, TrustedRoot};
+use ostiary::route::ResidentEndpointRoute;
 use std::{path::Path, time::Duration};
 use transport::{BindIps, IrohTransport, Transport};
 
@@ -24,7 +26,7 @@ pub fn identity(device_label: Option<String>) -> Result<Arc<CustodyIdentity>, St
         std::time::Duration::from_secs(10),
     )
     .map(|identity| Arc::new(identity.with_device_label(device_label)))
-        .map_err(|e| format!("identity pending: {e}"))
+    .map_err(|e| format!("identity pending: {e}"))
 }
 pub async fn bind(party: &dyn InvitationParty) -> Result<Arc<IrohTransport>, String> {
     bind_with_relays(party, &[], BindIps::WILDCARD).await
@@ -99,14 +101,21 @@ pub fn host<B: pandect::graph_session::LegacyTransactionBackend + Clone + Send +
 }
 
 /// Serves invitations signed by any of `issuers`: the owner's main key and this machine's own.
-pub fn host_signed_by<B: pandect::graph_session::LegacyTransactionBackend + Clone + Send + 'static>(
+pub fn host_signed_by<
+    B: pandect::graph_session::LegacyTransactionBackend + Clone + Send + 'static,
+>(
     owner: SharedOwner<B>,
     issuers: &[[u8; 32]],
 ) -> Result<ResidentProjectionHost, String> {
     let state = owner.lock().map_err(|_| "owner lock")?;
     let graph = state.graph_id();
     let root = state.owner_root();
-    let revoked = state.revocation().cloned();
+    let revoked: Vec<_> = state
+        .saved
+        .members
+        .iter()
+        .filter_map(|grant| grant.revocation.clone())
+        .collect();
     drop(state);
     let mut catalog = ResidentEndpointCatalog::new();
     let product = owner.clone();
@@ -119,7 +128,10 @@ pub fn host_signed_by<B: pandect::graph_session::LegacyTransactionBackend + Clon
         NetworkId(network(root, graph)),
         issuers
             .iter()
-            .map(|issuer| TrustedRoot { authority: root, issuer: *issuer })
+            .map(|issuer| TrustedRoot {
+                authority: root,
+                issuer: *issuer,
+            })
             .collect(),
         vec![profile()],
         Some(4),
@@ -138,7 +150,7 @@ pub fn host_signed_by<B: pandect::graph_session::LegacyTransactionBackend + Clon
         },
     );
     let host = ResidentProjectionHost::selecting(policy, catalog, selector);
-    if let Some(revoked) = revoked {
+    for revoked in revoked {
         host.revocations()
             .write()
             .map_err(|_| "ledger lock")?
@@ -153,6 +165,7 @@ pub struct Guest {
     runtime: tokio::runtime::Handle,
     next_id: u64,
     dirty: bool,
+    negotiated: bool,
     request: ProjectionRequest,
     pub data: Option<Data>,
     _transport: Arc<IrohTransport>,
@@ -212,6 +225,7 @@ impl Guest {
             runtime: runtime.handle().clone(),
             next_id: 1,
             dirty: false,
+            negotiated: false,
             request,
             data: None,
             _transport: transport,
@@ -296,6 +310,19 @@ impl Guest {
                 .next()
                 .and_then(|o| o.first())
                 .ok_or("graph has no presentation")?;
+            if !self.negotiated
+                && offer
+                    .semantics
+                    .actions
+                    .iter()
+                    .any(|a| a.intent.0 == parts::INTENT && a.payload_schema == parts::SCHEMA)
+            {
+                self.part_packet(snapshot.scene.epoch, snapshot.scene.revision, Vec::new())?;
+                self.negotiated = true;
+                return self
+                    .refresh()
+                    .and_then(|_| self.data.take().ok_or_else(|| "missing parts view".into()));
+            }
             let response = self
                 .request(CarrierRequestBody::Resource(ResourceRequest {
                     session: self.request.session.clone(),
@@ -320,6 +347,13 @@ impl Guest {
                 || data.owner != hex(&self.invitation.owner.root())
                 || data.epoch != snapshot.scene.epoch
                 || data.revision != snapshot.scene.revision
+                || data.guest.as_deref() != Some(hex(&self.invitation.guest.root()).as_str())
+                || self.negotiated
+                    && !data.parts().is_ok_and(|view| {
+                        view.actor == self.invitation.guest.root()
+                            && view.owner == self.invitation.owner.root()
+                            && view.permissions.check(self.invitation.write).is_ok()
+                    })
             {
                 return Err("holder returned a different graph or revision".into());
             }
@@ -378,7 +412,12 @@ mod tests {
         let (mut owner, a, b, _) =
             runtime.block_on(crate::coop::tests::fixture(muniment::MemoryBackend::new()));
         let invitation = runtime
-            .block_on(owner.invite(&a, Contact::create(&b, &TERMS).unwrap(), true, now_ms() + 120000))
+            .block_on(owner.invite(
+                &a,
+                Contact::create(&b, &TERMS).unwrap(),
+                true,
+                now_ms() + 120000,
+            ))
             .unwrap();
         let shared = Arc::new(Mutex::new(owner));
         let transport = runtime
@@ -460,7 +499,10 @@ mod tests {
         let signing = personae::InMemoryProvider::from_seed(key.to_seed());
         let hello = open_session_for(
             &signing,
-            NetworkId(network(invitation.owner.root(), SessionId(invitation.session))),
+            NetworkId(network(
+                invitation.owner.root(),
+                SessionId(invitation.session),
+            )),
             profile(),
             RequestedAction {
                 domain: DOMAIN.into(),
@@ -488,7 +530,10 @@ mod tests {
         let signing = personae::InMemoryProvider::from_seed(key.to_seed());
         let hello = open_session_for(
             &signing,
-            NetworkId(network(invitation.owner.root(), SessionId(invitation.session))),
+            NetworkId(network(
+                invitation.owner.root(),
+                SessionId(invitation.session),
+            )),
             profile(),
             RequestedAction {
                 domain: DOMAIN.into(),

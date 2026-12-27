@@ -99,6 +99,7 @@ pub struct MereViewState {
     #[cfg(feature = "front-canvas")]
     front: front::Front,
     laid: Laid,
+    placements: HashMap<String, (f32, f32)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

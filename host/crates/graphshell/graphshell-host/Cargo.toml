@@ -48,6 +48,7 @@ coop = [
     "graphshell-client/pump",
     "dep:kernel",
     "dep:incipit-session",
+    "dep:mere",
     "dep:muniment",
     "dep:pollster",
 ]

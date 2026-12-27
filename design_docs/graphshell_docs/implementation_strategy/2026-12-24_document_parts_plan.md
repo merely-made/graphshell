@@ -1,8 +1,8 @@
 # Document parts in Map and Co-op
 
-**Status (2026-12-26):** D1–D16 ruled. [Implementation handoff](#implementation-handoff)
-ready. The contracts and acceptance tests below are proposed work, not
-claims of shipped behavior.
+**Status (2026-12-26):** D1–D21 ruled. [Implementation handoff](#implementation-handoff)
+in progress. See Progress for verified behavior. Acceptance criteria are
+not claims of shipped behavior.
 
 **What a person can do.** Expand a document where it sits in Map, open any
 part it exposes, and expand again. Select across documents. Link a passage to
@@ -132,6 +132,42 @@ The accepted answers to questions 12–15 follow in order.
   guests. It grants neither future revisions nor another person's work.
 
   Links: area The stack · draws on mere:document-checkpoints D14 · amends document-parts D5, document-parts D8 · plans document-parts P4 · summary Collection admission and each contributor's approval are both required for later access to earlier contributions.
+
+- **D17. Invitation migration (Mark, 2026-12-26).** “Preserve old grants; opt into the six new permissions per person (Recommended). Existing guests gain nothing automatically. Only Editors may contribute, annotate or arrange.”
+  Outcome: refines D5. Keep the signed Reader or Editor ceiling. Treat
+  every absent permission as off, including on reopening a saved guest.
+
+  Links: area The stack · amends document-parts D5 · plans document-parts P4 · summary Preserve existing invite rights and grant six additional permissions explicitly per participant.
+
+- **D18. Reader rights (Mark, 2026-12-26).** “Yes, by explicit permission (Recommended). Permit Point, Retain and Export independently for Readers; both the owner’s grant and the contributor’s terms must allow the action.”
+  Outcome: refines D9 and D17. Collection custody is separate from
+  permission to retain or export a copy.
+
+  Links: area The stack · amends document-parts D9, document-parts D17 · plans document-parts P4 · summary Allow Readers to point, retain and export only by independent grant within contributor terms.
+
+- **D19. Browser participation (Mark, 2026-12-26).** “1 + 2 as a throwaway identity, not a deliberately retained identity?”
+  Outcome: refines D17. A browser can act through its admitted resident
+  within that session's scope, or join as an independent temporary guest.
+  Separate invitations, grants, approvals and attribution apply. Switching
+  cannot transfer an earlier guest's permissions or contributions.
+
+  Links: area The stack · amends document-parts D17 · plans document-parts P4 · summary Offer scoped resident participation and independently admitted temporary browser guests.
+
+- **D20. Guest lifetime (Mark, 2026-12-26).** “offer 2 with a persistent storage request on open, default to 1 if rejected?”
+  Outcome: refines D19. Offer continuity across reloads at guest open.
+  Request persistence only on acceptance. Use tab session storage for
+  temporary credentials when approved and available. Rejection or failure
+  leaves an in-memory guest. Identify the active lifetime and allow explicit
+  forgetting. Storage permission is not collection admission.
+
+  Links: area The stack · amends document-parts D19 · plans document-parts P4 · summary Offer temporary guest continuity through reloads with a storage request and memory-only fallback.
+
+- **D21. Temporary deposits (Mark, 2026-12-26).** “Allow deposits with a warning (Recommended). Keep earlier attribution and freeze each approved audience when the identity ends. Live delivery stops.”
+  Outcome: refines D9, D16 and D19. Losing the temporary identity ends its
+  ability to approve revisions or new recipients. The owner may still narrow
+  access. A deposit does not become a live contribution or an owner grant.
+
+  Links: area The stack · amends document-parts D9, document-parts D16, document-parts D19 · plans document-parts P4 · summary Warn that temporary deposits retain attribution and cannot gain recipients once their contributor identity ends.
 
 ## Existing contracts that carry over
 
@@ -396,6 +432,10 @@ rather than applying it to the containing document.
   expiry and revocation. Distinguish reading, pointing, contributing,
   annotating, arranging, editing, retaining and exporting. Access to the
   collection never implies access to a contributor's private document.
+  Migrate old invites with all six new rights off. Require an Editor for
+  Contribute, Annotate and Arrange. For Point, Retain and Export test both
+  roles, each right alone, and each direction of disagreement between
+  contributor terms and collection grant. Deny on either refusal.
   Preserve joined-machine invitation checks. Distinguish the machine
   signing an invitation, the person admitted and the contributor who
   approves disclosure, even if one person fills several roles.
@@ -565,7 +605,7 @@ and physical-peer evidence separately.
 
 ## Implementation handoff
 
-**Assignment.** Implement [D1–D16](#decisions) across P1–P6. “i want the
+**Assignment.** Implement [D1–D21](#decisions) across P1–P6. “i want the
 capability to be general to documents, not just web pages.” Carry a selection
 from a real reader through both Map presentations, clipping, contribution
 and a guest's annotation back to the exact source. The [findings](#findings)
@@ -666,3 +706,9 @@ documentation. These are review points, not pins or runtime results.
 - 2026-12-26: reviewed changes, recorded D13–D16 and added the implementation
   handoff and metadata disclosure test specification. Implementation and
   runtime acceptance remain open.
+- 2026-12-26: D17–D21 recorded during integration. Chirograph passed six
+  document tests, including 100,000-part paging. The six supplied-reader
+  tests passed against the local contract. Inker `b16be1848` passed the
+  clip selection, metadata and pixel checks. Graphshell's native Co-op
+  suite passed with three loopback guests; this does not establish browser
+  or separate-machine delivery.

@@ -14,6 +14,7 @@ use kernel::graph::apply::GraphDelta;
 use mere::model::author::Author;
 use muniment::JsonSlots;
 use pandect::SessionId;
+#[cfg(test)]
 use personae::IdentityProvider;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -23,8 +24,11 @@ use std::{
 };
 use uuid::Uuid;
 
+mod endpoint;
+pub use endpoint::Endpoint;
 pub mod control;
 pub mod network;
+pub mod parts;
 pub const LABEL: &str = "coop";
 pub const DOMAIN: &str = "mere.graphshell";
 pub const EDIT_INTENT: &str = "graphshell.coop.edit/v1";
@@ -63,8 +67,14 @@ struct Saved {
     owner: [u8; 32],
     graph: SessionId,
     epoch: u64,
-    invitation: Option<Invitation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    invitation: Option<Invitation>, // v1 import
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     revocation: Option<SignedDelegationRevocation>,
+    #[serde(default)]
+    members: Vec<access::Grant>,
+    #[serde(default)]
+    collection: parts::Collection,
     #[serde(skip)]
     refused: bool,
 }
@@ -73,8 +83,8 @@ fn slot(graph: SessionId) -> String {
 }
 
 mod access;
-pub use access::{GraphGuestAccess, read_guest_access};
 use access::read_saved;
+pub use access::{GraphGuestAccess, read_guest_access, read_guest_list};
 
 pub trait GraphAuthority: Send + Sync {
     fn read(&self) -> GraphReading;
@@ -96,6 +106,7 @@ pub struct Owner<B> {
     authority: Option<Arc<dyn GraphAuthority>>,
     access_guard: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     saved: Saved,
+    active: parts::Active,
 }
 pub type SharedOwner<B> = Arc<Mutex<Owner<B>>>;
 impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
@@ -123,13 +134,15 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
     ) -> Result<Self, String> {
         let slots = JsonSlots::new(backend.clone());
         let mut saved = read_saved(&slots, graph, owner).await?.unwrap_or(Saved {
-            version: 1,
+            version: 2,
             owner,
             graph,
             epoch: 0,
             invitation: None,
             revocation: None,
             refused: false,
+            members: Vec::new(),
+            collection: Default::default(),
         });
         saved.epoch = saved.epoch.checked_add(1).ok_or("co-op epoch exhausted")?;
         slots
@@ -141,6 +154,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
             graph: session,
             authority,
             access_guard: None,
+            active: Default::default(),
             saved,
         })
     }
@@ -154,10 +168,13 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         self.saved.owner
     }
     pub fn invitation(&self) -> Option<&Invitation> {
-        self.saved.invitation.as_ref()
+        self.saved.members.last().map(|g| &g.invitation)
     }
     pub fn revocation(&self) -> Option<&SignedDelegationRevocation> {
-        self.saved.revocation.as_ref()
+        self.saved
+            .members
+            .last()
+            .and_then(|g| g.revocation.as_ref())
     }
     pub fn epoch(&self) -> SceneEpoch {
         SceneEpoch(self.saved.epoch)
@@ -186,63 +203,6 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
                 .collect(),
         }
     }
-    pub async fn invite(
-        &mut self,
-        signer: &dyn Signer,
-        guest: Contact,
-        write: bool,
-        expires: u64,
-    ) -> Result<Invitation, String> {
-        guest.check(&TERMS)?;
-        if signer.master_public_key().to_bytes() != self.saved.owner
-            || guest.root() == self.saved.owner
-        {
-            return Err("invite requires the owner and a distinct guest".into());
-        }
-        if self.saved.revocation.is_none()
-            && let Some(existing) = &self.saved.invitation
-        {
-            if existing.guest == guest
-                && existing.write == write
-                && existing
-                    .grant
-                    .certificate
-                    .expires_at_ms
-                    .is_some_and(|end| now_ms() <= end)
-            {
-                return Ok(existing.clone());
-            }
-            return Err("end the existing guest's access before issuing another invitation".into());
-        }
-        let invitation = Invitation::issue(
-            signer,
-            &TERMS,
-            *self.saved.graph.as_uuid(),
-            guest,
-            write,
-            now_ms(),
-            expires,
-        )?;
-        let mut saved = self.saved.clone();
-        saved.invitation = Some(invitation.clone());
-        saved.revocation = None;
-        self.save(saved).await?;
-        Ok(invitation)
-    }
-    pub async fn revoke(&mut self, signer: &dyn Signer) -> Result<(), String> {
-        if signer.master_public_key().to_bytes() != self.saved.owner {
-            return Err("only the owner can end guest access".into());
-        }
-        let invite = self
-            .saved
-            .invitation
-            .as_ref()
-            .ok_or("no guest invitation")?;
-        let revocation = invite.revoke(signer, now_ms())?;
-        let mut saved = self.saved.clone();
-        saved.revocation = Some(revocation);
-        self.save(saved).await
-    }
     async fn save(&mut self, saved: Saved) -> Result<(), String> {
         JsonSlots::new(self.backend.clone())
             .save(&slot(self.saved.graph), &saved)
@@ -251,67 +211,27 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
         self.saved = saved;
         Ok(())
     }
-    fn guest(&self, peer: [u8; 32], write: bool) -> Result<[u8; 32], String> {
-        if self.access_guard.as_ref().is_some_and(|guard| !guard()) {
-            return Err("owner authority unavailable".into());
-        }
-        self.saved
-            .invitation
-            .as_ref()
-            .ok_or("no guest invitation")?
-            .guest_access(peer, write, self.saved.revocation.is_some(), now_ms())
-    }
-    pub fn admits(
-        &self,
-        principal: &notochord::AdmittedPrincipal,
-        chain: &[SignedDelegationCertificate],
-    ) -> Result<(), String> {
-        if self.access_guard.as_ref().is_some_and(|guard| !guard()) {
-            return Err("owner authority unavailable".into());
-        }
-        let i = self
-            .saved
-            .invitation
-            .as_ref()
-            .ok_or("no guest invitation")?;
-        if i.session != *self.saved.graph.as_uuid() {
-            return Err("invitation does not authorize this graph route".into());
-        }
-        i.admits(
-            &TERMS,
-            principal,
-            chain,
-            self.saved.revocation.is_some(),
-            now_ms(),
-        )
-    }
     pub fn owner_data(&self) -> Data {
-        self.data()
+        self.data(None)
     }
-    fn data(&self) -> Data {
+    fn data(&self, member: Option<&access::Grant>) -> Data {
         let reading = self.read_graph();
         Data {
             graph: self.saved.graph,
             owner: hex(&self.saved.owner),
-            guest: self.saved.invitation.as_ref().map(|i| hex(&i.guest.root())),
-            access: if self.saved.revocation.is_some() {
-                "revoked"
-            } else if self.saved.invitation.as_ref().is_some_and(|i| {
-                i.grant
-                    .certificate
-                    .expires_at_ms
-                    .is_some_and(|end| now_ms() > end)
-            }) {
-                "expired"
-            } else if self.saved.invitation.is_none() && self.saved.refused {
-                "invite-again"
-            } else {
-                self.saved
-                    .invitation
-                    .as_ref()
-                    .map_or("uninvited", |i| if i.write { "editor" } else { "reader" })
-            }
-            .into(),
+            guest: member
+                .or_else(|| self.saved.members.last())
+                .map(|g| hex(&g.invitation.guest.root())),
+            access: member
+                .or_else(|| self.saved.members.last())
+                .map(|g| g.status(now_ms()))
+                .unwrap_or(if self.saved.refused {
+                    "invite-again"
+                } else {
+                    "uninvited"
+                })
+                .into(),
+            parts: Some(self.part_view(member)),
             epoch: self.epoch(),
             revision: reading.revision,
             nodes: reading
@@ -345,7 +265,7 @@ impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Owner<B> {
     }
     pub fn guest_data(&self, peer: [u8; 32]) -> Result<Data, String> {
         self.guest(peer, false)?;
-        let mut data = self.data();
+        let mut data = self.data(Some(self.member(peer)?));
         if self.guest(peer, true).is_ok() {
             data.record_actions = data
                 .nodes
@@ -444,6 +364,8 @@ pub struct Data {
     pub relations: Vec<Relation>,
     #[serde(default)]
     pub record_actions: Vec<RecordAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<parts::View>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RecordAction {
@@ -483,217 +405,6 @@ impl Data {
     }
 }
 
-pub struct Endpoint<B> {
-    owner: SharedOwner<B>,
-    context: AdmittedEndpointContext,
-    resources: BTreeMap<ContentHash, Vec<u8>>,
-    seen: Option<Revision>,
-}
-impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> Endpoint<B> {
-    pub fn new(owner: SharedOwner<B>, context: AdmittedEndpointContext) -> Result<Self, String> {
-        owner
-            .lock()
-            .map_err(|_| "owner lock")?
-            .guest(context.subject(), false)?;
-        Ok(Self {
-            owner,
-            context,
-            resources: BTreeMap::new(),
-            seen: None,
-        })
-    }
-    pub fn request(&self) -> ProjectionRequest {
-        ProjectionRequest {
-            version: ProtocolVersion::V1,
-            session: self.context.session().clone(),
-            score: sceno::Score::new(sceno::Arrangement::Spiral(Default::default())),
-        }
-    }
-    fn check_session(&self, session: &ProjectionSession) -> Result<(), String> {
-        if session != self.context.session() {
-            Err("projection names another session".into())
-        } else {
-            Ok(())
-        }
-    }
-}
-impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ProjectionCatalog
-    for Endpoint<B>
-{
-    fn describe(&self) -> EndpointDescriptor {
-        EndpointDescriptor {
-            label: "Shared graph".into(),
-            projections: vec![ProjectionOffer {
-                label: "Invited graph".into(),
-                request: self.request(),
-            }],
-        }
-    }
-}
-impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ProjectionSource for Endpoint<B> {
-    type Error = String;
-    fn snapshot(&mut self, request: ProjectionRequest) -> Result<ProjectionSnapshot, String> {
-        self.check_session(&request.session)?;
-        let data = self
-            .owner
-            .lock()
-            .map_err(|_| "owner lock")?
-            .guest_data(self.context.subject())?;
-        let card = PortableCardV1 {
-            title: format!("Shared graph {}", data.graph.as_uuid()),
-            values: vec![CardValueV1 {
-                label: "graphshell.coop/state/v1".into(),
-                value: serde_json::to_string(&data).map_err(|e| e.to_string())?,
-            }],
-            badges: vec![data.access.clone()],
-            media: vec![],
-        };
-        let bytes = serde_json::to_vec(&card).map_err(|e| e.to_string())?;
-        let hash = ContentHash::of(&bytes);
-        self.resources.clear();
-        self.resources.insert(hash, bytes.clone());
-        let mut scene = sceno::Scene::new();
-        let source = scene.intern_source(sceno::SourceRef::new(
-            "graphshell.coop",
-            data.graph.as_uuid().to_string(),
-        ));
-        scene.items.push(sceno::ProjectedItem {
-            source,
-            space: sceno::Scene::WORLD,
-            transform: sceno::Transform2::default(),
-            footprint: sceno::Footprint::Rect {
-                size: sceno::Size2::new(1000., 700.),
-            },
-            representation: sceno::Representation::Card,
-            layer: 0,
-            visible: true,
-            hit: None,
-            channels: Vec::new(),
-        });
-        let key = PresentationKey("graph".into());
-        let mut presentation = PresentationManifest::default();
-        presentation.bindings.push(PresentationBinding {
-            instance: sceno::InstanceId(0),
-            key: key.clone(),
-        });
-        presentation.offers.insert(
-            key,
-            vec![PresentationOffer {
-                codec: PresentationCodec::PortableCardV1,
-                resource: hash,
-                byte_size: bytes.len() as u64,
-                requires: PresentationCapability::PortableCard,
-                semantics: PresentationSemantics {
-                    label: format!(
-                        "Shared graph {} Â· {} objects",
-                        data.graph.as_uuid(),
-                        data.nodes.len()
-                    ),
-                    role: SemanticRole::Graphic,
-                    bounds: BoundsRelationship::FitWithinFootprint,
-                    actions: vec![AdvertisedAction {
-                        intent: IntentReference(EDIT_INTENT.into()),
-                        label: "Edit shared graph".into(),
-                        explanation: "Save an attributed edit to this invited graph".into(),
-                        payload_schema: EDIT_SCHEMA.into(),
-                        input_form: None,
-                        effect: IntentEffect::DomainTruth,
-                        icon: None,
-                    }],
-                },
-            }],
-        );
-        self.seen = Some(data.revision);
-        Ok(ProjectionSnapshot {
-            version: ProtocolVersion::V1,
-            session: self.context.session().clone(),
-            scene: scenotime::SceneSnapshot::from_dense(data.epoch, data.revision, scene)
-                .map_err(|e| format!("{e:?}"))?,
-            presentation,
-            cache_policy: CachePolicy::default(),
-        })
-    }
-}
-impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> PresentationSource
-    for Endpoint<B>
-{
-    type Error = String;
-    fn resource(&mut self, request: ResourceRequest) -> Result<ResourceResponse, String> {
-        self.check_session(&request.session)?;
-        self.owner
-            .lock()
-            .map_err(|_| "owner lock")?
-            .guest(self.context.subject(), false)?;
-        let bytes = self
-            .resources
-            .get(&request.resource)
-            .ok_or("resource was not disclosed")?
-            .clone();
-        Ok(ResourceResponse {
-            session: request.session,
-            resource: request.resource,
-            bytes,
-        })
-    }
-}
-impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> IntentSink for Endpoint<B> {
-    type Error = String;
-    fn invoke(&mut self, intent: IntentInvocation) -> Result<IntentResult, String> {
-        self.check_session(&intent.session)?;
-        let mut owner = self.owner.lock().map_err(|_| "owner lock")?;
-        let outcome = (|| {
-            let root = owner.guest(self.context.subject(), true)?;
-            if intent.intent != EDIT_INTENT
-                || intent.target != sceno::InstanceId(0)
-                || intent.payload.len() > 16384
-            {
-                return Err("action is not offered by this graph".into());
-            }
-            let edit: Edit =
-                chirograph::wire::decode(&intent.payload).map_err(|e| e.to_string())?;
-            if intent.observed_epoch != edit.epoch || intent.observed_revision != edit.revision {
-                return Err("edit observation does not match invocation".into());
-            }
-            pollster::block_on(owner.edit(root, edit))
-        })();
-        Ok(match outcome {
-            Ok(()) => IntentResult::Accepted,
-            Err(reason) => IntentResult::Rejected { reason },
-        })
-    }
-}
-impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ResumableProjectionSource
-    for Endpoint<B>
-{
-    type Error = String;
-    fn resume(&mut self, request: ResumeRequest) -> Result<ResumeReply, String> {
-        self.check_session(&request.session)?;
-        self.snapshot(self.request())
-            .map(|s| ResumeReply::Snapshot(Box::new(s)))
-    }
-}
-impl<B: pandect::graph_session::LegacyTransactionBackend + Clone> ProjectionNoticeSource
-    for Endpoint<B>
-{
-    type Error = String;
-    fn poll_notice(&mut self) -> Result<Option<CarrierNotice>, String> {
-        let data = self
-            .owner
-            .lock()
-            .map_err(|_| "owner lock")?
-            .guest_data(self.context.subject())?;
-        if self.seen != Some(data.revision) {
-            self.seen = Some(data.revision);
-            Ok(Some(CarrierNotice {
-                session: self.context.session().clone(),
-                epoch: data.epoch,
-                revision: data.revision,
-            }))
-        } else {
-            Ok(None)
-        }
-    }
-}
 #[cfg(all(test, feature = "mere-host"))]
 mod attached_tests;
 #[cfg(test)]

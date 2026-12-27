@@ -154,26 +154,38 @@ impl Activities {
             return Err("this machine is no longer on your list, so it can't invite".into());
         }
         let mut owner = activity.owner.lock().map_err(|_| "co-op owner lock")?;
+        let mut issued=None;
+        let mut chunk=None;
         match request {
             control::Request::Read { .. } => {},
             control::Request::Invite { guest, write, .. } => {
-                run(owner.invite(
+                issued=Some(run(owner.invite(
                     &*activity.identity,
                     guest,
                     write,
                     coop::now_ms() + 24 * 60 * 60 * 1000,
-                ))?;
+                ))?);
             },
             control::Request::Revoke { .. } => {
-                run(owner.revoke(&*activity.identity))?;
-                if let Some(revoked) = owner.revocation() {
-                    activity
-                        .ledger
-                        .write()
-                        .map_err(|_| "revocation lock")?
+                let revoked = run(owner.revoke_only(&*activity.identity))?;
+                activity
+                    .ledger
+                    .write()
+                    .map_err(|_| "revocation lock")?
+                    .fold(revoked.check().map_err(|e| format!("{e:?}"))?);
+            },
+            control::Request::Member { person, permissions, .. } => {
+                if let Some(permissions) = permissions {
+                    run(owner.set_permissions(&*activity.identity, person, permissions))?;
+                } else {
+                    let revoked = run(owner.revoke_guest(&*activity.identity, person))?;
+                    activity.ledger.write().map_err(|_| "revocation lock")?
                         .fold(revoked.check().map_err(|e| format!("{e:?}"))?);
                 }
             },
+            control::Request::Parts(command) => run(owner.owner_parts(*command))?,
+            control::Request::Chunk { request, .. } => chunk = Some(owner.owner_chunk(request)?),
+            control::Request::Packet { .. } => return Err("unfinished part transfer".into()),
             control::Request::Edit(edit) => {
                 run(owner.edit_owner(edit))?;
             },
@@ -181,7 +193,8 @@ impl Activities {
         Ok(control::Reply {
             data: owner.owner_data(),
             contact: activity.contact.clone(),
-            invitation: owner.invitation().cloned(),
+            invitation: issued.or_else(|| owner.invitation().cloned()),
+            chunk,
         })
     }
 }

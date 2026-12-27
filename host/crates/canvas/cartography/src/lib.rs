@@ -4,6 +4,8 @@ pub mod adapters;
 #[cfg(feature = "canvas")]
 pub mod canvas;
 #[cfg(feature = "canvas")]
+pub mod document_map;
+#[cfg(feature = "canvas")]
 pub mod arrangement_facets;
 #[cfg(feature = "canvas")]
 pub mod saved_scene;

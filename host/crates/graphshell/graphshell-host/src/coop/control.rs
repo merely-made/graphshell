@@ -15,12 +15,31 @@ pub enum Request {
         graph: SessionId,
     },
     Edit(Edit),
+    /// None ends this participant's invitation. Some changes only optional permissions.
+    Member {
+        graph: SessionId,
+        person: parts::Person,
+        permissions: Option<parts::Permissions>,
+    },
+    Packet {
+        graph: SessionId,
+        packet: ResourceChunkResponse,
+    },
+    Parts(Box<parts::Command>),
+    Chunk {
+        graph: SessionId,
+        request: ResourceChunkRequest,
+    },
 }
 impl Request {
     pub fn graph(&self) -> SessionId {
         match self {
             Self::Read { graph } | Self::Invite { graph, .. } | Self::Revoke { graph } => *graph,
             Self::Edit(edit) => edit.graph,
+            Self::Member { graph, .. } | Self::Packet { graph, .. } | Self::Chunk { graph, .. } => {
+                *graph
+            },
+            Self::Parts(command) => command.graph,
         }
     }
 }
@@ -30,12 +49,15 @@ pub struct Reply {
     pub data: Data,
     pub contact: Card,
     pub invitation: Option<Invitation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chunk: Option<ResourceChunkResponse>,
 }
 pub struct Endpoint {
     session: ProjectionSession,
     revision: Revision,
     call: Arc<dyn Fn(Request) -> Result<Reply, String> + Send + Sync>,
     current: Option<Vec<u8>>,
+    upload: parts::Upload,
     authorize: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
 }
 impl Endpoint {
@@ -50,6 +72,7 @@ impl Endpoint {
             call,
             authorize,
             current: None,
+            upload: Default::default(),
         }
     }
     pub fn request(&self) -> ProjectionRequest {
@@ -78,7 +101,7 @@ impl IntentSink for Endpoint {
         if intent.session != self.session
             || intent.intent != INTENT
             || intent.target != sceno::InstanceId(0)
-            || intent.payload.len() > 32768
+            || intent.payload.len() > 96 * 1024
         {
             return Err("not an owner control request".into());
         }
@@ -86,6 +109,18 @@ impl IntentSink for Endpoint {
             return Ok(IntentResult::stale(SceneEpoch(1), self.revision));
         }
         let request = chirograph::wire::decode(&intent.payload).map_err(|e| e.to_string())?;
+        let request = match request {
+            Request::Packet { graph, packet } => match self.upload.push(packet, &self.session)? {
+                Some(command) if command.graph == graph => Request::Parts(Box::new(command)),
+                Some(_) => return Err("wrong collection".into()),
+                None => Request::Read { graph },
+            },
+            Request::Parts(_) => return Err("expected segmented document part request".into()),
+            Request::Chunk { ref request, .. } if request.session != self.session => {
+                return Err("another control session".into());
+            },
+            other => other,
+        };
         match (self.call)(request) {
             Ok(reply) => {
                 self.revision = Revision(
@@ -210,6 +245,7 @@ mod tests {
                 ticket: "unused in this control test".into(),
             },
             invitation: None,
+            chunk: None,
         };
         let allowed = Arc::new(AtomicBool::new(true));
         let current = allowed.clone();

@@ -713,6 +713,46 @@ draws_on = ["mere:document-checkpoints D14"]
 amends = ["document-parts D5", "document-parts D8"]
 plans = ["document-parts"]
 
+[decisions."document-parts D17"]
+title = "Invitation migration (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Preserve existing invite rights and grant six additional permissions explicitly per participant."
+amends = ["document-parts D5"]
+plans = ["document-parts"]
+
+[decisions."document-parts D18"]
+title = "Reader rights (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Allow Readers to point, retain and export only by independent grant within contributor terms."
+amends = ["document-parts D9", "document-parts D17"]
+plans = ["document-parts"]
+
+[decisions."document-parts D19"]
+title = "Browser participation (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Offer scoped resident participation and independently admitted temporary browser guests."
+amends = ["document-parts D17"]
+plans = ["document-parts"]
+
+[decisions."document-parts D20"]
+title = "Guest lifetime (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Offer temporary guest continuity through reloads with a storage request and memory-only fallback."
+amends = ["document-parts D19"]
+plans = ["document-parts"]
+
+[decisions."document-parts D21"]
+title = "Temporary deposits (Mark, 2026-12-26)"
+source = "design_docs/graphshell_docs/implementation_strategy/2026-12-24_document_parts_plan.md"
+area = "The stack"
+summary = "Warn that temporary deposits retain attribution and cannot gain recipients once their contributor identity ends."
+amends = ["document-parts D9", "document-parts D16", "document-parts D19"]
+plans = ["document-parts"]
+
 [decisions."engine-binding D1"]
 title = "The host reports the Resource digest through an accessor, not in the snapshot (Mark, 2026-11-23)"
 source = "design_docs/graphshell_docs/implementation_strategy/2026-11-19_engine_binding_plan.md"

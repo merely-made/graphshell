@@ -28,6 +28,29 @@ impl Canvas {
         }
     }
 
+    /// Only paint an image the host has already resolved. Map expansion
+    /// cannot queue a fetch or a preview job.
+    pub(crate) fn document_image(
+        &self,
+        member: uuid::Uuid,
+        preview: bool,
+    ) -> Option<(u64, netrender::ImageData)> {
+        let (_, node) = self.graph.get_node_by_id(member)?;
+        let image = if preview {
+            node.preview()?
+        } else {
+            node.favicon()?
+        };
+        let (rgba, width, height) = self.resolved_images.peek(&image.digest)?;
+        if width == 0 || height == 0 || width as u64 * height as u64 != (rgba.len() / 4) as u64 {
+            return None;
+        }
+        Some((
+            u64::from_le_bytes(image.digest[..8].try_into().ok()?),
+            netrender::ImageData::from_bytes(width, height, rgba.as_ref().clone()),
+        ))
+    }
+
     pub fn has_resolved_image(&self, digest: &[u8; 32]) -> bool {
         self.resolved_images.contains(digest)
     }
@@ -191,8 +214,14 @@ impl Canvas {
 
     /// The page selected first is in front.
     pub fn selected_members(&self) -> Vec<uuid::Uuid> {
-        let first = self.first_selected.filter(|key| self.selected.contains(key));
-        let rest = self.selected.iter().copied().filter(|key| first != Some(*key));
+        let first = self
+            .first_selected
+            .filter(|key| self.selected.contains(key));
+        let rest = self
+            .selected
+            .iter()
+            .copied()
+            .filter(|key| first != Some(*key));
         first
             .into_iter()
             .chain(rest)

@@ -464,6 +464,8 @@ pub use carrier::{
     SessionOpened, SessionStatus,
 };
 
+pub mod document;
+
 #[path = "selections.rs"]
 mod selections;
 

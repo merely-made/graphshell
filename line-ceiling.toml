@@ -53,10 +53,6 @@ path = "host/crates/incipit/graph/src/graph/capture.rs"
 reason = "Stable-id graph-delta capture/replay helpers. Existing source-size debt; a responsibility split must preserve CapturedDelta, GraphTableStats, ReplayAttribution and existing module visibility."
 
 [[exception]]
-path = "host/crates/graphshell/graphshell-host/src/coop/mod.rs"
-reason = "One explicitly chosen holder-owned graph. Existing source-size debt; a responsibility split must preserve Saved, GraphAuthority, GraphReading and existing module visibility."
-
-[[exception]]
 path = "host/crates/graphshell/graphshell-host/src/mere_host.rs"
 reason = "Mere graph truth adapted to Graphshell's portable endpoint vocabulary. Existing source-size debt; a responsibility split must preserve SelectedPersonaRef, MereHostError, PersistedMereHost and existing module visibility."
 

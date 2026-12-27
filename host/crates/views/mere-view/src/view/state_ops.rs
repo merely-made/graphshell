@@ -145,7 +145,48 @@ impl MereViewState {
         };
     }
 
+    /// Apply an explicitly chosen arrangement to this view only. Coordinates
+    /// are fractions of the layout extent, independent of zoom or viewport.
+    /// The local layout stays intact when the overlay is replaced or cleared.
+    pub fn set_placements(&mut self, mut placements: HashMap<String, (f32, f32)>) {
+        placements.retain(|_, (x, y)| (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y));
+        self.placements = placements;
+    }
+
     pub fn position(&self, key: &str) -> Option<(f32, f32)> {
-        self.laid.positions.get(key).copied()
+        let local = self.laid.positions.get(key)?;
+        Some(*self.placements.get(key).unwrap_or(local))
+    }
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use super::*;
+    use crate::model::{NodeEntry, NodeState};
+
+    #[test]
+    fn explicit_placements_are_view_local_and_fall_back_on_removal() {
+        let mut model = MereViewModel::default();
+        model.graph.nodes.push(NodeEntry {
+            key: "passage".into(),
+            label: "Passage".into(),
+            state: NodeState::Available,
+        });
+        let mut state = MereViewState::default();
+        state.lay_out(&model, 720, 480);
+        let initial = state.position("passage").expect("laid out");
+        let other = state.clone();
+        state.set_placements(HashMap::from([
+            ("passage".into(), (0.15, 0.75)),
+            ("undisclosed".into(), (0.4, 0.7)),
+        ]));
+        assert_eq!(state.position("passage"), Some((0.15, 0.75)));
+        assert_eq!(state.position("undisclosed"), None);
+        assert_eq!(other.position("passage"), Some(initial));
+        state.lay_out(&model, 600, 320);
+        assert_eq!(state.position("passage"), Some((0.15, 0.75)));
+        state.lay_out(&model, 720, 480);
+        state.set_placements(HashMap::from([("passage".into(), (f32::NAN, 1.0))]));
+        assert_eq!(state.position("passage"), Some(initial));
     }
 }
