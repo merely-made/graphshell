@@ -2,7 +2,12 @@ use super::*;
 use netrender::{Scene, SceneFragment};
 use paint_list_api::{DeviceIntSize, PaintList};
 use paint_list_render::{CompositeLayer, composite_paint_layers};
-const STYLE: &str = ".board-title { position:absolute; margin:0; padding:0 7px; box-sizing:border-box; font:13px/16px sans-serif; color:#f1efe5; overflow:hidden; white-space:nowrap; }";
+// On the browser host, generic sans-serif alone can resolve to an empty
+// family. Name the same registered face used for canvas titles.
+const STYLE: &str = "\
+    .board-title { position: absolute; margin: 0; padding: 0 7px; box-sizing: border-box; \
+      font-family: var(--tabard-font-interface, IBM Plex Sans), sans-serif; font-size: 13px; line-height: 16px; \
+      color: #f1efe5; overflow: hidden; white-space: nowrap; }";
 
 /// One reusable text system per host, independent of the number of source parts.
 #[derive(Default)]
