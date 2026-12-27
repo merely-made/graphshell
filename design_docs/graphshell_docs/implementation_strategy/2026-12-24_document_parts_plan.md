@@ -646,7 +646,38 @@ Distinguish unverified paths. Check current work and resolved dependencies
 before editing. Preserve concurrent changes. Each lane has the same
 three-task cap including background jobs.
 
-**Open questions:** none of the four design forks remain. If a reader,
+**Continuation (2026-12-26).** Keep the assignment and the done-conditions
+above. D17: “Existing guests gain nothing automatically.” D20 offers a
+storage request at guest open; on rejection the identity stays in memory.
+D21: “Keep earlier attribution and freeze each approved audience when the
+identity ends. Live delivery stops.” Check the [verification notes](../../archive_docs/receipts/2026-12-24_document_parts_plan_receipts.md)
+before repeating a gate. The following remain open:
+
+- **P1–P2:** Verify capabilities against every registered reader, including
+  native spans and non-text selections. Complete exact two-way reveal
+  beyond unique text, browser Read selection and observed content,
+  per-reader actions, and offer parity across Map, Roster and accessibility.
+  Check simultaneous views, crossing links, use-specific annotations,
+  chained context cards, reflow and stale actions in the actual hosts.
+- **P3:** Finish browser Insert and remaining native edit routes, capture
+  beyond held browser images and time selections beyond supported audio.
+  Verify crops at original resolution through each host, including explicit
+  optional structure. Do not substitute a whole source for an unavailable
+  selection. Exercise the complete set and reference lifecycle after restart.
+- **P4–P5:** Check the full producer-to-guest metadata negative controls
+  over the real carriers, including later audience changes, contributed
+  revisions and offline annotated deposits. Verify continuity after
+  affirmative browser persistence, Forget, owner restart, multiple actual
+  contributors, revocation and optional follow in independent layouts.
+- **P6:** Run both hosts against the same published dependency set. Verify
+  the complete cross-format trip with a stopped producer, both physical
+  hosting directions, and release-scale frame, input, memory, cancellation
+  and transfer budgets. A protocol fixture is not a full UI run.
+
+**Open question:** both hosts expose the Parts button. Native Map uses F4.
+The browser host's key vocabulary does not carry F4. The shared shortcut
+choice (P with a native F4 alias, P alone, or extend the host key vocabulary)
+is awaiting Mark; do not widen the change to Cambium implicitly. If a reader,
 custody rule or carrier cannot meet a requirement, bring the specific
 conflict and alternatives back to Mark before changing the behavior.
 A missing producer, a flattened preview or a same-host run cannot stand
@@ -691,13 +722,38 @@ documentation. These are review points, not pins or runtime results.
   assume arbitrary native payloads round-trip. Gather's
   `inker/crates/gather/src/clip/visual.rs` bounds the crop at 1,024 pixels on a
   side. A thumbnail alone cannot pass an original-resolution test.
-- **Disclosure coverage gap:** `turnstone/src/retained_clip/export.rs`
+- **Disclosure gap at review:** `turnstone/src/retained_clip/export.rs`
   requests `body` and serializes the package. Gather's `export_selected_clip`
   filters parts and payloads but carries forward clip-level anchors, tags
   and source evidence. In `inker/crates/gather/tests/portable_clip.rs`,
   `selected_dependency_closure_is_bounded_and_does_not_traverse_backing`
   uses empty anchors and tags and null evidence. Its payload assertions
   cannot establish metadata isolation. This is not an observed guest leak.
+
+Implementation findings, 2026-12-26:
+
+- The [reading and target types](../../../crates/chirograph/src/document.rs)
+  and [document window](../../../host/crates/canvas/cartography/src/document_map.rs)
+  are reusable independently of Turnstone. The window limits projection,
+  not the cost of parsing a whole supplied document. Do not derive a
+  frame budget from the number of visible parts.
+- The supplied path in `turnstone/src/shell/document_parts/reader.rs`
+  must distinguish a held response, a local file, a data URI and a missing
+  resource. A graph record can expand successfully without containing the
+  document. Assert a native row and cell, not just the toolbar. The browser
+  also needs the registered face named in the document label style; hit
+  targets can remain active while all their text is missing.
+- The [collection](../../../host/crates/graphshell/graphshell-host/src/coop/parts.rs)
+  and [tab bridge](../../../host/crates/graphshell/graphshell-host/src/coop/tabs.rs)
+  are separate from personal sync. A retained selection must retain the
+  guest, scope and contribution identity needed to recover it offline.
+  See `turnstone/src/graph_coop/worker/documents/offline.rs`. A deposited
+  payload alone is not that index.
+- The original disclosure gap above is a historical finding. The invited
+  path now constructs a selection in
+  `turnstone/src/retained_clip/parts/disclosure.rs`; the planted sibling
+  tests in `turnstone/src/retained_clip/parts/tests/invited.rs` must stay
+  separate from tests of portable clip dependency closure.
 
 ## Progress
 
@@ -706,39 +762,12 @@ documentation. These are review points, not pins or runtime results.
 - 2026-12-26: reviewed changes, recorded D13–D16 and added the implementation
   handoff and metadata disclosure test specification. Implementation and
   runtime acceptance remain open.
-- 2026-12-26: D17–D21 recorded during integration. Chirograph passed six
-  document tests, including 100,000-part paging. The six supplied-reader
-  tests passed against the local contract. Inker `b16be1848` passed the
-  clip selection, metadata and pixel checks. Graphshell's native Co-op
-  suite passed with three loopback guests; this does not establish browser
-  or separate-machine delivery.
-- 2026-12-26: Graphshell `136594fdf` integrated the reading contract, Map
-  window, personal and shared placements and native Co-op changes. Four Map
-  tests passed, including seek and cyclic inclusion controls. The three-process
-  native Iroh test kept a deposit readable when its contributor left, marked
-  a live contribution unavailable and denied a revoked guest. The window
-  timing test measures projection only; the full frame gate remains distinct.
-- 2026-12-26: repeated the test across two physical hosts (T-PC Linux owner,
-  O-PC Windows contributor and reader). The late reader received the approved
-  item, annotation and Point. Disconnect left the deposit available and live
-  material offline. Revocation blocked the next read. Windows hosting did
-  not connect in the reverse direction. A stale presentation during contributor
-  disconnect exposed a read race. Reproduce the Linux-hosted run with
-  Turnstone `support/graphshell-coop/document_peers.py --peer <local-cli>
-  --owner-host T-PC --owner-peer <linux-cli>` using `coop_document_peer`.
-- 2026-12-26: corrected the wide and repeated timing cases to measure a
-  full 64-row window. All four Cartography document tests passed. Debug
-  100,000-part cold projection/indexing took 1.204 s deep, 0.722 s wide
-  and 1.208 s repeated; warm projections were 1.494, 0.328 and 0.264 ms
-  respectively. Input targeting took 7.8–11.2 µs. These are CPU timings,
-  not a claim about frame time, retained memory or large Map acceptance.
-- 2026-12-26: 83 Graphshell client tests passed with `pump`, and 21 host
-  Co-op tests with `coop,webrtc-session`. These include a resident lending
-  only its admitted scope while its own graph stays open, chunked transfers,
-  a revoked tab and release of live content on disconnect. A browser build
-  is a separate check from those Rust tests.
-- 2026-12-26: six reader tests and 27 Turnstone library tests passed with
-  local dependencies, including an annotated cross-format set returned to
-  the original part, metadata-only controls on both delivery modes and the
-  survival of an unkept reference after source removal. This is not yet
-  acceptance against the published dependencies or the headed hosts.
+- 2026-12-26: D17–D21 recorded. Integrated Chirograph readings, windowed
+  Map arrangements, selected Gather exports, native invited collections
+  and the WebRTC bridge. Corrected live disconnect handling and named the
+  registered typeface explicitly on browser Map labels.
+- 2026-12-26: Turnstone connects supplied and observed sources, personal
+  references, clips and sets to Map and reviewed Co-op delivery. Corrected
+  local-file expansion, keyboard focus across expansion and offline
+  retention lookup. See the continuation under Implementation handoff for
+  open work. The feature has not passed all P1–P6 done-conditions.
