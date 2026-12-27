@@ -5,11 +5,15 @@ use crate::view::ProjectionLayoutView;
 use cartography::canvas::dynamics_spec::DynamicsSpec;
 use cartography::canvas::{
     BoardBackdrop, BoardCard, BoardFit, BoardFootprint, BoardRect, BoardRelation, BoardScene,
-    BoardTransform, PhysicsBoard, PhysicsTransport, Speed,
+    BoardTransform, CardMotion, PhysicsTransport, Speed,
 };
 use graphshell_client::frozen::Satisfaction;
 use graphshell_client::{AcceptedLabelUpdate, MountedScene};
 use sceno::{InstanceId, StandIn};
+
+mod interaction;
+use interaction::Navigation;
+pub use interaction::{BoardEvent, BoardInput};
 
 #[cfg(test)]
 mod tests;
@@ -20,12 +24,12 @@ static NEXT_SEMANTIC_GENERATION: AtomicU64 = AtomicU64::new(1);
 struct Folding {
     drawn_as: HashMap<u32, String>,
     hides: HashMap<u32, usize>,
-    summaries: Vec<(Vec<InstanceId>, Option<String>)>,
+    summaries: Vec<(u32, Vec<InstanceId>, Option<String>)>,
 }
 
 fn folding(mounted: &MountedScene) -> Folding {
     let mut folding = Folding::default();
-    for fold in mounted.scene.tables.folds.iter().flatten() {
+    for (fold_id, fold) in mounted.scene.tables.active_folds() {
         match &fold.stand_in {
             StandIn::Member(stand_in) => {
                 for member in fold.members.iter().filter(|m| *m != stand_in) {
@@ -34,11 +38,12 @@ fn folding(mounted: &MountedScene) -> Folding {
                 *folding.hides.entry(stand_in.0).or_default() += fold.members.len() - 1;
             },
             StandIn::Summary { label } => {
-                let id = format!("fold:{}", folding.summaries.len());
+                let id = format!("fold:{}", fold_id.0);
                 for member in &fold.members {
                     folding.drawn_as.insert(member.0, id.clone());
                 }
                 folding.summaries.push((
+                    fold_id.0,
                     fold.members.clone(),
                     label.clone().or_else(|| fold.label.clone()),
                 ));
@@ -53,49 +58,58 @@ pub fn board_scene(mounted: &MountedScene) -> BoardScene {
     let bounds = tables.bounds;
     let layout = ProjectionLayoutView::from_scene(&mounted.scene);
     let folding = folding(mounted);
-    let mut cards: Vec<BoardCard> = mounted
-        .scene
-        .active_items_in_order()
-        .into_iter()
-        .filter(|(instance, _)| !folding.drawn_as.contains_key(&instance.0))
-        .map(|(instance, item)| BoardCard {
-            id: instance.0.to_string(),
-            title: mounted
-                .presentation
-                .offers_for(instance)
-                .and_then(|offers| offers.first())
-                .map(|offer| offer.semantics.label.clone())
-                .unwrap_or_default(),
-            slot: (item.transform.translate.x, item.transform.translate.y),
-            site: tables
-                .sources
-                .get(item.source.0 as usize)
-                .and_then(|source| source.as_ref())
-                .map(|source| source.adapter.clone())
-                .unwrap_or_default(),
-            footprint: BoardFootprint::from(&item.footprint),
-            pinned: Satisfaction::is_pinned(tables, instance),
-            lead: instance.0 == 0,
-            folded: folding.hides.get(&instance.0).copied().unwrap_or(0),
+    let mut view =
+        scenery::SceneView::new(scenery::ViewId::mint(), bounds.size, Default::default());
+    view.present(&scenery::ViewInput::new(
+        mounted.scene.epoch,
+        mounted.scene.revision,
+        tables,
+    ));
+    let mut cards: Vec<BoardCard> = view
+        .items()
+        .filter_map(|geometry| {
+            let instance = geometry.instance;
+            let item = mounted.scene.active_item(instance)?;
+            let footprint = match &item.footprint {
+                sceno::Footprint::Rect { .. } => BoardFootprint::Rect {
+                    width: geometry.bounds.size.w,
+                    height: geometry.bounds.size.h,
+                },
+                other => BoardFootprint::from(other),
+            };
+            Some(BoardCard {
+                id: instance.0.to_string(),
+                title: mounted
+                    .presentation
+                    .offers_for(instance)
+                    .and_then(|offers| offers.first())
+                    .map(|offer| offer.semantics.label.clone())
+                    .unwrap_or_default(),
+                slot: (geometry.ground.x, geometry.ground.y),
+                site: tables
+                    .sources
+                    .get(item.source.0 as usize)
+                    .and_then(|source| source.as_ref())
+                    .map(|source| source.adapter.clone())
+                    .unwrap_or_default(),
+                footprint,
+                pinned: Satisfaction::is_pinned(tables, instance),
+                lead: instance.0 == 0,
+                folded: folding.hides.get(&instance.0).copied().unwrap_or(0),
+            })
         })
         .collect();
-    for (index, (members, label)) in folding.summaries.iter().enumerate() {
-        let items: Vec<_> = members
-            .iter()
-            .filter_map(|m| mounted.scene.active_item(*m))
-            .collect();
-        let Some(first) = items.first() else { continue };
-        let n = items.len() as f32;
-        let (x, y) = items.iter().fold((0.0, 0.0), |(x, y), item| {
-            (
-                x + item.transform.translate.x,
-                y + item.transform.translate.y,
-            )
-        });
+    for (index, members, label) in &folding.summaries {
+        let Some(first) = members.iter().find_map(|m| mounted.scene.active_item(*m)) else {
+            continue;
+        };
+        let Some(summary) = view.folds().iter().find(|f| f.fold.0 == *index) else {
+            continue;
+        };
         cards.push(BoardCard {
             id: format!("fold:{index}"),
             title: label.clone().unwrap_or_default(),
-            slot: (x / n, y / n),
+            slot: (summary.ground.x, summary.ground.y),
             site: String::new(),
             footprint: BoardFootprint::from(&first.footprint),
             pinned: false,
@@ -149,7 +163,8 @@ type StartTransport = Box<dyn FnOnce() -> Option<Box<dyn PhysicsTransport>>>;
 
 #[derive(Default)]
 pub struct RemoteBoard {
-    board: PhysicsBoard,
+    board: CardMotion,
+    navigation: Navigation,
     scene: BoardScene,
     drawn_cards: HashMap<InstanceId, usize>,
     frame: BoardRect,
@@ -168,7 +183,7 @@ impl RemoteBoard {
 
     pub fn with_transport(transport: Box<dyn PhysicsTransport>) -> Self {
         Self {
-            board: PhysicsBoard::with_transport(transport),
+            board: CardMotion::with_transport(transport),
             ..Self::default()
         }
     }
@@ -206,10 +221,11 @@ impl RemoteBoard {
     ) {
         let position =
             mounted.map(|mounted| (mounted.scene.epoch, revision, identity.map(str::to_owned)));
-        if position != self.position {
-            self.board.sync(Vec::new());
-        }
+        let changed = position != self.position;
         self.sync_scoped(mounted, revision, identity, None, Speed::REAL_TIME);
+        if changed {
+            self.board.restore();
+        }
         self.board.halt();
     }
 
@@ -226,7 +242,7 @@ impl RemoteBoard {
             && let Some(transport) = start()
         {
             self.invalidate_semantic_geometry();
-            self.board = PhysicsBoard::with_transport(transport);
+            self.board = CardMotion::with_transport(transport);
             self.board.set_speed(self.speed);
         }
         if let Some(stage) = stage {
@@ -242,8 +258,8 @@ impl RemoteBoard {
             self.rectangular_cards = false;
             self.drawn_cards.clear();
             self.frame = BoardRect::default();
-            self.board.sync(self.scene.items());
-            self.board.set_links(self.scene.links());
+            self.board.sync(Vec::new());
+            self.navigation = Navigation::default();
             self.position = None;
             return;
         };
@@ -267,13 +283,19 @@ impl RemoteBoard {
                 .cards
                 .iter()
                 .enumerate()
-                .filter_map(|(index, card)| {
-                    card.id.parse().ok().map(|id| (InstanceId(id), index))
-                }),
+                .filter_map(|(index, card)| card.id.parse().ok().map(|id| (InstanceId(id), index))),
         );
         self.frame = self.scene.frame();
-        self.board.sync(self.scene.items());
-        self.board.set_links(self.scene.links());
+        let new_owner = self.position.as_ref().is_none_or(|(epoch, _, owner)| {
+            *epoch != mounted.scene.epoch || owner.as_deref() != identity
+        }) || self.board.is_empty();
+        self.navigation
+            .reconcile(mounted, new_owner, &mut self.board);
+        self.board
+            .mount(mounted.scene.epoch, &mounted.scene.tables, new_owner);
+        if let Some(id) = self.navigation.focus.clone() {
+            self.set_focus(Some(&id));
+        }
         self.position = Some((mounted.scene.epoch, revision, identity.map(str::to_owned)));
     }
 
@@ -363,11 +385,11 @@ impl RemoteBoard {
         moving
     }
 
-    pub fn board(&self) -> &PhysicsBoard {
+    pub fn board(&self) -> &CardMotion {
         &self.board
     }
 
-    pub fn board_mut(&mut self) -> &mut PhysicsBoard {
+    pub fn board_mut(&mut self) -> &mut CardMotion {
         self.invalidate_semantic_geometry();
         &mut self.board
     }
@@ -421,6 +443,7 @@ impl RemoteBoard {
     }
 
     pub fn set_focus(&mut self, instance: Option<&str>) {
+        self.navigation.focus = instance.map(str::to_owned);
         for card in &mut self.scene.cards {
             card.lead = instance == Some(card.id.as_str());
         }

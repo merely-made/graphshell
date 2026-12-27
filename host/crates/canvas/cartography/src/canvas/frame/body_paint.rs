@@ -147,55 +147,61 @@ impl Canvas {
         out
     }
 
+    #[cfg(test)]
     pub(super) fn body_cmds(&self, bodies: &[ScreenBody]) -> Vec<PaintCmd> {
-        let mut order: Vec<&ScreenBody> = bodies
-            .iter()
-            .filter(|body| !body.has(marks::SEATED))
-            .collect();
-        order.sort_unstable_by(|a, b| {
-            a.body
-                .depth
-                .total_cmp(&b.body.depth)
-                .then(a.key.cmp(&b.key))
-        });
-        let caption = self.caption_ink();
-        let mut cmds = Vec::with_capacity(order.len());
-        for item in order {
-            let body = item.body;
-            let look = self.body_ink(&item.look, item.marks);
-            let rect = body.screen_rect();
-            let rect = LayoutRect::new(
-                LayoutPoint::new(rect.min.x, rect.min.y),
-                LayoutPoint::new(rect.max.x, rect.max.y),
-            );
-            let (shape, zoom) = (body.silhouette, body.zoom);
-            let boxed = shape.outline().is_none();
-            let radius = body.corner_radius * zoom;
-            let line = ink(caption, look.opacity);
-            if boxed && look.ring_out > 0.0 {
-                let width = look.ring_out * zoom;
-                cmds.push(filled(shape, rect.inflate(width, width), radius + width, line));
-            }
-            if let Some(fill) = look.fill {
-                cmds.push(filled(shape, rect, radius, ink(fill, look.opacity)));
-            }
-            if boxed && look.ring_in > 0.0 {
-                let width = look.ring_in * zoom;
-                let inner = rect.inflate(-width * 0.5, -width * 0.5);
-                cmds.push(ringed(shape, inner, (radius - width * 0.5).max(0.0), line, width));
-            }
-            if boxed && look.underline {
-                let foot = LayoutRect::new(
-                    LayoutPoint::new(rect.min.x, rect.max.y - RING * zoom),
-                    rect.max,
-                );
-                cmds.push(PaintCmd::DrawRect(RectItem {
-                    placement: CommonPlacement::new(foot),
-                    color: line,
-                }));
+        let mut cmds = Vec::new();
+        for item in Self::paint_order(bodies) {
+            if !item.has(marks::SEATED) {
+                self.append_body(item, &mut cmds);
             }
         }
         cmds
+    }
+
+    pub(super) fn paint_order(bodies: &[ScreenBody]) -> Vec<&ScreenBody> {
+        let mut order: Vec<_> = bodies.iter().collect();
+        order.sort_unstable_by(|a, b| {
+            a.body.depth.partial_cmp(&b.body.depth).expect("valid billboard depths")
+                .then(a.key.cmp(&b.key))
+        });
+        order
+    }
+
+    pub(super) fn append_body(&self, item: &ScreenBody, cmds: &mut Vec<PaintCmd>) {
+        let caption = self.caption_ink();
+        let body = item.body;
+        let look = self.body_ink(&item.look, item.marks);
+        let rect = body.screen_rect();
+        let rect = LayoutRect::new(
+            LayoutPoint::new(rect.min.x, rect.min.y),
+            LayoutPoint::new(rect.max.x, rect.max.y),
+        );
+        let (shape, zoom) = (body.silhouette, body.zoom);
+        let boxed = shape.outline().is_none();
+        let radius = body.corner_radius * zoom;
+        let line = ink(caption, look.opacity);
+        if boxed && look.ring_out > 0.0 {
+            let width = look.ring_out * zoom;
+            cmds.push(filled(shape, rect.inflate(width, width), radius + width, line));
+        }
+        if let Some(fill) = look.fill {
+            cmds.push(filled(shape, rect, radius, ink(fill, look.opacity)));
+        }
+        if boxed && look.ring_in > 0.0 {
+            let width = look.ring_in * zoom;
+            let inner = rect.inflate(-width * 0.5, -width * 0.5);
+            cmds.push(ringed(shape, inner, (radius - width * 0.5).max(0.0), line, width));
+        }
+        if boxed && look.underline {
+            let foot = LayoutRect::new(
+                LayoutPoint::new(rect.min.x, rect.max.y - RING * zoom),
+                rect.max,
+            );
+            cmds.push(PaintCmd::DrawRect(RectItem {
+                placement: CommonPlacement::new(foot),
+                color: line,
+            }));
+        }
     }
 }
 

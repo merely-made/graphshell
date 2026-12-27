@@ -54,7 +54,7 @@ fn the_fit_centres_across_and_hangs_from_the_top() {
 
 #[test]
 fn an_empty_board_is_ground_only() {
-    let scene = BoardScene::default().paint(&PhysicsBoard::new(), 640, 480, page_fit());
+    let scene = BoardScene::default().paint(&CardMotion::new(), 640, 480, page_fit());
     assert_eq!(
         rects(&scene),
         vec![([0.0, 0.0, 640.0, 480.0], BOARD_GROUND)]
@@ -69,7 +69,7 @@ fn cards_are_drawn_where_the_board_holds_them_not_at_their_slots() {
         backdrops: Vec::new(),
         cards: vec![card("0", 0.0, 0.0), card("1", 140.0, 0.0)],
     };
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     let before = rects(&scene_desc.paint(&board, 1400, 900, page_fit()));
     let transform = page_fit().transform(scene_desc.frame(), 1400.0, 900.0);
     let (cx, cy) = transform.to_viewport((140.0, 0.0));
@@ -103,7 +103,7 @@ fn held_cards_get_an_edge_and_the_lead_its_tone() {
         backdrops: Vec::new(),
         cards: vec![lead, card("1", 0.0, 400.0)],
     };
-    let drawn = rects(&scene_desc.paint(&PhysicsBoard::new(), 1400, 900, page_fit()));
+    let drawn = rects(&scene_desc.paint(&CardMotion::new(), 1400, 900, page_fit()));
     let colors: Vec<_> = drawn.iter().map(|(_, color)| *color).collect();
     assert_eq!(
         colors,
@@ -133,7 +133,7 @@ fn backdrops_take_their_kind_paint_and_collidable_ones_an_edge() {
         ],
         cards: Vec::new(),
     };
-    let drawn = rects(&scene_desc.paint(&PhysicsBoard::new(), 1400, 900, page_fit()));
+    let drawn = rects(&scene_desc.paint(&CardMotion::new(), 1400, 900, page_fit()));
     assert_eq!(drawn.len(), 1 + 5 + 1);
     assert_eq!(drawn[1].1, backdrop_color("shore"));
     assert!(
@@ -147,7 +147,7 @@ fn backdrops_take_their_kind_paint_and_collidable_ones_an_edge() {
 
 #[test]
 fn overlap_counts_shared_area_not_touching_edges() {
-    let board = PhysicsBoard::new();
+    let board = CardMotion::new();
     let touching = BoardScene {
         relations: Vec::new(),
         cards: vec![
@@ -213,7 +213,7 @@ fn the_fit_frames_the_cards_edges_so_the_top_margin_holds() {
         BoardRect::new(-60.0, -40.0, 260.0, 80.0)
     );
     let fit = BoardFit::new(24.0, 24.0, 24.0, 24.0);
-    let rects = scene_desc.card_rects(&PhysicsBoard::new(), 982, 627, fit);
+    let rects = scene_desc.card_rects(&CardMotion::new(), 982, 627, fit);
     assert_eq!(rects.len(), 2);
     assert!(
         rects
@@ -222,7 +222,7 @@ fn the_fit_frames_the_cards_edges_so_the_top_margin_holds() {
         "both cards start at the top margin: {rects:?}"
     );
     assert_eq!(rects[1].1, "Card 1");
-    let old = scene_desc.card_rects(&PhysicsBoard::new(), 982, 627, fit.framing_bounds());
+    let old = scene_desc.card_rects(&CardMotion::new(), 982, 627, fit.framing_bounds());
     assert!(
         old.iter()
             .all(|(_, _, rect)| (rect.y - (24.0 - 40.0)).abs() < 0.01),
@@ -238,7 +238,7 @@ fn titled_paint_sets_each_title_and_untitled_paint_sets_none() {
         backdrops: Vec::new(),
         cards: vec![card("0", 0.0, 0.0), card("1", 280.0, 0.0)],
     };
-    let board = PhysicsBoard::new();
+    let board = CardMotion::new();
     let glyphs = |scene: &Scene| {
         scene
             .ops
@@ -287,7 +287,7 @@ fn titled_paint_culls_offscreen_titles_and_reads_current_title_after_pan() {
         height: 2.0,
     };
     scene.cards.push(edge);
-    let board = PhysicsBoard::new();
+    let board = CardMotion::new();
     let fit = BoardFit::new(0.0, 0.0, 0.0, 0.0).framing_bounds();
     let mut text = BoardText::new();
     let mut glyph_ids = |scene: &BoardScene, fit| {
@@ -345,7 +345,7 @@ fn geometry_culling_keeps_visible_shadows_and_held_edges() {
         ..BoardScene::default()
     };
     let fit = BoardFit::new(0.0, 0.0, 0.0, 0.0).framing_bounds();
-    let board = PhysicsBoard::new();
+    let board = CardMotion::new();
     let drawn = rects(&scene.paint(&board, 800, 400, fit));
     assert_eq!(
         drawn.iter().map(|(_, color)| *color).collect::<Vec<_>>(),
@@ -373,7 +373,7 @@ fn geometry_culling_keeps_visible_shadows_and_held_edges() {
 
 #[test]
 fn offscreen_card_count_does_not_grow_emitted_geometry() {
-    let board = PhysicsBoard::new();
+    let board = CardMotion::new();
     let fit = BoardFit::new(0.0, 0.0, 0.0, 0.0).framing_bounds();
     for count in [1000, 5000] {
         let scene = BoardScene {
@@ -419,7 +419,7 @@ fn backdrop_culling_keeps_crossing_rectangles_and_fractional_edges() {
         ..BoardScene::default()
     };
     let fit = BoardFit::new(0.0, 0.0, 0.0, 0.0).framing_bounds();
-    let drawn = rects(&scene.paint(&PhysicsBoard::new(), 800, 400, fit));
+    let drawn = rects(&scene.paint(&CardMotion::new(), 800, 400, fit));
     assert_eq!(drawn.len(), 5);
     assert_eq!(drawn[1].1, backdrop_color("crossing"));
     assert_eq!(drawn[2].1, COLLIDABLE_EDGE);
@@ -458,7 +458,7 @@ fn titles_are_centred_in_their_cards() {
         backdrops: Vec::new(),
         cards: vec![card("0", 0.0, 0.0), card("1", 280.0, 0.0)],
     };
-    let board = PhysicsBoard::new();
+    let board = CardMotion::new();
     let mut text = BoardText::new();
     let titled = scene_desc
         .paint_titled(&board, 800, 400, page_fit(), &mut text)

@@ -151,7 +151,8 @@ pub mod backdrop_surface;
 mod board_camera;
 pub mod board_relations;
 pub mod board_scene;
-pub mod physics_board;
+pub mod card_view;
+pub mod card_motion;
 #[cfg(feature = "gpu")]
 pub mod physics_device;
 #[cfg(feature = "gpu")]
@@ -196,7 +197,9 @@ pub use board_scene::{
 };
 pub use composition::{CompositionRefusal, GroupSource, PhysicsComposition, PhysicsGrouping};
 pub use dynamics_record::DynamicsReport;
-pub use physics_board::{BoardItem, PhysicsBoard};
+pub use card_motion::{BoardItem, CardMotion};
+// Keep existing git consumers buildable until both application branches use CardMotion.
+pub use card_motion::CardMotion as PhysicsBoard;
 pub use physics_catalog::{
     CANVAS_PHYSICS_DEPTH_SOURCES, CANVAS_PHYSICS_KIND_SOURCES, CANVAS_PHYSICS_LAWS,
     CANVAS_PHYSICS_MASS_SOURCES, CANVAS_PHYSICS_OVERLAYS, CANVAS_PHYSICS_PROFILES, LayoutStats,
@@ -456,7 +459,7 @@ impl Default for Canvas {
 }
 
 mod actions;
-pub(crate) mod at_rest;
+
 mod attention;
 mod cartography;
 mod framing;
@@ -488,7 +491,8 @@ pub use actions::{
     AdvertisedAction, ArrangementAction, DRAG_INTENT, DRAG_SCHEMA, IntentEffect, IntentReference,
     PIN_INTENT, PIN_SCHEMA, PermittedActions,
 };
-pub use at_rest::{HOME_FRAMES, SETTLE_SPEED_FLOOR};
+pub const HOME_FRAMES: u32 = 18;
+pub const SETTLE_SPEED_FLOOR: f32 = 1.0;
 pub use reader::{CanvasDescription, DESCRIBED_ITEMS, DescribedItem};
 pub use roles::{SETTLED_ARRANGEMENT, StopReturn};
 pub use seiche::{Axes, DEFAULT_ANCHOR_STIFFNESS, Role, RoleTable};

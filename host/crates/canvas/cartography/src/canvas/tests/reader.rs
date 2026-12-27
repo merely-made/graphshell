@@ -230,7 +230,7 @@ fn card(id: &str, x: f32, y: f32) -> BoardItem {
 
 #[test]
 fn the_boards_keyboard_move_nudges_drops_and_escapes_back() {
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     board.sync(vec![card("s", 0.0, 0.0), card("p", 300.0, 0.0)]);
     assert!(board.set_item_role("p", Some(Role::Pinned)));
     assert!(!board.begin_key_move("p"), "a pinned card refuses");

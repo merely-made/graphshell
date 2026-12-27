@@ -395,7 +395,7 @@ fn card(id: &str, x: f32, y: f32) -> BoardItem {
     }
 }
 
-fn settle_board(board: &mut PhysicsBoard) {
+fn settle_board(board: &mut CardMotion) {
     for _ in 0..SETTLE_TICKS {
         board.tick();
     }
@@ -403,7 +403,7 @@ fn settle_board(board: &mut PhysicsBoard) {
 
 #[test]
 fn a_drag_follows_the_role_and_scopes_override_in_order() {
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     let mut roles = RoleTable::uniform(Role::Seeded);
     roles.groups.insert("pinned-site".into(), Role::Pinned);
     board.set_roles(roles);
@@ -443,7 +443,7 @@ fn an_encoded_axis_stays_fixed_while_the_free_axis_separates() {
         ]
     };
     let run = |axes: Axes| {
-        let mut board = PhysicsBoard::new();
+        let mut board = CardMotion::new();
         board.set_encoded_axes(axes);
         board.sync(cards());
         board

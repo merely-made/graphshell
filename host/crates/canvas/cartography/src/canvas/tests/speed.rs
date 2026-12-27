@@ -219,7 +219,7 @@ fn fast_forward_on_the_canvas_stops_at_the_budget_and_reports_the_speed() {
 
 #[test]
 fn the_board_runs_at_its_speed() {
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     let item = |id: &str, slot| BoardItem {
         id: id.to_string(),
         slot,

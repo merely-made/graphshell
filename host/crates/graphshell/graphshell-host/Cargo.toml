@@ -39,7 +39,7 @@ native = [
 custody-client = ["native", "dep:castellan-client", "castellan-client/client"]
 test-signer = ["native"]
 webrtc-session = ["native", "webrtc-carrier/native"]
-board = ["dep:cartography", "cartography/canvas", "cartography/meaning"]
+board = ["dep:scenery", "dep:cartography", "cartography/canvas", "cartography/meaning"]
 live-view = ["dep:incipit", "incipit/view", "dep:eidetic", "dep:serde"]
 coop = [
     "custody-client",
@@ -141,6 +141,7 @@ graphshell-client = { workspace = true, features = ["pump"] }
 graphshell-endpoint = { workspace = true, features = ["projection"] }
 sceno.workspace = true
 scenotime.workspace = true
+scenery = { workspace = true, optional = true }
 insigne = { workspace = true, optional = true }
 notochord = { workspace = true, optional = true }
 personae = { workspace = true, optional = true }
@@ -186,6 +187,7 @@ transport = { workspace = true, features = ["notochord"], optional = true }
 getrandom = { version = "0.4", features = ["wasm_js"], optional = true }
 
 [dev-dependencies]
+netrender.workspace = true
 kernel = { workspace = true, features = ["fixtures"] }
 incipit-session.workspace = true
 muniment = { workspace = true, features = ["directory"] }

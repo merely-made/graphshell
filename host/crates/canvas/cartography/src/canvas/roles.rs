@@ -1,5 +1,5 @@
 use super::actions::{ArrangementAction, PermittedActions};
-use super::at_rest::AtRest;
+use sceneshifter::Rest;
 use super::channels::Channel;
 use super::law_inputs::{
     law_inputs_without_relation_edges, with_meaning, with_registry,
@@ -46,7 +46,7 @@ pub(crate) struct ArrangementRoles {
     settled: Option<Vec<(NodeKey, PortablePoint)>>,
     settles: u64,
     stop_return: Option<StopReturn>,
-    rest: AtRest,
+    rest: Rest,
     pub(crate) actions: PermittedActions,
     pub(crate) key_move: Option<KeyMove>,
     pub(crate) last_key_move: Option<KeyMove>,
@@ -64,7 +64,7 @@ impl Default for ArrangementRoles {
             settled: None,
             settles: 0,
             stop_return: None,
-            rest: AtRest::default(),
+            rest: Rest::default(),
             actions: PermittedActions::default(),
             key_move: None,
             last_key_move: None,
@@ -83,7 +83,7 @@ impl ArrangementRoles {
             ret.from.retain(|(key, _)| keep(key));
             ret.to.retain(|(key, _)| keep(key));
         }
-        self.rest.retain_members(&keep);
+        self.rest.retain(&keep);
         let cancelled = self.key_move.is_some_and(|move_| !keep(&move_.node));
         if cancelled {
             self.key_move = None;

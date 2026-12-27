@@ -5,7 +5,7 @@ use paint_list_api::{
 };
 
 use crate::canvas::board_scene::{BoardFit, BoardScene, backdrop_color};
-use crate::canvas::physics_board::PhysicsBoard;
+use crate::canvas::card_motion::CardMotion;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardRelation {
@@ -59,7 +59,7 @@ impl Edge {
 }
 
 impl BoardScene {
-    pub(crate) fn edges(&self, board: &PhysicsBoard, width: u32, height: u32, fit: BoardFit) -> Vec<Edge> {
+    pub(crate) fn edges(&self, board: &CardMotion, width: u32, height: u32, fit: BoardFit) -> Vec<Edge> {
         if self.relations.is_empty() {
             return Vec::new();
         }
@@ -120,7 +120,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(scene.drawn_relations(), 1);
-        let painted = scene.paint(&PhysicsBoard::new(), 800, 400, BoardFit::new(0.0, 0.0, 0.0, 0.0));
+        let painted = scene.paint(&CardMotion::new(), 800, 400, BoardFit::new(0.0, 0.0, 0.0, 0.0));
         let ops: Vec<bool> = painted
             .ops
             .iter()

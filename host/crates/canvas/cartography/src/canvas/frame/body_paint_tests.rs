@@ -203,3 +203,25 @@ fn a_full_view_seats_the_marked_then_the_captioned_then_the_near() {
     let chosen = canvas.seat_bodies(&mut bodies);
     assert_eq!(chosen.len(), 1, "tiny pages need no element");
 }
+
+#[test]
+fn a_nearer_body_covers_the_far_face_it_takes_the_click_from() {
+    use crate::canvas::{DerivedFacePalette, Face};
+    let (mut canvas, keys) = spread(2, 1.);
+    // The far page at the centre gets the one pooled element, and
+    // the nearer page is painted directly.
+    canvas.set_max_dom_gnodes(1);
+    canvas.view.set_position(keys[0], Point2D::zero());
+    canvas.view.set_position(keys[1], Point2D::new(0., 1.));
+    canvas.set_derived_face_palette(DerivedFacePalette::new([[255, 0, 0, 255]; 8]));
+    canvas.set_node_face(id(&canvas, keys[1]), Face::Bare);
+    canvas.set_node_shapes(HashMap::from([(id(&canvas, keys[1]), NodeShape::Square)]));
+    let cmds = canvas.embedded_graph_paint(800, 600);
+    let near = canvas.node_billboard(keys[1]).unwrap();
+    assert_eq!(canvas.pick_at((near.center.x, near.center.y)), Some(keys[1]));
+    let face = cmds.iter().rposition(|cmd| matches!(cmd, PaintCmd::DrawPath(p)
+        if p.fill.is_some_and(|c| c.r == 1. && c.g == 0. && c.b == 0.))).expect("red far face");
+    let body = cmds.iter().rposition(|cmd| matches!(cmd, PaintCmd::DrawRect(r)
+        if r.placement.bounds.to_untyped() == near.screen_rect())).expect("near body");
+    assert!(body > face, "near body at {body}, far face at {face}");
+}

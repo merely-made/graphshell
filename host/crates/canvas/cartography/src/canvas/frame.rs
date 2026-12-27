@@ -83,103 +83,97 @@ impl Canvas {
         (scene, moving, observer.profile)
     }
 
-    fn face_layer(&mut self, bodies: &[ScreenBody]) -> (Vec<PaintCmd>, Vec<ImageResource>) {
-        let mut face_cmds: Vec<PaintCmd> = Vec::new();
-        let mut face_images: Vec<ImageResource> = Vec::new();
-        for item in bodies {
-            if item.side_px() < self.node_tier.min_face_side {
-                continue;
-            }
-            let key = item.key;
-            let face = self.node_face(key);
-            let bounds = item.body.inset_screen_rect(FACE_INSET);
-            let bounds = LayoutRect::new(
-                LayoutPoint::new(bounds.min.x, bounds.min.y),
-                LayoutPoint::new(bounds.max.x, bounds.max.y),
-            );
-            if face == Face::Derived {
-                let Some(address) = self.graph.get_node(key).map(|node| node.url().to_owned())
-                else {
-                    continue;
-                };
-                let file = self
-                    .derived_face_cache
-                    .entry(pictograph::FaceKey::address(address))
-                    .or_insert_with_key(|face| {
-                        let file = face
-                            .derive()
-                            .expect("pictograph must encode every canonical node address");
-                        (file, DecodedIcon::default())
-                    });
-                file.1
-                    .draw(&file.0, self.derived_face_palette, bounds, &mut face_cmds);
-                continue;
-            }
-            if face != Face::Favicon {
-                continue;
-            }
-            let Some(favicon) = self
-                .graph
-                .get_node(key)
-                .and_then(|node| node.favicon().copied())
-            else {
-                continue;
-            };
-            if !self.resolved_images.touch(&favicon.digest) {
-                self.request_image(favicon);
-                continue;
-            }
-            let Some((rgba, fav_w, fav_h)) = self.resolved_images.peek(&favicon.digest) else {
-                continue;
-            };
-            if rgba.is_empty() || fav_w == 0 || fav_h == 0 {
-                continue;
-            }
-            let img_key = ImageKey::new(IdNamespace(0), face_images.len() as u32);
-            face_images.push(ImageResource {
-                key: img_key,
-                width: fav_w,
-                height: fav_h,
-                data: rgba.clone(),
-            });
-            face_cmds.push(PaintCmd::DrawImage(ImageItem {
-                placement: CommonPlacement::new(bounds),
-                image_key: img_key,
-                image_rendering: ImageRendering::Auto,
-                alpha_type: AlphaType::Alpha,
-                color: ColorF {
-                    r: 1.0,
-                    g: 1.0,
-                    b: 1.0,
-                    a: 1.0,
-                },
-            }));
+    fn append_face(
+        &mut self, item: &ScreenBody, face_cmds: &mut Vec<PaintCmd>,
+        face_images: &mut Vec<ImageResource>,
+    ) {
+        if item.side_px() < self.node_tier.min_face_side {
+            return;
         }
-        (face_cmds, face_images)
+        let key = item.key;
+        let face = self.node_face(key);
+        let bounds = item.body.inset_screen_rect(FACE_INSET);
+        let bounds = LayoutRect::new(
+            LayoutPoint::new(bounds.min.x, bounds.min.y),
+            LayoutPoint::new(bounds.max.x, bounds.max.y),
+        );
+        if face == Face::Derived {
+            let Some(address) = self.graph.get_node(key).map(|node| node.url().to_owned())
+            else {
+                return;
+            };
+            let file = self
+                .derived_face_cache
+                .entry(pictograph::FaceKey::address(address))
+                .or_insert_with_key(|face| {
+                    let file = face
+                        .derive()
+                        .expect("pictograph must encode every canonical node address");
+                    (file, DecodedIcon::default())
+                });
+            file.1
+                .draw(&file.0, self.derived_face_palette, bounds, face_cmds);
+            return;
+        }
+        if face != Face::Favicon {
+            return;
+        }
+        let Some(favicon) = self
+            .graph
+            .get_node(key)
+            .and_then(|node| node.favicon().copied())
+        else {
+            return;
+        };
+        if !self.resolved_images.touch(&favicon.digest) {
+            self.request_image(favicon);
+            return;
+        }
+        let Some((rgba, fav_w, fav_h)) = self.resolved_images.peek(&favicon.digest) else {
+            return;
+        };
+        if rgba.is_empty() || fav_w == 0 || fav_h == 0 {
+            return;
+        }
+        let img_key = ImageKey::new(IdNamespace(0), face_images.len() as u32);
+        face_images.push(ImageResource {
+            key: img_key,
+            width: fav_w,
+            height: fav_h,
+            data: rgba.clone(),
+        });
+        face_cmds.push(PaintCmd::DrawImage(ImageItem {
+            placement: CommonPlacement::new(bounds),
+            image_key: img_key,
+            image_rendering: ImageRendering::Auto,
+            alpha_type: AlphaType::Alpha,
+            color: ColorF {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
+        }));
     }
 
-    fn height_stem_cmds(&self, bodies: &[ScreenBody]) -> Vec<PaintCmd> {
-        let mut stem_cmds: Vec<PaintCmd> = Vec::new();
-        for item in bodies {
-            let body = item.body;
-            if body.ground_anchor.y - body.center.y < 0.5 {
-                continue;
-            }
-            let (gx, gy) = (body.ground_anchor.x, body.ground_anchor.y);
-            stem_cmds.push(PaintCmd::DrawRect(RectItem {
-                placement: CommonPlacement::new(LayoutRect::new(
-                    LayoutPoint::new(gx - 1.0, body.center.y),
-                    LayoutPoint::new(gx + 1.0, gy),
-                )),
-                color: ColorF {
-                    r: 0.5,
-                    g: 0.55,
-                    b: 0.66,
-                    a: 0.5,
-                },
-            }));
+    fn append_stem(item: &ScreenBody, stem_cmds: &mut Vec<PaintCmd>) {
+        let body = item.body;
+        if body.ground_anchor.y - body.center.y < 0.5 {
+            return;
         }
-        stem_cmds
+        let (gx, gy) = (body.ground_anchor.x, body.ground_anchor.y);
+        stem_cmds.push(PaintCmd::DrawRect(RectItem {
+            placement: CommonPlacement::new(LayoutRect::new(
+                LayoutPoint::new(gx - 1.0, body.center.y),
+                LayoutPoint::new(gx + 1.0, gy),
+            )),
+            color: ColorF {
+                r: 0.5,
+                g: 0.55,
+                b: 0.66,
+                a: 0.5,
+            },
+        }));
     }
 
     fn scene_body_layers(&self) -> (Vec<PaintCmd>, Vec<PaintCmd>, Vec<ImageResource>) {

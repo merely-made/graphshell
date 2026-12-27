@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use cartography::canvas::{
-    BoardItem, Canvas, PhysicsBoard, PhysicsChoice, PhysicsLaw, physics_device_for,
+    BoardItem, Canvas, CardMotion, PhysicsChoice, PhysicsLaw, physics_device_for,
 };
 
 fn device() -> Option<cartography::canvas::PhysicsDevice> {
@@ -65,12 +65,12 @@ fn the_canvas_stages_its_repulsion_on_the_device_and_keeps_it_across_a_law_switc
 }
 
 #[test]
-fn the_board_stages_its_repulsion_on_the_device() {
+fn the_card_shifter_stages_its_repulsion_on_the_device() {
     let Some(device) = device() else {
         eprintln!("no wgpu adapter: skipping the board device receipt");
         return;
     };
-    let mut board = PhysicsBoard::new();
+    let mut board = CardMotion::new();
     board.set_physics_device(Some(device.with_threshold(0)));
     let items: Vec<BoardItem> = (0..12)
         .map(|i| BoardItem {
@@ -80,6 +80,7 @@ fn the_board_stages_its_repulsion_on_the_device() {
         })
         .collect();
     board.sync(items);
+    assert_eq!(board.shifter().bodies().len(), board.len());
     for _ in 0..60 {
         board.tick();
         std::thread::sleep(Duration::from_millis(16));

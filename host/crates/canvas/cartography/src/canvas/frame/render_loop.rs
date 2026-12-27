@@ -145,11 +145,6 @@ impl Canvas {
         }
 
         observer.mark(2);
-        let body_cmds = if tiered || self.render_gnodes_as_dom {
-            Vec::new()
-        } else {
-            self.body_cmds(&bodies)
-        };
         let badges: Vec<((f32, f32), String)> = if self.render_gnodes_as_dom {
             Vec::new()
         } else {
@@ -199,11 +194,39 @@ impl Canvas {
             .expect("canvas Livery/Buckram node frame");
         observer.mark(5);
 
-        let (face_cmds, face_images) = self.face_layer(&bodies);
+        // Directly painted cards share one image table and one depth-ordered
+        // command stream. The pooled document still supplies seated bodies.
+        use crate::canvas::node_looks::marks;
+        let (mut direct, mut direct_images) = (Vec::new(), Vec::new());
+        let (mut over, mut over_images) = (Vec::new(), Vec::new());
+        if !self.render_gnodes_as_dom {
+            let order = Self::paint_order(&bodies);
+            // The pooled document is still a single layer. Cards nearer
+            // than its frontmost seat must cover that seat's face and pin.
+            let front = order.iter().rposition(|body| body.has(marks::SEATED));
+            for (index, item) in order.into_iter().enumerate() {
+                let seated = item.has(marks::SEATED);
+                let above = tiered || seated || front.is_some_and(|last| index > last);
+                if seated || tiered {
+                    Self::append_stem(item, &mut direct);
+                }
+                let (commands, images) = if above {
+                    (&mut over, &mut over_images)
+                } else {
+                    (&mut direct, &mut direct_images)
+                };
+                if !tiered && !seated {
+                    Self::append_stem(item, commands);
+                    self.append_body(item, commands);
+                }
+                self.append_face(item, commands, images);
+                if item.has(marks::KEPT) {
+                    commands.extend(self.pin_mark_cmds(std::slice::from_ref(item)));
+                }
+            }
+        }
         observer.mark(6);
 
-        let stem_cmds = self.height_stem_cmds(&bodies);
-        let pin_cmds = self.pin_mark_cmds(&bodies);
         let route_cmds = self.route_cmds(&folds, &bodies);
 
         let marquee_cmds = self
@@ -269,26 +292,20 @@ impl Canvas {
             layers.push(CompositeLayer::commands_only(&tier_cmds));
         }
         if !self.render_gnodes_as_dom {
-            if !stem_cmds.is_empty() {
-                layers.push(CompositeLayer::commands_only(&stem_cmds));
-            }
-            if !body_cmds.is_empty() {
-                layers.push(CompositeLayer::commands_only(&body_cmds));
+            if !direct.is_empty() {
+                layers.push(CompositeLayer {
+                    commands: &direct, fonts: &[], images: &direct_images,
+                });
             }
             layers.push(CompositeLayer {
                 commands: &node_commands,
                 fonts: nodes_plist.fonts(),
                 images: nodes_plist.images(),
             });
-            if !face_cmds.is_empty() {
+            if !over.is_empty() {
                 layers.push(CompositeLayer {
-                    commands: &face_cmds,
-                    fonts: &[],
-                    images: &face_images,
+                    commands: &over, fonts: &[], images: &over_images,
                 });
-            }
-            if !pin_cmds.is_empty() {
-                layers.push(CompositeLayer::commands_only(&pin_cmds));
             }
         }
         if let Some(cmds) = marquee_cmds.as_ref() {
