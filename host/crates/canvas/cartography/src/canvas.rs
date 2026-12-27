@@ -360,7 +360,7 @@ pub struct Canvas {
     node_shapes: Tracked<HashMap<NodeKey, NodeShape>>,
     node_faces: HashMap<uuid::Uuid, Face>,
     derived_face_palette: DerivedFacePalette,
-    derived_face_cache: HashMap<pictograph::FaceKey, (Vec<u8>, face_icon::DecodedIcon)>,
+    derived_face_cache: HashMap<String, (Vec<u8>, face_icon::DecodedIcon)>,
     node_sizes: Tracked<HashMap<uuid::Uuid, f32>>,
     node_sprites: HashMap<uuid::Uuid, String>,
     node_sprite_hulls: HashMap<uuid::Uuid, Vec<(f32, f32)>>,
